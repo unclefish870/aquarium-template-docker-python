@@ -5,6 +5,9 @@ _planung/
 inbox/
 .secrets/
 
+# Personal, machine-local agent notes
+CLAUDE.local.md
+
 # Python
 __pycache__/
 *.py[cod]

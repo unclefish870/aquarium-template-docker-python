@@ -1,0 +1,268 @@
+# Setup milestone (SET)
+
+The setup step M1-S1 turns the template into this project: it checks the start, decouples the project from the
+template's base image and toolchain, removes everything the project does not need, and names the project. Load this
+file together with `blocks.md`, `release.md` and `container.md` for M1-S1.
+
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+
+---
+
+## SET-01 M1-S1 is always the setup step
+
+**Rule.** The first step of the first milestone of every project is the setup step M1-S1. It runs once, after plan
+approval, on the branch of milestone M1 (GIT-03), in this order:
+
+1. Check the start (SET-02).
+2. Decouple the base image (SET-08).
+3. Prune unused building blocks (SET-03), remove template-only files (SET-04), pointer files of unused AI tools
+   (SET-05) and unused deployment templates (SET-06).
+4. Decouple the toolchain (SET-07).
+5. Add the copyright line (SET-09) and set the program name (SET-10).
+6. Create the documentation skeleton and fill the project-owned sections of `AGENTS.md` (SET-11).
+7. Complete `records/` (SET-12).
+8. Run all gates and commit once (SET-13).
+
+The setup step never runs again, not even in extension cycles (PLN-18).
+
+**Why.** The template carries everything any project might need. Removing and adapting it in one planned step, in a
+fixed order, leaves every project in the same clean starting state and keeps the setup out of the feature commits.
+
+**Rejected alternatives.** "Remove unused parts when they get in the way": they would be tested, updated and misread
+until then. "Set up before planning": what to remove depends on the answers to the mandatory items.
+
+**Applies when.** Every new project, once.
+
+---
+
+## SET-02 Check the start: template commit, no remote to the template
+
+**Rule.** A project starts in one of three ways (described in the template README):
+
+- "Use this template" on GitHub (with GitHub),
+- `gh repo create --template` (with GitHub),
+- download, `git init` and a first commit `chore: start from Aquarium vX.Y.Z` (local only).
+
+The setup step checks that:
+
+- the history starts with the template commit and contains no foreign work,
+- no remote points to the template repository `unclefish870/docker-python-template_uncle_fish`,
+- `[standards]` in `config/build/targets.toml` names the template version the project started from.
+
+If a remote points to the template repository (for example, after a plain `git clone`), the agent explains the problem
+and removes the remote with the user's consent.
+
+**Why.** A remote to the template would send the project's commits to the wrong place, or fail every push. Knowing the
+exact template version is what makes standards updates (REL-12) and restoring building blocks (BLK-05) possible.
+
+**Rejected alternatives.** "Work in a clone of the template": the clone keeps the template as `origin`, and the
+template's own history mixes with the project's.
+
+**Applies when.** M1-S1.
+
+---
+
+## SET-03 Prune unused building blocks with `scripts/prune`
+
+**Rule.** Building blocks the project does not need, according to the mandatory item `building_blocks`, are removed
+with `scripts/prune`. The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
+block: files, lines in `requirements*.txt`, tests, documentation sections, import-linter contracts and toolchain
+entries. Afterwards it checks that no orphans remain. Blocks are never removed by hand.
+
+Default-kept blocks (backup, MCP server) are removed only if the user explicitly refused them (BLK-04).
+
+**Why.** A building block is spread across code, tests, configuration and documentation. Removing it by hand always
+leaves something behind. The manifest and the script make removal complete and repeatable, and restoring a block later
+reverses exactly what was removed (BLK-05).
+
+**Rejected alternatives.** "Delete the block's folder": requirements, tests, contracts and documentation would stay
+behind. "Keep all blocks and ignore unused ones": see PRI-11.
+
+**Applies when.** M1-S1.
+
+---
+
+## SET-04 Remove template-only files
+
+**Rule.** Files marked as template-only in `blocks.toml` are removed in the setup step. They include the feedback
+issue form, the workflows for standards, toolchain and base-image-mirror releases, the scenario matrix of the template
+CI, and the template's own README. The template README is replaced by the project README built from the template in
+`assets/templates/` (DOC-04).
+
+`scripts/prune` removes them together with the unused blocks.
+
+**Why.** These files serve the Aquarium template repository, not the project. Left in place they would run template
+workflows in the project's CI and present the template instead of the program.
+
+**Rejected alternatives.** "Disable them instead of removing them": disabled files still confuse readers and agents.
+
+**Applies when.** M1-S1.
+
+---
+
+## SET-05 Remove pointer files of unused AI tools
+
+**Rule.** Only the pointer files of the AI tools the user named (`ai_tools`, PLN-02) stay. As of October 2026:
+
+| AI tool | Pointer file |
+| --- | --- |
+| Claude Code | `CLAUDE.md` (imports `AGENTS.md`) and the pointer skill `.claude/skills/aquarium/SKILL.md` |
+| Gemini CLI | `GEMINI.md` |
+| Qwen Code | `QWEN.md` |
+| GitHub Copilot | `.github/copilot-instructions.md` |
+| Aider | `.aider.conf.yml` (`read: AGENTS.md`) |
+| Codex, Cursor, Windsurf, Cline, Kiro, Antigravity, TRAE, Grok Build and others that read `AGENTS.md` | none |
+
+If the user names a tool that is not listed, the agent checks the tool's current documentation. If the tool does not
+reliably read `AGENTS.md`, the agent adds a pointer file in the tool's convention (DOC-12).
+
+**Why.** Every pointer file is one more file in the repository. Only the tools the user really uses need one.
+
+**Rejected alternatives.** "Keep all pointer files, they are harmless": they clutter the repository and suggest the
+project supports tools nobody uses. "Remove all and rely on `AGENTS.md`": several tools do not read it reliably.
+
+**Applies when.** M1-S1; again when the user starts using a new AI tool.
+
+---
+
+## SET-06 Keep only the chosen deployment target templates
+
+**Rule.** The templates in `deploy/` are kept only for the chosen deployment targets (`deployment_targets`): Unraid,
+TrueNAS SCALE, Synology, Portainer, CasaOS, and the Compose variants. `compose.yaml` and `compose.dev.yaml` always
+stay, because development and local tests use them.
+
+**Why.** Deployment templates must be tested and maintained. Templates for systems the user does not run are dead
+weight and invite outdated instructions.
+
+**Rejected alternatives.** "Keep all templates for possible later use": they are restored from the template version
+when needed (BLK-05).
+
+**Applies when.** M1-S1; again when a deployment target is added.
+
+---
+
+## SET-07 Decouple the toolchain
+
+**Rule.** A new project first builds from the Aquarium toolchain release. In the setup step the agent decouples it:
+
+1. After pruning, remove every toolchain entry in `config/build/targets.toml` that is no longer needed.
+2. Store the remaining toolchain according to `permissions`:
+
+| Variant | Where the toolchain lives |
+| --- | --- |
+| Local only | in the local Git repository, regardless of size |
+| Local first, then GitHub | in the local Git repository; at the upload, files above the threshold move to the project's own toolchain release; a file above 100 MiB in the history rules out uploading the full history (FIN-10) |
+| Full GitHub | if every file is below 50 MiB and the whole set below 100 MiB: directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain` (W4, only with permission) |
+
+No Git LFS (GitHub templates do not support it). Afterwards the project no longer depends on the Aquarium toolchain
+release. On toolchain updates the agent offers to take over newer Aquarium toolchain data (REL-02).
+
+**Why.** A project that keeps building from someone else's release breaks the day that release changes or disappears.
+Decoupling makes the project self-sufficient while keeping the convenience of a ready-made start.
+
+**Rejected alternatives.** "Keep using the Aquarium release": the project would depend on a repository it does not
+control. "Always put the toolchain into Git": large sets make every clone slow and hit GitHub's file limits.
+
+**Applies when.** M1-S1; the upload part in the closing milestone of "local first".
+
+---
+
+## SET-08 Decouple the base image
+
+**Rule.** The project first uses the Aquarium copy of the Ubuntu base image. Right at the start of the setup step the
+agent decouples it, keeping the same digest:
+
+| Variant | Where the base image lives |
+| --- | --- |
+| Local only, and local first until the upload | one `.tar` per architecture in the local toolchain; `docker load` before the build |
+| With GitHub | mirrored into the project's own registry with `scripts/mirror_base_image` (W4, only with permission) |
+
+The source packages and the SBOM of the base image (REL-04) go with it.
+
+**Why.** Same reason as the toolchain (SET-07): the project must build without depending on the template repository.
+Keeping the digest guarantees that decoupling changes nothing in the image.
+
+**Rejected alternatives.** "Pull `ubuntu` from Docker Hub": the tag moves, and rate limits and availability are
+outside the project's control.
+
+**Applies when.** M1-S1; mirroring for "local first" happens at the upload (FIN-10).
+
+---
+
+## SET-09 Add the project owner's copyright line
+
+**Rule.** `LICENSE` keeps `Copyright (c) 2026 Andreas Manz [unclefish870]` in every project. The agent adds the
+project owner's line directly below it: `Copyright (c) <year> <name>`. The agent asks for the name if it is not known;
+the Git author name is a suggestion, not an answer.
+
+**Why.** The template is MIT-licensed; the MIT license requires keeping the original copyright notice. The project
+owner's work needs its own line.
+
+**Rejected alternatives.** "Replace the template line": violates the MIT license. "Leave the owner's line out": the
+project owner's rights would be undocumented.
+
+**Applies when.** M1-S1.
+
+---
+
+## SET-10 Set the program name
+
+**Rule.** `program_name` sets the image name, the repository name, the command name, the metadata in `pyproject.toml`,
+the OCI image labels and the repository description in `pyproject.toml` (DOC-08). The internal Python package stays
+`app`. Setting the description on GitHub (`gh repo edit`) needs permission.
+
+**Why.** One internal package name keeps every import, contract, test and pattern identical across all Aquarium
+projects, so rules and canonical patterns apply without translation. The user-facing name lives where users see it.
+
+**Rejected alternatives.** "Rename the package to the program name": every file, import and contract changes, and the
+canonical patterns no longer match the code.
+
+**Applies when.** M1-S1; again if the program is renamed.
+
+---
+
+## SET-11 Create the documentation skeleton in the chosen languages
+
+**Rule.** The setup step turns the documentation skeletons (DOC-03) into the project's documents: in English, or in
+English and German in the bilingual format (DOC-06) if the working language is German. Documents of pruned blocks are
+already gone (SET-03). The agent also fills the project-owned sections of `AGENTS.md` that the approved plan already
+answers (DOC-11).
+
+**Why.** Documentation is part of every step (DOC-09). With the skeleton in place from the start, every step only
+fills in its own section.
+
+**Rejected alternatives.** "Write the documentation at the end": it is then written from memory, not from the work.
+
+**Applies when.** M1-S1.
+
+---
+
+## SET-12 Complete `records/`
+
+**Rule.** The project records (DOC-02) are created in the first session, because the requirements summary and the plan
+live there (PLN-09, PLN-10). The setup step completes the structure (`README.md`, `sessions/`, `requirements.md`,
+`plan.md`, `decisions.md`, `inbox-index.md`, `design/` for web interfaces, `reviews/`, `reports/`,
+`standards-feedback.md`) and commits it for the first time. During the build, `records/` is in Git in every variant;
+what happens to it at the end depends on the variant (FIN-09). The records are written only in the working language.
+
+**Why.** The plan must exist before approval, so the records cannot wait for the setup step. Their first commit
+belongs to the setup, because no branch exists before it (GIT-02).
+
+**Rejected alternatives.** "Commit the planning records on `main`": `main` receives only milestone merges.
+
+**Applies when.** First session and M1-S1.
+
+---
+
+## SET-13 Setup ends with all gates green and one commit
+
+**Rule.** The setup step ends with all gates green (QUA-14), including the block, orphan and pointer-file tests, the
+build for every chosen architecture and a start with `health`. It is one commit: `chore(setup): set up <program_name>
+from Aquarium vX.Y.Z` with `Refs: M1-S1`.
+
+**Why.** A clean, green starting point means every later failure belongs to later work. One commit makes the setup
+reviewable as a whole and keeps it separate from the first feature.
+
+**Rejected alternatives.** "One commit per setup action": the intermediate states do not build.
+
+**Applies when.** M1-S1.

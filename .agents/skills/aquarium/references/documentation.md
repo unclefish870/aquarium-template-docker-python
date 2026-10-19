@@ -1,0 +1,368 @@
+# Documentation (DOC)
+
+Two separate areas: the project records (how the program came about) and the program documentation (what it does and
+how to use, run and develop it). Plus `AGENTS.md`, the pointer files, the chat package and the learning loop. Load
+this file in every phase; documentation is part of every step.
+
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+
+---
+
+## DOC-01 Two areas: project records and program documentation
+
+**Rule.**
+
+| | Project records | Program documentation |
+| --- | --- | --- |
+| Folder | `records/` | `README.md`, `docs/`, other files in the repository root |
+| Answers | How did the program come about? Who decided what, when? | What can the program do; how is it installed, used, run and developed? |
+| Readers | the user (as client), agents in later sessions, reviewers | users, operators, developers, AI agents |
+| In the image | never | `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `docs/` |
+| Written by | the agent, continuously during planning and build | the agent, as part of every step |
+
+The agent documents everything cleanly while building.
+
+**Why.** Mixing the history of a program with its manual makes both harder to read, and the history does not belong
+into a published program.
+
+**Rejected alternatives.** "Everything in `docs/`": users would wade through session notes. "No records": decisions
+and their reasons would be lost with the chat.
+
+**Applies when.** Always.
+
+---
+
+## DOC-02 Project records `records/`
+
+**Rule.**
+
+```text
+records/
+├── README.md               what this folder is, how it is organised
+├── sessions/               one summary per working session, e.g. 2026-10-19-01-planning-start.md
+├── requirements.md         confirmed requirements summary with version history
+├── plan.md                 milestones, steps, acceptance criteria, mandatory items table, working agreement,
+│                           edge cases and assumptions, suggestions, plan changes, deviation log
+├── decisions.md            decision log: what, who, when, origin, link to the ADR if architectural
+├── inbox-index.md          every inbox item: relevant?, incorporated where, keep/delete (PLN-15)
+├── design/                 design directions and clickable prototypes (PLN-16)
+├── reviews/                rule review and acceptance review per milestone
+├── reports/                milestone reports, final reports, test reports
+└── standards-feedback.md   collected feedback on the Aquarium rules (REV-05)
+```
+
+- The records are written only in the working language, not bilingually.
+- Every decision goes into `decisions.md` immediately, not at the end of the session.
+- A session summary (written at the end of every session) contains: the session's goal, what the user brought in (in
+  substance, important wishes verbatim), what the agent understood and confirmed, decisions (with references to
+  `decisions.md`), steps done, open points, next step. It is not a transcript of the chat.
+- No passwords, tokens or personal data from example files in the records.
+- Never in the image (`.dockerignore`).
+- In Git until the closing milestone of the first finished program, in every variant; what happens then depends on the
+  variant (FIN-09).
+- ADRs stay in `docs/adr/`, because they explain why the program is built as it is; `decisions.md` refers to them.
+- What agents on other machines or in the cloud need (decision overview, current state, functional specification with
+  acceptance criteria IDs, ADRs) is also in the program documentation or in `AGENTS.md`, because `records/` may leave
+  Git.
+
+**Why.** A readable summary per session lets anyone, human or agent, follow the project without the chat. Summaries
+also keep accidentally shared secrets out, which transcripts would not.
+
+**Rejected alternatives.** "Chat transcripts": unreadable and risky. "Bilingual records": records are working material
+for the user and the agent, who share one working language.
+
+**Applies when.** Always.
+
+---
+
+## DOC-03 The complete program documentation set
+
+**Rule.**
+
+| File | Content | When |
+| --- | --- | --- |
+| `README.md` | the showcase (DOC-04) | always |
+| `docs/index.md` | map of the documentation: every document with one sentence | always |
+| `docs/functional-spec.md` | complete functional specification (DOC-05) | always |
+| `docs/user-guide.md` | every function from the user's view, step by step, web and CLI, with screenshots (Playwright) | always |
+| `docs/installation.md` | installation per chosen deployment target: volumes, ports, environment variables, secrets, user ID, `TZ`, update, rollback, removal | always |
+| `docs/cli.md` | command reference, generated from the catalog | always |
+| `docs/mcp.md` | MCP server: profiles, setup per AI client | block `mcp` |
+| `docs/configuration.md` | every file and key: type, default, meaning, overridable, precedence; format exceptions | always |
+| `docs/architecture.md` | layers and modules (Mermaid), ports and adapters, data flow per use case | always |
+| `docs/data.md` | ER diagram, data inside and outside, migrations, dumps | always |
+| `docs/backup.md` | backup and restore, schedule, encryption, external data | block `backup` |
+| `docs/ui.md` | frontend level with reasons, design tokens, components, style guide, accessibility | web interface |
+| `docs/operations.md` | logs, event catalogue, error IDs, exit codes, status page, health check, troubleshooting | always |
+| `docs/security.md` | threat model with references to the code (SEC-13) | always |
+| `docs/development.md` | dev container, gate commands, test strategy, adding a module, use case or adapter | always |
+| `docs/build.md` | toolchain, `targets.toml`, release flow, standards updates | always |
+| `docs/licensing.md`, `THIRD_PARTY_NOTICES.md` | license matrix, third-party components, source obligations | always |
+| `docs/patterns.md` | the project's own canonical patterns | once there is one |
+| `docs/glossary.md` | terms in English and German, the basis for consistent translations | working language German |
+| `docs/adr/` | architecture decision records | always |
+| `CHANGELOG.md` | generated from Conventional Commits; German part per DOC-06 | always |
+| `SECURITY.md` | how to report vulnerabilities | always |
+| `LICENSE` | MIT with the copyright lines (LIC-01) | always |
+
+Documents belong to building blocks and are removed with them (SET-03).
+
+**Why.** "Complete" must mean the same in every project. A fixed set tells the agent what to write and the reader
+where to look.
+
+**Rejected alternatives.** "Document what seems important": what seems unimportant to the author is often what the
+reader needs.
+
+**Applies when.** Always.
+
+---
+
+## DOC-04 README structure
+
+**Rule.** The README follows this order:
+
+1. name and one sentence on what the program does,
+2. bilingual notice (working language German only),
+3. badges: CI, release, license,
+4. What it does (purpose, for whom),
+5. Features,
+6. Screenshots (web interface),
+7. Quick start: only for the chosen deployment targets, ready to copy,
+8. Usage: web interface, single commands, shell (one example each),
+9. For AI agents and scripts (CLI-11),
+10. Configuration (overview, link),
+11. Backup and restore (overview, link),
+12. Updating,
+13. Documentation (link to `docs/index.md`),
+14. Security,
+15. License, third-party components,
+16. Credits: "Built with Aquarium" and copyright.
+
+The template's own README describes Aquarium and is template-only; the setup step replaces it with the project README
+from `assets/templates/` (SET-04).
+
+**Why.** Readers scan READMEs in a predictable order: what is it, does it fit me, how do I start. A fixed structure
+answers that in every project.
+
+**Rejected alternatives.** "Free structure": every README ends up different, and some forget the quick start.
+
+**Applies when.** Always.
+
+---
+
+## DOC-05 Functional specification
+
+**Rule.** `docs/functional-spec.md` describes every function so that it can be understood and checked without code:
+
+- **Overview:** purpose, non-goals, modules with their functions (table).
+- **Per function** (ID, for example `F-IMPORT-01`): purpose; trigger (web page, CLI command, MCP tool, schedule);
+  inputs; outputs; rules and calculations; error cases with exit code or message; permission; changes data yes/no and
+  the chosen safeguard; the related acceptance criteria IDs.
+- **Flows:** state diagrams (Mermaid) for jobs, restore, login and similar.
+
+Entries are written in the plan, before building (PLN-10), and updated with every step. The doc drift test checks that
+every use case in the code has exactly one function ID in the specification and vice versa.
+
+**Why.** The functional specification is the contract between the user's wishes and the code. Without it, "does it do
+what was agreed" cannot be answered.
+
+**Rejected alternatives.** "The plan is the specification": the plan describes how to build; the specification
+describes what was built, and it stays valid after the plan is done.
+
+**Applies when.** Always.
+
+---
+
+## DOC-06 Bilingual documents: English first, German below, one file
+
+**Rule.** If the working language is German, every human-readable document is completely bilingual, inside the same
+file:
+
+```markdown
+# Backup and Restore · Sicherung und Wiederherstellung
+
+> **English:** This document is bilingual. The English version comes first, the German version follows below. The English version is authoritative.
+> **Deutsch:** Dieses Dokument ist zweisprachig. Zuerst kommt die englische Fassung, darunter die deutsche. Maßgeblich ist die englische Fassung.
+>
+> [English](#english) · [Deutsch](#deutsch)
+
+## English
+...
+
+---
+
+## Deutsch
+...
+```
+
+- Both parts are complete and structured the same: the same number of headings per level, in the same order. Never
+  "see the English version".
+- Commands, code, paths, key names and exit codes are identical and untranslated in both parts.
+- Terms follow `docs/glossary.md` (DOC-07).
+- Generated documents (`docs/cli.md`, parts of `docs/configuration.md`) are generated in both parts; the texts come
+  from the catalog and i18n.
+- `CHANGELOG.md`: the English part is generated from the commits; the agent writes the German part at every release. A
+  test checks that every version is in both parts.
+- English only: `LICENSE` (legal text), `AGENTS.md` and the skill (for agents), code, comments, commits, logs.
+- Not bilingual: the project records, which are written in the working language only (DOC-02).
+- The bilingual test in the fast gate checks: notice block present, both parts present, same heading structure, same
+  code blocks.
+
+With English as the working language, documents have only the English part and no notice.
+
+**Why.** German-speaking users get documentation in their language without a second set of files that drifts away. One
+authoritative version settles any difference.
+
+**Rejected alternatives.** "Separate files per language": they drift apart within weeks. "German only": the program
+could not be shared with anyone else.
+
+**Applies when.** Working language German.
+
+---
+
+## DOC-07 Glossary for consistent terms
+
+**Rule.** With German as the working language, `docs/glossary.md` lists every technical and domain term with its
+English and German name. Both language parts of every document use these names.
+
+**Why.** Without a glossary, the same thing gets three German names in three documents.
+
+**Rejected alternatives.** "Translate as you go": inconsistent by construction.
+
+**Applies when.** Working language German.
+
+---
+
+## DOC-08 Repository description and release notes from `pyproject.toml`
+
+**Rule.** The only source is `pyproject.toml`, for example `[tool.app.repository]` with `description_en`,
+`description_de`, `topics` and `homepage`. The GitHub "About" description (at most 350 characters) shows English
+first, then German, separated by ` · `. Topics are English, lowercase, hyphenated. The agent sets them with `gh repo
+edit` only with permission. The same source fills the OCI image labels and the head of the release notes. Release
+notes are English first, then German.
+
+**Why.** One source keeps the repository page, the image and the releases saying the same thing.
+
+**Rejected alternatives.** "Edit the description on GitHub": it drifts from the image labels and the README.
+
+**Applies when.** Repositories on GitHub; image labels always.
+
+---
+
+## DOC-09 Documentation is part of every step
+
+**Rule.**
+
+- **Every step** is done only when code, tests and documentation (in every required language) are in the same commit
+  (GIT-04). The doc drift and bilingual tests run in the fast gate.
+- **Every decision** goes into `records/decisions.md` immediately.
+- **Every session** ends with its summary in `records/sessions/`.
+- **Every milestone** ends with its report and reviews in `records/reports/` and `records/reviews/`, and `AGENTS.md`
+  "Current state" is updated (GIT-12).
+- **Done:** final report, inbox closing, feedback question (FIN-07, FIN-12).
+
+**Why.** Documentation written later is written from memory. Written with the step, it is accurate and costs least.
+
+**Rejected alternatives.** "A documentation milestone at the end": by then the reasons are forgotten.
+
+**Applies when.** Always.
+
+---
+
+## DOC-10 Documentation drift test
+
+**Rule.** A structural test checks that every CLI command, configuration key, exit code, log event, database table and
+use case is documented, and that the documentation names nothing that no longer exists. If it fails, the agent must
+not report done.
+
+**Why.** Documentation drifts silently; a test makes the drift visible at the next commit.
+
+**Rejected alternatives.** "Review the documentation at milestones": reviewers do not compare hundreds of names.
+
+**Applies when.** Always; fast gate.
+
+---
+
+## DOC-11 `AGENTS.md`: content, owned blocks, maintenance
+
+**Rule.** `AGENTS.md` is the single entry point for every agent. Its sections:
+
+1. About this project (project-owned): name, purpose in two lines, Aquarium version.
+2. Mandatory first action (template-owned): load `.agents/skills/aquarium/SKILL.md` before any planning, coding,
+   review or answer about the project.
+3. Binding rules summary (template-owned): the hard rules with IDs, synced from the skill.
+4. Commands (template-owned): dev container, gates, prune, update.
+5. Architecture in brief (project-owned): modules in a few lines, link to `docs/architecture.md`.
+6. Project decisions (project-owned): the mandatory items in short form, complete here because `records/` may leave
+   Git.
+7. Deviations from the standard (project-owned): rule ID, ADR link, who decided (PRI-06).
+8. Project rules (project-owned): the learning loop (DOC-14); they refine, never contradict.
+9. Current state (project-owned): milestone, step, done, next, open points.
+
+Template-owned blocks are marked, for example `<!-- aquarium:begin rules-summary v1.0.0 -->` … `<!-- aquarium:end
+rules-summary -->`; a test checks that the rules block matches the skill exactly. Standards updates replace only the
+template-owned blocks (REL-12). Before planning is complete, sections 1, 5, 6 and 9 contain the placeholder "not
+decided yet – run the planning workflow"; sections 7 and 8 start empty.
+
+**Why.** Every agent reads `AGENTS.md` first. Clear ownership lets the template update its part without touching the
+project's.
+
+**Rejected alternatives.** "Tool-specific instruction files with full content": several copies of the same rules that
+drift apart.
+
+**Applies when.** Always.
+
+---
+
+## DOC-12 Pointer files contain only the pointer
+
+**Rule.** A pointer file exists only for an AI tool that does not reliably read `AGENTS.md` (SET-05). It contains only
+the pointer and, where the tool requires it, the tool-specific mechanism (for example `@AGENTS.md` in `CLAUDE.md`,
+`read: AGENTS.md` in `.aider.conf.yml`), never rules:
+
+```markdown
+# Project instructions
+This project follows AGENTS.md in the repository root. Read and follow it before doing anything else.
+Do not add rules here.
+```
+
+Claude Code also gets the pointer skill `.claude/skills/aquarium/SKILL.md`, because it loads skills only from
+`.claude/skills/`. A structural test checks every pointer file.
+
+**Why.** Rules in pointer files would be a second source that only one tool reads.
+
+**Rejected alternatives.** "Copy the rules into each tool's file": see DOC-11.
+
+**Applies when.** Always.
+
+---
+
+## DOC-13 Chat package
+
+**Rule.** For pure chatbots (Custom GPTs, ChatGPT projects, Gemini Gems and similar) the folder `chat/` contains a
+core instruction below the instruction field's limit (currently about 8,000 characters for Custom GPTs) with role,
+precedence, mandatory items, question technique, flow and a pointer to the knowledge file, plus a knowledge file
+generated from the skill. The package is meant for planning, review and advice; building is done with an agent tool. A
+test checks the size limit and that the knowledge file matches the skill.
+
+**Why.** Many users plan in a chatbot before they build. The package gives them the same rules there, from the same
+source.
+
+**Rejected alternatives.** "No chatbot support": users would plan without the rules and then fight them in the build.
+"Hand-written chatbot instructions": a second source that drifts.
+
+**Applies when.** Always (template-owned).
+
+---
+
+## DOC-14 Learning loop: project rules and standards feedback
+
+**Rule.** When the agent makes an architectural mistake, it is not corrected silently: the agent names its reasoning,
+and the missing rule goes into `AGENTS.md`, section "Project rules", in the rule form (PRI-10). Gaps that are not
+specific to the project go into `records/standards-feedback.md` and follow REV-05. The agent never changes the skill.
+
+**Why.** A mistake that leads to a rule is not repeated by the next session or the next agent.
+
+**Rejected alternatives.** "Fix and move on": the next session makes the same mistake.
+
+**Applies when.** Always.

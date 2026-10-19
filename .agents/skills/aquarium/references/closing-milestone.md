@@ -1,0 +1,241 @@
+# Closing milestone (FIN)
+
+The closing milestone is the large final check before every "done": everything is cleaned up, checked and made
+consistent. Load this file together with `review.md`, `documentation.md`, `git-workflow.md` and `security.md`.
+
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+
+---
+
+## FIN-01 Every "done" is preceded by the closing milestone
+
+**Rule.** The last milestone of every plan and of every plan addendum (PLN-18) is a small closing milestone with a
+fixed checklist. The agent reports the program as done only after it has passed. Nothing is "almost done": every
+inconsistency, contradiction and leftover found is fixed.
+
+The checklist runs in this order:
+
+1. Full gates on every architecture (FIN-02).
+2. Every acceptance criterion proven (FIN-03).
+3. Consistency audit (FIN-04) and bilingual completeness (FIN-05).
+4. Clean-up (FIN-06).
+5. Inbox (FIN-07) and secrets (FIN-08).
+6. Independent review of the whole project (FIN-11).
+7. Final report, changelog, `AGENTS.md` (FIN-12).
+8. Records out of Git and upload, depending on the variant (FIN-09, FIN-10).
+9. Done message, then the feedback question (FIN-12, REV-05).
+
+**Why.** Milestones check their own work; nobody checks how the pieces fit together unless a step is planned for it. A
+fixed checklist makes the final state of every Aquarium project equally complete.
+
+**Rejected alternatives.** "The last feature milestone is the closing check": its scope is its own features, not the
+whole project. "Check informally before saying done": informal checks skip the tedious parts, which are the ones that
+matter.
+
+**Applies when.** End of every plan and every extension cycle.
+
+---
+
+## FIN-02 Full gates on every architecture
+
+**Rule.** All gates run in full (QUA-14): including mutation testing across all modules, the security gate (SEC-13),
+the license audit (LIC-05), and for every chosen architecture the image build, a start and the `health` command, plus
+the end-to-end tests in the container. Whatever could not be run is named explicitly (REV-03).
+
+**Why.** Milestones run mutation testing only for changed modules and may build one architecture locally. The release
+state must be proven for everything that will be shipped.
+
+**Rejected alternatives.** "The CI ran green at the last milestone": the last milestone did not run everything.
+
+**Applies when.** Closing milestone.
+
+---
+
+## FIN-03 Every acceptance criterion proven
+
+**Rule.** For every acceptance criterion ID in the plan, the agent lists the test that names it and its result. Every
+function in `docs/functional-spec.md` has its acceptance criteria. A criterion without a passing test is not met and
+is named in the final report.
+
+**Why.** "Done" means "does what was agreed". The ID chain from plan to test is the evidence.
+
+**Rejected alternatives.** "Spot-check the important criteria": the unimportant-looking ones are where gaps hide.
+
+**Applies when.** Closing milestone.
+
+---
+
+## FIN-04 Consistency audit: code, documents, ADRs, `AGENTS.md`
+
+**Rule.** The agent checks against each other: code and documentation, the documents among themselves, ADRs and code,
+the functional specification and the code, the plan and the result, `AGENTS.md` and the actual state. Every
+inconsistency, contradiction and outdated statement is fixed, not listed.
+
+**Why.** Documents written over many milestones drift apart even when each step was correct. The automatic drift tests
+(DOC-10) catch names and keys; contradictions in content need a reader.
+
+**Rejected alternatives.** "Rely on the drift tests": they check presence, not meaning.
+
+**Applies when.** Closing milestone.
+
+---
+
+## FIN-05 Bilingual completeness
+
+**Rule.** If the working language is German, every human-readable document is complete in both languages, with the
+same structure (DOC-06). The agent reads both parts side by side, beyond the automatic bilingual test, and checks
+terms against `docs/glossary.md`. `CHANGELOG.md` has every version in both parts.
+
+**Why.** The automatic test checks the structure; only reading shows a German part that says less than the English
+one.
+
+**Rejected alternatives.** "The test is enough": a translation can match the headings and still be incomplete.
+
+**Applies when.** Closing milestone, working language German.
+
+---
+
+## FIN-06 Clean-up: dead files, unused dependencies and blocks, TODOs
+
+**Rule.** The agent removes:
+
+- dead files and code nobody uses,
+- unused dependencies in `requirements*.txt` and unused toolchain entries,
+- building blocks that turned out to be unused (with `scripts/prune`),
+- `TODO`, `FIXME` and commented-out code,
+- suggestions in `records/plan.md` that were implemented or rejected (moved to the decisions).
+
+**Why.** Every leftover is something the next agent or the next maintainer has to understand first.
+
+**Rejected alternatives.** "Clean up in the next extension": leftovers are cheapest to remove while the context is
+fresh.
+
+**Applies when.** Closing milestone.
+
+---
+
+## FIN-07 Inbox: incorporated, keep/delete question
+
+**Rule.** Every item in `inbox/` is either incorporated or marked as not relevant in `records/inbox-index.md`
+(PLN-15). Then the agent asks what to keep and what may be deleted, and deletes only what the user approves.
+
+**Why.** The inbox often contains personal material. The user decides what happens to it; nothing is deleted without
+consent, and nothing relevant is left unused.
+
+**Rejected alternatives.** "Delete the inbox automatically at the end": it may hold the user's only copy.
+
+**Applies when.** Closing milestone.
+
+---
+
+## FIN-08 Secrets: list, keep locally or migrate safely
+
+**Rule.** The agent lists every entry in `.secrets/` (SEC-06) and clarifies with the user whether it is still needed.
+Nothing that is needed is simply deleted.
+
+- **Local only:** needed entries stay (tolerated); unneeded ones are deleted only with consent.
+- **With GitHub:** for each needed entry the agent offers safe alternatives, and the user chooses:
+  a) a secret file outside the repository, mounted as a Docker secret (recommended),
+  b) a password manager,
+  c) a masked variable in the NAS interface,
+  d) encrypted in the repository with SOPS and age.
+
+  The agent transfers an entry only after consent, and empties `.secrets/` only once the replacement is confirmed
+  working. CI secrets go into GitHub Actions secrets (`gh secret set`, only with permission).
+
+Finally gitleaks scans the whole Git history.
+
+**Why.** Secrets left in a working folder outlive the project's attention; secrets deleted too early break the
+program. The procedure moves each one to a safe, working home.
+
+**Rejected alternatives.** "Delete `.secrets/` at the end": the running program may still need them. "Leave them where
+they are": with GitHub, a later mistake could publish them.
+
+**Applies when.** Closing milestone.
+
+---
+
+## FIN-09 Records: complete; remove from Git per variant
+
+**Rule.** The records (DOC-02) are complete: session summaries, decisions, reviews, reports. Then, depending on
+`permissions`:
+
+| Variant | `records/` |
+| --- | --- |
+| Local only | stays in Git |
+| Local first, then GitHub | removed from Git before the upload (`git rm -r --cached records/`, entry in `.gitignore`) |
+| Full GitHub | removed from Git and therefore deleted on GitHub |
+
+In both GitHub variants the folder stays locally, outside Git. That `records/` stays visible in the Git history is
+explicitly accepted; therefore the records never contain passwords, tokens or personal data, which the agent checks
+before removing them.
+
+**Why.** The records explain how the program came about; they are valuable for the user and for agents, but they are
+not part of the published program.
+
+**Rejected alternatives.** "Rewrite history to remove the records": force-pushing and rewriting history are on the
+block list (AUT-08), and the records contain nothing that needs hiding.
+
+**Applies when.** Closing milestone of the first finished program; in later cycles only for "local only" (the folder
+is already out of Git otherwise).
+
+---
+
+## FIN-10 Upload to GitHub per variant
+
+**Rule.** For "local first, then GitHub" the upload happens in the closing milestone, only with permission:
+
+1. Toolchain files above the threshold move to the project's own toolchain release (SET-07); the base image is
+   mirrored into the project's registry (SET-08).
+2. Upload as chosen in planning (`permissions`, follow-up question):
+   - **Full history:** push `main` with its complete history. Possible only if no file in the history ever exceeded
+     GitHub's limit of 100 MiB; otherwise only the fresh start is offered.
+   - **Fresh start:** the complete history is kept locally in the branch `archive/local-history`; the final state is
+     pushed as the first commit of the online repository.
+3. From then on every further development also goes to the online repository (GIT-09), with branch protection
+   (GIT-11).
+
+For "full GitHub" the closing milestone is merged through its pull request like every other milestone.
+
+**Why.** "Local first" users want to publish a finished result. The two upload forms let them choose between a
+complete history and a clean start, without losing either locally.
+
+**Rejected alternatives.** "Always push the full history": some users do not want their experiments public. "Always
+start fresh": others want the history; both choices are legitimate.
+
+**Applies when.** Closing milestone, variant "local first, then GitHub".
+
+---
+
+## FIN-11 Independent review of the whole project
+
+**Rule.** A rule review and an acceptance review (REV-01) run over the whole project, not just the last milestone, in
+a fresh context (REV-02). Every finding is fixed or justified in the final report.
+
+**Why.** Milestone reviews see their milestone. Patterns that drifted across milestones are only visible from the
+whole.
+
+**Rejected alternatives.** "The milestone reviews add up to a project review": they never looked at the connections
+between milestones.
+
+**Applies when.** Closing milestone.
+
+---
+
+## FIN-12 Final report, changelog, `AGENTS.md`, feedback question
+
+**Rule.** Before the done message:
+
+- the final report in `records/reports/`, in the order of REV-04 (deviation log first),
+- `CHANGELOG.md` complete, in both languages if the working language is German,
+- `AGENTS.md` updated: project decisions, deviations, project rules, current state,
+- the collected questions from autonomous mode asked (AUT-10).
+
+After the done message the agent asks the feedback question (REV-05).
+
+**Why.** The final report is what the user reads to accept the program; `AGENTS.md` is what the next agent reads to
+continue it. Both must describe the finished state.
+
+**Rejected alternatives.** "Report done and write the report afterwards": the report is part of the result.
+
+**Applies when.** Closing milestone.

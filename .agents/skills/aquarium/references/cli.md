@@ -1,0 +1,268 @@
+# Command line (CLI)
+
+The Aquarium command standard: one command catalog, Linux structure with DOS verbs, one name per thing, the same
+commands in single calls, the interactive shell and the MCP server. Load this file whenever a command is planned,
+added or changed. `myprog` stands for the program name (SET-10).
+
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+
+---
+
+## CLI-01 The CLI is mandatory and complete
+
+**Rule.** Every program has a CLI, and it is complete: everything the user can do in any interface (web, MCP) can also
+be done with a CLI command. A parity test checks that every use case reachable from an interface has its command.
+Every command supports `--json`.
+
+**Why.** The CLI is the interface for scripts, schedulers, containers without a browser and AI agents. A function that
+exists only in the web interface cannot be automated.
+
+**Rejected alternatives.** "CLI only for batch functions": users then need the browser for tasks that a script could
+do. "The web API is the automation interface": it needs a running server, authentication and HTTP; a command needs
+none of that.
+
+**Applies when.** Always.
+
+---
+
+## CLI-02 One command catalog is the single source
+
+**Rule.** Every command is defined once, in the command catalog (`app.catalog`): name, object type, arguments with
+type, requirement and default, short and long description, at least one example, JSON output schema, possible exit
+codes, permission level, and whether it changes or deletes data. From the catalog are generated: the `argparse`
+parser, the shell commands, the MCP tools (MCP-01), `--help`, `--help --json` and `docs/cli.md`.
+
+The parser is always built with `argparse` from the standard library.
+
+**Why.** Five places that describe the same command drift apart within weeks. One catalog makes CLI, shell, MCP and
+documentation agree by construction.
+
+**Rejected alternatives.** "click or typer": third-party dependencies for what the standard library does, and their
+decorators would become a second place that defines commands. "Hand-written `docs/cli.md`": it drifts (DOC-10).
+
+**Applies when.** Always.
+
+---
+
+## CLI-03 Command form: Linux structure, DOS verbs
+
+**Rule.** Every command has this form:
+
+```text
+myprog [global options] <verb> [<object>] [<arguments>] [--options]
+```
+
+- Everything lowercase; names of several words use hyphens (`--keep-last`, `photo-album`).
+- The verb comes first, then the object. A DOS verb if one fits exactly; otherwise a standard verb (CLI-04); otherwise
+  a new English verb (CLI-10).
+- The object type is always singular (`job`, `backup`, `user`).
+- Options in GNU style: `--name value` or `--name=value`; `--` ends the options; `-` stands for stdin or stdout.
+
+Examples:
+
+```text
+myprog dir job --status failed --sort date
+myprog type job 42 --json
+myprog new user anna --role admin
+myprog edit user anna --role viewer
+myprog del job 42 --yes
+myprog set log.level debug
+myprog run import --input /media/scans --dry-run
+myprog restore myprog-1.4.0-backup-2026-10-19T14-30Z.tar.gz --dry-run
+```
+
+**Why.** Linux conventions make the commands work with pipes, scripts and every tool that expects them. DOS verbs are
+short, well known and unambiguous, and they give every program the same vocabulary.
+
+**Rejected alternatives.** "Subcommand per object (`myprog job list`)": the object-first form multiplies verbs per
+object and invites different verbs for the same action. "Pure Unix verbs (`ls`, `rm`)": cryptic for users without a
+Linux background.
+
+**Applies when.** Every command.
+
+---
+
+## CLI-04 Fixed verbs and their meaning
+
+**Rule.** These verbs have a fixed meaning, which is never reinterpreted:
+
+| Verb | Origin | Meaning |
+| --- | --- | --- |
+| `dir` | DOS | list objects of a type; `--sort name\|date\|size`, `--reverse`, `--limit`, `--since`, `--until`, type-specific filters |
+| `type` | DOS | show one object completely |
+| `new` | – | create an object |
+| `edit` | DOS | change fields of an object (`--field value`) |
+| `del` | DOS | delete an object (confirmation) |
+| `copy` | DOS | duplicate an object |
+| `move` | DOS | move an object to another place or group |
+| `ren` | DOS | rename an object |
+| `find` | DOS | search objects by text or properties |
+| `tree` | DOS | show a hierarchy |
+| `set` | DOS | settings: `set` (all), `set <key>`, `set <key> <value>`, `set <key> --reset` |
+| `backup`, `restore`, `verify` | DOS | create, restore, verify a backup |
+| `run` | – | start a defined task or pipeline as a job |
+| `stop` | – | cancel a running job |
+| `resume`, `retry` | – | continue a job; retry its failed items |
+| `import`, `export` | – | take data in from outside; give data out |
+| `dump` | – | write a database as CSV |
+| `health`, `status` | Linux/Docker | state for the health check (exit code and a short line only); overview like the status page |
+| `serve`, `shell`, `mcp`, `manage` | – | web server, interactive shell, MCP server, Django administration (Django only) |
+
+**Why.** A verb that means the same everywhere is learned once. Fixed meanings also let agents guess commands
+correctly.
+
+**Rejected alternatives.** "Let each project choose its verbs": every program would speak a dialect.
+
+**Applies when.** Every command.
+
+---
+
+## CLI-05 Global options
+
+**Rule.** These options work with every command, also after the command:
+
+| Option | Meaning |
+| --- | --- |
+| `-h`, `--help` | help for the program or the command |
+| `--version` | program version (global only) |
+| `-v`, `-vv` | more output: INFO, DEBUG logs on stderr |
+| `-q` | errors only |
+| `--json` | machine-readable output (CLI-06) |
+| `-y`, `--yes` | confirm without asking (CLI-07) |
+| `-n`, `--dry-run` | show exactly what would happen, change nothing |
+| `--lang <code>` | language of messages |
+| `--no-color` | no colors; the environment variable `NO_COLOR` does the same |
+
+Only these options have short forms. There are no commands `help` or `ver` and no `/?`, in the shell neither.
+
+**Why.** Users and scripts expect `--help` and `--version`. A small, fixed set of global options works the same in
+every Aquarium program.
+
+**Rejected alternatives.** "A `help` command next to `--help`": two names for one thing (CLI-08). "Short forms for
+project options": they collide across programs and are hard to remember.
+
+**Applies when.** Every command.
+
+---
+
+## CLI-06 Output, `--json` schema, exit codes
+
+**Rule.**
+
+- Data goes to stdout; messages, progress and logs go to stderr, so that output can be piped.
+- `--json` prints the result in a fixed, versioned schema (`schema_version`), described in the catalog and tested.
+  Descriptions in `--help --json` are always in English plus the UI languages.
+- Exit codes follow ARC-11.
+- `NO_COLOR` is respected, and information never depends on color alone.
+- Human output uses texts from i18n (UI-15); the CLI output module is the one place that writes user output.
+
+**Why.** Separate channels and a stable JSON schema let scripts and agents rely on the output; a schema version lets
+it evolve without breaking them.
+
+**Rejected alternatives.** "Parse the human output": it changes with every wording fix. "JSON without a schema
+version": consumers cannot tell which form they are reading.
+
+**Applies when.** Every command.
+
+---
+
+## CLI-07 Confirmation and `--yes`; no silent destruction
+
+**Rule.** Commands that change or delete data ask for confirmation. The warning names the scope and the effect ("2,314
+files in /media/photos will be overwritten"). Without a terminal and without `--yes`, the command aborts with exit
+code 2. `--dry-run` shows exactly what would happen. There is no `--force`; confirmation always goes through `--yes`.
+The chosen data protection (DAT) applies in addition.
+
+**Why.** Destruction must be deliberate. Aborting without a terminal makes a forgotten `--yes` in a script fail safely
+instead of hanging or proceeding.
+
+**Rejected alternatives.** "Proceed without asking when there is no terminal": a script typo could wipe data.
+"`--force` next to `--yes`": two flags for one decision.
+
+**Applies when.** Every command that changes or deletes data.
+
+---
+
+## CLI-08 One name per thing: no aliases, lowercase only
+
+**Rule.** Every command, object type and option has exactly one name. No aliases, no synonyms, no uppercase, no
+underscores or camelCase, no unlisted abbreviations, no hidden commands. Uppercase input in the shell produces a hint
+with the correct lowercase name, not an alias.
+
+**Why.** Aliases double what users, documentation, tests and agents have to know, and they make the parity and drift
+tests ambiguous.
+
+**Rejected alternatives.** "Aliases for convenience (`ls` for `dir`)": convenience for one user is confusion for the
+next, and agents use whichever they saw first.
+
+**Applies when.** Every command.
+
+---
+
+## CLI-09 Interactive shell
+
+**Rule.** `myprog shell` starts an interactive shell with the same commands as single calls, without the program name.
+The only shell-specific commands are `cls` (clear the screen) and `exit`. There are no other commands with the same
+effect (no `clear`, `quit`, `bye`). The shell is part of the core.
+
+**Why.** Users who work with the program for a while want a session instead of retyping the program name; with
+identical commands, nothing new has to be learned.
+
+**Rejected alternatives.** "A shell with its own command set": two vocabularies for one program. "No shell": the
+container would have to be started for every single command.
+
+**Applies when.** Always.
+
+---
+
+## CLI-10 Creating project-specific commands
+
+**Rule.** Every new command is created in these steps and recorded in the plan (function ID, acceptance criteria):
+
+1. **Action and object:** what does the user do, and to what? One command does exactly one action on exactly one
+   object type.
+2. **Verb, in this order:** (a) a verb from CLI-04 whose fixed meaning fits exactly; (b) otherwise a new English verb:
+   one word, imperative, lowercase, no abbreviation, not a synonym of an existing verb. Forbidden, for example: `ls`,
+   `list`, `show`, `get`, `rm`, `remove`, `create`, `add`, `update`, `start`, `cancel`, `clear`. A new verb is added
+   to the project's verb table in `docs/cli.md` and then means the same for every object type.
+3. **Object type:** singular, lowercase, hyphenated. An existing type is reused; a new type is registered with a
+   description in the catalog. Commands without an object (for example `backup`) only when there is exactly one
+   target.
+4. **Arguments:** identifiers and paths as positional arguments, at most two. Everything else as `--option`.
+5. **Options:** reuse existing option names with the same meaning (`--status`, `--since`, `--until`, `--limit`,
+   `--sort`, `--reverse`, `--input`, `--output`, `--all`, `--name`). New options long and hyphenated, without a short
+   form. No `--force`. No yes/no values as positional arguments.
+6. **Classify:** permission level (`read`, `operate`, `admin`), changes data yes/no, deletes yes/no, confirmation
+   yes/no, data protection.
+7. **Register in the catalog** (CLI-02); parser, shell command, MCP tool, help and documentation follow.
+8. **Test:** parser test, parity test, JSON schema test, confirmation and `--yes` tests for changing commands, doc
+   drift test.
+
+**Why.** A fixed procedure makes commands created by different agents in different sessions look as if one person
+designed them.
+
+**Rejected alternatives.** "Name commands case by case": that is how `list`, `ls` and `show` end up side by side.
+
+**Applies when.** Every new or changed command.
+
+---
+
+## CLI-11 Discovery chain for AI agents
+
+**Rule.** An AI agent must find the commands easily, and the way there is described exactly:
+
+1. the README section "For AI agents and scripts", which names the next steps,
+2. `docs/cli.md`, generated from the catalog,
+3. `myprog --help --json`, with a fixed schema version,
+4. OCI image labels pointing to the documentation and the command reference,
+5. `/llms.txt` for programs with a web interface,
+6. the MCP server's `tools/list` (MCP).
+
+`AGENTS.md` names the same chain.
+
+**Why.** Agents increasingly operate programs, not just build them. A known, documented chain lets any agent find the
+full command set without reading code.
+
+**Rejected alternatives.** "Agents can read the source": slow, error-prone and impossible from outside the container.
+
+**Applies when.** Always.

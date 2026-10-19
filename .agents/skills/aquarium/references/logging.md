@@ -1,0 +1,201 @@
+# Logging (LOG)
+
+What the user sees and what the program records travel on separate channels. In the container the log goes to stderr,
+so that `docker logs` and the NAS log views show it. Load this file throughout the build.
+
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+
+---
+
+## LOG-01 Three channels: messages, progress, log
+
+**Rule.**
+
+| Channel | Purpose | Where |
+| --- | --- | --- |
+| Messages | what the user should read | CLI: stderr through the output module, texts from i18n; web: the page |
+| Progress | what the program is doing: phase, "2,314 of 80,000", remaining time | CLI: one updating line on a terminal, otherwise single lines at fixed intervals; web: job status through htmx polling; no extra package |
+| Log | tracing and troubleshooting | stderr (container log), optionally files (LOG-08) |
+
+The log is never a data source for program logic. Job status and the undo log live in the database.
+
+**Why.** Users need short, translated messages; troubleshooting needs complete, structured records. Mixing them makes
+both worse.
+
+**Rejected alternatives.** "Log messages are the user output": untranslatable, too detailed, and they change with
+every log tweak.
+
+**Applies when.** Always.
+
+---
+
+## LOG-02 Standard library logging, configured once
+
+**Rule.** The standard library `logging`, one `logging.getLogger(__name__)` per module, configured once in
+`bootstrap.py` from `logging.yaml` (`dictConfig`). Errors follow the error hierarchy (ARC-09): no bare `except:`, no
+silent `pass`.
+
+**Why.** The standard library is enough and is what every library already logs to.
+
+**Rejected alternatives.** "structlog or loguru": a dependency for what a formatter and a filter do.
+
+**Applies when.** Always.
+
+---
+
+## LOG-03 logfmt
+
+**Rule.** Every log event is one logfmt line with fixed key-value pairs, for example:
+
+```text
+ts=2026-10-19T14:30:05.123+00:00 level=error event=tool_failed tool=exiftool file=IMG_0042.jpg ms=45 error_id=E-3F9A
+```
+
+Every event has a fixed name and context fields instead of composed sentences. Timestamps are ISO 8601 with UTC offset
+and milliseconds; encoding UTF-8. Console and files use the same format, configured in `logging.yaml`.
+
+**Why.** logfmt is readable by people and filterable by machines (`grep`, Loki, the NAS log view) without a JSON
+viewer.
+
+**Rejected alternatives.** "JSON logs": hard to read in `docker logs` and in NAS log views. "Free text": cannot be
+filtered reliably.
+
+**Applies when.** Always.
+
+---
+
+## LOG-04 Fixed meaning of levels
+
+**Rule.**
+
+| Level | For |
+| --- | --- |
+| DEBUG | details per item and tool call (arguments, duration); off by default |
+| INFO | run started and finished, phase changes, progress checkpoints at fixed intervals, migrations |
+| WARNING | recoverable: item skipped, unknown XML key |
+| ERROR | item or operation failed; the run continues |
+| CRITICAL | the program aborts |
+
+Console verbosity for CLI commands: default WARNING, `-v` INFO, `-vv` DEBUG, `-q` errors only. Long-running services
+(`serve`, `mcp`) log at the level set in the settings, INFO by default.
+
+**Why.** Fixed meanings let users filter by level and know what they will see.
+
+**Rejected alternatives.** "INFO for everything noteworthy": the log becomes noise, and real problems drown.
+
+**Applies when.** Always.
+
+---
+
+## LOG-05 Error IDs
+
+**Rule.** Every ERROR and CRITICAL event gets a short error ID (for example `E-3F9A`). It appears in the log line, in
+the message to the user and on the status page; with file logging also in `error.log` together with the full
+traceback.
+
+**Why.** The ID connects what the user saw with the full record, without showing a traceback to the user.
+
+**Rejected alternatives.** "Timestamps as reference": several errors per second are common in batch runs.
+
+**Applies when.** Always.
+
+---
+
+## LOG-06 Mandatory events and the event enum
+
+**Rule.** All event names are members of one `Enum`, documented in `docs/operations.md` and checked by the doc drift
+test. Mandatory events:
+
+- `run_started`: version, architecture, Python version, configuration sources, arguments without secrets,
+- `run_finished`: duration, counts done/skipped/failed, exit code,
+- `tool_failed`: tool, return code, shortened stderr, item,
+- `mcp_call` (MCP-04), `migration_applied` (DAT-04), `backup_created` and `backup_restored` (BAK).
+
+**Why.** Fixed event names make logs searchable across versions and programs.
+
+**Rejected alternatives.** "Free event names": the same event gets three names in three modules.
+
+**Applies when.** Always.
+
+---
+
+## LOG-07 Multiple processes log through a queue
+
+**Rule.** With `ProcessPoolExecutor` all processes log through a `QueueHandler` to a listener in the main process.
+
+**Why.** Several processes writing to one stream or file interleave lines and break rotation.
+
+**Rejected alternatives.** "Each process writes its own file": logs of one run would be scattered.
+
+**Applies when.** The `parallel` block uses processes.
+
+---
+
+## LOG-08 Container logging: stderr, optional files on `/data/logs`
+
+**Rule.** By default the program logs only to stderr, which `docker logs` and the log views of Unraid, TrueNAS and
+Portainer show. Error messages name the error ID and `docker logs`. Log files are optional, switched on by a setting:
+`app.log` (every event from the set level, one logfmt line each) and `error.log` (WARNING and above, with the full
+traceback as a readable block), both with size-based rotation (size and count from YAML) on `/data/logs`.
+
+**Why.** Containers are expected to log to stderr; the platform collects and rotates. Files help when the platform's
+log view is too short-lived, so they are available but not forced.
+
+**Rejected alternatives.** "Always write files": duplicates the platform's log and fills the data volume. "Never
+files": some NAS log views keep only a few hundred lines.
+
+**Applies when.** Always.
+
+---
+
+## LOG-09 Ring buffer for the status page
+
+**Rule.** The web interface keeps the most recent events of level WARNING and above, and job events, in an in-memory
+ring buffer (size from YAML) for the status page (UI-13). It is never persisted and passes through the same secret
+filter as the log (LOG-11).
+
+**Why.** The status page shows recent problems without reading log files or the container log.
+
+**Rejected alternatives.** "Read the log files": they may be off (LOG-08). "Store events in the database": the log is
+not a data source (LOG-01).
+
+**Applies when.** Programs with a web interface.
+
+---
+
+## LOG-10 Web request logging
+
+**Rule.** Per request: method, path, status and duration, without query strings. `/health` is not logged.
+
+**Why.** Query strings can carry personal data or tokens; health checks every few seconds would drown everything else.
+
+**Rejected alternatives.** "Full access logs": a privacy and secret risk, and the reverse proxy already has them.
+
+**Applies when.** Programs with a web interface.
+
+---
+
+## LOG-11 No secrets in logs
+
+**Rule.** Logs never contain passwords, tokens, secret keys or the contents of secret files. A logging filter masks
+known secret values and fields. Logs stay local; the program never transmits them.
+
+**Why.** Logs are copied into bug reports, forums and support chats. A secret in a log is a published secret.
+
+**Rejected alternatives.** "Be careful when logging": one careless argument dump is enough.
+
+**Applies when.** Always.
+
+---
+
+## LOG-12 Log tests
+
+**Rule.** Tests check with `caplog`: the mandatory events, the error ID in log and message, and the absence of
+secrets.
+
+**Why.** Logging breaks silently; only a test notices that an event went missing or a secret got in.
+
+**Rejected alternatives.** "Logging is not worth testing": it is the only record when something goes wrong at a user's
+site.
+
+**Applies when.** Always.

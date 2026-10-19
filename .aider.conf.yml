@@ -1,0 +1,4 @@
+# Project instructions: this project follows AGENTS.md and the Aquarium skill. Do not add rules here.
+read:
+  - AGENTS.md
+  - .agents/skills/aquarium/SKILL.md

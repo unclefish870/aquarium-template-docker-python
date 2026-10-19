@@ -1,0 +1,274 @@
+# Quality (QUA)
+
+Quality is measured, not hoped for: every style rule that can be checked is bound to a tool, and every test level has
+a purpose. Load this file throughout the build and at every milestone check.
+
+Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
+
+---
+
+## QUA-01 Newest stable Python, pinned, patched before release
+
+**Rule.** The project uses the newest stable Python version (never a pre-release), pinned exactly in
+`config/build/targets.toml`, and brought to the newest patch release before every release. If a required dependency
+does not support the newest version yet (no official wheels for both architectures, PRI-12), the agent reports it as
+an important decision (W5) with a proposal, usually the previous version until the dependency catches up. Every
+toolchain update checks whether the newest version has become possible.
+
+**Why.** New Python versions bring performance, security fixes and language features; staying current in small steps
+is cheaper than jumping several versions later. Missing wheels are the one legitimate reason to wait.
+
+**Rejected alternatives.** "Stay on an older version for stability": security support ends, and the eventual jump is
+larger. "Build missing wheels ourselves": the toolchain would contain files nobody else verified (REL-01).
+
+**Applies when.** Always; on every toolchain update and before every release.
+
+---
+
+## QUA-02 Full type hints, mypy strict
+
+**Rule.** All code has complete type hints in modern syntax (`list[str]`, `X | None`) and passes `mypy --strict`. No
+`Any` without a comment giving the reason.
+
+**Why.** Types document contracts and catch a whole class of errors before tests run. Strict mode prevents gradual
+erosion.
+
+**Rejected alternatives.** "Types where helpful": the unhelpful places are where the bugs hide. "pyright instead of
+mypy": both are good; one checker keeps one set of behaviours.
+
+**Applies when.** Always.
+
+---
+
+## QUA-03 Ruff configuration and justified per-file ignores
+
+**Rule.** ruff lints and formats with this configuration in `pyproject.toml`:
+
+```toml
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E","W","F","I","N","UP","B","SIM","C90","PL","D","S","PTH",
+          "RUF","TID","ARG","ERA","T20"]
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 10
+max-statements = 40
+max-nested-blocks = 3
+```
+
+`T20` forbids `print`, `ERA` commented-out code, `S` checks security, `PTH` enforces `pathlib`. `max-nested-blocks`
+(PLR1702) is a preview rule, enabled explicitly. Rules are suspended only where they are deliberately broken, with a
+reason: `T20` in the CLI output module (the one place for user output), `S603` in tool adapters (calling a subprocess
+is their purpose, secured by SEC-02). Type stubs (for example `types-PyYAML`) are development dependencies.
+
+**Why.** Limits on complexity, arguments and nesting keep functions readable; one formatter ends style discussions.
+
+**Rejected alternatives.** "Black plus flake8 plus isort": three tools for what ruff does alone. "Relax limits when
+code gets complex": the limits exist to signal that the code should be split.
+
+**Applies when.** Always.
+
+---
+
+## QUA-04 Comments and docstrings
+
+**Rule.**
+
+- Inline comments only for the why: business logic, edge cases, workarounds, the intent of complex regexes or formulas
+  (for example the source of a calculation). At most one or two lines, English only. If more is needed, the code or
+  the name is wrong.
+- Docstrings (Google style, ruff `D`) are mandatory for everything public. They describe the contract: what the
+  function does, `Args`, `Returns`, `Raises`, side effects.
+- Module docstring: one line on the module's role in the architecture.
+
+**Why.** Code says what; only comments can say why. Contracts in docstrings let callers use a function without reading
+it.
+
+**Rejected alternatives.** "Comment every step": comments that repeat the code go stale and add noise.
+
+**Applies when.** Always.
+
+---
+
+## QUA-05 What a senior never writes
+
+**Rule.** Not allowed: banner and step comments, emojis, docstrings that only repeat the signature, `try/except`
+around everything or `except Exception: pass`, defensive checks against the type system, pure pass-through wrappers,
+"clever" one-liners (nested comprehensions, chained walrus expressions, complex lambdas), names such as `data`,
+`result`, `temp`, `manager`, `helper`, `utils.py`.
+
+**Why.** These are the typical marks of code that was produced, not designed. Each one costs the next reader time.
+
+**Rejected alternatives.** "Allow them where they are harmless": they never stay isolated.
+
+**Applies when.** Always; reviews treat them as findings.
+
+---
+
+## QUA-06 Guard clauses
+
+**Rule.** Invalid cases are handled at the start of a function with an early `return` or `raise`. Validation of
+foreign input stays at the system boundaries; the core does not re-check what the types guarantee.
+
+**Why.** Early exits keep the main path unindented and readable. Checking at the boundary once is enough.
+
+**Rejected alternatives.** "Nested if-else for every case": the main path disappears in indentation.
+
+**Applies when.** Always.
+
+---
+
+## QUA-07 Rule of three
+
+**Rule.** Logic is abstracted only on the third repetition. Facts (values, paths, texts, defaults) are never
+duplicated (PRI-13); this rule is about logic only.
+
+**Why.** A wrong abstraction is worse than two similar places; by the third occurrence the common shape is clear.
+
+**Rejected alternatives.** "Abstract at the second occurrence": two cases rarely show what varies.
+
+**Applies when.** Always.
+
+---
+
+## QUA-08 Measure before optimizing
+
+**Rule.** Optimisation happens only after a measurement with the profiler (`cProfile`). Data structures are chosen by
+access pattern (a set instead of a list for lookups); lookup columns in SQLite get an index.
+
+**Why.** Guessed bottlenecks are usually wrong; optimised code is harder to read, so it must pay off.
+
+**Rejected alternatives.** "Write fast code from the start": premature optimisation at the expense of clarity.
+
+**Applies when.** Always.
+
+---
+
+## QUA-09 Test levels
+
+**Rule.** Tests are organised in levels:
+
+| Level | What | With |
+| --- | --- | --- |
+| `unit/` | domain and use cases | fake adapters from `tests/fakes/`, no I/O |
+| `contract/` | the same suite against the fake and the real adapter | makes sure fakes do not lie |
+| `integration/` | real adapters with bundled tools | `tmp_path`, small fixtures |
+| `e2e/` | the program in its container | real start, real volumes |
+| `structure/` | rules about the repository itself (QUA-13) | file system and metadata |
+
+Fixtures have a clear license, preferably generated by the tests themselves.
+
+**Why.** Fast unit tests give feedback on every step; contract tests keep the fakes honest; end-to-end tests prove the
+image works as shipped.
+
+**Rejected alternatives.** "Mocks instead of fakes": mocks test calls, not behaviour, and drift silently. "Only
+end-to-end tests": slow, and failures do not point to the cause.
+
+**Applies when.** Always.
+
+---
+
+## QUA-10 Coverage, test first, acceptance criteria IDs in tests
+
+**Rule.** Coverage is at least 90 % for the kernel and for the domain and application layers of every module. For
+every acceptance criterion the test is written first (red), then the code (green). Every acceptance criterion has at
+least one test that names its ID (for example in the test name or a marker).
+
+**Why.** Test first proves that the test can fail. The ID connects plan, test and proof (FIN-03).
+
+**Rejected alternatives.** "100 % coverage": the last percent costs more than it finds. "Coverage of adapters":
+adapters are covered by contract and integration tests, where line coverage says little.
+
+**Applies when.** Always.
+
+---
+
+## QUA-11 Mutation testing
+
+**Rule.** Mutation testing (mutmut) checks whether the tests really detect errors. At least 80 % of mutants are killed
+in the domain and application layers; every surviving mutant is killed by a new test or justified in the report. It
+runs at every milestone for the changed modules and in full before every release and in the closing milestone. It runs
+in the CI, not in the agent's session; the agent evaluates the result. Without GitHub CI (variants "local only" and
+"local first") the agent starts it locally in the dev container as a separate run.
+
+**Why.** Coverage shows which lines ran, not whether a wrong line would be noticed. Mutation testing does.
+
+**Rejected alternatives.** "Mutation testing on every step": far too slow. "Never": coverage alone rewards tests
+without assertions.
+
+**Applies when.** Milestones, releases, the closing milestone.
+
+---
+
+## QUA-12 Property-based testing for parsers and adapters
+
+**Rule.** Every parser and adapter is tested with Hypothesis: tool outputs, file names, configuration and settings
+loaders, the backup manifest, import formats.
+
+**Why.** Parsers fail on inputs nobody thought of. Hypothesis generates them systematically.
+
+**Rejected alternatives.** "Example-based tests only": they test the cases the author already knew.
+
+**Applies when.** Every parser and adapter.
+
+---
+
+## QUA-13 Structural tests
+
+**Rule.** `tests/structure/` checks the repository itself:
+
+- **doc drift:** every CLI command, configuration key, exit code, log event, database table and use case is documented
+  (DOC-10),
+- **parity:** every use case reachable from an interface has its CLI command (CLI-01),
+- **bilingual:** bilingual documents have both parts with the same structure (DOC-06),
+- **blocks:** every file is assigned exactly once in `blocks.toml` (BLK-03), no orphans after pruning,
+- **pointer files:** they contain only the pointer (DOC-12),
+- **rule files:** the Aquarium rule files match their checksums (PRI-06), the rules block in `AGENTS.md` matches the
+  skill (PRI-13),
+- **consistency of forced duplicates** (PRI-13).
+
+**Why.** These rules are about the repository, not the code, and they would erode silently without a test.
+
+**Rejected alternatives.** "Check them in reviews": a review that has to remember thirty mechanical checks misses
+some.
+
+**Applies when.** Always; they run in the fast gate.
+
+---
+
+## QUA-14 Quality gates (fast / full)
+
+**Rule.** Gates run in the dev container with `scripts/gates fast` and `scripts/gates full`:
+
+| Gate | Fast (every commit, pre-commit hook) | Full (milestone, release, closing) |
+| --- | --- | --- |
+| ruff check and format, mypy strict, import-linter | yes | yes |
+| unit, contract and structural tests | yes | yes |
+| gitleaks | yes | yes |
+| Biome (web), ESLint and `vue-tsc` (Vue) | yes | yes |
+| integration tests, coverage | – | yes |
+| property-based tests at full strength | – | yes |
+| mutation testing | – | changed modules; all at release and closing |
+| pip-audit, license audit, security gate (SEC-13) | – | yes |
+| image build per chosen architecture, ldd gate, start and `health` | – | yes |
+| end-to-end tests in the container; Playwright (web); Vitest (Vue) | – | yes |
+| log tests (LOG-12), web header, debug and health tests | in unit tests | yes |
+
+The CI runs the same scripts. When the GitHub CI runs mutation testing, the local `scripts/gates full` skips it
+(QUA-11). A gate is never weakened to turn it green (AUT-08).
+
+**Why.** Fast gates keep every commit sound without slowing the work; full gates prove the milestone. Running the same
+scripts locally and in the CI means "green here" equals "green there".
+
+**Rejected alternatives.** "All gates on every commit": too slow, so they get skipped. "Gates only in the CI":
+problems surface after pushing, or never, for local projects.
+
+**Applies when.** Always.

@@ -1,0 +1,39 @@
+<!-- Template for docs/adr/<NNNN>-<slug>.md. ADRs are program documentation: English, plus German in the same file if
+the working language is German (DOC-06). Rule form: PRI-10. -->
+# ADR <NNNN>: <title>
+
+Status: <proposed / accepted / superseded by ADR NNNN> · Date: <YYYY-MM-DD> · Decided by: <user / owner / agent under
+the deviation authority>
+Related: <rule IDs, acceptance criteria IDs, decisions D<n>>
+
+## Context
+
+<The situation and the requirement that forces a decision.>
+
+## Rule
+
+<What is decided, stated as a rule.>
+
+## Why
+
+<True, concrete reasons that relate to this project. If it is the user's decision, say so.>
+
+## Rejected alternatives
+
+- <Alternative>: <technically suitable, but …>
+
+## Applies when
+
+<The scope of the decision.>
+
+## Consequences
+
+<For architectures, image size, maintenance, licenses, users.>
+
+<!-- Only for deviations under the deviation authority (AUT-07): -->
+## Deviation record
+
+- Trigger: <failing acceptance criterion or gate, with evidence>
+- Attempts at level 1 and 2: <three each, with results>
+- Prescribed means that was not enough: <…>
+- Commits: <…> (revert to undo)
