@@ -6,7 +6,8 @@ commits, reviews and deviation records. This file is generated from the referenc
 | File | Prefix | Rules | Load when |
 | --- | --- | --- | --- |
 | [principles.md](principles.md) | PRI | PRI-01–PRI-15 | in every phase |
-| [planning.md](planning.md) | PLN | PLN-01–PLN-18 | for the start round, discovery, targeted questions, the plan and every extension cycle |
+| [planning.md](planning.md) | PLN | PLN-01–PLN-20 | for the start round, discovery, targeted questions, the plan, every extension cycle and whenever the playground is used during the build |
+| [conversion.md](conversion.md) | CNV | CNV-01–CNV-10 | together with `planning.md` as soon as the user brings an existing program, and together with `setup-milestone.md` for the setup step of a conversion |
 | [autonomy.md](autonomy.md) | AUT | AUT-01–AUT-11 | when writing the plan (mode and working agreement) and throughout the build phase |
 | [setup-milestone.md](setup-milestone.md) | SET | SET-01–SET-13 | together with `blocks.md`, `release.md` and `container.md` for M1-S1 |
 | [closing-milestone.md](closing-milestone.md) | FIN | FIN-01–FIN-12 | together with `review.md`, `documentation.md`, `git-workflow.md` and `security.md` |
@@ -28,7 +29,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 258 rules in 22 files.
+Total: 270 rules in 23 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -42,13 +43,13 @@ Total: 258 rules in 22 files.
 | PRI-06 | User-initiated loosening in the user's own copy |
 | PRI-07 | Prescribed means and additions |
 | PRI-08 | Non-open-source and unlicensed components |
-| PRI-09 | The agent recommends, the user decides |
+| PRI-09 | Recommendation or equal options, by the kind of question |
 | PRI-10 | Project rules use the same rule form |
 | PRI-11 | Proportionality: the template baseline is intended, additions need a requirement |
 | PRI-12 | Dependency quality |
 | PRI-13 | Single source of truth; forced duplicates need a consistency test |
 | PRI-14 | Data is not code |
-| PRI-15 | Nothing is installed: the image brings everything |
+| PRI-15 | Installing is strictly regulated: the image brings everything |
 
 ## Planning (PLN) – [planning.md](planning.md)
 
@@ -67,11 +68,28 @@ Total: 258 rules in 22 files.
 | PLN-11 | No silent assumptions |
 | PLN-12 | Brainstorming only for open project questions |
 | PLN-13 | No scope drift; suggestions list |
-| PLN-14 | Template code is the base; no project code before approval; spikes with consent |
+| PLN-14 | Template code is the base; no project code before approval; experiments in the playground |
 | PLN-15 | Inbox: collect, incorporate, clean up |
 | PLN-16 | Design phase for web interfaces |
-| PLN-17 | Converting an existing project |
+| PLN-17 | Converting an existing program |
 | PLN-18 | Extension cycles: the program keeps growing, always by the rules |
+| PLN-19 | Scope: six options; the scope changes, the quality never |
+| PLN-20 | Playground: compare variants, decide, rebuild, delete |
+
+## Conversion (CNV) – [conversion.md](conversion.md)
+
+| ID | Rule |
+| --- | --- |
+| CNV-01 | Two ways to convert; the user decides |
+| CNV-02 | Inventory before anything changes |
+| CNV-03 | Deviation report: what complies stays, what differs is rebuilt |
+| CNV-04 | Planning a conversion |
+| CNV-05 | Characterisation tests before any change |
+| CNV-06 | The setup step of a conversion |
+| CNV-07 | Git history and the existing repository |
+| CNV-08 | Licenses and copyright of existing code |
+| CNV-09 | Existing tools, CI and configuration |
+| CNV-10 | Migration of user data |
 
 ## Autonomy (AUT) – [autonomy.md](autonomy.md)
 
@@ -85,7 +103,7 @@ Total: 258 rules in 22 files.
 | AUT-06 | Escalation ladder |
 | AUT-07 | Six criteria for every deviation |
 | AUT-08 | Block list: never, even with the authority |
-| AUT-09 | Tools in autonomous mode: project-local yes, system-wide never |
+| AUT-09 | Tools: into the project by the rules, onto the machine only with consent |
 | AUT-10 | Unavoidable questions are collected for the closing milestone |
 | AUT-11 | The deviation log opens the final report |
 
@@ -139,7 +157,7 @@ Total: 258 rules in 22 files.
 | GIT-09 | Three working variants |
 | GIT-10 | Push and publish only with permission |
 | GIT-11 | Branch protection on GitHub |
-| GIT-12 | Every milestone ends in a resumable state |
+| GIT-12 | Every step and every milestone ends in a resumable state |
 
 ## Review (REV) – [review.md](review.md)
 
@@ -336,11 +354,11 @@ Total: 258 rules in 22 files.
 
 | ID | Rule |
 | --- | --- |
-| CTR-01 | Platform prerequisite: Linux or WSL2 with Docker |
+| CTR-01 | Platform prerequisite: a Linux environment with Docker |
 | CTR-02 | Base image: Ubuntu LTS by digest |
 | CTR-03 | Runtime: python-build-standalone |
 | CTR-04 | Multi-stage Dockerfile; the runtime stage only copies |
-| CTR-05 | Install only from the toolchain, with hashes |
+| CTR-05 | Install only from the toolchain, with hashes; very large files from their source |
 | CTR-06 | Multi-arch images |
 | CTR-07 | No writes to the program directory; read-only file system |
 | CTR-08 | Bundled tzdata, identical time zones, `TZ` |
@@ -357,7 +375,7 @@ Total: 258 rules in 22 files.
 | --- | --- |
 | REL-01 | Toolchain release: contents, archives as delivered, never changed |
 | REL-02 | `update_toolchain` and Dependabot |
-| REL-03 | Toolchain decoupling and size threshold |
+| REL-03 | Toolchain location and size zones |
 | REL-04 | Base image mirror and Ubuntu sources |
 | REL-05 | Toolchain versions in project releases: the keep/delete question |
 | REL-06 | CI on every push, native runners for both architectures |

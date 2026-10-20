@@ -31,7 +31,7 @@ fixed order, leaves every project in the same clean starting state and keeps the
 **Rejected alternatives.** "Remove unused parts when they get in the way": they would be tested, updated and misread
 until then. "Set up before planning": what to remove depends on the answers to the mandatory items.
 
-**Applies when.** Every new project, once.
+**Applies when.** Every new project, once. A conversion runs it with the differences of CNV-06.
 
 ---
 
@@ -150,11 +150,12 @@ when needed (BLK-05).
 
 | Variant | Where the toolchain lives |
 | --- | --- |
-| Local only | in the local Git repository, regardless of size |
-| Local first, then GitHub | in the local Git repository; at the upload, files above the threshold move to the project's own toolchain release; a file above 100 MiB in the history rules out uploading the full history (FIN-10) |
-| Full GitHub | if every file is below 50 MiB and the whole set below 100 MiB: directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain` (W4, only with permission) |
+| Local only | in the local Git repository, by the size zones of REL-03 |
+| Local first, then GitHub | in the local Git repository; at the upload, files outside the small zone move to the project's own toolchain release or, in the large zones, to their source (REL-03); a file above 100 MiB in the history rules out uploading the full history (FIN-10) |
+| Full GitHub | small zone (every file below 50 MiB, the whole set below 100 MiB): directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain` (W4, only with permission), or for the large zones the source (REL-03) |
 
-No Git LFS (GitHub templates do not support it). Afterwards the project no longer depends on the Aquarium toolchain
+Very large packages and model files follow the size zones of REL-03 and may come directly from their source. No Git
+LFS (GitHub templates do not support it). Afterwards the project no longer depends on the Aquarium toolchain
 release. On toolchain updates the agent offers to take over newer Aquarium toolchain data (REL-02).
 
 **Why.** A project that keeps building from someone else's release breaks the day that release changes or disappears.
@@ -241,7 +242,7 @@ fills in its own section.
 
 **Rule.** The project records (DOC-02) are created in the first session, because the requirements summary and the plan
 live there (PLN-09, PLN-10). The setup step completes the structure (`README.md`, `sessions/`, `requirements.md`,
-`plan.md`, `decisions.md`, `inbox-index.md`, `design/` for web interfaces, `reviews/`, `reports/`,
+`plan.md`, `decisions.md`, `inbox-index.md`, `design/` for web interfaces (PLN-16), `reviews/`, `reports/`,
 `standards-feedback.md`) and commits it for the first time. During the build, `records/` is in Git in every variant;
 what happens to it at the end depends on the variant (FIN-09). The records are written only in the working language.
 

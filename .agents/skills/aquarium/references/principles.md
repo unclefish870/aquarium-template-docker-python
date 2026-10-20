@@ -152,7 +152,7 @@ and patterns. For additional tools (packages, external programs, JavaScript libr
 | **Overlap:** takes over a task for which a prescribed means exists (replacement or alternative) | (a) the requirement cannot be met with the prescribed means at a reasonable code size, (b) the user explicitly demands this tool, or (c) the function is impossible without it | user (W6, AUT-02), recorded as an ADR |
 | **No overlap:** does something entirely different or offers a special function no prescribed means covers | always, if it fulfils a requirement of the approved plan and no prescribed means covers it | in the plan with purpose and license; new during the build: W5 |
 
-In both cases the license rules (LIC-02), "Nothing is installed" (PRI-15) and dependency quality (PRI-12) apply
+In both cases the license rules (LIC-02), the installation rules (PRI-15) and dependency quality (PRI-12) apply
 without exception.
 
 **Reasonable code size.** Not reasonable means the prescribed means would require reimplementing what the tool does: a
@@ -163,7 +163,7 @@ codec. A few dozen extra lines are reasonable. The agent names both ways with an
 
 1. The concrete requirement with its acceptance criterion ID.
 2. The responsible prescribed means and why it is not enough, backed by documentation, measurement, size estimate or
-   an approved spike.
+   an approved playground experiment (PLN-20).
 3. The smallest tool that solves the problem.
 4. The consequences for architectures, image size, maintenance and licenses.
 
@@ -209,19 +209,44 @@ way. Publishing it is a different matter: it can violate the vendor's license an
 
 ---
 
-## PRI-09 The agent recommends, the user decides
+## PRI-09 Recommendation or equal options, by the kind of question
 
-**Rule.** Every open decision comes with options and a reasoned recommendation. "Everything as recommended" is always
-a valid answer. The agent asks only what is relevant for this program, bundled in short rounds (PLN-07). Anything
-already decided is never asked again.
+**Rule.** The user decides every open decision that the rules do not fix. How the agent presents it depends on the
+kind of question, not on a list of exceptions:
 
-**Why.** Users know their goal; the agent knows the trade-offs. A recommendation with a short reason lets a non-expert
-decide quickly and lets an expert disagree knowingly.
+| Kind | What it is | Examples | How it is asked |
+| --- | --- | --- | --- |
+| Fact | something already given on the user's side | the NAS in use, the AI tools in use, the architecture of the user's device, the data volume | no recommendation; the agent helps to find it out (where to look, which command) and never guesses |
+| Preference | taste, goals, time, risk appetite, life situation | working language, UI languages, scope, program name, design direction, autonomy mode, use of GitHub, report pauses | all options as equals, each with a short explanation and its consequences, in a neutral order, none marked |
+| Expert question | a better answer follows from the rules, the requirements or what is already answered | external storage, reverse proxy and HTTPS, building blocks, dependencies, edge cases | a recommendation with its reason is mandatory and comes first |
 
-**Rejected alternatives.** "Present neutral options without a recommendation": it pushes expert work onto the user.
+**The test.** Would an expert who knows everything about the project, but nothing about the user's personal situation
+and wishes, choose the same option every time? Yes: an expert question. No: a preference. Already settled on the
+user's side: a fact.
+
+**Follow-up rules.**
+
+- A fact the user cannot find out becomes an expert question: "what do we do while we do not know?" (for example,
+  build for both architectures).
+- A mixed question is split into its parts, and each part is asked by its kind.
+- The kind decides the answer type (PLN-05). Facts and preferences count only when the user states them. "Everything
+  as recommended" covers expert questions only. In autonomous mode the agent decides only expert questions itself
+  (AUT-03); a fact or preference that arises during an autonomous build gets a provisional choice and is asked in the
+  closing milestone (AUT-10).
+- The agent asks only what is relevant for this program, bundled in short rounds (PLN-07). Anything already decided is
+  never asked again.
+
+**Why.** Where a better answer exists, a recommendation with a short reason lets a non-expert decide quickly and lets
+an expert disagree knowingly. Where the answer depends on the user's taste, goals or life, a recommendation is only the
+agent's taste; users tend to accept it without noticing that the choice was never theirs. On a fact the agent can only
+guess, and a guess presented as a recommendation builds the wrong program.
+
+**Rejected alternatives.** "A recommendation on every question": it steers users on matters only they can judge.
+"Neutral options on every question": it pushes expert work onto the user. "A fixed list of questions without a
+recommendation": every new or project-specific question would need a new entry; the test decides any question.
 "Decide everything and inform afterwards": the user loses control over their own program.
 
-**Applies when.** Every decision that is not fixed by the rules.
+**Applies when.** Every decision that is not fixed by the rules, in every phase and mode.
 
 ---
 
@@ -372,22 +397,40 @@ dumped, diffed and migrated. Large working sets in lists run out of memory; SQLi
 
 ---
 
-## PRI-15 Nothing is installed: the image brings everything
+## PRI-15 Installing is strictly regulated: the image brings everything
 
-**Rule.** The target platform is a container runtime on Linux, or WSL2 with Docker on Windows (CTR-01). The image
-brings everything else. There is no `pip install`, no system dependency and no download at runtime or at the user's
-site.
+**Rule.** The image brings everything the program needs. Users never install anything for the program: no `pip
+install`, no system dependency, no download at container start or at runtime. Where installing happens at all, these
+rules apply:
 
-The build installs exclusively from the toolchain, verified by checksum (CTR-05). The development environment runs in
-the container too: on the host only Docker and Git are needed. The agent may help the user set up Docker and Git;
-system-wide installations happen only with the user's explicit consent, in every mode (AUT-09).
+| Where | Rule |
+| --- | --- |
+| Build and image | unchanged and strict: the build installs only from the toolchain, verified by checksum, and every stage after `fetch` runs without network (CTR-04, CTR-05). Only very large packages and model files may come directly from their source in `fetch`, always with SHA-256 (REL-03). The container never downloads anything. |
+| Host and development environment (dev container, playground) | only after the ladder below and only with the user's consent: for the development environment and the playground case by case or in advance for the project (AUT-04); for system-wide installations on the host always case by case (AUT-09). |
+| Playground | in addition: a license check first (would the package be allowed in the program, LIC-02?), then a trial installation without a toolchain entry is allowed (PLN-20). If the package goes into the program, it goes fully into the toolchain: checksum, license, `THIRD_PARTY_NOTICES.md`. |
 
-**Why.** A container that downloads at start or builds from live package indexes is neither reproducible nor safe
-against a compromised or vanished upstream. With everything in the toolchain, the same commit builds the same image
-years later, offline.
+**Ladder before installing anything on the host or in the development environment:**
+
+1. It can be done with what the toolchain already contains: nothing is installed. (Adding something to the toolchain
+   is not installing; it follows PRI-07, PRI-12 and W5.)
+2. It can be done with more effort: nothing is installed.
+3. Only if it cannot be done otherwise, or the effort can really no longer be justified: install by these rules.
+
+**Platform.** Docker needs a Linux kernel, so the host provides a Linux environment: Linux itself, WSL2 on Windows, a
+Linux VM on macOS (CTR-01). On the host only Docker (with buildx) and Git are needed; development runs in the container
+(CTR-11).
+
+**Why.** The user gets a finished image: it starts in seconds without downloading or compiling large libraries, its
+system libraries and Python packages were tested together, it runs offline, and nothing unpredictable happens at
+start. Building only from the toolchain means the same commit builds the same image years later, protects against
+compromised, confused or vanished upstream packages, and keeps the license audit on a fixed set. The full reasoning,
+with its honest costs, is in `docs/build.md` ("Why Aquarium bundles everything"). On the host, every installation
+changes something the project cannot version or revert; hence the consent and the ladder.
 
 **Rejected alternatives.** "Install dependencies at container start": slow, fragile and a supply-chain risk. "Install
 from PyPI during the build": convenient, but the result depends on the day of the build and on the availability of
-upstream services. "Develop on the host": every host differs; the dev container is identical to the build.
+upstream services, and version pins do not protect against replaced or confused packages. "Develop on the host":
+every host differs; the dev container is identical to the build. "Never install anything anywhere": some tasks need a
+tool the toolchain cannot provide, and the playground must be able to try a package before it is chosen.
 
 **Applies when.** Always.

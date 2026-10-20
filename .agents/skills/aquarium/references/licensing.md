@@ -19,7 +19,8 @@ template's own MIT license.
 **Rejected alternatives.** "A copyleft license for the program": it would restrict users who build on it, which
 contradicts the purpose of the template. "Drop the template line": violates the MIT license.
 
-**Applies when.** Always.
+**Applies when.** Always. A converted program whose copyright holders keep a copyleft license deviates from it by ADR
+(CNV-08).
 
 ---
 

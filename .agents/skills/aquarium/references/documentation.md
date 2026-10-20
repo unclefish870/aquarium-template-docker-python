@@ -45,7 +45,8 @@ records/
 │                           edge cases and assumptions, suggestions, plan changes, deviation log
 ├── decisions.md            decision log: what, who, when, origin, link to the ADR if architectural
 ├── inbox-index.md          every inbox item: relevant?, incorporated where, keep/delete (PLN-15)
-├── design/                 design directions and clickable prototypes (PLN-16)
+├── design/                 results of the design phase: directions with screenshots, choice, reason (PLN-16)
+├── conversion/             inventory and deviation report, only for conversions (CNV-02, CNV-03)
 ├── reviews/                rule review and acceptance review per milestone
 ├── reports/                milestone reports, final reports, test reports
 └── standards-feedback.md   collected feedback on the Aquarium rules (REV-05)
@@ -85,7 +86,7 @@ for the user and the agent, who share one working language.
 | `docs/index.md` | map of the documentation: every document with one sentence | always |
 | `docs/functional-spec.md` | complete functional specification (DOC-05) | always |
 | `docs/user-guide.md` | every function from the user's view, step by step, web and CLI, with screenshots (Playwright) | always |
-| `docs/installation.md` | installation per chosen deployment target: volumes, ports, environment variables, secrets, user ID, `TZ`, update, rollback, removal | always |
+| `docs/installation.md` | installation per chosen deployment target: volumes, ports, environment variables, secrets, user ID, `TZ`, update, rollback, removal; the Linux environment per host system (CTR-01) | always |
 | `docs/cli.md` | command reference, generated from the catalog | always |
 | `docs/mcp.md` | MCP server: profiles, setup per AI client | block `mcp` |
 | `docs/configuration.md` | every file and key: type, default, meaning, overridable, precedence; format exceptions | always |
@@ -95,8 +96,8 @@ for the user and the agent, who share one working language.
 | `docs/ui.md` | frontend level with reasons, design tokens, components, style guide, accessibility | web interface |
 | `docs/operations.md` | logs, event catalogue, error IDs, exit codes, status page, health check, troubleshooting | always |
 | `docs/security.md` | threat model with references to the code (SEC-13) | always |
-| `docs/development.md` | dev container, gate commands, test strategy, adding a module, use case or adapter | always |
-| `docs/build.md` | toolchain, `targets.toml`, release flow, standards updates | always |
+| `docs/development.md` | dev container per host system and editor (CTR-01, CTR-11), gate commands, test strategy, playground (PLN-20), adding a module, use case or adapter | always |
+| `docs/build.md` | "Why Aquarium bundles everything" (PRI-15), toolchain and size zones (REL-03), `targets.toml`, release flow, standards updates | always |
 | `docs/licensing.md`, `THIRD_PARTY_NOTICES.md` | license matrix, third-party components, source obligations | always |
 | `docs/patterns.md` | the project's own canonical patterns | once there is one |
 | `docs/glossary.md` | terms in English and German, the basis for consistent translations | working language German |
@@ -253,12 +254,13 @@ notes are English first, then German.
 
 **Rule.**
 
-- **Every step** is done only when code, tests and documentation (in every required language) are in the same commit
-  (GIT-04). The doc drift and bilingual tests run in the fast gate.
+- **Every step** is done only when code, tests, documentation (in every required language) and the updated "Current
+  state" in `AGENTS.md` are in the same commit, with the documentation checked for contradictions (GIT-04, GIT-12).
+  The doc drift and bilingual tests run in the fast gate.
 - **Every decision** goes into `records/decisions.md` immediately.
 - **Every session** ends with its summary in `records/sessions/`.
-- **Every milestone** ends with its report and reviews in `records/reports/` and `records/reviews/`, and `AGENTS.md`
-  "Current state" is updated (GIT-12).
+- **Every milestone** ends with its report and reviews in `records/reports/` and `records/reviews/`, and the resumable
+  state of GIT-12.
 - **Done:** final report, inbox closing, feedback question (FIN-07, FIN-12).
 
 **Why.** Documentation written later is written from memory. Written with the step, it is accurate and costs least.

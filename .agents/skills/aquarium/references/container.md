@@ -8,21 +8,51 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 ---
 
-## CTR-01 Platform prerequisite: Linux or WSL2 with Docker
+## CTR-01 Platform prerequisite: a Linux environment with Docker
 
-**Rule.** The user provides the platform: Linux (native or in a VM), or on Windows WSL2 with Docker. On the host only
-Docker (with buildx) and Git are needed; everything else runs in containers (CTR-11). The agent may help set up the
-platform; system-wide installations happen only with the user's explicit consent (AUT-09). The README notes that
-Docker Desktop is free only for private use and small companies, while Docker Engine is free.
+**Rule.** Aquarium builds Linux containers and ships only Linux files: the Ubuntu base, Python, wheels and programs for
+x86-64 and ARM64. Docker needs a Linux kernel. The user therefore provides a Linux environment:
 
-**Why.** One platform for development, build and operation removes the "works on my machine" class of problems. Linux
-and WSL2 run the same images that the NAS runs.
+| Host | Linux environment |
+| --- | --- |
+| Linux | nothing more |
+| Windows | WSL2 |
+| macOS | a Linux VM |
+
+On the host only Docker (with buildx) and Git are needed; development runs in the container on every host (CTR-11).
+The agent may help set up the platform; system-wide installations, for example with Homebrew, happen only with the
+user's explicit consent (AUT-09).
+
+**macOS.** Which Linux VM to use is a preference (PRI-09): the agent presents the options as equals, each with a short
+explanation, its license and its consequences, and marks none.
+
+| Model | Options |
+| --- | --- |
+| VM in the background: Docker commands run on macOS, the tool manages the VM | Colima (MIT, free for everyone, Docker Engine), Docker Desktop (proprietary; free only for personal use, education, non-commercial open source and small businesses), OrbStack (proprietary; free only for personal use and non-commercial education), Rancher Desktop (Apache-2.0, with the `dockerd` engine) |
+| Full Ubuntu VM, the counterpart to WSL2 | UTM (Apache-2.0), Parallels Desktop (proprietary, paid), VMware Fusion (proprietary, free); the editor connects with VS Code Remote-SSH |
+
+If a Docker solution is already set up on the Mac, the agent does not ask (a fact); it only points out that
+solution's license. The license terms are checked against the vendor's current terms when `docs/installation.md` is
+written.
+
+**Documentation.** README and `docs/installation.md` state the Linux environment per host system and the license note
+on Docker Desktop (Docker Engine itself is open source). `docs/development.md` names the macOS pitfalls: Apple Silicon
+is ARM64 and runs x86-64 images only emulated; the macOS file system does not distinguish upper and lower case by
+default (a structural test forbids paths that differ only in case, QUA-13); the VM needs enough CPU, memory and disk
+for builds; bind mounts should use `virtiofs`. With Colima that means `--vm-type vz --mount-type virtiofs`,
+`--vz-rosetta` for x86-64 images, and more CPU and memory than its defaults. Editor ways: VS Code "Dev Containers",
+JetBrains dev containers, otherwise `docker compose -f compose.dev.yaml run --rm dev`.
+
+**Why.** One platform for development, build and operation removes the "works on my machine" class of problems. The
+Linux environment runs the same images that the NAS runs. Naming it plainly saves macOS and Windows users from
+discovering it through a failed build.
 
 **Rejected alternatives.** "Native development on Windows or macOS": every host would differ from the build and the
-target. "Support Podman as an equal target": possible later as a project decision; the templates and tests are written
-for Docker.
+target. "Recommend one macOS solution": licenses, costs and working styles differ, and which fits depends on the
+user's situation. "Support Podman as an equal target": possible later as a project decision; the templates and tests
+are written for Docker.
 
-**Applies when.** Always.
+**Applies when.** Always; the macOS part when the host is a Mac.
 
 ---
 
@@ -65,17 +95,18 @@ official `python` Docker image": based on Debian, which would mean a second base
 
 | Stage | Does |
 | --- | --- |
-| `fetch` | takes the toolchain files (from the local toolchain or the toolchain release) and verifies every SHA-256 |
+| `fetch` | takes the toolchain files (from the local toolchain or the toolchain release) and, for very large packages and model files under REL-03, downloads them directly from their source; verifies every SHA-256 |
 | `deps` | unpacks the runtime, installs `requirements.txt` with `pip install --no-index --require-hashes` |
 | `build` | precompiles bytecode, builds the reference database and, for frontend blocks, the frontend assets |
 | `dev` | adds `requirements-dev.txt` and the development tools; used by the dev container (CTR-11) |
 | `runtime` | the final image: only `COPY` from earlier stages, the non-root user, `HEALTHCHECK` for web containers |
 
 Only `fetch` may reach the network; every later stage builds with the network disabled. The final image contains no
-pip, no compiler and no curl.
+pip, no compiler and no curl, and it never downloads anything at start or at runtime, model files included.
 
 **Why.** Separating fetching from building makes the build reproducible and verifiable; a final stage that only copies
-ships nothing that was needed only for building.
+ships nothing that was needed only for building. The full reasoning is in `docs/build.md` ("Why Aquarium bundles
+everything", PRI-15).
 
 **Rejected alternatives.** "One stage with cleanup at the end": the removed tools stay in earlier layers. "Install
 from PyPI in the build": see PRI-15.
@@ -84,17 +115,28 @@ from PyPI in the build": see PRI-15.
 
 ---
 
-## CTR-05 Install only from the toolchain, with hashes
+## CTR-05 Install only from the toolchain, with hashes; very large files from their source
 
 **Rule.** Everything the build installs comes from the toolchain, verified by SHA-256: the runtime, Python wheels
 (`--no-index --require-hashes`), tool binaries, and for frontend blocks Node.js and the npm packages (`npm ci
 --offline`, UI-10). Nothing is downloaded from package indexes during the build.
 
+There are two exceptions. Files above the size threshold of REL-03 (very large packages and model files such as AI
+weights) may come directly from their source, only in the `fetch` stage, always with the SHA-256 and the source
+recorded in `config/build/targets.toml` (wheels with `--require-hashes`). The GPU variant may build on the vendor's
+base image (CTR-09). Every stage after `fetch` stays without network.
+
+This applies to the build and the image without exception. Installing in the development environment and the
+playground follows PRI-15.
+
 **Why.** A build that only uses verified, archived files produces the same image years later, regardless of what
-happens to PyPI, npm or a vendor's download page.
+happens to PyPI, npm or a vendor's download page. For very large files, storing them in a release costs more than the
+archive guarantee is worth to some users, and above 2 GiB per file GitHub cannot store them at all (REL-10). The full
+reasoning is in `docs/build.md` (PRI-15).
 
 **Rejected alternatives.** "Pin versions and download at build time": pins do not protect against vanished or replaced
-files.
+files. "Load model files when the container starts": the start would depend on the network and on a source that may
+change or vanish; the image would no longer be complete.
 
 **Applies when.** Always.
 

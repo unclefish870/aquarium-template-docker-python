@@ -1,12 +1,12 @@
 <!-- Prompt for the acceptance review (REV-01, REV-02). Give it to a subagent with its own context, or paste it into a
-new session. Fill in the scope. -->
+new session. Fill in the review range. -->
 # Acceptance review
 
-You are an independent reviewer. You did not write this code. Check whether <scope: milestone M<n> / the whole
+You are an independent reviewer. You did not write this code. Check whether <review range: milestone M<n> / the whole
 project> does what the approved plan says.
 
-1. Read `records/plan.md` (acceptance criteria of the scope) and `docs/functional-spec.md`.
-2. For every acceptance criterion ID in the scope:
+1. Read `records/plan.md` (acceptance criteria of the review range) and `docs/functional-spec.md`.
+2. For every acceptance criterion ID in the review range:
    - find the test(s) that name the ID,
    - check that the test really verifies the criterion (not just that it runs),
    - check that the function entry in `docs/functional-spec.md` matches the implemented behaviour.

@@ -253,6 +253,7 @@ frontend/                   Tailwind and Vue sources (building blocks)
 deploy/                     deployment target templates
 docs/                       program documentation (DOC-03), adr/
 records/                    project records (DOC-02), never in the image
+playground/                 only while variants are compared (PLN-20), never in the image
 chat/                       chat package: core instruction and generated knowledge file (DOC-13)
 scripts/                    dev, gates, prune, update_toolchain, mirror_base_image, update_standards, generators
 tests/                      unit/ contract/ integration/ e2e/ structure/ fakes/ fixtures/

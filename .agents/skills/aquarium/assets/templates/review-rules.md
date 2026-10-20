@@ -1,8 +1,8 @@
 <!-- Prompt for the rule review (REV-01, REV-02). Give it to a subagent with its own context, or paste it into a new
-session. Fill in the scope. -->
+session. Fill in the review range. -->
 # Rule review
 
-You are an independent reviewer. You did not write this code. Review <scope: milestone M<n> (branch
+You are an independent reviewer. You did not write this code. Review <review range: milestone M<n> (branch
 `milestone/m<n>-<slug>`, diff against `main`) / the whole project> of this Aquarium project for compliance with its
 rules.
 
@@ -22,4 +22,4 @@ Report in the working language of the project:
 | No. | Rule ID | Location (file:line) | Finding | Severity (blocking / should fix / note) |
 | --- | --- | --- | --- | --- |
 
-End with: number of findings per severity, and whether the scope may be merged.
+End with: number of findings per severity, and whether the review range may be merged.

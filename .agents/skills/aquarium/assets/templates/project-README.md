@@ -30,6 +30,9 @@ below the English part (DOC-06). Remove sections 6 and 11 if they do not apply. 
 
 ## Quick start
 
+<Requirement in one sentence: Docker in a Linux environment – Linux itself, WSL2 on Windows, a Linux VM on
+macOS (CTR-01).>
+
 <Only the chosen deployment targets, each ready to copy. Example for plain Docker Compose:>
 
 ```bash

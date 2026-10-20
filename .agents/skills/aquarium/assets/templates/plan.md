@@ -8,10 +8,19 @@ Requirements: [requirements.md](requirements.md), version <n>
 
 Open: <N> of <M> mandatory items.
 
-| Key | Answer | Origin | Decided by | Reason |
-| --- | --- | --- | --- | --- |
-| `working_language` | <…> | <first message / round of questions / recommendation accepted / derived from rule> | <user / agent> | <…> |
-| <… every applicable item from PLN-05 …> | | | | |
+| Key | Kind | Answer | Origin | Decided by | Reason |
+| --- | --- | --- | --- | --- | --- |
+| `working_language` | preference | <…> | <first message / round of questions / recommendation accepted / derived from rule> | <user / agent> | <…> |
+| `scope` | preference | <…> | <…> | user | <…> |
+| <… every applicable item from PLN-05, with its kind (fact / preference / expert question / derived) …> | | | | | |
+
+## Scope
+
+Option: <trial: walking skeleton / trial: playground / minimal version / single modules / pre-release / full version>
+(PLN-19). First version: <0.1.0 / 1.0.0 / 1.0.0-beta.N>.
+
+<For single modules: the selected modules and the modules they depend on; the other modules of the module cut are
+"planned, not built yet".>
 
 ## Non-goals
 
@@ -19,16 +28,15 @@ Open: <N> of <M> mandatory items.
 
 ## Module cut
 
-| Module | Business area | Use cases | Depends on |
-| --- | --- | --- | --- |
-| `<name>` | <…> | <…> | <public interfaces of …> |
+| Module | Business area | Use cases | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| `<name>` | <…> | <…> | <public interfaces of …> | <in this scope / planned, not built yet> |
 
 ## Working agreement
 
 | Question | Agreed |
 | --- | --- |
 | Autonomy mode | <interactive / guided / autonomous (includes the deviation authority)> |
-| Scope | <minimal version first / full scope> |
 | Checks during the build | <…> |
 | Report pauses | <…> |
 | Own acceptance | <…> |
@@ -36,6 +44,8 @@ Open: <N> of <M> mandatory items.
 | New session per milestone | <…> |
 | Step commits | <…> |
 | Milestone merge | <…> |
+| Playground on the agent's own initiative | <allowed / only after asking> |
+| Installations in the development environment and the playground | <ask every time / allowed in advance for this project> |
 
 ## Milestones
 
@@ -51,6 +61,9 @@ Open: <N> of <M> mandatory items.
 | Step | Content | Function IDs | Acceptance criteria |
 | --- | --- | --- | --- |
 | M<n>-S1 | closing checklist (FIN-01) | – | M<n>-S1-AC1 every item of FIN-01 done |
+
+<Scope "pre-release" (PLN-19): closing milestone → release `1.0.0-beta.N` → milestone "trial and feedback" → second
+closing milestone → `1.0.0`.>
 
 ## Edge cases and assumptions
 

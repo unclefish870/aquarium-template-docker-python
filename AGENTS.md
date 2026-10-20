@@ -31,22 +31,24 @@ round of the skill (§4).
    decisions are final; deviate only as PRI-03, PRI-05 and PRI-06 allow. Never edit the skill files. (PRI-01–PRI-06)
 3. Never simply refuse a wish: prescribed means first, then a middle path, then an architecture change, then a rule
    deviation with consequences and the user's explicit decision. (PRI-04, PRI-05)
-4. Recommend, let the user decide, never ask twice. At most three questions per round, recommendation first, own
-   answer always possible. (PRI-09, PLN-07)
+4. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
+   facts; never ask twice. At most three questions per round, own answer always possible. (PRI-09, PLN-07)
 5. Start round: working language, deployment targets, architecture, AI tools. Then listen, confirm summaries, ask the
    transition question before targeted questions. (PLN-02–PLN-04)
 6. Completion gate: no plan approval and no project code while an applicable mandatory item is open. (PLN-05, PLN-06)
-7. No project code before plan approval; build only what the approved plan contains; own ideas go to the suggestions
-   list. (PLN-13, PLN-14)
+7. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
+   suggestions list; experiments only in `playground/`, never moved into the program. (PLN-13, PLN-14, PLN-19, PLN-20)
 8. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
 9. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. (GIT-02–GIT-08)
 10. Push, release, registry and repository settings only with permission. (GIT-10)
-11. Important decisions (W1–W7) are asked in guided mode; decisions the agent makes itself are logged at once. The
-    block list applies in every mode. (AUT-02, AUT-03, AUT-08)
-12. Nothing is installed: the image brings everything; the build installs only from the toolchain with checksums; the
-    host needs only Docker and Git; system-wide installations only with explicit consent. (PRI-15, CTR-05, AUT-09)
+11. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
+    questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
+12. The image brings everything: the build installs only from the toolchain with checksums (very large files directly
+    from their source in `fetch`); the container never downloads. On the host and in the development environment
+    install only with consent and only if the toolchain cannot do it. The host needs a Linux environment with Docker
+    and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
 13. Modular monolith: business modules with domain, application and adapters; other modules only through the public
     interface; import-linter enforces it. (ARC-02–ARC-05)
 14. One canonical pattern per concept; the template code is the reference. (ARC-08)
@@ -66,8 +68,8 @@ round of the skill (§4).
     the project records only in the working language. (DOC-06, DOC-09)
 23. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
     (LIC-02, PRI-08)
-24. Every milestone and session ends in a resumable state: `AGENTS.md` "Current state", session summary, report.
-    (GIT-12)
+24. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
+    documentation consistent; session summary and milestone report. (GIT-12)
 25. Collect feedback on the Aquarium rules in `records/standards-feedback.md`; show it and send it only with consent,
     after the done message. (REV-05)
 <!-- aquarium:end rules-summary -->

@@ -78,7 +78,8 @@ are tested in the template CI. "Tiers instead of blocks": tiers bundle needs tha
 **Rule.** `config/build/blocks.toml` is the manifest of all blocks. For each block it lists: files (paths or globs),
 lines in `requirements*.txt`, tests, documentation sections, import-linter contracts, toolchain entries, the blocks it
 requires, and whether it is default-kept or template-only. A structural test assigns every file of the repository to
-exactly one owner: the core, one block, or template-only.
+exactly one owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by
+`scripts/prune` (PLN-20).
 
 **Why.** Pruning and restoring are only reliable if the manifest is complete. The test turns "complete" from a promise
 into a fact.

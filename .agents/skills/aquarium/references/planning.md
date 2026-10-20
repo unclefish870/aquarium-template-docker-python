@@ -1,7 +1,8 @@
 # Planning (PLN)
 
-How a project goes from the first message to an approved plan, and how it keeps growing afterwards. Load this file for
-the start round, discovery, targeted questions, the plan and every extension cycle.
+How a project goes from the first message to an approved plan, and how it keeps growing afterwards, including its
+scope and the playground. Load this file for the start round, discovery, targeted questions, the plan, every
+extension cycle and whenever the playground is used during the build.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
 
@@ -41,22 +42,27 @@ way to say when the program is done.
 **Rule.** The start round has four fixed questions, asked in this order. Anything the first message already answers is
 not asked. The three-questions-per-round limit (PLN-07) does not apply to the start round.
 
-1. **Working language** (`working_language`): English or German. This question is asked in both languages because the
-   user's language is not yet known. From then on the assistant talks to the user in the chosen language. The
-   program's UI languages are a separate question (`ui_languages`, PLN-05).
-2. **Deployment targets** (`deployment_targets`, multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS,
-   plain Docker/Compose, or the user's own answer.
-3. **Architecture** (`architecture`): x86-64, ARM64 or both. The assistant derives a recommendation from the
-   deployment targets and explains in one sentence how the user can find out what their device uses.
-4. **AI tools** (`ai_tools`, multiple choice): every AI tool the user works with. The answer decides which pointer
-   files stay (SET-05).
+1. **Working language** (`working_language`, preference): English or German. This question is asked in both languages
+   because the user's language is not yet known. From then on the assistant talks to the user in the chosen language.
+   The program's UI languages are a separate question (`ui_languages`, PLN-05).
+2. **Deployment targets** (`deployment_targets`, fact, multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer,
+   CasaOS, plain Docker/Compose, or the user's own answer.
+3. **Architecture** (`architecture`, fact): x86-64, ARM64 or both. The assistant explains in one sentence how the user
+   can find out what their devices use. If the user cannot find out, the question becomes an expert question with the
+   recommendation "both" (PRI-09).
+4. **AI tools** (`ai_tools`, fact, multiple choice): every AI tool the user works with. The answer decides which
+   pointer files stay (SET-05).
+
+The kinds follow PRI-09: no recommendation on the language, the targets or the tools; for the architecture only the
+fallback above.
 
 **Why.** These four answers shape everything after them: the language of every conversation, the deployment templates,
 the toolchain and image architectures, and the files each agent loads. Asking them first prevents rework.
 
 **Rejected alternatives.** "Infer the language from the first message": a German speaker may write the first line in
 English; the choice also decides whether documentation is bilingual (DOC-06), so it is asked. "Ask the architecture
-later": it determines the toolchain and the CI matrix.
+later": it determines the toolchain and the CI matrix. "Recommend the architecture from the deployment targets": the
+targets do not say which hardware the user owns; a guess presented as a recommendation builds the wrong image.
 
 **Applies when.** The first session of a new project.
 
@@ -107,57 +113,64 @@ not "everything" for the user.
 matter when or where it was answered: in the first message, in a round of questions or in material the user provided.
 Only what is missing is asked.
 
-**Answer types**
+**Kinds and answer types.** Every item has a kind (PRI-09), and the kind decides when it counts as answered:
 
-| Type | Counts as answered when |
-| --- | --- |
-| Explicit only | the user states it. No default, never assumed. Anything read from the user's material is confirmed through the requirements summary (PLN-09). Choosing the recommended option counts as stating it. |
-| Recommendation acceptable | the user chooses an option or answers "everything as recommended". |
-| Derived | a fixed rule derives it from items already answered. |
+| Kind | Answer type | Counts as answered when |
+| --- | --- | --- |
+| Fact | explicit only | the user states it. The agent helps to find it out and never assumes it. A fact the user cannot find out becomes an expert question about what to do meanwhile. |
+| Preference | explicit only | the user chooses one of the equal options or gives their own answer. Nothing is preselected or marked. |
+| Expert question | recommendation acceptable | the user chooses an option, accepts the recommendation, or answers "everything as recommended". |
+| Derived | – | a fixed rule derives it from items already answered. |
+
+Anything read from the user's material is confirmed through the requirements summary (PLN-09). A mixed item is split,
+and each part follows its own kind.
 
 **Always**
 
-| Key | Content | Answer type |
+| Key | Content | Kind |
 | --- | --- | --- |
-| `working_language` | English or German (PLN-02) | explicit only |
-| `deployment_targets` | Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, other (PLN-02) | explicit only |
-| `architecture` | x86-64, ARM64 or both; recommendation derived from the deployment targets | explicit only |
-| `ai_tools` | every AI tool in use; decides the pointer files (SET-05) | explicit only |
-| `purpose` | goal and constraints, as the confirmed requirements summary | explicit only |
-| `io_definition` | inputs and outputs | explicit only |
-| `non_goals` | what the program explicitly does not do | recommendation acceptable (the agent proposes) |
-| `program_name` | name of image, repository and command; the internal package stays `app` | recommendation acceptable |
-| `ui_type` | browser interface yes/no; if yes, criteria D1–D4 (Flask or Django, UI-01); batch or automation cases | derived; the criteria themselves explicit only |
-| `ui_languages` | languages of the program's interface; German alone is allowed | explicit only |
-| `building_blocks` | which building blocks stay (BLK-02); backup and MCP stay unless the user refuses them | recommendation acceptable; removing a default-kept block explicit only |
-| `storage` | what belongs to the program and stays on its `/data` volume, and where the data it processes lives (external database, NAS share, S3); the agent must actively recommend external storage for processed data | recommendation acceptable |
-| `backup` | keep backup and restore (default); schedule, encryption, location, backup of external data (BAK) | recommendation acceptable; refusal explicit only |
-| `gpu` | GPU acceleration needed, and from which vendor | explicit only |
-| `permissions` | Git variant: local only / local first, then GitHub / full GitHub (GIT-09); for "local first", the follow-up: full history or fresh start (FIN-10), noting that toolchain files above 100 MiB in the history allow only the fresh start; release and container registry yes/no; GitHub account and repository | explicit only |
-| `dependencies` | packages and bundled tools with purpose and license class | recommendation acceptable; weak copyleft, AGPL and non-open-source only explicit (W3) |
-| `autonomy_level` | interactive, guided or autonomous for the build phase; autonomous includes the deviation authority (AUT-05) | explicit only |
-| `workflow_agreements` | every point of the working agreement (AUT-04) | recommendation acceptable |
-| `edge_cases` | already processed, missing permissions, empty input, concurrent runs, and program-specific edge cases | recommendation acceptable; every assumption confirmed |
+| `working_language` | English or German (PLN-02) | preference |
+| `deployment_targets` | Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, other (PLN-02) | fact |
+| `architecture` | x86-64, ARM64 or both (PLN-02) | fact; if unknown, expert question (both) |
+| `ai_tools` | every AI tool in use; decides the pointer files (SET-05) | fact |
+| `scope` | one of six options (PLN-19) | preference |
+| `purpose` | goal and constraints, as the confirmed requirements summary | preference |
+| `io_definition` | inputs (what the user has) and outputs (what the user wants) | fact (inputs), preference (outputs) |
+| `non_goals` | what the program explicitly does not do; the agent lists candidates from the requirements, none marked | preference |
+| `program_name` | name of image, repository and command; the internal package stays `app` | preference |
+| `ui_type` | browser interface yes/no; if yes, criteria D1–D4 (Flask or Django, UI-01); batch or automation cases | derived; the criteria themselves by their kind |
+| `ui_languages` | languages of the program's interface; German alone is allowed | preference |
+| `building_blocks` | which building blocks stay (BLK-02); backup and MCP stay unless the user refuses them | expert question; removing a default-kept block explicit only |
+| `storage` | where the data the program processes lives today (external database, NAS share, S3), and what belongs to the program on its `/data` volume; the agent must actively recommend external storage for processed data | fact (where the data lives), expert question (the storage concept) |
+| `backup` | keep backup and restore (default); schedule, encryption, location, backup of external data (BAK) | expert question; the available locations are a fact; refusal explicit only |
+| `gpu` | which GPU the devices have, and whether the program uses it | fact (hardware), expert question (use) |
+| `permissions` | Git variant: local only / local first, then GitHub / full GitHub (GIT-09); for "local first", the follow-up: full history or fresh start (FIN-10), noting that toolchain files above 100 MiB in the history allow only the fresh start; release and container registry yes/no; GitHub account and repository | preference (account and repository: fact) |
+| `dependencies` | packages and bundled tools with purpose and license class | expert question; weak copyleft, AGPL and non-open-source only explicit (W3) |
+| `autonomy_level` | interactive, guided or autonomous for the build phase; autonomous includes the deviation authority (AUT-05) | preference |
+| `workflow_agreements` | every point of the working agreement (AUT-04) | per point, as AUT-04 states; in autonomous mode four points are derived from the mode |
+| `edge_cases` | already processed, missing permissions, empty input, concurrent runs, and program-specific edge cases | expert question; every assumption confirmed |
 
 **When applicable**
 
-| Key | Condition | Content | Answer type |
+| Key | Condition | Content | Kind |
 | --- | --- | --- | --- |
-| `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | recommendation acceptable (by kind of data) |
-| `accessibility` | web interface | baseline (always) or WCAG 2.2 AA | recommendation acceptable (baseline) |
-| `network_access` | web interface | this machine only / home network / internet | explicit only |
-| `reverse_proxy` | web interface reachable beyond this machine | yes/no, which one | recommendation acceptable (yes) |
-| `https` | web interface reachable beyond this machine | yes/no | recommendation acceptable (yes) |
-| `notifications` | the program has long-running jobs, schedules or backups | whether and how to notify (e-mail, ntfy, Gotify, Telegram and others); the user provides the service | explicit only |
-| `data_volume` | data grows with the input, or parallelism is considered | realistic data volume for streaming and benchmark; an estimate is enough | explicit only |
-| `migration` | converting an existing project (PLN-17) | approval of the deviation report, migration path of user data | explicit only |
+| `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
+| `accessibility` | web interface | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
+| `network_access` | web interface | this machine only / home network / internet | preference |
+| `reverse_proxy` | web interface reachable beyond this machine | yes/no, which one | expert question (yes); an existing proxy is a fact |
+| `https` | web interface reachable beyond this machine | yes/no | expert question (yes) |
+| `notifications` | the program has long-running jobs, schedules or backups | whether and how to notify (e-mail, ntfy, Gotify, Telegram and others); the user provides the service | preference (whether), fact (the service) |
+| `data_volume` | data grows with the input, or parallelism is considered | realistic data volume for streaming and benchmark; an estimate is enough | fact |
+| `conversion_path` | converting an existing program (PLN-17) | Aquarium into the existing repository, or the program into the template (CNV-01) | expert question (by the source material) |
+| `migration` | converting an existing program (PLN-17) | approval of the deviation report (CNV-03), migration path of user data (CNV-10) | preference (the user's approval; explicit only) |
 
 **Derived, no question**
 
 | Key | Derived from |
 | --- | --- |
 | `frontend_level` | the frontend levels and the Tailwind and Vue criteria (UI-05, UI-07, UI-08) applied to the confirmed requirements; provisional until the design phase confirms it (UI-05) |
-| `toolchain_location` | `permissions` and the size threshold (REL-03) |
+| `toolchain_location` | `permissions` and the size zones (REL-03); in the large zone a preference of the user, in autonomous mode fixed to "directly from the source" |
+| `version` | the first version follows from `scope` (PLN-19) |
 
 For `reverse_proxy` and `https`, the assistant explicitly recommends both for anything beyond "this machine only"; the
 user decides. If the user declines, the assistant names the consequences openly (for example, passwords travelling in
@@ -167,8 +180,8 @@ clear text across the network) and records an ADR (SEC-07).
 questions, recommendation accepted, derived from rule), decider and reason. Open rows block plan approval. `AGENTS.md`
 (section "Project decisions") repeats the decisions in short form, because `records/` may leave Git later (DOC-02).
 
-**Why.** Missing answers become silent assumptions, and silent assumptions become the wrong program. Answer types tell
-the agent where it may recommend and where only the user may speak.
+**Why.** Missing answers become silent assumptions, and silent assumptions become the wrong program. The kinds tell the
+agent where it must recommend, where it presents equal options and where only the user knows the answer.
 
 **Rejected alternatives.** "A default for every item": some items, such as the UI language or what may be published,
 must never be guessed. "One fixed form at the start": see PLN-01.
@@ -204,16 +217,21 @@ the same without forcing an order on the conversation. "Start building and ask l
   round (the start round is exempt, PLN-02).
 - **Progress.** Above every round: "Open: N of M mandatory items". M counts the applicable items; if an answer changes
   the count, the assistant says so in half a sentence.
-- **Form of every question.** Topic; one sentence on the trade-off or risk; numbered options with the recommendation
-  first; the recommendation's short reason; the user's own answer always possible.
-- **Answer path.** If the tool has a native question tool (multiple choice), use it. Otherwise options carry a number
-  and a letter, and the answer reads, for example, `1a 2b 3c`. Every question offers the user's own input as an
-  option.
+- **Form of every question,** by its kind (PRI-09): topic; one sentence on the trade-off or risk; then
+  - **expert question:** numbered options with the recommendation first and its short reason;
+  - **preference:** numbered options as equals, each with a short explanation and its consequences, in a neutral order
+    (for example by size or alphabetically), none marked;
+  - **fact:** how to find the answer (where to look, which command), with options only where the answers are known
+    (for example the deployment targets);
+  - the user's own answer is always possible.
+- **Answer path.** If the tool has a native question tool (multiple choice), use it; mark an option as recommended only
+  in an expert question. Otherwise options carry a number and a letter, and the answer reads, for example, `1a 2b 3c`.
+  Every question offers the user's own input as an option.
 - **Language.** Questions and help texts in the working language, understandable without expert knowledge. The skill
   contains no fixed text blocks.
 
-**Why.** Every question costs the user attention. Few, well-prepared questions with a clear recommendation get better
-answers than many open ones.
+**Why.** Every question costs the user attention. Few, well-prepared questions get better answers than many open ones:
+a clear recommendation where a better answer exists, a fair comparison where only the user's taste can decide.
 
 **Rejected alternatives.** Markdown checkboxes as click targets (not clickable in chat interfaces); a counter
 "question X of Y" (Y changes with every branch); fixed text blocks in one language (the user may speak another).
@@ -233,8 +251,9 @@ answers than many open ones.
 | 3 Devil's advocate | actively searches for edge cases, asks for a reason for every project wish, runs a pre-mortem of failures |
 
 The review depth applies only to the user's wishes, never to the fixed rules; those are decided. On every level the
-fixed rules are enforced, a provable defect is named, and all mandatory items stay mandatory. Level 2 applies without
-asking. The assistant mentions the other levels once; the user can switch at any time.
+fixed rules are enforced, a provable defect is named, and all mandatory items stay mandatory. Level 2 is the default
+fixed by this rule and applies without asking; it is not an open question in the sense of PRI-09. The assistant
+mentions the other levels once; the user can switch at any time.
 
 **Why.** Some users want speed, others want to be challenged. A default that fits most, with a stated way to switch,
 serves both without a question.
@@ -268,7 +287,8 @@ user (PRI-09).
 **Rule.** The plan in `records/plan.md` contains:
 
 - the confirmed requirements (link to `records/requirements.md`) and non-goals,
-- the module cut (ARC-03),
+- the scope and the first version (PLN-19),
+- the module cut (ARC-03), for the whole program even if the scope builds only part of it,
 - milestones made of single steps; milestone M1 starts with the setup step M1-S1 (SET-01), and the last milestone is
   the closing milestone (FIN-01),
 - steps cut as vertical slices: one use case complete with tests, so that each step is one atomic commit (GIT-04),
@@ -310,14 +330,15 @@ at the worst moment.
 ## PLN-12 Brainstorming only for open project questions
 
 **Rule.** Brainstorming is used only for open questions of the project, never for fixed rules. It lists all options
-with advantages and disadvantages first, then, clearly separated, the recommendation. The choice and the rejected
-options are recorded as an ADR.
+with advantages and disadvantages first; then, clearly separated, the recommendation if it is an expert question, or
+no recommendation if it is a preference (PRI-09). If the options can only be judged by trying them, the playground
+compares them (PLN-20). The choice and the rejected options are recorded as an ADR.
 
 **Why.** Open project questions benefit from seeing the whole option space. Fixed rules are decided (PRI-02);
 brainstorming them would reopen them.
 
 **Rejected alternatives.** "Recommend directly without options": the user cannot judge a recommendation without seeing
-what it was chosen over.
+what it was chosen over. "Recommend on matters of taste too": see PRI-09.
 
 **Applies when.** Open project questions in planning and extension cycles.
 
@@ -338,18 +359,20 @@ without paying that cost before the user wants them.
 
 ---
 
-## PLN-14 Template code is the base; no project code before approval; spikes with consent
+## PLN-14 Template code is the base; no project code before approval; experiments in the playground
 
 **Rule.** The template already contains code: the core and the building blocks. It is the base of every project.
 Project-specific code is written only after plan approval. Before that, the agent may read, run and explain the
-template code. A throwaway experiment (spike) to settle a technical question, such as a parallelism measurement, is
-allowed only with the user's consent; its result goes into the plan, never into the product as production code.
+template code. A throwaway experiment to settle a technical question, such as a parallelism measurement, runs only in
+the playground (PLN-20); before plan approval only with the user's consent in each case. Its result goes into the plan
+or the records, never into the product as production code.
 
 **Why.** Code written before the plan is approved encodes decisions that have not been made. The template code is
 different: it is the agreed baseline every project starts from.
 
 **Rejected alternatives.** "Prototype the real program while planning": prototypes tend to become the product, with
-all the shortcuts they were allowed to take.
+all the shortcuts they were allowed to take. "Experiments anywhere in the repository": they mix with the product and
+are hard to remove completely.
 
 **Applies when.** Before plan approval.
 
@@ -380,14 +403,16 @@ forever. "Keep it only in the chat": the next session or another agent would not
 **Rule.** If the program has a web interface, a design phase comes before the first interface is implemented:
 
 1. Capture the user's style: wishes, examples, material in `inbox/`.
-2. Build two to three design directions as clickable HTML prototypes in `records/design/`.
-3. The user chooses one.
-4. Write the design tokens into `ui.json`.
-5. Build the style guide page `/styleguide` (development mode only).
-6. Then implement the interface.
+2. Build two to three design directions as clickable HTML prototypes in the playground (`playground/design/`, PLN-20).
+3. The user chooses one. The design direction is a preference: the directions are shown side by side as equals,
+   without a recommendation (PRI-09).
+4. Record the result in `records/design/`: the directions with screenshots, the choice and its reason.
+5. Write the design tokens into `ui.json`.
+6. Build the style guide page `/styleguide` (development mode only).
+7. Then implement the interface; the prototypes are deleted with the playground topic.
 
 The design phase is a planned step of the plan and ends by confirming the frontend levels (UI-05). The prototypes are
-records, not product code (PLN-14). Playwright (building block) lets the assistant see, test and check the
+playground code, never product code (PLN-14). Playwright (building block) lets the assistant see, test and check the
 accessibility of the interface (UI).
 
 **Why.** Users judge an interface by seeing and clicking it, not by reading about it. Choosing between concrete
@@ -400,22 +425,22 @@ changing it is expensive. "One prototype only": the user has nothing to compare 
 
 ---
 
-## PLN-17 Converting an existing project
+## PLN-17 Converting an existing program
 
-**Rule.** An existing program is brought into Aquarium in these steps:
-
-1. Inventory: structure, dependencies, licenses, tests, formats, data storage.
-2. Deviation report against the rules, with an effort estimate.
-3. Questions to the user with the same mandatory items as for a new project (`migration` applies).
-4. Characterisation tests record the current behaviour before anything is changed.
-5. A conversion plan in milestones; every step preserves behaviour.
-6. A migration path for user data, with backup; user data is never discarded.
+**Rule.** When the user brings an existing program or repository, the agent loads `conversion.md` and follows it
+(CNV-01 to CNV-10). In short: what already meets the rules stays as it is; what is built differently is rebuilt to
+the standard. The agent offers two ways (Aquarium into the existing repository, or the program into the template) with
+a recommendation by the source material; the user decides. Inventory, deviation report, characterisation tests and a
+migration path for user data come before any change. Planning follows the same phases and mandatory items as a new
+project, plus `conversion_path` and `migration` (PLN-05).
 
 **Why.** Rebuilding a working program without first pinning down its behaviour loses features nobody remembered to
-mention. Characterisation tests make the conversion safe.
+mention, and its users' data needs a safe way across. The details only matter for conversions, so they live in a file
+of their own.
 
 **Rejected alternatives.** "Start over from the template and port features": undocumented behaviour gets lost, and
-user data has no migration path.
+user data has no migration path. "Keep the existing program as it is and add Aquarium around it": the project would
+follow two sets of rules.
 
 **Applies when.** The user brings an existing program.
 
@@ -436,7 +461,8 @@ the rules. Every extension is an extension cycle with the same flow:
 8. Done, then the feedback question (REV-05).
 
 Building blocks removed in the setup step are restored from the same template version if needed (BLK-05). The setup
-step does not run again.
+step does not run again. Scope options that built only part of the program (PLN-19) continue here: the rest of a
+minimal version, further modules, the way from a trial version to a real one.
 
 **Why.** Programs grow. Using the same flow for every extension keeps the quality of the first release and keeps the
 plan, the tests and the documentation complete.
@@ -445,3 +471,93 @@ plan, the tests and the documentation complete.
 specification and the documentation drift away from the code.
 
 **Applies when.** Any change requested after the program was reported as done.
+
+---
+
+## PLN-19 Scope: six options; the scope changes, the quality never
+
+**Rule.** `scope` is a mandatory item of its own (PLN-05) and a preference (PRI-09): the assistant presents all six
+options as equals, each with a short explanation and its consequences, in this neutral order by size, and marks none.
+The options exclude each other.
+
+| Option | What is built | First version | Afterwards |
+| --- | --- | --- | --- |
+| Trial: walking skeleton | one narrow path from input to output, to answer "does the idea work?"; test data only; no release and no published image; no migration path needed | `0.1.0` | continue in extension cycles, or discard |
+| Trial: playground | two or three variants of a function, a module or a look, to answer "which way is better?" (PLN-20); the result is the decision plus the chosen variant rebuilt properly in the program's code; test data only; no release and no published image | `0.1.0` | continue in extension cycles, or discard |
+| Minimal version | across the whole program, only what everyday use needs; real data | `1.0.0` | the rest in extension cycles |
+| Single modules | selected business modules, complete and self-contained; real data | `1.0.0` | further modules in extension cycles |
+| Pre-release | every function, published as a pre-release, never as `latest` (REL-08); commands and settings may still change until `1.0.0`, data is always migrated | `1.0.0-beta.N` | after its closing milestone the pre-release is published; then a fixed milestone "trial and feedback", a second closing milestone, and `1.0.0` |
+| Full version | every function | `1.0.0` | extension cycles as needed |
+
+**Single modules.** The module cut is still planned for the whole program (ARC-03); the other modules are marked
+"planned, not built yet" in the plan and in `docs/architecture.md`. No code imports a module that is not built. Modules
+a selected module depends on are part of the selection. Which modules can be self-contained is an expert question;
+which ones the user wants is a preference.
+
+**The quality never changes.** Every option runs the setup step, the gates, test first, the documentation, the
+resumable state after every step (GIT-12) and the closing milestone. A trial version is smaller, not sloppier.
+
+The scope is recorded in the plan (PLN-10) and in `AGENTS.md` "Project decisions"; the first version is set in
+`pyproject.toml`.
+
+**Why.** Users come with different aims: to find out whether an idea carries, to compare ways, to get a usable
+program quickly, or to get the complete program. Only the user knows their time, goals and appetite for risk, so the
+choice is theirs, presented without steering. A stated scope sets the version, what may be published and what "done"
+means before the build starts.
+
+**Rejected alternatives.** "Minimal version first as the default": a default steers a decision that depends on the
+user's situation. "Lower the quality for trial versions": a trial that continues would carry its shortcuts into the
+program (PLN-14). "Decide the scope during the build": the module cut, the version and the closing milestone depend
+on it.
+
+**Applies when.** Planning of every new project; an extension cycle asks it again only if the user changes the scope.
+
+---
+
+## PLN-20 Playground: compare variants, decide, rebuild, delete
+
+**Rule.** The playground compares two or three variants of a function, a module or a look before a decision. It is
+available in every scope option and phase, is created only when needed, is deleted afterwards, and may be used as
+often as needed.
+
+- **Trigger:** the user's wish, or the agent's offer when a W6 decision (AUT-02) is unclear. Whether the agent may use
+  it on its own is a point of the working agreement (AUT-04); before plan approval it needs the user's consent in each
+  case. The design phase (PLN-16) and technical experiments (PLN-14) use the playground.
+- **Place:** `playground/<topic>/` in Git, with a `README.md` in the working language: question, criteria, variants,
+  result. The playground is excluded from the image (`.dockerignore`), from every gate except gitleaks (QUA-14), from
+  the building blocks and their test (BLK-03) and from `scripts/prune`. Playground code may import the program's code,
+  never the other way round (structural test, QUA-13).
+- **Git:** after plan approval the topic lives on the current milestone branch; its commits use the type
+  `chore(playground)` with `Refs:` naming the step or decision, and they stay out of the changelog (GIT-08). Before
+  plan approval there is no branch yet (GIT-02): the topic stays uncommitted, and its result goes into the records
+  that the setup step commits (SET-12).
+- **Flow:**
+  1. Question and criteria first.
+  2. Variants as throwaway code, with test data only.
+  3. Comparison: measure what is measurable (QUA-08); show interfaces side by side.
+  4. Decision by PRI-09: measurable criteria make it an expert question with a recommendation; look and feel make it
+     a preference with equal options.
+  5. The result goes into `records/decisions.md` (designs: `records/design/`) or an ADR, so that it survives the
+     deletion.
+  6. The chosen variant is rebuilt properly in the program's code, test first (QUA-10). Playground code is never moved
+     into the program.
+  7. The topic folder is deleted in its own commit; the experiment stays in the Git history.
+- **Gates in the playground:** only gitleaks, which finds secrets in clear text.
+- **Simulation first:** fakes, test data, dummy keys, simulated services. Real keys only when unavoidable, only in
+  `.secrets/` and handled like every secret of the agent (SEC-06), never in Git.
+- **Installing:** as PRI-15 requires (consent and the ladder), and in addition a license check first; then a trial
+  installation without a toolchain entry is allowed, into a folder of the topic that Git ignores (for example
+  `.venv/`), removed with the topic. What goes into the program goes fully into the toolchain.
+- The closing milestone checks that `playground/` is empty or missing (FIN-06).
+
+**Why.** Some decisions can only be made by seeing or measuring the alternatives. One excluded place lets experiments
+be quick without lowering the quality of the program; rebuilding the winner properly keeps the shortcuts out; deleting
+the topic keeps the repository clean, while the history keeps the experiment.
+
+**Rejected alternatives.** "Prototype in the program's code and clean up later": prototypes become the product
+(PLN-14). "Experiments outside the repository": they get lost, and other agents and sessions cannot see them. "Keep
+the playground": dead code is misread as part of the program. "Full gates in the playground": they would slow down
+exactly the throwaway work the playground exists for; the rebuilt variant passes them.
+
+**Applies when.** Whenever variants need comparing: design directions, technical experiments, unclear W6 decisions,
+and the scope option "Trial: playground".

@@ -15,7 +15,7 @@ whatever the mode (PLN-01).
 | Mode | Behaviour in the build phase |
 | --- | --- |
 | Interactive | Every newly arising open decision is asked. |
-| Guided | Only important decisions (W1–W7, AUT-02) are asked; the agent decides the rest (AUT-03). |
+| Guided | Important decisions (W1–W7, AUT-02) and every fact or preference (PRI-09) are asked; the agent decides the remaining expert questions (AUT-03). |
 | Autonomous | The approved plan is built completely, without questions, with the deviation authority under fixed criteria (AUT-05). |
 
 The user can switch the mode at any time with one sentence.
@@ -40,7 +40,7 @@ from users who want it. "Let the agent decide per situation how much to ask": un
 | W2 | security of user data | authentication, encryption, what is exposed on the network |
 | W3 | legal consequences (licenses) | weak copyleft, AGPL, non-open-source components |
 | W4 | publishes something | push, release, registry, repository settings |
-| W5 | changes scope or size significantly | a new dependency, a much larger image, a Python version that a dependency does not support yet |
+| W5 | changes the content or size of the plan significantly | a new dependency, a much larger image, a Python version that a dependency does not support yet |
 | W6 | choice between fundamentally different solutions | an overlapping tool (PRI-07), a different storage concept |
 | W7 | contradictory requirements | two acceptance criteria that cannot both be met |
 
@@ -57,7 +57,8 @@ every rule that refers to W1–W7.
 
 ## AUT-03 Decisions the agent makes itself are logged
 
-**Rule.** When the agent decides on its own, it takes the recommendation from the rule set; between options of
+**Rule.** The agent decides on its own only expert questions (PRI-09); facts and preferences stay with the user (in
+autonomous mode see AUT-10). When it decides, it takes the recommendation from the rule set; between options of
 different safety it takes the safer one. It records the decision immediately in `records/decisions.md` as "decided by
 the agent", with the reason. If a decision would require a deviation from the rule set, the deviation authority
 applies in autonomous mode (AUT-05); in the other modes the user decides.
@@ -74,33 +75,38 @@ ones that were not.
 
 ## AUT-04 Working agreement and its defaults
 
-**Rule.** The working agreement is part of the plan (`workflow_agreements`, PLN-05). Each point has a recommendation;
-"everything as recommended" is a valid answer.
+**Rule.** The working agreement is part of the plan (`workflow_agreements`, PLN-05). Each point has its kind
+(PRI-09): expert questions have a recommendation and are covered by "everything as recommended"; preferences are asked
+with equal options and count only when the user chooses. The scope is not part of the agreement; it is a mandatory
+item of its own (PLN-19).
 
-| Question | Options | Recommendation |
-| --- | --- | --- |
-| Scope | minimal version first / full scope | minimal version first |
-| Checks during the build | all gates per step / fast gates per step, all gates at the milestone | fast gates per step (enforced by the pre-commit hook), all gates at the milestone (mandatory) |
-| Report pauses | after every step / after every milestone / only at the end | after every milestone |
-| Own acceptance | yes / no | yes, at milestones with a visible result |
-| Independent review | per step / per milestone / only at the end | per milestone |
-| New session per milestone | yes / no | yes |
-| Step commits | agent autonomously / agent prepares, user commits | agent autonomously |
-| Milestone merge | agent autonomously / after the user's review / user | after the user's review; in autonomous mode agent autonomously |
-| Push | decided through `permissions`, nowhere else | – |
+| Question | Options | Kind | Recommendation |
+| --- | --- | --- | --- |
+| Checks during the build | all gates per step / fast gates per step, all gates at the milestone | expert question | fast gates per step (enforced by the pre-commit hook), all gates at the milestone (mandatory) |
+| Report pauses | after every step / after every milestone / only at the end | preference | – |
+| Own acceptance | at milestones with a visible result / no | preference | – |
+| Independent review | per step / per milestone / only at the end | expert question | per milestone |
+| New session per milestone | yes / no | expert question | yes |
+| Step commits | agent autonomously / agent prepares, user commits | preference | – |
+| Milestone merge | agent autonomously / after the user's review / user | preference | – |
+| Playground on the agent's own initiative (PLN-20) | allowed / only after asking | preference | – |
+| Installations in the development environment and the playground (PRI-15, AUT-09) | ask every time / allowed in advance for this project | preference | – |
+| Push | decided through `permissions`, nowhere else | – | – |
 
-**Autonomous mode defaults:** report pauses only at the end, no acceptance pauses, commits and milestone merges by the
-agent, unless the user explicitly sets hold points during planning. The agent uses a new session per milestone where
-its tool allows it (for example, subagents); otherwise the "Current state" section of `AGENTS.md` carries the handover
-(GIT-12).
+**Autonomous mode:** report pauses, own acceptance, step commits and milestone merge are derived from the mode and
+not asked: reports only at the end, no acceptance pauses, commits and milestone merges by the agent. The user may set
+hold points instead during planning. The agent uses a new
+session per milestone where its tool allows it (for example, subagents). In every mode, the "Current state" section of
+`AGENTS.md` is updated with every step and every milestone, so that any new session can take over (GIT-12).
 
 Changes to the agreement take one sentence.
 
-**Why.** How often to pause, who commits and when to review are matters of the user's time and trust. Fixing them up
-front avoids friction later.
+**Why.** How often to pause, who commits and when to review are matters of the user's time and trust; how to check the
+work has a better answer that the rules know. Fixing all of it up front avoids friction later.
 
 **Rejected alternatives.** "Fixed rhythm for everyone": a beginner and an expert need different checkpoints. "Agree on
-these points ad hoc": unclear expectations turn into frustration mid-build.
+these points ad hoc": unclear expectations turn into frustration mid-build. "A recommendation on every point": pauses,
+commits and merges depend on the user's time and trust, not on expertise (PRI-09).
 
 **Applies when.** Planning; the agreement then applies throughout the build.
 
@@ -179,7 +185,9 @@ checked afterwards.
 - weakens security rules, for example `shell=True`, the debug mode, removing authentication, dropping defusedxml, or
   putting secrets into code, the image, Git or the project records (SEC-05, SEC-06);
 - adds non-open-source components, AGPL or weak copyleft (W3 stays the user's decision);
-- gives up "Nothing is installed" (PRI-15): the image stays self-contained and is built only from the toolchain;
+- breaks the installation rules (PRI-15): the image stays self-contained and is built only from the toolchain (very
+  large files directly from their source in `fetch`, REL-03); nothing is installed on the host or in the development
+  environment without the user's consent;
 - changes or deletes real user data during the build; testing uses fixtures or copies, and the chosen data protection
   is never weakened;
 - games the checks: deleting or weakening tests, lowering thresholds, or adding ignore rules just to turn gates green;
@@ -196,28 +204,39 @@ authority.
 
 ---
 
-## AUT-09 Tools in autonomous mode: project-local yes, system-wide never
+## AUT-09 Tools: into the project by the rules, onto the machine only with consent
 
 **Rule.** The agent may add tools to the project: into the toolchain, with license check, checksum and an entry in
-`config/build/targets.toml`, and development tools into the project's development container. System-wide installations
-on the user's machine, with administrator rights or through a package manager such as `apt`, are never done
-autonomously; in every mode they need the user's explicit consent (PRI-15).
+`config/build/targets.toml`, and development tools into the `dev` stage of the project's image (CTR-04). This follows
+PRI-07 and PRI-12 like every dependency.
 
-**Why.** Everything inside the project is versioned and reversible. The user's machine is not the project's to change.
+Installing anything in the running development environment, in the playground or on the user's machine follows
+PRI-15: the ladder first (toolchain, then more effort), then only with the user's consent. For the development
+environment and the playground the consent is given case by case or in advance for the project (working agreement,
+AUT-04). System-wide installations on the host, with administrator rights or through a package manager such as `apt`
+or Homebrew, always need the user's explicit consent in the individual case, in every mode; advance consent does not
+cover them. In autonomous mode the agent then does not install, continues where it can, and collects the question
+(AUT-10). Every installation is recorded in `records/decisions.md`.
+
+**Why.** Everything inside the project is versioned and reversible. The user's machine is not the project's to change,
+and a silent change to it cannot be reverted from the repository.
 
 **Rejected alternatives.** "Install what is needed to keep going": a silent change to the host can break other
-software and cannot be reverted from the repository.
+software. "Ask before every single installation, without exception": a user who has agreed in advance to installations
+in the project's development environment would be interrupted for nothing. "Let advance consent cover the host too":
+the agent could then change the user's machine unasked during an autonomous build.
 
-**Applies when.** Autonomous mode; the consent rule for system-wide installations applies in every mode.
+**Applies when.** Every mode.
 
 ---
 
 ## AUT-10 Unavoidable questions are collected for the closing milestone
 
 **Rule.** If autonomous mode meets a question that only the user can answer (for example W1 or W4 beyond the granted
-permissions, or which toolchain versions to delete, REL-05), the agent does not stop. It continues with the safe
-default (keep, do not publish, do not delete), collects the question, and asks all collected questions in the closing
-milestone.
+permissions, which toolchain versions to delete, REL-05, or a new fact or preference, PRI-09), the agent does not
+stop. It continues with the safe default (keep, do not publish, do not delete); for a fact or a preference it takes
+the option that is easiest to change later and marks it as provisional. It collects the question and asks all
+collected questions in the closing milestone.
 
 **Why.** Stopping for one question defeats the mode; deciding it alone would cross the block list. Collecting
 questions keeps both the flow and the user's authority.

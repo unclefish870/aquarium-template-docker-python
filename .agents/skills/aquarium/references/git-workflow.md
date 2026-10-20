@@ -1,8 +1,8 @@
 # Git workflow (GIT)
 
 How work is recorded in Git: milestone branches, one commit per step, merges, commit messages, the three working
-variants and the resumable state after every milestone. Load this file when writing the plan, during the build and in
-the closing milestone.
+variants and the resumable state after every step and milestone. Load this file when writing the plan, during the
+build and in the closing milestone.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
 
@@ -55,8 +55,9 @@ commits. "Trunk-based development on `main`": `main` would contain unapproved st
 ## GIT-04 Step = one atomic commit with green gates and updated docs
 
 **Rule.** Every step is exactly one atomic commit; the plan cuts the steps so that this fits (PLN-10). A step is
-committed only with green fast gates, enforced by the pre-commit hook, and only together with its tests and its
-documentation in every required language (DOC-09). Corrections are separate commits (`fix: …`).
+committed only with green fast gates, enforced by the pre-commit hook, and only together with its tests, its
+documentation in every required language (DOC-09) and the updated resumable state (GIT-12). Corrections are separate
+commits (`fix: …`).
 
 **Why.** One commit per step makes every step revertable and reviewable on its own, and the changelog reflects the
 plan. Docs in the same commit keep them from falling behind the code.
@@ -127,7 +128,8 @@ milestone tags (tags trigger releases and must match the version, REL-07).
 
 - subject `type(scope): summary` in the imperative, at most 72 characters,
 - body with what and why,
-- footer `Refs:` with the step and acceptance criteria IDs, for example `Refs: M2-S3, M2-S3-AC1`.
+- footer `Refs:` with the step and acceptance criteria IDs, for example `Refs: M2-S3, M2-S3-AC1`,
+- playground commits use the type `chore(playground)` and are excluded from the changelog (PLN-20).
 
 The merge commit reads `Merge milestone M2: <title>` and lists the acceptance criteria met.
 
@@ -192,20 +194,31 @@ always approved.
 
 ---
 
-## GIT-12 Every milestone ends in a resumable state
+## GIT-12 Every step and every milestone ends in a resumable state
 
-**Rule.** Every milestone ends complete and documented, so that a new session without any prior knowledge can
-continue:
+**Rule.** Before the commit of every step and at the end of every milestone, in every mode including autonomous mode,
+the agent:
 
-- `AGENTS.md`, section "Current state": milestone, step, what is done, what comes next, open points,
-- a session summary in `records/sessions/` (one per working session, written at its end),
-- the milestone report in `records/reports/`,
-- nothing half-finished without a note.
+- updates `AGENTS.md`, section "Current state": milestone, step, what is done, what comes next, open points,
+- brings the documentation in line with the work and checks it for contradictions,
+- leaves nothing half-finished without a note.
 
-**Why.** Sessions end, context windows fill up, and users switch between AI tools. A project that can only be
-continued by the session that started it is fragile.
+The resumable state is part of the step's commit (GIT-04). The last commit on the milestone branch already carries
+the state that applies after the merge, because nothing is committed on `main` itself (GIT-02). In addition, every
+milestone ends with its report in `records/reports/`, and every working session ends with its summary in
+`records/sessions/`. Before the setup step nothing is committed yet: during planning the state lives in
+`records/plan.md` and the session summary, which the setup step commits (SET-12).
+
+The measure: the user can stop after any step. A new session the next day, without any prior knowledge, finds the
+right place to continue instead of starting from zero; after a crash, work resumes cleanly from the last step or
+milestone.
+
+**Why.** Sessions end, context windows fill up, tools crash, and users switch between AI tools. A project that can
+only be continued by the session that started it is fragile. A state updated only per milestone loses every step done
+since then.
 
 **Rejected alternatives.** "Rely on the chat history": it belongs to one tool and one session. "Update the state only
-at the end of the project": every interruption before that loses the thread.
+at the end of each milestone": an interruption in the middle of a milestone loses the thread. "Update the state in a
+separate commit": a crash between the two commits leaves a state that does not match the code.
 
-**Applies when.** End of every milestone and every session.
+**Applies when.** Every step, every milestone and every session.

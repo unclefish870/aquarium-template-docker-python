@@ -19,6 +19,10 @@ as not latest:
 - for the frontend blocks Node.js and the npm packages, for the `playwright` block its browser,
 - the base image source packages and SBOM (REL-04).
 
+The Aquarium template repository ships everything Aquarium itself needs (its toolchain). Packages and programs a
+project adds go into the project's own toolchain and image, by the same rules; files above the size threshold may
+instead come directly from their source (REL-03).
+
 Every file is stored exactly as the vendor delivers it, with its SHA-256 in `config/build/targets.toml`. A toolchain
 release is never changed or overwritten: a new version always goes into a new release, so that checksums stay valid
 and older program versions stay buildable. The toolchain releases of the Aquarium template repository are never
@@ -26,7 +30,8 @@ deleted; a project deletes its own old toolchain releases only as REL-05 allows.
 do not support it).
 
 **Why.** Vendor archives keep symbolic links and permissions, can be checked against the vendor's published checksums
-and are much smaller than unpacked trees. Immutable releases make every past build reproducible.
+and are much smaller than unpacked trees. Immutable releases make every past build reproducible. Why Aquarium bundles
+everything instead of installing from package indexes is explained in `docs/build.md` (PRI-15).
 
 **Rejected alternatives.** "Git LFS": not available for template repositories, and its quotas limit downloads. "Repack
 the archives": the vendor's checksums would no longer apply. "Replace files in a release": every older build breaks.
@@ -53,19 +58,42 @@ would be gone.
 
 ---
 
-## REL-03 Toolchain decoupling and size threshold
+## REL-03 Toolchain location and size zones
 
-**Rule.** Where a project keeps its toolchain depends on `permissions` and size (SET-07): "local only" in the local
-Git regardless of size; with GitHub directly in Git if every file is below 50 MiB and the whole set below 100 MiB,
-otherwise in the project's own toolchain release. "Local first" keeps it in local Git and moves what exceeds the
-threshold to its own release at the upload (FIN-10).
+**Rule.** Where a file of the project's toolchain lives depends on `permissions` (SET-07) and on its size. The zones
+apply per file and per architecture:
 
-**Why.** Small sets are simplest in Git; large sets would make every clone slow and hit GitHub's file size limits.
+| Zone | Size | With GitHub | Local only, and local first until the upload |
+| --- | --- | --- | --- |
+| Small | every file below 50 MiB and the whole set below 100 MiB | directly in Git | local Git |
+| Medium | above the small zone, up to the threshold | the project's own toolchain release | local Git |
+| Large | above the threshold: a file of 500 MiB or more, or more than 2 GiB of additional packages per architecture | the toolchain release **or** directly from the source | local Git **or** directly from the source |
+| Very large | a file of 2 GiB or more | only directly from the source, or a GPU vendor base image that contains it (CTR-09), because GitHub release files must be smaller than 2 GiB (REL-10) | directly from the source; local Git only with the user's explicit consent, which rules out uploading the full history later (FIN-10) |
+
+"Additional packages" are those beyond the Aquarium toolchain. If they exceed 2 GiB in total, the largest files count
+as large first, until the rest is below 2 GiB. In the large zone the choice is the user's (a preference, PRI-09); in
+autonomous mode it is fixed: directly from the source. "Local first" moves, at the upload, every file outside the
+small zone to the project's own release or, in the large zones, to its source (FIN-10).
+
+**Directly from the source** means: only in the `fetch` stage (CTR-04), always with a checksum (SHA-256, wheels with
+`--require-hashes`), source and checksum in `config/build/targets.toml`; every later stage runs without network, and
+the container never downloads at runtime. Only the archive guarantee is lost: if the source disappears, that version
+can no longer be rebuilt (images already in `ghcr.io` and the `.tar` archives remain). The agent says so openly, and
+the choice is recorded as an ADR. The license check is unchanged (LIC-02).
+
+**Model files** (for example AI weights) follow the same zones: loaded in `fetch` with SHA-256, never at container
+start.
+
+**Why.** Small sets are simplest in Git; larger sets would make every clone slow and hit GitHub's file size limits.
+For very large packages and models, archiving every version costs storage and upload time out of proportion to the
+benefit for some users, so they choose; above 2 GiB per file GitHub leaves no choice. The full reasoning, with its
+costs, is in `docs/build.md` (PRI-15).
 
 **Rejected alternatives.** "Always a release": overhead for projects whose toolchain is a few wheels. "Always Git":
-breaks GitHub's limits for larger sets.
+breaks GitHub's limits for larger sets. "Download large files at container start": the image would no longer be
+complete, and every start would depend on the source. "Git LFS": not available for template repositories (REL-01).
 
-**Applies when.** Setup step, upload, toolchain updates.
+**Applies when.** Setup step, adding a package or model, upload, toolchain updates.
 
 ---
 
@@ -124,7 +152,7 @@ break exactly there.
 
 **Rule.** A tag `vX.Y.Z` triggers the release workflow:
 
-1. The tag must equal the version in `pyproject.toml`.
+1. The tag must equal the version in `pyproject.toml` (compared normalised for pre-releases, REL-08).
 2. All gates on native runners for every chosen architecture.
 3. Build the multi-arch image, push it to `ghcr.io`, create the `.tar` archives (CTR-14).
 4. Create `SHA256SUMS` and the SBOM (syft).
@@ -149,6 +177,13 @@ here (GIT-07).
 new functions; patch for fixes. Every migration of user data is noted in the changelog. `CHANGELOG.md` is generated
 with git-cliff from the Conventional Commits; the German part is written by the agent (DOC-06).
 
+The first version follows from the scope (PLN-19): `0.1.0` for trial versions, `1.0.0` otherwise. A pre-release is
+written `1.0.0-beta.N` in the Git tag (`v1.0.0-beta.N`), the image tag and the release, and `1.0.0bN` in
+`pyproject.toml` (PEP 440); the tag check compares the normalised versions (REL-07). It is published as a GitHub
+pre-release, and its image gets only its own tag, never `X.Y`, `X` or `latest`; without GitHub it is a local tag with
+the `.tar` archives (CTR-14). Commands and settings may still change between pre-releases; user data is migrated all
+the same.
+
 **Why.** Users decide about updates by the version number; the changelog tells them what changed and whether their
 data will be migrated.
 
@@ -160,11 +195,12 @@ data will be migrated.
 
 ## REL-09 Updating and rolling back a deployment
 
-**Rule.** Images are tagged `X.Y.Z`, `X.Y`, `X` and `latest`; the deployment templates recommend a fixed `X.Y.Z` or
-`X` tag. An update is: pull the new image and restart; pending migrations run automatically after a backup (DAT-04). A
-rollback is: start the previous image and restore the backup made before the migration, because an older program
-refuses a newer database (exit code 6). Without the `backup` block there is no such backup and therefore no rollback
-after a migration (DAT-04). `docs/installation.md` describes both for every chosen deployment target.
+**Rule.** Images are tagged `X.Y.Z`, `X.Y`, `X` and `latest` (pre-releases only with their own tag, REL-08); the
+deployment templates recommend a fixed `X.Y.Z` or `X` tag. An update is: pull the new image and restart; pending
+migrations run automatically after a backup (DAT-04). A rollback is: start the previous image and restore the backup
+made before the migration, because an older program refuses a newer database (exit code 6). Without the `backup`
+block there is no such backup and therefore no rollback after a migration (DAT-04). `docs/installation.md` describes
+both for every chosen deployment target.
 
 **Why.** Users update by changing a tag in their NAS interface. They need a documented way back that does not depend
 on luck.

@@ -115,9 +115,10 @@ environment of the shell": invisible to the user and lost with the session.
 ## SEC-07 Network access, reverse proxy, HTTPS: recommended, user decides
 
 **Rule.** For programs with a web interface the assistant asks `network_access` (this machine only, home network,
-internet), `reverse_proxy` and `https` (PLN-05). It explicitly recommends a reverse proxy and HTTPS for anything
-beyond "this machine only"; the user decides. If the user declines, the assistant names the consequences openly (for
-example passwords travelling in clear text across the network) and records an ADR. The program supports:
+internet; a preference without recommendation, PRI-09), `reverse_proxy` and `https` (PLN-05; expert questions). It
+explicitly recommends a reverse proxy and HTTPS for anything beyond "this machine only"; the user decides. If the user
+declines, the assistant names the consequences openly (for example passwords travelling in clear text across the
+network) and records an ADR. The program supports:
 
 - proxy headers from a configured number of trusted proxies,
 - secure cookies when served over HTTPS,

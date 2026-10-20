@@ -11,7 +11,8 @@ part of the program and never goes into the image. The program documentation is 
 | `plan.md` | milestones, steps, acceptance criteria, mandatory items, working agreement, edge cases, suggestions, plan changes, deviation log |
 | `decisions.md` | every decision: what, who, when, origin, ADR link |
 | `inbox-index.md` | every item the user provided and what became of it |
-| `design/` | design directions and prototypes (web interfaces only) |
+| `design/` | results of the design phase: directions with screenshots, choice, reason (web interfaces only) |
+| `conversion/` | inventory and deviation report (conversions only) |
 | `reviews/` | rule reviews and acceptance reviews |
 | `reports/` | milestone reports and final reports |
 | `standards-feedback.md` | collected feedback on the Aquarium rules |

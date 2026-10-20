@@ -103,6 +103,7 @@ one.
 - unused dependencies in `requirements*.txt` and unused toolchain entries,
 - building blocks that turned out to be unused (with `scripts/prune`),
 - `TODO`, `FIXME` and commented-out code,
+- the playground: `playground/` is empty or missing, and every topic's result is in the records or an ADR (PLN-20),
 - suggestions in `records/plan.md` that were implemented or rejected (moved to the decisions).
 
 **Why.** Every leftover is something the next agent or the next maintainer has to understand first.
@@ -185,7 +186,8 @@ is already out of Git otherwise).
 
 **Rule.** For "local first, then GitHub" the upload happens in the closing milestone, only with permission:
 
-1. Toolchain files above the threshold move to the project's own toolchain release (SET-07); the base image is
+1. Toolchain files outside the small zone move to the project's own toolchain release or, in the large zones, to
+   their source (SET-07, REL-03); the base image is
    mirrored into the project's registry (SET-08).
 2. Upload as chosen in planning (`permissions`, follow-up question):
    - **Full history:** push `main` with its complete history. Possible only if no file in the history ever exceeded

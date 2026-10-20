@@ -229,7 +229,10 @@ loaders, the backup manifest, import formats.
   (DOC-10),
 - **parity:** every use case reachable from an interface has its CLI command (CLI-01),
 - **bilingual:** bilingual documents have both parts with the same structure (DOC-06),
-- **blocks:** every file is assigned exactly once in `blocks.toml` (BLK-03), no orphans after pruning,
+- **blocks:** every file is assigned exactly once in `blocks.toml` (BLK-03), no orphans after pruning; `playground/` is
+  excluded,
+- **playground:** no code outside `playground/` imports from it (PLN-20),
+- **paths:** no two paths in the repository differ only in upper and lower case (CTR-01),
 - **pointer files:** they contain only the pointer (DOC-12),
 - **rule files:** the Aquarium rule files match their checksums (PRI-06), the rules block in `AGENTS.md` matches the
   skill (PRI-13),
@@ -263,7 +266,8 @@ some.
 | log tests (LOG-12), web header, debug and health tests | in unit tests | yes |
 
 The CI runs the same scripts. When the GitHub CI runs mutation testing, the local `scripts/gates full` skips it
-(QUA-11). A gate is never weakened to turn it green (AUT-08).
+(QUA-11). A gate is never weakened to turn it green (AUT-08). `playground/` is excluded from every gate except
+gitleaks (PLN-20).
 
 **Why.** Fast gates keep every commit sound without slowing the work; full gates prove the milestone. Running the same
 scripts locally and in the CI means "green here" equals "green there".
