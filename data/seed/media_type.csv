@@ -1,0 +1,7 @@
+﻿extension,media_type
+csv,text/csv
+jpg,image/jpeg
+json,application/json
+pdf,application/pdf
+png,image/png
+txt,text/plain

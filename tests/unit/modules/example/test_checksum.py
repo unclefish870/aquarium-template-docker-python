@@ -1,0 +1,152 @@
+"""The example task `checksum`: the sha256sum format, the tool adapter and the task (example)."""
+
+import hashlib
+import subprocess
+import tempfile
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from app.kernel.errors import AdapterError, ToolNotFoundError
+from app.modules.example import ChecksumFiles, FileEntry
+from app.modules.example.adapters.sha256sum import Sha256sumTool, parse_digest
+from app.modules.example.domain.checksum import checksum_line, is_sidecar, sidecar_of
+from app.platform.tools import ToolRunner
+from fakes.files import InMemoryFileStore
+
+MOMENT = datetime(2026, 10, 22, tzinfo=UTC)
+DATA = Path("/data")
+names = st.text(st.characters(codec="utf-8", exclude_characters="/\x00"), min_size=1, max_size=20)
+
+
+@given(names)
+def test_a_checksum_line_is_what_sha256sum_writes(name: str) -> None:
+    """The tool is the oracle. uutils 0.10.0 cannot `--check` its own escaped lines, GNU can."""
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            (Path(folder) / name).write_bytes(b"content")
+        except OSError:  # a name the file system refuses, for example "."
+            return
+        written = subprocess.run(  # noqa: S603 - the image's tool, a list without shell
+            ["/usr/bin/sha256sum", "--", f"./{name}"],  # a bare `-` would be stdin
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        assert checksum_line(hashlib.sha256(b"content").hexdigest(), f"./{name}") == written
+        if not written.startswith("\\"):
+            (Path(folder) / "check.sha256").write_text(written, encoding="utf-8")
+            checked = subprocess.run(
+                ["/usr/bin/sha256sum", "--check", "--status", "check.sha256"],
+                cwd=folder,
+                check=False,
+            )
+            assert checked.returncode == 0, repr(name)
+
+
+def test_a_name_with_a_backslash_or_line_break_is_escaped() -> None:
+    assert checksum_line("ab", "a\\b\nc") == "\\ab  a\\\\b\\nc\n"
+    assert checksum_line("ab", "plain.txt") == "ab  plain.txt\n"
+
+
+def test_sidecars_are_named_after_their_file() -> None:
+    assert sidecar_of(Path("/data/a.jpg")) == Path("/data/a.jpg.sha256")
+    assert is_sidecar(Path("/data/a.jpg.sha256"))
+    assert not is_sidecar(Path("/data/a.jpg"))
+
+
+DIGEST = "a" * 64
+
+
+@given(st.sampled_from(["  ", " *"]), names.filter(lambda n: "\n" not in n), st.booleans())
+def test_the_digest_is_read_from_any_sha256sum_line(sep: str, name: str, escaped: bool) -> None:
+    line = ("\\" if escaped else "") + DIGEST + sep + name + "\n"
+    assert parse_digest(line) == DIGEST
+
+
+@pytest.mark.parametrize(
+    "output", ["", "abc  file\n", "A" * 64 + "  f\n", "g" * 64 + "  f\n", "a" * 64 + "-f\n"]
+)
+def test_unexpected_output_is_an_adapter_error(output: str) -> None:
+    with pytest.raises(AdapterError) as raised:
+        parse_digest(output)
+    assert raised.value.message_key == "tool_output_invalid"
+
+
+def test_the_real_tool_computes_the_checksum(tmp_path: Path) -> None:
+    file = tmp_path / "-"  # what sha256sum would read as stdin, also after --
+    file.write_bytes(b"abc")
+    tool = Sha256sumTool(ToolRunner(10))
+    assert tool.digest(file) == hashlib.sha256(b"abc").hexdigest()
+    with pytest.raises(ToolNotFoundError):
+        Sha256sumTool(ToolRunner(10), Path("/nonexistent/sha256sum")).digest(file)
+
+
+@dataclass(frozen=True)
+class Context:
+    job: int | None
+    arguments: Mapping[str, object] = field(default_factory=lambda: {"folder": "/data"})
+    dry_run: bool = False
+
+
+class FakeChecksummer:
+    def digest(self, path: Path) -> str:
+        return hashlib.sha256(str(path).encode()).hexdigest()
+
+
+class FakeGuard:
+    def __init__(self) -> None:
+        self.kept: list[tuple[Path, int]] = []
+        self.recorded: list[tuple[Path, int]] = []
+
+    def before_change(self, path: Path, *, job: int) -> None:
+        self.kept.append((path, job))
+
+    def after_change(self, path: Path, *, job: int) -> None:
+        self.recorded.append((path, job))
+
+
+def _task() -> tuple[ChecksumFiles, InMemoryFileStore, FakeGuard]:
+    store = InMemoryFileStore(
+        [DATA],
+        [
+            FileEntry(DATA, 0, MOMENT, folder=True),
+            FileEntry(DATA / "b.jpg", 1, MOMENT, folder=False),
+            FileEntry(DATA / "a.jpg", 1, MOMENT, folder=False),
+            FileEntry(DATA / "a.jpg.sha256", 1, MOMENT, folder=False),
+        ],
+    )
+    guard = FakeGuard()
+    return ChecksumFiles(store, FakeChecksummer(), guard), store, guard
+
+
+def test_the_items_are_the_files_without_checksum_files() -> None:
+    task, _, _ = _task()
+    assert list(task.items({"folder": "/data"})) == ["/data/a.jpg", "/data/b.jpg"]
+
+
+def test_a_missing_checksum_file_is_written_without_a_kept_original() -> None:
+    task, store, guard = _task()
+    assert task.process("/data/b.jpg", Context(job=1)) == "done"
+    digest = FakeChecksummer().digest(DATA / "b.jpg")
+    assert store.texts[DATA / "b.jpg.sha256"] == f"{digest}  b.jpg\n"
+    assert guard.kept == guard.recorded == [(DATA / "b.jpg.sha256", 1)]
+
+
+def test_an_up_to_date_checksum_file_is_skipped() -> None:
+    task, _, guard = _task()
+    task.process("/data/b.jpg", Context(job=1))
+    assert task.process("/data/b.jpg", Context(job=2)) == "skipped"
+    assert guard.kept == [(DATA / "b.jpg.sha256", 1)]
+
+
+def test_a_dry_run_changes_nothing() -> None:
+    task, store, guard = _task()
+    assert task.process("/data/b.jpg", Context(job=None, dry_run=True)) == "done"
+    assert (store.texts, guard.kept) == ({}, [])

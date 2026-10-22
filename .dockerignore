@@ -5,6 +5,9 @@
 !config/build/
 !config/frontend/
 !config/settings/
+!data/README.md
+!data/migrations/
+!data/seed/
 !pyproject.toml
 !scripts/fetch_toolchain.py
 !requirements.txt

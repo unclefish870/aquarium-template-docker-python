@@ -41,4 +41,5 @@ class ShowStatus:
             language=self._settings.ui.language,
             log_files=self._settings.log.files,
             volumes=volumes,
+            same_device=self._volumes.same_device(self._paths.data, self._paths.backups),
         )

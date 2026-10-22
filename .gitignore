@@ -13,6 +13,9 @@ _planung/
 # Personal, machine-local agent notes
 CLAUDE.local.md
 
+# Built from data/migrations/reference and data/seed, never committed (DAT-09)
+/data/reference.sqlite*
+
 # Python
 __pycache__/
 *.py[cod]

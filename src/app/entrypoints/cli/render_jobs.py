@@ -1,0 +1,115 @@
+"""Human output of the job commands (building block `jobs`)."""
+
+from app.entrypoints.cli.units import time_text
+from app.modules.jobs import Counts, ItemFailure, JobDetails, JobList, JobReport, JobSummary
+from app.platform.i18n import Translator
+
+
+def render_job_list(jobs: JobList, t: Translator) -> list[str]:
+    """`dir job`: one line per job.
+
+    Args:
+        jobs: The result of `dir job`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    if not jobs.jobs:
+        return [t.text("jobs.none")]
+    width = max(len(str(job.id)) for job in jobs.jobs)
+    return [
+        f"{str(job.id).rjust(width)}  {time_text(job.created)}  {job.task}  "
+        f"{t.text(f'jobs.state.{job.state}')}  {_counts(job.counts, t)}"
+        for job in jobs.jobs
+    ]
+
+
+def render_job(details: JobDetails, t: Translator) -> list[str]:
+    """`type job`: the job, its arguments and its failed items.
+
+    Args:
+        details: The result of `type job`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    job = details.job
+    lines = [
+        t.text("jobs.title", job=job.id, task=job.task),
+        t.text("jobs.state_line", state=t.text(f"jobs.state.{job.state}")),
+        t.text("jobs.created", time=time_text(job.created)),
+        t.text("jobs.updated", time=time_text(job.updated)),
+        _counts(job.counts, t),
+    ]
+    if details.arguments:
+        lines.append(t.text("jobs.arguments"))
+        lines += [f"  {name}: {value}" for name, value in sorted(details.arguments.items())]
+    if details.failures:
+        lines.append(t.text("jobs.failures"))
+        lines += [f"  {line}" for line in _failure_lines(details.failures, t)]
+    return lines
+
+
+def render_stop(job: JobSummary, t: Translator) -> list[str]:
+    """`stop job`: what happens next.
+
+    Args:
+        job: The result of `stop job`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    return [t.text(f"jobs.stop.{job.state}", job=job.id)]
+
+
+def render_job_report(report: JobReport, t: Translator) -> list[str]:
+    """`run`, `resume job`, `retry job`: counts, failed items and how to go on.
+
+    Args:
+        report: The result.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    if report.job is None:
+        lines = [t.text("jobs.preview", task=report.task), _counts(report.counts, t)]
+        lines += [f"  {item}" for item in report.changes]
+        more = report.counts.done - len(report.changes)
+        if more > 0:
+            lines.append("  " + t.text("jobs.more", count=more))
+    else:
+        state = t.text(f"jobs.state.{report.state}")
+        lines = [t.text("jobs.report", job=report.job, task=report.task, state=state)]
+        lines.append(_counts(report.counts, t))
+    lines += _failure_lines(report.failures, t)
+    if report.job is not None and report.counts.pending:
+        lines.append(t.text("jobs.hint_resume", job=report.job))
+    if report.job is not None and report.counts.failed:
+        lines.append(t.text("jobs.hint_retry", job=report.job))
+    lines += [t.text("jobs.hint_interrupted", job=job) for job in report.interrupted]
+    return lines
+
+
+def _counts(counts: Counts, t: Translator) -> str:
+    return t.text(
+        "jobs.counts",
+        done=counts.done,
+        skipped=counts.skipped,
+        failed=counts.failed,
+        pending=counts.pending,
+    )
+
+
+def _failure_lines(failures: tuple[ItemFailure, ...], t: Translator) -> list[str]:
+    return [
+        t.text(
+            "jobs.failure",
+            item=failure.item,
+            message=t.text(f"error.{failure.error}", **failure.params, error_id=failure.error_id),
+        )
+        for failure in failures
+    ]

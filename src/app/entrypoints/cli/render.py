@@ -4,19 +4,30 @@ Every command that is no session has one renderer here; a structural test checks
 missing.
 """
 
-import math
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
+from app.entrypoints.cli import units
+from app.entrypoints.cli.render_backup import (  # aquarium:block backup
+    render_backup,  # aquarium:block backup
+    render_backup_list,  # aquarium:block backup
+    render_restore,  # aquarium:block backup
+    render_verify,  # aquarium:block backup
+)  # aquarium:block backup
+from app.entrypoints.cli.render_data import render_dump  # aquarium:block user-db
+from app.entrypoints.cli.render_jobs import (  # aquarium:block jobs
+    render_job,  # aquarium:block jobs
+    render_job_list,  # aquarium:block jobs
+    render_job_report,  # aquarium:block jobs
+    render_stop,  # aquarium:block jobs
+)  # aquarium:block jobs
+from app.entrypoints.cli.render_protection import render_undo  # aquarium:block data-protection
 from app.kernel.settings import Source
 from app.modules.example import FileEntry, FileList  # aquarium:block example
 from app.modules.system import HealthReport, SettingsView, StatusReport
 from app.platform.i18n import Translator
 
 type Renderer = Callable[[Any, Translator], list[str]]
-
-_UNITS = ("B", "KB", "MB", "GB", "TB")
 
 
 def render_settings(view: SettingsView, t: Translator) -> list[str]:
@@ -73,11 +84,13 @@ def render_status(report: StatusReport, t: Translator) -> list[str]:
         t.text("status.log_files_on" if report.log_files else "status.log_files_off"),
     ]
     for volume in report.volumes:
-        free = "?" if volume.free_bytes is None else _size(volume.free_bytes)
+        free = "?" if volume.free_bytes is None else units.size_text(volume.free_bytes)
         state = t.text("status.writable" if volume.writable else "status.not_writable")
         lines.append(
             t.text("status.volume", name=volume.name, path=volume.path, free=free, state=state)
         )
+    if report.same_device:
+        lines.append(t.text("status.same_device"))
     return lines
 
 
@@ -111,8 +124,8 @@ def render_file(entry: FileEntry, t: Translator) -> list[str]:
     return [
         t.text("example.path", path=entry.path),
         t.text("example.kind", kind=kind),
-        t.text("example.size", size=_size(entry.size)),
-        t.text("example.modified", modified=_time(entry.modified)),
+        t.text("example.size", size=units.size_text(entry.size)),
+        t.text("example.modified", modified=units.time_text(entry.modified)),
     ]
 
 
@@ -123,25 +136,27 @@ RENDERERS: dict[str, Renderer] = {
     "set": render_settings,
     "health": render_health,
     "status": render_status,
+    "backup": render_backup,  # aquarium:block backup
+    "dir_backup": render_backup_list,  # aquarium:block backup
+    "verify": render_verify,  # aquarium:block backup
+    "restore": render_restore,  # aquarium:block backup
+    "dump": render_dump,  # aquarium:block user-db
+    "dir_job": render_job_list,  # aquarium:block jobs
+    "type_job": render_job,  # aquarium:block jobs
+    "stop_job": render_stop,  # aquarium:block jobs
+    "resume_job": render_job_report,  # aquarium:block jobs
+    "retry_job": render_job_report,  # aquarium:block jobs
+    "undo_job": render_undo,  # aquarium:block data-protection
     "dir_file": render_file_list,  # aquarium:block example
     "type_file": render_file,  # aquarium:block example
+    "run_checksum": render_job_report,  # aquarium:block example
 }
 
 
 # aquarium:begin block example
 def _file_line(entry: FileEntry) -> str:
     name = entry.path.name + ("/" if entry.folder else "")
-    return f"{_time(entry.modified)}  {_size(entry.size):>10}  {name}"
+    return f"{units.time_text(entry.modified)}  {units.size_text(entry.size):>10}  {name}"
 
 
 # aquarium:end block example
-
-
-def _time(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%d %H:%M")
-
-
-def _size(size: int) -> str:
-    """Decimal units, as file managers on NAS systems show them."""
-    exponent = min(int(math.log10(size)) // 3, len(_UNITS) - 1) if size >= 1000 else 0  # noqa: PLR2004
-    return f"{size} B" if exponent == 0 else f"{size / 1000**exponent:.1f} {_UNITS[exponent]}"

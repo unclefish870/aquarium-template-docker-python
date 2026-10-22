@@ -82,5 +82,5 @@ MIT, see [LICENSE](LICENSE). Third-party components: [THIRD_PARTY_NOTICES.md](TH
 
 ## Credits
 
-Built with [Aquarium](https://github.com/unclefish870/docker-python-template_uncle_fish).
+Built with [Aquarium](https://github.com/unclefish870/aquarium-template-docker-python).
 Copyright (c) 2026 Andreas Manz [unclefish870] · Copyright (c) <year> <project owner>

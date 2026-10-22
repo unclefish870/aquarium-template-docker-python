@@ -3,28 +3,99 @@
 Only this module knows every part. Entry points receive the wired `Application`.
 """
 
+import logging  # aquarium:block notifications
 import os
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.catalog.commands import COMMANDS
 from app.entrypoints.application import Application, Session, StartOptions
 from app.entrypoints.shell.shell import run_shell
-from app.kernel.errors import AppError, InvocationError, SettingsError
+from app.kernel.errors import AppError, ConfigError, InvocationError, SettingsError
+from app.kernel.events import Event  # aquarium:block notifications
 from app.kernel.paths import AppPaths
-from app.kernel.settings import LogSettings
-from app.modules.example import ListFiles, ShowFile  # aquarium:block example
+from app.kernel.program import ProgramInfo
+from app.kernel.settings import LogSettings, Settings
+from app.modules.backup import (  # aquarium:block backup
+    CreateBackup,  # aquarium:block backup
+    Keep,  # aquarium:block backup
+    ListBackups,  # aquarium:block backup
+    RestoreBackup,  # aquarium:block backup
+    RunningJobs,  # aquarium:block backup
+    VerifyBackup,  # aquarium:block backup
+    parse_time,  # aquarium:block backup
+)  # aquarium:block backup
+from app.modules.backup.adapters import (  # aquarium:block backup
+    local_data,  # aquarium:block backup
+    program_state,  # aquarium:block backup
+    tar_archives,  # aquarium:block backup
+)  # aquarium:block backup
+from app.modules.example import ChecksumFiles, ListFiles, ShowFile  # aquarium:block example
 from app.modules.example.adapters.local_files import LocalFileStore  # aquarium:block example
-from app.modules.system import CheckHealth, ManageSettings, ShowStatus
+from app.modules.example.adapters.sha256sum import Sha256sumTool  # aquarium:block example
+from app.modules.jobs import (  # aquarium:block jobs
+    JobRunner,  # aquarium:block jobs
+    ListJobs,  # aquarium:block jobs
+    ResumeJob,  # aquarium:block jobs
+    RunJob,  # aquarium:block example
+    SequentialWorkers,  # aquarium:block jobs
+    ShowJob,  # aquarium:block jobs
+    StopJob,  # aquarium:block jobs
+    Task,  # aquarium:block jobs
+    Workers,  # aquarium:block jobs
+)  # aquarium:block jobs
+from app.modules.jobs.adapters.signals import SignalInterruption  # aquarium:block jobs
+from app.modules.jobs.adapters.sqlite_jobs import SqliteJobStore  # aquarium:block jobs
+from app.modules.protection import (  # aquarium:block data-protection
+    ProtectChange,  # aquarium:block example
+    UndoJob,  # aquarium:block data-protection
+)  # aquarium:block data-protection
+from app.modules.protection.adapters import (  # aquarium:block data-protection
+    local_originals,  # aquarium:block data-protection
+    sqlite_undo_log,  # aquarium:block data-protection
+)  # aquarium:block data-protection
+from app.modules.system import (
+    CheckHealth,
+    DumpData,  # aquarium:block user-db
+    ManageSettings,
+    ShowStatus,
+)
 from app.modules.system.adapters.machine import LocalVolumes, SettingsFileProbe, WritableFolderProbe
+from app.modules.system.adapters.sqlite_dump import SqliteDumper  # aquarium:block user-db
 from app.modules.system.adapters.xml_settings import XmlSettingsRepository
 from app.platform import log
+from app.platform import reference as reference_db  # aquarium:block reference-db
 from app.platform.config import load_app_config, parse_value, resolve, valid_user_values
+from app.platform.database import Database  # aquarium:block user-db
+from app.platform.encryption import AesGcmCipher  # aquarium:block backup-encryption
 from app.platform.files import Document, read_yaml
 from app.platform.i18n import ENGLISH, Translator, load_texts
+from app.platform.notify import (  # aquarium:block notifications
+    NotificationHandler,  # aquarium:block notifications
+    apprise_sender,  # aquarium:block notifications
+    notification_urls,  # aquarium:block notifications
+)  # aquarium:block notifications
+from app.platform.parallel import PoolWorkers, worker_count  # aquarium:block parallel
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.system import read_program_info
+from app.platform.tools import ToolRunner  # aquarium:block example
+from app.platform.user_settings import SCHEMA_VERSION as SETTINGS_SCHEMA  # aquarium:block backup
 from app.platform.user_settings import UserSettingsFile
+
+
+@dataclass(frozen=True, slots=True)
+class _Parts:
+    """What the wiring of every building block needs."""
+
+    paths: AppPaths
+    settings: Settings
+    program: ProgramInfo
+    options: StartOptions
+    secrets: SecretsReader
+    translator: Translator
+    registry: SecretRegistry
 
 
 class Bootstrap:
@@ -57,7 +128,8 @@ class Bootstrap:
         # Logging starts with the defaults, so that reading the user settings can log already.
         self._configure_logging(logging_config, options, config.defaults.log, registry)
         settings_file = UserSettingsFile(self._paths.settings, self._paths.settings_default)
-        stored = (settings_file.peek() or {}) if options.peek_settings else settings_file.read()
+        changes = options.prepare_data and not options.peek_settings
+        stored = settings_file.read() if changes else (settings_file.peek() or {})
         user = valid_user_values(config, stored)
         settings = resolve(config, user=user, environ=self._environ, arguments=arguments).settings
         if not options.peek_settings:
@@ -65,29 +137,113 @@ class Bootstrap:
         paths = self._paths.with_external(settings.external_paths)
         program = read_program_info(self._paths.program / "pyproject.toml")
         repository = XmlSettingsRepository(config, settings_file, self._environ, arguments)
-        volumes = LocalVolumes()
-        files = LocalFileStore(paths)  # aquarium:block example
+        secrets = SecretsReader(paths.secrets, self._environ, registry)
         actions: dict[str, Callable[..., object]] = {
             "set": ManageSettings(repository),
             "health": CheckHealth(
                 [WritableFolderProbe("data_volume", paths.data), SettingsFileProbe(settings_file)]
             ),
-            "status": ShowStatus(program, settings, paths, volumes),
-            "dir_file": ListFiles(files),  # aquarium:block example
-            "type_file": ShowFile(files),  # aquarium:block example
+            "status": ShowStatus(program, settings, paths, LocalVolumes()),
         }
+        translator = Translator(texts, settings.ui.language)
+        parts = _Parts(paths, settings, program, options, secrets, translator, registry)
+        self._wire_blocks(actions, parts)
         sessions: dict[str, Session] = {"shell": run_shell}
         return Application(
             program=program,
             paths=paths,
             settings=settings,
-            translator=Translator(texts, settings.ui.language),
+            translator=translator,
             commands=COMMANDS,
             actions=actions,
             sessions=sessions,
             config_sources=self._config_sources(config.environment, backend),
-            secrets=SecretsReader(paths.secrets, self._environ, registry),
+            secrets=secrets,
         )
+
+    def _wire_blocks(self, actions: dict[str, Callable[..., object]], parts: _Parts) -> None:
+        """Adds the use cases of the building blocks (BLK-02); each block's lines are marked."""
+        paths, settings = parts.paths, parts.settings
+        database = self._user_database(paths)  # aquarium:block user-db
+        actions["dump"] = DumpData(SqliteDumper(database, paths, _now))  # aquarium:block user-db
+        # aquarium:begin block example
+        files = LocalFileStore(paths)
+        actions |= {"dir_file": ListFiles(files), "type_file": ShowFile(files)}
+        # aquarium:end block example
+        # aquarium:begin block jobs
+        jobs = SqliteJobStore(database, paths.locks, _now)
+        runner = JobRunner(
+            jobs, self._workers(settings), SignalInterruption(), settings.jobs.batch_size
+        )
+        tasks: dict[str, Task] = {}
+        actions |= {
+            "dir_job": ListJobs(jobs),
+            "type_job": ShowJob(jobs),
+            "stop_job": StopJob(jobs),
+            "resume_job": ResumeJob(tasks, jobs, runner),
+            "retry_job": ResumeJob(tasks, jobs, runner, retry=True),
+        }
+        # aquarium:end block jobs
+        # aquarium:begin block data-protection
+        undo_log = sqlite_undo_log.SqliteUndoLog(database, _now)
+        originals = local_originals.LocalOriginals(settings.protection.originals)
+        actions["undo_job"] = UndoJob(undo_log, originals, jobs)
+        # aquarium:end block data-protection
+        # aquarium:begin block example
+        tool = ToolRunner(settings.tools.timeout_seconds, self._environ)
+        checksum = ChecksumFiles(files, Sha256sumTool(tool), ProtectChange(undo_log, originals))
+        tasks[checksum.name] = checksum
+        actions["run_checksum"] = RunJob(checksum, jobs, runner)
+        # aquarium:end block example
+        # aquarium:begin block backup
+        running: RunningJobs = program_state.NoRunningJobs()
+        running = jobs  # aquarium:block jobs
+        supported = {"settings": SETTINGS_SCHEMA}
+        supported[paths.user_db.name] = database.latest()  # aquarium:block user-db
+        cipher: tar_archives.StreamCipher | None = None
+        cipher = _cipher(parts)  # aquarium:block backup-encryption
+        archives = tar_archives.TarArchiveStore(
+            paths.backups, paths.data, parts.program.name, cipher
+        )
+        data = local_data.LocalData(paths.data, paths.backups, settings.backup.exclude, paths.locks)
+        if parts.options.prepare_data:
+            data.recover()  # before anything reads the data
+        backup = CreateBackup(
+            data,
+            archives,
+            parts.program,
+            Keep(**_fields(settings.backup.keep)),
+            _now,
+            encrypted=settings.backup.encrypt,  # aquarium:block backup-encryption
+        )
+        migrate: Callable[[], object] = _nothing
+        migrate = database.migrate  # aquarium:block user-db
+        restore = RestoreBackup(
+            archives,
+            data,
+            backup,
+            parts.program,
+            supported=supported,
+            jobs=running,
+            maintenance=program_state.MaintenanceFlag(paths.locks),
+            migrate=migrate,
+        )
+        actions |= {
+            "backup": backup,
+            "dir_backup": ListBackups(archives, str(paths.backups)),
+            "verify": VerifyBackup(archives),
+            "restore": restore,
+        }
+        _check_schedule(settings.backup.schedule.time)
+        # aquarium:end block backup
+        # Notifications first, so that a failing backup or migration at the start notifies.
+        self._notifications(parts)  # aquarium:block notifications
+        # aquarium:begin block user-db
+        if parts.options.prepare_data:
+            before: Callable[[], object] | None = None
+            before = lambda: backup(reason="migration")  # noqa: E731  aquarium:block backup
+            database.migrate(before)
+        # aquarium:end block user-db
 
     def fallback_translator(self) -> Translator | None:
         """Returns English texts for a message when the start failed, if they can be loaded."""
@@ -124,6 +280,99 @@ class Bootstrap:
             registry=registry,
         )
 
+    # aquarium:begin block user-db
+    @staticmethod
+    def _user_database(paths: AppPaths) -> Database:
+        """Opens the user database; its migrations run once the backup is wired (DAT-04)."""
+        reference: Path | None = None
+        reference = Bootstrap._reference_database(paths)  # aquarium:block reference-db
+        return Database(paths.user_db, paths.migrations / "user", paths.locks, reference=reference)
+
+    # aquarium:end block user-db
+    # aquarium:begin block reference-db
+    @staticmethod
+    def _reference_database(paths: AppPaths) -> Path:
+        """The reference database; the dev container builds it when it is missing or outdated."""
+        migrations = paths.migrations / "reference"
+        if paths.development:
+            reference_db.refresh(migrations, paths.seed, paths.reference_db)
+        return paths.reference_db
+
+    # aquarium:end block reference-db
+    # aquarium:begin block notifications
+    @staticmethod
+    def _notifications(parts: _Parts) -> None:
+        """Sends the chosen events through Apprise once `notification_urls` holds URLs (UI-16)."""
+        settings = parts.settings.notifications
+        known = {event.value for event in Event}
+        unknown = [name for name in settings.events if name not in known]
+        if unknown:
+            raise _invalid("notifications.events", f"names no event: {unknown[0]}")
+        urls = notification_urls(parts.secrets.read("notification_urls") or "")
+        if not urls or not settings.events or not parts.options.prepare_data:
+            return
+        timeout = settings.timeout_seconds
+        handler = NotificationHandler(
+            [Event(name) for name in settings.events],
+            apprise_sender(urls, timeout),
+            parts.translator,
+            parts.program.name,
+            timeout,
+        )
+        handler.addFilter(log.SecretFilter(parts.registry))
+        logging.getLogger().addHandler(handler)
+
+    # aquarium:end block notifications
+    # aquarium:begin block jobs
+    @staticmethod
+    def _workers(settings: Settings) -> Workers:
+        """One item after another, or parallel with the `parallel` block (DAT-11)."""
+        workers: Workers = SequentialWorkers()
+        count = worker_count(settings.jobs.workers)  # aquarium:block parallel
+        workers = PoolWorkers(count, settings.jobs.executor)  # aquarium:block parallel
+        return workers
+
+    # aquarium:end block jobs
     def _config_sources(self, environment: Mapping[str, str], backend: Path) -> tuple[str, ...]:
         variables = [name for name in environment.values() if name in self._environ]
         return (str(backend / "app_config.yaml"), str(self._paths.settings), *variables)
+
+
+APP_CONFIG = "config/backend/app_config.yaml"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _invalid(key: str, detail: str) -> ConfigError:
+    """An invalid value in app_config.yaml that only the wiring can tell, for a block's key."""
+    return ConfigError("config_key_invalid", file=APP_CONFIG, key=key, detail=detail)
+
+
+# aquarium:begin block backup
+def _nothing() -> None:
+    """The migrations of a program without the user database: none."""
+
+
+def _fields(settings: object) -> dict[str, int]:
+    """The fields of a settings dataclass, for a domain type with the same fields."""
+    return {name: getattr(settings, name) for name in settings.__slots__}  # type: ignore[attr-defined]
+
+
+def _check_schedule(text: str) -> None:
+    """Checks `backup.schedule.time` at every start, not only when `serve` schedules."""
+    try:
+        parse_time(text)
+    except ValueError as error:
+        raise _invalid("backup.schedule.time", "must be a time as HH:MM") from error
+
+
+# aquarium:end block backup
+# aquarium:begin block backup-encryption
+def _cipher(parts: _Parts) -> AesGcmCipher:
+    """Encrypts and decrypts backups with the Docker secret `backup_password` (BAK-07)."""
+    return AesGcmCipher(lambda: parts.secrets.read("backup_password"))
+
+
+# aquarium:end block backup-encryption

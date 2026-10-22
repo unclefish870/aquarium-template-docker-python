@@ -4,7 +4,7 @@ import io
 import logging
 import os
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -14,7 +14,11 @@ from hypothesis import strategies as st
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Terminal
 from app.entrypoints.cli.run import main
+from app.kernel.events import Event
 from app.kernel.paths import AppPaths
+from app.kernel.settings import LogSettings, Settings, UiSettings
+from app.platform.config import load_app_config
+from app.platform.log import context_fields
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +27,18 @@ settings.register_profile("fast", max_examples=50, deadline=None)
 settings.register_profile("full", max_examples=1000, deadline=None)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "fast"))
 st.register_type_strategy(Path, st.builds(Path, st.text(min_size=1).map(lambda text: "/" + text)))
+
+
+def logged(caplog: pytest.LogCaptureFixture, event: Event) -> dict[str, object]:
+    """The context fields of the one record of an event (LOG-06)."""
+    (record,) = [record for record in caplog.records if record.msg is event]
+    return context_fields(record)
+
+
+def settings_with(log: LogSettings, ui: UiSettings) -> Settings:
+    """The shipped defaults of app_config.yaml with other log and UI settings."""
+    defaults = load_app_config(ROOT / "config" / "backend" / "app_config.yaml").defaults
+    return replace(defaults, log=log, ui=ui)
 
 
 @dataclass(frozen=True)

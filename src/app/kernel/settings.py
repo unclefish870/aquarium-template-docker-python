@@ -8,12 +8,23 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 type LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 # The UI languages users can choose (UI-15); each needs a file in config/frontend/i18n/. English
 # texts exist even when English is not offered, because `--help --json` always includes them.
 type Language = Literal["en", "de"]
+
+
+@dataclass(frozen=True, slots=True)
+class AtLeast:
+    """The smallest allowed value of a whole number, for example `Annotated[int, AtLeast(1)]`."""
+
+    minimum: int
+
+
+type Count = Annotated[int, AtLeast(0)]
+type Positive = Annotated[int, AtLeast(1)]
 
 
 class Source(StrEnum):
@@ -31,8 +42,8 @@ class LogSettings:
 
     level: LogLevel
     files: bool
-    file_max_bytes: int
-    file_count: int
+    file_max_bytes: Positive
+    file_count: Count
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +62,75 @@ class ExternalPath:
     purpose: str
 
 
+# aquarium:begin block backup
+@dataclass(frozen=True, slots=True)
+class BackupKeep:
+    """Which backups the clean-up keeps (BAK-01)."""
+
+    last: Count
+    daily: Count
+    weekly: Count
+    monthly: Count
+
+
+@dataclass(frozen=True, slots=True)
+class BackupSchedule:
+    """The built-in scheduler of web containers (BAK-06)."""
+
+    enabled: bool
+    time: str
+
+
+@dataclass(frozen=True, slots=True)
+class BackupSettings:
+    """Backups (BAK)."""
+
+    keep: BackupKeep
+    exclude: tuple[str, ...]
+    schedule: BackupSchedule
+    encrypt: bool  # aquarium:block backup-encryption
+
+
+# aquarium:end block backup
+# aquarium:begin block jobs
+@dataclass(frozen=True, slots=True)
+class JobSettings:
+    """Batch jobs (DAT-10, DAT-11)."""
+
+    batch_size: Positive
+    workers: Count  # aquarium:block parallel
+    executor: Literal["thread", "process"]  # aquarium:block parallel
+
+
+# aquarium:end block jobs
+# aquarium:begin block data-protection
+@dataclass(frozen=True, slots=True)
+class ProtectionSettings:
+    """Protection of user data in jobs that change it (DAT-12)."""
+
+    originals: Path
+
+
+# aquarium:end block data-protection
+# aquarium:begin block notifications
+@dataclass(frozen=True, slots=True)
+class NotificationSettings:
+    """Notifications through Apprise (UI-16)."""
+
+    events: tuple[str, ...]
+    timeout_seconds: Positive
+
+
+# aquarium:end block notifications
+# aquarium:begin block tool-adapter
+@dataclass(frozen=True, slots=True)
+class ToolSettings:
+    """External programs (SEC-02)."""
+
+    timeout_seconds: Positive
+
+
+# aquarium:end block tool-adapter
 @dataclass(frozen=True, slots=True)
 class Settings:
     """All settings of the program."""
@@ -58,3 +138,8 @@ class Settings:
     log: LogSettings
     ui: UiSettings
     external_paths: Mapping[str, ExternalPath] = field(hash=False)
+    backup: BackupSettings  # aquarium:block backup
+    jobs: JobSettings  # aquarium:block jobs
+    protection: ProtectionSettings  # aquarium:block data-protection
+    tools: ToolSettings  # aquarium:block tool-adapter
+    notifications: NotificationSettings  # aquarium:block notifications

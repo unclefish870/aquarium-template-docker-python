@@ -37,11 +37,16 @@ class StartOptions:
         console_level: The level of the stderr log for this call (LOG-04).
         peek_settings: Read the user settings without creating, repairing or migrating them, for
             `--help` and `--version`, which must work even without a writable `/data`.
+        prepare_data: Bring the program's data up to date: create or migrate the settings file,
+            apply pending database migrations (DAT-04). Off for `--help`, `--version` and the
+            commands that work on data of any version (`Command.prepares_data`); they read the
+            settings without changing them.
     """
 
     language: str | None
     console_level: int
     peek_settings: bool = False
+    prepare_data: bool = True
 
 
 type Session = Callable[["Application", Terminal], ExitCode]

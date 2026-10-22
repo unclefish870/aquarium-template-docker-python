@@ -5,6 +5,8 @@
 # `aquarium:begin block <name>` and `aquarium:end block <name>` comments; texts of a block are the i18n keys below the
 # prefixes in "texts".
 #
+# Requirements: "requires" lists the blocks a block cannot work without; "a | b" means one of them is enough.
+#
 # Packages: "requirements" lists what a block needs at runtime, "requirements_dev" what it needs in the dev stage
 # (complete, including packages that also run at runtime). A package stays in requirements.txt while a remaining
 # block needs it at runtime, otherwise in requirements-dev.txt while one needs it in the dev stage, otherwise it
@@ -15,17 +17,34 @@
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
     ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
-    "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**",
-    "docs/build.md", "docs/cli.md", "docs/configuration.md", "docs/operations.md",
+    "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "data/README.md",
+    "docs/build.md", "docs/cli.md", "docs/configuration.md", "docs/data.md", "docs/operations.md",
     "pyproject.toml", "requirements.txt", "requirements-dev.txt",
     "scripts/dev", "scripts/gates", "scripts/hooks/**", "scripts/fetch_toolchain.py", "scripts/toolchain.py",
     "scripts/update_toolchain", "scripts/mirror_base_image", "scripts/generate_docs.py",
-    "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/kernel/**", "src/app/platform/**",
+    "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/kernel/**",
+    "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
+    "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py",
+    "src/app/platform/secrets.py",
+    "src/app/platform/system.py", "src/app/platform/user_settings.py",
     "src/app/catalog/**", "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py",
-    "src/app/entrypoints/cli/**", "src/app/entrypoints/shell/**", "src/app/modules/__init__.py",
-    "src/app/modules/system/**",
+    "src/app/entrypoints/cli/__init__.py", "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py",
+    "src/app/entrypoints/cli/parser.py", "src/app/entrypoints/cli/render.py", "src/app/entrypoints/cli/run.py",
+    "src/app/entrypoints/cli/units.py", "src/app/entrypoints/shell/**", "src/app/modules/__init__.py",
+    "src/app/modules/system/**/__init__.py", "src/app/modules/system/domain/health.py",
+    "src/app/modules/system/domain/setting.py", "src/app/modules/system/domain/status.py",
+    "src/app/modules/system/application/ports/probes.py",
+    "src/app/modules/system/application/ports/settings_repository.py",
+    "src/app/modules/system/application/use_cases/check_health.py",
+    "src/app/modules/system/application/use_cases/manage_settings.py",
+    "src/app/modules/system/application/use_cases/show_status.py",
+    "src/app/modules/system/adapters/machine.py", "src/app/modules/system/adapters/xml_settings.py",
     "tests/conftest.py", "tests/fakes/__init__.py", "tests/fakes/system.py", "tests/unit/kernel/**",
-    "tests/unit/platform/**", "tests/unit/catalog/**", "tests/unit/entrypoints/**", "tests/unit/modules/system/**",
+    "tests/unit/platform/test_config.py", "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py",
+    "tests/unit/platform/test_log.py",
+    "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
+    "tests/unit/platform/test_user_settings.py", "tests/unit/catalog/**", "tests/unit/entrypoints/**",
+    "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
     "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py", "tests/integration/test_program.py",
     "tests/e2e/**", "tests/structure/**",
     "toolchain/README.md", "toolchain/.dockerignore",
@@ -49,12 +68,117 @@ files = [
     "src/app/modules/example/**", "tests/fakes/files.py", "tests/unit/modules/example/**",
     "tests/contract/test_file_store_contract.py", "tests/integration/test_example_program.py",
 ]
-texts = ["example", "command.dir_file", "command.type_file"]
+requires = ["jobs", "tool-adapter", "data-protection"]
+texts = ["example", "command.dir_file", "command.type_file", "command.run_checksum"]
 # Names that core-owned files may use only on marked lines (QUA-13: no orphans after pruning).
-identifiers = ["app.modules.example", "dir_file", "type_file", "dir file", "type file"]
+identifiers = [
+    "app.modules.example", "dir_file", "type_file", "dir file", "type file", "run_checksum", "run checksum",
+    "ChecksumFiles",
+]
+
+[block.user-db]
+# the user SQLite with migrations and `dump` (DAT-03, DAT-04, DAT-06)
+files = [
+    "src/app/platform/database.py",
+    "src/app/modules/system/domain/dump.py", "src/app/modules/system/application/ports/data_dump.py",
+    "src/app/modules/system/application/use_cases/dump_data.py", "src/app/modules/system/adapters/sqlite_dump.py",
+    "src/app/entrypoints/cli/render_data.py",
+    "tests/unit/platform/test_database.py", "tests/unit/modules/system/test_dump.py",
+    "tests/integration/test_data_program.py",
+]
+texts = [
+    "command.dump", "dump", "error.database_failed", "error.migration_failed", "error.database_too_new",
+    "error.dump_reference_development_only", "error.lock_failed",
+]
+identifiers = [
+    "app.platform.database", "DumpData", "DumpReport", "SqliteDumper", "render_dump",
+    "user_db",
+]
+
+[block.reference-db]
+# the reference database built from CSV seeds (DAT-09)
+files = [
+    "src/app/platform/reference.py", "data/migrations/reference/**", "data/seed/*.csv",
+    "tests/unit/platform/test_reference.py",
+]
+requires = ["user-db"]
+texts = ["command.dump.arguments.reference"]
+identifiers = ["app.platform.reference", "reference_db", "paths.seed"]
+
+[block.tinydb]
+# TinyDB for schemaless documents (DAT-07)
+files = [
+    "src/app/platform/documents.py", "tests/fakes/documents.py", "tests/unit/platform/test_documents.py",
+]
+requirements = ["tinydb"]
+texts = ["error.documents_damaged", "error.documents_read_only", "error.documents_unwritable"]
+identifiers = ["app.platform.documents", "user_documents", "reference_documents"]
+
+[block.jobs]
+# the job table, `run`, `stop`, `resume`, `retry`, `dir job`, `type job`, SIGTERM handling (DAT-10)
+files = [
+    "src/app/modules/jobs/**", "data/migrations/user/0001_jobs.sql", "src/app/entrypoints/cli/render_jobs.py",
+    "tests/fakes/jobs.py", "tests/unit/modules/jobs/**", "tests/contract/test_job_store_contract.py",
+    "tests/integration/test_jobs_program.py",
+]
+requires = ["user-db"]
+texts = [
+    "jobs", "command.dir_job", "command.type_job", "command.stop_job", "command.resume_job", "command.retry_job",
+    "error.job_not_found", "error.job_running", "error.job_not_running", "error.job_task_unknown",
+    "error.item_unexpected", "error.restore_running",
+]
+identifiers = ["app.modules.jobs", "JobRunner", "SqliteJobStore", "render_job"]
+
+[block.parallel]
+# parallel workers and the benchmark script (DAT-11)
+files = [
+    "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py", "tests/unit/platform/test_parallel.py",
+]
+requires = ["jobs"]
+identifiers = ["app.platform.parallel", "PoolWorkers"]
+
+[block.data-protection]
+# originals kept before a change, the undo log, `undo job` (DAT-12)
+files = [
+    "src/app/modules/protection/**", "data/migrations/user/0002_undo_log.sql",
+    "src/app/entrypoints/cli/render_protection.py", "tests/unit/modules/protection/**",
+]
+requires = ["jobs"]
+texts = [
+    "undo", "command.undo_job", "error.original_not_kept", "error.original_not_restored",
+]
+identifiers = ["app.modules.protection", "UndoJob", "undo_job", "render_undo"]
+
+[block.tool-adapter]
+# calling external programs through subprocess (SEC-02)
+files = ["src/app/platform/tools.py", "tests/unit/platform/test_tools.py"]
+texts = ["error.tool_not_found", "error.tool_failed", "error.tool_timeout", "error.tool_output_invalid"]
+identifiers = ["app.platform.tools", "ToolRunner", "ToolSettings"]
+
+[block.backup]
+# backup, verify, dir backup, restore, clean-up and scheduler (BAK); kept unless refused (BLK-04)
+files = [
+    "src/app/modules/backup/**", "src/app/entrypoints/cli/render_backup.py", "docs/backup.md",
+    "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
+]
+texts = [
+    "backup", "command.backup", "command.dir_backup", "command.verify", "command.restore", "error.backup_not_found",
+    "error.backup_damaged", "error.backup_unwritable", "error.backup_unreadable", "error.backup_too_new",
+    "error.backup_other_program", "error.backup_password_missing", "error.restore_jobs_running",
+    "error.restore_failed", "error.backup_exists", "error.restore_interrupted",
+]
+identifiers = ["app.modules.backup", "CreateBackup", "RestoreBackup", "render_backup", "SETTINGS_SCHEMA"]
 
 [block.backup-encryption]
+# AES-GCM encryption of backups, the password from the Docker secret backup_password (BAK-07)
+files = [
+    "src/app/platform/encryption.py", "tests/unit/platform/test_encryption.py",
+    "tests/integration/test_encrypted_backup_program.py",
+]
+requires = ["backup"]
 requirements = ["cffi", "cryptography", "pycparser"]
+texts = ["error.backup_password_wrong"]
+identifiers = ["app.platform.encryption", "AesGcmCipher"]
 
 [block.mcp]
 requirements = [
@@ -64,10 +188,11 @@ requirements = [
     "typing-extensions", "typing-inspection", "uvicorn"
 ]
 
-[block.tinydb]
-requirements = ["tinydb"]
-
 [block.notifications]
+# notifications through Apprise for chosen log events (UI-16)
+files = ["src/app/platform/notify.py", "tests/unit/platform/test_notify.py"]
+texts = ["notification"]
+identifiers = ["app.platform.notify", "NotificationHandler", "_notifications"]
 requirements = [
     "apprise", "certifi", "charset-normalizer", "click", "idna", "markdown", "oauthlib", "pyyaml", "requests",
     "requests-oauthlib", "urllib3"

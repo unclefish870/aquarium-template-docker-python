@@ -6,7 +6,6 @@ the running program knows: console level, log files, the secret values.
 
 import logging
 import logging.config
-import secrets
 import threading
 from collections import deque
 from collections.abc import Iterable, Iterator, Mapping
@@ -16,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from app.kernel.errors import ConfigError
+from app.kernel.errors import ConfigError, new_error_id
 from app.kernel.events import Event
 from app.kernel.settings import LogSettings
 from app.platform.files import Document
@@ -50,15 +49,6 @@ _REQUIRED = (
     "root.handlers",
 )
 _ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t"}
-
-
-def new_error_id() -> str:
-    """Returns a short error ID such as `E-3F9A` (LOG-05).
-
-    Returns:
-        The ID, `E-` and four hexadecimal digits.
-    """
-    return f"E-{secrets.token_hex(2).upper()}"
 
 
 def as_fields(values: Mapping[str, object]) -> dict[str, object]:

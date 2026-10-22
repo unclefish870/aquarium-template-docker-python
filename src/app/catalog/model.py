@@ -75,6 +75,9 @@ class Command:
         open_world: The command reaches outside the program: external tools or the network (MCP-03).
         session: The command starts a server or a session (`shell`, `serve`, `mcp`); it has no use
             case to call and is no MCP tool (MCP-01).
+        prepares_data: The program brings its data up to date before the command: settings
+            file, database migrations (DAT-04). Off for commands that must work on data of any
+            version, such as `health` and `restore`, which rolls back after a failed update.
     """
 
     verb: str
@@ -90,6 +93,7 @@ class Command:
     confirm: bool = False
     open_world: bool = False
     session: bool = False
+    prepares_data: bool = True
 
     @property
     def name(self) -> str:

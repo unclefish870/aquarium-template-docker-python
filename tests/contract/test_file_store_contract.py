@@ -97,3 +97,28 @@ def test_paths_outside_the_roots_are_not_allowed(store: tuple[FileStore, Path], 
         files.entry(target)
     with pytest.raises(PathNotAllowedError):
         files.children(target)
+    with pytest.raises(PathNotAllowedError):
+        list(files.files_below(target))
+    with pytest.raises(PathNotAllowedError):
+        files.write_text(target, "x")
+
+
+def test_files_below_are_every_file_in_order(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    files.write_text(data / "inbox" / "sub" / "b.txt", "b")
+    assert list(files.files_below(data / "inbox")) == [
+        data / "inbox" / "a.txt",
+        data / "inbox" / "sub" / "b.txt",
+    ]
+    with pytest.raises(FileMissingError):
+        list(files.files_below(data / "inbox" / "a.txt"))
+
+
+def test_a_written_text_reads_back(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    target = data / "inbox" / "a.txt.sha256"
+    assert files.read_text(target) is None
+    files.write_text(target, "Grüße\n")
+    assert files.read_text(target) == "Grüße\n"
+    files.write_text(target, "neu\n")
+    assert files.read_text(target) == "neu\n"

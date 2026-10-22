@@ -27,10 +27,11 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
-from app.kernel.settings import LogSettings, Settings, Source, UiSettings
+from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import CheckResult, HealthReport, SettingEntry, SettingsView
 from app.platform.i18n import Translator, load_texts
 from app.platform.secrets import SecretRegistry, SecretsReader
+from conftest import settings_with
 
 ROOT = Path(__file__).resolve().parents[3]
 # Test commands, so that the core's CLI tests need no building block.
@@ -143,7 +144,7 @@ def _app(
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=Settings(LogSettings("info", False, 1, 1), UiSettings("en"), {}),
+        settings=settings_with(LogSettings("info", False, 1, 1), UiSettings("en")),
         translator=Translator(TEXTS, language),
         commands=(*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE),
         actions={
@@ -344,13 +345,14 @@ def test_a_program_error_gets_an_error_id(
     assert record.exc_info[1] is error
 
 
-def test_a_tool_error_logs_the_shortened_stderr(
+def test_a_tool_error_leaves_its_stderr_to_the_tool_failed_event(
     calls: Calls, events: pytest.LogCaptureFixture
 ) -> None:
     error = ToolExecutionError("file_unreadable", returncode=2, stderr="x" * 900, path="/data/x")
-    _run(_app(calls, {"type_note": error}), "type", "note", "/data/x")
+    outcome = _run(_app(calls, {"type_note": error}), "type", "note", "/data/x")
+    assert outcome.code == ExitCode.TOOL
     record = next(r for r in events.records if r.msg is Event.COMMAND_FAILED)
-    assert vars(record)["stderr"] == "x" * 500
+    assert "stderr" not in vars(record)
 
 
 def test_an_unexpected_error_is_logged_with_traceback_and_error_id(
@@ -378,7 +380,7 @@ def test_errors_are_also_json_with_json(calls: Calls) -> None:
 
 def test_ctrl_c_aborts_with_130(calls: Calls) -> None:
     outcome = _run(_app(calls, {"status": KeyboardInterrupt()}), "status")
-    assert outcome == Outcome(130, "", "Aborted, nothing was changed.\n")
+    assert outcome == Outcome(130, "", "Interrupted.\n")
 
 
 def test_run_started_and_finished_are_logged(
@@ -403,10 +405,8 @@ def test_run_started_and_finished_are_logged(
 def test_a_confirmation_without_terminal_and_without_yes_is_refused(calls: Calls) -> None:
     outcome = _run(_app(calls), "del", "note", "shopping")
     assert outcome.code == ExitCode.USAGE
-    assert calls.received == [("del_note", {"title": "shopping", "dry_run": True})]
-    assert outcome.err.startswith(
-        "would delete shopping\nError: This command needs a confirmation."
-    )
+    assert calls.received == []  # not even the preview, which nobody could answer
+    assert outcome.err.startswith("Error: This command needs a confirmation.")
 
 
 @pytest.mark.parametrize("answer", ["y\n", "YES\n"])

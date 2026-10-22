@@ -1,5 +1,6 @@
 """The error hierarchy (ARC-09): every error raised on purpose, with exit code and message key."""
 
+import secrets
 from typing import ClassVar
 
 from app.kernel.exit_codes import ExitCode
@@ -96,3 +97,14 @@ class ToolExecutionError(AdapterError):
         super().__init__(message_key, returncode=returncode, **params)
         self.returncode = returncode
         self.stderr = stderr
+
+
+def new_error_id() -> str:
+    """Returns a short error ID such as `E-3F9A` (LOG-05).
+
+    Use cases call it too, for an item that fails unexpectedly in a job (DAT-10).
+
+    Returns:
+        The ID, `E-` and four hexadecimal digits.
+    """
+    return f"E-{secrets.token_hex(2).upper()}"

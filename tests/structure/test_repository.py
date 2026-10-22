@@ -2,14 +2,18 @@
 
 import ast
 import hashlib
+import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 import pytest
+import yaml
 
 from app.bootstrap import Bootstrap
 from app.catalog.commands import COMMANDS
@@ -86,10 +90,19 @@ def test_block_markers_are_balanced_and_name_real_blocks() -> None:
 
 
 def test_core_files_name_blocks_only_on_marked_lines() -> None:
-    """QUA-13: removing a block leaves no orphan in the core (BLK-03)."""
+    """QUA-13: removing a block leaves no orphan in the core (BLK-03).
+
+    A block's identifier may stand only on a line marked for that block, or for a block that
+    requires it and so goes with it.
+    """
     core = _owners()["core"]
     # Generated, the manifest itself, and texts, which prune removes by their prefixes.
     skipped = {"docs/cli.md", "config/build/blocks.toml"}
+    owners = [
+        (identifier, name)
+        for name, block in BLOCKS["block"].items()
+        for identifier in block.get("identifiers", [])
+    ]
     for name in _files():
         path = PurePosixPath(name)
         text = _text(name)
@@ -97,23 +110,28 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
             continue
         if not any(path.full_match(glob) for glob in core):
             continue
-        identifiers = [
-            i for block in BLOCKS["block"].values() for i in block.get("identifiers", [])
-        ]
-        for number, line in _unmarked_lines(text):
-            named = [identifier for identifier in identifiers if identifier in line]
-            assert not named, f"{name}:{number}: {named}"
+        for number, line, marker in _lines_with_markers(text):
+            wrong = [
+                f"{identifier} ({owner})"
+                for identifier, owner in owners
+                if identifier in line
+                and (marker is None or marker not in _with_dependents({owner}))
+            ]
+            assert not wrong, f"{name}:{number}: {wrong}, marked {marker}"
 
 
-def _unmarked_lines(text: str) -> list[tuple[int, str]]:
-    lines, inside = [], False
+def _lines_with_markers(text: str) -> list[tuple[int, str, str | None]]:
+    """Every line with the block it is marked for, `None` for an unmarked one."""
+    lines: list[tuple[int, str, str | None]] = []
+    region: str | None = None
     for number, line in enumerate(text.splitlines(), 1):
-        if "aquarium:begin block" in line:
-            inside = True
-        elif "aquarium:end block" in line:
-            inside = False
-        elif not inside and "aquarium:block" not in line:
-            lines.append((number, line))
+        found = {kind or "line": a or b for kind, a, b in MARKER.findall(line)}
+        if "begin" in found:
+            region = found["begin"]
+        elif "end" in found:
+            region = None
+        else:
+            lines.append((number, line, found.get("line", region)))
     return lines
 
 
@@ -132,11 +150,109 @@ def _check_markers(name: str, text: str) -> None:
     assert open_block is None, f"{name}: block {open_block} not closed"
 
 
+def _without_blocks(text: str, blocks: set[str]) -> str:
+    """The text as scripts/prune leaves it: the blocks' marked lines and regions removed."""
+    kept, inside = [], None
+    for line in text.splitlines(keepends=True):
+        found = {kind or "line": region or single for kind, region, single in MARKER.findall(line)}
+        if inside is None and found.get("begin") in blocks:
+            inside = found["begin"]
+        elif inside is not None:
+            if found.get("end") == inside:
+                inside = None
+        elif found.get("line") not in blocks or "line" not in found:
+            kept.append(line)
+    return "".join(kept)
+
+
+def _with_dependents(pruned: set[str]) -> set[str]:
+    """The blocks that go with these: every block that requires one of them (BLK-03)."""
+    pruned = set(pruned)
+    while True:
+        more = {
+            name
+            for name, block in BLOCKS["block"].items()
+            if name not in pruned
+            and any(
+                all(alternative.strip() in pruned for alternative in requirement.split("|"))
+                for requirement in block.get("requires", [])
+            )
+        }
+        if not more:
+            return pruned
+        pruned |= more
+
+
+def _pruned(tmp_path: Path, blocks: set[str]) -> Path:
+    """A copy of the repository without the blocks' files and marked lines."""
+    globs = [glob for name in blocks for glob in BLOCKS["block"][name].get("files", [])]
+    for name in _files():
+        if any(PurePosixPath(name).full_match(glob) for glob in globs):
+            continue
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = _text(name)
+        if text is None:
+            target.write_bytes((ROOT / name).read_bytes())
+        else:
+            target.write_text(_without_blocks(text, blocks), encoding="utf-8")
+    return tmp_path
+
+
+PRUNINGS = sorted({tuple(sorted(_with_dependents({name, "example"}))) for name in BLOCKS["block"]})
+
+
+@pytest.mark.parametrize("blocks", PRUNINGS, ids="+".join)
+def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]) -> None:
+    """BLK-05 ahead of scripts/prune: removing blocks, `example` as every project does, leaves
+    valid files, no unused import and only known events (QUA-13)."""
+    root = _pruned(tmp_path, set(blocks))
+    checks: dict[str, Callable[[str], object]] = {
+        ".py": ast.parse,
+        ".yaml": lambda text: list(yaml.compose_all(text)),  # Compose has tags of its own
+        ".toml": tomllib.loads,
+        ".json": json.loads,
+    }
+    for path in sorted(root.rglob("*")):
+        check = checks.get(path.suffix)
+        if check is not None and path.is_file():
+            try:
+                check(path.read_text(encoding="utf-8"))
+            except Exception as error:
+                pytest.fail(f"{path.relative_to(root)}: {error}")
+    flakes = subprocess.run(  # noqa: S603 - the dev container's ruff, a list without shell
+        [
+            shutil.which("ruff") or "ruff",
+            "check",
+            "--no-cache",
+            "--select",
+            "F",
+            "src",
+            "tests",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert flakes.returncode == 0, flakes.stdout
+    events = {
+        target.id.lower()
+        for node in ast.walk(ast.parse((root / "src/app/kernel/events.py").read_text()))
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    config = yaml.safe_load((root / "config/backend/app_config.yaml").read_text())
+    if "notifications" not in blocks:
+        assert set(config["notifications"]["events"]) <= events
+
+
 def test_block_text_prefixes_exist() -> None:
     keys = set(load_texts(ROOT / "config" / "frontend" / "i18n")["en"])
     for name, block in BLOCKS["block"].items():
         for prefix in block.get("texts", []):
-            assert any(key.startswith(f"{prefix}.") for key in keys), f"{name}: {prefix}"
+            assert any(key == prefix or key.startswith(f"{prefix}.") for key in keys), name
 
 
 def test_no_code_imports_the_playground() -> None:

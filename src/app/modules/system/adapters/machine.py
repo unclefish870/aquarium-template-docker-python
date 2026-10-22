@@ -17,6 +17,10 @@ class LocalVolumes:
         """Tells whether the program can write in the folder."""
         return system.is_writable(folder)
 
+    def same_device(self, first: Path, second: Path) -> bool:
+        """Compares the devices of two folders."""
+        return system.same_device(first, second)
+
 
 class WritableFolderProbe:
     """Healthy while the program can write in a folder, for example the data volume.
@@ -48,5 +52,5 @@ class SettingsFileProbe:
         self._file = file
 
     def healthy(self) -> bool:
-        """Parses the file."""
-        return self._file.peek() is not None
+        """Parses the file; a missing one is healthy, the next command creates it."""
+        return not self._file.path.exists() or self._file.peek() is not None

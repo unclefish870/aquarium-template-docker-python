@@ -1,6 +1,6 @@
-<!-- Body for an issue in the template repository unclefish870/docker-python-template_uncle_fish (REV-05).
+<!-- Body for an issue in the template repository unclefish870/aquarium-template-docker-python (REV-05).
 Show the complete text to the user before sending. Send only with consent, with
-`gh issue create --repo unclefish870/docker-python-template_uncle_fish --title "<title>" --body-file <file>`
+`gh issue create --repo unclefish870/aquarium-template-docker-python --title "<title>" --body-file <file>`
 or as a prefilled link. No project code, data, names or paths. Written in English. -->
 **Aquarium version:** <x.y.z>
 **AI tool:** <tool and model>

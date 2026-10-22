@@ -28,6 +28,10 @@ exists() {  # path: whether the file exists in the data volume
   docker run --rm --network none -v "$data:/data" --entrypoint test "$image" -f "$1"
 }
 
+settings_after_status() {  # a command that prepares the data creates the settings file
+  app status >/dev/null && exists /data/settings/user_settings.xml
+}
+
 logs_after_start() {  # log files are opened when the program starts
   app status >/dev/null && exists /data/logs/app.log
 }
@@ -50,7 +54,8 @@ name=$(sed -n 's/^name = "\(.*\)"$/\1/p' pyproject.toml | head -1)
 
 check "version from pyproject.toml" 0 "^$name $version\$" app --version
 check "healthy on a fresh volume" 0 "^healthy\$" app health
-check "settings file created on first start" 0 "" exists /data/settings/user_settings.xml
+check "health changes nothing on the volume" 1 "" exists /data/settings/user_settings.xml
+check "settings file created on the first command" 0 "" settings_after_status
 check "a setting persists in the volume" 0 "Saved" app set ui.language de
 check "the next start uses it" 0 "Sprache: de" app status
 check "--lang wins for one call" 0 "Language: en" app status --lang en
@@ -69,6 +74,60 @@ check "a folder in the volume is listed" 0 "settings/" app dir file /data
 # aquarium:end block example
 check "the image has a health check" 0 "health" \
   docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$image"
+# aquarium:begin block user-db
+check "the user database dumps to the data volume" 0 '"folder": "/data/dumps/' app dump --dry-run --json
+# aquarium:end block user-db
+# aquarium:begin block reference-db
+check "the reference database is built into the image" 0 "" \
+  docker run --rm --network none --entrypoint test "$image" -f /app/data/reference.sqlite
+check "the seeds stay out of the image" 1 "" \
+  docker run --rm --network none --entrypoint test "$image" -e /app/data/seed/media_type.csv
+# aquarium:end block reference-db
+# aquarium:begin block backup
+
+backup_round_trip() {  # backup, change, restore by another user ID in group 0, check
+  local name
+  app set ui.language de >/dev/null
+  name=$(app backup --json | sed -n 's/^  "name": "\(.*\)",$/\1/p')
+  [[ -n $name ]] || return 1
+  app verify "$name" >/dev/null || return 1
+  app set ui.language en >/dev/null
+  app --user 4242:0 -- restore "$name" --yes >/dev/null || return 1
+  app status
+}
+
+checked_without_program() {  # BAK-03: tar and sha256sum are enough
+  docker run --rm --network none --tmpfs /check -v "$backups:/backups:ro" --entrypoint sh "$image" -c \
+    'for f in /backups/*.tar.gz; do cd /check && tar -xzf "$f" && sha256sum -c SHA256SUMS && exit 0; done; exit 1'
+}
+
+check "a backup is restored with real volumes" 0 "Sprache: de" backup_round_trip
+check "a backup checks without the program" 0 "OK" checked_without_program
+# aquarium:end block backup
+# aquarium:begin block example
+
+stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finishes the job
+  local container=$run_id-job code job
+  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
+    'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
+  docker run -d --name "$container" --read-only --tmpfs /tmp --network none --cap-drop ALL \
+    -e JOBS_WORKERS=1 -v "$data:/data" -v "$backups:/backups" "$image" run checksum /data/many --yes >/dev/null
+  for _ in $(seq 100); do  # until the job runs, at most 10 seconds
+    app dir job --status running | grep -q checksum && break
+    sleep 0.1
+  done
+  docker stop --timeout 30 "$container" >/dev/null
+  code=$(docker wait "$container")
+  docker rm "$container" >/dev/null
+  [[ $code -eq 130 ]] || { echo "exit $code after docker stop"; return 1; }
+  job=$(app dir job --status stopped --json | grep -o '"id": [0-9]*' | head -1 | cut -d' ' -f2)
+  [[ -n $job ]] || { echo "no stopped job"; return 1; }
+  app resume job "$job" --lang en
+}
+
+check "a job writes its checksum files" 0 "finished" app run checksum /data/settings --yes --lang en
+check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_and_resumed
+# aquarium:end block example
 
 if ((failures > 0)); then
   echo "e2e: $failures failed" >&2

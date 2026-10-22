@@ -16,7 +16,7 @@ from app.kernel.exit_codes import ExitCode
 FIXED_VERBS = {
     "dir", "type", "new", "edit", "del", "copy", "move", "ren", "find", "tree", "set", "backup",
     "restore", "verify", "run", "stop", "resume", "retry", "import", "export", "dump", "health",
-    "status", "serve", "shell", "mcp", "manage",
+    "status", "serve", "shell", "mcp", "manage", "undo",
 }  # fmt: skip
 FORBIDDEN_VERBS = {
     "ls",
@@ -85,6 +85,8 @@ def test_choices_only_on_choice_arguments_and_flags_never_positional(command: Co
 
 def test_safety_flags_are_consistent(command: Command) -> None:
     assert not command.deletes_data or command.changes_data
+    # CLI-07: what deletes asks first; the clean-up of `backup` follows `backup.keep` (BAK-01).
+    assert not command.deletes_data or command.confirm or command.key in {"backup"}
     assert not command.confirm or command.changes_data
     assert command.dry_run is command.changes_data
 

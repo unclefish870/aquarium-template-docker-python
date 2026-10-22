@@ -12,6 +12,7 @@
     "more_help": "Help for one command: {program} <command> --help",
     "error_prefix": "Error:",
     "aborted": "Aborted, nothing was changed.",
+    "interrupted": "Interrupted.",
     "confirm": "Continue? [y/N]",
     "confirm_yes": "y,yes",
     "dry_run": "Dry run: nothing was changed."
@@ -79,6 +80,90 @@
       "arguments": {
         "path": "the file or folder"
       }
+    },
+    "dump": {
+      "summary": "write the databases as CSV",
+      "description": "Writes every table of the databases as a CSV file to a new folder below /data/dumps, for spreadsheets and other tools. A dump is an export, not a backup.",
+      "arguments": {
+        "reference": "write the reference data back to data/seed instead (in the dev container only)"
+      }
+    },
+    "dir_job": {
+      "summary": "list the jobs",
+      "description": "Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; resume job continues it.",
+      "arguments": {
+        "status": "only jobs in this state",
+        "reverse": "oldest first",
+        "limit": "show only this many jobs"
+      }
+    },
+    "type_job": {
+      "summary": "show one job",
+      "description": "Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages.",
+      "arguments": {
+        "job": "the job number"
+      }
+    },
+    "stop_job": {
+      "summary": "stop a running job",
+      "description": "Asks a running job to stop. The job finishes the items it is working on and saves its state; resume job continues it later. An interrupted job is marked as stopped.",
+      "arguments": {
+        "job": "the job number"
+      }
+    },
+    "resume_job": {
+      "summary": "continue a job",
+      "description": "Continues a stopped or interrupted job with its pending items. Items that are done stay done.",
+      "arguments": {
+        "job": "the job number"
+      }
+    },
+    "retry_job": {
+      "summary": "repeat the failed items of a job",
+      "description": "Sets the failed items of a job back to pending and processes them again, together with any pending items.",
+      "arguments": {
+        "job": "the job number"
+      }
+    },
+    "undo_job": {
+      "summary": "undo the changes of a job",
+      "description": "Brings back every file the job changed, from the copies kept before each change, and removes the files it created. Asks for confirmation; --dry-run shows the files first.",
+      "arguments": {
+        "job": "the job number"
+      }
+    },
+    "run_checksum": {
+      "summary": "write a checksum file for every file in a folder",
+      "description": "Writes <file>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and resume job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.",
+      "arguments": {
+        "folder": "the folder, below /data or a configured folder"
+      }
+    },
+    "backup": {
+      "summary": "back up the program's data",
+      "description": "Creates one archive in /backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep."
+    },
+    "dir_backup": {
+      "summary": "list the backups",
+      "description": "Lists the backups in /backups, newest first, with time and size. Warns when /backups is on the same disk as /data.",
+      "arguments": {
+        "reverse": "oldest first",
+        "limit": "show only this many backups"
+      }
+    },
+    "verify": {
+      "summary": "check a backup",
+      "description": "Reads a backup and checks every file against SHA256SUMS and manifest.json. Exits with 5 if anything does not match.",
+      "arguments": {
+        "name": "the backup's file name in /backups"
+      }
+    },
+    "restore": {
+      "summary": "restore a backup",
+      "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /data. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards.",
+      "arguments": {
+        "name": "the backup's file name in /backups"
+      }
     }
   },
   "settings": {
@@ -100,7 +185,8 @@
     "log_files_off": "Log files: off (log in docker logs)",
     "volume": "Volume {name} at {path}: {free} free, {state}",
     "writable": "writable",
-    "not_writable": "NOT writable"
+    "not_writable": "NOT writable",
+    "same_device": "Warning: /backups is on the same disk as /data; a failing disk takes the backups with it."
   },
   "example": {
     "folder_empty": "The folder {path} is empty.",
@@ -110,6 +196,81 @@
     "kind_folder": "folder",
     "size": "Size: {size}",
     "modified": "Changed: {modified}"
+  },
+  "dump": {
+    "written": "Written to {folder}:",
+    "planned": "Would write to {folder}:",
+    "table": "{file}: {rows} rows",
+    "nothing": "There are no tables to write to {folder}."
+  },
+  "jobs": {
+    "none": "There are no jobs.",
+    "state": {
+      "running": "running",
+      "interrupted": "interrupted",
+      "stopped": "stopped",
+      "failed": "failed",
+      "finished": "finished"
+    },
+    "counts": "{done} done, {skipped} skipped, {failed} failed, {pending} pending",
+    "title": "Job {job}: {task}",
+    "state_line": "State: {state}",
+    "created": "Started: {time}",
+    "updated": "Last change: {time}",
+    "arguments": "Arguments:",
+    "failures": "Failed items:",
+    "failure": "{item}: {message}",
+    "report": "Job {job} ({task}): {state}",
+    "preview": "Task {task} would change these items:",
+    "more": "… and {count} more",
+    "hint_resume": "resume job {job} continues with the pending items.",
+    "hint_retry": "retry job {job} repeats the failed items.",
+    "hint_interrupted": "Job {job} of this task was interrupted; resume job {job} continues it.",
+    "stop": {
+      "running": "Job {job} stops after the items it is working on.",
+      "interrupted": "Job {job} is marked as stopped."
+    }
+  },
+  "undo": {
+    "nothing": "Job {job} has no changes to undo.",
+    "restore": "Restored: {path}",
+    "remove": "Removed: {path}",
+    "skip": "Left alone, changed since the job: {path}",
+    "would_restore": "Would restore: {path}",
+    "would_remove": "Would remove: {path}",
+    "would_skip": "Would leave alone, changed since the job: {path}"
+  },
+  "backup": {
+    "created": "Created {name}: {files} files, {size}.",
+    "planned": "Would create {name}: {files} files, {size} before compression.",
+    "removed": "Removed {name} (backup.keep).",
+    "would_remove": "Would remove {name} (backup.keep).",
+    "none": "There are no backups in {folder}.",
+    "same_device": "Warning: /backups is on the same disk as /data. If that disk fails, the backups are lost with it. Mount /backups on another disk, a NAS share or S3.",
+    "sound": "{name} is sound: {files} files match their checksums.",
+    "damaged": "{name} is damaged:",
+    "restore_preview": "{name}, made by version {version} on {created}:",
+    "restore_files": "It brings back {count} files:",
+    "restore_replaced": "It replaces or removes {count} files on /data. A backup of the current state is made first.",
+    "restored": "Restored {name}: {files} files.",
+    "safety": "The state before the restore is in {name}.",
+    "more": "… and {count} more"
+  },
+  "notification": {
+    "title": "{program}: {event}",
+    "event": "{event}: {details}",
+    "job_finished": "Job {job} ({task}) is {state}: {done} done, {skipped} skipped, {failed} failed, {pending} pending.",
+    "backup_failed": "The backup {backup} failed: {error}",
+    "backup_created": "The backup {backup} was created: {files} files.",
+    "backup_restored": "The backup {backup} was restored; the state before is in {safety_backup}.",
+    "unexpected_error": "An unexpected error occurred; its details are in the log under the error ID {error_id}.",
+    "name": {
+      "unexpected_error": "unexpected error",
+      "job_finished": "job ended",
+      "backup_failed": "backup failed",
+      "backup_created": "backup created",
+      "backup_restored": "backup restored"
+    }
   },
   "shell": {
     "welcome": "{program} {version} shell. Commands as in single calls; cls clears the screen, exit ends the shell.",
@@ -142,7 +303,40 @@
     "file_missing": "{path} does not exist.",
     "folder_missing": "{path} is no folder.",
     "file_unreadable": "{path} cannot be read.",
-    "setting_unstorable": "The value of {key} contains a character the settings file cannot store, such as a control character."
+    "setting_unstorable": "The value of {key} contains a character the settings file cannot store, such as a control character.",
+    "database_failed": "The database {file} cannot be used: {detail}",
+    "migration_failed": "The database migration {file} failed and was rolled back: {detail}",
+    "database_too_new": "The database {file} comes from a newer program version (schema {version}; this version knows up to {supported}). Update the program or restore an older backup.",
+    "dump_reference_development_only": "dump --reference writes the seeds in the repository and works only in the dev container.",
+    "lock_failed": "The lock file {file} cannot be used: {detail}",
+    "documents_damaged": "The document file {file} is damaged or cannot be read.",
+    "documents_read_only": "The document file {file} is shipped with the program and cannot be changed.",
+    "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /data.",
+    "job_not_found": "There is no job {job}.",
+    "job_running": "Job {job} is running. Stop it with stop job {job}, or wait until it ends.",
+    "job_not_running": "Job {job} is not running; it is {state}.",
+    "job_task_unknown": "Job {job} belongs to the task {task}, which this program version does not have.",
+    "item_unexpected": "An unexpected error occurred; the details are in the log under the error ID {error_id}.",
+    "tool_not_found": "The program {tool} is missing from the image.",
+    "tool_failed": "The program {tool} failed (exit code {returncode}).",
+    "tool_timeout": "The program {tool} did not finish within {seconds} seconds and was stopped.",
+    "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
+    "file_unwritable": "{path} cannot be written.",
+    "original_not_kept": "{path} could not be copied to {folder} before the change, so it was not changed.",
+    "original_not_restored": "{path} could not be restored from {original}.",
+    "backup_not_found": "There is no backup {name} in /backups.",
+    "backup_damaged": "The backup is damaged: {detail}",
+    "backup_unwritable": "The backup cannot be written to {folder}. Check the free space and that the user ID of the container may write there.",
+    "backup_unreadable": "{path} cannot be read for the backup.",
+    "backup_too_new": "The backup comes from a newer program version ({file} has schema {version}; this version knows up to {supported}). Update the program first.",
+    "backup_other_program": "The backup belongs to another program ({program}).",
+    "backup_password_missing": "Backups are encrypted (backup.encrypt), or this backup is, but the Docker secret backup_password is missing.",
+    "restore_jobs_running": "A restore cannot run while jobs are running ({jobs}). Stop them with stop job, or wait until they end.",
+    "restore_failed": "The restore failed; the data on /data is as it was before: {detail}",
+    "backup_exists": "A backup named {name} exists already; it is never replaced.",
+    "backup_password_wrong": "The backup cannot be decrypted: the password in the Docker secret backup_password is wrong, or the backup is damaged.",
+    "restore_interrupted": "The restore failed half way and could not be rolled back yet: {detail}. The next start of the program puts the data back.",
+    "restore_running": "A restore is running. Jobs can start again once it has ended."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -163,6 +357,7 @@
     "stop": "cancel a running job",
     "resume": "continue a job",
     "retry": "retry the failed items of a job",
+    "undo": "reverse the changes of a job",
     "import": "take data in from outside",
     "export": "give data out",
     "dump": "write a database as CSV",

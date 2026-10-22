@@ -1,0 +1,260 @@
+"""Adapter: the data volume, as a backup copies it and a restore replaces it (BAK-02, BAK-04)."""
+
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import sqlite3
+import time
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.kernel.errors import AdapterError
+from app.modules.backup.application.ports.backup_ports import Snapshot
+from app.modules.backup.domain.archive import ManifestFile
+from app.platform import locks
+from app.platform.files import parse_json, write_atomic
+from app.platform.user_settings import schema_version_of
+
+# Never backed up or replaced: lock files belong to the running processes.
+_ALWAYS_EXCLUDED = frozenset({"locks"})
+_RESTORE_PREFIX = ".restore-"
+_STAGING_PREFIX = ".staging-"
+_SETTINGS = "settings/user_settings.xml"
+# SQLite's own files beside a database; the snapshot of the database contains their content.
+_SQLITE_COMPANIONS = ("-wal", "-shm", "-journal")
+_SQLITE_HEADER = b"SQLite format 3\x00"
+# How long a backup may wait for a writer, as the program's own connections do.
+_BUSY_SECONDS = 30
+# A staging folder this old belongs to no running backup any more.
+_STALE_SECONDS = 24 * 60 * 60
+
+
+class LocalData:
+    """Everything the program owns on /data, except logs, caches and temporary files.
+
+    Args:
+        data: The data volume.
+        staging: Where a snapshot is assembled before it is archived, on the backup volume, so
+            that the copy never fills /data.
+        exclude: Top-level folders and files left out (`backup.exclude`).
+        locks: The lock folder; a recovery runs only while nothing else uses the data.
+    """
+
+    def __init__(self, data: Path, staging: Path, exclude: tuple[str, ...], locks: Path) -> None:
+        self._data = data
+        self._staging = staging
+        self._exclude = _ALWAYS_EXCLUDED | set(exclude)
+        self._locks = locks
+
+    @contextmanager
+    def snapshot(self) -> Iterator[Snapshot]:
+        """Copies the data into a staging folder; SQLite through its backup API."""
+        folder = self._staging / f"{_STAGING_PREFIX}{secrets.token_hex(4)}"
+        try:
+            folder.mkdir(parents=True)
+            files, schemas = [], {}
+            for path in self._files():
+                relative = path.relative_to(self._data).as_posix()
+                target = folder / relative
+                copied, version = _copy(path, target)
+                if not copied:
+                    continue  # removed since it was listed, for example a finished job's file
+                if version is not None:
+                    schemas[relative] = version
+                if relative == _SETTINGS and (version := schema_version_of(target)) is not None:
+                    schemas["settings"] = version
+                files.append(ManifestFile(relative, target.stat().st_size, _sha256(target)))
+            yield Snapshot(folder, tuple(files), schemas)
+        except OSError as error:
+            path = error.filename or self._data
+            raise AdapterError("backup_unreadable", path=str(path)) from error
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def size(self) -> tuple[int, int]:
+        """Returns the number and total size of the files a backup copies."""
+        files = list(self._files())
+        return len(files), sum(path.stat().st_size for path in files)
+
+    def current(self) -> tuple[str, ...]:
+        """Returns the files a restore replaces or removes."""
+        return tuple(path.relative_to(self._data).as_posix() for path in self._files())
+
+    @contextmanager
+    def staging(self) -> Iterator[Path]:
+        """An empty folder on /data to restore into, so that the switch is a rename."""
+        folder = self._data / f"{_RESTORE_PREFIX}{secrets.token_hex(4)}"
+        folder.mkdir()
+        try:
+            yield folder
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def replace(self, folder: Path) -> None:
+        """Moves the current entries aside and the restored ones in, with a journal.
+
+        The journal names every step before the first one is taken. On an error, or after the
+        process was killed in between (`recover`), the switch is rolled back from it: the
+        original entries are deleted only once the new ones are all in place.
+
+        Raises:
+            AdapterError: A step failed; the data is as before, or the next start puts it back.
+        """
+        aside = self._data / f"{_RESTORE_PREFIX}old-{secrets.token_hex(4)}"
+        journal = _Journal(
+            aside.name,
+            folder.name,
+            [entry.name for entry in self._entries()],
+            sorted(entry.name for entry in folder.iterdir()),
+        )
+        try:
+            aside.mkdir()
+            write_atomic(self._journal, journal.text().encode("utf-8"))
+            for name in journal.old:
+                (self._data / name).rename(aside / name)
+            for name in journal.new:
+                (folder / name).rename(self._data / name)
+        except OSError as error:
+            try:
+                self._roll_back(journal)
+            except OSError as second:  # the journal stays; the next start finishes the roll-back
+                raise AdapterError("restore_interrupted", detail=str(second)) from error
+            raise AdapterError("restore_failed", detail=str(error)) from error
+        self._journal.unlink()
+        shutil.rmtree(aside, ignore_errors=True)
+
+    def recover(self) -> None:
+        """Rolls back a switch a killed process left half done, and removes leftovers (BAK-04).
+
+        Runs only while no other process uses the data: not during a restore or a job.
+        """
+        with locks.held(self._locks / locks.DATA, wait=False) as alone:
+            if not alone:
+                return
+            if self._journal.exists():
+                self._roll_back(_Journal.parse(self._journal.read_text(encoding="utf-8")))
+            for entry in self._data.glob(f"{_RESTORE_PREFIX}*"):
+                _remove(entry)
+            old = time.time() - _STALE_SECONDS
+            for entry in self._staging.glob(f"{_STAGING_PREFIX}*"):
+                if entry.stat().st_mtime < old:
+                    _remove(entry)
+
+    @property
+    def _journal(self) -> Path:
+        return self._data / f"{_RESTORE_PREFIX}journal"
+
+    def _roll_back(self, journal: _Journal) -> None:
+        """Takes out what was moved in and puts back what was moved aside."""
+        aside, staging = self._data / journal.aside, self._data / journal.staging
+        for name in journal.new:
+            if (aside / name).exists() or name not in journal.old:
+                _remove(self._data / name)
+        for name in journal.old:
+            if (aside / name).exists():
+                (aside / name).rename(self._data / name)
+        shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(aside, ignore_errors=True)
+        self._journal.unlink(missing_ok=True)
+
+    def _entries(self) -> list[Path]:
+        """The top-level entries that belong to the backup."""
+        return [
+            entry
+            for entry in sorted(self._data.iterdir())
+            if entry.name not in self._exclude and not entry.name.startswith(_RESTORE_PREFIX)
+        ]
+
+    def _files(self) -> Iterator[Path]:
+        """Every regular file to back up, sorted; links, SQLite companions and temp files out."""
+        for entry in self._entries():
+            candidates = [entry] if not entry.is_dir() else _walk(entry)
+            for path in candidates:
+                if _backed_up(path):
+                    yield path
+
+
+@dataclass(frozen=True, slots=True)
+class _Journal:
+    """The plan of a switch: the folders it uses and the entries it moves."""
+
+    aside: str
+    staging: str
+    old: list[str]
+    new: list[str]
+
+    def text(self) -> str:
+        return json.dumps(
+            {"aside": self.aside, "staging": self.staging, "old": self.old, "new": self.new}
+        )
+
+    @classmethod
+    def parse(cls, text: str) -> _Journal:
+        document = parse_json(text)
+        return cls(document["aside"], document["staging"], document["old"], document["new"])
+
+
+def _walk(folder: Path) -> Iterator[Path]:
+    for root, folders, files in os.walk(folder):
+        folders.sort()
+        for name in sorted(files):
+            yield Path(root, name)
+
+
+def _backed_up(path: Path) -> bool:
+    name = path.name
+    temporary = name.startswith(".") and name.endswith(".tmp")  # half-written by write_atomic
+    companion = any(name.endswith(suffix) for suffix in _SQLITE_COMPANIONS)
+    return path.is_file() and not path.is_symlink() and not temporary and not companion
+
+
+def _copy(path: Path, target: Path) -> tuple[bool, int | None]:
+    """Copies one file; a database through the backup API, with its schema version.
+
+    Returns:
+        Whether the file still existed, and the schema version of a database.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if _is_sqlite(path):
+            return True, _copy_database(path, target)
+        shutil.copy2(path, target)
+    except FileNotFoundError:
+        return False, None
+    return True, None
+
+
+def _is_sqlite(path: Path) -> bool:
+    """SQLite by its header, whatever the file is called."""
+    with path.open("rb") as file:
+        return file.read(len(_SQLITE_HEADER)) == _SQLITE_HEADER
+
+
+def _copy_database(source: Path, target: Path) -> int:
+    """Copies a database consistently and returns its schema version (BAK-02, BAK-03)."""
+    try:
+        with (
+            closing(sqlite3.connect(source, timeout=_BUSY_SECONDS)) as reading,
+            closing(sqlite3.connect(target)) as copy,
+        ):
+            reading.backup(copy)
+            copy.execute("PRAGMA journal_mode = DELETE")
+            return int(copy.execute("PRAGMA user_version").fetchone()[0])
+    except sqlite3.Error as error:
+        raise AdapterError("backup_unreadable", path=str(source)) from error
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()

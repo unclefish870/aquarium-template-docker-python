@@ -22,15 +22,21 @@ class FakeProbe:
 class FakeVolumes:
     """Volume facts from a table; folders not in it are missing."""
 
-    def __init__(self, free: Mapping[Path, int], writable: set[Path]) -> None:
+    def __init__(
+        self, free: Mapping[Path, int], writable: set[Path], *, same_device: bool = False
+    ) -> None:
         self._free = free
         self._writable = writable
+        self._same_device = same_device
 
     def free_bytes(self, folder: Path) -> int | None:
         return self._free.get(folder)
 
     def is_writable(self, folder: Path) -> bool:
         return folder in self._writable
+
+    def same_device(self, first: Path, second: Path) -> bool:
+        return self._same_device and {first, second} == {Path("/data"), Path("/backups")}
 
 
 class FakeSettingsRepository:

@@ -74,7 +74,7 @@ def test_health_on_a_fresh_unwritable_volume_is_unhealthy(cli: Cli, paths: AppPa
     finally:
         paths.data.chmod(0o700)
     assert run.code == ExitCode.UNEXPECTED
-    assert run.stdout == "unhealthy: start\n"
+    assert run.stdout == "unhealthy: data_volume\n"
 
 
 def test_help_and_version_work_without_a_writable_volume(cli: Cli, paths: AppPaths) -> None:

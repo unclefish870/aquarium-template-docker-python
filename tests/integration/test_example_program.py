@@ -12,12 +12,14 @@ type Cli = Callable[..., Run]
 
 
 def test_the_example_lists_and_shows_files(cli: Cli, paths: AppPaths) -> None:
-    (paths.data / "b.txt").write_text("bb", encoding="utf-8")
-    (paths.data / "a.txt").write_text("a", encoding="utf-8")
-    listing = json.loads(cli("dir", "file", str(paths.data), "--sort", "size", "--json").stdout)
+    folder = paths.data / "texts"
+    (folder / "notes").mkdir(parents=True)
+    (folder / "b.txt").write_text("bb", encoding="utf-8")
+    (folder / "a.txt").write_text("a", encoding="utf-8")
+    listing = json.loads(cli("dir", "file", str(folder), "--sort", "size", "--json").stdout)
     names = [Path(entry["path"]).name for entry in listing["entries"]]
-    assert names == ["b.txt", "a.txt", "settings"]
-    shown = cli("type", "file", str(paths.data / "a.txt"))
+    assert names == ["b.txt", "a.txt", "notes"]
+    shown = cli("type", "file", str(folder / "a.txt"))
     assert shown.stdout.splitlines()[1:3] == ["Kind: file", "Size: 1 B"]
 
 

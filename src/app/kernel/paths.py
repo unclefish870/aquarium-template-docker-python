@@ -57,6 +57,58 @@ class AppPaths:
         """The optional log files (LOG-08)."""
         return self.data / "logs"
 
+    @property
+    def locks(self) -> Path:
+        """Lock files that tell processes sharing the volume apart, for example a running job."""
+        return self.data / "locks"
+
+    @property
+    def development(self) -> bool:
+        """The program runs from a Git checkout (the dev container), not from the image."""
+        return (self.program / ".git").exists()
+
+    # aquarium:begin block user-db
+    @property
+    def user_db(self) -> Path:
+        """The user database (DAT-03)."""
+        return self.data / "user.sqlite"
+
+    @property
+    def migrations(self) -> Path:
+        """The SQL migrations, one folder per database: `user/` and `reference/` (DAT-04)."""
+        return self.program / "data" / "migrations"
+
+    @property
+    def dumps(self) -> Path:
+        """The CSV dumps of the databases (DAT-06)."""
+        return self.data / "dumps"
+
+    # aquarium:end block user-db
+    # aquarium:begin block reference-db
+    @property
+    def reference_db(self) -> Path:
+        """The reference database, built from the seeds and read-only at runtime (DAT-09)."""
+        return self.program / "data" / "reference.sqlite"
+
+    @property
+    def seed(self) -> Path:
+        """The reference data as CSV, and TinyDB seeds (DAT-09)."""
+        return self.program / "data" / "seed"
+
+    # aquarium:end block reference-db
+    # aquarium:begin block tinydb
+    @property
+    def user_documents(self) -> Path:
+        """The user's schemaless documents (DAT-07)."""
+        return self.data / "user.tinydb"
+
+    @property
+    def reference_documents(self) -> Path:
+        """The shipped schemaless documents, read-only and used as they are (DAT-03)."""
+        return self.program / "data" / "seed" / "reference.tinydb"
+
+    # aquarium:end block tinydb
+
     def allowed_roots(self, *, writable: bool) -> tuple[Path, ...]:
         """Returns the roots user paths may lie in.
 

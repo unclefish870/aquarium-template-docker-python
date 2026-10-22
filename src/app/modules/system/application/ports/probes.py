@@ -27,3 +27,7 @@ class VolumeProbe(Protocol):
     def is_writable(self, folder: Path) -> bool:
         """Tells whether the program can write in the folder."""
         ...
+
+    def same_device(self, first: Path, second: Path) -> bool:
+        """Tells whether two folders are on the same file system; `False` if one is missing."""
+        ...

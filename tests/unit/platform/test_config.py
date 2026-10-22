@@ -1,6 +1,7 @@
 """Settings from YAML defaults and overrides (FMT-05, FMT-09, FMT-11)."""
 
 import logging
+import tempfile  # aquarium:block backup
 from pathlib import Path
 
 import pytest
@@ -37,7 +38,11 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
     assert shipped.defaults.log.level == "info"
     assert shipped.defaults.ui.language == "en"
     assert set(shipped.user_overridable) == {"log.level", "log.files", "ui.language"}
-    assert shipped.environment == {"log.level": "LOG_LEVEL"}
+    assert shipped.environment == {
+        "log.level": "LOG_LEVEL",
+        "jobs.workers": "JOBS_WORKERS",  # aquarium:block parallel
+        "jobs.executor": "JOBS_EXECUTOR",  # aquarium:block parallel
+    }
 
 
 def test_every_single_value_key_is_known() -> None:
@@ -47,6 +52,19 @@ def test_every_single_value_key_is_known() -> None:
         "log.file_max_bytes",
         "log.file_count",
         "ui.language",
+        "backup.keep.last",  # aquarium:block backup
+        "backup.keep.daily",  # aquarium:block backup
+        "backup.keep.weekly",  # aquarium:block backup
+        "backup.keep.monthly",  # aquarium:block backup
+        "backup.schedule.enabled",  # aquarium:block backup
+        "backup.schedule.time",  # aquarium:block backup
+        "backup.encrypt",  # aquarium:block backup-encryption
+        "jobs.batch_size",  # aquarium:block jobs
+        "jobs.workers",  # aquarium:block parallel
+        "jobs.executor",  # aquarium:block parallel
+        "protection.originals",  # aquarium:block data-protection
+        "tools.timeout_seconds",  # aquarium:block tool-adapter
+        "notifications.timeout_seconds",  # aquarium:block notifications
     }
 
 
@@ -58,6 +76,15 @@ def test_every_single_value_key_is_known() -> None:
         (lambda c: c["log"].update(level="loud"), "log.level must be one of"),
         (lambda c: c["log"].update(files="yes"), "log.files must be of type bool"),
         (lambda c: c["log"].update(file_count=True), "log.file_count must be of type int"),
+        (lambda c: c["log"].update(file_max_bytes=0), "log.file_max_bytes must be at least 1"),
+        (lambda c: c["log"].update(file_count=-1), "log.file_count must be at least 0"),
+        # aquarium:begin block jobs
+        (lambda c: c["jobs"].update(batch_size=0), "jobs.batch_size must be at least 1"),
+        # aquarium:end block jobs
+        # aquarium:begin block backup
+        (lambda c: c["backup"]["keep"].update(last=-2), "backup.keep.last must be at least 0"),
+        (lambda c: c["backup"].update(exclude="logs"), "backup.exclude must be a list"),
+        # aquarium:end block backup
         (lambda c: c.update(ui="en"), "ui must be a mapping"),
         (lambda c: c.update(external_paths=[]), "external_paths must be a mapping"),
         (
@@ -210,3 +237,23 @@ def test_values_are_read_and_replaced_by_dotted_key(shipped: AppConfig) -> None:
     assert config.get_value(changed, "log.level") == "debug"
     assert config.get_value(changed, "ui.language") == "en"
     assert config.get_value(shipped.defaults, "log.level") == "info"
+
+
+# aquarium:begin block backup
+@given(st.lists(st.text(max_size=6) | st.integers() | st.none(), max_size=4) | st.text(max_size=4))
+def test_a_yaml_list_of_texts_loads_or_is_refused(value: object) -> None:
+    """QUA-12: `backup.exclude`, a YAML list, accepts texts only."""
+    content = _valid()
+    content["backup"]["exclude"] = value  # type: ignore[index]
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "app_config.yaml"
+        path.write_text(yaml.safe_dump(content), encoding="utf-8")
+        try:
+            loaded = load_app_config(path)
+        except ConfigError:
+            assert not (isinstance(value, list) and all(isinstance(v, str) for v in value))
+            return
+    assert loaded.defaults.backup.exclude == tuple(value)  # type: ignore[arg-type]
+
+
+# aquarium:end block backup

@@ -10,7 +10,8 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 ## BAK-01 Backup is a default-kept block
 
 **Rule.** The `backup` block stays unless the user explicitly refuses it (BLK-04). It provides the commands `backup`
-(create), `verify`, `dir backup` (list), `restore` and the clean-up according to `backup.keep` in YAML. The backup
+(create), `verify`, `dir backup` (list), `restore` and the clean-up according to `backup.keep` in YAML, which runs
+after each backup without asking (CLI-07) and never removes the archive a restore brings back. The backup
 before every migration (DAT-04) uses the same function. In the web interface the "Backup" page (admin only) offers the
 same functions, and the status page shows the last backup (UI-13).
 
@@ -50,7 +51,9 @@ and login data would be lost.
 ## BAK-03 Archive, `manifest.json`, `SHA256SUMS`
 
 **Rule.** A backup is one archive named `<program_name>-<version>-backup-<UTC timestamp>.tar.gz` (for example
-`myprog-1.4.0-backup-2026-10-19T14-30Z.tar.gz`). It contains:
+`myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz`; an encrypted one ends in `.tar.gz.enc`). An existing archive is never
+replaced: a backup in the same second, for example the safety copy of a restore, takes the next free second. It
+contains:
 
 - `manifest.json`: program name and version, creation time (UTC), the schema version of every database and of the
   settings file, and every file with size and SHA-256,

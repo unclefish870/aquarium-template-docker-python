@@ -64,8 +64,7 @@ python3 -I -m pip install --no-compile -r /build/requirements.txt
 EOF
 
 # --- build: program files, bytecode, no pip ---------------------------------------------------------------------------
-# Later also the reference database (DAT-02), model files from /fetch/models (REL-03) and, for frontend blocks, the
-# frontend assets.
+# Later also model files from /fetch/models (REL-03) and, for frontend blocks, the frontend assets.
 FROM deps AS build
 COPY src/ /app/src/
 # The shipped configuration (read-only at runtime, FMT-01) and pyproject.toml for name and version (PRI-13).
@@ -73,8 +72,15 @@ COPY config/backend/ /app/config/backend/
 COPY config/frontend/ /app/config/frontend/
 COPY config/settings/ /app/config/settings/
 COPY pyproject.toml /app/
+# Migrations and seeds of the databases (DAT-04, DAT-09).
+COPY data/ /app/data/
 RUN --network=none <<'EOF'
 set -eu
+# aquarium:begin block reference-db
+# The reference database is built here, never committed; the CSV seeds stay out of the image (DAT-09).
+PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -m app.platform.reference /app
+rm -f /app/data/seed/*.csv
+# aquarium:end block reference-db
 python3 -I -m pip uninstall --yes --quiet pip
 rm -rf /opt/python/lib/python3.*/ensurepip/_bundled
 # Precompiled once; the program never writes bytecode at runtime (CTR-07).

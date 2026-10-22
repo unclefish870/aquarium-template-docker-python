@@ -12,7 +12,7 @@ from app.entrypoints.shell.shell import run_shell
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
-from app.kernel.settings import LogSettings, Settings, Source, UiSettings
+from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import (
     CheckResult,
     HealthReport,
@@ -23,6 +23,7 @@ from app.modules.system import (
 )
 from app.platform.i18n import Translator, load_texts
 from app.platform.secrets import SecretRegistry, SecretsReader
+from conftest import settings_with
 
 ROOT = Path(__file__).resolve().parents[3]
 TEXTS = load_texts(ROOT / "config" / "frontend" / "i18n")
@@ -39,7 +40,7 @@ def _app(calls: list[str]) -> Application:
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=Settings(LogSettings("info", False, 1, 1), UiSettings("en"), {}),
+        settings=settings_with(LogSettings("info", False, 1, 1), UiSettings("en")),
         translator=T,
         commands=COMMANDS,
         actions={"health": health},
@@ -122,6 +123,7 @@ def test_status_lists_the_volumes() -> None:
             VolumeStatus("data", Path("/data"), 2_500_000, writable=True),
             VolumeStatus("backups", Path("/backups"), None, writable=False),
         ),
+        same_device=True,
     )
     assert render.render_status(report, T) == [
         "myprog 1.2.3",
@@ -130,4 +132,5 @@ def test_status_lists_the_volumes() -> None:
         "Log files: on (/data/logs)",
         "Volume data at /data: 2.5 MB free, writable",
         "Volume backups at /backups: ? free, NOT writable",
+        "Warning: /backups is on the same disk as /data; a failing disk takes the backups with it.",
     ]

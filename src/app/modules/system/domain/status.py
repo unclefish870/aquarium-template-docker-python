@@ -23,7 +23,12 @@ class VolumeStatus:
 
 @dataclass(frozen=True, slots=True)
 class StatusReport:
-    """The program's state."""
+    """The program's state.
+
+    Attributes:
+        same_device: `/backups` is on the same disk as `/data`, so a failing disk takes the
+            backups with it (BAK-05).
+    """
 
     program: str
     version: str
@@ -32,3 +37,4 @@ class StatusReport:
     language: str
     log_files: bool
     volumes: tuple[VolumeStatus, ...]
+    same_device: bool

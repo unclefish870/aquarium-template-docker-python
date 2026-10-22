@@ -12,6 +12,8 @@ user_overridable:
 # Environment variables that override a key (FMT-11, precedence: YAML < user settings < environment < arguments).
 environment:
   log.level: LOG_LEVEL
+  jobs.workers: JOBS_WORKERS            # aquarium:block parallel
+  jobs.executor: JOBS_EXECUTOR          # aquarium:block parallel
 
 log:
   level: info              # log level of services (serve, mcp) and of the log files; commands use -v and -q (LOG-04)
@@ -25,3 +27,43 @@ ui:
 # Folders of processed data outside the program, mounted by the user (DAT-01, CTR-13), for example:
 #   photos: {path: /media/photos, read_only: true, purpose: "photos to import"}
 external_paths: {}
+
+# aquarium:begin block backup
+backup:
+  keep:                    # the clean-up after each backup keeps the newest `last`, and the newest of each recent
+    last: 3                #   day, week and month (BAK-01)
+    daily: 7
+    weekly: 4
+    monthly: 6
+  exclude: [logs, dumps, cache, tmp]  # top-level folders of /data that are not backed up (BAK-02)
+  schedule:
+    enabled: false         # the built-in scheduler of `serve` (BAK-06); CLI containers use the host's scheduler
+    time: "03:00"          # every day at this local time (TZ)
+  encrypt: false           # encrypt with the Docker secret backup_password (BAK-07)  aquarium:block backup-encryption
+# aquarium:end block backup
+
+# aquarium:begin block jobs
+jobs:
+  batch_size: 20           # items per transaction; the progress of a job is saved after each batch (DAT-10)
+  workers: 0               # parallel workers; 0 = the CPU cores available to the container (DAT-11)  aquarium:block parallel
+  executor: thread         # thread for I/O and external tools, process for CPU-bound Python code  aquarium:block parallel
+# aquarium:end block jobs
+
+# aquarium:begin block data-protection
+protection:
+  originals: /backups/originals  # copies of files before a job changes them, for `undo job` (DAT-12)
+# aquarium:end block data-protection
+
+# aquarium:begin block tool-adapter
+tools:
+  timeout_seconds: 600     # an external program that runs longer is stopped and fails (SEC-02)
+# aquarium:end block tool-adapter
+
+# aquarium:begin block notifications
+notifications:
+  events:                  # log events that notify; the services are the Apprise URLs in the Docker secret
+    - unexpected_error     #   notification_urls, one per line (UI-16)
+    - job_finished         # aquarium:block jobs
+    - backup_failed        # aquarium:block backup
+  timeout_seconds: 30      # how long each service may take, and how long the program waits at its end
+# aquarium:end block notifications

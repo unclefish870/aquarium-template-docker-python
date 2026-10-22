@@ -68,7 +68,7 @@ myprog edit user anna --role viewer
 myprog del job 42 --yes
 myprog set log.level debug
 myprog run import --input /media/scans --dry-run
-myprog restore myprog-1.4.0-backup-2026-10-19T14-30Z.tar.gz --dry-run
+myprog restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --dry-run
 ```
 
 **Why.** Linux conventions make the commands work with pipes, scripts and every tool that expects them. DOS verbs are
@@ -103,6 +103,7 @@ Linux background.
 | `run` | – | start a defined task or pipeline as a job |
 | `stop` | – | cancel a running job |
 | `resume`, `retry` | – | continue a job; retry its failed items |
+| `undo` | – | reverse the recorded changes of a job (data protection, DAT-12) |
 | `import`, `export` | – | take data in from outside; give data out |
 | `dump` | – | write a database as CSV |
 | `health`, `status` | Linux/Docker | state for the health check (exit code and a short line only); overview like the status page |
@@ -169,7 +170,8 @@ version": consumers cannot tell which form they are reading.
 ## CLI-07 Confirmation and `--yes`; no silent destruction
 
 **Rule.** Commands that delete or overwrite data ask for confirmation; a change the user can undo with the same command
-(for example `set`) does not. The warning names the scope and the effect ("2,314 files in /media/photos will be
+(for example `set`) does not, nor does the clean-up after `backup`, which removes old backups as the user set it in
+`backup.keep` (BAK-01). The warning names the scope and the effect ("2,314 files in /media/photos will be
 overwritten"). Without a terminal and without `--yes`, the command aborts with exit
 code 2. `--dry-run` shows exactly what would happen. There is no `--force`; confirmation always goes through `--yes`.
 The chosen data protection (DAT) applies in addition.

@@ -50,7 +50,7 @@ planning time is cheap; moving data later is not.
 | --- | --- | --- |
 | Content | translation tables, mappings, master data | everything the program creates for the user |
 | Source in the repository | CSV seeds in `data/seed/` plus SQL migrations for the schema; TinyDB seeds in TinyDB's native JSON | created on first start |
-| File | `reference.sqlite` / `reference.tinydb`, built | `user.sqlite` / `user.tinydb` on `/data` |
+| File | `reference.sqlite`, built; `reference.tinydb`, the seed itself | `user.sqlite` / `user.tinydb` on `/data` |
 | Access | read-only (`?mode=ro`, `access_mode="r"`) | read and write |
 | On update | replaced completely | untouched, only pending migrations |
 
@@ -165,7 +165,8 @@ with `dump --reference` and committed. TinyDB seeds stay in TinyDB's native JSON
 - Progress is committed per batch in one transaction.
 - Clean shutdown on Ctrl+C and SIGTERM (`docker stop`): the current item is finished or discarded, the status saved.
   The container's stop timeout leaves enough time for it.
-- Continue with `myprog resume job <id>`, or a question at the next start.
+- Continue with `myprog resume job <id>`. The next `run` of the same task names interrupted jobs, and the status
+  page asks whether to continue them.
 - Failed items do not stop the run; `myprog retry job <id>` repeats them.
 
 **Why.** Containers are stopped and restarted by updates, NAS reboots and users. A job that cannot survive that must
@@ -191,7 +192,9 @@ measurement shows threads are not enough; recorded as an ADR.
 
 Mandatory: a benchmark script in `scripts/` with realistic data volumes (`data_volume`), the result as an ADR. The
 number of workers comes from YAML, its default from the CPU cores available to the container. Exactly one writer for
-SQLite. The memory need of parallel processes is part of the measurement.
+SQLite at a time: workers return their results and the job stores them per batch; a write a worker must make before a
+change, such as an undo log entry (DAT-12), is one short transaction of its own. The memory need of parallel processes
+is part of the measurement.
 
 **Why.** Parallelism has costs (memory, complexity, SQLite contention) that are only worth paying when a measurement
 shows the gain.
@@ -212,7 +215,7 @@ safeguard (`data_protection`); combinations are allowed:
 | --- | --- |
 | Dry run | shows exactly what would happen, without changing anything |
 | Back up originals | copy before the change, location configurable |
-| Undo log | every change recorded in SQLite and reversible |
+| Undo log | every change recorded in SQLite and reversible with `undo job` |
 | Start warning | confirmation before the start |
 | None | explicitly chosen, for example for throwaway data |
 

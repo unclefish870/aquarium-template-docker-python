@@ -10,11 +10,11 @@ import typing
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal, TypeAliasType, cast
+from typing import Annotated, Any, Literal, TypeAliasType, cast
 
 from app.kernel.errors import ConfigError, SettingsError
 from app.kernel.events import Event
-from app.kernel.settings import Settings, Source
+from app.kernel.settings import AtLeast, Settings, Source
 from app.platform.files import read_yaml
 
 logger = logging.getLogger(__name__)
@@ -53,12 +53,22 @@ class ResolvedSettings:
 def setting_keys() -> dict[str, Any]:
     """Returns every dotted key of a single value with its type, for example `log.level`.
 
-    Mappings such as `external_paths` are configured in YAML only and have no dotted keys.
+    Mappings such as `external_paths` and lists such as `backup.exclude` are configured in YAML
+    only and have no dotted keys.
 
     Returns:
         The type of every dotted key, for example `log.level` with its `Literal`.
     """
     return _leaf_keys(Settings, "")
+
+
+def yaml_only_keys() -> tuple[str, ...]:
+    """Returns the keys of mappings and lists, which only app_config.yaml sets.
+
+    Returns:
+        For example `external_paths`.
+    """
+    return tuple(_collection_keys(Settings, ""))
 
 
 def load_app_config(path: Path) -> AppConfig:
@@ -167,10 +177,12 @@ def parse_value(key: str, text: str) -> object:
         if text in _BOOLEANS:
             return _BOOLEANS[text]
         raise SettingsError("setting_invalid", key=key, value=text, allowed="true, false")
-    if hint is int:
-        if text.isascii() and text.isdecimal():
+    if _base(hint) is int:
+        minimum = _minimum(hint)
+        if text.isascii() and text.isdecimal() and int(text) >= minimum:
             return int(text)
-        raise SettingsError("setting_invalid", key=key, value=text, allowed="0, 1, 2, …")
+        allowed = ", ".join(str(n) for n in range(minimum, minimum + 3)) + ", …"
+        raise SettingsError("setting_invalid", key=key, value=text, allowed=allowed)
     return text
 
 
@@ -225,26 +237,38 @@ def _replace_path(obj: Any, parts: list[str], value: object) -> Any:
 
 def _leaf_keys(cls: type, prefix: str) -> dict[str, Any]:
     keys: dict[str, Any] = {}
-    for name, hint in typing.get_type_hints(cls).items():
+    for name, hint in typing.get_type_hints(cls, include_extras=True).items():
         target = _unalias(hint)
         if dataclasses.is_dataclass(target):
             keys.update(_leaf_keys(cast("type", target), f"{prefix}{name}."))
-        elif typing.get_origin(target) is not Mapping:
+        elif typing.get_origin(target) not in {Mapping, tuple}:
             keys[f"{prefix}{name}"] = target
+    return keys
+
+
+def _collection_keys(cls: type, prefix: str) -> list[str]:
+    keys: list[str] = []
+    for name, hint in typing.get_type_hints(cls).items():
+        target = _unalias(hint)
+        if dataclasses.is_dataclass(target):
+            keys += _collection_keys(cast("type", target), f"{prefix}{name}.")
+        elif typing.get_origin(target) in {Mapping, tuple}:
+            keys.append(f"{prefix}{name}")
     return keys
 
 
 def _convert(value: object, hint: Any, key: str, path: Path) -> object:
     target = _unalias(hint)
+    if typing.get_origin(target) is Annotated:
+        converted = _convert(value, typing.get_args(target)[0], key, path)
+        minimum = _minimum(target)
+        if isinstance(converted, int) and converted < minimum:
+            raise _invalid(path, key, f"must be at least {minimum}")
+        return converted
     if dataclasses.is_dataclass(target):
         return _convert_dataclass(value, cast("type", target), key, path)
-    if typing.get_origin(target) is Mapping:
-        if not isinstance(value, dict):
-            raise _invalid(path, key, "must be a mapping")
-        item_type = typing.get_args(target)[1]
-        return {
-            name: _convert(item, item_type, f"{key}.{name}", path) for name, item in value.items()
-        }
+    if typing.get_origin(target) in {Mapping, tuple}:
+        return _convert_collection(value, target, key, path)
     if typing.get_origin(target) is Literal:
         if value in typing.get_args(target):
             return value
@@ -258,10 +282,25 @@ def _convert(value: object, hint: Any, key: str, path: Path) -> object:
     return value
 
 
+def _convert_collection(value: object, target: Any, key: str, path: Path) -> object:
+    """A mapping such as `external_paths`, or a list such as `backup.exclude`, as a tuple."""
+    if typing.get_origin(target) is Mapping:
+        if not isinstance(value, dict):
+            raise _invalid(path, key, "must be a mapping")
+        item_type = typing.get_args(target)[1]
+        return {
+            name: _convert(item, item_type, f"{key}.{name}", path) for name, item in value.items()
+        }
+    if not isinstance(value, list):
+        raise _invalid(path, key, "must be a list")
+    item_type = typing.get_args(target)[0]
+    return tuple(_convert(item, item_type, f"{key}[{i}]", path) for i, item in enumerate(value))
+
+
 def _convert_dataclass(value: object, cls: type, key: str, path: Path) -> object:
     if not isinstance(value, dict):
         raise _invalid(path, key or "(top level)", "must be a mapping")
-    hints = typing.get_type_hints(cls)
+    hints = typing.get_type_hints(cls, include_extras=True)
     prefix = f"{key}." if key else ""
     unknown = sorted(value.keys() - hints.keys())
     missing = sorted(hints.keys() - value.keys())
@@ -274,6 +313,19 @@ def _convert_dataclass(value: object, cls: type, key: str, path: Path) -> object
 
 def _unalias(hint: Any) -> Any:
     return hint.__value__ if isinstance(hint, TypeAliasType) else hint
+
+
+def _base(hint: Any) -> Any:
+    """The type of a key without its `Annotated` limits."""
+    target = _unalias(hint)
+    return typing.get_args(target)[0] if typing.get_origin(target) is Annotated else target
+
+
+def _minimum(hint: Any) -> int:
+    """The smallest allowed value of a whole number; 0 without `AtLeast`."""
+    target = _unalias(hint)
+    limits = typing.get_args(target)[1:] if typing.get_origin(target) is Annotated else ()
+    return max((limit.minimum for limit in limits if isinstance(limit, AtLeast)), default=0)
 
 
 def _invalid(path: Path, key: str, detail: str) -> ConfigError:

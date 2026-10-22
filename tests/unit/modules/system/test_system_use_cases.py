@@ -9,7 +9,7 @@ from app.kernel.errors import SettingsError
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
-from app.kernel.settings import LogSettings, Settings, Source, UiSettings
+from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import (
     CheckHealth,
     CheckResult,
@@ -18,6 +18,7 @@ from app.modules.system import (
     ShowStatus,
     VolumeStatus,
 )
+from conftest import settings_with
 from fakes.system import FakeProbe, FakeSettingsRepository, FakeVolumes
 
 
@@ -33,7 +34,7 @@ def test_check_health_runs_every_probe_in_order() -> None:
 
 def test_show_status_collects_program_settings_and_volumes() -> None:
     paths = AppPaths(Path("/app"), Path("/data"), Path("/backups"), Path("/run/secrets"))
-    settings = Settings(LogSettings("info", True, 1, 1), UiSettings("de"), {})
+    settings = settings_with(LogSettings("info", True, 1, 1), UiSettings("de"))
     volumes = FakeVolumes({Path("/data"): 1234}, writable={Path("/data")})
     report = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"), settings, paths, volumes
@@ -50,6 +51,10 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
         VolumeStatus("data", Path("/data"), 1234, writable=True),
         VolumeStatus("backups", Path("/backups"), None, writable=False),
     )
+    assert report.same_device is False
+    shared = FakeVolumes({}, writable=set(), same_device=True)
+    program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
+    assert ShowStatus(program, settings, paths, shared)().same_device is True
 
 
 @pytest.fixture

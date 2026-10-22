@@ -8,7 +8,7 @@ import pytest
 import generate_docs
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
-from app.platform.config import load_app_config, setting_keys
+from app.platform.config import load_app_config, setting_keys, yaml_only_keys
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = sorted((ROOT / "docs").glob("*.md"))
@@ -48,7 +48,7 @@ def test_every_log_event_is_documented(part: int, heading: str) -> None:
 @pytest.mark.parametrize(("part", "heading"), [(0, "Settings"), (1, "Einstellungen")])
 def test_every_setting_and_environment_variable_is_documented(part: int, heading: str) -> None:
     text = _parts(ROOT / "docs" / "configuration.md")[part]
-    assert _table_names(text, heading) == {*setting_keys(), "external_paths"}
+    assert _table_names(text, heading) == {*setting_keys(), *yaml_only_keys()}
     environment = load_app_config(ROOT / "config" / "backend" / "app_config.yaml").environment
     for key, variable in environment.items():
         assert re.search(rf"^\| `{re.escape(key)}` \|.*\| `{variable}` \|", text, re.MULTILINE)
@@ -66,3 +66,16 @@ def test_bilingual_documents_have_both_parts_with_the_same_structure(path: Path)
     assert blocks.findall(english) == blocks.findall(german)
     tables = re.compile(r"^\|.*\|$", re.MULTILINE)
     assert len(tables.findall(english)) == len(tables.findall(german))
+
+
+@pytest.mark.parametrize(("part", "heading"), [(0, "Tables"), (1, "Tabellen")])
+def test_every_database_table_is_documented(part: int, heading: str) -> None:
+    """DOC-10: every table the migrations create has a row in docs/data.md."""
+    created = {
+        match.group(1)
+        for path in (ROOT / "data" / "migrations").rglob("*.sql")
+        for match in re.finditer(r"CREATE TABLE (\w+)", path.read_text(encoding="utf-8"))
+    }
+    text = _parts(ROOT / "docs" / "data.md")[part]
+    section = text.split(f"\n#### {heading}\n", 1)[1].split("\n### ", 1)[0] if created else ""
+    assert created <= set(re.findall(r"^\| `([^`]+)` \|", section, re.MULTILINE))

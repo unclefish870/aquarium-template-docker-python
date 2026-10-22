@@ -46,7 +46,7 @@ until then. "Set up before planning": what to remove depends on the answers to t
 The setup step checks that:
 
 - the history starts with the template commit and contains no foreign work,
-- no remote points to the template repository `unclefish870/docker-python-template_uncle_fish`,
+- no remote points to the template repository `unclefish870/aquarium-template-docker-python`,
 - `[standards]` in `config/build/targets.toml` names the template version the project started from.
 
 If a remote points to the template repository (for example, after a plain `git clone`), the agent explains the problem

@@ -1,11 +1,19 @@
-"""The only parser of TOML, YAML and JSON files (FMT-01), and atomic writing."""
+"""The only parser of TOML, YAML, JSON and CSV files (FMT-01, FMT-12), and atomic writing."""
 
+import csv  # aquarium:block user-db
+import io  # aquarium:block user-db
 import json
 import os
 import tempfile
 import tomllib
+from collections.abc import (
+    Iterable,  # aquarium:block user-db
+    Iterator,
+    Sequence,  # aquarium:block user-db
+)
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import yaml
 
@@ -93,20 +101,174 @@ def write_atomic(path: Path, content: bytes, *, mode: int = 0o660) -> None:
         mode: The file's permissions; by default readable and writable for its group too, so that
             any user ID in group 0 can work with the volume (CTR-13).
     """
+    with atomic_file(path, mode=mode) as file:
+        file.write(content)
+
+
+@contextmanager
+def atomic_file(path: Path, *, mode: int = 0o660, exclusive: bool = False) -> Iterator[IO[bytes]]:
+    """Opens a temporary file that becomes `path` when the block ends without an error.
+
+    For content that is written piece by piece, for example a large dump; see `write_atomic`.
+
+    Args:
+        path: The file.
+        mode: The file's permissions.
+        exclusive: Never replace an existing file, also not one another process created in the
+            meantime: the file is linked into place, which fails if the name exists.
+
+    Returns:
+        A context with the open binary file; on an error the temporary file is removed.
+
+    Raises:
+        FileExistsError: `exclusive` and the file exists.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as file:
-            file.write(content)
+            yield file
             file.flush()
             os.fsync(file.fileno())
-        Path(temporary).replace(path)
+        if exclusive:
+            os.link(temporary, path)
+            Path(temporary).unlink()
+        else:
+            Path(temporary).replace(path)
+        _sync_folder(path.parent)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
 
 
+def _sync_folder(folder: Path) -> None:
+    """Makes the new name itself survive a power loss, not only the content."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+# aquarium:begin block user-db
+def read_csv(path: Path) -> Iterator[tuple[str | None, ...]]:
+    """Reads a CSV file row by row, the header first (FMT-08); an empty field is `None` (NULL).
+
+    Args:
+        path: The file, UTF-8 with or without byte order mark.
+
+    Returns:
+        The rows as they are read; the file stays open until the last one.
+
+    Raises:
+        ConfigError: The file is missing, not UTF-8, not valid CSV, or a row has another number of
+            fields than the header.
+    """
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            reader = csv.reader(file, strict=True)
+            header = next(reader, None)
+            if header is None:
+                raise ConfigError("config_invalid", file=str(path), detail="no header row")
+            yield tuple(header)
+            yield from _csv_rows(reader, len(header), path)
+    except OSError as error:
+        raise ConfigError("config_missing", file=str(path)) from error
+    except UnicodeDecodeError as error:
+        raise ConfigError("config_invalid", file=str(path), detail="not UTF-8") from error
+    except csv.Error as error:
+        raise ConfigError("config_invalid", file=str(path), detail=str(error)) from error
+
+
+def _csv_rows(
+    reader: Iterator[list[str]], width: int, path: Path
+) -> Iterator[tuple[str | None, ...]]:
+    for number, row in enumerate(reader, 2):
+        if len(row) != width:
+            raise ConfigError(
+                "config_invalid",
+                file=str(path),
+                detail=f"row {number} has {len(row)} fields, not {width}",
+            )
+        yield tuple(field or None for field in row)
+
+
+def write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[object]]) -> int:
+    """Writes a CSV file atomically, as Excel and Git like it (FMT-08); `None` becomes empty.
+
+    Args:
+        path: The file.
+        header: The column names.
+        rows: The rows, written as they come, so that large tables are streamed (DAT-08).
+
+    Returns:
+        The number of rows written.
+    """
+    count = 0
+    with atomic_file(path) as binary:
+        text = io.TextIOWrapper(binary, encoding="utf-8-sig", newline="")
+        writer = csv.writer(text, lineterminator="\n")
+        writer.writerow(header)
+        for row in rows:
+            writer.writerow(_csv_field(value) for value in row)
+            count += 1
+        text.flush()
+        text.detach()
+    return count
+
+
+def _csv_field(value: object) -> object:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.hex()
+    return value
+
+
+# aquarium:end block user-db
+def parse_json(text: str) -> Any:  # Any (QUA-02): whatever the program stored
+    """Parses JSON the program stored itself, for example a job's arguments or a manifest.
+
+    Args:
+        text: The JSON text.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        ValueError: The text is no valid JSON.
+    """
+    return json.loads(text)
+
+
+# aquarium:begin block tinydb
+def read_json_document(path: Path) -> Document | None:
+    """Reads a JSON object the program wrote itself, for example TinyDB documents (DAT-07).
+
+    Args:
+        path: The file.
+
+    Returns:
+        The object, or `None` if the file does not exist or is empty.
+
+    Raises:
+        OSError: The file cannot be read.
+        ValueError: The file is not UTF-8 JSON or holds no object.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    if not text.strip():
+        return None
+    content = json.loads(text)
+    if not isinstance(content, dict):
+        raise ValueError(str(path))  # holds no object
+    return content
+
+
+# aquarium:end block tinydb
 def _read_text(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")

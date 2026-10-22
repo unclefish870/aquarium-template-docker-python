@@ -46,11 +46,11 @@ stay; the agent recommends from the confirmed requirements.
 | `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | the user chooses encryption (requires `backup`) |
 | `mcp` | MCP server generated from the catalog (MCP) | default; removed only on explicit refusal |
 | `user-db` | user SQLite with migrations and `dump` | the program keeps relational state; with `web-django`, Django's migrations take this role (DAT) |
-| `reference-db` | reference database built from CSV seeds | the program ships reference data |
+| `reference-db` | reference database built from CSV seeds | the program ships reference data (requires `user-db`) |
 | `tinydb` | TinyDB for schemaless documents | the program keeps truly schemaless documents (DAT) |
-| `jobs` | job table, `run`, `stop`, `resume`, `retry`, SIGTERM handling | the program has batch work (requires `user-db` or `web-django`) |
-| `parallel` | parallel processing and the benchmark script | parallelism is considered (`data_volume`) |
-| `data-protection` | dry run, originals backup, undo log | the program changes, overwrites or deletes data (`data_protection`) |
+| `jobs` | job table, `run`, `stop`, `resume`, `retry`, SIGTERM handling | the program has batch work (requires `user-db`) |
+| `parallel` | parallel processing and the benchmark script | parallelism is considered (`data_volume`; requires `jobs`) |
+| `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`; requires `jobs`) |
 | `tool-adapter` | calling an external program through `subprocess` | the program uses an external program |
 | `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |
 | `web-flask` | Flask with Waitress, htmx, `security.py`, login, settings, status and backup pages | browser interface without the Django criteria (UI-01) |

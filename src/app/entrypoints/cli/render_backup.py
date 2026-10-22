@@ -1,0 +1,90 @@
+"""Human output of the backup commands (building block `backup`)."""
+
+from app.entrypoints.cli.units import size_text, time_text
+from app.modules.backup import BackupList, BackupReport, RestoreReport, VerifyReport
+from app.platform.i18n import Translator
+
+# How many file names a restore preview shows before it only counts the rest.
+_SHOWN = 20
+
+
+def render_backup(report: BackupReport, t: Translator) -> list[str]:
+    """`backup`: the new archive and the old ones removed.
+
+    Args:
+        report: The result of `backup`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    key = "backup.created" if report.created else "backup.planned"
+    lines = [t.text(key, name=report.name, files=report.files, size=size_text(report.size))]
+    removed = "backup.removed" if report.created else "backup.would_remove"
+    lines += [t.text(removed, name=name) for name in report.removed]
+    return lines
+
+
+def render_backup_list(backups: BackupList, t: Translator) -> list[str]:
+    """`dir backup`: one line per archive, and the same-disk warning (BAK-05).
+
+    Args:
+        backups: The result of `dir backup`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    lines = [
+        f"{time_text(info.created)}  {size_text(info.size):>10}  {info.name}"
+        for info in backups.backups
+    ] or [t.text("backup.none", folder=backups.folder)]
+    if backups.same_device:
+        lines.append(t.text("backup.same_device"))
+    return lines
+
+
+def render_verify(report: VerifyReport, t: Translator) -> list[str]:
+    """`verify`: sound, or every problem found.
+
+    Args:
+        report: The result of `verify`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    if not report.problems:
+        return [t.text("backup.sound", name=report.name, files=report.files)]
+    return [t.text("backup.damaged", name=report.name)] + [
+        f"  {problem}" for problem in report.problems
+    ]
+
+
+def render_restore(report: RestoreReport, t: Translator) -> list[str]:
+    """`restore`: the preview or what was done.
+
+    Args:
+        report: The result of `restore`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    created = time_text(report.created)
+    if not report.restored:
+        lines = [
+            t.text(
+                "backup.restore_preview", name=report.name, version=report.version, created=created
+            )
+        ]
+        lines.append(t.text("backup.restore_files", count=len(report.files)))
+        lines += [f"  {name}" for name in report.files[:_SHOWN]]
+        if len(report.files) > _SHOWN:
+            lines.append("  " + t.text("backup.more", count=len(report.files) - _SHOWN))
+        lines.append(t.text("backup.restore_replaced", count=len(report.replaced)))
+        return lines
+    return [
+        t.text("backup.restored", name=report.name, files=len(report.files)),
+        t.text("backup.safety", name=report.safety_backup),
+    ]

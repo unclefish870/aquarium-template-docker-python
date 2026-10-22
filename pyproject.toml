@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Andreas Manz [unclefish870]" }]
 
 [project.urls]
-Repository = "https://github.com/unclefish870/docker-python-template_uncle_fish"
+Repository = "https://github.com/unclefish870/aquarium-template-docker-python"
 
 # Single source for the GitHub "About" text, the topics, the OCI image labels and the head of the release notes
 # (DOC-08).
@@ -155,6 +155,9 @@ name = "modules are independent until the plan declares a dependency (ARC-04)"
 type = "independence"
 modules = [
     "app.modules.system",
+    "app.modules.backup",  # aquarium:block backup
+    "app.modules.jobs",  # aquarium:block jobs
+    "app.modules.protection",  # aquarium:block data-protection
     "app.modules.example",  # aquarium:block example
 ]
 
@@ -163,5 +166,5 @@ modules = [
 [tool.mutmut]
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
-also_copy = ["config/", "scripts/"]
+also_copy = ["config/", "data/", "scripts/"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]

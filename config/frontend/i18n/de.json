@@ -12,6 +12,7 @@
     "more_help": "Hilfe zu einem Befehl: {program} <befehl> --help",
     "error_prefix": "Fehler:",
     "aborted": "Abgebrochen, nichts wurde geändert.",
+    "interrupted": "Abgebrochen.",
     "confirm": "Fortfahren? [j/N]",
     "confirm_yes": "j,ja,y,yes",
     "dry_run": "Probelauf: nichts wurde geändert."
@@ -79,6 +80,90 @@
       "arguments": {
         "path": "die Datei oder der Ordner"
       }
+    },
+    "dump": {
+      "summary": "die Datenbanken als CSV schreiben",
+      "description": "Schreibt jede Tabelle der Datenbanken als CSV-Datei in einen neuen Ordner unter /data/dumps, für Tabellenkalkulationen und andere Werkzeuge. Ein Dump ist ein Export, keine Sicherung.",
+      "arguments": {
+        "reference": "stattdessen die Referenzdaten zurück nach data/seed schreiben (nur im Dev-Container)"
+      }
+    },
+    "dir_job": {
+      "summary": "die Jobs auflisten",
+      "description": "Listet die Jobs auf, die neuesten zuerst, mit ihrem Zustand und wie viele Elemente erledigt, übersprungen, fehlgeschlagen und offen sind. Ein unterbrochener Job ist einer, dessen Prozess endete, ohne ihn abzuschließen, etwa nach einem Absturz; resume job setzt ihn fort.",
+      "arguments": {
+        "status": "nur Jobs in diesem Zustand",
+        "reverse": "die ältesten zuerst",
+        "limit": "nur so viele Jobs anzeigen"
+      }
+    },
+    "type_job": {
+      "summary": "einen Job anzeigen",
+      "description": "Zeigt Aufgabe, Zustand, Zeiten und Elementzahlen eines Jobs, die Argumente, mit denen er gestartet wurde, und seine fehlgeschlagenen Elemente mit ihren Meldungen.",
+      "arguments": {
+        "job": "die Jobnummer"
+      }
+    },
+    "stop_job": {
+      "summary": "einen laufenden Job anhalten",
+      "description": "Bittet einen laufenden Job anzuhalten. Der Job beendet die Elemente, an denen er arbeitet, und speichert seinen Zustand; resume job setzt ihn später fort. Ein unterbrochener Job wird als angehalten markiert.",
+      "arguments": {
+        "job": "die Jobnummer"
+      }
+    },
+    "resume_job": {
+      "summary": "einen Job fortsetzen",
+      "description": "Setzt einen angehaltenen oder unterbrochenen Job mit seinen offenen Elementen fort. Erledigte Elemente bleiben erledigt.",
+      "arguments": {
+        "job": "die Jobnummer"
+      }
+    },
+    "retry_job": {
+      "summary": "die fehlgeschlagenen Elemente eines Jobs wiederholen",
+      "description": "Setzt die fehlgeschlagenen Elemente eines Jobs wieder auf offen und verarbeitet sie erneut, zusammen mit allen offenen Elementen.",
+      "arguments": {
+        "job": "die Jobnummer"
+      }
+    },
+    "undo_job": {
+      "summary": "die Änderungen eines Jobs rückgängig machen",
+      "description": "Stellt jede Datei, die der Job geändert hat, aus den vor jeder Änderung aufbewahrten Kopien wieder her und entfernt die Dateien, die er angelegt hat. Fragt vorher nach; --dry-run zeigt zuerst die Dateien.",
+      "arguments": {
+        "job": "die Jobnummer"
+      }
+    },
+    "run_checksum": {
+      "summary": "für jede Datei in einem Ordner eine Prüfsummendatei schreiben",
+      "description": "Schreibt <datei>.sha256 neben jede Datei unter dem Ordner, im Format von sha256sum, sodass sha256sum -c die Dateien später prüfen kann. Läuft als Job: Strg+C oder docker stop speichert den Fortschritt, resume job setzt fort. Eine aktuelle Prüfsummendatei wird übersprungen; eine veraltete wird vor dem Ersetzen aufbewahrt, sodass undo job sie zurückholt.",
+      "arguments": {
+        "folder": "der Ordner, unter /data oder einem eingerichteten Ordner"
+      }
+    },
+    "backup": {
+      "summary": "die Daten des Programms sichern",
+      "description": "Legt in /backups ein Archiv mit allem an, was dem Programm auf /data gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Danach werden ältere Sicherungen nach backup.keep entfernt."
+    },
+    "dir_backup": {
+      "summary": "die Sicherungen auflisten",
+      "description": "Listet die Sicherungen in /backups auf, die neuesten zuerst, mit Zeit und Größe. Warnt, wenn /backups auf derselben Platte liegt wie /data.",
+      "arguments": {
+        "reverse": "die ältesten zuerst",
+        "limit": "nur so viele Sicherungen anzeigen"
+      }
+    },
+    "verify": {
+      "summary": "eine Sicherung prüfen",
+      "description": "Liest eine Sicherung und prüft jede Datei gegen SHA256SUMS und manifest.json. Endet mit 5, wenn etwas nicht passt.",
+      "arguments": {
+        "name": "der Dateiname der Sicherung in /backups"
+      }
+    },
+    "restore": {
+      "summary": "eine Sicherung wiederherstellen",
+      "description": "Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /data. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert.",
+      "arguments": {
+        "name": "der Dateiname der Sicherung in /backups"
+      }
     }
   },
   "settings": {
@@ -100,7 +185,8 @@
     "log_files_off": "Log-Dateien: aus (Log in docker logs)",
     "volume": "Volume {name} unter {path}: {free} frei, {state}",
     "writable": "beschreibbar",
-    "not_writable": "NICHT beschreibbar"
+    "not_writable": "NICHT beschreibbar",
+    "same_device": "Warnung: /backups liegt auf derselben Platte wie /data; eine ausfallende Platte nimmt die Sicherungen mit."
   },
   "example": {
     "folder_empty": "Der Ordner {path} ist leer.",
@@ -110,6 +196,81 @@
     "kind_folder": "Ordner",
     "size": "Größe: {size}",
     "modified": "Geändert: {modified}"
+  },
+  "dump": {
+    "written": "Geschrieben nach {folder}:",
+    "planned": "Würde schreiben nach {folder}:",
+    "table": "{file}: {rows} Zeilen",
+    "nothing": "Es gibt keine Tabellen zum Schreiben nach {folder}."
+  },
+  "jobs": {
+    "none": "Es gibt keine Jobs.",
+    "state": {
+      "running": "läuft",
+      "interrupted": "unterbrochen",
+      "stopped": "angehalten",
+      "failed": "mit Fehlern",
+      "finished": "fertig"
+    },
+    "counts": "{done} erledigt, {skipped} übersprungen, {failed} fehlgeschlagen, {pending} offen",
+    "title": "Job {job}: {task}",
+    "state_line": "Zustand: {state}",
+    "created": "Gestartet: {time}",
+    "updated": "Letzte Änderung: {time}",
+    "arguments": "Argumente:",
+    "failures": "Fehlgeschlagene Elemente:",
+    "failure": "{item}: {message}",
+    "report": "Job {job} ({task}): {state}",
+    "preview": "Die Aufgabe {task} würde diese Elemente ändern:",
+    "more": "… und {count} weitere",
+    "hint_resume": "resume job {job} setzt mit den offenen Elementen fort.",
+    "hint_retry": "retry job {job} wiederholt die fehlgeschlagenen Elemente.",
+    "hint_interrupted": "Job {job} dieser Aufgabe wurde unterbrochen; resume job {job} setzt ihn fort.",
+    "stop": {
+      "running": "Job {job} hält nach den Elementen an, an denen er gerade arbeitet.",
+      "interrupted": "Job {job} ist als angehalten markiert."
+    }
+  },
+  "undo": {
+    "nothing": "Job {job} hat keine Änderungen, die rückgängig zu machen wären.",
+    "restore": "Wiederhergestellt: {path}",
+    "remove": "Entfernt: {path}",
+    "skip": "Belassen, seit dem Job geändert: {path}",
+    "would_restore": "Würde wiederherstellen: {path}",
+    "would_remove": "Würde entfernen: {path}",
+    "would_skip": "Würde belassen, seit dem Job geändert: {path}"
+  },
+  "backup": {
+    "created": "{name} angelegt: {files} Dateien, {size}.",
+    "planned": "Würde {name} anlegen: {files} Dateien, {size} vor der Komprimierung.",
+    "removed": "{name} entfernt (backup.keep).",
+    "would_remove": "Würde {name} entfernen (backup.keep).",
+    "none": "Es gibt keine Sicherungen in {folder}.",
+    "same_device": "Warnung: /backups liegt auf derselben Platte wie /data. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /backups auf einer anderen Platte, einer NAS-Freigabe oder S3 ein.",
+    "sound": "{name} ist in Ordnung: {files} Dateien passen zu ihren Prüfsummen.",
+    "damaged": "{name} ist beschädigt:",
+    "restore_preview": "{name}, angelegt von Version {version} am {created}:",
+    "restore_files": "Sie holt {count} Dateien zurück:",
+    "restore_replaced": "Sie ersetzt oder entfernt {count} Dateien auf /data. Vorher wird der jetzige Stand gesichert.",
+    "restored": "{name} wiederhergestellt: {files} Dateien.",
+    "safety": "Der Stand vor der Wiederherstellung liegt in {name}.",
+    "more": "… und {count} weitere"
+  },
+  "notification": {
+    "title": "{program}: {event}",
+    "event": "{event}: {details}",
+    "job_finished": "Job {job} ({task}) ist {state}: {done} erledigt, {skipped} übersprungen, {failed} fehlgeschlagen, {pending} offen.",
+    "backup_failed": "Die Sicherung {backup} ist fehlgeschlagen: {error}",
+    "backup_created": "Die Sicherung {backup} wurde angelegt: {files} Dateien.",
+    "backup_restored": "Die Sicherung {backup} wurde wiederhergestellt; der Stand davor liegt in {safety_backup}.",
+    "unexpected_error": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
+    "name": {
+      "unexpected_error": "unerwarteter Fehler",
+      "job_finished": "Job beendet",
+      "backup_failed": "Sicherung fehlgeschlagen",
+      "backup_created": "Sicherung angelegt",
+      "backup_restored": "Sicherung wiederhergestellt"
+    }
   },
   "shell": {
     "welcome": "{program} {version} Shell. Befehle wie bei Einzelaufrufen; cls leert den Bildschirm, exit beendet die Shell.",
@@ -142,7 +303,40 @@
     "file_missing": "{path} existiert nicht.",
     "folder_missing": "{path} ist kein Ordner.",
     "file_unreadable": "{path} ist nicht lesbar.",
-    "setting_unstorable": "Der Wert von {key} enthält ein Zeichen, das die Einstellungsdatei nicht speichern kann, etwa ein Steuerzeichen."
+    "setting_unstorable": "Der Wert von {key} enthält ein Zeichen, das die Einstellungsdatei nicht speichern kann, etwa ein Steuerzeichen.",
+    "database_failed": "Die Datenbank {file} kann nicht verwendet werden: {detail}",
+    "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
+    "database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion (Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
+    "dump_reference_development_only": "dump --reference schreibt die Seeds im Repository und funktioniert nur im Dev-Container.",
+    "lock_failed": "Die Sperrdatei {file} kann nicht verwendet werden: {detail}",
+    "documents_damaged": "Die Dokumentdatei {file} ist beschädigt oder kann nicht gelesen werden.",
+    "documents_read_only": "Die Dokumentdatei {file} wird mit dem Programm ausgeliefert und kann nicht geändert werden.",
+    "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
+    "job_not_found": "Es gibt keinen Job {job}.",
+    "job_running": "Job {job} läuft. Halten Sie ihn mit stop job {job} an oder warten Sie, bis er endet.",
+    "job_not_running": "Job {job} läuft nicht; er ist {state}.",
+    "job_task_unknown": "Job {job} gehört zur Aufgabe {task}, die diese Programmversion nicht hat.",
+    "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
+    "tool_not_found": "Das Programm {tool} fehlt im Image.",
+    "tool_failed": "Das Programm {tool} ist fehlgeschlagen (Exit-Code {returncode}).",
+    "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds} Sekunden fertig und wurde beendet.",
+    "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
+    "file_unwritable": "{path} kann nicht geschrieben werden.",
+    "original_not_kept": "{path} konnte vor der Änderung nicht nach {folder} kopiert werden und wurde deshalb nicht geändert.",
+    "original_not_restored": "{path} konnte nicht aus {original} wiederhergestellt werden.",
+    "backup_not_found": "Es gibt keine Sicherung {name} in /backups.",
+    "backup_damaged": "Die Sicherung ist beschädigt: {detail}",
+    "backup_unwritable": "Die Sicherung kann nicht nach {folder} geschrieben werden. Prüfen Sie den freien Platz und ob die Nutzer-ID des Containers dort schreiben darf.",
+    "backup_unreadable": "{path} kann für die Sicherung nicht gelesen werden.",
+    "backup_too_new": "Die Sicherung stammt von einer neueren Programmversion ({file} hat Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie zuerst das Programm.",
+    "backup_other_program": "Die Sicherung gehört zu einem anderen Programm ({program}).",
+    "backup_password_missing": "Sicherungen werden verschlüsselt (backup.encrypt), oder diese Sicherung ist es, aber das Docker-Secret backup_password fehlt.",
+    "restore_jobs_running": "Eine Wiederherstellung kann nicht laufen, solange Jobs laufen ({jobs}). Halten Sie sie mit stop job an oder warten Sie, bis sie enden.",
+    "restore_failed": "Die Wiederherstellung ist fehlgeschlagen; die Daten auf /data sind wie vorher: {detail}",
+    "backup_exists": "Eine Sicherung namens {name} gibt es schon; sie wird nie ersetzt.",
+    "backup_password_wrong": "Die Sicherung kann nicht entschlüsselt werden: Das Passwort im Docker-Secret backup_password ist falsch, oder die Sicherung ist beschädigt.",
+    "restore_interrupted": "Die Wiederherstellung ist mittendrin fehlgeschlagen und konnte noch nicht zurückgenommen werden: {detail}. Der nächste Start des Programms bringt die Daten zurück.",
+    "restore_running": "Eine Wiederherstellung läuft. Jobs können wieder starten, sobald sie beendet ist."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -163,6 +357,7 @@
     "stop": "einen laufenden Job abbrechen",
     "resume": "einen Job fortsetzen",
     "retry": "die fehlgeschlagenen Elemente eines Jobs wiederholen",
+    "undo": "die Änderungen eines Jobs rückgängig machen",
     "import": "Daten von außen übernehmen",
     "export": "Daten nach außen geben",
     "dump": "eine Datenbank als CSV ausgeben",

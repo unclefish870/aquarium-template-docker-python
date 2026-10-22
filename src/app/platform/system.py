@@ -60,3 +60,19 @@ def is_writable(folder: Path) -> bool:
             return True
     except OSError:
         return False
+
+
+def same_device(first: Path, second: Path) -> bool:
+    """Tells whether two folders are on the same file system, for example /data and /backups.
+
+    Args:
+        first: A folder.
+        second: Another folder.
+
+    Returns:
+        Whether both are on one device; `False` if one is missing.
+    """
+    try:
+        return first.stat().st_dev == second.stat().st_dev
+    except OSError:
+        return False

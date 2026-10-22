@@ -52,7 +52,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | Event | Level | When |
 | --- | --- | --- |
 | `run_started` | info | a command starts: version, architecture, Python, command, arguments, configuration sources |
-| `run_finished` | info | a command ends: exit code, duration in `ms` |
+| `run_finished` | info | a command ends: exit code, duration in `ms`, items `done`, `skipped` and `failed` |
 | `command_rejected` | info | a command was rejected because of its input, for example an invalid value |
 | `command_failed` | error | a command failed with a known error, with `error_id` |
 | `unexpected_error` | critical | an unexpected error, with `error_id` and traceback |
@@ -63,8 +63,33 @@ allowed folders, is no program error: its message explains what to change, witho
 | `settings_damaged` | warning | the user settings file could not be read; it was kept as `kept_as` and recreated |
 | `log_files_unavailable` | warning | the log files could not be opened; the program logs to stderr only (`reason`) |
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
+| `migration_applied` | info | a database migration was applied: `database`, `version` | <!-- aquarium:block user-db --> |
+| `dump_written` | info | `dump` wrote CSV files: `folder`, `tables`, `rows` | <!-- aquarium:block user-db --> |
+| `reference_built` | info | the reference database was built from its seeds: `rows` | <!-- aquarium:block reference-db --> |
+| `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `dump --reference` saves the changes | <!-- aquarium:block reference-db --> |
+| `job_started` | info | a job started, or was resumed or retried: `job`, `task` | <!-- aquarium:block jobs --> |
+| `job_finished` | info | a job ended: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | <!-- aquarium:block jobs --> |
+| `job_item_failed` | warning | an item of a job failed and the job went on: `item`, `error`; unexpected errors at level error with `error_id` | <!-- aquarium:block jobs --> |
+| `job_stop_requested` | info | `stop job` asked a job to stop | <!-- aquarium:block jobs --> |
+| `job_undone` | info | `undo job` brought back the files of a job: `restored`, `removed` | <!-- aquarium:block data-protection --> |
+| `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
+| `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed` | <!-- aquarium:block backup --> |
+| `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | <!-- aquarium:block backup --> |
+| `backup_restored` | info | a backup was restored: `backup`, `files`, `safety_backup` | <!-- aquarium:block backup --> |
+| `notification_failed` | warning | a notification could not be sent: `title` | <!-- aquarium:block notifications --> |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
+<!-- aquarium:begin block jobs -->
+### Jobs
+
+Batch work runs as a job, started with `run <task>`. A job saves its progress after every
+`jobs.batch_size` items. Ctrl+C, `docker stop` or `stop job <id>` let it finish the items it is working on and save
+its state; `resume job <id>` continues later, `retry job <id>` repeats the failed items. A job whose process ended
+without that, for example after a crash, shows as `interrupted`; `run` of the same task names it. `dir job` lists the
+jobs, `type job <id>` shows one with its failed items. A job with failed items ends with the exit code of its worst
+failure (`1` before `4` before `5`), a stopped one with `130`. `compose.yaml` gives a stopping container 60 seconds.
+
+<!-- aquarium:end block jobs -->
 ### Health check
 
 `health` checks that `/data` is writable and the settings can be read. It prints `healthy`, or `unhealthy` with the
@@ -74,7 +99,7 @@ containers run it as their Docker `HEALTHCHECK`.
 ### Status
 
 `status` shows version, platform, language, whether log files are on, and the free space of `/data` and `/backups`.
-`status --json` gives the same for scripts.
+It warns when `/backups` is on the same disk as `/data`. `status --json` gives the same for scripts.
 
 ---
 
@@ -125,7 +150,7 @@ ein Pfad außerhalb der erlaubten Ordner, ist kein Programmfehler: Ihre Meldung 
 | Ereignis | Stufe | Wann |
 | --- | --- | --- |
 | `run_started` | info | ein Befehl beginnt: Version, Architektur, Python, Befehl, Argumente, Konfigurationsquellen |
-| `run_finished` | info | ein Befehl endet: Exit-Code, Dauer in `ms` |
+| `run_finished` | info | ein Befehl endet: Exit-Code, Dauer in `ms`, Elemente `done`, `skipped` und `failed` |
 | `command_rejected` | info | ein Befehl wurde wegen seiner Eingabe abgewiesen, etwa wegen eines ungültigen Werts |
 | `command_failed` | error | ein Befehl ist mit einem bekannten Fehler gescheitert, mit `error_id` |
 | `unexpected_error` | critical | ein unerwarteter Fehler, mit `error_id` und Traceback |
@@ -136,8 +161,34 @@ ein Pfad außerhalb der erlaubten Ordner, ist kein Programmfehler: Ihre Meldung 
 | `settings_damaged` | warning | die Einstellungsdatei war nicht lesbar; sie wurde als `kept_as` aufbewahrt und neu angelegt |
 | `log_files_unavailable` | warning | die Log-Dateien ließen sich nicht öffnen; das Programm loggt nur auf stderr (`reason`) |
 | `secret_from_environment` | warning | ein Secret wurde aus einer einfachen Umgebungsvariablen statt aus einer Datei gelesen |
+| `migration_applied` | info | eine Datenbankmigration wurde angewendet: `database`, `version` | <!-- aquarium:block user-db --> |
+| `dump_written` | info | `dump` hat CSV-Dateien geschrieben: `folder`, `tables`, `rows` | <!-- aquarium:block user-db --> |
+| `reference_built` | info | die Referenzdatenbank wurde aus ihren Seeds gebaut: `rows` | <!-- aquarium:block reference-db --> |
+| `reference_kept` | warning | der Dev-Container hat eine seit ihrem letzten Bau geänderte Referenzdatenbank behalten, obwohl ein Seed neuer ist; `dump --reference` sichert die Änderungen | <!-- aquarium:block reference-db --> |
+| `job_started` | info | ein Job wurde gestartet, fortgesetzt oder wiederholt: `job`, `task` | <!-- aquarium:block jobs --> |
+| `job_finished` | info | ein Job endete: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | <!-- aquarium:block jobs --> |
+| `job_item_failed` | warning | ein Element eines Jobs ist fehlgeschlagen, der Job lief weiter: `item`, `error`; unerwartete Fehler auf Stufe error mit `error_id` | <!-- aquarium:block jobs --> |
+| `job_stop_requested` | info | `stop job` hat einen Job gebeten anzuhalten | <!-- aquarium:block jobs --> |
+| `job_undone` | info | `undo job` hat die Dateien eines Jobs zurückgeholt: `restored`, `removed` | <!-- aquarium:block data-protection --> |
+| `tool_failed` | warning | ein externes Programm ist fehlgeschlagen: `tool`, `returncode`, gekürzter `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
+| `backup_created` | info | eine Sicherung wurde angelegt: `backup`, `reason`, `files`, `size`, `removed` | <!-- aquarium:block backup --> |
+| `backup_failed` | error | eine Sicherung ist fehlgeschlagen: `backup`, `reason`, `error` | <!-- aquarium:block backup --> |
+| `backup_restored` | info | eine Sicherung wurde wiederhergestellt: `backup`, `files`, `safety_backup` | <!-- aquarium:block backup --> |
+| `notification_failed` | warning | eine Benachrichtigung konnte nicht gesendet werden: `title` | <!-- aquarium:block notifications --> |
 | `external_message` | jede | eine Meldung einer Bibliothek, mit `logger` und `msg` |
 
+<!-- aquarium:begin block jobs -->
+### Jobs
+
+Stapelarbeit läuft als Job, gestartet mit `run <aufgabe>`. Ein Job speichert seinen Fortschritt nach je
+`jobs.batch_size` Elementen. Strg+C, `docker stop` oder `stop job <id>` lassen ihn die Elemente beenden, an denen er
+arbeitet, und seinen Zustand speichern; `resume job <id>` setzt später fort, `retry job <id>` wiederholt die
+fehlgeschlagenen Elemente. Ein Job, dessen Prozess ohne das endete, etwa nach einem Absturz, gilt als `interrupted`;
+`run` derselben Aufgabe nennt ihn. `dir job` listet die Jobs auf, `type job <id>` zeigt einen mit seinen
+fehlgeschlagenen Elementen. Ein Job mit fehlgeschlagenen Elementen endet mit dem Exit-Code seines schwersten Fehlers
+(`1` vor `4` vor `5`), ein angehaltener mit `130`. `compose.yaml` gibt einem anhaltenden Container 60 Sekunden.
+
+<!-- aquarium:end block jobs -->
 ### Health-Check
 
 `health` prüft, dass `/data` beschreibbar ist und die Einstellungen lesbar sind. Der Befehl gibt `healthy` aus oder
@@ -147,4 +198,4 @@ gescheiterte Prüfung `start`. Web-Container nutzen ihn als Docker-`HEALTHCHECK`
 ### Status
 
 `status` zeigt Version, Plattform, Sprache, ob Log-Dateien an sind, und den freien Platz von `/data` und `/backups`.
-`status --json` liefert dasselbe für Skripte.
+Er warnt, wenn `/backups` auf derselben Platte liegt wie `/data`. `status --json` liefert dasselbe für Skripte.

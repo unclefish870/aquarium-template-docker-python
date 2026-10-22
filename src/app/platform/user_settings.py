@@ -49,6 +49,11 @@ class UserSettingsFile:
         self._migrations = migrations
         self._version = version
 
+    @property
+    def path(self) -> Path:
+        """The settings file."""
+        return self._path
+
     def read(self) -> dict[str, str]:
         """Returns the stored values by dotted key.
 
@@ -195,3 +200,23 @@ def _storable(text: str) -> bool:
 
 def _stamp() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
+
+
+# aquarium:begin block backup
+def schema_version_of(path: Path) -> int | None:
+    """Returns the schema version of a settings file, for the backup manifest (BAK-03).
+
+    Args:
+        path: A settings file, for example the copy in a backup.
+
+    Returns:
+        The version, or `None` if the file cannot be read or has none.
+    """
+    try:
+        root = fromstring(path.read_bytes())
+        return int(root.get("schemaVersion", ""))
+    except OSError, ValueError, ET.ParseError, DefusedXmlException:
+        return None
+
+
+# aquarium:end block backup

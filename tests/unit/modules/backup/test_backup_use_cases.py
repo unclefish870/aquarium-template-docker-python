@@ -1,0 +1,576 @@
+"""Backup, verify, list and restore on temporary volumes (backup module, BAK-02 to BAK-09)."""
+
+import io
+import json
+import sqlite3
+import tarfile
+import threading
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.kernel.errors import AdapterError, BlockedError, UnsupportedVersionError
+from app.kernel.events import Event
+from app.kernel.program import ProgramInfo
+from app.modules.backup import (
+    BackupDamagedError,
+    BackupNotFoundError,
+    BackupScheduler,
+    CreateBackup,
+    Keep,
+    ListBackups,
+    RestoreBackup,
+    VerifyBackup,
+)
+from app.modules.backup.adapters.local_data import LocalData
+from app.modules.backup.adapters.program_state import MaintenanceFlag, NoRunningJobs
+from app.modules.backup.adapters.tar_archives import TarArchiveStore
+from app.platform import locks
+from conftest import logged
+
+PROGRAM = ProgramInfo("myprog", "1.4.0", "3.14.8", "x86_64")
+
+
+class Clock:
+    """A clock that stands still unless moved: backups in the same second must not collide."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 10, 19, 14, 30, 1, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+class Jobs:
+    def __init__(self, *running: int) -> None:
+        self.ids = running
+
+    def running(self) -> tuple[int, ...]:
+        return self.ids
+
+
+class Volumes:
+    """A data and a backup volume with a database, settings, a log and a lock."""
+
+    def __init__(self, root: Path, *, keep: Keep = Keep(10, 0, 0, 0)) -> None:  # noqa: B008
+        self.data, self.backups = root / "data", root / "backups"
+        self.backups.mkdir(parents=True)
+        (self.data / "settings").mkdir(parents=True)
+        (self.data / "logs").mkdir()
+        (self.data / "locks").mkdir()
+        (self.data / "settings" / "user_settings.xml").write_text(
+            '<settings schemaVersion="1"/>', encoding="utf-8"
+        )
+        (self.data / "logs" / "app.log").write_text("log", encoding="utf-8")
+        (self.data / "locks" / "job-1.lock").write_text("", encoding="utf-8")
+        self.database = self.data / "user.sqlite"
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute("CREATE TABLE note (text TEXT)")
+            connection.execute("INSERT INTO note VALUES ('kept')")
+            connection.execute("PRAGMA user_version = 2")
+        self.source = LocalData(self.data, self.backups, ("logs", "dumps"), self.data / "locks")
+        self.archives = TarArchiveStore(self.backups, self.data, PROGRAM.name)
+        self.clock = Clock()
+        self.create = CreateBackup(self.source, self.archives, PROGRAM, keep, self.clock)
+        self.migrated: list[bool] = []
+        self.jobs = Jobs()
+
+    def restore(self) -> RestoreBackup:
+        return RestoreBackup(
+            self.archives,
+            self.source,
+            self.create,
+            PROGRAM,
+            supported={"user.sqlite": 2, "settings": 1},
+            jobs=self.jobs,
+            maintenance=MaintenanceFlag(self.data / "locks"),
+            migrate=lambda: self.migrated.append(True),
+        )
+
+    def notes(self) -> list[str]:
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            return [row[0] for row in connection.execute("SELECT text FROM note")]
+
+
+@pytest.fixture
+def volumes(tmp_path: Path) -> Volumes:
+    return Volumes(tmp_path)
+
+
+def test_a_backup_holds_the_data_without_logs_and_locks(
+    volumes: Volumes, events: pytest.LogCaptureFixture
+) -> None:
+    report = volumes.create()
+    assert report.created
+    assert report.name == "myprog-1.4.0-backup-2026-10-19T14-30-01Z.tar.gz"
+    manifest = volumes.archives.manifest(report.name)
+    assert [f.path for f in manifest.files] == ["settings/user_settings.xml", "user.sqlite"]
+    assert manifest.schemas == {"user.sqlite": 2, "settings": 1}
+    assert manifest.reason == "manual"
+    with tarfile.open(volumes.backups / report.name) as tar:
+        names = tar.getnames()
+        sums = tar.extractfile("SHA256SUMS").read().decode()  # type: ignore[union-attr]
+    assert names[:2] == ["manifest.json", "SHA256SUMS"]
+    assert sums == manifest.sha256sums()
+    created = next(r for r in events.records if r.msg is Event.BACKUP_CREATED)
+    assert vars(created)["files"] == 2
+    assert sorted(p.name for p in volumes.backups.iterdir()) == [report.name]
+
+
+def test_backups_in_the_same_second_get_their_own_names(volumes: Volumes) -> None:
+    first, second = volumes.create(), volumes.create()
+    assert first.name.endswith("14-30-01Z.tar.gz")
+    assert second.name.endswith("14-30-02Z.tar.gz")
+    with pytest.raises(AdapterError) as raised:
+        volumes.archives.write(first.name, volumes.archives.manifest(first.name), volumes.data)
+    assert raised.value.message_key == "backup_exists"
+
+
+def test_a_dry_run_names_the_backup_and_writes_nothing(volumes: Volumes) -> None:
+    report = volumes.create(dry_run=True)
+    assert (report.created, report.files) == (False, 2)
+    assert list(volumes.backups.iterdir()) == []
+
+
+def test_the_clean_up_follows_backup_keep(tmp_path: Path) -> None:
+    volumes = Volumes(tmp_path, keep=Keep(2, 0, 0, 0))
+    names = []
+    for _ in range(3):
+        volumes.clock.now += timedelta(minutes=1)
+        names.append(volumes.create().name)
+    volumes.clock.now += timedelta(minutes=1)
+    assert volumes.create(dry_run=True).removed == (names[1],)
+    fourth = volumes.create()
+    assert set(fourth.removed) == {names[1]}
+    listing = ListBackups(volumes.archives, str(volumes.backups))()
+    assert [info.name for info in listing.backups] == [fourth.name, names[2]]
+    assert [i.name for i in ListBackups(volumes.archives, "")(reverse=True, limit=1).backups] == [
+        names[2]
+    ]
+    assert listing.same_device  # both volumes are in the same temporary folder
+
+
+def test_the_new_backup_stays_even_when_the_clock_went_back(volumes: Volumes) -> None:
+    volumes.clock.now += timedelta(days=1)
+    volumes.create()
+    volumes.clock.now -= timedelta(days=2)
+    report = volumes.create()
+    assert report.name not in report.removed
+    assert (volumes.backups / report.name).exists()
+
+
+def test_a_sound_backup_verifies(volumes: Volumes) -> None:
+    name = volumes.create().name
+    report = VerifyBackup(volumes.archives)(name)
+    assert (report.files, report.problems) == (2, ())
+    with pytest.raises(BackupNotFoundError):
+        VerifyBackup(volumes.archives)("missing.tar.gz")
+    with pytest.raises(BackupNotFoundError):
+        VerifyBackup(volumes.archives)(f"../backups/{name}")
+
+
+def _rewrite(archive: Path, change: object, rename: dict[str, str] | None = None) -> None:
+    """Rewrites an archive: `change(name, data)` returns new data, `rename` gives new names."""
+    with tarfile.open(archive) as tar:
+        members = [(m, tar.extractfile(m).read()) for m in tar.getmembers()]  # type: ignore[union-attr]
+    with tarfile.open(archive, "w:gz") as tar:
+        for member, data in members:
+            new = change(member.name, data)  # type: ignore[operator]
+            if new is not None:
+                member.size = len(new)
+                member.name = (rename or {}).get(member.name, member.name)
+                tar.addfile(member, io.BytesIO(new))
+
+
+def test_a_changed_file_fails_verification_and_restore(volumes: Volumes) -> None:
+    name = volumes.create().name
+    _rewrite(
+        volumes.backups / name,
+        lambda member, data: b"<x/>" if member.endswith("user_settings.xml") else data,
+    )
+    report = VerifyBackup(volumes.archives)(name)
+    assert any("user_settings.xml" in problem for problem in report.problems)
+    assert report.exit_status() == 5
+    with pytest.raises(BackupDamagedError):
+        volumes.restore()(name, dry_run=False)
+    assert volumes.notes() == ["kept"]  # nothing was replaced
+
+
+def test_a_truncated_archive_is_damaged(volumes: Volumes) -> None:
+    name = volumes.create().name
+    path = volumes.backups / name
+    path.write_bytes(path.read_bytes()[:200])
+    assert VerifyBackup(volumes.archives)(name).problems
+    with pytest.raises(BackupDamagedError):
+        volumes.archives.manifest(name)
+
+
+def test_a_restore_brings_back_the_state_and_keeps_a_safety_backup(
+    volumes: Volumes, events: pytest.LogCaptureFixture
+) -> None:
+    name = volumes.create().name
+    with closing(sqlite3.connect(volumes.database)) as connection, connection:
+        connection.execute("INSERT INTO note VALUES ('later')")
+    (volumes.data / "new.txt").write_text("created after the backup", encoding="utf-8")
+    preview = volumes.restore()(name, dry_run=True)
+    assert not preview.restored
+    assert "new.txt" in preview.replaced
+    report = volumes.restore()(name)
+    assert report.restored
+    assert volumes.notes() == ["kept"]
+    assert not (volumes.data / "new.txt").exists()
+    assert (volumes.data / "logs" / "app.log").exists()  # excluded folders stay
+    assert (volumes.data / "locks" / "job-1.lock").exists()
+    assert volumes.migrated == [True]
+    safety = volumes.archives.manifest(report.safety_backup or "")
+    assert safety.reason == "restore"
+    assert "new.txt" in [f.path for f in safety.files]
+    assert not (volumes.data / "locks" / "maintenance").exists()
+    assert Event.BACKUP_RESTORED in [r.msg for r in events.records]
+    assert sorted(p.name for p in volumes.data.iterdir()) == [
+        "locks",
+        "logs",
+        "settings",
+        "user.sqlite",
+    ]
+
+
+def test_a_restore_is_refused_while_jobs_run(volumes: Volumes) -> None:
+    name = volumes.create().name
+    volumes.jobs = Jobs(3)
+    with pytest.raises(BlockedError):
+        volumes.restore()(name)
+
+
+def test_a_backup_from_a_newer_version_is_refused(volumes: Volumes) -> None:
+    with closing(sqlite3.connect(volumes.database)) as connection, connection:
+        connection.execute("PRAGMA user_version = 5")
+    name = volumes.create().name
+    with pytest.raises(UnsupportedVersionError):
+        volumes.restore()(name, dry_run=True)
+
+
+def test_a_failing_switch_puts_the_data_back(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = volumes.create().name
+    (volumes.data / "new.txt").write_text("x", encoding="utf-8")
+    original = Path.rename
+    calls = {"count": 0}
+
+    def flaky(self: Path, target: Path) -> Path:
+        calls["count"] += 1
+        if calls["count"] == 4:  # after moving the current entries aside, while moving in
+            raise OSError(28, "No space left on device")
+        return original(self, target)
+
+    monkeypatch.setattr(Path, "rename", flaky)
+    with pytest.raises(AdapterError) as raised:
+        volumes.restore()(name)
+    monkeypatch.undo()
+    assert raised.value.message_key == "restore_failed"
+    assert (volumes.data / "new.txt").read_text(encoding="utf-8") == "x"
+    assert volumes.notes() == ["kept"]
+    assert not [p for p in volumes.data.iterdir() if p.name.startswith(".restore-")]
+
+
+def test_a_full_disk_leaves_no_half_archive(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
+) -> None:
+    def full(*_args: object, **_kwargs: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tarfile.TarFile, "add", full)
+    with pytest.raises(AdapterError) as raised:
+        volumes.create()
+    assert raised.value.message_key == "backup_unwritable"
+    assert list(volumes.backups.iterdir()) == []
+    assert Event.BACKUP_FAILED in [r.msg for r in events.records]
+
+
+def test_the_scheduler_backs_up_and_survives_a_failure() -> None:
+    calls: list[str] = []
+
+    def backup(*, reason: str) -> None:
+        calls.append(reason)
+        if len(calls) == 1:
+            raise AdapterError("backup_unwritable", folder="/backups")
+
+    scheduler = BackupScheduler(backup, datetime.now(UTC).time(), lambda: datetime.now(UTC))
+    scheduler.run_once()
+    scheduler.run_once()
+    assert calls == ["scheduled", "scheduled"]
+    stop = threading.Event()
+    stop.set()
+    scheduler.run(stop)  # returns at once when stopped
+
+
+def test_without_the_jobs_block_no_job_runs() -> None:
+    assert NoRunningJobs().running() == ()
+
+
+def test_the_backup_events_carry_their_fields(
+    volumes: Volumes, events: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = volumes.create(reason="scheduled")
+    created = logged(events, Event.BACKUP_CREATED)
+    assert int(str(created.pop("ms"))) < 60_000
+    assert created == {
+        "backup": report.name,
+        "reason": "scheduled",
+        "files": 2,
+        "size": report.size,
+        "removed": 0,
+    }
+    assert report.size == (volumes.backups / report.name).stat().st_size
+    monkeypatch.setattr(tarfile.TarFile, "add", _full)
+    volumes.clock.now += timedelta(seconds=5)
+    with pytest.raises(AdapterError):
+        volumes.create(reason="migration")
+    assert logged(events, Event.BACKUP_FAILED) == {
+        "backup": "myprog-1.4.0-backup-2026-10-19T14-30-06Z.tar.gz",
+        "reason": "migration",
+        "error": "backup_unwritable",
+    }
+
+
+def _full(*_args: object, **_kwargs: object) -> None:
+    raise OSError(28, "No space left on device")
+
+
+def test_a_restore_is_logged_and_names_the_running_jobs(
+    volumes: Volumes, events: pytest.LogCaptureFixture
+) -> None:
+    name = volumes.create().name
+    volumes.clock.now += timedelta(seconds=1)
+    report = volumes.restore()(name)
+    assert logged(events, Event.BACKUP_RESTORED) == {
+        "backup": name,
+        "files": 2,
+        "safety_backup": report.safety_backup,
+    }
+    assert (report.version, report.files) == (
+        "1.4.0",
+        ("settings/user_settings.xml", "user.sqlite"),
+    )
+    volumes.jobs = Jobs(3, 5)
+    with pytest.raises(BlockedError) as raised:
+        volumes.restore()(name)
+    assert (raised.value.message_key, raised.value.params) == (
+        "restore_jobs_running",
+        {"jobs": "3, 5"},
+    )
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "a/b.tar.gz", "../x.tar.gz", "/backups/x.tar.gz"])
+def test_only_file_names_in_the_backup_folder_are_accepted(volumes: Volumes, name: str) -> None:
+    with pytest.raises(BackupNotFoundError) as raised:
+        VerifyBackup(volumes.archives)(name)
+    assert (raised.value.message_key, raised.value.params) == ("backup_not_found", {"name": name})
+
+
+def test_the_scheduler_waits_until_the_next_run() -> None:
+    class Stop:
+        def __init__(self) -> None:
+            self.waited: list[float] = []
+
+        def is_set(self) -> bool:
+            return len(self.waited) > 1
+
+        def wait(self, seconds: float) -> bool:
+            self.waited.append(seconds)
+            return len(self.waited) > 1
+
+    calls: list[str] = []
+    now = datetime(2026, 10, 19, 2, 0, tzinfo=UTC)
+    scheduler = BackupScheduler(
+        lambda *, reason: calls.append(reason), datetime(2026, 1, 1, 3, 0).time(), lambda: now
+    )
+    stop = Stop()
+    scheduler.run(stop)  # type: ignore[arg-type]
+    assert stop.waited == [3600.0, 3600.0]
+    assert calls == ["scheduled"]
+
+
+def test_an_unexpected_scheduler_failure_is_logged(events: pytest.LogCaptureFixture) -> None:
+    def broken(*, reason: str) -> None:
+        raise RuntimeError(reason)
+
+    BackupScheduler(broken, datetime(2026, 1, 1).time(), lambda: datetime.now(UTC)).run_once()
+    assert logged(events, Event.BACKUP_FAILED)["reason"] == "scheduled"
+
+
+def test_a_list_names_its_folder_and_a_sound_report_succeeds(volumes: Volumes) -> None:
+    name = volumes.create().name
+    assert ListBackups(volumes.archives, "/backups")().folder == "/backups"
+    assert VerifyBackup(volumes.archives)(name).exit_status() == 0
+
+
+def test_an_encrypted_backup_is_named_so(volumes: Volumes) -> None:
+    create = CreateBackup(
+        volumes.source, volumes.archives, PROGRAM, Keep(1, 0, 0, 0), volumes.clock, encrypted=True
+    )
+    assert create(dry_run=True).name.endswith(".tar.gz.enc")
+
+
+def test_the_snapshot_is_consistent_while_another_connection_writes(volumes: Volumes) -> None:
+    ready, done = threading.Event(), threading.Event()
+
+    def writer() -> None:
+        connection = sqlite3.connect(volumes.database, isolation_level=None)
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("INSERT INTO note VALUES ('uncommitted')")
+            ready.set()
+            done.wait(5)
+            connection.execute("ROLLBACK")  # the snapshot must never contain it
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=writer)
+    thread.start()
+    ready.wait(5)
+    try:
+        with volumes.source.snapshot() as snapshot:
+            copy = snapshot.folder / "user.sqlite"
+            with closing(sqlite3.connect(copy)) as connection:
+                assert connection.execute("SELECT text FROM note").fetchall() == [("kept",)]
+                assert connection.execute("PRAGMA journal_mode").fetchone() == ("delete",)
+            assert snapshot.schemas["user.sqlite"] == 2
+    finally:
+        done.set()
+        thread.join()
+
+
+def test_a_restore_never_removes_the_archive_it_restores(tmp_path: Path) -> None:
+    """BAK-04 with the shipped clean-up: three backups on one day, the oldest restored."""
+    volumes = Volumes(tmp_path, keep=Keep(3, 7, 4, 6))
+    names = []
+    for _ in range(3):
+        volumes.clock.now += timedelta(minutes=1)
+        names.append(volumes.create().name)
+    volumes.clock.now += timedelta(minutes=1)
+    report = volumes.restore()(names[0])
+    assert report.restored
+    assert (volumes.backups / names[0]).exists()
+
+
+def test_a_damaged_archive_costs_no_safety_backup(volumes: Volumes) -> None:
+    name = volumes.create().name
+    _rewrite(volumes.backups / name, lambda m, d: b"x" if m.endswith(".xml") else d)
+    before = sorted(p.name for p in volumes.backups.iterdir())
+    with pytest.raises(BackupDamagedError):
+        volumes.restore()(name)
+    assert sorted(p.name for p in volumes.backups.iterdir()) == before
+
+
+def test_a_job_holding_the_data_blocks_a_restore_atomically(volumes: Volumes) -> None:
+    name = volumes.create().name
+    with (
+        locks.held(volumes.data / "locks" / locks.DATA, shared=True),
+        pytest.raises(BlockedError) as raised,
+    ):
+        volumes.restore()(name)
+    assert raised.value.message_key == "restore_jobs_running"
+    assert volumes.notes() == ["kept"]
+
+
+def test_a_full_disk_while_extracting_leaves_the_data(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = volumes.create().name
+    volumes.clock.now += timedelta(seconds=1)
+    original = Path.open
+
+    def full(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if args[:1] == ("xb",):
+            raise OSError(28, "No space left on device")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", full)
+    with pytest.raises(AdapterError) as raised:
+        volumes.restore()(name)
+    monkeypatch.undo()
+    assert raised.value.message_key == "restore_failed"
+    assert volumes.notes() == ["kept"]
+    assert not [p for p in volumes.data.iterdir() if p.name.startswith(".restore-")]
+
+
+def test_a_switch_a_killed_process_left_is_rolled_back(volumes: Volumes) -> None:
+    """BAK-04: the journal names every step; the next start puts the old data back."""
+    name = volumes.create().name
+    with volumes.source.staging() as folder:
+        volumes.archives.extract(name, folder)
+        (volumes.data / "new.txt").write_text("after the backup", encoding="utf-8")
+        aside = volumes.data / ".restore-old-test"
+        aside.mkdir()
+        journal = {
+            "aside": aside.name,
+            "staging": folder.name,
+            "old": ["new.txt", "settings", "user.sqlite"],
+            "new": ["settings", "user.sqlite"],
+        }
+        (volumes.data / ".restore-journal").write_text(json.dumps(journal), encoding="utf-8")
+        # killed after moving two entries aside and one new entry in
+        (volumes.data / "user.sqlite").rename(aside / "user.sqlite")
+        (volumes.data / "settings").rename(aside / "settings")
+        (folder / "settings").rename(volumes.data / "settings")
+    volumes.source.recover()
+    assert volumes.notes() == ["kept"]
+    assert (volumes.data / "new.txt").exists()
+    assert sorted(p.name for p in volumes.data.iterdir()) == [
+        "locks",
+        "logs",
+        "new.txt",
+        "settings",
+        "user.sqlite",
+    ]
+
+
+def test_recovery_waits_while_the_data_is_in_use(volumes: Volumes) -> None:
+    leftover = volumes.data / ".restore-abcd"
+    leftover.mkdir()
+    with locks.held(volumes.data / "locks" / locks.DATA, shared=True):
+        volumes.source.recover()
+    assert leftover.exists()
+    volumes.source.recover()
+    assert not leftover.exists()
+
+
+def test_an_archive_member_out_of_the_folder_is_refused(volumes: Volumes) -> None:
+    name = volumes.create().name
+
+    def escape(member: str, data: bytes) -> bytes:
+        if member == "manifest.json":
+            document = json.loads(data)
+            document["files"][0]["path"] = "../escaped"
+            return json.dumps(document).encode()
+        return data
+
+    _rewrite(
+        volumes.backups / name,
+        escape,
+        rename={"data/settings/user_settings.xml": "data/../escaped"},
+    )
+    with pytest.raises(BackupDamagedError):
+        volumes.archives.extract(name, volumes.data / "target")
+    assert not (volumes.data / "escaped").exists()
+
+
+def test_an_archive_with_a_link_is_refused(volumes: Volumes) -> None:
+    name = volumes.create().name
+    path = volumes.backups / name
+    with tarfile.open(path) as tar:
+        members = [(m, tar.extractfile(m).read()) for m in tar.getmembers()]  # type: ignore[union-attr]
+    with tarfile.open(path, "w:gz") as tar:
+        for member, data in members:
+            tar.addfile(member, io.BytesIO(data))
+        link = tarfile.TarInfo("data/link")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        tar.addfile(link)
+    with pytest.raises(BackupDamagedError):
+        volumes.archives.extract(name, volumes.data / "target")

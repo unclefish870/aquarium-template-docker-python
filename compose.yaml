@@ -24,6 +24,8 @@ services:
     volumes:
       - data:/data
       - backups:/backups
+    # A job finishes its current items and saves its state on `docker stop` (DAT-10).
+    stop_grace_period: 60s  # aquarium:block jobs
     # Web blocks: scripts/prune removes these two settings when no web block stays.
     ports:
       - 127.0.0.1:8080:8080

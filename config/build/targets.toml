@@ -21,7 +21,7 @@ name = "ubuntu"
 release = "26.04"
 codename = "resolute"
 # The Aquarium copy, kept with the same digest by scripts/mirror_base_image (SET-08).
-mirror = "ghcr.io/unclefish870/docker-python-template_uncle_fish/ubuntu"
+mirror = "ghcr.io/unclefish870/aquarium-template-docker-python/ubuntu"
 glibc = "2.43"  # the newest manylinux tag its wheels may have (scripts/toolchain.py)
 index_digest = "sha256:c098726dd9b9733f3e885f8de0ef375206a311b0a317eadc40d347b1115fb944"
 digest.x86_64 = "sha256:42527649dbc4f9197a6073f426f488cbff0e9cc9f2afce32d91c383e4875634a"
@@ -33,7 +33,7 @@ digest.aarch64 = "sha256:7f787d965bc0e4cd42b5f74c013515d6e24ce691c881c81c42e4db5
 # it is not uploaded yet); `from = "source"`: directly from the source URL in the fetch stage (large zones only).
 # An update release holds only the files that changed. `architectures`: the ones the project builds (PLN-02, CTR-06);
 # scripts/update_toolchain loads files only for these.
-repository = "unclefish870/docker-python-template_uncle_fish"
+repository = "unclefish870/aquarium-template-docker-python"
 architectures = ["x86_64", "aarch64"]
 
 [tools]
