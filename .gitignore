@@ -1,8 +1,13 @@
 # Planning workspace of the template build (never committed)
 _planung/
 
-# User inbox and agent secrets (never committed)
-inbox/
+# Local toolchain cache; the template's toolchain lives in its toolchain release (REL-01, SET-07)
+/toolchain/*
+!/toolchain/README.md
+!/toolchain/.dockerignore
+
+# User inbox and agent secrets (never committed); the inbox only at the top, so a program module may be called inbox
+/inbox/
 .secrets/
 
 # Personal, machine-local agent notes
@@ -13,8 +18,8 @@ __pycache__/
 *.py[cod]
 .venv/
 *.egg-info/
-build/
-dist/
+/build/
+/dist/
 
 # Test and tool caches
 .pytest_cache/

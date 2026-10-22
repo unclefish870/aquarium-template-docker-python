@@ -1,0 +1,17 @@
+{
+  "name": "dev",
+  "dockerComposeFile": "../compose.dev.yaml",
+  "service": "dev",
+  "initializeCommand": "scripts/dev --prepare",
+  "workspaceFolder": "/app",
+  "remoteUser": "dev",
+  "updateRemoteUserUID": true,
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "charliermarsh.ruff"],
+      "settings": {
+        "python.defaultInterpreterPath": "/opt/python/bin/python3"
+      }
+    }
+  }
+}

@@ -249,7 +249,8 @@ some.
 
 ## QUA-14 Quality gates (fast / full)
 
-**Rule.** Gates run in the dev container with `scripts/gates fast` and `scripts/gates full`:
+**Rule.** Gates run with `scripts/gates fast` and `scripts/gates full`: the code gates in the dev container, the image
+gates with the host's Docker (CTR-11). The fast gate checks every file Git would commit, uncommitted ones included:
 
 | Gate | Fast (every commit, pre-commit hook) | Full (milestone, release, closing) |
 | --- | --- | --- |

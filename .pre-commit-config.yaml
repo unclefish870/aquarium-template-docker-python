@@ -1,0 +1,39 @@
+# Fast gates (QUA-14, SEC-12): on every commit through scripts/hooks/pre-commit, on all files through
+# scripts/gates fast. Every hook uses the tools of the dev container (language: system), so nothing is downloaded.
+# The playground is excluded from every gate except gitleaks (PLN-20).
+
+exclude: ^playground/
+
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check --force-exclude --no-fix
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format --force-exclude --check
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: mypy
+        name: mypy strict
+        entry: mypy
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: pytest
+        name: unit, contract and structural tests
+        entry: pytest -q --ignore=tests/integration --ignore=tests/e2e
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: gitleaks
+        name: gitleaks
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+        always_run: true

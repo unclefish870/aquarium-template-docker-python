@@ -1,0 +1,67 @@
+# Building blocks and everything that belongs to them (BLK-03). scripts/prune reads this file; a structural test
+# assigns every file of the repository to exactly one owner.
+#
+# Packages: "requirements" lists what a block needs at runtime, "requirements_dev" what it needs in the dev stage
+# (complete, including packages that also run at runtime). A package stays in requirements.txt while a remaining
+# block needs it at runtime, otherwise in requirements-dev.txt while one needs it in the dev stage, otherwise it
+# is removed. Toolchain entries stay while a remaining block lists them.
+
+[core]
+# always present, never pruned (BLK-01)
+requirements = ["defusedxml", "pyyaml", "tzdata"]
+requirements_dev = [
+    "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click", "coverage",
+    "cyclonedx-python-lib", "defusedxml", "distlib", "filelock", "git-cliff", "grimp", "hypothesis", "identify",
+    "idna", "import-linter", "iniconfig", "libcst", "librt", "license-expression", "linkify-it-py", "markdown-it-py",
+    "mdit-py-plugins", "mdurl", "msgpack", "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python",
+    "packaging", "pathspec", "pip", "pip-api", "pip-audit", "pip-requirements-parser", "platformdirs", "pluggy",
+    "pre-commit", "py-serializable", "pygments", "pyparsing", "pytest", "pytest-cov", "python-discovery", "pyyaml",
+    "requests", "rich", "ruff", "setproctitle", "sortedcontainers", "textual", "tomli", "tomli-w", "types-pyyaml",
+    "typing-extensions", "urllib3", "virtualenv"
+]
+toolchain = ["git", "gitleaks", "python", "syft"]
+
+[block.backup-encryption]
+requirements = ["cffi", "cryptography", "pycparser"]
+
+[block.mcp]
+requirements = [
+    "annotated-types", "anyio", "attrs", "cffi", "click", "cryptography", "h11", "httpcore2", "httpx2", "idna",
+    "jsonschema", "jsonschema-specifications", "mcp", "mcp-types", "opentelemetry-api", "pycparser", "pydantic",
+    "pydantic-core", "pyjwt", "python-multipart", "referencing", "rpds-py", "sse-starlette", "starlette", "truststore",
+    "typing-extensions", "typing-inspection", "uvicorn"
+]
+
+[block.tinydb]
+requirements = ["tinydb"]
+
+[block.notifications]
+requirements = [
+    "apprise", "certifi", "charset-normalizer", "click", "idna", "markdown", "oauthlib", "pyyaml", "requests",
+    "requests-oauthlib", "urllib3"
+]
+
+[block.web-flask]
+requirements = ["blinker", "click", "flask", "itsdangerous", "jinja2", "markupsafe", "waitress", "werkzeug"]
+toolchain = ["biome"]
+
+[block.web-django]
+requirements = ["asgiref", "django", "sqlparse", "waitress", "whitenoise"]
+requirements_dev = [
+    "asgiref", "django", "django-stubs", "django-stubs-ext", "sqlparse", "types-pyyaml", "typing-extensions"
+]
+toolchain = ["biome"]
+
+[block.tailwind]
+toolchain = ["tailwindcss"]
+
+[block.vue]
+toolchain = ["node"]
+
+[block.playwright]
+requirements_dev = ["greenlet", "playwright", "pyee", "typing-extensions"]
+toolchain = ["chromium-headless-shell"]
+
+[template_only]
+# removed in the setup step (SET-04)
+requirements_dev = ["click", "python-dateutil", "six", "skills-ref", "strictyaml"]

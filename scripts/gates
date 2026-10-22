@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Quality gates (QUA-14), the same script locally and in the CI.
+#
+#   scripts/gates fast   every commit: the pre-commit hooks on all files, uncommitted ones included
+#   scripts/gates full   milestone, release, closing: fast gates, all tests with coverage, the security gate
+#                        (SEC-13), the image build and the ldd gate (CTR-10)
+#
+# The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
+# the dev container has no Docker socket; inside it, `full` runs the code gates and then names the host command.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+fast() {
+  # A temporary index with every file Git would commit lets the hooks see uncommitted and untracked files too.
+  local index
+  index=$(mktemp)
+  cp "$(git rev-parse --git-path index)" "$index"
+  GIT_INDEX_FILE=$index git add --all
+  GIT_INDEX_FILE=$index pre-commit run --all-files || { rm -f "$index"; return 1; }
+  rm -f "$index"
+}
+
+full_code() {
+  fast
+  echo "== all tests with coverage"
+  pytest -q --cov --cov-report=term
+  echo "== pip-audit"
+  pip-audit --disable-pip --require-hashes --progress-spinner off -r requirements.txt -r requirements-dev.txt
+  echo "== gitleaks over the history"
+  gitleaks git --redact --no-banner
+  echo "== .secrets/ is ignored"
+  git check-ignore --quiet .secrets/ || { echo ".secrets/ is not ignored by Git (SEC-06)" >&2; return 1; }
+}
+
+# Prints every bundled ELF file in the given folders whose libraries the base image lacks.
+LDD_CHECK='find "$@" -type f \( -perm /111 -o -name "*.so" -o -name "*.so.*" \) | while IFS= read -r f; do
+  [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] || continue
+  ldd "$f" 2>/dev/null | sed -n "s|^\s*\(\S*\) => not found|$f: \1|p" || true
+done'
+
+ldd_gate() {  # $1 = image, then the folders to check
+  local image=$1 missing
+  shift
+  missing=$(docker run --rm --network none --entrypoint sh "$image" -c "$LDD_CHECK" ldd-gate "$@")
+  [[ -z $missing ]] || { echo "$image: missing libraries (CTR-10):" >&2; echo "$missing" >&2; return 1; }
+}
+
+image_gates() {
+  echo "== image build ($(uname -m))"
+  docker compose build app
+  echo "== ldd gate"
+  ldd_gate "$(docker compose config --images app)" /opt /app
+  ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
+}
+
+case ${1:-} in
+  fast)
+    if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then fast; else scripts/dev scripts/gates fast; fi
+    ;;
+  full)
+    if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+      full_code
+      echo "Code gates green. The image gates need Docker: run scripts/gates full on the host." >&2
+      exit 3
+    fi
+    scripts/dev scripts/gates full-code
+    image_gates
+    echo "Full gates green."
+    ;;
+  full-code)  # internal: the code part of `full`, in the dev container
+    full_code
+    ;;
+  *)
+    echo "usage: scripts/gates fast|full" >&2
+    exit 2
+    ;;
+esac

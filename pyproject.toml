@@ -1,0 +1,84 @@
+# What the project is: metadata, version, repository description and tool configuration (FMT-04).
+# Dependencies are not listed here but in requirements.txt and requirements-dev.txt (FMT-14).
+
+[project]
+name = "aquarium"
+version = "1.0.0"
+description = "Rule set and template for building larger Python programs as Docker containers with any AI tool."
+readme = "README.md"
+requires-python = "==3.14.*"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Andreas Manz [unclefish870]" }]
+
+[project.urls]
+Repository = "https://github.com/unclefish870/docker-python-template_uncle_fish"
+
+# Single source for the GitHub "About" text, the topics, the OCI image labels and the head of the release notes
+# (DOC-08).
+[tool.app.repository]
+description_en = "Aquarium: rule set and template for building larger Python programs as Docker containers with any AI tool."
+description_de = "Aquarium: Regelwerk und Vorlage für größere Python-Programme als Docker-Container, mit jedem KI-Werkzeug."
+topics = ["agent-skills", "ai-agents", "docker", "homelab", "nas", "python", "self-hosted", "template"]
+homepage = ""
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "scripts", "tests"]
+extend-exclude = ["playground", "toolchain"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C90", "PL", "D", "S", "PTH",
+          "RUF", "TID", "ARG", "ERA", "T20"]
+preview = true
+explicit-preview-rules = true
+extend-select = ["PLR1702"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 10
+max-statements = 40
+max-nested-blocks = 3
+
+# Banned APIs (FMT-12); each parser is allowed only in its loader module, by per-file ignores with a reason.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"yaml.load".msg = "Use yaml.safe_load in the YAML loader (FMT-12)."
+"yaml.unsafe_load".msg = "Use yaml.safe_load in the YAML loader (FMT-12)."
+"xml.etree.ElementTree.parse".msg = "Use defusedxml in the XML loader (FMT-12)."
+"xml.etree.ElementTree.fromstring".msg = "Use defusedxml in the XML loader (FMT-12)."
+"xml.dom.minidom".msg = "Use defusedxml in the XML loader (FMT-12)."
+"pickle".msg = "Never unpickle data (SEC-04, FMT-12)."
+"os.system".msg = "Use a tool adapter with subprocess (SEC-02, FMT-12)."
+"os.popen".msg = "Use a tool adapter with subprocess (SEC-02, FMT-12)."
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "D", "PLR2004"]  # assert, docstrings and literal values are the substance of tests
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+mypy_path = "src:scripts"
+files = ["src", "scripts", "tests"]
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "scripts"]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+xfail_strict = true
+markers = ["ac(id): acceptance criterion ID the test proves (QUA-10)"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

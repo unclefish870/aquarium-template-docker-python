@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Runs a command in the dev container (CTR-11), a shell without arguments. The host needs only Docker and Git.
+#
+#   scripts/dev                          shell
+#   scripts/dev pytest tests/unit        any command
+#   scripts/dev --no-build <command>     in the existing dev image, without rebuilding it first
+#   scripts/dev --prepare                only load the toolchain and activate the hooks (editor dev containers)
+#
+# Loads missing toolchain files (scripts/update_toolchain fetch), rebuilds the dev stage when its inputs changed,
+# runs with the host user's ID and activates the Git hooks in scripts/hooks. The container does not see .secrets/
+# (compose.dev.yaml). In a Git worktree the shared Git folder is mounted at its own path, so Git works inside. Inside
+# the dev container it runs the command directly. --no-build is for scripts/update_toolchain update: after a version
+# bump the pins and the toolchain disagree until the update has run, so the dev stage cannot be built yet.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+build=1
+prepare=0
+if [[ ${1:-} == --no-build ]]; then
+  build=0
+  shift
+elif [[ ${1:-} == --prepare && $# -eq 1 ]]; then
+  prepare=1
+fi
+if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+  exec "${@:-bash}"
+fi
+
+command -v docker >/dev/null || { echo "dev: Docker is missing (CTR-01)" >&2; exit 1; }
+scripts/update_toolchain fetch
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  git config core.hooksPath scripts/hooks
+fi
+# The mount point of the empty folder that hides .secrets/ in the container; created here, so Docker does not create
+# it as root (SEC-06).
+mkdir -p .secrets
+chmod 700 .secrets
+((prepare == 0)) || exit 0
+
+export AQUARIUM_UID AQUARIUM_GID
+AQUARIUM_UID=$(id -u)
+AQUARIUM_GID=$(id -g)
+compose=(docker compose -f compose.dev.yaml)
+
+image=$("${compose[@]}" config --images dev)
+if docker image inspect "$image" >/dev/null 2>&1; then
+  ((build == 0)) || "${compose[@]}" build --quiet dev
+elif ((build == 0)); then
+  echo "dev: there is no dev image yet, and after a version change it cannot be built before the update (REL-02)." >&2
+  echo "  Build it once from the last commit before the change: check that commit out, run scripts/dev true," >&2
+  echo "  return to your branch and run the update again." >&2
+  exit 1
+else
+  echo "dev: building the dev image, the first time takes a few minutes" >&2
+  "${compose[@]}" build dev
+fi
+
+options=(--rm)
+[[ -t 0 && -t 1 ]] || options+=(-T)
+root=$(pwd -P)
+# A Git worktree keeps its Git data in the main repository's Git folder, outside the source.
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+if [[ -n $common && $common != "$root"/* ]]; then
+  options+=(-v "$common:$common")
+fi
+# git commit -a and git commit <paths> stage into a temporary index; the hooks must see that one.
+if [[ -n ${GIT_INDEX_FILE:-} ]]; then
+  index=$(realpath "$GIT_INDEX_FILE")
+  [[ $index != "$root"/* ]] || index=/app/${index#"$root"/}
+  options+=(-e "GIT_INDEX_FILE=$index")
+fi
+exec "${compose[@]}" run "${options[@]}" dev "${@:-bash}"

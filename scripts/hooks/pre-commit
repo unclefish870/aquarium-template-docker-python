@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Fast gates on every commit (QUA-14, SEC-12): the pre-commit hooks on the staged files, in the dev container.
+# Activated by scripts/dev (git config core.hooksPath scripts/hooks).
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/scripts/dev" pre-commit run --hook-stage pre-commit

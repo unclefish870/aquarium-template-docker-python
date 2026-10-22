@@ -17,7 +17,12 @@ as not latest:
 - wheels for runtime and development,
 - tool binaries per architecture,
 - for the frontend blocks Node.js and the npm packages, for the `playwright` block its browser,
-- the base image source packages and SBOM (REL-04).
+- Ubuntu packages (`.deb`) that the base image lacks, for the dev stage only (git, and the system libraries of the
+  `playwright` browser), taken from the Ubuntu snapshot archive at a fixed point in time.
+
+The source packages and the SBOM that the licenses require (REL-04) go into a separate release
+`toolchain-<date>-sources`, also marked as not latest; the build never reads it. Splitting by purpose keeps each
+release below GitHub's limit of 1000 files (REL-10).
 
 The Aquarium template repository ships everything Aquarium itself needs (its toolchain). Packages and programs a
 project adds go into the project's own toolchain and image, by the same rules; files above the size threshold may
@@ -25,9 +30,10 @@ instead come directly from their source (REL-03).
 
 Every file is stored exactly as the vendor delivers it, with its SHA-256 in `config/build/targets.toml`. A toolchain
 release is never changed or overwritten: a new version always goes into a new release, so that checksums stay valid
-and older program versions stay buildable. The toolchain releases of the Aquarium template repository are never
-deleted; a project deletes its own old toolchain releases only as REL-05 allows. There is no Git LFS (GitHub templates
-do not support it).
+and older program versions stay buildable. An update release holds only the files that changed; every entry in
+`targets.toml` names the release that holds its file. The toolchain releases of the Aquarium template repository are
+never deleted; a project deletes its own old toolchain releases only as REL-05 allows. There is no Git LFS (GitHub
+templates do not support it).
 
 **Why.** Vendor archives keep symbolic links and permissions, can be checked against the vendor's published checksums
 and are much smaller than unpacked trees. Immutable releases make every past build reproducible. Why Aquarium bundles
@@ -47,6 +53,12 @@ until `scripts/update_toolchain` has run: the script fetches the new files, veri
 checksums, uploads a new toolchain release (W4, only with permission) and updates `targets.toml` and the hashes in
 `requirements*.txt`. Every run also checks whether the newest Python version has become possible (QUA-01). After
 decoupling (SET-07), the agent offers on updates to take over newer Aquarium toolchain data.
+
+A file the project brings itself, such as a program behind a tool adapter (PRI-12, SEC-02) or a model file, is added
+with `scripts/update_toolchain add`, one call per architecture: it loads the file from its https source, checks it
+against the vendor's SHA-256 (recorded on first download when the vendor publishes none, which the agent says) and
+writes its entry with the project's own tool name. `update` leaves such entries unchanged and keeps every entry's `from`
+(REL-03).
 
 **Why.** Dependabot notices updates; only the toolchain makes them buildable. Keeping its pull requests red until then
 prevents a merge that cannot build.
@@ -101,9 +113,9 @@ complete, and every start would depend on the source. "Git LFS": not available f
 
 **Rule.** `scripts/mirror_base_image` copies the Ubuntu base image by digest into the project's registry
 (`ghcr.io/<owner>/…`); without GitHub, a `.tar` per architecture goes into the local toolchain (SET-08). For every
-mirrored base image the toolchain release also contains the Ubuntu source packages of the exact versions and an SBOM;
-the program's images refer to them. This follows the usual interpretation of the license obligations and is not legal
-advice.
+mirrored base image the sources release `toolchain-<date>-sources` (REL-01) contains the Ubuntu source packages of the
+exact versions and an SBOM; the program's images refer to them. This follows the usual interpretation of the license
+obligations and is not legal advice.
 
 **Why.** Distributing an image distributes every component of every layer, including the base's GPL components, which
 come with source obligations. Shipping the sources ourselves is the safe way to meet them.
@@ -118,10 +130,11 @@ and the archive does not keep every version forever.
 ## REL-05 Toolchain versions in project releases: the keep/delete question
 
 **Rule.** On every toolchain update the agent lists all toolchain releases with content, size and the program versions
-that need them, and asks: keep all, or delete up to which version? It names which program versions would then no
-longer be buildable (their finished images stay available). It deletes only after an explicit yes (W1), and the choice
-goes into the decision log. In autonomous mode all versions are kept and the question is asked in the closing
-milestone (AUT-10). A toolchain kept in Git is never deleted, because that would require rewriting history.
+that need them (a release is needed while the `targets.toml` of a kept program version names it, REL-01), and asks: keep
+all, or delete up to which version? It names which program versions would then no longer be buildable (their finished
+images stay available). It deletes only after an explicit yes (W1), and the choice goes into the decision log. In
+autonomous mode all versions are kept and the question is asked in the closing milestone (AUT-10). A toolchain kept in
+Git is never deleted, because that would require rewriting history.
 
 **Why.** Old toolchains cost storage but keep old versions reproducible. Only the user can weigh that.
 
@@ -218,7 +231,13 @@ understood.
 
 - Publishing is irreversible: no tag, push or release without permission (GIT-10).
 - Template repositories cannot use Git LFS (REL-01).
-- Release files must be smaller than 2 GiB each.
+- Release files must be smaller than 2 GiB each, and a release holds at most 1000 files; there is no limit on the
+  total size of a release.
+- GitHub replaces special characters in release file names with a period (`~` in Ubuntu versions becomes `.`); the
+  local file keeps its name, and downloads use the stored one.
+- A release marked as not latest still shows as "Latest" while the repository has no other release.
+- Deleting a release with hundreds of files often fails with a server error; an interrupted upload is therefore
+  continued as a draft instead of being deleted and started again.
 - Packages in `ghcr.io` have their own visibility; a public repository does not make its packages public.
 - Artifact attestations are available only for public repositories on the Free, Pro and Team plans; in private
   repositories the release workflow skips them and the release notes say so.

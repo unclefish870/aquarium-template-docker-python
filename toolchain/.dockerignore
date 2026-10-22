@@ -1,0 +1,3 @@
+# The build never reads the source packages or the base image status; they stay out of the build context.
+sources/
+.base-image/

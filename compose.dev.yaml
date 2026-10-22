@@ -1,0 +1,27 @@
+# Development environment (CTR-11): the dev stage with the source mounted at /app.
+#
+#   scripts/dev [command]   from the host; sets the user ID below
+#   .devcontainer/          for editors with dev container support
+#
+# No Docker socket: the image gates run on the host (scripts/gates).
+
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+      additional_contexts:
+        toolchain: ./toolchain
+    # The host user's ID, so that files written to the mounted source keep their owner.
+    user: ${AQUARIUM_UID:-1000}:${AQUARIUM_GID:-1000}
+    environment:
+      AQUARIUM_DEV_CONTAINER: "1"
+      HOME: /home/dev
+    volumes:
+      - .:/app
+    # The agent's secrets stay out of reach of development packages (SEC-06, CTR-11); scripts/dev creates the folder.
+    tmpfs:
+      - /app/.secrets:mode=0700
+    working_dir: /app
+    init: true
+    command: [sleep, infinity]

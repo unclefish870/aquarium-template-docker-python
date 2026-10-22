@@ -95,7 +95,7 @@ official `python` Docker image": based on Debian, which would mean a second base
 
 | Stage | Does |
 | --- | --- |
-| `fetch` | takes the toolchain files (from the local toolchain or the toolchain release) and, for very large packages and model files under REL-03, downloads them directly from their source; verifies every SHA-256 |
+| `fetch` | takes the toolchain files from the local toolchain (a cache that `scripts/update_toolchain fetch` fills from the toolchain release on the host; `scripts/dev` runs it before every build) and, for very large packages and model files under REL-03, downloads them directly from their source; verifies every SHA-256 |
 | `deps` | unpacks the runtime, installs `requirements.txt` with `pip install --no-index --require-hashes` |
 | `build` | precompiles bytecode, builds the reference database and, for frontend blocks, the frontend assets |
 | `dev` | adds `requirements-dev.txt` and the development tools; used by the dev container (CTR-11) |
@@ -118,8 +118,9 @@ from PyPI in the build": see PRI-15.
 ## CTR-05 Install only from the toolchain, with hashes; very large files from their source
 
 **Rule.** Everything the build installs comes from the toolchain, verified by SHA-256: the runtime, Python wheels
-(`--no-index --require-hashes`), tool binaries, and for frontend blocks Node.js and the npm packages (`npm ci
---offline`, UI-10). Nothing is downloaded from package indexes during the build.
+(`--no-index --require-hashes`), tool binaries, Ubuntu packages for the dev stage (`dpkg`, never `apt-get`), and for
+frontend blocks Node.js and the npm packages (`npm ci --offline`, UI-10). Nothing is downloaded from package indexes
+during the build.
 
 There are two exceptions. Files above the size threshold of REL-03 (very large packages and model files such as AI
 weights) may come directly from their source, only in the `fetch` stage, always with the SHA-256 and the source
@@ -224,13 +225,24 @@ running": idle containers consume memory and hide failed jobs.
 ## CTR-11 Development environment in the container
 
 **Rule.** Development runs in the container: the `dev` stage of the Dockerfile, the Compose service `dev` in
-`compose.dev.yaml`, and `.devcontainer/` for editors that support dev containers. The source is mounted; the gates
-(`scripts/gates`) and the pre-commit hooks run there, with the same toolchain as the build.
+`compose.dev.yaml`, and `.devcontainer/` for editors that support dev containers. `scripts/dev` runs a command there
+with the host user's ID, so files in the mounted source keep their owner. The code gates and the pre-commit hooks run
+in the dev container, with the same toolchain as the build; the Git hook on the host starts them there. The dev
+container gets no Docker socket: `scripts/gates` starts on the host, runs the code gates in the dev container and
+builds and checks the images with the host's Docker (QUA-14). An empty folder covers `.secrets/` in the dev container,
+so development packages never see the agent's secrets (SEC-06). In a Git worktree, `scripts/dev` also mounts the
+repository's shared Git folder, so Git, the hook and the gates work there too.
+
+The source stays writable in the dev container. A compromised development package could therefore still change
+scripts and hooks that later run on the host; the verified toolchain (CTR-05) and the review of every change to
+`scripts/` are the protection there, and the agent names this remaining risk when asked about the dev container.
 
 **Why.** Tests then run against exactly the packages and tools that are shipped, and a new developer or agent needs
 nothing but Docker and Git.
 
 **Rejected alternatives.** "A virtual environment on the host": different Python, different tools, different results.
+"Mount the Docker socket into the dev container": everything in it, a compromised development package included, could
+control the host as root.
 
 **Applies when.** Always.
 

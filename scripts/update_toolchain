@@ -1,0 +1,358 @@
+#!/usr/bin/env bash
+# Keeps the toolchain (REL-01, REL-02). Runs on the host, like scripts/gates; needs Docker, Git and gh or curl.
+#
+#   scripts/update_toolchain fetch [--arch x86_64|aarch64|all]
+#       Loads every file that the build takes from a toolchain release (config/build/targets.toml) into the local
+#       cache toolchain/, with gh (private repositories too) or curl, and checks size and SHA-256. A file already
+#       there is kept when its SHA-256 matches and loaded again when not. Without --arch: this host's architecture.
+#       scripts/dev runs it before every build.
+#   scripts/update_toolchain verify [--arch x86_64|aarch64|all]
+#       Checks the SHA-256 of every file the build takes from the local cache (not the source packages).
+#   scripts/update_toolchain update
+#       Brings the toolchain to the pinned versions (after Dependabot or a new pin): copies the dpkg status of the
+#       base image per architecture ([toolchain] architectures) to toolchain/.base-image/ and runs
+#       scripts/toolchain.py in the dev container, which loads and checks the new files and rewrites the hashes in
+#       requirements*.txt and the entries in config/build/targets.toml. New files belong to no release until they are
+#       uploaded.
+#   scripts/update_toolchain add --tool <name> --arch x86_64|aarch64|any [--kind tool|model] [--sha256 <hex>]
+#                                [--from release|source] <https url>
+#       Adds a file the project brings itself, such as a program behind a tool adapter or a model file: loads it in
+#       the dev container, checks it against the vendor's SHA-256 when one is given, and writes its entry, which
+#       `update` keeps. One call per architecture; then upload.
+#   scripts/update_toolchain upload [--confirm]
+#       Uploads every file that is in no release yet, for all architectures, into a new release toolchain-<date> of
+#       [toolchain] repository, marked as not latest, and records the release in each file's entry (REL-01); the
+#       source packages and SBOMs (`from = "sources"`) go into toolchain-<date>-sources (REL-04). A release stays a
+#       draft until every asset matches its name, size and SHA-256; a draft left by an interrupted upload is
+#       continued. Without --confirm it only shows what it would upload: publishing needs the user's permission
+#       (GIT-10).
+#
+# TOOLCHAIN_MIRROR=<url> downloads from <url>/<owner>/<repo>/releases/download/... with curl instead of GitHub.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+TARGETS=config/build/targets.toml
+
+# One line per file: name kind arch sha256 size from release ("-" when the file is in no release yet).
+entries() {
+  awk '
+    function flush() {
+      if (name != "") print name, kind, arch, sha, size, from, (release == "" ? "-" : release)
+      name = kind = arch = sha = size = from = release = ""
+    }
+    /^\[/ { flush(); in_file = ($0 == "[[file]]"); next }
+    !in_file || !/=/ { next }
+    { value = $0; sub(/^[^=]*= */, "", value); gsub(/"/, "", value) }
+    $1 == "name" { name = value } $1 == "kind" { kind = value } $1 == "arch" { arch = value }
+    $1 == "sha256" { sha = value } $1 == "size" { size = value } $1 == "from" { from = value }
+    $1 == "release" { release = value }
+    END { flush() }' "$TARGETS"
+}
+
+# The base image by digest, as in the Dockerfile: name:release@index_digest.
+base_image() {
+  awk '/^\[/ { section = $0 }
+    section == "[base_image]" && $1 ~ /^(name|release|index_digest)$/ { gsub(/"/, "", $3); v[$1] = $3 }
+    END { print v["name"] ":" v["release"] "@" v["index_digest"] }' "$TARGETS"
+}
+
+# The architectures of [toolchain], as Docker platforms (amd64, arm64).
+platforms() {
+  awk '/^\[/ { section = $0 } section == "[toolchain]" && $1 == "architectures" {
+      gsub(/[][",=]/, " "); for (i = 2; i <= NF; i++) print ($i == "x86_64" ? "amd64" : $i == "aarch64" ? "arm64" : $i)
+    }' "$TARGETS"
+}
+
+# The Ubuntu packages are resolved against what each architecture's base image already has.
+copy_base_status() {
+  local image platform container
+  image=$(base_image)
+  mkdir -p toolchain/.base-image
+  for platform in $(platforms); do
+    container=$(docker create --quiet --platform "linux/$platform" "$image" true)
+    docker cp --quiet "$container:/var/lib/dpkg/status" "toolchain/.base-image/status-$platform"
+    docker rm "$container" >/dev/null
+  done
+}
+
+repository() {
+  awk '/^\[/ { section = $0 } section == "[toolchain]" && $1 == "repository" { gsub(/"/, "", $3); print $3 }' \
+    "$TARGETS"
+}
+
+folder() {  # $1 = kind; the same layout as scripts/fetch_toolchain.py
+  case $1 in
+    python) echo python ;; wheel) echo wheels ;; tool) echo tools ;; browser) echo browsers ;;
+    deb) echo debs ;; model) echo models ;; source | sbom) echo sources ;;
+    *) echo "update_toolchain: unknown kind $1" >&2; return 1 ;;
+  esac
+}
+
+host_arch() {
+  case $(uname -m) in
+    x86_64 | amd64) echo x86_64 ;; aarch64 | arm64) echo aarch64 ;;
+    *) echo "update_toolchain: unsupported architecture $(uname -m)" >&2; return 1 ;;
+  esac
+}
+
+sha256_of() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+
+size_of() {
+  wc -c <"$1" | tr -d ' '
+}
+
+# GitHub replaces special characters in asset names with a period (`~` in Ubuntu versions); the local file keeps
+# its name, because a .dsc names its files with `~`. A `+` stays.
+asset_name() {  # $1 = file name
+  sed 's/[^A-Za-z0-9._+-]/./g' <<<"$1"
+}
+
+download() {  # $1 = release, $2 = name, $3 = target file
+  local attempt asset
+  asset=$(asset_name "$2")
+  if [[ -z ${TOOLCHAIN_MIRROR:-} ]] && command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+    for attempt in 1 2 3; do
+      gh release download "$1" -R "$REPOSITORY" -p "$asset" -O "$3" --clobber </dev/null && return 0
+      echo "update_toolchain: attempt $attempt for $2 failed" >&2
+      sleep $((attempt * 5))
+    done
+    return 1
+  fi
+  curl -fsSL --retry 8 --retry-connrefused -o "$3" </dev/null \
+    "${TOOLCHAIN_MIRROR:-https://github.com}/$REPOSITORY/releases/download/$1/${asset//+/%2B}" || {
+    [[ -n ${TOOLCHAIN_MIRROR:-} ]] \
+      || echo "update_toolchain: a private repository needs gh: install it and run gh auth login" >&2
+    return 1
+  }
+}
+
+# Prints the files of the chosen architecture that the build takes from a release.
+selected() {  # $1 = x86_64, aarch64 or all
+  local name kind arch sha size from release
+  while read -r name kind arch sha size from release; do
+    [[ $from == release ]] || continue
+    [[ $1 == all || $arch == any || $arch == "$1" ]] || continue
+    echo "$name $kind $sha $size $release"
+  done < <(entries)
+}
+
+fetch() {  # $1 = architecture
+  local name kind sha size release file loaded=0 kept=0 failed=0
+  while read -r name kind sha size release; do
+    file=toolchain/$(folder "$kind")/$name
+    if [[ -f $file ]]; then
+      if [[ $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]]; then
+        kept=$((kept + 1))
+        continue
+      fi
+      echo "update_toolchain: $file is damaged, loading it again" >&2
+    fi
+    if [[ $release == - ]]; then
+      echo "update_toolchain: $name is missing and in no release yet" >&2
+      failed=$((failed + 1))
+      continue
+    fi
+    echo "update_toolchain: loading $name ($((size / 1000000)) MB) from $release" >&2
+    mkdir -p "$(dirname "$file")"
+    if download "$release" "$name" "$file.part" \
+        && [[ $(size_of "$file.part") == "$size" && $(sha256_of "$file.part") == "$sha" ]]; then
+      mv "$file.part" "$file"
+      loaded=$((loaded + 1))
+    else
+      echo "update_toolchain: $name failed to load or does not match its SHA-256" >&2
+      rm -f "$file.part"
+      failed=$((failed + 1))
+    fi
+  done < <(selected "$1")
+  if ((loaded > 0 || failed > 0)); then
+    echo "update_toolchain: $loaded loaded, $kept already there, $failed failed" >&2
+  fi
+  ((failed == 0))
+}
+
+verify() {  # $1 = architecture
+  local name kind sha size release file checked=0 failed=0
+  while read -r name kind sha size release; do
+    file=toolchain/$(folder "$kind")/$name
+    if [[ ! -f $file ]]; then
+      echo "missing: $file" >&2
+      failed=$((failed + 1))
+    elif [[ $(sha256_of "$file") != "$sha" ]]; then
+      echo "SHA-256 does not match: $file" >&2
+      failed=$((failed + 1))
+    fi
+    checked=$((checked + 1))
+  done < <(selected "$1")
+  echo "update_toolchain: $checked files checked, $failed missing or damaged" >&2
+  ((failed == 0))
+}
+
+# The first free tag of today: toolchain-<date><suffix>, then toolchain-<date><suffix>.2 and so on.
+new_tag() {  # $1 = "" or "-sources"
+  local base n=2 tag
+  base=toolchain-$(date +%Y-%m-%d)$1
+  tag=$base
+  while gh release view "$tag" -R "$REPOSITORY" >/dev/null 2>&1; do
+    tag=$base.$n
+    n=$((n + 1))
+  done
+  echo "$tag"
+}
+
+# A draft of this kind that an interrupted or failed upload left behind; upload continues it. Deleting a draft
+# with hundreds of assets often fails with HTTP 502.
+open_draft() {  # $1 = "" or "-sources"
+  gh api --paginate "repos/$REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft) | .tag_name' \
+    | grep -E "^toolchain-[0-9]{4}-[0-9]{2}-[0-9]{2}$1(\.[0-9]+)?\$" | head -n 1 || true
+}
+
+# Prints "name size digest" for every asset of the release, from the REST API: `gh release view --json assets`
+# lacks the digest in older gh versions.
+release_assets() {  # $1 = tag
+  local api
+  api=$(gh release view "$1" -R "$REPOSITORY" --json apiUrl --jq .apiUrl)
+  gh api --paginate "${api#https://api.github.com/}/assets?per_page=100" --jq '.[] | "\(.name) \(.size) \(.digest)"'
+}
+
+# Every asset of the release must match name (as GitHub stores it), size and SHA-256 of its file.
+check_assets() {  # $1 = tag, $2 = list of "name file size sha256"
+  local name file size sha assets
+  assets=$(release_assets "$1")
+  while read -r name file size sha; do
+    grep -qxF "$(asset_name "$name") $size sha256:$sha" <<<"$assets" || {
+      echo "update_toolchain: $name is not in release $1 as uploaded (name, size or SHA-256)" >&2
+      return 1
+    }
+  done <"$2"
+}
+
+# Adds `release = "<tag>"` after the `from` line in the entry of every uploaded file.
+record_release() {  # $1 = tag, $2 = list of "name file size sha256"
+  awk -v tag="$1" '
+    NR == FNR { uploaded[$1] = 1; next }
+    /^\[/ { name = "" }
+    /^name = / { name = $3; gsub(/"/, "", name) }
+    { print }
+    /^from = "(release|sources)"$/ && name in uploaded { print "release = \"" tag "\"" }' "$2" "$TARGETS" \
+    >"$TARGETS.new"
+  mv "$TARGETS.new" "$TARGETS"
+}
+
+# Uploads the files of one release kind that are in no release yet (see the header).
+upload_kind() {  # $1 = release (build) or sources (REL-04), $2 = --confirm or empty
+  local name kind arch sha size from release file list=$UPLOAD_LIST count=0 bytes=0 tag suffix="" notes
+  [[ $1 == sources ]] && suffix=-sources
+  : >"$list"
+  while read -r name kind arch sha size from release; do
+    [[ $from == "$1" && $release == - ]] || continue
+    file=toolchain/$(folder "$kind")/$name
+    if [[ ! -f $file || $(sha256_of "$file") != "$sha" ]]; then
+      echo "update_toolchain: $file is missing or damaged; run scripts/update_toolchain update" >&2
+      return 1
+    fi
+    ((size < 2147483648)) || { echo "update_toolchain: $name is 2 GiB or larger (REL-03, REL-10)" >&2; return 1; }
+    echo "$name $file $size $sha" >>"$list"
+    count=$((count + 1))
+    bytes=$((bytes + size))
+  done < <(entries)
+  if ((count == 0)); then
+    echo "update_toolchain: every $1 file is in a release already" >&2
+    return 0
+  fi
+  ((count <= 1000)) || { echo "update_toolchain: $count files, a release holds at most 1000 (REL-10)" >&2; return 1; }
+  local clash
+  clash=$(while read -r name _; do asset_name "$name"; done <"$list" | sort | uniq -d)
+  [[ -z $clash ]] || { echo "update_toolchain: these files get the same name on GitHub: $clash" >&2; return 1; }
+  # gh release upload reads `file#label`.
+  clash=$(cut -d' ' -f1 "$list" | grep -F '#' || true)
+  [[ -z $clash ]] || { echo "update_toolchain: gh cannot upload file names with #: $clash" >&2; return 1; }
+  if [[ $2 != --confirm ]]; then
+    echo "update_toolchain: would upload $count files ($((bytes / 1000000)) MB) to toolchain-<date>$suffix" >&2
+    return 0
+  fi
+  local present="" extra
+  tag=$(open_draft "$suffix")
+  if [[ -n $tag ]]; then
+    present=$(release_assets "$tag")
+    extra=$(comm -23 <(cut -d' ' -f1 <<<"$present" | sed '/^$/d' | sort) \
+      <(while read -r name _; do asset_name "$name"; done <"$list" | sort))
+    [[ -z $extra ]] || {
+      echo "update_toolchain: the draft $tag holds files that are not to be uploaded: $extra" >&2
+      echo "update_toolchain: delete it with: gh release delete $tag -R $REPOSITORY" >&2
+      return 1
+    }
+    echo "update_toolchain: continuing the draft $tag, uploading the files it lacks or holds damaged" >&2
+  else
+    tag=$(new_tag "$suffix")
+    echo "update_toolchain: uploading $count files ($((bytes / 1000000)) MB) to $REPOSITORY, release $tag" >&2
+    if [[ $1 == sources ]]; then
+      notes="Source packages and SBOMs that the licenses require (REL-04); the build never reads this release."
+    else
+      notes="Toolchain files for the build (REL-01)."
+    fi
+    notes+=" An update release holds only the files that changed; config/build/targets.toml names the release of"
+    notes+=" every file."
+    gh release create "$tag" -R "$REPOSITORY" --draft --latest=false --title "$tag" --notes "$notes"
+  fi
+  while read -r name file size sha; do
+    grep -qxF "$(asset_name "$name") $size sha256:$sha" <<<"$present" || printf '%s\0' "$file"
+  done <"$list" | xargs -0 -r -n 20 gh release upload "$tag" -R "$REPOSITORY" --clobber
+  check_assets "$tag" "$list" || {
+    echo "update_toolchain: the draft $tag stays unpublished; upload --confirm continues it" >&2
+    return 1
+  }
+  gh release edit "$tag" -R "$REPOSITORY" --draft=false --latest=false >/dev/null
+  record_release "$tag" "$list"
+  echo "update_toolchain: release $tag published, $count entries in $TARGETS name it" >&2
+}
+
+upload() {  # $1 = --confirm or empty
+  UPLOAD_LIST=$(mktemp)
+  trap 'rm -f "$UPLOAD_LIST"' EXIT
+  if [[ $1 == --confirm ]]; then
+    gh auth status >/dev/null 2>&1 || { echo "update_toolchain: gh is missing or not logged in" >&2; return 1; }
+  fi
+  upload_kind release "$1"
+  upload_kind sources "$1"
+  if [[ $1 != --confirm ]]; then
+    echo "update_toolchain: publishing to $REPOSITORY needs the user's permission; then add --confirm (GIT-10)" >&2
+  fi
+}
+
+usage() {
+  echo "usage: scripts/update_toolchain fetch|verify [--arch x86_64|aarch64|all] | update | add … | upload [--confirm]" >&2
+  exit 2
+}
+
+[[ $# -ge 1 ]] || usage
+command=$1
+shift
+REPOSITORY=$(repository)
+[[ -n $REPOSITORY ]] || { echo "update_toolchain: [toolchain] repository is missing in $TARGETS" >&2; exit 1; }
+
+case $command in
+  update)
+    [[ $# -eq 0 ]] || usage
+    copy_base_status
+    exec scripts/dev --no-build python3 scripts/toolchain.py update
+    ;;
+  add)
+    exec scripts/dev python3 scripts/toolchain.py add "$@"
+    ;;
+  upload)
+    [[ $# -eq 0 || ($# -eq 1 && $1 == --confirm) ]] || usage
+    upload "${1:-}"
+    ;;
+  fetch | verify)
+    arch=$(host_arch)
+    case $# in
+      0) ;;
+      2) [[ $1 == --arch && $2 =~ ^(x86_64|aarch64|all)$ ]] || usage; arch=$2 ;;
+      *) usage ;;
+    esac
+    "$command" "$arch"
+    ;;
+  *) usage ;;
+esac
