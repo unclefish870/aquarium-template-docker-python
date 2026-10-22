@@ -34,6 +34,8 @@ select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C90", "PL", "D", "S", "PTH
 preview = true
 explicit-preview-rules = true
 extend-select = ["PLR1702"]
+# D107: constructor arguments are documented in the class docstring (Google style), not in __init__.
+ignore = ["D107"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -47,7 +49,7 @@ max-branches = 10
 max-statements = 40
 max-nested-blocks = 3
 
-# Banned APIs (FMT-12); each parser is allowed only in its loader module, by per-file ignores with a reason.
+# Banned APIs (FMT-12). The safe parsers stay in their loader modules; a structural test checks that.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "yaml.load".msg = "Use yaml.safe_load in the YAML loader (FMT-12)."
 "yaml.unsafe_load".msg = "Use yaml.safe_load in the YAML loader (FMT-12)."
@@ -64,14 +66,15 @@ max-nested-blocks = 3
 [tool.mypy]
 python_version = "3.14"
 strict = true
-mypy_path = "src:scripts"
+mypy_path = "src:scripts:tests"
 files = ["src", "scripts", "tests"]
 warn_unreachable = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "scripts"]
-addopts = ["--strict-markers", "--strict-config", "-ra"]
+pythonpath = ["src", "scripts", "tests"]
+# importlib: test files in different folders may share a name; fakes are imported as `fakes.<name>`.
+addopts = ["--strict-markers", "--strict-config", "-ra", "--import-mode=importlib"]
 xfail_strict = true
 markers = ["ac(id): acceptance criterion ID the test proves (QUA-10)"]
 
@@ -82,3 +85,83 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+
+# Dependency rules (ARC-05), checked by `lint-imports` in the fast gate. A contract is never weakened to make the
+# gate green (AUT-08). "Standard library only" for kernel and domain is a structural test (tests/structure).
+# Modules use each other only through their public interface `app.modules.<name>` (ARC-04): the contracts allow
+# indirect imports, so that importing a module's package is fine while importing its inside is not.
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "kernel imports nothing of the program (ARC-05)"
+type = "forbidden"
+source_modules = ["app.kernel"]
+forbidden_modules = ["app.platform", "app.catalog", "app.entrypoints", "app.modules", "app.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "platform imports only the kernel (ARC-05)"
+type = "forbidden"
+source_modules = ["app.platform"]
+forbidden_modules = ["app.catalog", "app.entrypoints", "app.modules", "app.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "domain imports only the kernel (ARC-05)"
+type = "forbidden"
+source_modules = ["app.modules.*.domain"]
+forbidden_modules = [
+    "app.platform", "app.catalog", "app.entrypoints", "app.bootstrap", "app.modules.*.application",
+    "app.modules.*.adapters",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "application imports its domain and the kernel, never adapters or platform (ARC-05)"
+type = "forbidden"
+source_modules = ["app.modules.*.application"]
+forbidden_modules = ["app.platform", "app.catalog", "app.entrypoints", "app.bootstrap", "app.modules.*.adapters"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "adapters use ports and domain, never use cases, catalog, entry points or bootstrap (ARC-05)"
+type = "forbidden"
+source_modules = ["app.modules.*.adapters"]
+forbidden_modules = [
+    "app.catalog", "app.entrypoints", "app.bootstrap", "app.modules.*.application.use_cases",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "catalog sees only kernel and public module interfaces (ARC-05)"
+type = "forbidden"
+source_modules = ["app.catalog"]
+forbidden_modules = [
+    "app.platform", "app.entrypoints", "app.bootstrap", "app.modules.*.domain", "app.modules.*.application",
+    "app.modules.*.adapters",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "entry points never import bootstrap or the inside of modules (ARC-05)"
+type = "forbidden"
+source_modules = ["app.entrypoints"]
+forbidden_modules = [
+    "app.bootstrap", "app.modules.*.domain", "app.modules.*.application", "app.modules.*.adapters",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "modules are independent until the plan declares a dependency (ARC-04)"
+type = "independence"
+modules = [
+    "app.modules.system",
+    "app.modules.example",  # aquarium:block example
+]
+
+# Mutation testing (QUA-11): domain and application layers of every module, and the kernel. scripts/gates full runs
+# it and fails below 80 % killed mutants; surviving mutants are killed by a new test or justified in the report.
+[tool.mutmut]
+source_paths = ["src/"]
+only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
+also_copy = ["config/", "scripts/"]
+pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]

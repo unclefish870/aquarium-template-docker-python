@@ -1,7 +1,11 @@
 # Build context: only what the Dockerfile copies or mounts; everything else stays out (SEC-10).
 # The toolchain enters separately as the named build context `toolchain` (see the Dockerfile).
 *
+!config/backend/
 !config/build/
+!config/frontend/
+!config/settings/
+!pyproject.toml
 !scripts/fetch_toolchain.py
 !requirements.txt
 !requirements-dev.txt

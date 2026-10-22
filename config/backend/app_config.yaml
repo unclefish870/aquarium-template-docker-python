@@ -1,0 +1,27 @@
+# How the program works (FMT-05): every setting with its default. Shipped with the program and replaced by updates;
+# users change the keys in user_overridable with `set`, stored in /data/settings/user_settings.xml (FMT-07).
+# Every key is documented in docs/configuration.md; a missing or unknown key stops the start (FMT-09).
+schema_version: 1
+
+# Keys users may change with `set` or on the settings page.
+user_overridable:
+  - log.level
+  - log.files
+  - ui.language
+
+# Environment variables that override a key (FMT-11, precedence: YAML < user settings < environment < arguments).
+environment:
+  log.level: LOG_LEVEL
+
+log:
+  level: info              # log level of services (serve, mcp) and of the log files; commands use -v and -q (LOG-04)
+  files: false             # also write /data/logs/app.log and error.log (LOG-08)
+  file_max_bytes: 10000000 # size at which a log file is rotated
+  file_count: 5            # rotated files kept per log file
+
+ui:
+  language: en             # language of messages and pages; one of the files in config/frontend/i18n/ (UI-15)
+
+# Folders of processed data outside the program, mounted by the user (DAT-01, CTR-13), for example:
+#   photos: {path: /media/photos, read_only: true, purpose: "photos to import"}
+external_paths: {}

@@ -168,8 +168,9 @@ version": consumers cannot tell which form they are reading.
 
 ## CLI-07 Confirmation and `--yes`; no silent destruction
 
-**Rule.** Commands that change or delete data ask for confirmation. The warning names the scope and the effect ("2,314
-files in /media/photos will be overwritten"). Without a terminal and without `--yes`, the command aborts with exit
+**Rule.** Commands that delete or overwrite data ask for confirmation; a change the user can undo with the same command
+(for example `set`) does not. The warning names the scope and the effect ("2,314 files in /media/photos will be
+overwritten"). Without a terminal and without `--yes`, the command aborts with exit
 code 2. `--dry-run` shows exactly what would happen. There is no `--force`; confirmation always goes through `--yes`.
 The chosen data protection (DAT) applies in addition.
 
@@ -179,7 +180,7 @@ instead of hanging or proceeding.
 **Rejected alternatives.** "Proceed without asking when there is no terminal": a script typo could wipe data.
 "`--force` next to `--yes`": two flags for one decision.
 
-**Applies when.** Every command that changes or deletes data.
+**Applies when.** Every command that deletes or overwrites data.
 
 ---
 

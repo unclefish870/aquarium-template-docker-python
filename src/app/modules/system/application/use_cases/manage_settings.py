@@ -1,0 +1,66 @@
+"""Use case `set`: show, change and reset the user settings (CLI-04, FMT-10)."""
+
+import logging
+
+from app.kernel.errors import SettingsError
+from app.kernel.events import Event
+from app.modules.system.application.ports.settings_repository import SettingsRepository
+from app.modules.system.domain.setting import SettingsView
+
+logger = logging.getLogger(__name__)
+
+
+class ManageSettings:
+    """The four forms of `set`: all settings, one setting, a new value, back to the default.
+
+    Args:
+        repository: The stored user settings.
+    """
+
+    def __init__(self, repository: SettingsRepository) -> None:
+        self._repository = repository
+
+    def __call__(
+        self,
+        key: str | None = None,
+        value: str | None = None,
+        *,
+        reset: bool = False,
+        dry_run: bool = False,
+    ) -> SettingsView:
+        """Runs `set`, `set <key>`, `set <key> <value>` or `set <key> --reset`.
+
+        Args:
+            key: The dotted key; without it, every setting is shown.
+            value: The new value.
+            reset: Remove the stored value, so that the default applies.
+            dry_run: Show the result without storing anything.
+
+        Returns:
+            The affected settings as they are afterwards.
+
+        Raises:
+            SettingsError: The key is unknown or not changeable, the value does not fit, or the
+                arguments do not form one of the four forms.
+        """
+        if key is None:
+            if reset:
+                raise SettingsError("setting_key_missing")
+            return SettingsView(self._repository.entries(), changed=False)
+        entry = self._repository.describe(key)
+        if value is None:
+            if not reset:
+                return SettingsView((entry,), changed=False)
+            stored = None
+        elif reset:
+            raise SettingsError("setting_value_and_reset", key=key)
+        else:
+            stored = self._repository.validate(key, value)
+        if dry_run:
+            return SettingsView((entry.with_stored(stored),), changed=False)
+        if stored is None:
+            self._repository.remove(key)
+        else:
+            self._repository.store(key, stored)
+        logger.info(Event.SETTINGS_CHANGED, extra={"key": key, "value": stored, "reset": reset})
+        return SettingsView((self._repository.describe(key),), changed=True)

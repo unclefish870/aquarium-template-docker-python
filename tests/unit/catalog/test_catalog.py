@@ -1,0 +1,127 @@
+"""The command catalog follows the command standard (CLI-02 to CLI-10, MCP-01)."""
+
+import dataclasses
+import re
+import shlex
+
+import pytest
+
+from app.catalog.commands import COMMANDS
+from app.catalog.model import Command, Kind
+from app.catalog.schema import json_schema
+from app.entrypoints.cli.parser import GLOBAL_OPTIONS, build_parser
+from app.entrypoints.cli.render import RENDERERS
+from app.kernel.exit_codes import ExitCode
+
+FIXED_VERBS = {
+    "dir", "type", "new", "edit", "del", "copy", "move", "ren", "find", "tree", "set", "backup",
+    "restore", "verify", "run", "stop", "resume", "retry", "import", "export", "dump", "health",
+    "status", "serve", "shell", "mcp", "manage",
+}  # fmt: skip
+FORBIDDEN_VERBS = {
+    "ls",
+    "list",
+    "show",
+    "get",
+    "rm",
+    "remove",
+    "create",
+    "add",
+    "update",
+    "start",
+    "cancel",
+    "clear",
+}
+NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
+GLOBAL_NAMES = {"help", "version", "json", "yes", "dry-run", "lang", "no-color"}
+
+
+@pytest.fixture(params=COMMANDS, ids=lambda command: command.name)
+def command(request: pytest.FixtureRequest) -> Command:
+    return request.param  # type: ignore[no-any-return]
+
+
+def test_names_are_lowercase_with_hyphens(command: Command) -> None:
+    for name in (command.verb, command.object, *(argument.name for argument in command.arguments)):
+        assert name is None or NAME.fullmatch(name), name
+
+
+def test_verbs_are_fixed_ones_and_never_forbidden_synonyms(command: Command) -> None:
+    assert command.verb not in FORBIDDEN_VERBS
+    # A project's own verbs are listed in the verb table of docs/cli.md (CLI-10); the template has
+    # none.
+    assert command.verb in FIXED_VERBS
+
+
+def test_commands_are_unique() -> None:
+    keys = [command.key for command in COMMANDS]
+    assert len(keys) == len(set(keys))
+
+
+def test_a_verb_has_either_one_command_without_object_or_only_commands_with_objects() -> None:
+    for verb in {command.verb for command in COMMANDS}:
+        objects = [command.object for command in COMMANDS if command.verb == verb]
+        assert objects == [None] or None not in objects, verb
+
+
+def test_at_most_two_positional_arguments_and_they_come_first(command: Command) -> None:
+    positional = [argument.positional for argument in command.arguments]
+    assert sum(positional) <= 2
+    assert positional == sorted(positional, reverse=True)
+
+
+def test_arguments_never_reuse_global_option_names(command: Command) -> None:
+    names = [argument.name for argument in command.arguments]
+    assert len(names) == len(set(names))
+    assert not set(names) & GLOBAL_NAMES
+
+
+def test_choices_only_on_choice_arguments_and_flags_never_positional(command: Command) -> None:
+    for argument in command.arguments:
+        assert bool(argument.choices) == (argument.kind is Kind.CHOICE)
+        assert not (argument.kind is Kind.FLAG and argument.positional)
+        assert argument.default is None or not argument.required
+
+
+def test_safety_flags_are_consistent(command: Command) -> None:
+    assert not command.deletes_data or command.changes_data
+    assert not command.confirm or command.changes_data
+    assert command.dry_run is command.changes_data
+
+
+def test_examples_parse_and_name_the_command(command: Command) -> None:
+    parser = build_parser("myprog", COMMANDS)
+    assert command.examples
+    for example in command.examples:
+        assert example.startswith(command.name)
+        namespace = parser.parse_args(shlex.split(example))
+        assert (namespace.verb, getattr(namespace, "object", None)) == (
+            command.verb,
+            command.object,
+        )
+
+
+def test_results_are_dataclasses_with_a_json_schema(command: Command) -> None:
+    if command.session:
+        assert command.result is None
+        return
+    assert command.result is not None
+    assert dataclasses.is_dataclass(command.result)
+    assert json_schema(command.result)["type"] == "object"
+    assert command.schema_version >= 1
+
+
+def test_every_command_ends_with_success_or_its_own_exit_codes(command: Command) -> None:
+    assert ExitCode.SUCCESS in command.exit_codes
+    assert len(command.exit_codes) == len(set(command.exit_codes))
+
+
+def test_every_command_with_a_use_case_has_a_renderer() -> None:
+    assert set(RENDERERS) == {command.key for command in COMMANDS if not command.session}
+
+
+def test_the_help_lists_every_global_option_of_the_parser() -> None:
+    parser = build_parser("myprog", COMMANDS)
+    listed = {flag.split(" ")[0] for flags, _ in GLOBAL_OPTIONS for flag in flags.split(", ")}
+    parsed = {flag for action in parser._actions for flag in action.option_strings}
+    assert parsed == listed - {"-vv"}

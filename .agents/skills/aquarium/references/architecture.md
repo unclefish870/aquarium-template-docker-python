@@ -211,7 +211,7 @@ everything and print a generic message": the cause is lost.
 | 1 | unexpected error; for `health`: unhealthy |
 | 2 | wrong invocation, or a confirmation was needed without a terminal and without `--yes` (CLI-07) |
 | 3 | configuration or settings error |
-| 4 | error of an external tool |
+| 4 | error of an external tool or another system boundary (adapter error, for example the file system) |
 | 5 | invalid input data |
 | 6 | data version not supported (for example a backup or database from a newer program version, BAK) |
 | 7 | blocked: the operation cannot run now (for example a restore while jobs are running, maintenance mode) |

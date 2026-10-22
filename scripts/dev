@@ -4,7 +4,8 @@
 #   scripts/dev                          shell
 #   scripts/dev pytest tests/unit        any command
 #   scripts/dev --no-build <command>     in the existing dev image, without rebuilding it first
-#   scripts/dev --prepare                only load the toolchain and activate the hooks (editor dev containers)
+#   scripts/dev --prepare                only load the toolchain, activate the hooks and build the dev image (editor
+#                                        dev containers, .devcontainer/compose.yaml)
 #
 # Loads missing toolchain files (scripts/update_toolchain fetch), rebuilds the dev stage when its inputs changed,
 # runs with the host user's ID and activates the Git hooks in scripts/hooks. The container does not see .secrets/
@@ -35,7 +36,6 @@ fi
 # it as root (SEC-06).
 mkdir -p .secrets
 chmod 700 .secrets
-((prepare == 0)) || exit 0
 
 export AQUARIUM_UID AQUARIUM_GID
 AQUARIUM_UID=$(id -u)
@@ -54,6 +54,7 @@ else
   echo "dev: building the dev image, the first time takes a few minutes" >&2
   "${compose[@]}" build dev
 fi
+((prepare == 0)) || exit 0
 
 options=(--rm)
 [[ -t 0 && -t 1 ]] || options+=(-T)

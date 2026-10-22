@@ -68,6 +68,11 @@ EOF
 # frontend assets.
 FROM deps AS build
 COPY src/ /app/src/
+# The shipped configuration (read-only at runtime, FMT-01) and pyproject.toml for name and version (PRI-13).
+COPY config/backend/ /app/config/backend/
+COPY config/frontend/ /app/config/frontend/
+COPY config/settings/ /app/config/settings/
+COPY pyproject.toml /app/
 RUN --network=none <<'EOF'
 set -eu
 python3 -I -m pip uninstall --yes --quiet pip
@@ -77,8 +82,9 @@ python3 -I -m compileall -q -j 0 --invalidation-mode unchecked-hash /opt/python/
 # Readable for every user ID, whatever the umask of the computer that checked out the source.
 chmod -R u=rwX,go=rX /app
 # Mount points of the volumes (CTR-13). A new named volume takes over owner and mode: the default user and group 0
-# can write, the group Docker gives a user ID set without a group (SEC-10).
-install -d -m 0770 /volumes/data /volumes/backups
+# can write, the group Docker gives a user ID set without a group (SEC-10). The setgid bit keeps everything created
+# inside in group 0, and the program creates it group-writable (umask 007), so any user ID in group 0 can use it.
+install -d -m 2770 /volumes/data /volumes/backups
 EOF
 
 # --- dev: development packages and tools for the dev container (CTR-11) ----------------------------------------------
@@ -97,6 +103,8 @@ rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old
 usermod --login dev --home /home/dev --move-home ubuntu
 groupmod --new-name dev ubuntu
 chmod 1777 /home/dev
+# The volumes of the program (CTR-13), so that `python3 -m app` runs in the dev container too.
+install -d -m 1777 /data /backups
 EOF
 RUN --network=none \
     --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
@@ -150,8 +158,8 @@ ENV PATH=/opt/python/bin:$PATH \
     HOME=/tmp
 WORKDIR /app
 # Any user ID works (SEC-10, CTR-13); this is only the default when the platform sets none. A bind mount needs write
-# access for the chosen ID; a named volume is writable for 10001 and for any ID in group 0.
-USER 10001:10001
+# access for the chosen ID; a named volume is shared by every ID in group 0, the default user included.
+USER 10001:0
 # Web blocks (CTR-10): scripts/prune removes these two lines when no web block stays.
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["python3", "-m", "app", "health"]

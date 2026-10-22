@@ -1,0 +1,176 @@
+{
+  "program": {
+    "description": "Aquarium program template"
+  },
+  "cli": {
+    "usage": "Usage: {usage}",
+    "commands": "Commands:",
+    "global_options": "Global options:",
+    "arguments": "Arguments:",
+    "examples": "Examples:",
+    "exit_codes": "Exit codes:",
+    "more_help": "Help for one command: {program} <command> --help",
+    "error_prefix": "Error:",
+    "aborted": "Aborted, nothing was changed.",
+    "confirm": "Continue? [y/N]",
+    "confirm_yes": "y,yes",
+    "dry_run": "Dry run: nothing was changed."
+  },
+  "option": {
+    "help": "show help for the program or the command",
+    "version": "show the program version",
+    "verbose": "more output: -v informational log events, -vv debug details (on stderr)",
+    "quiet": "show errors only",
+    "json": "machine-readable output in a fixed JSON schema",
+    "yes": "confirm without asking",
+    "dry_run": "show exactly what would happen, change nothing",
+    "lang": "language of messages, for example en or de",
+    "no_color": "no colors (the environment variable NO_COLOR does the same)"
+  },
+  "exit_code": {
+    "success": "success",
+    "unexpected": "unexpected error; for health: unhealthy",
+    "usage": "wrong invocation, or a confirmation was needed without a terminal and without --yes",
+    "configuration": "configuration or settings error",
+    "tool": "error of an external tool or another system boundary, for example the file system",
+    "input": "invalid input data",
+    "version": "data from a newer program version",
+    "blocked": "the operation cannot run now",
+    "aborted": "aborted by the user"
+  },
+  "command": {
+    "set": {
+      "summary": "show and change settings",
+      "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the default applies again. Values are stored in /data/settings/user_settings.xml. Environment variables and --lang override stored values.",
+      "arguments": {
+        "key": "the setting, for example log.level",
+        "value": "the new value",
+        "reset": "remove the stored value, so that the default applies"
+      }
+    },
+    "health": {
+      "summary": "check whether the program is healthy",
+      "description": "Checks that the data volume is writable and the settings can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command.",
+      "arguments": {}
+    },
+    "status": {
+      "summary": "show the state of the program",
+      "description": "Shows version, platform, language, log files and the free space of the volumes /data and /backups.",
+      "arguments": {}
+    },
+    "shell": {
+      "summary": "start the interactive shell",
+      "description": "Runs the same commands as single calls, without the program name. cls clears the screen, exit ends the shell.",
+      "arguments": {}
+    },
+    "dir_file": {
+      "summary": "list the files in a folder",
+      "description": "Lists the files and folders directly inside a folder below /data, /backups or a configured external folder. Example command of the template.",
+      "arguments": {
+        "path": "the folder",
+        "sort": "sort by name, date or size; date and size show the newest and largest first",
+        "reverse": "reverse the order",
+        "limit": "show only this many entries"
+      }
+    },
+    "type_file": {
+      "summary": "show one file",
+      "description": "Shows path, kind, size and time of the last change of a file or folder below /data, /backups or a configured external folder. Example command of the template.",
+      "arguments": {
+        "path": "the file or folder"
+      }
+    }
+  },
+  "settings": {
+    "source": {
+      "user": "(stored; default: {default})",
+      "environment": "(from an environment variable, which wins over a stored value; default: {default})",
+      "argument": "(from the command line for this call; default: {default})"
+    },
+    "saved": "Saved."
+  },
+  "health": {
+    "healthy": "healthy",
+    "unhealthy": "unhealthy: {checks}"
+  },
+  "status": {
+    "platform": "Python {python} on {architecture}",
+    "language": "Language: {language}",
+    "log_files_on": "Log files: on (/data/logs)",
+    "log_files_off": "Log files: off (log in docker logs)",
+    "volume": "Volume {name} at {path}: {free} free, {state}",
+    "writable": "writable",
+    "not_writable": "NOT writable"
+  },
+  "example": {
+    "folder_empty": "The folder {path} is empty.",
+    "path": "Path: {path}",
+    "kind": "Kind: {kind}",
+    "kind_file": "file",
+    "kind_folder": "folder",
+    "size": "Size: {size}",
+    "modified": "Changed: {modified}"
+  },
+  "shell": {
+    "welcome": "{program} {version} shell. Commands as in single calls; cls clears the screen, exit ends the shell.",
+    "unclosed_quote": "A quotation mark is not closed.",
+    "lowercase": "Commands are lowercase: {command}",
+    "session": "{command} does not work inside the shell."
+  },
+  "error": {
+    "id": "error ID {error_id}",
+    "usage": "Wrong invocation: {detail}",
+    "command_unknown": "Unknown command: {command}",
+    "confirmation_needed": "This command needs a confirmation. Without a terminal, add --yes to confirm.",
+    "unexpected": "An unexpected error occurred. {log_hint}",
+    "log_hint_container": "The details are in the container log (docker logs <container>).",
+    "log_hint_files": "The details are in {folder}/error.log and in the container log.",
+    "config_missing": "The configuration file {file} is missing or cannot be read.",
+    "config_invalid": "The configuration file {file} is invalid: {detail}",
+    "config_key_invalid": "In {file}, {key} {detail}.",
+    "settings_unreadable": "The settings file {file} cannot be read.",
+    "settings_unwritable": "The settings file {file} cannot be written. Check that the user ID of the container may write to /data.",
+    "settings_too_new": "The settings file {file} comes from a newer program version (schema {version}). Update the program or restore an older settings file.",
+    "setting_unknown": "There is no setting {key}.",
+    "setting_not_changeable": "The setting {key} cannot be changed with set.",
+    "setting_invalid": "{value} is no valid value for {key}. Allowed: {allowed}",
+    "setting_key_missing": "--reset needs the key of a setting.",
+    "setting_value_and_reset": "Give either a value or --reset for {key}, not both.",
+    "language_unknown": "There are no texts in the language {language}. Available: {available}",
+    "secret_file_missing": "The secret file {file} is missing or cannot be read.",
+    "path_not_allowed": "{path} is not allowed. Paths must be absolute and lie below /data, /backups or a configured external folder.",
+    "file_missing": "{path} does not exist.",
+    "folder_missing": "{path} is no folder.",
+    "file_unreadable": "{path} cannot be read.",
+    "setting_unstorable": "The value of {key} contains a character the settings file cannot store, such as a control character."
+  },
+  "verb": {
+    "dir": "list objects of a type",
+    "type": "show one object completely",
+    "new": "create an object",
+    "edit": "change fields of an object",
+    "del": "delete an object",
+    "copy": "duplicate an object",
+    "move": "move an object to another place or group",
+    "ren": "rename an object",
+    "find": "search objects by text or properties",
+    "tree": "show a hierarchy",
+    "set": "show and change settings",
+    "backup": "create a backup",
+    "restore": "restore a backup",
+    "verify": "verify a backup",
+    "run": "start a defined task as a job",
+    "stop": "cancel a running job",
+    "resume": "continue a job",
+    "retry": "retry the failed items of a job",
+    "import": "take data in from outside",
+    "export": "give data out",
+    "dump": "write a database as CSV",
+    "health": "state for the health check",
+    "status": "overview of the program's state",
+    "serve": "start the web server",
+    "shell": "start the interactive shell",
+    "mcp": "start the MCP server",
+    "manage": "Django administration"
+  }
+}

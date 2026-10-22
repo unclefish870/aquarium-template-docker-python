@@ -1,0 +1,352 @@
+"""Runs one command line: parse, confirm, call, write the result, map errors (CLI-03 to CLI-07).
+
+The shell runs each of its lines through `execute` as well, so single calls and the shell behave the
+same (CLI-09).
+"""
+
+import argparse
+import logging
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
+from typing import Protocol
+
+from app.catalog.commands import HEALTH
+from app.catalog.model import ERROR_SCHEMA_VERSION, Command, ErrorOutput, ErrorReport
+from app.catalog.schema import to_json
+from app.entrypoints.application import Application, StartOptions, Terminal
+from app.entrypoints.cli.help import (
+    HELP_SCHEMA_VERSION,
+    catalog_json,
+    command_help,
+    command_json,
+    program_help,
+    verb_help,
+)
+from app.entrypoints.cli.output import Output, fallback_error
+from app.entrypoints.cli.parser import (
+    GlobalOptions,
+    UsageError,
+    build_parser,
+    command_words,
+    global_options,
+    scan_global_options,
+)
+from app.entrypoints.cli.render import RENDERERS
+from app.kernel.errors import AppError, ToolExecutionError
+from app.kernel.events import Event
+from app.kernel.exit_codes import ExitCode, ExitStatus
+from app.modules.system import CheckResult, HealthReport
+from app.platform.i18n import Translator
+from app.platform.log import as_fields, console_level, new_error_id
+
+logger = logging.getLogger(__name__)
+
+# Shortened stderr of a failed tool in the log (LOG-06).
+_STDERR_LIMIT = 500
+
+
+class Starter(Protocol):
+    """Wires the program for one call; implemented by bootstrap.py."""
+
+    def start(self, options: StartOptions) -> Application:
+        """Builds the program with the global options of the call.
+
+        Raises:
+            AppError: Configuration, settings or texts cannot be loaded.
+        """
+        ...
+
+    def fallback_translator(self) -> Translator | None:
+        """Returns English texts for a message after a failed start, if they can be loaded."""
+        ...
+
+
+def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None) -> int:
+    """Runs the command line of the process and returns its exit code; never raises."""
+    terminal = terminal or Terminal()
+    options = scan_global_options(argv)
+    start = StartOptions(
+        options.language,
+        _console_level(options) or logging.WARNING,
+        peek_settings=options.help or options.version,
+    )
+    try:
+        app = starter.start(start)
+    except AppError as error:
+        return _start_failed(argv, options, starter, terminal, error)
+    except Exception as error:  # ARC-10: anything unexpected still gets an ID and a message
+        return _start_failed(argv, options, starter, terminal, error)
+    return execute(app, argv, replace(terminal, no_color=options.no_color))
+
+
+def execute(app: Application, argv: Sequence[str], terminal: Terminal) -> ExitCode:
+    """Runs one command line against the wired program; never raises.
+
+    Args:
+        app: The wired program.
+        argv: The command line without the program name.
+        terminal: The streams to use.
+
+    Returns:
+        The exit code of the command (ARC-11).
+    """
+    options = scan_global_options(argv)
+    no_color = options.no_color or terminal.no_color
+    output = Output(terminal.stdout, terminal.stderr, app.translator, no_color=no_color)
+    started = time.monotonic()
+    code = ExitCode.UNEXPECTED
+    try:
+        if options.language:
+            output = output.with_language(options.language)
+        with console_level(_console_level(options)):
+            code = _run(app, argv, options, output, terminal)
+    except AppError as error:
+        code = _app_error(app, error, output, as_json=options.json)
+    except KeyboardInterrupt:
+        output.message("cli.aborted")
+        code = ExitCode.ABORTED
+    except Exception:
+        code = _unexpected_error(app, output, as_json=options.json)
+    logger.info(
+        Event.RUN_FINISHED,
+        extra={"exit_code": int(code), "ms": round((time.monotonic() - started) * 1000)},
+    )
+    return code
+
+
+def _run(
+    app: Application,
+    argv: Sequence[str],
+    options: GlobalOptions,
+    output: Output,
+    terminal: Terminal,
+) -> ExitCode:
+    t = output.translator
+    if options.version:
+        output.lines([f"{app.program.name} {app.program.version}"])
+        return ExitCode.SUCCESS
+    if options.help:
+        return _help(app, argv, options, output)
+    try:
+        namespace = build_parser(app.program.name, app.commands).parse_args(list(argv))
+    except (UsageError, argparse.ArgumentError) as error:
+        logger.info(Event.RUN_STARTED, extra=_run_fields(app, None))
+        output.error(t.text("error.usage", detail=str(error)))
+        output.message("cli.more_help", program=app.program.name)
+        return ExitCode.USAGE
+    command = app.command(namespace.verb, getattr(namespace, "object", None))
+    logger.info(Event.RUN_STARTED, extra=_run_fields(app, command, namespace))
+    if command is None:
+        output.notes(program_help(app.program, app.commands, t))
+        return ExitCode.USAGE
+    if command.session:
+        return app.sessions[command.key](app, terminal)
+    return _call(app, command, namespace, output, terminal)
+
+
+def _run_fields(
+    app: Application, command: Command | None, namespace: argparse.Namespace | None = None
+) -> dict[str, object]:
+    """Returns the fields of `run_started` (LOG-06).
+
+    Each argument is a field of its own, so that the secret filter masks it by name (LOG-11).
+    """
+    arguments = {}
+    if command is not None and namespace is not None:
+        arguments = {
+            f"arg_{a.parameter}": getattr(namespace, a.parameter) for a in command.arguments
+        }
+    return {
+        "version": app.program.version,
+        "architecture": app.program.architecture,
+        "python": app.program.python,
+        "command": command.name if command else None,
+        "config_sources": ",".join(app.config_sources),
+        **as_fields(arguments),
+    }
+
+
+def _call(
+    app: Application,
+    command: Command,
+    namespace: argparse.Namespace,
+    output: Output,
+    terminal: Terminal,
+) -> ExitCode:
+    """Calls the command's use case, after a confirmation if it needs one, and writes the result."""
+    options = global_options(namespace)
+    action = app.actions[command.key]
+    arguments = {arg.parameter: getattr(namespace, arg.parameter) for arg in command.arguments}
+    if command.dry_run:
+        arguments["dry_run"] = options.dry_run
+    if command.confirm and not options.dry_run and not options.yes:
+        refused = _confirm(command, action, arguments, output, terminal)
+        if refused is not None:
+            return refused
+    outcome = action(**arguments)
+    if command.dry_run and options.dry_run:
+        output.message("cli.dry_run")
+    if options.json:
+        output.json(to_json(outcome, command.schema_version))
+    else:
+        output.lines(RENDERERS[command.key](outcome, output.translator))
+    return outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
+
+
+def _help(
+    app: Application, argv: Sequence[str], options: GlobalOptions, output: Output
+) -> ExitCode:
+    t = output.translator
+    verb, obj = command_words(argv, app.commands)
+    command = app.command(verb, obj) if verb else None
+    verbs = {c.verb for c in app.commands}
+    if verb and command is None and not (verb in verbs and obj is None):
+        output.error(t.text("error.command_unknown", command=" ".join(filter(None, (verb, obj)))))
+        return ExitCode.USAGE
+    if options.json:
+        if command is None:
+            output.json(catalog_json(app.program, app.commands, t))
+        else:
+            output.json({"schema_version": HELP_SCHEMA_VERSION, **command_json(command, t)})
+    elif command is not None:
+        output.lines(command_help(app.program, command, t))
+    elif verb:
+        output.lines(verb_help(app.program, verb, app.commands, t))
+    else:
+        output.lines(program_help(app.program, app.commands, t))
+    return ExitCode.SUCCESS
+
+
+def _confirm(
+    command: Command,
+    action: Callable[..., object],
+    arguments: Mapping[str, object],
+    output: Output,
+    terminal: Terminal,
+) -> ExitCode | None:
+    """Shows what would happen and asks (CLI-07); returns the exit code if it must not run."""
+    t = output.translator
+    output.notes(RENDERERS[command.key](action(**{**arguments, "dry_run": True}), t))
+    if not terminal.stdin.isatty():
+        output.error(t.text("error.confirmation_needed"))
+        return ExitCode.USAGE
+    answer = output.ask(terminal.stdin, "cli.confirm")
+    if answer.casefold() in t.text("cli.confirm_yes").split(","):
+        return None
+    output.message("cli.aborted")
+    return ExitCode.ABORTED
+
+
+def _app_error(app: Application, error: AppError, output: Output, *, as_json: bool) -> ExitCode:
+    """Reports a known error (ARC-10).
+
+    A rejected input is logged as such; anything else as an error with ID and cause (LOG-05).
+    """
+    fields = {"error": error.message_key, **as_fields(error.params)}
+    text = output.translator.text(f"error.{error.message_key}", **error.params)
+    if error.caused_by_input:
+        logger.info(Event.COMMAND_REJECTED, extra=fields)
+        _report(output, text, error.exit_code, None, as_json=as_json)
+        return error.exit_code
+    error_id = new_error_id()
+    if isinstance(error, ToolExecutionError):
+        fields["stderr"] = error.stderr[:_STDERR_LIMIT]
+    logger.error(Event.COMMAND_FAILED, exc_info=error, extra={**fields, "error_id": error_id})
+    _report(
+        output,
+        f"{text} {_log_hint(app, output.translator)}",
+        error.exit_code,
+        error_id,
+        as_json=as_json,
+    )
+    return error.exit_code
+
+
+def _unexpected_error(app: Application, output: Output, *, as_json: bool) -> ExitCode:
+    error_id = new_error_id()
+    logger.critical(Event.UNEXPECTED_ERROR, exc_info=True, extra={"error_id": error_id})
+    text = output.translator.text("error.unexpected", log_hint=_log_hint(app, output.translator))
+    _report(output, text, ExitCode.UNEXPECTED, error_id, as_json=as_json)
+    return ExitCode.UNEXPECTED
+
+
+def _start_failed(
+    argv: Sequence[str],
+    options: GlobalOptions,
+    starter: Starter,
+    terminal: Terminal,
+    error: Exception,
+) -> int:
+    """Reports that the program could not be wired, like any other error.
+
+    For `health` the answer is "unhealthy", because the container health check knows only 0 and 1
+    (CTR-10).
+    """
+    translator = starter.fallback_translator()
+    error_id: str | None = None
+    if isinstance(error, AppError) and error.caused_by_input:
+        logger.info(Event.COMMAND_REJECTED, extra={"error": error.message_key})
+        code = error.exit_code
+    elif isinstance(error, AppError):
+        error_id = new_error_id()
+        fields = {"error": error.message_key, "error_id": error_id}
+        logger.error(Event.COMMAND_FAILED, exc_info=error, extra=fields)
+        code = error.exit_code
+    else:
+        error_id = new_error_id()
+        logger.critical(Event.UNEXPECTED_ERROR, exc_info=error, extra={"error_id": error_id})
+        code = ExitCode.UNEXPECTED
+    if translator is None:
+        fallback_error(terminal.stderr, f"{error!r} ({error_id})")
+        return code
+    output = Output(terminal.stdout, terminal.stderr, translator, no_color=options.no_color)
+    if isinstance(error, AppError):
+        text = translator.text(f"error.{error.message_key}", **error.params)
+    else:
+        text = translator.text(
+            "error.unexpected", log_hint=translator.text("error.log_hint_container")
+        )
+    if command_words(argv, (HEALTH,)) == (HEALTH.verb, None) and code != ExitCode.USAGE:
+        return _start_unhealthy(output, text, as_json=options.json)
+    _report(output, text, code, error_id, as_json=options.json)
+    return code
+
+
+def _start_unhealthy(output: Output, text: str, *, as_json: bool) -> ExitCode:
+    report = HealthReport((CheckResult("start", healthy=False),))
+    output.notes([text])
+    if as_json:
+        output.json(to_json(report, HEALTH.schema_version))
+    else:
+        output.lines(RENDERERS[HEALTH.key](report, output.translator))
+    return report.exit_status()
+
+
+def _log_hint(app: Application, t: Translator) -> str:
+    """Where the details are: the container log, and the error log if log files are on (LOG-08)."""
+    if app.settings.log.files:
+        return t.text("error.log_hint_files", folder=app.paths.logs)
+    return t.text("error.log_hint_container")
+
+
+def _report(
+    output: Output, text: str, code: ExitCode, error_id: str | None, *, as_json: bool
+) -> None:
+    """Writes the message, with the error ID if there is one (LOG-05), and as JSON for `--json`."""
+    if error_id is None:
+        output.error(text)
+    else:
+        output.error(f"{text} ({output.translator.text('error.id', error_id=error_id)})")
+    if as_json:
+        report = ErrorOutput(ErrorReport(text, int(code), error_id))
+        output.json(to_json(report, ERROR_SCHEMA_VERSION))
+
+
+def _console_level(options: GlobalOptions) -> int | None:
+    """The stderr log level from `-q`, `-v` and `-vv` (LOG-04); `None` if none of them was given."""
+    if options.quiet:
+        return logging.ERROR
+    if options.verbose:
+        return logging.DEBUG if options.verbose > 1 else logging.INFO
+    return None

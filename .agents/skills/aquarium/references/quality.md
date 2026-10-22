@@ -53,6 +53,7 @@ select = ["E","W","F","I","N","UP","B","SIM","C90","PL","D","S","PTH",
           "RUF","TID","ARG","ERA","T20"]
 preview = true
 explicit-preview-rules = true
+ignore = ["D107"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -65,9 +66,11 @@ max-nested-blocks = 3
 ```
 
 `T20` forbids `print`, `ERA` commented-out code, `S` checks security, `PTH` enforces `pathlib`. `max-nested-blocks`
-(PLR1702) is a preview rule, enabled explicitly. Rules are suspended only where they are deliberately broken, with a
-reason: `T20` in the CLI output module (the one place for user output), `S603` in tool adapters (calling a subprocess
-is their purpose, secured by SEC-02). Type stubs (for example `types-PyYAML`) are development dependencies.
+(PLR1702) is a preview rule, enabled explicitly. `D107` is off because constructor arguments are documented in the
+class docstring (Google style). `T201` does not report `print(..., file=...)`, so a structural test keeps every
+`print` in the CLI output module, the one place for user output (CLI-06). Rules are suspended only where they are
+deliberately broken, with a reason: `S603` in tool adapters (calling a subprocess is their purpose, secured by
+SEC-02). Type stubs (for example `types-PyYAML`) are development dependencies.
 
 **Why.** Limits on complexity, arguments and nesting keep functions readable; one formatter ends style discussions.
 

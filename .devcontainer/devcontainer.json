@@ -1,6 +1,6 @@
 {
   "name": "dev",
-  "dockerComposeFile": "../compose.dev.yaml",
+  "dockerComposeFile": ["../compose.dev.yaml", "compose.yaml"],
   "service": "dev",
   "initializeCommand": "scripts/dev --prepare",
   "workspaceFolder": "/app",

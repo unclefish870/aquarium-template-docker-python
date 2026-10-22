@@ -29,6 +29,7 @@ __pycache__/
 htmlcov/
 .hypothesis/
 mutants/
+mutants.log
 
 # Frontend
 node_modules/

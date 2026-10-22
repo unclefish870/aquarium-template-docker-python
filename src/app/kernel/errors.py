@@ -1,0 +1,98 @@
+"""The error hierarchy (ARC-09): every error raised on purpose, with exit code and message key."""
+
+from typing import ClassVar
+
+from app.kernel.exit_codes import ExitCode
+
+
+class AppError(Exception):
+    """Base of every error the program raises on purpose.
+
+    The entry points turn it into the translated message `error.<message_key>` and the class's exit
+    code (ARC-10).
+
+    Args:
+        message_key: Key of the user message below `error.` in the i18n files.
+        **params: Values for the placeholders of the message; they are also logged as context
+            fields.
+    """
+
+    exit_code: ClassVar[ExitCode] = ExitCode.UNEXPECTED
+    # The input was wrong, not the program: logged as a rejected command, not as an error (LOG-04).
+    caused_by_input: ClassVar[bool] = False
+
+    def __init__(self, message_key: str, /, **params: object) -> None:
+        super().__init__(message_key, params)
+        self.message_key = message_key
+        self.params = params
+
+
+class InvocationError(AppError):
+    """The command line asks for something that does not exist, for example an unknown language."""
+
+    exit_code = ExitCode.USAGE
+    caused_by_input = True
+
+
+class DomainError(AppError):
+    """A business rule rejects the input."""
+
+    exit_code = ExitCode.INPUT
+    caused_by_input = True
+
+
+class UnsupportedVersionError(DomainError):
+    """Data comes from a newer program version, for example a backup or a settings file."""
+
+    exit_code = ExitCode.VERSION
+
+
+class BlockedError(DomainError):
+    """The operation cannot run now, for example a restore while jobs are running."""
+
+    exit_code = ExitCode.BLOCKED
+
+
+class PathNotAllowedError(DomainError):
+    """A path lies outside the allowed roots (SEC-03)."""
+
+
+class ConfigError(AppError):
+    """A shipped configuration file (TOML, YAML, JSON) is missing or invalid."""
+
+    exit_code = ExitCode.CONFIGURATION
+
+
+class SettingsError(AppError):
+    """A user setting is unknown, not changeable or has an invalid value."""
+
+    exit_code = ExitCode.CONFIGURATION
+    caused_by_input = True
+
+
+class AdapterError(AppError):
+    """An adapter failed at a system boundary; no foreign exception type reaches the core."""
+
+    exit_code = ExitCode.TOOL
+
+
+class ToolNotFoundError(AdapterError):
+    """An external program is missing from the image."""
+
+
+class ToolExecutionError(AdapterError):
+    """An external program failed.
+
+    Args:
+        message_key: Key of the user message below `error.`.
+        returncode: The program's return code.
+        stderr: The program's error output, shortened by the adapter.
+        **params: Further values for the message.
+    """
+
+    def __init__(
+        self, message_key: str, /, *, returncode: int, stderr: str, **params: object
+    ) -> None:
+        super().__init__(message_key, returncode=returncode, **params)
+        self.returncode = returncode
+        self.stderr = stderr

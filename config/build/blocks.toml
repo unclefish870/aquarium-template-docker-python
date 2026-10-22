@@ -1,6 +1,10 @@
 # Building blocks and everything that belongs to them (BLK-03). scripts/prune reads this file; a structural test
 # assigns every file of the repository to exactly one owner.
 #
+# Files: globs relative to the repository root ("**" spans folders). Parts of shared files are marked with
+# `aquarium:begin block <name>` and `aquarium:end block <name>` comments; texts of a block are the i18n keys below the
+# prefixes in "texts".
+#
 # Packages: "requirements" lists what a block needs at runtime, "requirements_dev" what it needs in the dev stage
 # (complete, including packages that also run at runtime). A package stays in requirements.txt while a remaining
 # block needs it at runtime, otherwise in requirements-dev.txt while one needs it in the dev stage, otherwise it
@@ -8,6 +12,24 @@
 
 [core]
 # always present, never pruned (BLK-01)
+files = [
+    ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
+    ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
+    "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**",
+    "docs/build.md", "docs/cli.md", "docs/configuration.md", "docs/operations.md",
+    "pyproject.toml", "requirements.txt", "requirements-dev.txt",
+    "scripts/dev", "scripts/gates", "scripts/hooks/**", "scripts/fetch_toolchain.py", "scripts/toolchain.py",
+    "scripts/update_toolchain", "scripts/mirror_base_image", "scripts/generate_docs.py",
+    "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/kernel/**", "src/app/platform/**",
+    "src/app/catalog/**", "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py",
+    "src/app/entrypoints/cli/**", "src/app/entrypoints/shell/**", "src/app/modules/__init__.py",
+    "src/app/modules/system/**",
+    "tests/conftest.py", "tests/fakes/__init__.py", "tests/fakes/system.py", "tests/unit/kernel/**",
+    "tests/unit/platform/**", "tests/unit/catalog/**", "tests/unit/entrypoints/**", "tests/unit/modules/system/**",
+    "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py", "tests/integration/test_program.py",
+    "tests/e2e/**", "tests/structure/**",
+    "toolchain/README.md", "toolchain/.dockerignore",
+]
 requirements = ["defusedxml", "pyyaml", "tzdata"]
 requirements_dev = [
     "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click", "coverage",
@@ -20,6 +42,16 @@ requirements_dev = [
     "typing-extensions", "urllib3", "virtualenv"
 ]
 toolchain = ["git", "gitleaks", "python", "syft"]
+
+[block.example]
+# the reference business module (ARC-08); removed in the setup step
+files = [
+    "src/app/modules/example/**", "tests/fakes/files.py", "tests/unit/modules/example/**",
+    "tests/contract/test_file_store_contract.py", "tests/integration/test_example_program.py",
+]
+texts = ["example", "command.dir_file", "command.type_file"]
+# Names that core-owned files may use only on marked lines (QUA-13: no orphans after pruning).
+identifiers = ["app.modules.example", "dir_file", "type_file", "dir file", "type file"]
 
 [block.backup-encryption]
 requirements = ["cffi", "cryptography", "pycparser"]
@@ -62,6 +94,23 @@ toolchain = ["node"]
 requirements_dev = ["greenlet", "playwright", "pyee", "typing-extensions"]
 toolchain = ["chromium-headless-shell"]
 
+# AI tool pointer files (DOC-12); the setup step keeps those of the tools the user works with (SET-05).
+[pointer.claude]
+files = ["CLAUDE.md", ".claude/skills/aquarium/**"]
+
+[pointer.gemini]
+files = ["GEMINI.md"]
+
+[pointer.qwen]
+files = ["QWEN.md"]
+
+[pointer.copilot]
+files = [".github/copilot-instructions.md"]
+
+[pointer.aider]
+files = [".aider.conf.yml"]
+
 [template_only]
 # removed in the setup step (SET-04)
+files = []
 requirements_dev = ["click", "python-dateutil", "six", "skills-ref", "strictyaml"]

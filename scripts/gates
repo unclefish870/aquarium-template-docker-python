@@ -2,8 +2,9 @@
 # Quality gates (QUA-14), the same script locally and in the CI.
 #
 #   scripts/gates fast   every commit: the pre-commit hooks on all files, uncommitted ones included
-#   scripts/gates full   milestone, release, closing: fast gates, all tests with coverage, the security gate
-#                        (SEC-13), the image build and the ldd gate (CTR-10)
+#   scripts/gates full   milestone, release, closing: fast gates, all tests with coverage and Hypothesis at full
+#                        strength, mutation testing, the security gate (SEC-13), the image build, the ldd gate
+#                        (CTR-10) and the end-to-end tests of the image
 #
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
 # the dev container has no Docker socket; inside it, `full` runs the code gates and then names the host command.
@@ -20,16 +21,43 @@ fast() {
   rm -f "$index"
 }
 
+# Coverage and mutation thresholds (QUA-10, QUA-11) for the kernel and the domain and application layers.
+CORE='src/app/kernel/*,src/app/modules/*/domain/*,src/app/modules/*/application/*'
+MUTATION_MINIMUM=80
+
 full_code() {
   fast
-  echo "== all tests with coverage"
-  pytest -q --cov --cov-report=term
+  echo "== all tests with coverage, Hypothesis at full strength"
+  HYPOTHESIS_PROFILE=full pytest -q --cov --cov-report=term
+  echo "== coverage of kernel, domain and application at least 90 % (QUA-10)"
+  coverage report --include="$CORE" --fail-under=90 --skip-covered
+  mutation
   echo "== pip-audit"
   pip-audit --disable-pip --require-hashes --progress-spinner off -r requirements.txt -r requirements-dev.txt
   echo "== gitleaks over the history"
   gitleaks git --redact --no-banner
   echo "== .secrets/ is ignored"
   git check-ignore --quiet .secrets/ || { echo ".secrets/ is not ignored by Git (SEC-06)" >&2; return 1; }
+}
+
+mutation() {
+  echo "== mutation testing (QUA-11), at least $MUTATION_MINIMUM % killed"
+  rm -rf mutants  # always from scratch: earlier results would hide tests that changed
+  # mutmut exits non-zero when mutants survive; the score below decides. A crash leaves no stats.
+  mutmut run >mutants.log 2>&1 || true
+  mutmut export-cicd-stats >/dev/null 2>&1 || { tail -20 mutants.log >&2; return 1; }
+  rm -f mutants.log
+  python3 - "$MUTATION_MINIMUM" <<'EOF' || { mutmut results; return 1; }
+import json, sys
+stats = json.load(open("mutants/mutmut-cicd-stats.json"))
+total = stats["total"] - stats["skipped"]
+caught = stats["killed"] + stats["timeout"] + stats["segfault"]
+if total == 0:
+    sys.exit("no mutants: check only_mutate in pyproject.toml")
+score = 100 * caught / total
+print(f"{caught} of {total} mutants killed ({score:.1f} %)")
+sys.exit(0 if score >= float(sys.argv[1]) else 1)
+EOF
 }
 
 # Prints every bundled ELF file in the given folders whose libraries the base image lacks.
@@ -46,11 +74,15 @@ ldd_gate() {  # $1 = image, then the folders to check
 }
 
 image_gates() {
+  local image
+  image=$(docker compose config --images app)
   echo "== image build ($(uname -m))"
   docker compose build app
   echo "== ldd gate"
-  ldd_gate "$(docker compose config --images app)" /opt /app
+  ldd_gate "$image" /opt /app
   ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
+  echo "== end-to-end tests of the image"
+  tests/e2e/run "$image"
 }
 
 case ${1:-} in

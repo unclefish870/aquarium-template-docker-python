@@ -1,0 +1,43 @@
+# Logging (LOG-02): passed to logging.config.dictConfig. The program adds what only it knows at start: the console
+# level (-v, -q or log.level), the file handlers only if log.files is on, their file names, sizes and the secret
+# values to mask.
+schema_version: 1
+user_overridable: []       # changed through app_config.yaml keys: log.level, log.files
+
+version: 1
+disable_existing_loggers: false
+
+formatters:
+  logfmt:                  # one logfmt line per event (LOG-03)
+    (): app.platform.log.LogfmtFormatter
+  logfmt_traceback:        # the same, with the traceback as a readable block below the line (LOG-08)
+    (): app.platform.log.LogfmtFormatter
+    traceback_block: true
+
+filters:
+  error_id:                # an error ID for every ERROR and CRITICAL event (LOG-05)
+    (): app.platform.log.ErrorIdFilter
+  secrets:                 # masks secret values and fields (LOG-11)
+    (): app.platform.log.SecretFilter
+
+handlers:
+  console:                 # stderr, shown by docker logs and the NAS log views (LOG-08)
+    class: logging.StreamHandler
+    stream: ext://sys.stderr
+    formatter: logfmt
+    filters: [error_id, secrets]
+  app_file:                # /data/logs/app.log, every event from log.level
+    class: logging.handlers.RotatingFileHandler
+    formatter: logfmt
+    filters: [error_id, secrets]
+    encoding: utf-8
+  error_file:              # /data/logs/error.log, warnings and errors with traceback
+    class: logging.handlers.RotatingFileHandler
+    level: WARNING
+    formatter: logfmt_traceback
+    filters: [error_id, secrets]
+    encoding: utf-8
+
+root:
+  level: DEBUG             # the handlers decide what they write
+  handlers: [console, app_file, error_file]

@@ -1,0 +1,7 @@
+# Editor dev containers use the dev image that scripts/dev --prepare builds (initializeCommand), instead of building
+# it themselves: their build adds a generated Dockerfile outside the project, which Docker Compose 5 refuses without
+# an extra permission (BUILDX_BAKE_ENTITLEMENTS_FS).
+services:
+  dev:
+    build: !reset null
+    image: ${COMPOSE_PROJECT_NAME}-dev

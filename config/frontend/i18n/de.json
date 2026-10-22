@@ -1,0 +1,176 @@
+{
+  "program": {
+    "description": "Aquarium-Programmvorlage"
+  },
+  "cli": {
+    "usage": "Aufruf: {usage}",
+    "commands": "Befehle:",
+    "global_options": "Globale Optionen:",
+    "arguments": "Argumente:",
+    "examples": "Beispiele:",
+    "exit_codes": "Exit-Codes:",
+    "more_help": "Hilfe zu einem Befehl: {program} <befehl> --help",
+    "error_prefix": "Fehler:",
+    "aborted": "Abgebrochen, nichts wurde geändert.",
+    "confirm": "Fortfahren? [j/N]",
+    "confirm_yes": "j,ja,y,yes",
+    "dry_run": "Probelauf: nichts wurde geändert."
+  },
+  "option": {
+    "help": "Hilfe zum Programm oder zum Befehl anzeigen",
+    "version": "Programmversion anzeigen",
+    "verbose": "mehr Ausgabe: -v informative Log-Ereignisse, -vv Debug-Details (auf stderr)",
+    "quiet": "nur Fehler anzeigen",
+    "json": "maschinenlesbare Ausgabe in einem festen JSON-Schema",
+    "yes": "ohne Rückfrage bestätigen",
+    "dry_run": "genau zeigen, was passieren würde, nichts ändern",
+    "lang": "Sprache der Meldungen, zum Beispiel en oder de",
+    "no_color": "keine Farben (die Umgebungsvariable NO_COLOR wirkt genauso)"
+  },
+  "exit_code": {
+    "success": "Erfolg",
+    "unexpected": "unerwarteter Fehler; bei health: nicht gesund",
+    "usage": "falscher Aufruf, oder eine Bestätigung war nötig, ohne Terminal und ohne --yes",
+    "configuration": "Fehler in Konfiguration oder Einstellungen",
+    "tool": "Fehler eines externen Werkzeugs oder einer anderen Systemgrenze, etwa des Dateisystems",
+    "input": "ungültige Eingabedaten",
+    "version": "Daten einer neueren Programmversion",
+    "blocked": "der Vorgang kann gerade nicht laufen",
+    "aborted": "vom Nutzer abgebrochen"
+  },
+  "command": {
+    "set": {
+      "summary": "Einstellungen anzeigen und ändern",
+      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Standardwert. Gespeichert wird in /data/settings/user_settings.xml. Umgebungsvariablen und --lang gehen gespeicherten Werten vor.",
+      "arguments": {
+        "key": "die Einstellung, zum Beispiel log.level",
+        "value": "der neue Wert",
+        "reset": "den gespeicherten Wert entfernen, damit der Standardwert gilt"
+      }
+    },
+    "health": {
+      "summary": "prüfen, ob das Programm gesund ist",
+      "description": "Prüft, dass das Daten-Volume beschreibbar ist und die Einstellungen lesbar sind. Gibt eine kurze Zeile aus und endet mit 0, wenn alles gesund ist, sonst mit 1. Der Health-Check des Containers nutzt diesen Befehl.",
+      "arguments": {}
+    },
+    "status": {
+      "summary": "den Zustand des Programms anzeigen",
+      "description": "Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /data und /backups.",
+      "arguments": {}
+    },
+    "shell": {
+      "summary": "die interaktive Shell starten",
+      "description": "Führt dieselben Befehle aus wie Einzelaufrufe, ohne den Programmnamen. cls leert den Bildschirm, exit beendet die Shell.",
+      "arguments": {}
+    },
+    "dir_file": {
+      "summary": "die Dateien eines Ordners auflisten",
+      "description": "Listet die Dateien und Ordner direkt in einem Ordner unter /data, /backups oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "arguments": {
+        "path": "der Ordner",
+        "sort": "nach Name, Datum oder Größe sortieren; Datum und Größe zeigen das Neueste und Größte zuerst",
+        "reverse": "die Reihenfolge umkehren",
+        "limit": "nur so viele Einträge zeigen"
+      }
+    },
+    "type_file": {
+      "summary": "eine Datei anzeigen",
+      "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data, /backups oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "arguments": {
+        "path": "die Datei oder der Ordner"
+      }
+    }
+  },
+  "settings": {
+    "source": {
+      "user": "(gespeichert; Standard: {default})",
+      "environment": "(aus einer Umgebungsvariablen, die einem gespeicherten Wert vorgeht; Standard: {default})",
+      "argument": "(von der Befehlszeile für diesen Aufruf; Standard: {default})"
+    },
+    "saved": "Gespeichert."
+  },
+  "health": {
+    "healthy": "gesund",
+    "unhealthy": "nicht gesund: {checks}"
+  },
+  "status": {
+    "platform": "Python {python} auf {architecture}",
+    "language": "Sprache: {language}",
+    "log_files_on": "Log-Dateien: an (/data/logs)",
+    "log_files_off": "Log-Dateien: aus (Log in docker logs)",
+    "volume": "Volume {name} unter {path}: {free} frei, {state}",
+    "writable": "beschreibbar",
+    "not_writable": "NICHT beschreibbar"
+  },
+  "example": {
+    "folder_empty": "Der Ordner {path} ist leer.",
+    "path": "Pfad: {path}",
+    "kind": "Art: {kind}",
+    "kind_file": "Datei",
+    "kind_folder": "Ordner",
+    "size": "Größe: {size}",
+    "modified": "Geändert: {modified}"
+  },
+  "shell": {
+    "welcome": "{program} {version} Shell. Befehle wie bei Einzelaufrufen; cls leert den Bildschirm, exit beendet die Shell.",
+    "unclosed_quote": "Ein Anführungszeichen ist nicht geschlossen.",
+    "lowercase": "Befehle werden kleingeschrieben: {command}",
+    "session": "{command} funktioniert nicht innerhalb der Shell."
+  },
+  "error": {
+    "id": "Fehler-ID {error_id}",
+    "usage": "Falscher Aufruf: {detail}",
+    "command_unknown": "Unbekannter Befehl: {command}",
+    "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
+    "unexpected": "Ein unerwarteter Fehler ist aufgetreten. {log_hint}",
+    "log_hint_container": "Die Einzelheiten stehen im Container-Log (docker logs <container>).",
+    "log_hint_files": "Die Einzelheiten stehen in {folder}/error.log und im Container-Log.",
+    "config_missing": "Die Konfigurationsdatei {file} fehlt oder ist nicht lesbar.",
+    "config_invalid": "Die Konfigurationsdatei {file} ist ungültig: {detail}",
+    "config_key_invalid": "In {file}: {key} {detail}.",
+    "settings_unreadable": "Die Einstellungsdatei {file} ist nicht lesbar.",
+    "settings_unwritable": "Die Einstellungsdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
+    "settings_too_new": "Die Einstellungsdatei {file} stammt von einer neueren Programmversion (Schema {version}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Einstellungsdatei wieder her.",
+    "setting_unknown": "Es gibt keine Einstellung {key}.",
+    "setting_not_changeable": "Die Einstellung {key} kann nicht mit set geändert werden.",
+    "setting_invalid": "{value} ist kein gültiger Wert für {key}. Erlaubt: {allowed}",
+    "setting_key_missing": "--reset braucht den Schlüssel einer Einstellung.",
+    "setting_value_and_reset": "Geben Sie für {key} entweder einen Wert oder --reset an, nicht beides.",
+    "language_unknown": "Es gibt keine Texte in der Sprache {language}. Vorhanden: {available}",
+    "secret_file_missing": "Die Secret-Datei {file} fehlt oder ist nicht lesbar.",
+    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /backups oder einem konfigurierten externen Ordner liegen.",
+    "file_missing": "{path} existiert nicht.",
+    "folder_missing": "{path} ist kein Ordner.",
+    "file_unreadable": "{path} ist nicht lesbar.",
+    "setting_unstorable": "Der Wert von {key} enthält ein Zeichen, das die Einstellungsdatei nicht speichern kann, etwa ein Steuerzeichen."
+  },
+  "verb": {
+    "dir": "Objekte eines Typs auflisten",
+    "type": "ein Objekt vollständig anzeigen",
+    "new": "ein Objekt anlegen",
+    "edit": "Felder eines Objekts ändern",
+    "del": "ein Objekt löschen",
+    "copy": "ein Objekt duplizieren",
+    "move": "ein Objekt an einen anderen Ort oder in eine andere Gruppe verschieben",
+    "ren": "ein Objekt umbenennen",
+    "find": "Objekte nach Text oder Merkmalen suchen",
+    "tree": "eine Hierarchie anzeigen",
+    "set": "Einstellungen anzeigen und ändern",
+    "backup": "ein Backup erstellen",
+    "restore": "ein Backup wiederherstellen",
+    "verify": "ein Backup prüfen",
+    "run": "eine definierte Aufgabe als Job starten",
+    "stop": "einen laufenden Job abbrechen",
+    "resume": "einen Job fortsetzen",
+    "retry": "die fehlgeschlagenen Elemente eines Jobs wiederholen",
+    "import": "Daten von außen übernehmen",
+    "export": "Daten nach außen geben",
+    "dump": "eine Datenbank als CSV ausgeben",
+    "health": "Zustand für den Health-Check",
+    "status": "Übersicht über den Zustand des Programms",
+    "serve": "den Web-Server starten",
+    "shell": "die interaktive Shell starten",
+    "mcp": "den MCP-Server starten",
+    "manage": "Django-Verwaltung"
+  }
+}

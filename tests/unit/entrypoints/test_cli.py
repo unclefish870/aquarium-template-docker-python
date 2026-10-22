@@ -1,0 +1,562 @@
+"""One command line from parse to exit code, against a fake program (CLI-01 to CLI-08, ARC-10)."""
+
+import io
+import json
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+from app.catalog.commands import COMMANDS
+from app.catalog.model import Argument, Command, Kind, Level
+from app.entrypoints.application import Application, StartOptions, Terminal
+from app.entrypoints.cli import render
+from app.entrypoints.cli.run import execute, main
+from app.kernel.errors import (
+    AdapterError,
+    ConfigError,
+    DomainError,
+    InvocationError,
+    SettingsError,
+    ToolExecutionError,
+)
+from app.kernel.events import Event
+from app.kernel.exit_codes import ExitCode
+from app.kernel.paths import AppPaths
+from app.kernel.program import ProgramInfo
+from app.kernel.settings import LogSettings, Settings, Source, UiSettings
+from app.modules.system import CheckResult, HealthReport, SettingEntry, SettingsView
+from app.platform.i18n import Translator, load_texts
+from app.platform.secrets import SecretRegistry, SecretsReader
+
+ROOT = Path(__file__).resolve().parents[3]
+# Test commands, so that the core's CLI tests need no building block.
+NOTE_TEXTS = {
+    "command.del_note.summary": "delete a note",
+    "command.del_note.description": "Deletes a note.",
+    "command.del_note.arguments.title": "the note",
+    "command.dir_note.summary": "list notes",
+    "command.dir_note.description": "Lists the notes in a folder.",
+    "command.dir_note.arguments.path": "the folder",
+    "command.dir_note.arguments.sort": "the order",
+    "command.dir_note.arguments.reverse": "reverse the order",
+    "command.dir_note.arguments.limit": "at most this many",
+    "command.type_note.summary": "show a note",
+    "command.type_note.description": "Shows a note.",
+    "command.type_note.arguments.path": "the note",
+}
+TEXTS = {
+    language: texts | NOTE_TEXTS
+    for language, texts in load_texts(ROOT / "config" / "frontend" / "i18n").items()
+}
+CORE = tuple(
+    command for command in COMMANDS if command.verb in {"set", "health", "status", "shell"}
+)
+VIEW = SettingsView((SettingEntry("log.level", "debug", "info", Source.USER),), changed=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Note:
+    title: str
+    deleted: bool
+
+
+DIR_NOTE = Command(
+    verb="dir",
+    object="note",
+    arguments=(
+        Argument("path", Kind.PATH, positional=True, required=True),
+        Argument("sort", Kind.CHOICE, default="name", choices=("name", "date", "size")),
+        Argument("reverse", Kind.FLAG),
+        Argument("limit", Kind.INTEGER),
+    ),
+    examples=("dir note /data", "dir note /data --sort size --limit 10"),
+    result=SettingsView,
+    exit_codes=(ExitCode.SUCCESS, ExitCode.USAGE),
+    level=Level.READ,
+)
+TYPE_NOTE = Command(
+    verb="type",
+    object="note",
+    arguments=(Argument("path", Kind.PATH, positional=True, required=True),),
+    examples=("type note /data/a",),
+    result=SettingsView,
+    exit_codes=(ExitCode.SUCCESS, ExitCode.USAGE),
+    level=Level.READ,
+)
+DEL_NOTE = Command(
+    verb="del",
+    object="note",
+    arguments=(Argument("title", Kind.TEXT, positional=True, required=True),),
+    examples=("del note shopping",),
+    result=Note,
+    exit_codes=(ExitCode.SUCCESS, ExitCode.USAGE, ExitCode.ABORTED),
+    level=Level.ADMIN,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+)
+
+
+@dataclass
+class Calls:
+    """What the fake use cases received."""
+
+    received: list[tuple[str, dict[str, object]]] = field(default_factory=list)
+
+    def action(self, key: str, result: object) -> Callable[..., object]:
+        def call(**arguments: object) -> object:
+            self.received.append((key, arguments))
+            if isinstance(result, BaseException):
+                raise result
+            if key == "del_note":
+                return Note(str(arguments["title"]), deleted=not arguments["dry_run"])
+            return result
+
+        return call
+
+
+@pytest.fixture
+def calls() -> Calls:
+    return Calls()
+
+
+@pytest.fixture(autouse=True)
+def note_renderer(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines = {True: "deleted {}", False: "would delete {}"}
+    monkeypatch.setitem(
+        render.RENDERERS, "del_note", lambda note, _: [lines[note.deleted].format(note.title)]
+    )
+    monkeypatch.setitem(render.RENDERERS, "dir_note", render.render_settings)
+    monkeypatch.setitem(render.RENDERERS, "type_note", render.render_settings)
+
+
+def _app(
+    calls: Calls, results: dict[str, object] | None = None, *, language: str = "en"
+) -> Application:
+    results = {"set": VIEW, "health": HealthReport((CheckResult("data_volume", healthy=True),))} | (
+        results or {}
+    )
+    return Application(
+        program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
+        paths=AppPaths.container(),
+        settings=Settings(LogSettings("info", False, 1, 1), UiSettings("en"), {}),
+        translator=Translator(TEXTS, language),
+        commands=(*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE),
+        actions={
+            key: calls.action(key, result) for key, result in (results | {"del_note": None}).items()
+        },
+        sessions={"shell": lambda *_: ExitCode.SUCCESS},
+        config_sources=("app_config.yaml",),
+        secrets=SecretsReader(Path("/run/secrets"), {}, SecretRegistry()),
+    )
+
+
+@dataclass
+class Outcome:
+    code: int
+    out: str
+    err: str
+
+
+def _run(app: Application, *argv: str, stdin: io.StringIO | None = None) -> Outcome:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = execute(app, list(argv), Terminal(stdin or io.StringIO(), stdout, stderr))
+    return Outcome(code, stdout.getvalue(), stderr.getvalue())
+
+
+class Tty(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+def test_version_prints_name_and_version(calls: Calls) -> None:
+    assert _run(_app(calls), "--version") == Outcome(0, "myprog 1.2.3\n", "")
+
+
+def test_program_help_lists_every_command(calls: Calls) -> None:
+    outcome = _run(_app(calls), "--help")
+    assert outcome.code == ExitCode.SUCCESS
+    assert outcome.out.startswith("myprog 1.2.3 - ")
+    for command in (*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE):
+        assert f"\n  {command.name} " in outcome.out
+
+
+def test_command_help_works_with_missing_arguments(calls: Calls) -> None:
+    outcome = _run(_app(calls), "dir", "note", "--help")
+    assert outcome.code == ExitCode.SUCCESS
+    assert outcome.out.startswith(
+        "Usage: myprog dir note <path> [--sort name|date|size] [--reverse] [--limit <integer>]\n"
+    )
+    assert "  myprog dir note /data --sort size --limit 10\n" in outcome.out
+    assert calls.received == []
+
+
+def test_help_for_an_unknown_command_is_a_usage_error(calls: Calls) -> None:
+    outcome = _run(_app(calls), "frobnicate", "--help")
+    assert outcome.code == ExitCode.USAGE
+    assert "Unknown command: frobnicate" in outcome.err
+
+
+def test_help_json_describes_the_whole_catalog(calls: Calls) -> None:
+    catalog = json.loads(_run(_app(calls), "--help", "--json").out)
+    assert catalog["schema_version"] == 1
+    assert catalog["program"] == "myprog"
+    assert catalog["languages"] == ["de", "en"]
+    keys = [command["key"] for command in catalog["commands"]]
+    assert keys == [command.key for command in (*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE)][: len(keys)]
+    set_command = catalog["commands"][0]
+    assert set_command["summary"] == {
+        "de": "Einstellungen anzeigen und ändern",
+        "en": "show and change settings",
+    }
+    assert set_command["level"] == "admin"
+    assert set_command["dry_run"] is True
+    assert set_command["output_schema"]["required"][0] == "schema_version"
+    assert {option["flags"] for option in catalog["global_options"]} >= {"--json", "-y, --yes"}
+
+
+def test_help_json_for_one_command(calls: Calls) -> None:
+    command = json.loads(_run(_app(calls), "status", "--help", "--json").out)
+    assert (command["schema_version"], command["name"], command["arguments"]) == (1, "status", [])
+
+
+def test_without_a_command_the_help_goes_to_stderr(calls: Calls) -> None:
+    outcome = _run(_app(calls))
+    assert outcome.code == ExitCode.USAGE
+    assert outcome.out == ""
+    assert "Commands:" in outcome.err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["frobnicate"],
+        ["dir", "note"],
+        ["dir", "note", "/data", "--sort", "colour"],
+        ["dir", "note", "/data", "--limit", "-1"],
+        ["dir", "note", "/data", "--force"],
+        ["Set"],
+        ["status", "--version"],
+    ],
+)
+def test_wrong_invocations_exit_with_2(calls: Calls, argv: list[str]) -> None:
+    outcome = _run(_app(calls), *argv)
+    assert outcome.code == ExitCode.USAGE
+    assert outcome.err.startswith("Error: Wrong invocation: ")
+    assert calls.received == []
+
+
+def test_arguments_and_global_options_reach_the_use_case(calls: Calls) -> None:
+    for argv in (
+        ["--json", "dir", "note", "/data", "--limit", "3"],
+        ["dir", "note", "/data", "--limit=3", "--json"],
+    ):
+        calls.received.clear()
+        _run(_app(calls, {"dir_note": VIEW}), *argv)
+        assert calls.received == [
+            ("dir_note", {"path": Path("/data"), "sort": "name", "reverse": False, "limit": 3})
+        ]
+
+
+def test_changing_commands_get_the_dry_run_flag(calls: Calls) -> None:
+    outcome = _run(_app(calls), "set", "log.level", "debug", "--dry-run")
+    assert calls.received == [
+        ("set", {"key": "log.level", "value": "debug", "reset": False, "dry_run": True})
+    ]
+    assert outcome.err == "Dry run: nothing was changed.\n"
+
+
+def test_human_output_comes_from_the_renderer(calls: Calls) -> None:
+    outcome = _run(_app(calls), "set")
+    assert outcome == Outcome(0, "log.level  debug  (stored; default: info)\n", "")
+
+
+def test_json_output_has_the_schema_version(calls: Calls) -> None:
+    output = json.loads(_run(_app(calls), "set", "--json").out)
+    assert output == {
+        "schema_version": 1,
+        "entries": [{"key": "log.level", "value": "debug", "default": "info", "source": "user"}],
+        "changed": False,
+    }
+
+
+def test_a_result_can_decide_the_exit_code(calls: Calls) -> None:
+    unhealthy = HealthReport((CheckResult("data_volume", healthy=False),))
+    assert _run(_app(calls, {"health": unhealthy}), "health") == Outcome(
+        1, "unhealthy: data_volume\n", ""
+    )
+
+
+def test_the_language_can_change_per_call(calls: Calls) -> None:
+    assert (
+        _run(_app(calls), "set", "--lang", "de").out
+        == "log.level  debug  (gespeichert; Standard: info)\n"
+    )
+    outcome = _run(_app(calls), "set", "--lang", "fr")
+    assert outcome.code == ExitCode.USAGE
+    assert "There are no texts in the language fr" in outcome.err
+
+
+def test_session_commands_start_their_session(calls: Calls) -> None:
+    assert _run(_app(calls), "shell").code == ExitCode.SUCCESS
+    assert calls.received == []
+
+
+def test_an_input_error_is_rejected_without_error_id(
+    calls: Calls, events: pytest.LogCaptureFixture
+) -> None:
+    error = DomainError("path_not_allowed", path="/etc", name="reserved in LogRecord")
+    outcome = _run(_app(calls, {"type_note": error}), "type", "note", "/etc")
+    assert outcome.code == ExitCode.INPUT
+    assert outcome.err.startswith("Error: /etc is not allowed.")
+    assert "error ID" not in outcome.err
+    record = next(r for r in events.records if r.msg is Event.COMMAND_REJECTED)
+    assert record.levelno == logging.INFO
+    assert (vars(record)["error"], vars(record)["path"], vars(record)["name_"]) == (
+        "path_not_allowed",
+        "/etc",
+        "reserved in LogRecord",
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (AdapterError("file_unreadable", path="/data/x"), ExitCode.TOOL),
+        (ConfigError("config_missing", file="x"), ExitCode.CONFIGURATION),
+    ],
+)
+def test_a_program_error_gets_an_error_id(
+    calls: Calls, events: pytest.LogCaptureFixture, error: Exception, code: ExitCode
+) -> None:
+    outcome = _run(_app(calls, {"type_note": error}), "type", "note", "/data/x")
+    assert outcome.code == code
+    error_id = re.search(r"\(error ID (E-[0-9A-F]{4})\)$", outcome.err.strip())
+    assert error_id is not None
+    assert "docker logs" in outcome.err
+    record = next(r for r in events.records if r.msg is Event.COMMAND_FAILED)
+    assert (record.levelno, vars(record)["error_id"]) == (logging.ERROR, error_id.group(1))
+    assert record.exc_info is not None
+    assert record.exc_info[1] is error
+
+
+def test_a_tool_error_logs_the_shortened_stderr(
+    calls: Calls, events: pytest.LogCaptureFixture
+) -> None:
+    error = ToolExecutionError("file_unreadable", returncode=2, stderr="x" * 900, path="/data/x")
+    _run(_app(calls, {"type_note": error}), "type", "note", "/data/x")
+    record = next(r for r in events.records if r.msg is Event.COMMAND_FAILED)
+    assert vars(record)["stderr"] == "x" * 500
+
+
+def test_an_unexpected_error_is_logged_with_traceback_and_error_id(
+    calls: Calls, events: pytest.LogCaptureFixture
+) -> None:
+    outcome = _run(_app(calls, {"status": RuntimeError("secret detail")}), "status")
+    assert outcome.code == ExitCode.UNEXPECTED
+    assert "secret detail" not in outcome.err
+    assert "docker logs" in outcome.err
+    record = next(r for r in events.records if r.msg is Event.UNEXPECTED_ERROR)
+    assert record.levelno == logging.CRITICAL
+    assert record.exc_info is not None
+    assert vars(record)["error_id"] in outcome.err
+
+
+def test_errors_are_also_json_with_json(calls: Calls) -> None:
+    outcome = _run(
+        _app(calls, {"status": SettingsError("setting_unknown", key="x")}), "status", "--json"
+    )
+    assert json.loads(outcome.out) == {
+        "schema_version": 1,
+        "error": {"message": "There is no setting x.", "exit_code": 3, "error_id": None},
+    }
+
+
+def test_ctrl_c_aborts_with_130(calls: Calls) -> None:
+    outcome = _run(_app(calls, {"status": KeyboardInterrupt()}), "status")
+    assert outcome == Outcome(130, "", "Aborted, nothing was changed.\n")
+
+
+def test_run_started_and_finished_are_logged(
+    calls: Calls, events: pytest.LogCaptureFixture
+) -> None:
+    _run(_app(calls), "set", "log.level")
+    started = next(r for r in events.records if r.msg is Event.RUN_STARTED)
+    finished = next(r for r in events.records if r.msg is Event.RUN_FINISHED)
+    expected = {
+        "version": "1.2.3",
+        "command": "set",
+        "arg_key": "log.level",
+        "arg_value": None,
+        "arg_reset": False,
+        "config_sources": "app_config.yaml",
+    }
+    assert {key: vars(started)[key] for key in expected} == expected
+    assert vars(finished)["exit_code"] == 0
+    assert isinstance(vars(finished)["ms"], int)
+
+
+def test_a_confirmation_without_terminal_and_without_yes_is_refused(calls: Calls) -> None:
+    outcome = _run(_app(calls), "del", "note", "shopping")
+    assert outcome.code == ExitCode.USAGE
+    assert calls.received == [("del_note", {"title": "shopping", "dry_run": True})]
+    assert outcome.err.startswith(
+        "would delete shopping\nError: This command needs a confirmation."
+    )
+
+
+@pytest.mark.parametrize("answer", ["y\n", "YES\n"])
+def test_a_confirmed_command_runs_after_the_preview(calls: Calls, answer: str) -> None:
+    outcome = _run(_app(calls), "del", "note", "shopping", stdin=Tty(answer))
+    assert outcome.code == ExitCode.SUCCESS
+    assert [arguments["dry_run"] for _, arguments in calls.received] == [True, False]
+    assert outcome.out == "deleted shopping\n"
+    assert outcome.err == "would delete shopping\nContinue? [y/N] "
+
+
+@pytest.mark.parametrize("answer", ["\n", "n\n", ""])
+def test_a_refused_confirmation_changes_nothing(calls: Calls, answer: str) -> None:
+    outcome = _run(_app(calls), "del", "note", "shopping", stdin=Tty(answer))
+    assert outcome.code == ExitCode.ABORTED
+    assert [arguments["dry_run"] for _, arguments in calls.received] == [True]
+
+
+def test_german_confirmations_accept_ja(calls: Calls) -> None:
+    outcome = _run(_app(calls, language="de"), "del", "note", "shopping", stdin=Tty("ja\n"))
+    assert outcome.code == ExitCode.SUCCESS
+
+
+def test_yes_skips_the_question_and_dry_run_skips_the_change(calls: Calls) -> None:
+    assert _run(_app(calls), "del", "note", "shopping", "--yes").out == "deleted shopping\n"
+    assert _run(_app(calls), "del", "note", "shopping", "-n").out == "would delete shopping\n"
+    assert [arguments["dry_run"] for _, arguments in calls.received] == [False, True]
+
+
+class Starter:
+    def __init__(self, app: Application | None, error: Exception | None = None) -> None:
+        self.app, self.error = app, error
+        self.options: StartOptions | None = None
+
+    def start(self, options: StartOptions) -> Application:
+        self.options = options
+        if self.error:
+            raise self.error
+        assert self.app is not None
+        return self.app
+
+    def fallback_translator(self) -> Translator | None:
+        return Translator(TEXTS, "en") if self.app else None
+
+
+@pytest.mark.parametrize(
+    ("argv", "language", "level"),
+    [
+        (["status"], None, logging.WARNING),
+        (["-v", "status", "--lang", "de"], "de", logging.INFO),
+        (["-vv", "status"], None, logging.DEBUG),
+        (["status", "-q"], None, logging.ERROR),
+    ],
+)
+def test_main_starts_the_program_with_the_global_options(
+    calls: Calls, argv: list[str], language: str | None, level: int
+) -> None:
+    starter = Starter(_app(calls))
+    main(argv, starter, Terminal(io.StringIO(), io.StringIO(), io.StringIO()))
+    assert starter.options == StartOptions(language, level, peek_settings=False)
+
+
+def test_a_failed_start_is_reported(calls: Calls) -> None:
+    stderr = io.StringIO()
+    starter = Starter(
+        _app(calls), ConfigError("config_missing", file="/app/config/backend/app_config.yaml")
+    )
+    code = main(["status"], starter, Terminal(io.StringIO(), io.StringIO(), stderr))
+    assert code == ExitCode.CONFIGURATION
+    assert re.fullmatch(
+        r"Error: The configuration file /app/config/backend/app_config.yaml is missing or cannot "
+        r"be read. \(error ID E-[0-9A-F]{4}\)\n",
+        stderr.getvalue(),
+    )
+
+
+@pytest.mark.parametrize(
+    "error", [ConfigError("config_missing", file="x"), RuntimeError("boom"), PermissionError("p")]
+)
+def test_health_reports_a_failed_start_as_unhealthy(calls: Calls, error: Exception) -> None:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = main(
+        ["health", "--json"], Starter(_app(calls), error), Terminal(io.StringIO(), stdout, stderr)
+    )
+    assert code == ExitCode.UNEXPECTED
+    assert json.loads(stdout.getvalue()) == {
+        "schema_version": 1,
+        "checks": [{"name": "start", "healthy": False}],
+        "healthy": False,
+    }
+
+
+def test_an_unexpected_start_failure_gets_an_error_id(
+    calls: Calls, events: pytest.LogCaptureFixture
+) -> None:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = main(
+        ["status", "--json"],
+        Starter(_app(calls), KeyError(0)),
+        Terminal(io.StringIO(), stdout, stderr),
+    )
+    assert code == ExitCode.UNEXPECTED
+    report = json.loads(stdout.getvalue())["error"]
+    assert report["error_id"] in stderr.getvalue()
+    record = next(r for r in events.records if r.msg is Event.UNEXPECTED_ERROR)
+    assert record.exc_info is not None
+
+
+def test_an_unknown_language_at_start_is_a_wrong_invocation(calls: Calls) -> None:
+    stderr = io.StringIO()
+    error = InvocationError("language_unknown", language="fr", available="en, de")
+    code = main(
+        ["--lang", "fr", "health"],
+        Starter(_app(calls), error),
+        Terminal(io.StringIO(), io.StringIO(), stderr),
+    )
+    assert code == ExitCode.USAGE
+    assert "error ID" not in stderr.getvalue()
+
+
+def test_help_and_version_only_peek_at_the_settings(calls: Calls) -> None:
+    peeks: dict[str, bool] = {}
+    for argv in (["--version"], ["status", "--help"], ["status"]):
+        starter = Starter(_app(calls))
+        main(argv, starter, Terminal(io.StringIO(), io.StringIO(), io.StringIO()))
+        assert starter.options is not None
+        peeks[argv[-1]] = starter.options.peek_settings
+    assert peeks == {"--version": True, "--help": True, "status": False}
+
+
+def test_a_failed_start_without_texts_shows_the_raw_error() -> None:
+    stderr = io.StringIO()
+    code = main(
+        ["status"],
+        Starter(None, ConfigError("config_missing", file="x")),
+        Terminal(io.StringIO(), io.StringIO(), stderr),
+    )
+    assert code == ExitCode.CONFIGURATION
+    assert "config_missing" in stderr.getvalue()
+
+
+def test_help_for_a_verb_lists_its_commands(calls: Calls) -> None:
+    outcome = _run(_app(calls), "dir", "--help")
+    assert outcome.code == ExitCode.SUCCESS
+    assert outcome.out.startswith("Usage: myprog dir <object> [<arguments>]\n")
+    assert "  dir note  list notes\n" in outcome.out
+    assert "type note" not in outcome.out
+
+
+def test_help_json_names_the_error_schema(calls: Calls) -> None:
+    catalog = json.loads(_run(_app(calls), "--help", "--json").out)
+    error = catalog["error_output_schema"]["properties"]["error"]
+    assert error["required"] == ["message", "exit_code", "error_id"]

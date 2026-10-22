@@ -1,0 +1,157 @@
+"""Paths, errors and exit codes of the kernel (ARC-09, ARC-11, ARC-12, SEC-03)."""
+
+from pathlib import Path
+
+import pytest
+
+from app.kernel import errors
+from app.kernel.errors import AppError, PathNotAllowedError, ToolExecutionError
+from app.kernel.exit_codes import ExitCode
+from app.kernel.paths import AppPaths
+from app.kernel.settings import ExternalPath
+
+
+@pytest.fixture
+def paths(tmp_path: Path) -> AppPaths:
+    for name in ("data", "backups", "photos", "inbox", "outside"):
+        (tmp_path / name).mkdir()
+    external = {
+        "photos": ExternalPath(tmp_path / "photos", read_only=True, purpose="photos"),
+        "inbox": ExternalPath(tmp_path / "inbox", read_only=False, purpose="inbox"),
+    }
+    return AppPaths(
+        Path("/app"), tmp_path / "data", tmp_path / "backups", Path("/run/secrets"), external
+    )
+
+
+def test_container_paths_are_fixed() -> None:
+    paths = AppPaths.container()
+    assert (paths.program, paths.data, paths.backups, paths.secrets) == (
+        Path("/app"),
+        Path("/data"),
+        Path("/backups"),
+        Path("/run/secrets"),
+    )
+    assert paths.config == Path("/app/config")
+    assert paths.settings == Path("/data/settings/user_settings.xml")
+    assert paths.settings_default == Path("/app/config/settings/user_settings.default.xml")
+    assert paths.logs == Path("/data/logs")
+    assert dict(paths.external) == {}
+
+
+def test_with_external_keeps_the_fixed_paths(paths: AppPaths) -> None:
+    other = AppPaths.container().with_external(paths.external)
+    assert other.data == Path("/data")
+    assert other.external == paths.external
+
+
+def test_allowed_roots_for_reading_include_read_only_folders(
+    paths: AppPaths, tmp_path: Path
+) -> None:
+    assert paths.allowed_roots(writable=False) == (
+        tmp_path / "data",
+        tmp_path / "backups",
+        tmp_path / "photos",
+        tmp_path / "inbox",
+    )
+
+
+def test_allowed_roots_for_writing_leave_out_read_only_folders(
+    paths: AppPaths, tmp_path: Path
+) -> None:
+    assert paths.allowed_roots(writable=True) == (
+        tmp_path / "data",
+        tmp_path / "backups",
+        tmp_path / "inbox",
+    )
+
+
+def test_a_path_below_a_root_is_resolved(paths: AppPaths, tmp_path: Path) -> None:
+    assert paths.resolve_allowed(tmp_path / "data" / "x" / ".." / "y") == tmp_path / "data" / "y"
+
+
+def test_a_root_itself_is_allowed(paths: AppPaths, tmp_path: Path) -> None:
+    assert paths.resolve_allowed(tmp_path / "photos") == tmp_path / "photos"
+
+
+@pytest.mark.parametrize("path", ["relative/file", "/etc/passwd", "{root}/data/../outside/file"])
+def test_paths_outside_the_roots_are_not_allowed(
+    paths: AppPaths, tmp_path: Path, path: str
+) -> None:
+    with pytest.raises(PathNotAllowedError) as raised:
+        paths.resolve_allowed(Path(path.format(root=tmp_path)))
+    assert raised.value.message_key == "path_not_allowed"
+    assert raised.value.params == {"path": path.format(root=tmp_path)}
+
+
+def test_a_symbolic_link_out_of_a_root_is_not_allowed(paths: AppPaths, tmp_path: Path) -> None:
+    (tmp_path / "data" / "link").symlink_to(tmp_path / "outside")
+    with pytest.raises(PathNotAllowedError):
+        paths.resolve_allowed(tmp_path / "data" / "link" / "file")
+
+
+def test_writing_into_a_read_only_folder_is_not_allowed(paths: AppPaths, tmp_path: Path) -> None:
+    assert paths.resolve_allowed(tmp_path / "photos" / "a.jpg") == tmp_path / "photos" / "a.jpg"
+    with pytest.raises(PathNotAllowedError):
+        paths.resolve_allowed(tmp_path / "photos" / "a.jpg", writable=True)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (errors.AppError, ExitCode.UNEXPECTED),
+        (errors.DomainError, ExitCode.INPUT),
+        (errors.UnsupportedVersionError, ExitCode.VERSION),
+        (errors.BlockedError, ExitCode.BLOCKED),
+        (errors.PathNotAllowedError, ExitCode.INPUT),
+        (errors.ConfigError, ExitCode.CONFIGURATION),
+        (errors.SettingsError, ExitCode.CONFIGURATION),
+        (errors.AdapterError, ExitCode.TOOL),
+        (errors.ToolNotFoundError, ExitCode.TOOL),
+    ],
+)
+def test_every_error_class_has_its_exit_code(error: type[AppError], code: ExitCode) -> None:
+    assert error("x").exit_code is code
+
+
+@pytest.mark.parametrize(
+    ("error", "by_input"),
+    [
+        (errors.DomainError, True),
+        (errors.SettingsError, True),
+        (errors.ConfigError, False),
+        (errors.AdapterError, False),
+    ],
+)
+def test_errors_caused_by_input_are_marked(error: type[AppError], by_input: bool) -> None:
+    assert error("x").caused_by_input is by_input
+
+
+def test_an_error_keeps_message_key_and_params() -> None:
+    error = AppError("file_missing", path="/data/x", key="also allowed")
+    assert (error.message_key, error.params) == (
+        "file_missing",
+        {"path": "/data/x", "key": "also allowed"},
+    )
+    assert error.args == ("file_missing", {"path": "/data/x", "key": "also allowed"})
+
+
+def test_a_tool_error_keeps_return_code_and_stderr() -> None:
+    error = ToolExecutionError("tool_failed", returncode=2, stderr="boom", tool="exiftool")
+    assert (error.message_key, error.returncode, error.stderr) == ("tool_failed", 2, "boom")
+    assert error.params == {"returncode": 2, "tool": "exiftool"}
+    assert error.exit_code is ExitCode.TOOL
+
+
+def test_exit_codes_are_fixed() -> None:
+    assert {code.name: code.value for code in ExitCode} == {
+        "SUCCESS": 0,
+        "UNEXPECTED": 1,
+        "USAGE": 2,
+        "CONFIGURATION": 3,
+        "TOOL": 4,
+        "INPUT": 5,
+        "VERSION": 6,
+        "BLOCKED": 7,
+        "ABORTED": 130,
+    }

@@ -1,0 +1,99 @@
+"""The fake and the real file store behave the same (QUA-09, example module)."""
+
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from app.kernel.errors import PathNotAllowedError
+from app.kernel.paths import AppPaths
+from app.modules.example import FileEntry, FileMissingError, FileStore
+from app.modules.example.adapters.local_files import LocalFileStore
+from fakes.files import InMemoryFileStore
+
+MOMENT = datetime(2026, 10, 22, 9, 30, tzinfo=UTC)
+
+
+@pytest.fixture(params=["fake", "real"])
+def store(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[FileStore, Path]:
+    """A store with /data/inbox/{a.txt (3 bytes), sub/} and a file outside the roots."""
+    data = tmp_path / "data"
+    entries = [
+        FileEntry(data, 0, MOMENT, folder=True),
+        FileEntry(data / "inbox", 0, MOMENT, folder=True),
+        FileEntry(data / "inbox" / "a.txt", 3, MOMENT, folder=False),
+        FileEntry(data / "inbox" / "sub", 0, MOMENT, folder=True),
+    ]
+    if request.param == "fake":
+        return InMemoryFileStore([data, tmp_path / "backups"], entries), data
+    (data / "inbox" / "sub").mkdir(parents=True)
+    (tmp_path / "backups").mkdir()
+    (data / "inbox" / "a.txt").write_bytes(b"abc")
+    (tmp_path / "outside.txt").write_bytes(b"x")
+    for entry in entries:
+        os.utime(entry.path, (MOMENT.timestamp(), MOMENT.timestamp()))
+    paths = AppPaths(Path("/app"), data, tmp_path / "backups", tmp_path / "secrets")
+    return LocalFileStore(paths), data
+
+
+def test_an_entry_describes_the_file(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    entry = files.entry(data / "inbox" / "a.txt")
+    assert (entry.path, entry.size, entry.modified, entry.folder) == (
+        data / "inbox" / "a.txt",
+        3,
+        MOMENT,
+        False,
+    )
+
+
+def test_a_folder_has_size_zero(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    entry = files.entry(data / "inbox" / "sub")
+    assert (entry.size, entry.folder) == (0, True)
+
+
+def test_children_are_the_direct_entries(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    children = files.children(data / "inbox")
+    assert sorted(child.path.name for child in children) == ["a.txt", "sub"]
+
+
+def test_an_empty_folder_has_no_children(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    assert files.children(data / "inbox" / "sub") == []
+
+
+def test_a_path_with_dot_dot_inside_the_roots_is_resolved(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    entry = files.entry(data / "inbox" / "sub" / ".." / "a.txt")
+    assert (entry.path, entry.size) == (data / "inbox" / "a.txt", 3)
+
+
+@pytest.mark.parametrize("name", ["missing.txt", "missing/deeper"])
+def test_a_missing_entry_is_reported(store: tuple[FileStore, Path], name: str) -> None:
+    files, data = store
+    with pytest.raises(FileMissingError) as raised:
+        files.entry(data / "inbox" / name)
+    assert raised.value.params == {"path": str(data / "inbox" / name)}
+
+
+@pytest.mark.parametrize("name", ["missing", "a.txt"])
+def test_children_of_no_folder_are_reported(store: tuple[FileStore, Path], name: str) -> None:
+    files, data = store
+    with pytest.raises(FileMissingError) as raised:
+        files.children(data / "inbox" / name)
+    assert raised.value.message_key == "folder_missing"
+
+
+@pytest.mark.parametrize(
+    "path", ["{tmp}/outside.txt", "{data}/../outside.txt", "relative.txt", "/etc"]
+)
+def test_paths_outside_the_roots_are_not_allowed(store: tuple[FileStore, Path], path: str) -> None:
+    files, data = store
+    target = Path(path.format(tmp=data.parent, data=data))
+    with pytest.raises(PathNotAllowedError):
+        files.entry(target)
+    with pytest.raises(PathNotAllowedError):
+        files.children(target)

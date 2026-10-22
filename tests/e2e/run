@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# End-to-end tests of the image as it ships (QUA-09): real start, real volumes, hardened like compose.yaml.
+#
+#   tests/e2e/run <image>    on the host; scripts/gates full runs it after the image build
+#
+# Runs on the host because the dev container has no Docker socket (CTR-11). Every container runs read-only, without
+# network and capabilities; the volumes are fresh and removed at the end.
+set -euo pipefail
+
+image=${1:?usage: tests/e2e/run <image>}
+run_id=aquarium-e2e-$$
+data=$run_id-data
+backups=$run_id-backups
+failures=0
+trap 'docker volume rm --force "$data" "$backups" >/dev/null' EXIT
+
+app() {  # [docker run options --] command…
+  local options=()
+  if [[ " $* " == *" -- "* ]]; then
+    while [[ $1 != -- ]]; do options+=("$1"); shift; done
+    shift
+  fi
+  docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$data:/data" -v "$backups:/backups" "${options[@]}" "$image" "$@"
+}
+
+exists() {  # path: whether the file exists in the data volume
+  docker run --rm --network none -v "$data:/data" --entrypoint test "$image" -f "$1"
+}
+
+logs_after_start() {  # log files are opened when the program starts
+  app status >/dev/null && exists /data/logs/app.log
+}
+
+check() {  # name expected-exit-code expected-output-pattern command…
+  local name=$1 expected=$2 pattern=$3 output code=0
+  shift 3
+  output=$("$@" 2>&1) || code=$?
+  if [[ $code -eq $expected && $output =~ $pattern ]]; then
+    echo "ok    $name"
+  else
+    echo "FAIL  $name: exit $code (expected $expected), output:" >&2
+    echo "$output" | sed 's/^/      /' >&2
+    failures=$((failures + 1))
+  fi
+}
+
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -1)
+name=$(sed -n 's/^name = "\(.*\)"$/\1/p' pyproject.toml | head -1)
+
+check "version from pyproject.toml" 0 "^$name $version\$" app --version
+check "healthy on a fresh volume" 0 "^healthy\$" app health
+check "settings file created on first start" 0 "" exists /data/settings/user_settings.xml
+check "a setting persists in the volume" 0 "Saved" app set ui.language de
+check "the next start uses it" 0 "Sprache: de" app status
+check "--lang wins for one call" 0 "Language: en" app status --lang en
+check "JSON output with schema version" 0 '"schema_version": 1' app status --json
+check "an unknown command is a usage error" 2 "frobnicate" app frobnicate
+check "another user ID in group 0 can write" 0 '"changed": true' app --user 4242:0 -- set log.files true --json
+check "log files appear with the next start" 0 "" logs_after_start
+check "the environment overrides a stored value" 0 '"source": "environment"' \
+  app -e LOG_LEVEL=error -- set log.level --json
+check "an invalid environment value stops the start" 3 "LOG_LEVEL|log.level" app -e LOG_LEVEL=loud -- status
+check "the program directory is not writable, even without --read-only" 1 "Permission denied" \
+  docker run --rm --network none --entrypoint python3 "$image" -c "open('/app/x', 'w')"
+# aquarium:begin block example
+check "a path outside the volumes is refused" 5 "/etc/passwd" app type file /etc/passwd
+check "a folder in the volume is listed" 0 "settings/" app dir file /data
+# aquarium:end block example
+check "the image has a health check" 0 "health" \
+  docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$image"
+
+if ((failures > 0)); then
+  echo "e2e: $failures failed" >&2
+  exit 1
+fi
+echo "e2e: all passed"

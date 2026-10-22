@@ -209,16 +209,16 @@ records out of Git and upload depending on the variant. Then report done (REV-03
 
 | Purpose | Command |
 | --- | --- |
-| Open the dev container | `docker compose -f compose.dev.yaml run --rm dev` (or the editor's dev container support) |
+| Open the dev container | `scripts/dev` (or the editor's dev container support) |
 | Fast gates | `scripts/gates fast` |
 | Full gates | `scripts/gates full` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
-| Update the toolchain | `scripts/update_toolchain` |
+| Update the toolchain | `scripts/update_toolchain update` |
 | Mirror the base image | `scripts/mirror_base_image` |
 | Update the Aquarium standards | `scripts/update_standards` |
 | Program commands | `myprog --help`, `myprog --help --json`, `docs/cli.md` |
 
-Scripts run inside the dev container.
+Scripts start on the host and run their Python parts in the dev container (CTR-11, QUA-14).
 
 ## 12. Where to find the rules
 

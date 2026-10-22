@@ -25,6 +25,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: import-linter
+        name: import-linter
+        entry: lint-imports --no-cache
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: pytest
         name: unit, contract and structural tests
         entry: pytest -q --ignore=tests/integration --ignore=tests/e2e

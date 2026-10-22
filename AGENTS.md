@@ -79,16 +79,16 @@ round of the skill (§4).
 <!-- aquarium:begin commands v1.0.0 -->
 | Purpose | Command |
 | --- | --- |
-| Open the dev container | `docker compose -f compose.dev.yaml run --rm dev` |
+| Open the dev container | `scripts/dev` (or the editor's dev container support) |
 | Fast gates (every commit) | `scripts/gates fast` |
 | Full gates (milestone, release, closing) | `scripts/gates full` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
-| Update the toolchain | `scripts/update_toolchain` |
+| Update the toolchain | `scripts/update_toolchain update` |
 | Update the Aquarium standards | `scripts/update_standards` |
 
-All scripts run inside the dev container. How AI agents find the program's own commands: README section "For AI agents
-and scripts", `docs/cli.md`, `<program> --help --json`, the OCI image labels, `/llms.txt` for web interfaces, and the
-MCP server's `tools/list` (CLI-11).
+Scripts start on the host and run their Python parts in the dev container (CTR-11, QUA-14). How AI agents find the
+program's own commands: README section "For AI agents and scripts", `docs/cli.md`, `<program> --help --json`, the OCI
+image labels, `/llms.txt` for web interfaces, and the MCP server's `tools/list` (CLI-11).
 <!-- aquarium:end commands -->
 
 ## 5. Architecture in brief

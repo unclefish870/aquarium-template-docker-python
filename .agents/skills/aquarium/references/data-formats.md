@@ -60,7 +60,8 @@ habit is no necessity. Every exception is listed with its reason in `docs/config
 - the backup `manifest.json` and `SHA256SUMS` (BAK-03),
 - `llms.txt` (UI-17),
 - JSON output of the CLI and the catalog (CLI-06),
-- `.aider.conf.yml` and other tool-required pointer files (SET-05).
+- `.aider.conf.yml` and other tool-required pointer files (SET-05),
+- `.agents/skills/aquarium/SHA256SUMS`, the checksums of the rule files in `sha256sum` format (PRI-06).
 
 Logs are not an exception: they are written as logfmt plain text (LOG-03).
 

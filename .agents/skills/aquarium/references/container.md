@@ -41,7 +41,7 @@ is ARM64 and runs x86-64 images only emulated; the macOS file system does not di
 default (a structural test forbids paths that differ only in case, QUA-13); the VM needs enough CPU, memory and disk
 for builds; bind mounts should use `virtiofs`. With Colima that means `--vm-type vz --mount-type virtiofs`,
 `--vz-rosetta` for x86-64 images, and more CPU and memory than its defaults. Editor ways: VS Code "Dev Containers",
-JetBrains dev containers, otherwise `docker compose -f compose.dev.yaml run --rm dev`.
+JetBrains dev containers, otherwise `scripts/dev`.
 
 **Why.** One platform for development, build and operation removes the "works on my machine" class of problems. The
 Linux environment runs the same images that the NAS runs. Naming it plainly saves macOS and Windows users from
@@ -281,7 +281,9 @@ are mounted read-only as files under `/run/secrets/<name>` (SEC-05). Processed d
 example a NAS share, is mounted at a container path the user chooses; each such path is configured in YAML with its
 purpose and whether it is read-only, prepared in the deployment templates and documented in `docs/installation.md`.
 The image runs with whatever user ID the platform sets (`user:` in Compose, the NAS's user settings); the templates
-document which user ID needs write access to the volumes.
+document which user ID needs write access to the volumes. Every user ID in group 0 shares a named volume: the image's
+default user is `10001:0`, the volumes keep new files in group 0 (setgid bit), and the program creates files and
+folders writable for their group (umask `007`).
 
 **Why.** A small, fixed set of mount points works the same way on every deployment target.
 
