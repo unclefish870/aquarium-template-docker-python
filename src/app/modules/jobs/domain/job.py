@@ -106,6 +106,11 @@ class Counts:
         """All items."""
         return self.pending + self.done + self.skipped + self.failed
 
+    @property
+    def handled(self) -> int:
+        """Items that are through: done, skipped or failed."""
+        return self.done + self.skipped + self.failed
+
 
 @dataclass(frozen=True, slots=True)
 class JobSummary:

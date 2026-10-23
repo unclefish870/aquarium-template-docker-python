@@ -96,7 +96,8 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
     requires it and so goes with it.
     """
     core = _owners()["core"]
-    # Generated, the manifest itself, and texts, which prune removes by their prefixes.
+    # Generated, the manifest itself, texts, which prune removes by their prefixes, and the rule
+    # files, which describe every block and stay unchanged in every project (PRI-06).
     skipped = {"docs/cli.md", "config/build/blocks.toml"}
     owners = [
         (identifier, name)
@@ -106,7 +107,11 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
     for name in _files():
         path = PurePosixPath(name)
         text = _text(name)
-        if text is None or name in skipped or name.startswith("config/frontend/i18n/"):
+        if (
+            text is None
+            or name in skipped
+            or name.startswith(("config/frontend/i18n/", ".agents/skills/aquarium/"))
+        ):
             continue
         if not any(path.full_match(glob) for glob in core):
             continue
@@ -246,6 +251,16 @@ def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]
     config = yaml.safe_load((root / "config/backend/app_config.yaml").read_text())
     if "notifications" not in blocks:
         assert set(config["notifications"]["events"]) <= events
+
+
+def test_the_npm_packages_of_the_blocks_are_those_of_package_json() -> None:
+    """Every direct npm package belongs to a block, so that pruning knows when it goes."""
+    package = ROOT / "frontend" / "package.json"
+    listed = [name for block in BLOCKS["block"].values() for name in block.get("npm", [])]
+    assert len(listed) == len(set(listed))
+    declared = json.loads(package.read_text(encoding="utf-8")) if package.is_file() else {}
+    direct = {*declared.get("dependencies", {}), *declared.get("devDependencies", {})}
+    assert set(listed) == direct
 
 
 def test_block_text_prefixes_exist() -> None:

@@ -121,6 +121,27 @@ def test_a_backup_holds_the_data_without_logs_and_locks(
     assert sorted(p.name for p in volumes.backups.iterdir()) == [report.name]
 
 
+def test_a_file_kept_out_is_not_backed_up_and_a_restore_keeps_the_current_one(
+    volumes: Volumes,
+) -> None:
+    key = volumes.data / "web" / "secret_key"
+    key.parent.mkdir()
+    key.write_text("old key", encoding="utf-8")
+    (volumes.data / "web" / "password").write_text("hash", encoding="utf-8")
+    volumes.source = LocalData(
+        volumes.data, volumes.backups, (), volumes.data / "locks", kept_out=("web/secret_key",)
+    )
+    volumes.create = CreateBackup(
+        volumes.source, volumes.archives, PROGRAM, Keep(10, 0, 0, 0), volumes.clock
+    )
+    name = volumes.create().name
+    assert "web/secret_key" not in [f.path for f in volumes.archives.manifest(name).files]
+    key.write_text("new key", encoding="utf-8")
+    volumes.restore()(name)
+    assert key.read_text(encoding="utf-8") == "new key"
+    assert (volumes.data / "web" / "password").read_text(encoding="utf-8") == "hash"
+
+
 def test_backups_in_the_same_second_get_their_own_names(volumes: Volumes) -> None:
     first, second = volumes.create(), volumes.create()
     assert first.name.endswith("14-30-01Z.tar.gz")
@@ -198,6 +219,12 @@ def test_a_changed_file_fails_verification_and_restore(volumes: Volumes) -> None
     with pytest.raises(BackupDamagedError):
         volumes.restore()(name, dry_run=False)
     assert volumes.notes() == ["kept"]  # nothing was replaced
+    with pytest.raises(BackupDamagedError):
+        volumes.restore()(name, dry_run=True)
+    preview = volumes.restore()(name, dry_run=True, verify=False)  # the web's preview
+    assert "settings/user_settings.xml" in preview.files
+    with pytest.raises(BackupDamagedError):
+        volumes.restore()(name, verify=False)  # a restore always checks
 
 
 def test_a_truncated_archive_is_damaged(volumes: Volumes) -> None:
@@ -477,6 +504,19 @@ def test_a_job_holding_the_data_blocks_a_restore_atomically(volumes: Volumes) ->
         volumes.restore()(name)
     assert raised.value.message_key == "restore_jobs_running"
     assert volumes.notes() == ["kept"]
+
+
+def test_a_flag_left_by_a_killed_restore_does_not_block_the_web(volumes: Volumes) -> None:
+    folder = volumes.data / "locks"
+    flag = MaintenanceFlag(folder)
+    (folder / "maintenance").write_text("4242\n", encoding="utf-8")
+    assert not flag.is_active()
+    with flag.active() as free:
+        assert free
+        assert flag.is_active()
+    (folder / "maintenance").write_text("4242\n", encoding="utf-8")
+    volumes.restore()(volumes.create().name)
+    assert not (folder / "maintenance").exists()
 
 
 def test_a_full_disk_while_extracting_leaves_the_data(

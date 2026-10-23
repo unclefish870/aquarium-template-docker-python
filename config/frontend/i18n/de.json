@@ -15,7 +15,9 @@
     "interrupted": "Abgebrochen.",
     "confirm": "Fortfahren? [j/N]",
     "confirm_yes": "j,ja,y,yes",
-    "dry_run": "Probelauf: nichts wurde geändert."
+    "dry_run": "Probelauf: nichts wurde geändert.",
+    "secret": "{name}:",
+    "secret_again": "{name} (wiederholen):"
   },
   "option": {
     "help": "Hilfe zum Programm oder zum Befehl anzeigen",
@@ -164,6 +166,24 @@
       "arguments": {
         "name": "der Dateiname der Sicherung in /backups"
       }
+    },
+    "serve": {
+      "summary": "die Weboberfläche starten",
+      "description": "Stellt die Weboberfläche auf Port 8080 bereit, bis der Container stoppt (docker stop) oder Strg+C. Die Seiten brauchen eine Anmeldung, /health und /llms.txt nicht. Protokolliert in der Stufe log.level."
+    },
+    "edit_password": {
+      "summary": "das Passwort der Weboberfläche festlegen",
+      "description": "Fragt das neue Passwort zweimal ab, ohne es anzuzeigen; ohne Terminal liest es eine Zeile von der Standardeingabe. Speichert nur einen gesalzenen Hash in /data/web. Browser-Sitzungen mit dem alten Passwort enden.",
+      "arguments": {
+        "password": "das neue Passwort, mindestens 8 Zeichen; wird abgefragt, nie auf der Befehlszeile eingegeben"
+      }
+    },
+    "manage": {
+      "summary": "einen Django-Verwaltungsbefehl ausführen",
+      "description": "Führt einen Befehl von Djangos manage.py aus, zum Beispiel createsuperuser oder changepassword <name>. Alles nach manage geht unverändert an Django; die eigenen Optionen des Programms stehen davor. Die Datenbank der Weboberfläche wird zuerst auf den neuesten Stand gebracht.",
+      "arguments": {
+        "arguments": "der Django-Befehl und seine Argumente"
+      }
     }
   },
   "settings": {
@@ -172,7 +192,20 @@
       "environment": "(aus einer Umgebungsvariablen, die einem gespeicherten Wert vorgeht; Standard: {default})",
       "argument": "(von der Befehlszeile für diesen Aufruf; Standard: {default})"
     },
-    "saved": "Gespeichert."
+    "saved": "Gespeichert.",
+    "label": {
+      "log": {
+        "level": "Log-Stufe",
+        "files": "Log-Dateien in /data/logs"
+      },
+      "ui": {
+        "language": "Sprache"
+      },
+      "web": {
+        "allowed_hosts": "Weitere Hostnamen der Oberfläche",
+        "backup_key": "Den Schlüssel der Anmeldungen mitsichern"
+      }
+    }
   },
   "health": {
     "healthy": "gesund",
@@ -282,6 +315,7 @@
     "id": "Fehler-ID {error_id}",
     "usage": "Falscher Aufruf: {detail}",
     "command_unknown": "Unbekannter Befehl: {command}",
+    "session_option": "{option} gilt nicht für {command}, das eigenständig läuft.",
     "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
     "unexpected": "Ein unerwarteter Fehler ist aufgetreten. {log_hint}",
     "log_hint_container": "Die Einzelheiten stehen im Container-Log (docker logs <container>).",
@@ -307,6 +341,8 @@
     "database_failed": "Die Datenbank {file} kann nicht verwendet werden: {detail}",
     "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
     "database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion (Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
+    "manage_server": "manage {command} würde Djangos eigenen Server starten, den das Programm nicht verwendet; starten Sie die Weboberfläche mit serve.",
+    "web_database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
     "dump_reference_development_only": "dump --reference schreibt die Seeds im Repository und funktioniert nur im Dev-Container.",
     "lock_failed": "Die Sperrdatei {file} kann nicht verwendet werden: {detail}",
     "documents_damaged": "Die Dokumentdatei {file} ist beschädigt oder kann nicht gelesen werden.",
@@ -336,7 +372,14 @@
     "backup_exists": "Eine Sicherung namens {name} gibt es schon; sie wird nie ersetzt.",
     "backup_password_wrong": "Die Sicherung kann nicht entschlüsselt werden: Das Passwort im Docker-Secret backup_password ist falsch, oder die Sicherung ist beschädigt.",
     "restore_interrupted": "Die Wiederherstellung ist mittendrin fehlgeschlagen und konnte noch nicht zurückgenommen werden: {detail}. Der nächste Start des Programms bringt die Daten zurück.",
-    "restore_running": "Eine Wiederherstellung läuft. Jobs können wieder starten, sobald sie beendet ist."
+    "restore_running": "Eine Wiederherstellung läuft. Jobs können wieder starten, sobald sie beendet ist.",
+    "secret_missing": "{name}: Es wurde nichts eingegeben.",
+    "secret_mismatch": "{name}: Die beiden Eingaben unterscheiden sich.",
+    "password_too_short": "Das Passwort braucht mindestens {minimum} Zeichen.",
+    "password_too_long": "Das Passwort darf höchstens {maximum} Zeichen haben.",
+    "password_control_character": "Das Passwort darf keine Steuerzeichen wie einen Zeilenumbruch enthalten.",
+    "password_unreadable": "Die Passwortdatei {file} kann nicht gelesen werden.",
+    "password_unwritable": "Die Passwortdatei {file} kann nicht geschrieben werden."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -367,5 +410,222 @@
     "shell": "die interaktive Shell starten",
     "mcp": "den MCP-Server starten",
     "manage": "Django-Verwaltung"
+  },
+  "secret": {
+    "password": "Neues Passwort"
+  },
+  "access": {
+    "saved": "Passwort gespeichert. Browser-Sitzungen, die mit dem alten Passwort angemeldet sind, werden abgemeldet.",
+    "acceptable": "Das Passwort erfüllt die Regeln; gespeichert wurde nichts."
+  },
+  "web": {
+    "skip": "Zum Inhalt springen",
+    "logout": "Abmelden",
+    "yes": "ja",
+    "no": "nein",
+    "nav": {
+      "label": "Seiten",
+      "status": "Status",
+      "settings": "Einstellungen",
+      "backup": "Sicherung",
+      "app": "App"
+    },
+    "login": {
+      "title": "Anmelden",
+      "password": "Passwort",
+      "submit": "Anmelden",
+      "wait": "Zu viele Fehlversuche. Versuchen Sie es in {seconds} s erneut."
+    },
+    "setup": {
+      "code": "Einmal-Code",
+      "wrong_code": "Falscher Einmal-Code. Er steht im Container-Log und ändert sich bei jedem Start."
+    },
+    "password": {
+      "title": "Passwort",
+      "current": "Aktuelles Passwort",
+      "new": "Neues Passwort",
+      "repeat": "Neues Passwort wiederholen",
+      "mismatch": "Die beiden neuen Passwörter unterscheiden sich.",
+      "wrong_current": "Das aktuelle Passwort ist falsch.",
+      "submit": "Passwort ändern"
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "intro": "Diese Einstellungen werden in /data/settings/user_settings.xml gespeichert; der Befehl set ändert dieselben Werte.",
+      "save": "Speichern",
+      "reset": "Zurück zum Standard",
+      "default": "Standard: {value}.",
+      "fixed": "Eine Umgebungsvariable legt sie fest; sie geht einem gespeicherten Wert vor.",
+      "restart": "Sie wirkt nach einem Neustart des Containers.",
+      "saved": "Gespeichert: {key}."
+    },
+    "status": {
+      "title": "Status",
+      "system": "System",
+      "version": "Version {version}",
+      "events": "Letzte Ereignisse",
+      "no_events": "Keine Warnungen oder Fehler seit dem Start.",
+      "time": "Zeit",
+      "level": "Stufe",
+      "event": "Ereignis",
+      "error_id": "Fehler-ID",
+      "details": "Details"
+    },
+    "jobs": {
+      "title": "Jobs",
+      "none_running": "Es läuft kein Job.",
+      "progress": "{handled} von {total} Elementen",
+      "stop": "Anhalten",
+      "interrupted": "Unterbrochene Jobs",
+      "question": "Diese Jobs endeten, ohne fertig zu werden, zum Beispiel weil der Container stoppte. Fortsetzen?",
+      "resume": "Fortsetzen",
+      "starting": "wird fortgesetzt …",
+      "resumed": "Job {job} läuft im Hintergrund weiter.",
+      "busy": "Job {job} wird bereits fortgesetzt.",
+      "not_interrupted": "Job {job} ist nicht unterbrochen; nur unterbrochene Jobs lassen sich fortsetzen."
+    },
+    "backup": {
+      "title": "Sicherung",
+      "last": "Letzte Sicherung",
+      "create": "Jetzt sichern",
+      "verify": "Prüfen",
+      "restore": "Wiederherstellen …",
+      "restore_title": "Wiederherstellen",
+      "restore_now": "Jetzt wiederherstellen",
+      "cancel": "Abbrechen",
+      "confirm": "Mir ist klar, dass die Daten auf /data ersetzt werden. Vorher wird eine Sicherung des jetzigen Stands angelegt.",
+      "confirm_missing": "Bestätigen Sie zuerst die Wiederherstellung.",
+      "busy": "Eine andere Sicherungsaufgabe läuft; warten Sie, bis sie endet.",
+      "name": "Sicherung",
+      "created": "Angelegt",
+      "version": "Version",
+      "size": "Größe",
+      "encrypted": "Verschlüsselt",
+      "actions": "Aktionen",
+      "running": {
+        "backup": "Eine Sicherung wird angelegt …",
+        "verify": "Eine Sicherung wird geprüft …",
+        "restore": "Eine Sicherung wird wiederhergestellt. Währenddessen zeigt die Oberfläche eine Wartungsseite."
+      }
+    },
+    "maintenance": {
+      "title": "Wartung",
+      "text": "Eine Sicherung wird wiederhergestellt. Diese Seite lädt in {seconds} Sekunden neu."
+    },
+    "error": {
+      "title": "Fehler",
+      "back": "Zurück zur Statusseite",
+      "unexpected": "Etwas ist unerwartet schiefgegangen. Die Statusseite führt den Fehler mit seiner ID.",
+      "other": "Die Anfrage ist fehlgeschlagen.",
+      "400": "Die Anfrage wurde abgelehnt.",
+      "403": "Diese Seite dürfen Sie nicht öffnen.",
+      "404": "Diese Seite gibt es nicht.",
+      "405": "Diese Aktion ist hier nicht möglich.",
+      "413": "Die Anfrage ist zu groß."
+    },
+    "styleguide": {
+      "title": "Styleguide",
+      "intro": "Jedes Design-Token aus config/frontend/ui.json und jede Komponente der Oberfläche. Diese Seite gibt es nur im Dev-Container.",
+      "tokens": "Design-Tokens",
+      "token": "Token",
+      "value": "Wert",
+      "dark": "Dunkel",
+      "contrast": "Kontrast",
+      "contrast_intro": "Farben, die die Oberfläche übereinanderlegt: Text braucht 4,5:1, Rahmen von Bedienelementen und der Fokusring 3:1.",
+      "front": "Vorne",
+      "back": "Dahinter",
+      "scheme": "Schema",
+      "ratio": "Verhältnis",
+      "minimum": "Mindestens",
+      "result": "Ergebnis",
+      "sufficient": "ausreichend",
+      "too_low": "zu gering",
+      "components": "Komponenten",
+      "text": "Fließtext mit einem gedämpften Hinweis und Code:",
+      "link": "Ein Link",
+      "button": "Schaltfläche",
+      "quiet": "Zurückhaltende Schaltfläche",
+      "danger": "Gefährliche Aktion",
+      "disabled": "Nicht verfügbar",
+      "field": "Textfeld",
+      "choice": "Liste",
+      "option": "Eine Auswahl",
+      "check": "Kontrollkästchen",
+      "hint": "Ein Hinweis unter einem Feld.",
+      "message": "Eine neutrale Meldung.",
+      "message_ok": "Eine Meldung, dass etwas geklappt hat.",
+      "message_error": "Eine Meldung, dass etwas fehlgeschlagen ist.",
+      "progress": "Fortschritt",
+      "name": "Name",
+      "state": "Zustand",
+      "row_ok": "eine normale Zeile",
+      "row_error": "eine Zeile mit einem Fehler"
+    },
+    "flask": {
+      "backup": {
+        "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich mit dem Passwort an, das die Sicherung enthält."
+      },
+      "login": {
+        "wrong": "Falsches Passwort."
+      },
+      "password": {
+        "rules": "Mindestens {minimum} Zeichen."
+      },
+      "setup": {
+        "intro_code": "Es ist noch kein Passwort festgelegt. Geben Sie den Einmal-Code aus dem Container-Log ein (Ereignis web_setup_code) und wählen Sie das Passwort dieser Oberfläche.",
+        "intro_first_visit": "Es ist noch kein Passwort festgelegt. Wählen Sie das Passwort dieser Oberfläche.",
+        "submit": "Passwort speichern",
+        "terminal": "Es ist noch kein Passwort festgelegt. Legen Sie es in einem Terminal des Containers fest:",
+        "title": "Passwort festlegen"
+      }
+    },
+    "django": {
+      "login": {
+        "username": "Benutzername",
+        "wrong": "Falscher Benutzername oder falsches Passwort."
+      },
+      "setup": {
+        "title": "Administratorkonto anlegen",
+        "intro_code": "Es gibt noch kein Konto. Geben Sie den Einmal-Code aus dem Container-Log ein (Ereignis web_setup_code) und legen Sie das erste Administratorkonto an.",
+        "intro_first_visit": "Es gibt noch kein Konto. Legen Sie das erste Administratorkonto an.",
+        "terminal": "Es gibt noch kein Konto. Legen Sie das erste Administratorkonto in einem Terminal des Containers an:",
+        "submit": "Konto anlegen"
+      },
+      "password": {
+        "rules": "Mindestens {minimum} Zeichen, nicht nur Ziffern, kein gängiges Passwort und nicht ähnlich dem Benutzernamen.",
+        "saved": "Passwort gespeichert. Andere Browser, die mit diesem Konto angemeldet sind, werden abgemeldet."
+      },
+      "settings": {
+        "admin_only": "Nur Administratoren ändern diese Einstellungen."
+      },
+      "backup": {
+        "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich mit einem Konto an, das die Sicherung enthält."
+      },
+      "nav": {
+        "admin": "Verwaltung"
+      },
+      "account": "Angemeldet als {user}"
+    }
+  },
+  "vue": {
+    "events": {
+      "search": "Ereignisse durchsuchen",
+      "levels": "Stufen",
+      "shown": "{shown} von {total} Ereignissen angezeigt",
+      "none_match": "Kein Ereignis passt zum Filter.",
+      "loading": "Die Ereignisse werden geladen …",
+      "failed": "Die Ereignisse konnten nicht geladen werden. Laden Sie die Seite neu; ist Ihre Sitzung abgelaufen, melden Sie sich erneut an."
+    },
+    "app": {
+      "title": "App",
+      "not_built": "Die App ist noch nicht gebaut: Führen Sie scripts/dev scripts/vue.py build aus.",
+      "nav": "Ansichten",
+      "overview": "Übersicht",
+      "events": "Ereignisse",
+      "by_level": "Ereignisse nach Stufe",
+      "count": "{level}: {count}",
+      "newest": "Neuestes Ereignis",
+      "reload": "Neu laden"
+    }
   }
 }

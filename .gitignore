@@ -16,6 +16,9 @@ CLAUDE.local.md
 # Built from data/migrations/reference and data/seed, never committed (DAT-09)
 /data/reference.sqlite*
 
+# Built by scripts/vue.py (UI-10), never committed  aquarium:block vue
+/src/app/entrypoints/web/static/build/
+
 # Python
 __pycache__/
 *.py[cod]

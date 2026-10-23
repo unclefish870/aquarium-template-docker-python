@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ t("web.styleguide.title") }}{% endblock %}
+{% block content %}
+<h1>{{ t("web.styleguide.title") }}</h1>
+<p>{{ t("web.styleguide.intro") }}</p>
+
+<h2>{{ t("web.styleguide.tokens") }}</h2>
+<table>
+  <thead>
+    <tr>
+      <th scope="col">{{ t("web.styleguide.token") }}</th>
+      <th scope="col">{{ t("web.styleguide.value") }}</th>
+      <th scope="col">{{ t("web.styleguide.dark") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for name, value, dark in tokens %}
+    <tr>
+      <td>{% if name in colors %}<span class="swatch swatch-{{ name }}"></span> {% endif %}<code>--{{ name }}</code></td>
+      <td><code>{{ value }}</code></td>
+      <td>{% if dark %}<code>{{ dark }}</code>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>{{ t("web.styleguide.contrast") }}</h2>
+<p>{{ t("web.styleguide.contrast_intro") }}</p>
+<table>
+  <thead>
+    <tr>
+      <th scope="col">{{ t("web.styleguide.front") }}</th>
+      <th scope="col">{{ t("web.styleguide.back") }}</th>
+      <th scope="col">{{ t("web.styleguide.scheme") }}</th>
+      <th scope="col">{{ t("web.styleguide.ratio") }}</th>
+      <th scope="col">{{ t("web.styleguide.minimum") }}</th>
+      <th scope="col">{{ t("web.styleguide.result") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for pair in contrasts %}
+    <tr{% if not pair.sufficient %} class="error"{% endif %}>
+      <td><code>{{ pair.foreground }}</code></td>
+      <td><code>{{ pair.background }}</code></td>
+      <td>{{ pair.scheme }}</td>
+      <td>{{ pair.ratio }}:1</td>
+      <td>{{ pair.minimum }}:1</td>
+      <td>{{ t("web.styleguide.sufficient" if pair.sufficient else "web.styleguide.too_low") }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>{{ t("web.styleguide.components") }}</h2>
+<p>{{ t("web.styleguide.text") }} <span class="hint">{{ t("web.styleguide.hint") }}</span> <code>serve</code>, <a href="#main">{{ t("web.styleguide.link") }}</a></p>
+<pre><code>docker exec -it &lt;container&gt; {{ program.name }} status</code></pre>
+<div class="actions">
+  <button type="button">{{ t("web.styleguide.button") }}</button>
+  <button type="button" class="quiet">{{ t("web.styleguide.quiet") }}</button>
+  <button type="button" class="danger">{{ t("web.styleguide.danger") }}</button>
+  <button type="button" disabled>{{ t("web.styleguide.disabled") }}</button>
+</div>
+<form class="narrow">
+  <label for="sample-field">{{ t("web.styleguide.field") }}</label>
+  <input id="sample-field" name="field" aria-describedby="sample-hint">
+  <p id="sample-hint" class="hint">{{ t("web.styleguide.hint") }}</p>
+  <label for="sample-choice">{{ t("web.styleguide.choice") }}</label>
+  <select id="sample-choice" name="choice"><option>{{ t("web.styleguide.option") }}</option></select>
+  <p>
+    <input id="sample-check" name="check" type="checkbox">
+    <label for="sample-check">{{ t("web.styleguide.check") }}</label>
+  </p>
+</form>
+<div class="messages">
+  <p class="message">{{ t("web.styleguide.message") }}</p>
+  <p class="message ok">{{ t("web.styleguide.message_ok") }}</p>
+  <p class="message error">{{ t("web.styleguide.message_error") }}</p>
+</div>
+<p><label for="sample-progress">{{ t("web.styleguide.progress") }}</label><progress id="sample-progress" max="10" value="4"></progress></p>
+<table>
+  <thead><tr><th scope="col">{{ t("web.styleguide.name") }}</th><th scope="col">{{ t("web.styleguide.state") }}</th></tr></thead>
+  <tbody>
+    <tr><td>{{ t("web.styleguide.row_ok") }}</td><td>info</td></tr>
+    <tr class="error"><td>{{ t("web.styleguide.row_error") }}</td><td>error</td></tr>
+  </tbody>
+</table>
+{% endblock %}

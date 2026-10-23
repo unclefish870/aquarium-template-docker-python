@@ -134,7 +134,9 @@ correctly.
 | `--lang <code>` | language of messages |
 | `--no-color` | no colors; the environment variable `NO_COLOR` does the same |
 
-Only these options have short forms. There are no commands `help` or `ver` and no `/?`, in the shell neither.
+Only these options have short forms. There are no commands `help` or `ver` and no `/?`, in the shell neither. The one
+exception to "also after the command" is `manage` (UI-04): every word after it goes to Django unchanged, so the
+program's own options stand before it.
 
 **Why.** Users and scripts expect `--help` and `--version`. A small, fixed set of global options works the same in
 every Aquarium program.

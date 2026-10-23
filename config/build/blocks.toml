@@ -10,7 +10,9 @@
 # Packages: "requirements" lists what a block needs at runtime, "requirements_dev" what it needs in the dev stage
 # (complete, including packages that also run at runtime). A package stays in requirements.txt while a remaining
 # block needs it at runtime, otherwise in requirements-dev.txt while one needs it in the dev stage, otherwise it
-# is removed. Toolchain entries stay while a remaining block lists them.
+# is removed. Toolchain entries stay while a remaining block lists them. "npm" lists the packages of
+# frontend/package.json a block needs; a package stays while a remaining block lists it, and the lock file and the
+# npm entries of the toolchain follow it.
 
 [core]
 # always present, never pruned (BLK-01)
@@ -19,7 +21,7 @@ files = [
     ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "data/README.md",
     "docs/build.md", "docs/cli.md", "docs/configuration.md", "docs/data.md", "docs/operations.md",
-    "pyproject.toml", "requirements.txt", "requirements-dev.txt",
+    "docs/security.md", "pyproject.toml", "requirements.txt", "requirements-dev.txt",
     "scripts/dev", "scripts/gates", "scripts/hooks/**", "scripts/fetch_toolchain.py", "scripts/toolchain.py",
     "scripts/update_toolchain", "scripts/mirror_base_image", "scripts/generate_docs.py",
     "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/kernel/**",
@@ -125,7 +127,7 @@ requires = ["user-db"]
 texts = [
     "jobs", "command.dir_job", "command.type_job", "command.stop_job", "command.resume_job", "command.retry_job",
     "error.job_not_found", "error.job_running", "error.job_not_running", "error.job_task_unknown",
-    "error.item_unexpected", "error.restore_running",
+    "error.item_unexpected", "error.restore_running", "web.jobs",
 ]
 identifiers = ["app.modules.jobs", "JobRunner", "SqliteJobStore", "render_job"]
 
@@ -165,7 +167,8 @@ texts = [
     "backup", "command.backup", "command.dir_backup", "command.verify", "command.restore", "error.backup_not_found",
     "error.backup_damaged", "error.backup_unwritable", "error.backup_unreadable", "error.backup_too_new",
     "error.backup_other_program", "error.backup_password_missing", "error.restore_jobs_running",
-    "error.restore_failed", "error.backup_exists", "error.restore_interrupted",
+    "error.restore_failed", "error.backup_exists", "error.restore_interrupted", "web.backup", "web.nav.backup",
+    "web.maintenance", "web.flask.backup", "web.django.backup",
 ]
 identifiers = ["app.modules.backup", "CreateBackup", "RestoreBackup", "render_backup", "SETTINGS_SCHEMA"]
 
@@ -198,24 +201,86 @@ requirements = [
     "requests-oauthlib", "urllib3"
 ]
 
-[block.web-flask]
-requirements = ["blinker", "click", "flask", "itsdangerous", "jinja2", "markupsafe", "waitress", "werkzeug"]
+[block.web]
+# what both web blocks share: `serve` with Waitress, the site, background operations, `/llms.txt`, host check,
+# secret key, login throttle, the settings and status values, the theme from ui.json, htmx and the styles (UI-02,
+# UI-11); goes with both
+files = ["src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**"]
+requires = ["web-flask | web-django"]
+requirements = ["waitress"]
 toolchain = ["biome"]
+texts = ["web", "settings.label", "command.serve"]
+identifiers = [
+    "app.entrypoints.web", "WebServer", "WebParts", "WebSettings", "web.allowed_hosts", "WEB_ALLOWED_HOSTS",
+    "_wire_web", "settings.label",
+]
+
+[block.web-flask]
+# Flask with security.py, one password, login, settings, status and backup pages (UI-03); the password with
+# `edit password` (module access)
+files = [
+    "src/app/entrypoints/web_flask/**", "src/app/modules/access/**", "src/app/entrypoints/cli/render_access.py",
+    "tests/unit/web_flask/**", "tests/unit/modules/access/**", "tests/integration/test_flask_program.py",
+]
+requires = ["web"]
+requirements = ["blinker", "click", "flask", "itsdangerous", "jinja2", "markupsafe", "werkzeug"]
+texts = [
+    "web.flask", "access", "secret.password", "command.edit_password", "error.password_too_short",
+    "error.password_too_long", "error.password_control_character", "error.password_unreadable",
+    "error.password_unwritable",
+]
+identifiers = [
+    "app.entrypoints.web_flask", "app.modules.access", "FlaskInterface", "PasswordFile", "SetPassword",
+    "CheckPassword", "PasswordReport", "render_password", "edit_password", "edit password", "_flask(",
+]
 
 [block.web-django]
-requirements = ["asgiref", "django", "sqlparse", "waitress", "whitenoise"]
+# Django with WhiteNoise, accounts with the administrator role, login, settings, status and backup pages, the
+# admin, the router to the reference database, `manage` (UI-04); its own database /data/web.sqlite (E130)
+files = [
+    "src/app/entrypoints/web_django/**", "tests/unit/web_django/**", "tests/integration/test_django_program.py",
+]
+requires = ["web"]
+requirements = ["asgiref", "django", "sqlparse", "whitenoise"]
 requirements_dev = [
     "asgiref", "django", "django-stubs", "django-stubs-ext", "sqlparse", "types-pyyaml", "typing-extensions"
 ]
-toolchain = ["biome"]
-
-[block.tailwind]
-toolchain = ["tailwindcss"]
+texts = ["web.django", "command.manage", "error.web_database_too_new"]
+identifiers = [
+    "app.entrypoints.web_django", "DjangoInterface", "web_db", "ACCOUNT_CREATED", "WEB_MIGRATION_APPLIED",
+    "account_created", "web_migration_applied",
+]
 
 [block.vue]
+# Vue islands (UI-08, UI-09): frontend/ with Vite, TypeScript, ESLint, vue-tsc and Vitest, the events island of the
+# status page and its JSON endpoint; Node.js and the npm packages in the build only (UI-10)
+files = [
+    "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
+    "scripts/vue.py", "tests/integration/test_vue_script.py",
+]
+requires = ["web"]
 toolchain = ["node"]
+npm = [
+    "@vitejs/plugin-vue", "@vue/test-utils", "eslint", "eslint-plugin-vue", "jsdom", "typescript",
+    "typescript-eslint", "vite", "vitest", "vue", "vue-tsc",
+]
+texts = ["vue.events"]
+identifiers = [
+    "scripts/vue.py", "app.entrypoints.web.islands", "events_island", "events_json", "vue_views", "data-island",
+]
+
+[block.vue-app]
+# the Vue app (UI-08, level 3): Vue Router and Pinia, one page under /app/ behind the same login, its views (E132)
+files = ["frontend/src/app/**", "frontend/tests/app/**"]
+requires = ["vue"]
+npm = ["pinia", "vue-router"]
+texts = ["vue.app", "web.nav.app"]
+identifiers = ["app.entrypoints.web.vue_app", "vue_app", "src/app/main.ts"]
 
 [block.playwright]
+# the interface in a real browser: keyboard, focus, labels, CSP, theme, style guide (UI-12, UI-14)
+files = ["tests/browser/**"]
+requires = ["web"]
 requirements_dev = ["greenlet", "playwright", "pyee", "typing-extensions"]
 toolchain = ["chromium-headless-shell"]
 

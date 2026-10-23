@@ -4,8 +4,8 @@ import io
 import json
 import logging
 import re
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
@@ -14,6 +14,9 @@ from app.catalog.commands import COMMANDS
 from app.catalog.model import Argument, Command, Kind, Level
 from app.entrypoints.application import Application, StartOptions, Terminal
 from app.entrypoints.cli import render
+from app.entrypoints.cli.help import argument_label, usage
+from app.entrypoints.cli.output import Output
+from app.entrypoints.cli.parser import program_words
 from app.entrypoints.cli.run import execute, main
 from app.kernel.errors import (
     AdapterError,
@@ -31,7 +34,7 @@ from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import CheckResult, HealthReport, SettingEntry, SettingsView
 from app.platform.i18n import Translator, load_texts
 from app.platform.secrets import SecretRegistry, SecretsReader
-from conftest import settings_with
+from conftest import Answer, settings_with
 
 ROOT = Path(__file__).resolve().parents[3]
 # Test commands, so that the core's CLI tests need no building block.
@@ -307,6 +310,14 @@ def test_session_commands_start_their_session(calls: Calls) -> None:
     assert calls.received == []
 
 
+@pytest.mark.parametrize("option", ["--dry-run", "-n", "--json", "--yes"])
+def test_a_session_refuses_options_it_cannot_honour(calls: Calls, option: str) -> None:
+    outcome = _run(_app(calls), option, "shell")
+    assert outcome.code == ExitCode.USAGE
+    flag = {"-n": "--dry-run"}.get(option, option)
+    assert outcome.err == f"Error: {flag} does not apply to shell, which runs on its own.\n"
+
+
 def test_an_input_error_is_rejected_without_error_id(
     calls: Calls, events: pytest.LogCaptureFixture
 ) -> None:
@@ -560,3 +571,202 @@ def test_help_json_names_the_error_schema(calls: Calls) -> None:
     catalog = json.loads(_run(_app(calls), "--help", "--json").out)
     error = catalog["error_output_schema"]["properties"]["error"]
     assert error["required"] == ["message", "exit_code", "error_id"]
+
+
+# A command with a secret argument (Kind.SECRET): asked, never typed (SEC-09).
+EDIT_NOTE = Command(
+    verb="edit",
+    object="note",
+    arguments=(
+        Argument("title", Kind.TEXT, positional=True, required=True),
+        Argument("code", Kind.SECRET, required=True),
+    ),
+    examples=("edit note shopping",),
+    result=SettingsView,
+    exit_codes=(ExitCode.SUCCESS, ExitCode.USAGE),
+    level=Level.ADMIN,
+    changes_data=True,
+)
+SECRET_TEXTS = {
+    "command.edit_note.summary": "lock a note",
+    "command.edit_note.description": "Locks a note with a code.",
+    "command.edit_note.arguments.title": "the note",
+    "command.edit_note.arguments.code": "the code; asked",
+    "secret.code": "Code",
+}
+
+
+def _secret_app(calls: Calls) -> Application:
+    app = _app(calls, {"edit_note": VIEW})
+    texts = {language: texts | SECRET_TEXTS for language, texts in TEXTS.items()}
+    return replace(app, commands=(*CORE, EDIT_NOTE), translator=Translator(texts, "en"))
+
+
+@pytest.fixture
+def edit_renderer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(render.RENDERERS, "edit_note", render.render_settings)
+
+
+@pytest.mark.usefixtures("edit_renderer")
+def test_a_secret_is_asked_twice_on_a_terminal(calls: Calls) -> None:
+    run = _run(_secret_app(calls), "edit", "note", "shopping", stdin=Tty("s3cret\ns3cret\n"))
+    assert run.code == ExitCode.SUCCESS
+    assert run.err.startswith("Code: Code (again): ")
+    assert calls.received == [
+        ("edit_note", {"title": "shopping", "code": "s3cret", "dry_run": False})
+    ]
+
+
+@pytest.mark.usefixtures("edit_renderer")
+def test_without_a_terminal_a_secret_is_one_line_of_stdin(calls: Calls) -> None:
+    run = _run(_secret_app(calls), "edit", "note", "shopping", stdin=io.StringIO("s3cret\r\n"))
+    assert run.code == ExitCode.SUCCESS
+    assert run.err == ""
+    assert calls.received[0][1]["code"] == "s3cret"
+
+
+@pytest.mark.parametrize(
+    ("terminal", "typed", "message"),
+    [
+        (Tty, "one\ntwo\n", "Code: the two entries differ."),
+        (Tty, "\n\n", "Code: nothing was entered."),
+        (Tty, "", "Code: nothing was entered."),
+        (io.StringIO, "", "Code: nothing was entered."),
+    ],
+)
+def test_a_differing_or_missing_secret_is_a_wrong_invocation(
+    calls: Calls, terminal: type[io.StringIO], typed: str, message: str
+) -> None:
+    run = _run(_secret_app(calls), "edit", "note", "shopping", stdin=terminal(typed))
+    assert run.code == ExitCode.USAGE
+    assert message in run.err
+    assert calls.received == []
+
+
+def test_a_secret_never_stands_on_the_command_line(calls: Calls) -> None:
+    app = _secret_app(calls)
+    for argv in (["shopping", "s3cret"], ["shopping", "--code", "s3cret"]):
+        assert _run(app, "edit", "note", *argv, stdin=Tty("x\nx\n")).code == ExitCode.USAGE
+    assert calls.received == []
+    help_text = _run(app, "edit", "note", "--help").out
+    assert "Usage: myprog edit note <title>\n" in help_text
+    assert "  (code)   the code; asked" in help_text
+    described = json.loads(_run(app, "edit", "note", "--help", "--json").out)
+    assert described["arguments"][1]["kind"] == "secret"
+
+
+def test_the_secret_is_not_logged_with_the_arguments(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setitem(render.RENDERERS, "edit_note", render.render_settings)
+    caplog.set_level(logging.INFO)
+    _run(_secret_app(calls), "edit", "note", "shopping", stdin=io.StringIO("s3cret\n"))
+    (started,) = [record for record in caplog.records if record.msg is Event.RUN_STARTED]
+    assert started.__dict__["arg_title"] == "shopping"
+    assert "arg_code" not in started.__dict__
+    assert "s3cret" not in caplog.text
+
+
+RELAY = Command(
+    verb="relay",
+    object=None,
+    arguments=(Argument("words", Kind.REST),),
+    examples=("relay check --help",),
+    result=None,
+    exit_codes=(ExitCode.SUCCESS, ExitCode.UNEXPECTED, ExitCode.USAGE),
+    level=Level.ADMIN,
+    session=True,
+)
+
+
+def _relay_app(calls: Calls, received: list[tuple[str, ...]]) -> Application:
+    def relay(_app: Application, _terminal: Terminal, words: Sequence[str]) -> ExitCode:
+        received.append(tuple(words))
+        return ExitCode.SUCCESS
+
+    app = _app(calls)
+    texts = {
+        language: texts
+        | {
+            "command.relay.summary": "hand words on",
+            "command.relay.description": "Hands every word on.",
+            "command.relay.arguments.words": "the words",
+        }
+        for language, texts in TEXTS.items()
+    }
+    return replace(
+        app,
+        commands=(*CORE, RELAY),
+        sessions={**app.sessions, "relay": relay},
+        translator=Translator(texts, "en"),
+    )
+
+
+def test_the_words_after_a_rest_command_go_on_unchanged(calls: Calls) -> None:
+    """`manage` hands Django even `--help` and `-v`; options of the program come before it."""
+    received: list[tuple[str, ...]] = []
+    app = _relay_app(calls, received)
+    run = _run(app, "-q", "relay", "check", "--help", "-v", "--json")
+    assert (run.code, run.out) == (ExitCode.SUCCESS, "")
+    assert received == [("check", "--help", "-v", "--json")]
+    assert _run(app, "relay").code == ExitCode.SUCCESS
+    assert received == [("check", "--help", "-v", "--json"), ()]
+    assert _run(app, "--bogus", "relay", "check").code == ExitCode.USAGE
+    assert "myprog relay [<words> ...]" in _run(app, "--help", "relay").out
+    assert _run(app, "relay", "--help").out == ""
+    assert received[-1] == ("--help",)
+
+
+def test_the_program_reads_only_the_words_up_to_a_rest_command() -> None:
+    commands = (*CORE, RELAY)
+    assert program_words(["-v", "relay", "x", "-q"], commands) == ["-v", "relay"]
+    assert program_words(["--lang", "de", "relay"], commands) == ["--lang", "de", "relay"]
+    assert program_words(["status", "-q"], commands) == ["status", "-q"]
+    assert program_words([], commands) == []
+
+
+def test_the_help_names_the_rest_as_words() -> None:
+    (argument,) = RELAY.arguments
+    assert usage("myprog", RELAY) == "myprog relay [<words> ...]"
+    assert argument_label(argument) == "<words> ..."
+
+
+def test_control_characters_in_names_reach_the_terminal_escaped() -> None:
+    """SEC-01: a file name cannot set the window title, clear the screen or reverse text."""
+    stdout, stderr = io.StringIO(), io.StringIO()
+    output = Output(stdout, stderr, Translator(TEXTS, "en"), no_color=True)
+    output.lines(["a\x1b]0;title\x07b.txt\tok", "plain", "x\nError: forged"])
+    output.notes(["x\ry"])
+    output.error("/data/x\x1b[2J\u202ey")
+    assert stdout.getvalue() == "a\\u001b]0;title\\u0007b.txt\tok\nplain\nx\\u000aError: forged\n"
+    assert stderr.getvalue() == "x\\u000dy\nError: /data/x\\u001b[2J\\u202ey\n"
+
+
+def test_json_output_escapes_what_json_dumps_leaves_raw() -> None:
+    stdout = io.StringIO()
+    Output(stdout, io.StringIO(), Translator(TEXTS, "en"), no_color=True).json(
+        {"name": "a\x9b\u202e\U000e0001b\n"}
+    )
+    assert json.loads(stdout.getvalue()) == {"name": "a\x9b\u202e\U000e0001b\n"}
+    assert "\\u009b\\u202e\\udb40\\udc01b\\n" in stdout.getvalue()
+
+
+def test_the_error_prefix_keeps_its_color_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    stderr = Answer()
+    Output(io.StringIO(), stderr, Translator(TEXTS, "en"), no_color=False).error("x\x1by")
+    assert stderr.getvalue() == "\x1b[31mError:\x1b[0m x\\u001by\n"
+
+
+# aquarium:begin block web
+def test_a_service_logs_at_the_level_of_the_settings(calls: Calls) -> None:
+    """LOG-04: `serve` without -v or -q leaves the stderr level to `log.level`."""
+    starter = Starter(_app(calls))
+    terminal = Terminal(io.StringIO(), io.StringIO(), io.StringIO())
+    main(["serve"], starter, terminal)
+    assert starter.options == StartOptions(None, None)
+    main(["serve", "-v"], starter, terminal)
+    assert starter.options == StartOptions(None, logging.INFO)
+
+
+# aquarium:end block web

@@ -50,6 +50,9 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `retry` | retry the failed items of a job |
 | `undo` | reverse the changes of a job |
 | `run` | start a defined task as a job |
+| `serve` | start the web server |
+| `edit` | change fields of an object |
+| `manage` | Django administration |
 
 ### Commands
 
@@ -512,6 +515,79 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium run checksum --help --json` shows the schema.
 
+#### `serve`
+
+Start the web interface.
+
+Serves the web interface on port 8080 until the container stops (docker stop) or Ctrl+C. Pages need a login; /health and /llms.txt do not. Logs at log.level.
+
+```text
+aquarium serve
+```
+
+Examples:
+
+```text
+aquarium serve
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+
+Starts a session; not available as an MCP tool.
+
+#### `edit password`
+
+Set the password of the web interface.
+
+Asks for the new password twice without showing it; without a terminal it reads one line from standard input. Stores only a salted hash in /data/web. Browser sessions signed in with the old password end.
+
+```text
+aquarium edit password
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `(password)` | the new password, at least 8 characters; asked, never typed on the command line |
+
+Examples:
+
+```text
+aquarium edit password
+aquarium edit password --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit password --help --json` shows the schema.
+
+#### `manage`
+
+Run a Django administration command.
+
+Runs a command of Django's manage.py, for example createsuperuser or changepassword <name>. Everything after manage goes to Django unchanged; the program's own options come before it. The database of the web interface is brought up to date first.
+
+```text
+aquarium manage [<arguments> ...]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<arguments> ...` | the Django command and its arguments |
+
+Examples:
+
+```text
+aquarium manage createsuperuser
+aquarium manage changepassword anna
+aquarium manage check
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+
+Starts a session; not available as an MCP tool.
+
 ### Exit codes
 
 | Code | Meaning |
@@ -581,6 +657,9 @@ Jedes Verb hat eine feste Bedeutung (CLI-04); neue Verben kommen hierher.
 | `retry` | die fehlgeschlagenen Elemente eines Jobs wiederholen |
 | `undo` | die Änderungen eines Jobs rückgängig machen |
 | `run` | eine definierte Aufgabe als Job starten |
+| `serve` | den Web-Server starten |
+| `edit` | Felder eines Objekts ändern |
+| `manage` | Django-Verwaltung |
 
 ### Befehle
 
@@ -1042,6 +1121,79 @@ Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Berechtigungsstufe: `
 Fragt nach; `--yes` bestätigt, `--dry-run` zeigt nur die Wirkung.
 
 Ausgabe mit `--json`: Schema-Version 1; `aquarium run checksum --help --json` zeigt das Schema.
+
+#### `serve`
+
+Die Weboberfläche starten.
+
+Stellt die Weboberfläche auf Port 8080 bereit, bis der Container stoppt (docker stop) oder Strg+C. Die Seiten brauchen eine Anmeldung, /health und /llms.txt nicht. Protokolliert in der Stufe log.level.
+
+```text
+aquarium serve
+```
+
+Beispiele:
+
+```text
+aquarium serve
+```
+
+Exit-Codes: `0`, `1`, `2`, `3`, `6`. Berechtigungsstufe: `admin`.
+
+Startet eine Sitzung; nicht als MCP-Werkzeug verfügbar.
+
+#### `edit password`
+
+Das Passwort der Weboberfläche festlegen.
+
+Fragt das neue Passwort zweimal ab, ohne es anzuzeigen; ohne Terminal liest es eine Zeile von der Standardeingabe. Speichert nur einen gesalzenen Hash in /data/web. Browser-Sitzungen mit dem alten Passwort enden.
+
+```text
+aquarium edit password
+```
+
+| Argument | Bedeutung |
+| --- | --- |
+| `(password)` | das neue Passwort, mindestens 8 Zeichen; wird abgefragt, nie auf der Befehlszeile eingegeben |
+
+Beispiele:
+
+```text
+aquarium edit password
+aquarium edit password --dry-run
+```
+
+Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Berechtigungsstufe: `admin`.
+
+Ändert Daten; `--dry-run` zeigt nur die Wirkung.
+
+Ausgabe mit `--json`: Schema-Version 1; `aquarium edit password --help --json` zeigt das Schema.
+
+#### `manage`
+
+Einen Django-Verwaltungsbefehl ausführen.
+
+Führt einen Befehl von Djangos manage.py aus, zum Beispiel createsuperuser oder changepassword <name>. Alles nach manage geht unverändert an Django; die eigenen Optionen des Programms stehen davor. Die Datenbank der Weboberfläche wird zuerst auf den neuesten Stand gebracht.
+
+```text
+aquarium manage [<arguments> ...]
+```
+
+| Argument | Bedeutung |
+| --- | --- |
+| `<arguments> ...` | der Django-Befehl und seine Argumente |
+
+Beispiele:
+
+```text
+aquarium manage createsuperuser
+aquarium manage changepassword anna
+aquarium manage check
+```
+
+Exit-Codes: `0`, `1`, `2`, `3`, `6`. Berechtigungsstufe: `admin`.
+
+Startet eine Sitzung; nicht als MCP-Werkzeug verfügbar.
 
 ### Exit-Codes
 

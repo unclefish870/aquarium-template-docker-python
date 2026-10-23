@@ -11,13 +11,13 @@ from app.platform.files import read_toml
 
 
 def read_program_info(pyproject: Path) -> ProgramInfo:
-    """Reads name and version from pyproject.toml, the single place of both (PRI-13, SET-10).
+    """Reads name, version, description and repository from pyproject.toml (PRI-13, SET-10).
 
     Args:
         pyproject: The file pyproject.toml.
 
     Returns:
-        Name, version, Python version and architecture.
+        The program's facts and the platform it runs on.
 
     Raises:
         ConfigError: The file is missing or has no name or version.
@@ -28,7 +28,16 @@ def read_program_info(pyproject: Path) -> ProgramInfo:
         raise ConfigError(
             "config_invalid", file=str(pyproject), detail="[project] needs name and version"
         )
-    return ProgramInfo(name, version, platform.python_version(), platform.machine())
+    description = project.get("description")
+    repository = project.get("urls", {}).get("Repository")
+    return ProgramInfo(
+        name,
+        version,
+        platform.python_version(),
+        platform.machine(),
+        description if isinstance(description, str) else "",
+        repository if isinstance(repository, str) else "",
+    )
 
 
 def free_bytes(folder: Path) -> int | None:

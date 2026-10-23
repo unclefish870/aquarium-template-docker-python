@@ -35,6 +35,7 @@ FOLDERS = {
     "tool": "tools",
     "browser": "browsers",
     "deb": "debs",
+    "npm": "npm",
     "model": "models",
 }
 CHUNK = 1 << 20

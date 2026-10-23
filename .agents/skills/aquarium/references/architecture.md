@@ -239,7 +239,7 @@ src/app/
   kernel/                   errors, exit codes, log events, Settings, AppPaths
   platform/                 config loaders, logging, i18n, secrets reader, system services
   catalog/                  command catalog (CLI-02)
-  entrypoints/              cli/ shell/ web_flask/ web_django/ mcp/
+  entrypoints/              cli/ shell/ web/ web_flask/ web_django/ mcp/
   modules/<name>/           domain/ application/ adapters/
 config/
   build/                    targets.toml, blocks.toml
@@ -249,14 +249,15 @@ config/
 data/
   migrations/               reference/, user/
   seed/                     reference data as CSV
-frontend/                   Tailwind and Vue sources (building blocks)
+frontend/                   Vue sources (building blocks vue, vue-app)
 deploy/                     deployment target templates
 docs/                       program documentation (DOC-03), adr/
 records/                    project records (DOC-02), never in the image
 playground/                 only while variants are compared (PLN-20), never in the image
 chat/                       chat package: core instruction and generated knowledge file (DOC-13)
-scripts/                    dev, gates, prune, update_toolchain, mirror_base_image, update_standards, generators
-tests/                      unit/ contract/ integration/ e2e/ structure/ fakes/ fixtures/
+scripts/                    dev, gates, prune, update_toolchain, mirror_base_image, update_standards, generators,
+                            vue.py (vue)
+tests/                      unit/ contract/ integration/ e2e/ structure/ fakes/ fixtures/ browser/ (playwright)
 .agents/skills/aquarium/    the rule set
 .github/  .devcontainer/  Dockerfile  compose.yaml  compose.dev.yaml  .dockerignore
 pyproject.toml  requirements.txt  requirements-dev.txt  cliff.toml

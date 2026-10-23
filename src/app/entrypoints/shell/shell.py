@@ -3,6 +3,7 @@
 import contextlib
 import shlex
 import sys
+from collections.abc import Sequence
 
 from app.entrypoints.application import Application, Terminal
 from app.entrypoints.cli.output import Output
@@ -13,7 +14,11 @@ with contextlib.suppress(ImportError):
     import readline  # noqa: F401 - line editing and history for input()
 
 
-def run_shell(app: Application, terminal: Terminal) -> ExitCode:
+def run_shell(
+    app: Application,
+    terminal: Terminal,
+    arguments: Sequence[str] = (),  # noqa: ARG001
+) -> ExitCode:
     """Reads and runs commands until `exit` or the end of the input (Ctrl+D)."""
     output = Output(terminal.stdout, terminal.stderr, app.translator, no_color=terminal.no_color)
     output.message("shell.welcome", program=app.program.name, version=app.program.version)

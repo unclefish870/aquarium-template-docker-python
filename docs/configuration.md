@@ -18,6 +18,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `config/backend/app_config.yaml` | every setting with its default; the keys users may change | the developer | replaced |
 | `config/backend/logging.yaml` | log format and handlers | the developer | replaced |
 | `config/frontend/i18n/<language>.json` | every text users see | the developer, translators | replaced |
+| `config/frontend/ui.json` | the look of the web interface: colors (light and dark), spacing, fonts as design tokens, served as `/theme.css`; the dev container shows all of them on `/styleguide` | the developer | replaced | <!-- aquarium:block web --> |
 | `config/settings/user_settings.default.xml` | template of the user settings | the developer | replaced |
 | `/data/settings/user_settings.xml` | your settings | the program, through `set` | never touched |
 | `pyproject.toml`, `config/build/*.toml` | name, version, build | the developer | replaced |
@@ -25,6 +26,9 @@ The format of a file tells who owns it and whether an update replaces it.
 | `data/migrations/reference/*.sql`, `data/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | <!-- aquarium:block reference-db --> |
 | `/data/user.sqlite` | your data: everything the program stores for you | the program | migrated, never replaced | <!-- aquarium:block user-db --> |
 | `/data/user.tinydb` | documents without a fixed structure, for example tool output | the program | never touched | <!-- aquarium:block tinydb --> |
+| `/data/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | <!-- aquarium:block web --> |
+| `/data/web/password` | the salted hash of the web password | the program, through `edit password` and the web interface | never touched; part of every backup | <!-- aquarium:block web-flask --> |
+| `/data/web.sqlite` | Django's database: accounts, sessions, the admin's log | the program, through the web interface, the admin and `manage` | migrated at the next start of `serve` or `manage`, after a backup; never replaced; part of every backup | <!-- aquarium:block web-django --> |
 
 The program manages `user_settings.xml`; change settings with `set`, not by hand. Comments in the file are not kept.
 A file that cannot be read is kept as `user_settings.xml.damaged-<time>` and replaced by the template; an older file is
@@ -67,6 +71,11 @@ next start.
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | no | – | seconds after which an external program is stopped | <!-- aquarium:block tool-adapter --> |
 | `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed` | no | – | the events that send a notification | <!-- aquarium:block notifications --> |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | no | – | seconds per service, and how long the program waits for them at its end | <!-- aquarium:block notifications --> |
+| `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | no | – | how the first password (Flask) or the first administrator account (Django) is set: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | <!-- aquarium:block web --> |
+| `web.allowed_hosts` | host names, comma-separated | empty | yes | `WEB_ALLOWED_HOSTS` | host names the web interface answers to besides `localhost` and IP addresses, for example `nas.local` | <!-- aquarium:block web --> |
+| `web.backup_key` | `true`, `false` | `false` | yes | – | backups hold `/data/web/secret_key`, which signs the logins: whoever can read such a backup could forge a login; without it a restore keeps the current key, and on a new computer everyone signs in again | <!-- aquarium:block web --> |
+| `web.recent_events` | whole number, at least 1 | `200` | no | – | how many errors, and how many other warnings and job events, the status page keeps in memory; a flood of warnings never pushes an error out | <!-- aquarium:block web --> |
+| `web.max_request_bytes` | whole number, at least 1 | `1000000` | no | – | the largest request body the web server accepts | <!-- aquarium:block web --> |
 
 ### External folders
 
@@ -91,6 +100,7 @@ only a fallback, because `docker inspect` shows it.
 | --- | --- |
 | `backup_password` | the password of encrypted backups (`backup.encrypt`); a lost password means a lost backup | <!-- aquarium:block backup-encryption --> |
 | `notification_urls` | the Apprise URLs of the notification services, one per line | <!-- aquarium:block notifications --> |
+| `web_secret_key` | signs the session cookies and CSRF tokens of the web interface, at least 32 characters; without it the program generates one at the first start in `/data/web/secret_key` | <!-- aquarium:block web --> |
 
 ### Format exceptions
 
@@ -122,6 +132,7 @@ Das Format einer Datei zeigt, wem sie gehört und ob ein Update sie ersetzt.
 | `config/backend/app_config.yaml` | jede Einstellung mit ihrem Standardwert; die Schlüssel, die Nutzer ändern dürfen | der Entwickler | ersetzt |
 | `config/backend/logging.yaml` | Log-Format und Handler | der Entwickler | ersetzt |
 | `config/frontend/i18n/<language>.json` | jeder Text, den Nutzer sehen | der Entwickler, Übersetzer | ersetzt |
+| `config/frontend/ui.json` | das Aussehen der Weboberfläche: Farben (hell und dunkel), Abstände, Schriften als Design-Tokens, ausgeliefert als `/theme.css`; der Dev-Container zeigt alle auf `/styleguide` | der Entwickler | ersetzt | <!-- aquarium:block web --> |
 | `config/settings/user_settings.default.xml` | Vorlage der Nutzereinstellungen | der Entwickler | ersetzt |
 | `/data/settings/user_settings.xml` | Ihre Einstellungen | das Programm, über `set` | nie angefasst |
 | `pyproject.toml`, `config/build/*.toml` | Name, Version, Build | der Entwickler | ersetzt |
@@ -129,6 +140,9 @@ Das Format einer Datei zeigt, wem sie gehört und ob ein Update sie ersetzt.
 | `data/migrations/reference/*.sql`, `data/seed/*.csv` | die Referenzdaten, gebaut zu `reference.sqlite` | der Entwickler | ersetzt | <!-- aquarium:block reference-db --> |
 | `/data/user.sqlite` | Ihre Daten: alles, was das Programm für Sie speichert | das Programm | migriert, nie ersetzt | <!-- aquarium:block user-db --> |
 | `/data/user.tinydb` | Dokumente ohne feste Struktur, etwa Ausgaben von Werkzeugen | das Programm | nie angefasst | <!-- aquarium:block tinydb --> |
+| `/data/web/secret_key` | der erzeugte Schlüssel der Sitzungs-Cookies und CSRF-Tokens | das Programm, beim ersten Start von `serve` | nie angefasst; in Sicherungen nur mit `web.backup_key`, sonst behält eine Wiederherstellung den aktuellen Schlüssel | <!-- aquarium:block web --> |
+| `/data/web/password` | der gesalzene Hash des Web-Passworts | das Programm, über `edit password` und die Weboberfläche | nie angefasst; Teil jeder Sicherung | <!-- aquarium:block web-flask --> |
+| `/data/web.sqlite` | Djangos Datenbank: Konten, Sitzungen, das Protokoll des Admins | das Programm, über die Weboberfläche, den Admin und `manage` | migriert beim nächsten Start von `serve` oder `manage`, nach einer Sicherung; nie ersetzt; Teil jeder Sicherung | <!-- aquarium:block web-django --> |
 
 Das Programm verwaltet `user_settings.xml`; ändern Sie Einstellungen mit `set`, nicht von Hand. Kommentare in der Datei
 bleiben nicht erhalten. Eine unlesbare Datei wird als `user_settings.xml.damaged-<time>` aufbewahrt und durch die
@@ -171,6 +185,11 @@ nächsten Start.
 | `tools.timeout_seconds` | ganze Zahl, mindestens 1 | `600` | nein | – | Sekunden, nach denen ein externes Programm beendet wird | <!-- aquarium:block tool-adapter --> |
 | `notifications.events` | Liste von Log-Ereignissen | `unexpected_error`, `job_finished`, `backup_failed` | nein | – | die Ereignisse, die eine Benachrichtigung senden | <!-- aquarium:block notifications --> |
 | `notifications.timeout_seconds` | ganze Zahl, mindestens 1 | `30` | nein | – | Sekunden je Dienst, und wie lange das Programm am Ende auf sie wartet | <!-- aquarium:block notifications --> |
+| `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | nein | – | wie das erste Passwort (Flask) oder das erste Administratorkonto (Django) eingerichtet wird: im Browser mit dem Einmal-Code aus dem Container-Log, nur mit einem Befehl im Container (docs/operations.md) oder vom ersten Besucher | <!-- aquarium:block web --> |
+| `web.allowed_hosts` | Hostnamen, durch Kommas getrennt | leer | ja | `WEB_ALLOWED_HOSTS` | Hostnamen, auf die die Weboberfläche außer `localhost` und IP-Adressen antwortet, zum Beispiel `nas.local` | <!-- aquarium:block web --> |
+| `web.backup_key` | `true`, `false` | `false` | ja | – | Sicherungen enthalten `/data/web/secret_key`, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen; ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an | <!-- aquarium:block web --> |
+| `web.recent_events` | ganze Zahl, mindestens 1 | `200` | nein | – | wie viele Fehler und wie viele andere Warnungen und Job-Ereignisse die Statusseite im Speicher hält; eine Flut von Warnungen verdrängt nie einen Fehler | <!-- aquarium:block web --> |
+| `web.max_request_bytes` | ganze Zahl, mindestens 1 | `1000000` | nein | – | der größte Anfragekörper, den der Webserver annimmt | <!-- aquarium:block web --> |
 
 ### Externe Ordner
 
@@ -195,6 +214,7 @@ Docker-Secret `/run/secrets/<name>` oder aus der Datei, die `<NAME>_FILE` nennt;
 | --- | --- |
 | `backup_password` | das Passwort verschlüsselter Sicherungen (`backup.encrypt`); ein verlorenes Passwort heißt eine verlorene Sicherung | <!-- aquarium:block backup-encryption --> |
 | `notification_urls` | die Apprise-URLs der Benachrichtigungsdienste, eine je Zeile | <!-- aquarium:block notifications --> |
+| `web_secret_key` | signiert die Sitzungs-Cookies und CSRF-Tokens der Weboberfläche, mindestens 32 Zeichen; fehlt es, erzeugt das Programm beim ersten Start einen in `/data/web/secret_key` | <!-- aquarium:block web --> |
 
 ### Formatausnahmen
 

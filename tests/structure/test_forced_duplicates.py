@@ -1,5 +1,6 @@
 """Forced duplicates stay equal to their source in config/build/targets.toml (PRI-13)."""
 
+import hashlib
 import re
 import tomllib
 from pathlib import Path
@@ -26,3 +27,13 @@ def test_python_version_in_pyproject_follows_targets() -> None:
     assert pyproject["project"]["requires-python"] == f"=={major}.{minor}.*"
     assert pyproject["tool"]["ruff"]["target-version"] == f"py{major}{minor}"
     assert pyproject["tool"]["mypy"]["python_version"] == f"{major}.{minor}"
+
+
+def test_vendored_files_are_the_ones_targets_names() -> None:
+    """UI-06: a browser library is committed as its vendor ships it, with version and checksum."""
+    vendored = _toml("config/build/targets.toml").get("vendored", {})
+    for name, entry in vendored.items():
+        path = ROOT / entry["path"]
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"], name
+        assert entry["version"] in entry["source"], name
+        assert entry["license"], name

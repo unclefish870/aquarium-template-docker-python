@@ -1,7 +1,7 @@
 """What bootstrap.py hands to the entry points: the wired program and the terminal it talks to."""
 
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TextIO
 
@@ -34,7 +34,8 @@ class StartOptions:
 
     Attributes:
         language: `--lang`, if given.
-        console_level: The level of the stderr log for this call (LOG-04).
+        console_level: The level of the stderr log for this call (LOG-04); `None` for a service
+            without `-v` or `-q`, which logs at `log.level`.
         peek_settings: Read the user settings without creating, repairing or migrating them, for
             `--help` and `--version`, which must work even without a writable `/data`.
         prepare_data: Bring the program's data up to date: create or migrate the settings file,
@@ -44,13 +45,14 @@ class StartOptions:
     """
 
     language: str | None
-    console_level: int
+    console_level: int | None
     peek_settings: bool = False
     prepare_data: bool = True
 
 
-type Session = Callable[["Application", Terminal], ExitCode]
-"""Runs a session command such as `shell` until it ends."""
+type Session = Callable[["Application", Terminal, Sequence[str]], ExitCode]
+"""Runs a session command such as `shell` until it ends; the words are those a `REST` argument
+hands on (`manage`), empty for the others."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,6 +6,7 @@ command follows CLI-10; its texts go to config/frontend/i18n/ under `command.<ke
 
 from app.catalog.model import Argument, Command, Kind, Level
 from app.kernel.exit_codes import ExitCode
+from app.modules.access import PasswordReport  # aquarium:block web-flask
 from app.modules.backup import (  # aquarium:block backup
     BackupList,  # aquarium:block backup
     BackupReport,  # aquarium:block backup
@@ -283,6 +284,46 @@ RUN_CHECKSUM = Command(
 )
 
 # aquarium:end block example
+# aquarium:begin block web
+SERVE = Command(
+    verb="serve",
+    object=None,
+    arguments=(),
+    examples=("serve",),
+    result=None,
+    exit_codes=_COMMON,
+    level=Level.ADMIN,
+    session=True,
+    service=True,
+)
+
+# aquarium:end block web
+# aquarium:begin block web-flask
+EDIT_PASSWORD = Command(
+    verb="edit",
+    object="password",
+    arguments=(Argument("password", Kind.SECRET, required=True),),
+    examples=("edit password", "edit password --dry-run"),
+    result=PasswordReport,
+    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
+    level=Level.ADMIN,
+    changes_data=True,
+)
+
+# aquarium:end block web-flask
+# aquarium:begin block web-django
+MANAGE = Command(
+    verb="manage",
+    object=None,
+    arguments=(Argument("arguments", Kind.REST),),
+    examples=("manage createsuperuser", "manage changepassword anna", "manage check"),
+    result=None,
+    exit_codes=_COMMON,
+    level=Level.ADMIN,
+    session=True,
+)
+
+# aquarium:end block web-django
 
 COMMANDS: tuple[Command, ...] = (
     SET,
@@ -303,4 +344,7 @@ COMMANDS: tuple[Command, ...] = (
     DIR_FILE,  # aquarium:block example
     TYPE_FILE,  # aquarium:block example
     RUN_CHECKSUM,  # aquarium:block example
+    SERVE,  # aquarium:block web
+    EDIT_PASSWORD,  # aquarium:block web-flask
+    MANAGE,  # aquarium:block web-django
 )

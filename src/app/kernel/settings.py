@@ -131,6 +131,32 @@ class ToolSettings:
 
 
 # aquarium:end block tool-adapter
+# aquarium:begin block web
+@dataclass(frozen=True, slots=True)
+class WebSettings:
+    """The web interface (UI-02, SEC-08, SEC-09).
+
+    Attributes:
+        password_setup: How the password is set the first time (`password_setup`, PLN-05): in the
+            browser with the one-time code from the container log, only in the terminal, or by
+            the first visitor.
+        allowed_hosts: Host names the interface answers to besides `localhost` and IP addresses,
+            comma-separated (DNS rebinding, SEC-08).
+        recent_events: How many errors, and how many other events, the status page keeps
+            in memory (LOG-09).
+        max_request_bytes: The largest request body the server accepts (SEC-08).
+        backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
+            PLN-05); whoever can read such a backup could forge a login.
+    """
+
+    password_setup: Literal["code", "terminal", "first_visit"]
+    allowed_hosts: str
+    recent_events: Positive
+    max_request_bytes: Positive
+    backup_key: bool
+
+
+# aquarium:end block web
 @dataclass(frozen=True, slots=True)
 class Settings:
     """All settings of the program."""
@@ -143,3 +169,4 @@ class Settings:
     protection: ProtectionSettings  # aquarium:block data-protection
     tools: ToolSettings  # aquarium:block tool-adapter
     notifications: NotificationSettings  # aquarium:block notifications
+    web: WebSettings  # aquarium:block web

@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.entrypoints.cli import units
+from app.entrypoints.cli.render_access import render_password  # aquarium:block web-flask
 from app.entrypoints.cli.render_backup import (  # aquarium:block backup
     render_backup,  # aquarium:block backup
     render_backup_list,  # aquarium:block backup
@@ -150,6 +151,7 @@ RENDERERS: dict[str, Renderer] = {
     "dir_file": render_file_list,  # aquarium:block example
     "type_file": render_file,  # aquarium:block example
     "run_checksum": render_job_report,  # aquarium:block example
+    "edit_password": render_password,  # aquarium:block web-flask
 }
 
 

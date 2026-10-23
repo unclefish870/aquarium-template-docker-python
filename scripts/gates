@@ -31,9 +31,17 @@ full_code() {
   HYPOTHESIS_PROFILE=full pytest -q --cov --cov-report=term
   echo "== coverage of kernel, domain and application at least 90 % (QUA-10)"
   coverage report --include="$CORE" --fail-under=90 --skip-covered
+  # aquarium:begin block vue
+  echo "== Vitest (Vue components, UI-09)"
+  python3 scripts/vue.py test
+  # aquarium:end block vue
   mutation
   echo "== pip-audit"
   pip-audit --disable-pip --require-hashes --progress-spinner off -r requirements.txt -r requirements-dev.txt
+  # aquarium:begin block vue
+  echo "== npm audit (SEC-13)"
+  python3 scripts/vue.py audit
+  # aquarium:end block vue
   echo "== gitleaks over the history"
   gitleaks git --redact --no-banner
   echo "== .secrets/ is ignored"

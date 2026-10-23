@@ -13,7 +13,7 @@ from pathlib import Path
 
 from app.catalog.commands import COMMANDS
 from app.catalog.model import Command
-from app.entrypoints.cli.help import usage
+from app.entrypoints.cli.help import argument_label, usage
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS
 from app.kernel.exit_codes import ExitCode
 from app.platform.i18n import Translator, load_texts
@@ -155,7 +155,7 @@ def _command(program: str, command: Command, t: Translator) -> list[str]:
     if command.arguments:
         lines += [f"| {words['argument']} | {words['meaning']} |", "| --- | --- |"]
         for argument in command.arguments:
-            label = f"<{argument.name}>" if argument.positional else f"--{argument.name}"
+            label = argument_label(argument)
             lines.append(f"| `{label}` | {t.text(f'command.{key}.arguments.{argument.name}')} |")
         lines.append("")
     lines += [

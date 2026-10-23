@@ -11,7 +11,9 @@
 # runs with the host user's ID and activates the Git hooks in scripts/hooks. The container does not see .secrets/
 # (compose.dev.yaml). In a Git worktree the shared Git folder is mounted at its own path, so Git works inside. Inside
 # the dev container it runs the command directly. --no-build is for scripts/update_toolchain update: after a version
-# bump the pins and the toolchain disagree until the update has run, so the dev stage cannot be built yet.
+# bump the pins and the toolchain disagree until the update has run, so the dev stage cannot be built yet. Files
+# that are in no release yet cannot be fetched either (another computer ran the update, nobody uploaded since); the
+# update loads and checks them itself, so with --no-build a failed fetch only warns.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -28,7 +30,11 @@ if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
 fi
 
 command -v docker >/dev/null || { echo "dev: Docker is missing (CTR-01)" >&2; exit 1; }
-scripts/update_toolchain fetch
+if ((build == 1)); then
+  scripts/update_toolchain fetch
+else
+  scripts/update_toolchain fetch || echo "dev: the toolchain is incomplete; the update loads what is missing" >&2
+fi
 if git rev-parse --git-dir >/dev/null 2>&1; then
   git config core.hooksPath scripts/hooks
 fi

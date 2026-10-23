@@ -8,10 +8,13 @@ user_overridable:
   - log.level
   - log.files
   - ui.language
+  - web.allowed_hosts                   # aquarium:block web
+  - web.backup_key                      # aquarium:block web
 
 # Environment variables that override a key (FMT-11, precedence: YAML < user settings < environment < arguments).
 environment:
   log.level: LOG_LEVEL
+  web.allowed_hosts: WEB_ALLOWED_HOSTS  # aquarium:block web
   jobs.workers: JOBS_WORKERS            # aquarium:block parallel
   jobs.executor: JOBS_EXECUTOR          # aquarium:block parallel
 
@@ -67,3 +70,17 @@ notifications:
     - backup_failed        # aquarium:block backup
   timeout_seconds: 30      # how long each service may take, and how long the program waits at its end
 # aquarium:end block notifications
+
+# aquarium:begin block web
+web:
+  password_setup: code     # how the first password (Flask) or administrator account (Django) is set (PLN-05): code = in
+                           #   the browser with the one-time code from the container log; terminal = only in a terminal
+                           #   with a command (docs/operations.md); first_visit = the first visitor, without a
+                           #   code (only on explicit request, with an ADR)
+  allowed_hosts: ""        # host names besides localhost and IP addresses, comma-separated (DNS rebinding, SEC-08),
+                           #   for example "nas.local,photos.example.org"
+  recent_events: 200       # errors, and other warnings and events, the status page keeps in memory (LOG-09)
+  max_request_bytes: 1000000  # the largest request body the server accepts (SEC-08)
+  backup_key: false        # backups hold the secret key that signs the logins (PLN-05); whoever can read such a backup
+                           #   could forge a login; without it a restore keeps the current key
+# aquarium:end block web

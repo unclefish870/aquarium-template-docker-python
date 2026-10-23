@@ -1,0 +1,26 @@
+{% extends "pages/base.html" %}
+{% block title %}{% t "web.django.setup.title" %}{% endblock %}
+{% block content %}
+<h1>{% t "web.django.setup.title" %}</h1>
+{% if mode == "terminal" %}
+<p>{% t "web.django.setup.terminal" %}</p>
+<pre><code>docker exec -it &lt;container&gt; {{ program.name }} manage createsuperuser</code></pre>
+{% else %}
+<p>{% if mode == "code" %}{% t "web.django.setup.intro_code" %}{% else %}{% t "web.django.setup.intro_first_visit" %}{% endif %}</p>
+<form method="post" class="narrow">
+  {% csrf_token %}
+  {% if mode == "code" %}
+  <label for="code">{% t "web.setup.code" %}</label>
+  <input id="code" name="code" autocomplete="one-time-code" required>
+  {% endif %}
+  <label for="username">{% t "web.django.login.username" %}</label>
+  <input id="username" name="username" autocomplete="username" required>
+  <label for="password">{% t "web.password.new" %}</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" required aria-describedby="rules">
+  <p id="rules" class="hint">{% t "web.django.password.rules" minimum=minimum %}</p>
+  <label for="repeat">{% t "web.password.repeat" %}</label>
+  <input id="repeat" name="repeat" type="password" autocomplete="new-password" required>
+  <button type="submit">{% t "web.django.setup.submit" %}</button>
+</form>
+{% endif %}
+{% endblock %}

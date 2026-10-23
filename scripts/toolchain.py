@@ -16,6 +16,11 @@ tools: the programs in [tools] and Python in [python], checked against the SHA-2
     which a project added itself, stay as they are. The browser follows the Playwright pin; Chrome
     for Testing publishes no checksum, so x86-64 is compared with Google's own copy and ARM64 is
     recorded on first download. Reports a newer Python (QUA-01).
+npm: the packages in frontend/package-lock.json (the vue block, UI-10). npm first brings the lock
+    file to package.json (with network; what still fits stays). Every package the build can install
+    on Linux with glibc for one of the architectures is loaded from the registry and checked
+    against the integrity checksum of the lock file; packages for other systems are left out.
+    The packages in [npm_sources] get their source archive in the sources release (REL-04).
 debs: the groups in [ubuntu_packages], resolved with apt against the Ubuntu snapshot and the dpkg
     status of each architecture's base image (scripts/update_toolchain copies it to
     toolchain/.base-image/), checked against the signed package index. Files come from the
@@ -29,7 +34,7 @@ add: a file the project brings itself, such as a program behind a tool adapter o
     (recorded on first download otherwise), and entered as a file of its own tool.
 
 Usage:
-    python scripts/toolchain.py update [wheels] [tools] [debs] [sources]   (all when none is named)
+    python scripts/toolchain.py update [wheels] [tools] [npm] [debs] [sources]   (all if none named)
     python scripts/toolchain.py add --tool <name> --arch x86_64|aarch64|any [--kind tool|model]
         [--sha256 <hex>] [--from release|source] <https url>
 """
@@ -64,6 +69,7 @@ TARGETS = ROOT / "config/build/targets.toml"
 TOOLCHAIN = ROOT / "toolchain"
 WHEELS = TOOLCHAIN / "wheels"
 REQUIREMENTS = (ROOT / "requirements.txt", ROOT / "requirements-dev.txt")
+FRONTEND = ROOT / "frontend"
 KNOWN_ARCHITECTURES = ("x86_64", "aarch64")
 
 
@@ -102,11 +108,6 @@ GITHUB_TOOLS = {
         "@biomejs/biome@{v}",
         {"x86_64": "biome-linux-x64", "aarch64": "biome-linux-arm64"},
     ),
-    "tailwindcss": (
-        "tailwindlabs/tailwindcss",
-        "v{v}",
-        {"x86_64": "tailwindcss-linux-x64", "aarch64": "tailwindcss-linux-arm64"},
-    ),
 }
 NODE = (
     "https://nodejs.org/dist/v{v}/",
@@ -129,6 +130,7 @@ FOLDERS = {
     "tool": "tools",
     "browser": "browsers",
     "deb": "debs",
+    "npm": "npm",
     "model": "models",
     "source": "sources",
     "sbom": "sources",
@@ -139,6 +141,7 @@ VERY_LARGE = 2 * 2**30
 SNAPSHOT = "https://snapshot.ubuntu.com/ubuntu/{snapshot}/"
 ARCHIVE = "https://archive.ubuntu.com/ubuntu/"
 DEB_ARCHITECTURES = {"x86_64": "amd64", "aarch64": "arm64"}
+NPM_ARCHITECTURES = {"x86_64": "x64", "aarch64": "arm64"}
 BASE_STATUS = TOOLCHAIN / ".base-image"
 INSTALL = re.compile(
     r"^Inst (?P<name>[^\s:]+)\S* (?:\[(?P<old>[^\]]+)\] )?\((?P<new>\S+)", re.MULTILINE
@@ -226,7 +229,10 @@ def write_entries(
     old = [tomllib.loads(block)["file"][0] for block in blocks]
     replaced = [e["kind"] in kinds and (tools is None or e.get("tool") in tools) for e in old]
     position = replaced.index(True) if True in replaced else len(blocks)
-    kept = [block for block, old in zip(blocks, replaced, strict=True) if not old]
+    # The last block lost its blank line to the rstrip below; entries after it need it back.
+    kept = [
+        block.rstrip("\n") + "\n\n" for block, old in zip(blocks, replaced, strict=True) if not old
+    ]
     new = []
     for entry in sorted(entries, key=lambda e: e["name"]):
         fields = "".join(
@@ -252,6 +258,8 @@ def identity(entry: dict[str, Any]) -> tuple[str, str, str] | None:
         return "wheel", str(parse_wheel_filename(entry["name"])[0]), entry["arch"]
     if entry["kind"] in ("tool", "browser", "python"):
         return entry["kind"], entry["tool"], entry["arch"]
+    if entry["kind"] == "npm":
+        return "npm", entry["source"].split("/-/")[0], entry["arch"]
     return None
 
 
@@ -592,6 +600,135 @@ def update_tools(recorded: Recorded) -> None:
     log(f"{len(entries)} tool, {len(browsers)} browser and {len(python)} Python files verified")
 
 
+# --- npm packages ----------------------------------------------------------------------------
+
+
+def allows(values: list[str] | None, wanted: str) -> bool:
+    """Tell whether an os, cpu or libc field of package-lock.json admits a value.
+
+    A missing field admits everything; `!name` excludes one value and admits the rest.
+    """
+    if values is None:
+        return True
+    if any(not value.startswith("!") for value in values):
+        return wanted in values
+    return f"!{wanted}" not in values
+
+
+def npm_arches(package: dict[str, Any]) -> list[str]:
+    """Return the architectures the build installs a locked package for: any, some, or none.
+
+    A package for every chosen architecture is one file for all of them, as without `cpu`.
+    """
+    if not allows(package.get("os"), "linux") or not allows(package.get("libc"), "glibc"):
+        return []
+    if package.get("cpu") is None:
+        return ["any"]
+    arches = [arch for arch in ARCHITECTURES if allows(package["cpu"], NPM_ARCHITECTURES[arch])]
+    return ["any"] if len(arches) == len(ARCHITECTURES) else arches
+
+
+def npm_name(url: str) -> str:
+    """Return the file name of a registry tarball, the scope in front as `npm pack` names it."""
+    package, _, file = url.removeprefix("https://registry.npmjs.org/").partition("/-/")
+    scope = package.split("/")[0].removeprefix("@") + "-" if package.startswith("@") else ""
+    return scope + file
+
+
+def check_integrity(path: Path, integrity: str) -> None:
+    """Stop unless the file matches the sha512 integrity value of the lock file."""
+    algorithm, _, expected = integrity.partition("-")
+    if algorithm != "sha512":
+        sys.exit(f"toolchain: {path.name} has no sha512 integrity in package-lock.json")
+    digest = hashlib.sha512(path.read_bytes()).digest()
+    if base64.b64encode(digest).decode() != expected:
+        path.unlink()
+        sys.exit(f"toolchain: {path.name} does not match its integrity in package-lock.json")
+
+
+def locked_packages(lock: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """Return the tarballs the build may install: URL to architecture and integrity value."""
+    wanted: dict[str, tuple[str, str]] = {}
+    for path, package in lock["packages"].items():
+        if not path or package.get("link") or package.get("inBundle"):
+            continue  # the project itself, a link, or a package inside another package's tarball
+        url = package.get("resolved", "")
+        if not url.startswith("https://registry.npmjs.org/") or "integrity" not in package:
+            sys.exit(f"toolchain: {path} in package-lock.json does not come from the npm registry")
+        arches = npm_arches(package)
+        if len(arches) > 1:  # one entry has one architecture; the file would need several
+            sys.exit(f"toolchain: {path} fits some architectures of [toolchain], not all")
+        if arches:
+            wanted[url] = (arches[0], package["integrity"])
+    names = [npm_name(url) for url in wanted]
+    if doubled := {name for name in names if names.count(name) > 1}:
+        sys.exit(f"toolchain: two packages have the same file name: {', '.join(sorted(doubled))}")
+    return wanted
+
+
+def update_npm(recorded: Recorded) -> None:
+    """Bring the lock file to package.json, then the npm tarballs and their entries to the lock.
+
+    A failed download or check puts the old lock file back, so that it never names packages the
+    toolchain lacks.
+    """
+    entries: list[dict[str, Any]] = []
+    lock: dict[str, Any] = {"packages": {}}
+    if (FRONTEND / "package.json").is_file():
+        before = (FRONTEND / "package-lock.json").read_bytes()
+        try:
+            entries, lock = _npm_entries(recorded)
+        except BaseException:  # the lock file only changes together with the toolchain
+            (FRONTEND / "package-lock.json").write_bytes(before)
+            raise
+    write_entries(("npm",), entries)
+    log(f"{len(entries)} npm packages verified")
+    update_npm_sources(recorded, lock)
+
+
+def _npm_entries(recorded: Recorded) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Bring the lock file to package.json and load and check every tarball it names."""
+    log("bringing frontend/package-lock.json to package.json")
+    npm = ["npm", "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"]
+    subprocess.run(npm, cwd=FRONTEND, check=True)  # noqa: S603 - a fixed list, no shell
+    lock = json.loads((FRONTEND / "package-lock.json").read_text(encoding="utf-8"))
+    entries = []
+    for url, (arch, integrity) in sorted(locked_packages(lock).items()):
+        name = npm_name(url)
+        digest, size = store(TOOLCHAIN / FOLDERS["npm"], name, url, recorded.expected(url, None))
+        check_integrity(TOOLCHAIN / FOLDERS["npm"] / name, integrity)
+        fields = {"name": name, "kind": "npm", "arch": arch, "sha256": digest, "size": size}
+        entries.append(recorded.entry({**fields, "source": url}))
+    return entries, lock
+
+
+def update_npm_sources(recorded: Recorded, lock: dict[str, Any]) -> None:
+    """Load the source archive of every locked package named in [npm_sources] (REL-04).
+
+    The vendor publishes no checksum for it: the SHA-256 is recorded on first download, and a
+    later download from the same address must match it.
+    """
+    sources = tomllib.loads(TARGETS.read_text(encoding="utf-8")).get("npm_sources", {})
+    versions = {
+        path.rpartition("node_modules/")[2]: package["version"]
+        for path, package in lock["packages"].items()
+        if path
+    }
+    entries = []
+    for package, template in sorted(sources.items()):
+        if package not in versions:
+            continue
+        url = template.format(version=versions[package])
+        name = f"{package}-{versions[package]}-source.tar.gz"
+        expected = recorded.expected(url, None)
+        digest, size = store(TOOLCHAIN / FOLDERS["source"], name, url, expected)
+        fields = {"name": name, "kind": "source", "tool": "npm", "arch": "any", "sha256": digest}
+        entry = recorded.entry({**fields, "size": size, "source": url})
+        entries.append({**entry, "from": "sources"})
+    write_entries(("source",), entries, frozenset({"npm"}))
+    log(f"{len(entries)} npm source archives verified")
+
+
 # --- Ubuntu packages -------------------------------------------------------------------------
 
 
@@ -869,7 +1006,12 @@ def update_sources(recorded: Recorded, apt: Apt) -> None:
     )
     sources = [{**entry, "from": "sources"} for entry in source_entries(recorded, apt, snapshot)]
     sboms = sbom_entries()
-    write_entries(("source", "sbom"), sources + sboms)
+    npm = [
+        entry
+        for entry in tomllib.loads(TARGETS.read_text(encoding="utf-8"))["file"]
+        if entry["kind"] == "source" and entry.get("tool") == "npm"
+    ]
+    write_entries(("source", "sbom"), sources + sboms + npm)
     size = sum(entry["size"] for entry in sources) / 1e6
     log(f"{len(sources)} source files ({size:.0f} MB) and {len(sboms)} SBOMs verified")
 
@@ -919,13 +1061,15 @@ def add_file(args: argparse.Namespace) -> None:
 
 def update(parts: list[str]) -> None:
     """Run the requested parts of the update, wheels first (the browser follows Playwright)."""
-    parts = parts or ["wheels", "tools", "debs", "sources"]
+    parts = parts or ["wheels", "tools", "npm", "debs", "sources"]
     targets = tomllib.loads(TARGETS.read_text(encoding="utf-8"))
     recorded = Recorded(targets["file"])
     if "wheels" in parts:
         update_wheels(recorded)
     if "tools" in parts:
         update_tools(recorded)
+    if "npm" in parts:
+        update_npm(recorded)
     if "debs" not in parts and "sources" not in parts:
         return
     with tempfile.TemporaryDirectory() as temp:
@@ -943,7 +1087,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     parts = commands.add_parser("update", help="bring the toolchain to the pins and versions")
-    parts.add_argument("parts", nargs="*", choices=["wheels", "tools", "debs", "sources"])
+    parts.add_argument("parts", nargs="*", choices=["wheels", "tools", "npm", "debs", "sources"])
     add = commands.add_parser("add", help="add a file the project brings itself")
     add.add_argument("--tool", required=True, type=matching(r"[a-z0-9][a-z0-9._-]*"))
     add.add_argument("--arch", required=True, choices=[*KNOWN_ARCHITECTURES, "any"])

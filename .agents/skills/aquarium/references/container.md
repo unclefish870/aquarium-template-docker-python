@@ -97,7 +97,8 @@ official `python` Docker image": based on Debian, which would mean a second base
 | --- | --- |
 | `fetch` | takes the toolchain files from the local toolchain (a cache that `scripts/update_toolchain fetch` fills from the toolchain release on the host; `scripts/dev` runs it before every build) and, for very large packages and model files under REL-03, downloads them directly from their source; verifies every SHA-256 |
 | `deps` | unpacks the runtime, installs `requirements.txt` with `pip install --no-index --require-hashes` |
-| `build` | precompiles bytecode, builds the reference database and, for frontend blocks, the frontend assets |
+| `frontend` | for the Vue blocks: builds the islands and the app with Node.js and the npm packages from `fetch`; only the built files go on (UI-10) |
+| `build` | precompiles bytecode, builds the reference database and takes the built frontend files |
 | `dev` | adds `requirements-dev.txt` and the development tools; used by the dev container (CTR-11) |
 | `runtime` | the final image: only `COPY` from earlier stages, the non-root user, `HEALTHCHECK` for web containers |
 

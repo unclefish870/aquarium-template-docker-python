@@ -38,6 +38,16 @@ handlers:
     filters: [error_id, secrets]
     encoding: utf-8
 
+# aquarium:begin block web-django
+loggers:                   # Django's own lines about refused requests and 5xx answers; the program logs those as events
+  django.request:
+    level: CRITICAL
+  django.security:
+    level: CRITICAL
+  django.template:         # its debug lines about missing variables
+    level: INFO
+# aquarium:end block web-django
+
 root:
   level: DEBUG             # the handlers decide what they write
   handlers: [console, app_file, error_file]

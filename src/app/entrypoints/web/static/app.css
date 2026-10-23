@@ -1,0 +1,238 @@
+/* The look of the web interface on level 1: plain CSS with custom properties (UI-06). Every value
+   comes from config/frontend/ui.json through theme.css (UI-11); this file has no values of its own. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  line-height: var(--line-height);
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+main {
+  max-width: var(--width-content);
+  margin: 0 auto;
+  padding: var(--space);
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+pre {
+  overflow-x: auto;
+  padding: var(--space);
+  background: var(--color-surface);
+}
+
+a {
+  color: var(--color-accent);
+}
+
+/* Visible focus for keyboard use (UI-14). */
+:focus-visible {
+  outline: var(--outline) solid var(--color-focus);
+  outline-offset: calc(var(--line) * 2);
+}
+
+.skip {
+  position: absolute;
+  left: -100vw;
+}
+
+.skip:focus {
+  left: var(--space);
+  top: var(--space);
+  padding: calc(var(--space) / 2);
+  background: var(--color-background);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  align-items: center;
+  padding: calc(var(--space) / 2) var(--space);
+  background: var(--color-surface);
+  border-bottom: var(--line) solid var(--color-border);
+}
+
+.bar .name {
+  font-weight: bold;
+}
+
+.bar .account {
+  color: var(--color-muted);
+}
+
+.bar nav {
+  display: flex;
+  gap: var(--space);
+  flex: 1;
+}
+
+nav a[aria-current="page"] {
+  font-weight: bold;
+  text-decoration: none;
+}
+
+label {
+  display: block;
+  margin-top: var(--space);
+  font-weight: bold;
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
+
+input:not([type="checkbox"]),
+select {
+  width: 100%;
+  max-width: var(--width-field);
+  padding: calc(var(--space) * 0.4);
+  color: var(--color-text);
+  background: var(--color-background);
+  border: var(--line) solid var(--color-control);
+  border-radius: var(--radius);
+}
+
+input[type="checkbox"] + label {
+  display: inline;
+  font-weight: normal;
+}
+
+fieldset {
+  margin: var(--space) 0 0;
+  padding: calc(var(--space) / 2) var(--space) var(--space);
+  border: var(--line) solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+legend {
+  font-weight: bold;
+}
+
+/* Choices side by side, such as the levels of a filter. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) / 2) var(--space);
+}
+
+button {
+  margin-top: var(--space);
+  padding: calc(var(--space) * 0.4) var(--space);
+  color: var(--color-accent-text);
+  background: var(--color-accent);
+  border: var(--line) solid var(--color-accent);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+button.quiet {
+  color: var(--color-accent);
+  background: transparent;
+}
+
+button.danger {
+  background: var(--color-error);
+  border-color: var(--color-error);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bar button {
+  margin-top: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  align-items: baseline;
+}
+
+form.in-line {
+  display: inline;
+}
+
+form.in-line button {
+  margin-top: 0;
+}
+
+.setting {
+  padding-bottom: var(--space);
+  border-bottom: var(--line) solid var(--color-border);
+}
+
+.hint {
+  margin: calc(var(--space) / 4) 0 0;
+  color: var(--color-muted);
+}
+
+/* Messages carry their meaning in words; the color only underlines it (UI-14). */
+.message {
+  padding: calc(var(--space) / 2) var(--space);
+  border-left: calc(var(--line) * 4) solid var(--color-accent);
+  background: var(--color-surface);
+}
+
+.message.ok {
+  border-color: var(--color-ok);
+}
+
+.message.error {
+  border-color: var(--color-error);
+}
+
+progress {
+  width: 100%;
+  max-width: var(--width-field);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: calc(var(--space) / 4) calc(var(--space) / 2);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: var(--line) solid var(--color-border);
+}
+
+tr.error td,
+tr.critical td {
+  color: var(--color-error);
+}
+
+/* The style guide (UI-12): a box per color, filled by its swatch class from theme.css. */
+.swatch {
+  display: inline-block;
+  width: calc(var(--space) * 2);
+  height: var(--space);
+  vertical-align: middle;
+  border: var(--line) solid var(--color-control);
+  border-radius: var(--radius);
+}

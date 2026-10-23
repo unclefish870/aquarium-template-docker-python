@@ -178,14 +178,19 @@ class LogEntry:
 class RingBufferHandler(logging.Handler):
     """Keeps the latest warnings, errors and the given events in memory, never on disk (LOG-09).
 
+    Errors are kept apart from the rest, so that a flood of warnings, such as refused requests
+    anyone can cause, never pushes an error out.
+
     Args:
-        capacity: How many entries are kept.
+        capacity: How many errors, and how many other entries, are kept.
         events: Events kept at any level, for example the job events.
     """
 
     def __init__(self, capacity: int, events: Iterable[Event] = ()) -> None:
         super().__init__()
-        self._entries: deque[LogEntry] = deque(maxlen=capacity)
+        self._entries: deque[tuple[int, LogEntry]] = deque(maxlen=capacity)
+        self._errors: deque[tuple[int, LogEntry]] = deque(maxlen=capacity)
+        self._count = 0
         self._events = frozenset(events)
         self._lock_entries = threading.Lock()
 
@@ -204,12 +209,14 @@ class RingBufferHandler(logging.Handler):
             fields=fields,
         )
         with self._lock_entries:
-            self._entries.append(entry)
+            self._count += 1
+            kept = self._errors if record.levelno >= logging.ERROR else self._entries
+            kept.append((self._count, entry))
 
     def entries(self) -> list[LogEntry]:
         """Returns the kept entries, newest last."""
         with self._lock_entries:
-            return list(self._entries)
+            return [entry for _, entry in sorted([*self._entries, *self._errors])]
 
 
 def configure(
@@ -349,5 +356,15 @@ def _logfmt_value(value: object) -> str:
     return '"' + "".join(_ESCAPES.get(char) or _printable(char) for char in text) + '"'
 
 
+# The last code point an escape with four hex digits can write; above it, eight.
+_LAST_FOUR_DIGITS = 0xFFFF
+
+
+def escaped(char: str) -> str:
+    """The character as a backslash escape, u and four hex digits or U and eight (log, terminal)."""
+    code = ord(char)
+    return f"\\u{code:04x}" if code <= _LAST_FOUR_DIGITS else f"\\U{code:08x}"
+
+
 def _printable(char: str) -> str:
-    return char if char.isprintable() else f"\\u{ord(char):04x}"
+    return char if char.isprintable() else escaped(char)

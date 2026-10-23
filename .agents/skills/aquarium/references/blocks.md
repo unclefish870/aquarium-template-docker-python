@@ -45,7 +45,7 @@ stay; the agent recommends from the confirmed requirements.
 | `backup` | backup, verify, list, restore, clean-up, scheduler, backup page (BAK) | default; removed only on explicit refusal (BLK-04) |
 | `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | the user chooses encryption (requires `backup`) |
 | `mcp` | MCP server generated from the catalog (MCP) | default; removed only on explicit refusal |
-| `user-db` | user SQLite with migrations and `dump` | the program keeps relational state; with `web-django`, Django's migrations take this role (DAT) |
+| `user-db` | user SQLite with migrations and `dump` | the program keeps relational state; with `web-django` too, for the tables of the blocks (Django's own database has Django's migrations, DAT-04) |
 | `reference-db` | reference database built from CSV seeds | the program ships reference data (requires `user-db`) |
 | `tinydb` | TinyDB for schemaless documents | the program keeps truly schemaless documents (DAT) |
 | `jobs` | job table, `run`, `stop`, `resume`, `retry`, SIGTERM handling | the program has batch work (requires `user-db`) |
@@ -53,15 +53,16 @@ stay; the agent recommends from the confirmed requirements.
 | `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`; requires `jobs`) |
 | `tool-adapter` | calling an external program through `subprocess` | the program uses an external program |
 | `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |
-| `web-flask` | Flask with Waitress, htmx, `security.py`, login, settings, status and backup pages | browser interface without the Django criteria (UI-01) |
-| `web-django` | Django with Waitress, WhiteNoise, accounts and login, router, admin, settings, status and backup pages | browser interface with at least one Django criterion |
-| `tailwind` | Tailwind CSS (standalone program) | the Tailwind criteria are met (UI-07; requires a web block) |
-| `vue` | Vue with Vite and TypeScript, Node.js in the build only | the Vue criteria are met (UI-08; requires a web block) |
-| `playwright` | Playwright and its browser in the dev container | the program has a web interface |
+| `web` | what both web blocks share: `serve` with Waitress, htmx, styles, host check, secret key, login throttle, `/llms.txt` | goes with the web block that stays (requires `web-flask` or `web-django`) |
+| `web-flask` | Flask with `security.py`, one password, login, settings, status and backup pages | browser interface without the Django criteria (UI-01; requires `web`) |
+| `web-django` | Django with WhiteNoise, accounts with the administrator role, login, router, admin, settings, status and backup pages, `manage` | browser interface with at least one Django criterion (requires `web`) |
+| `vue` | Vue islands with Vite and TypeScript, ESLint, `vue-tsc` and Vitest; Node.js and the npm packages in the build only | the Vue criteria for islands are met (UI-08; requires `web`) |
+| `vue-app` | the Vue app with Vue Router and Pinia, one page under `/app/` behind the same login | the Vue criteria for the app are met (UI-08; requires `vue`) |
+| `playwright` | Playwright and its browser in the dev container | the program has a web interface (requires `web`) |
 | `gpu` | GPU variant of the base image | `gpu` is answered with yes |
 
-At most one of `web-flask` and `web-django` stays. Deployment target templates and AI tool pointer files are entries
-in the same manifest; they are kept or removed by SET-05 and SET-06.
+At most one of `web-flask` and `web-django` stays; `web` stays with it and goes when both go. Deployment target
+templates and AI tool pointer files are entries in the same manifest; they are kept or removed by SET-05 and SET-06.
 
 **Why.** Larger programs share most of their needs, but not all of them. Shipping every block ready-made and removing
 the unused ones is faster and more consistent than building each from scratch.
@@ -76,8 +77,9 @@ are tested in the template CI. "Tiers instead of blocks": tiers bundle needs tha
 ## BLK-03 `blocks.toml` assigns every file exactly once
 
 **Rule.** `config/build/blocks.toml` is the manifest of all blocks. For each block it lists: files (paths or globs),
-lines in `requirements*.txt`, tests, documentation sections, import-linter contracts, toolchain entries, the blocks it
-requires, and whether it is default-kept or template-only. A structural test assigns every file of the repository to
+lines in `requirements*.txt`, tests, documentation sections, import-linter contracts, toolchain entries, its npm
+packages, its texts (prefixes of the i18n keys), the names core files may use only on lines marked for it, the blocks
+it requires, and whether it is default-kept or template-only. A structural test assigns every file of the repository to
 exactly one owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by
 `scripts/prune` (PLN-20).
 

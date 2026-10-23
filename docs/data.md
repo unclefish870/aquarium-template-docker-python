@@ -35,6 +35,14 @@ the reference database completely and never touches the user database except for
 | `undo_change` | user | a file a job changed, the copy of its original and what the job left | <!-- aquarium:block data-protection --> |
 | `media_type` | reference | sample reference data: file extensions and their media types | <!-- aquarium:block reference-db --> |
 <!-- aquarium:end block user-db -->
+<!-- aquarium:begin block web-django -->
+
+### Django's database
+
+`/data/web.sqlite` belongs to the web interface: the accounts (`web_account`), their groups and permissions, the
+sessions and the admin's log. Django's migrations keep it up to date at the start of `serve` and `manage`, after a
+backup. The program's own tables stay in the user database; the admin reads the reference data through a router.
+<!-- aquarium:end block web-django -->
 <!-- aquarium:begin block jobs -->
 
 ```mermaid
@@ -136,6 +144,15 @@ Update ersetzt die Referenzdatenbank vollständig und fasst die Nutzerdatenbank 
 | `undo_change` | Nutzer | eine Datei, die ein Job geändert hat, die Kopie ihres Originals und was der Job hinterließ | <!-- aquarium:block data-protection --> |
 | `media_type` | Referenz | Beispiel-Referenzdaten: Dateiendungen und ihre Medientypen | <!-- aquarium:block reference-db --> |
 <!-- aquarium:end block user-db -->
+<!-- aquarium:begin block web-django -->
+
+### Djangos Datenbank
+
+`/data/web.sqlite` gehört zur Weboberfläche: die Konten (`web_account`), ihre Gruppen und Rechte, die Sitzungen und
+das Protokoll des Admins. Djangos Migrationen halten sie beim Start von `serve` und `manage` aktuell, nach einer
+Sicherung. Die eigenen Tabellen des Programms bleiben in der Nutzerdatenbank; der Admin liest die Referenzdaten über
+einen Router.
+<!-- aquarium:end block web-django -->
 <!-- aquarium:begin block jobs -->
 
 ```mermaid

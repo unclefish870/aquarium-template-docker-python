@@ -38,6 +38,16 @@ class Event(StrEnum):
     BACKUP_FAILED = "backup_failed"  # aquarium:block backup
     BACKUP_RESTORED = "backup_restored"  # aquarium:block backup
     NOTIFICATION_FAILED = "notification_failed"  # aquarium:block notifications
+    PASSWORD_CHANGED = "password_changed"  # noqa: S105  aquarium:block web
+    WEB_STARTED = "web_started"  # aquarium:block web
+    WEB_STOPPED = "web_stopped"  # aquarium:block web
+    WEB_REQUEST = "web_request"  # aquarium:block web
+    WEB_SETUP_CODE = "web_setup_code"  # aquarium:block web
+    LOGIN_SUCCEEDED = "login_succeeded"  # aquarium:block web
+    LOGIN_FAILED = "login_failed"  # aquarium:block web
+    REQUEST_REJECTED = "request_rejected"  # aquarium:block web
+    ACCOUNT_CREATED = "account_created"  # aquarium:block web-django
+    WEB_MIGRATION_APPLIED = "web_migration_applied"  # aquarium:block web-django
     # A message from a library that does not log Aquarium events; the formatter keeps its text.
     EXTERNAL_MESSAGE = "external_message"
 

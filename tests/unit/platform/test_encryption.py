@@ -10,7 +10,7 @@ from app.kernel.errors import ConfigError
 from app.platform import encryption
 from app.platform.encryption import AesGcmCipher, BackupPasswordError
 
-PASSWORD = "geheim"  # noqa: S105 - a test password
+PASSWORD = "geheim"
 WRONG = "falsch"
 
 

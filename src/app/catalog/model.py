@@ -22,6 +22,12 @@ class Kind(StrEnum):
     PATH = "path"
     CHOICE = "choice"
     FLAG = "flag"  # an option without a value
+    # Never on the command line, where shell history and process lists would keep it (SEC-09): the
+    # CLI asks for it without echo, twice, or reads one line from standard input without a terminal.
+    SECRET = "secret"  # noqa: S105 - the name of a kind, no secret
+    # Every word after the command, handed on unchanged (`manage`); the program's own options stand
+    # before the command. Only a session has one, as its last argument.
+    REST = "rest"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +84,8 @@ class Command:
         prepares_data: The program brings its data up to date before the command: settings
             file, database migrations (DAT-04). Off for commands that must work on data of any
             version, such as `health` and `restore`, which rolls back after a failed update.
+        service: The command runs until it is stopped, such as `serve`; it logs to stderr at
+            `log.level`, not only warnings like a single command (LOG-04).
     """
 
     verb: str
@@ -94,6 +102,7 @@ class Command:
     open_world: bool = False
     session: bool = False
     prepares_data: bool = True
+    service: bool = False
 
     @property
     def name(self) -> str:

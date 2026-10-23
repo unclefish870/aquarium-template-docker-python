@@ -28,9 +28,8 @@ def usage(program: str, command: Command) -> str:
     Returns:
         The usage line.
     """
-    return " ".join(
-        [program, command.name, *(_usage_part(argument) for argument in command.arguments)]
-    )
+    parts = (_usage_part(argument) for argument in command.arguments)
+    return " ".join([program, command.name, *(part for part in parts if part)])
 
 
 def program_help(program: ProgramInfo, commands: Sequence[Command], t: Translator) -> list[str]:
@@ -108,11 +107,11 @@ def command_help(program: ProgramInfo, command: Command, t: Translator) -> list[
         t.text(f"command.{command.key}.description"),
     ]
     if command.arguments:
-        width = max(len(_label(argument)) for argument in command.arguments)
+        width = max(len(argument_label(argument)) for argument in command.arguments)
         lines += ["", t.text("cli.arguments")]
         for argument in command.arguments:
             text = t.text(f"command.{command.key}.arguments.{argument.name}")
-            lines.append(f"  {_label(argument).ljust(width)}  {text}")
+            lines.append(f"  {argument_label(argument).ljust(width)}  {text}")
     lines += [
         "",
         t.text("cli.examples"),
@@ -202,12 +201,21 @@ def _global_option_lines(t: Translator) -> list[str]:
     return [f"  {flags.ljust(width)}  {t.text(f'option.{key}')}" for flags, key in GLOBAL_OPTIONS]
 
 
-def _label(argument: Argument) -> str:
+def argument_label(argument: Argument) -> str:
+    """Returns how the help names an argument: `<path>`, `--limit`, or `(password)` when asked."""
+    if argument.kind is Kind.SECRET:
+        return f"({argument.name})"
+    if argument.kind is Kind.REST:
+        return f"<{argument.name}> ..."
     return f"<{argument.name}>" if argument.positional else f"--{argument.name}"
 
 
 def _usage_part(argument: Argument) -> str:
-    if argument.positional:
+    if argument.kind is Kind.SECRET:
+        return ""  # asked, never typed (SEC-09)
+    if argument.kind is Kind.REST:
+        part = f"<{argument.name}> ..."
+    elif argument.positional:
         part = f"<{argument.name}>"
     elif argument.kind is Kind.FLAG:
         part = f"--{argument.name}"

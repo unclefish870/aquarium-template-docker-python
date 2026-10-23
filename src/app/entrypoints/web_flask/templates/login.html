@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ t("web.login.title") }}{% endblock %}
+{% block content %}
+<h1>{{ t("web.login.title") }}</h1>
+<form method="post" class="narrow">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
+  <label for="password">{{ t("web.login.password") }}</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <button type="submit">{{ t("web.login.submit") }}</button>
+</form>
+{% endblock %}

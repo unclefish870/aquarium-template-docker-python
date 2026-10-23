@@ -159,6 +159,8 @@ and each part follows its own kind.
 | `network_access` | web interface | this machine only / home network / internet | preference |
 | `reverse_proxy` | web interface reachable beyond this machine | yes/no, which one | expert question (yes); an existing proxy is a fact |
 | `https` | web interface reachable beyond this machine | yes/no | expert question (yes) |
+| `password_setup` | web interface | how the first password (Flask) or the first admin account (Django) is set: in the browser with a one-time code from the container log, only with a command in the terminal, or by the first visitor; resetting by command is always possible | expert question (one-time code); "first visitor" explicit only, with its consequence named and an ADR |
+| `backup_key` | web interface and backups | whether backups hold the secret key that signs the logins: with it, whoever can read a backup could forge a login; without it, a restore keeps the current key, and after a restore on a new computer everyone signs in again | expert question (no); the user's choice sets the default in `app_config.yaml`, which the operator can change with `set` |
 | `notifications` | the program has long-running jobs, schedules or backups | whether and how to notify (e-mail, ntfy, Gotify, Telegram and others); the user provides the service | preference (whether), fact (the service) |
 | `data_volume` | data grows with the input, or parallelism is considered | realistic data volume for streaming and benchmark; an estimate is enough | fact |
 | `conversion_path` | converting an existing program (PLN-17) | Aquarium into the existing repository, or the program into the template (CNV-01) | expert question (by the source material) |
@@ -168,7 +170,7 @@ and each part follows its own kind.
 
 | Key | Derived from |
 | --- | --- |
-| `frontend_level` | the frontend levels and the Tailwind and Vue criteria (UI-05, UI-07, UI-08) applied to the confirmed requirements; provisional until the design phase confirms it (UI-05) |
+| `frontend_level` | the frontend levels and the Vue criteria (UI-05, UI-08) applied to the confirmed requirements; provisional until the design phase confirms it (UI-05) |
 | `toolchain_location` | `permissions` and the size zones (REL-03); in the large zone a preference of the user, in autonomous mode fixed to "directly from the source" |
 | `version` | the first version follows from `scope` (PLN-19) |
 

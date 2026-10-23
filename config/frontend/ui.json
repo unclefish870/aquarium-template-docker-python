@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "tokens": {
+    "color-text": "#1b1f24",
+    "color-muted": "#57606a",
+    "color-background": "#ffffff",
+    "color-surface": "#f3f4f6",
+    "color-border": "#c8ccd1",
+    "color-control": "#7d8590",
+    "color-accent": "#0b5cad",
+    "color-accent-text": "#ffffff",
+    "color-ok": "#116329",
+    "color-error": "#a40e26",
+    "color-focus": "#9a6700",
+    "space": "1rem",
+    "radius": "0.25rem",
+    "line": "1px",
+    "outline": "3px",
+    "font": "system-ui, sans-serif",
+    "font-mono": "ui-monospace, monospace",
+    "line-height": "1.5",
+    "width-content": "60rem",
+    "width-field": "30rem"
+  },
+  "dark": {
+    "color-text": "#e6edf3",
+    "color-muted": "#9da7b3",
+    "color-background": "#0d1117",
+    "color-surface": "#161b22",
+    "color-border": "#30363d",
+    "color-control": "#848d97",
+    "color-accent": "#58a6ff",
+    "color-accent-text": "#0d1117",
+    "color-ok": "#3fb950",
+    "color-error": "#ff7b72",
+    "color-focus": "#e3b341"
+  }
+}

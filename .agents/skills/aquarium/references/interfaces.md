@@ -65,8 +65,8 @@ by Waitress and not needed for progress updates every second or two.
 
 | Topic | Flask |
 | --- | --- |
-| Authentication | one password; its scrypt hash (Werkzeug `generate_password_hash`) on `/data` |
-| Security | the project's own, tested module `security.py` (SEC-08) |
+| Authentication | one password; its scrypt hash (Werkzeug `generate_password_hash`) on `/data`; set first as `password_setup` decides (PLN-05), replaced with `myprog edit password` |
+| Security | the tested module `web/protection.py` that both frameworks share, plus Flask's own `security.py` (SEC-08) |
 | User database | SQL migrations (DAT-04) |
 | Reference database | read-only, built from the seeds (DAT-09) |
 | Static files | served by Flask |
@@ -88,12 +88,12 @@ tested module does.
 
 | Topic | Django |
 | --- | --- |
-| Authentication | accounts with roles |
+| Authentication | accounts; `is_staff` is the administrator role, the first account an administrator, set first as `password_setup` decides (PLN-05); `myprog manage changepassword <name>` replaces a forgotten password |
 | Security | Django middleware, configured and tested (SEC-08) |
-| User database | Django migrations; the models are the schema source |
+| Databases | Django's own, `/data/web.sqlite`, with Django migrations, the models its schema source; the blocks' tables stay in the user database with SQL migrations (DAT-04) |
 | Reference database | identical content, through a database router, models with `managed = False` |
 | Static files | WhiteNoise |
-| Entry | `settings.py` only translates the `Settings` object; administration through `myprog manage …`, no `manage.py` |
+| Entry | `settings.py` only translates the `Settings` object; administration through `myprog manage …`, which hands every word after it to Django unchanged; no `manage.py` |
 | Pages | settings, status (UI-13), backup (BAK, admin only), admin |
 
 **Why.** Django's own mechanisms are mature and well known; using them as intended keeps the program maintainable by
@@ -112,20 +112,20 @@ anyone who knows Django.
 
 | Axis | Level 1 (default) | Level 2 | Level 3 |
 | --- | --- | --- | --- |
-| Styling | modern CSS with tokens from `ui.json` | Tailwind | – |
+| Styling | modern CSS with tokens from `ui.json` and components (UI-07) | – | – |
 | Interaction | server-side HTML, htmx, vanilla JS, Web Components | Vue islands | Vue app |
 
 - Every requirement is planned on level 1 first (solution ladder, PRI-04).
-- A higher level needs: the criterion that applies (T1–T4, V1–V6), the affected acceptance criterion ID, why the lower
+- A higher level needs: the criterion that applies (V1–V6), the affected acceptance criterion ID, why the lower
   level is not enough (with the estimated code size of both ways) and the consequences (size, build, maintenance,
   licenses), recorded as an ADR.
 - The levels are derived provisionally in the plan from the estimated screens and interactions, and confirmed at the
   end of the design phase step (PLN-16); a change at that point is a plan change the user approves. Later in the build
-  they change only through the measurement criteria (T3, the V measurement limit), as an ADR with its own conversion
+  they change only through the measurement criteria (the V measurement limit), as an ADR with its own conversion
   step.
-- A project never has two ways for the same thing: either CSS or Tailwind for the whole project; Vue islands follow
-  the same pattern everywhere.
-- The user's explicit wish is always a valid reason (T4, V6): the agent names the default and the consequences once,
+- A project never has two ways for the same thing: one way of styling for the whole project (UI-07); Vue islands
+  follow the same pattern everywhere.
+- The user's explicit wish is always a valid reason (V6): the agent names the default and the consequences once,
   then follows the wish.
 
 **Why.** Every level adds a build, a toolchain and a second way of thinking about the interface. Climbing only when a
@@ -161,28 +161,22 @@ modern browsers provide what they offered.
 
 ---
 
-## UI-07 When Tailwind (T1–T4)
+## UI-07 Styling: tokens and components, no Tailwind
 
-**Rule.** Tailwind can do nothing CSS cannot; it pays off only from a size at which hand-written CSS is hard to keep
-consistent. One criterion is enough:
+**Rule.** Every interface, whatever its size, is styled with plain CSS: the tokens of `ui.json` (UI-11) and component
+classes in `app.css`, which uses no values of its own. When the interface grows, `app.css` stays ordered by
+component, one section each; the milestone review looks for diverging style definitions of the same visual concept
+and merges them into one component. Class names describe the component (`message`, `setting`), not its look. The
+template brings no Tailwind. If the user explicitly wishes it, the agent names the consequences once (a further
+build tool with Node.js, its npm packages and their licenses in the toolchain release, two ways of styling during
+the change) and records the decision in an ADR; the project then adds it itself, by the rules of UI-10.
 
-| ID | Criterion | Checked |
-| --- | --- | --- |
-| T1 | the planned interface has at least 10 different screens or at least 20 reusable UI components | plan (estimate), confirmed after the design phase |
-| T2 | interaction on level 3 (Vue app) | plan |
-| T3 | measured during the build: own CSS above 1,500 lines, or the review finds three or more diverging style definitions for the same visual concept | milestone review |
-| T4 | the user's explicit wish | any time |
+**Why.** Tokens with component classes keep the look consistent at the sizes self-hosted programs reach, without a
+further tool in the build and the supply chain. The template's own pages need nothing else.
 
-Technique: the Tailwind **standalone program** (one binary, no Node.js) from the toolchain, also together with Vue.
-Colors, spacing and fonts stay in `ui.json`; the build generates the Tailwind `@theme` block from it (not committed).
-The build runs in a Dockerfile stage; the dev container runs watch mode. Only the finished CSS goes into the image.
-The CSP stays `'self'`.
-
-**Why.** Below these sizes, plain CSS with tokens stays consistent with little effort; above them, utility classes
-prevent style drift.
-
-**Rejected alternatives.** "Tailwind through npm": Node.js would be needed even without Vue. "Tailwind config as the
-source of colors": the theme would have two sources (PRI-13).
+**Rejected alternatives.** "Tailwind as a building block of the template": the template does not use it, and its
+standalone program carries Bun with JavaScriptCore (LGPL), whose sources cannot be supplied as an archive (REL-04).
+"Tailwind through npm": Node.js would be needed even without Vue.
 
 **Applies when.** Programs with a web interface.
 
@@ -228,13 +222,17 @@ rendering into the browser for screens that do not need it.
 
 - Vue 3 with Vite and TypeScript, single-file components, Composition API with `<script setup>` only.
 - Precompiled templates: no `unsafe-eval`, the CSP stays `'self'`.
-- Islands are mounted from the server-side HTML through a data attribute; data comes from JSON endpoints of Flask or
+- Islands are mounted from the server-side HTML: an element with `data-island="<name>"` and the props as JSON in
+  `data-props`; what the server rendered inside stays as the fallback. Data comes from JSON endpoints of Flask or
   Django (same use cases, same authentication, CSRF).
-- Vue Router only for the app level. Pinia only when several islands or pages share state; otherwise Vue's own
-  reactivity.
-- Texts from the same i18n JSON files as everything else; no second translation system.
-- Checks: ESLint with `eslint-plugin-vue` and `typescript-eslint`, and `vue-tsc`; Biome stays for JS, CSS and JSON.
-  Switching to Biome for Vue is an ADR once its Vue support is stable.
+- Vue Router only for the app level (block `vue-app`): the server answers every address below the app with the same
+  page. Pinia only when several islands or pages share state; otherwise Vue's own reactivity.
+- Components have no `<style>` block: the styles come from `app.css`, one way for the whole project (UI-05,
+  UI-07).
+- Texts from the same i18n JSON files as everything else, handed over by the server with their placeholders; no
+  second translation system.
+- Checks: ESLint with `eslint-plugin-vue` and `typescript-eslint`, and `vue-tsc`; Biome stays for JS, CSS and JSON
+  and formats TypeScript. Switching to Biome for Vue is an ADR once its Vue support is stable.
 - Tests: Vitest for components, Playwright for the interface.
 - Additional npm packages only under PRI-07, with license check.
 
@@ -242,7 +240,8 @@ rendering into the browser for screens that do not need it.
 Biome's Vue support is still experimental.
 
 **Rejected alternatives.** "Options API or mixed styles": two patterns for the same thing (ARC-08). "Runtime template
-compilation": needs `unsafe-eval` in the CSP.
+compilation": needs `unsafe-eval` in the CSP. "Scoped styles in the components": a second place for the look beside
+`app.css` and the tokens of `ui.json`.
 
 **Applies when.** The `vue` block is kept.
 
@@ -262,15 +261,14 @@ archives make the build reproducible and immune to compromised or vanished packa
 **Rejected alternatives.** "`npm install` in the build": the result depends on the registry on build day. "Node.js in
 the final image": a large runtime that serves no purpose after the build.
 
-**Applies when.** The `tailwind` or `vue` block is kept.
+**Applies when.** The `vue` block is kept.
 
 ---
 
 ## UI-11 Theme from `ui.json`
 
 **Rule.** Colors, spacing, fonts and other design tokens live only in `config/frontend/ui.json`. On level 1 the web
-interface serves `theme.css` through its own route, rendered from `ui.json` at runtime and cached. With Tailwind the
-build generates the `@theme` block from the same file (UI-07).
+interface serves `theme.css` through its own route, rendered from `ui.json` at runtime and cached.
 
 **Why.** One source for the look (PRI-13). Rendering at runtime avoids a generated file in the repository and keeps
 the CSP at `'self'`.

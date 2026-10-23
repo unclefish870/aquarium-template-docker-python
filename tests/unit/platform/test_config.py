@@ -37,9 +37,16 @@ def shipped() -> AppConfig:
 def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
     assert shipped.defaults.log.level == "info"
     assert shipped.defaults.ui.language == "en"
-    assert set(shipped.user_overridable) == {"log.level", "log.files", "ui.language"}
+    assert set(shipped.user_overridable) == {
+        "log.level",
+        "log.files",
+        "ui.language",
+        "web.allowed_hosts",  # aquarium:block web
+        "web.backup_key",  # aquarium:block web
+    }
     assert shipped.environment == {
         "log.level": "LOG_LEVEL",
+        "web.allowed_hosts": "WEB_ALLOWED_HOSTS",  # aquarium:block web
         "jobs.workers": "JOBS_WORKERS",  # aquarium:block parallel
         "jobs.executor": "JOBS_EXECUTOR",  # aquarium:block parallel
     }
@@ -65,6 +72,11 @@ def test_every_single_value_key_is_known() -> None:
         "protection.originals",  # aquarium:block data-protection
         "tools.timeout_seconds",  # aquarium:block tool-adapter
         "notifications.timeout_seconds",  # aquarium:block notifications
+        "web.password_setup",  # aquarium:block web
+        "web.allowed_hosts",  # aquarium:block web
+        "web.recent_events",  # aquarium:block web
+        "web.max_request_bytes",  # aquarium:block web
+        "web.backup_key",  # aquarium:block web
     }
 
 
@@ -151,6 +163,8 @@ def test_later_sources_win(shipped: AppConfig) -> None:
         "log.level": Source.ENVIRONMENT,
         "ui.language": Source.ARGUMENT,
         "log.files": Source.USER,
+        "web.allowed_hosts": Source.DEFAULT,  # aquarium:block web
+        "web.backup_key": Source.DEFAULT,  # aquarium:block web
     }
 
 

@@ -12,9 +12,13 @@ class ProgramInfo:
         version: The program version.
         python: The Python version.
         architecture: The machine architecture, for example `x86_64` or `aarch64`.
+        description: The one-line description, for `/llms.txt` (UI-17).
+        repository: The repository's address, empty if the project has none.
     """
 
     name: str
     version: str
     python: str
     architecture: str
+    description: str = ""
+    repository: str = ""

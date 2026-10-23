@@ -19,6 +19,23 @@ repos:
         language: system
         types_or: [python, pyi]
         require_serial: true
+      # aquarium:begin block web
+      - id: biome
+        name: biome (CSS, JavaScript, TypeScript, JSON; UI-06, UI-09)
+        entry: biome ci --colors=off --no-errors-on-unmatched --files-ignore-unknown=true
+        language: system
+        types_or: [css, javascript, json, ts]
+        require_serial: true
+      # aquarium:end block web
+      # aquarium:begin block vue
+      - id: vue
+        name: eslint and vue-tsc (Vue, UI-09)
+        entry: python3 scripts/vue.py check
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+        require_serial: true
+      # aquarium:end block vue
       - id: mypy
         name: mypy strict
         entry: mypy
@@ -33,7 +50,7 @@ repos:
         always_run: true
       - id: pytest
         name: unit, contract and structural tests
-        entry: pytest -q --ignore=tests/integration --ignore=tests/e2e
+        entry: pytest -q --ignore=tests/integration --ignore=tests/e2e --ignore=tests/browser
         language: system
         pass_filenames: false
         always_run: true

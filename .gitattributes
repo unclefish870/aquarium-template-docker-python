@@ -17,3 +17,6 @@
 *.whl binary
 *.sqlite binary
 *.db binary
+
+# Vendored browser libraries stay byte for byte as shipped; their checksums are in targets.toml (UI-06)
+**/static/vendor/** -text

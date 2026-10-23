@@ -37,8 +37,12 @@ class MaintenanceFlag:
                 self._path.unlink(missing_ok=True)
 
     def is_active(self) -> bool:
-        """Tells whether a restore runs now."""
-        return self._path.exists()
+        """Tells whether a restore runs now.
+
+        A flag that a killed process left behind does not count: a restore holds the data's lock,
+        and the lock ends with its process.
+        """
+        return self._path.exists() and locks.is_held(self._locks / locks.DATA)
 
 
 class NoRunningJobs:

@@ -8,10 +8,12 @@ from pathlib import Path
 import pytest
 
 from app.catalog.commands import COMMANDS
+from app.catalog.model import Kind
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS
 from app.kernel import errors
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import Language, Source
+from app.platform.config import load_app_config  # aquarium:block web
 from app.platform.i18n import load_texts
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +55,11 @@ def _catalog_keys() -> Iterator[str]:
         yield from (
             f"command.{command.key}.arguments.{argument.name}" for argument in command.arguments
         )
+        yield from (
+            f"secret.{argument.name}"
+            for argument in command.arguments
+            if argument.kind is Kind.SECRET
+        )
     yield from (f"option.{key}" for _, key in GLOBAL_OPTIONS)
     yield from (f"exit_code.{code.name.lower()}" for code in ExitCode)
     yield from (f"settings.source.{source}" for source in Source if source is not Source.DEFAULT)
@@ -88,6 +95,16 @@ def test_every_literal_key_exists_with_its_placeholders(
 @pytest.mark.parametrize("key", list(_catalog_keys()))
 def test_every_catalog_text_exists(key: str) -> None:
     assert key in TEXTS["en"]
+
+
+# aquarium:begin block web
+def test_every_changeable_setting_has_a_label_for_the_settings_page() -> None:
+    shipped = load_app_config(ROOT / "config" / "backend" / "app_config.yaml")
+    for key in shipped.user_overridable:
+        assert f"settings.label.{key}" in TEXTS["en"], key
+
+
+# aquarium:end block web
 
 
 def _placeholders(text: str) -> set[str]:

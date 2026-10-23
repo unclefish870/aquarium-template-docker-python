@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
 from app.kernel.errors import BlockedError
 from app.kernel.events import Event
@@ -35,6 +36,8 @@ class RestoreBackup:
         jobs: The running jobs; a restore never runs beside one.
         maintenance: The web interface's maintenance mode.
         migrate: Applies the migrations of an older backup afterwards (DAT-04).
+        check: Checks the extracted files before anything changes, for databases whose version
+            the manifest cannot tell, such as Django's; raises like `check_restorable`.
     """
 
     def __init__(  # noqa: PLR0913 - every step of BAK-04 has its port
@@ -48,6 +51,7 @@ class RestoreBackup:
         jobs: RunningJobs,
         maintenance: Maintenance,
         migrate: Callable[[], object],
+        check: Callable[[Path], object] = lambda _folder: None,
     ) -> None:
         self._archives = archives
         self._source = source
@@ -56,14 +60,17 @@ class RestoreBackup:
         self._supported = supported
         self._jobs = jobs
         self._maintenance = maintenance
+        self._check = check
         self._migrate = migrate
 
-    def __call__(self, name: str, *, dry_run: bool = False) -> RestoreReport:
+    def __call__(self, name: str, *, dry_run: bool = False, verify: bool = True) -> RestoreReport:
         """Runs `restore <name>`; the confirmation shows the dry run first (CLI-07).
 
         Args:
             name: The archive's file name in /backups.
             dry_run: Show what would be restored and replaced.
+            verify: Check the whole archive in a dry run too; the web's preview leaves that to the
+                restore, which always checks it, so that a page view never reads gigabytes.
 
         Returns:
             The files restored and the safety backup.
@@ -82,9 +89,10 @@ class RestoreBackup:
         self._refuse_while_jobs_run()
         # The whole archive is checked before anything changes, so that a damaged one never
         # costs a safety backup or a clean-up (BAK-04).
-        _, problems = self._archives.verify(name)
-        if problems:
-            raise BackupDamagedError("backup_damaged", detail=problems[0])
+        if verify or not dry_run:
+            _, problems = self._archives.verify(name)
+            if problems:
+                raise BackupDamagedError("backup_damaged", detail=problems[0])
         if dry_run:
             return RestoreReport(
                 name, manifest.version, manifest.created, files, self._source.current(), None, False
@@ -93,9 +101,10 @@ class RestoreBackup:
             if not alone:
                 self._refuse_while_jobs_run(always=True)
             replaced = self._source.current()
-            safety = self._backup(reason="restore", protect=(name,))
             with self._source.staging() as folder:
                 self._archives.extract(name, folder)
+                self._check(folder)  # before the safety backup, which a refusal does not need
+                safety = self._backup(reason="restore", protect=(name,))
                 self._source.replace(folder)
             self._migrate()
         logger.info(

@@ -1,0 +1,161 @@
+"""Django for one process: settings, migrations of its database, the WSGI application, `manage`.
+
+Django's migrations run automatically at the start of `serve` and `manage`, after a backup if the
+database holds data already (DAT-04), one process at a time. A database from a newer program
+version is refused by `serve`; `manage` only warns, so that its commands can repair it.
+"""
+
+import contextlib
+import logging
+import sys
+from collections.abc import Callable, Iterator, Sequence
+from wsgiref.types import WSGIApplication
+
+from django.conf import settings
+from django.contrib.sessions.backends.db import SessionStore
+from django.core.management import call_command, execute_from_command_line
+from django.db import connections
+from django.db.migrations.executor import MigrationExecutor
+
+from app.entrypoints.application import Application, Terminal
+from app.entrypoints.web.site import Site
+from app.entrypoints.web_django.settings import configure, django_settings
+from app.entrypoints.web_django.site import wsgi_application
+from app.kernel.errors import UnsupportedVersionError
+from app.kernel.events import Event
+from app.kernel.exit_codes import ExitCode
+from app.platform import locks
+
+logger = logging.getLogger(__name__)
+
+
+def prepare(
+    app: Application,
+    secret_key: str,
+    before_migration: Callable[[], object] | None,
+    *,
+    refuse_newer: bool = True,
+) -> UnsupportedVersionError | None:
+    """Sets Django up for the program and brings its database up to date.
+
+    Args:
+        app: The wired program.
+        secret_key: The interface's secret key (SEC-08).
+        before_migration: Makes the backup first, if migrations are pending for a database that
+            holds data.
+        refuse_newer: Refuse a database with migrations this version does not know; `manage`
+            warns instead and leaves the database alone, so that `migrate` can repair it.
+
+    Returns:
+        The refusal `manage` shows as a warning; `None` when the database is known.
+
+    Raises:
+        UnsupportedVersionError: The database holds migrations this version does not know.
+    """
+    app.paths.data.mkdir(parents=True, exist_ok=True)
+    configure(django_settings(app, secret_key))
+    app.paths.locks.mkdir(parents=True, exist_ok=True)
+    with locks.held(app.paths.locks / "web-migrations.lock"):
+        executor = MigrationExecutor(connections["default"])
+        unknown = _unknown(executor)
+        if unknown:
+            error = UnsupportedVersionError(
+                "web_database_too_new", file=str(app.paths.web_db), migrations=unknown
+            )
+            if refuse_newer:
+                raise error
+            return error
+        applied = bool(executor.loader.applied_migrations)
+        _migrate(executor, before_migration if applied else None)
+    return None
+
+
+def migrate_restored() -> None:
+    """Migrates a database a restore just put in place, on a new connection (BAK-04).
+
+    It runs in the restore's thread, whose connections Django never closes by itself.
+    """
+    if not settings.configured:
+        return
+    connections.close_all()
+    try:
+        _migrate(MigrationExecutor(connections["default"]), None)
+    finally:
+        connections.close_all()
+
+
+def _unknown(executor: MigrationExecutor) -> str:
+    """The applied migrations this version does not know; replaced ones count as known."""
+    loader = executor.loader
+    known = set(loader.graph.nodes)
+    for migration in loader.replacements.values():
+        known.update(migration.replaces)
+    unknown = set(loader.applied_migrations) - known
+    return ", ".join(sorted(f"{label}.{name}" for label, name in unknown))
+
+
+def _migrate(executor: MigrationExecutor, before: Callable[[], object] | None) -> None:
+    plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
+    if not plan:
+        return
+    if before is not None:
+        before()
+    call_command("migrate", interactive=False, verbosity=0)
+    for migration, _ in plan:
+        logger.info(
+            Event.WEB_MIGRATION_APPLIED,
+            extra={"migration": f"{migration.app_label}.{migration.name}"},
+        )
+
+
+def application(web: Site) -> WSGIApplication:
+    """Returns Django's WSGI application for the site."""
+    return wsgi_application(web)
+
+
+def clear_expired_sessions() -> None:
+    """Removes sessions that ended, as `manage clearsessions` does; `serve` runs it at its start."""
+    SessionStore.clear_expired()
+
+
+def accounts_exist() -> bool:
+    """Tells whether any account exists."""
+    from app.entrypoints.web_django.models import Account  # noqa: PLC0415 - after django.setup()
+
+    return Account.objects.exists()
+
+
+def manage(program: str, arguments: Sequence[str], terminal: Terminal) -> ExitCode:
+    """Runs a Django administration command with the terminal's streams.
+
+    Args:
+        program: The program's name, for Django's usage lines.
+        arguments: The command and its arguments.
+        terminal: The streams.
+
+    Returns:
+        The command's exit code.
+    """
+    with _streams(terminal):
+        try:
+            execute_from_command_line([f"{program} manage", *arguments])
+        except SystemExit as end:
+            code = end.code if isinstance(end.code, int) else ExitCode.UNEXPECTED
+            known = {member.value for member in ExitCode}
+            return ExitCode(code) if code in known else ExitCode.UNEXPECTED
+    return ExitCode.SUCCESS
+
+
+@contextlib.contextmanager
+def _streams(terminal: Terminal) -> Iterator[None]:
+    """Django reads and writes the process's streams; these are the terminal's for its command."""
+    previous = sys.stdin
+    sys.stdin = terminal.stdin
+    try:
+        with (
+            contextlib.redirect_stdout(terminal.stdout),
+            contextlib.redirect_stderr(terminal.stderr),
+        ):
+            yield
+    finally:
+        sys.stdin = previous

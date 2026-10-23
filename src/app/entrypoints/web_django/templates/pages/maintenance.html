@@ -1,0 +1,7 @@
+{% extends "pages/base.html" %}
+{% block head %}<meta http-equiv="refresh" content="{{ seconds }}">{% endblock %}
+{% block title %}{% t "web.maintenance.title" %}{% endblock %}
+{% block content %}
+<h1>{% t "web.maintenance.title" %}</h1>
+<p role="status">{% t "web.maintenance.text" seconds=seconds %}</p>
+{% endblock %}

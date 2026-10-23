@@ -20,6 +20,8 @@ LEVELS = {"debug", "info", "warning", "error", "critical"}
 def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsRepository:
     """The shipped changeable settings; LOG_LEVEL=error is set in the environment."""
     defaults = {"log.files": "false", "log.level": "info", "ui.language": "en"}
+    defaults["web.allowed_hosts"] = ""  # aquarium:block web
+    defaults["web.backup_key"] = "false"  # aquarium:block web
     if request.param == "fake":
         return FakeSettingsRepository(
             defaults,
@@ -42,6 +44,8 @@ def test_entries_are_sorted_with_their_sources(repository: SettingsRepository) -
         SettingEntry("log.files", "false", "false", Source.DEFAULT),
         SettingEntry("log.level", "error", "info", Source.ENVIRONMENT),
         SettingEntry("ui.language", "en", "en", Source.DEFAULT),
+        SettingEntry("web.allowed_hosts", "", "", Source.DEFAULT),  # aquarium:block web
+        SettingEntry("web.backup_key", "false", "false", Source.DEFAULT),  # aquarium:block web
     )
 
 

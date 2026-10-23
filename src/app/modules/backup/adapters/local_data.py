@@ -42,13 +42,23 @@ class LocalData:
             that the copy never fills /data.
         exclude: Top-level folders and files left out (`backup.exclude`).
         locks: The lock folder; a recovery runs only while nothing else uses the data.
+        kept_out: Files below /data left out of backups, such as the web interface's secret key
+            (`web.backup_key`); a restore keeps their current version.
     """
 
-    def __init__(self, data: Path, staging: Path, exclude: tuple[str, ...], locks: Path) -> None:
+    def __init__(
+        self,
+        data: Path,
+        staging: Path,
+        exclude: tuple[str, ...],
+        locks: Path,
+        kept_out: tuple[str, ...] = (),
+    ) -> None:
         self._data = data
         self._staging = staging
         self._exclude = _ALWAYS_EXCLUDED | set(exclude)
         self._locks = locks
+        self._kept_out = frozenset(kept_out)
 
     @contextmanager
     def snapshot(self) -> Iterator[Snapshot]:
@@ -104,6 +114,11 @@ class LocalData:
         Raises:
             AdapterError: A step failed; the data is as before, or the next start puts it back.
         """
+        for relative in sorted(self._kept_out):  # not in the backup: the current one stays
+            current, restored = self._data / relative, folder / relative
+            if current.is_file() and not restored.exists():
+                restored.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(current, restored)
         aside = self._data / f"{_RESTORE_PREFIX}old-{secrets.token_hex(4)}"
         journal = _Journal(
             aside.name,
@@ -139,6 +154,7 @@ class LocalData:
                 self._roll_back(_Journal.parse(self._journal.read_text(encoding="utf-8")))
             for entry in self._data.glob(f"{_RESTORE_PREFIX}*"):
                 _remove(entry)
+            (self._locks / "maintenance").unlink(missing_ok=True)
             old = time.time() - _STALE_SECONDS
             for entry in self._staging.glob(f"{_STAGING_PREFIX}*"):
                 if entry.stat().st_mtime < old:
@@ -174,7 +190,10 @@ class LocalData:
         for entry in self._entries():
             candidates = [entry] if not entry.is_dir() else _walk(entry)
             for path in candidates:
-                if _backed_up(path):
+                if (
+                    _backed_up(path)
+                    and path.relative_to(self._data).as_posix() not in self._kept_out
+                ):
                     yield path
 
 

@@ -108,6 +108,20 @@ class AppPaths:
         return self.program / "data" / "seed" / "reference.tinydb"
 
     # aquarium:end block tinydb
+    # aquarium:begin block web
+    @property
+    def web(self) -> Path:
+        """The generated secret key and, with Flask, the password hash (SEC-08, SEC-09)."""
+        return self.data / "web"
+
+    # aquarium:end block web
+    # aquarium:begin block web-django
+    @property
+    def web_db(self) -> Path:
+        """Django's database: accounts, sessions, the admin's log (E130, UI-04)."""
+        return self.data / "web.sqlite"
+
+    # aquarium:end block web-django
 
     def allowed_roots(self, *, writable: bool) -> tuple[Path, ...]:
         """Returns the roots user paths may lie in.

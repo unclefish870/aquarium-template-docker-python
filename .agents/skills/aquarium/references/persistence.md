@@ -68,11 +68,12 @@ when the data needs them.
 ## DAT-04 Migrations: `user_version`, backup first, automatic at start
 
 **Rule.** Schema changes are numbered SQL migrations in `data/migrations/user/` and `data/migrations/reference/`
-(separate series); the version is stored in `PRAGMA user_version`. With Django, Django's migrations take this role for
-the user database. Pending migrations run automatically at start, after a backup made with the backup function (BAK).
-If the user refused the `backup` block, there is no backup before migrations and no rollback after an update (REL-09);
-the assistant says so when the block is refused, and the refusal ADR records it. A database from a newer program
-version is refused with exit code 6 (ARC-11).
+(separate series); the version is stored in `PRAGMA user_version`. With Django, Django's migrations keep Django's
+database (`/data/web.sqlite`: accounts, sessions, the program's Django models); the tables of the blocks keep their SQL
+migrations in the user database. Pending migrations run automatically at start, after a backup made with the backup
+function (BAK). If the user refused the `backup` block, there is no backup before migrations and no rollback after an
+update (REL-09); the assistant says so when the block is refused, and the refusal ADR records it. A database from a
+newer program version is refused with exit code 6 (ARC-11).
 
 **Why.** Users of containers update by pulling a new image; migrations must just work. The backup makes every
 migration reversible.

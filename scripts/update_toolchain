@@ -12,8 +12,8 @@
 #       Brings the toolchain to the pinned versions (after Dependabot or a new pin): copies the dpkg status of the
 #       base image per architecture ([toolchain] architectures) to toolchain/.base-image/ and runs
 #       scripts/toolchain.py in the dev container, which loads and checks the new files and rewrites the hashes in
-#       requirements*.txt and the entries in config/build/targets.toml. New files belong to no release until they are
-#       uploaded.
+#       requirements*.txt, frontend/package-lock.json and the entries in config/build/targets.toml. New files belong
+#       to no release until they are uploaded.
 #   scripts/update_toolchain add --tool <name> --arch x86_64|aarch64|any [--kind tool|model] [--sha256 <hex>]
 #                                [--from release|source] <https url>
 #       Adds a file the project brings itself, such as a program behind a tool adapter or a model file: loads it in
@@ -83,7 +83,7 @@ repository() {
 folder() {  # $1 = kind; the same layout as scripts/fetch_toolchain.py
   case $1 in
     python) echo python ;; wheel) echo wheels ;; tool) echo tools ;; browser) echo browsers ;;
-    deb) echo debs ;; model) echo models ;; source | sbom) echo sources ;;
+    deb) echo debs ;; npm) echo npm ;; model) echo models ;; source | sbom) echo sources ;;
     *) echo "update_toolchain: unknown kind $1" >&2; return 1 ;;
   esac
 }

@@ -233,7 +233,7 @@ Total: 270 rules in 23 files.
 | UI-04 | Django specifics |
 | UI-05 | Frontend levels: order and evidence |
 | UI-06 | Level 1: HTML, modern CSS, htmx, vanilla JS, Web Components |
-| UI-07 | When Tailwind (T1–T4) |
+| UI-07 | Styling: tokens and components, no Tailwind |
 | UI-08 | When Vue: islands first, app only by criteria (V1–V6) |
 | UI-09 | How Vue is written |
 | UI-10 | Frontend build and supply chain |

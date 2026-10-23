@@ -98,7 +98,7 @@ def test_secret_values_and_fields_are_masked() -> None:
         Event.RUN_STARTED,
         arguments="--password hunter2",
         api_key="abc",
-        password="pw",  # noqa: S106 - a test value
+        password="pw",
         user="anna",
     )
     assert log.SecretFilter(registry).filter(record) is True
@@ -148,10 +148,19 @@ def test_the_ring_buffer_keeps_warnings_and_chosen_events() -> None:
     buffer.handle(_record(Event.COMMAND_FAILED, logging.ERROR, error_id="E-0001", error="x"))
     entries = buffer.entries()
     assert [(e.event, e.level, e.error_id) for e in entries] == [
+        ("run_finished", "info", None),
         ("settings_key_ignored", "warning", None),
         ("command_failed", "error", "E-0001"),
     ]
-    assert entries[1].fields == {"error": "x"}
+    assert entries[2].fields == {"error": "x"}
+
+
+def test_a_flood_of_warnings_never_pushes_an_error_out() -> None:
+    buffer = log.RingBufferHandler(2)
+    buffer.handle(_record(Event.COMMAND_FAILED, logging.ERROR, error="first"))
+    for key in "abcde":
+        buffer.handle(_record(Event.SETTINGS_KEY_IGNORED, logging.WARNING, key=key))
+    assert [e.fields for e in buffer.entries()] == [{"error": "first"}, {"key": "d"}, {"key": "e"}]
 
 
 def _configure(tmp_path: Path, *, files: bool, stream: io.StringIO) -> None:

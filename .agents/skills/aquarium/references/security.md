@@ -149,11 +149,13 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 | XSS | autoescaping, never `safe` on user data, CSP `'self'` only, no inline scripts |
 | CSRF | a token for every state-changing request |
 | Path traversal | `safe_join` plus root check |
-| Secret key | from a Docker secret if provided; otherwise generated at first start on `/data`, readable only by the program user |
-| Large uploads | `MAX_CONTENT_LENGTH` (or Django's limits) from YAML |
+| Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/data`, readable only by the program's user and group (any user ID in group 0, SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
+| Large uploads | the WSGI server's request body limit from YAML, so that a large body is refused before it is read; `MAX_CONTENT_LENGTH` (or Django's limits) on top |
 | Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy` |
 
-Flask implements these in `security.py`; Django through its middleware, configured and tested.
+The protections both frameworks share live in one tested module of the `web` block (host check, content security
+policy, secret key, login throttle); Flask adds the rest in its `security.py`, Django through its middleware,
+configured and tested.
 
 **Why.** These are the attacks every web application faces; each has a known, testable defence.
 
@@ -166,8 +168,9 @@ Flask implements these in `security.py`; Django through its middleware, configur
 ## SEC-09 Passwords, sessions, login throttling
 
 **Rule.** Passwords only as salted hashes (scrypt through Werkzeug in Flask, Django's hashers in Django), never stored
-or logged in clear text. Session cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with HTTPS. Failed logins
-are slowed down with growing waits.
+or logged in clear text, and never an argument on the command line, where shell history and process lists keep them:
+the CLI asks for them without echo, twice, or reads one line of standard input. Session cookies with `HttpOnly` and
+`SameSite=Lax`, plus `Secure` with HTTPS. Failed logins are slowed down with growing waits.
 
 **Why.** Hashes protect passwords even if `/data` leaks; throttling makes online guessing impractical.
 

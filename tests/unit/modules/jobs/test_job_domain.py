@@ -57,3 +57,8 @@ def test_a_report_decides_the_exit_code(report: JobReport, code: ExitCode) -> No
 def test_a_report_counts_its_items_for_run_finished() -> None:
     assert JobReport(1, "t", None, Counts(1, 2, 3, 4)).item_counts() == (2, 3, 4)
     assert Counts(1, 2, 3, 4).total == 10
+
+
+def test_handled_items_are_done_skipped_or_failed_but_not_pending() -> None:
+    counts = Counts(pending=8, done=1, skipped=2, failed=4)
+    assert (counts.handled, counts.total) == (7, 15)

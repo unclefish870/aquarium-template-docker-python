@@ -147,6 +147,32 @@ def global_options(namespace: argparse.Namespace) -> GlobalOptions:
     )
 
 
+def program_words(argv: Sequence[str], commands: Sequence[Command]) -> Sequence[str]:
+    """Returns the part of the command line the program reads itself.
+
+    That is all of it, except for a command with a `REST` argument such as `manage`: every word
+    after it is handed on unchanged, also words that look like global options (`--help`, `-v`).
+
+    Args:
+        argv: The command line without the program name.
+        commands: The catalog.
+
+    Returns:
+        The words up to the command, or all of them.
+    """
+    words = _words(argv)
+    if not words:
+        return argv
+    position, verb = words[0]
+    passes_on = any(
+        command.verb == verb
+        and command.object is None
+        and any(argument.kind is Kind.REST for argument in command.arguments)
+        for command in commands
+    )
+    return argv[: position + 1] if passes_on else argv
+
+
 def command_words(
     argv: Sequence[str], commands: Sequence[Command]
 ) -> tuple[str | None, str | None]:
@@ -181,6 +207,11 @@ def _words(argv: Sequence[str]) -> list[tuple[int, str]]:
 
 def _add_arguments(parser: argparse.ArgumentParser, command: Command) -> None:
     for argument in command.arguments:
+        if argument.kind is Kind.SECRET:
+            continue  # asked by the CLI, never parsed (SEC-09)
+        if argument.kind is Kind.REST:  # handed on; the CLI passes it without parsing it
+            parser.add_argument(argument.parameter, nargs=argparse.REMAINDER)
+            continue
         if argument.kind is Kind.FLAG:
             parser.add_argument(f"--{argument.name}", dest=argument.parameter, action="store_true")
             continue

@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import Protocol
 
 from app.catalog.commands import COMMANDS, HEALTH
-from app.catalog.model import ERROR_SCHEMA_VERSION, Command, ErrorOutput, ErrorReport
+from app.catalog.model import ERROR_SCHEMA_VERSION, Command, ErrorOutput, ErrorReport, Kind
 from app.catalog.schema import to_json
 from app.entrypoints.application import Application, StartOptions, Terminal
 from app.entrypoints.cli.help import (
@@ -30,10 +30,11 @@ from app.entrypoints.cli.parser import (
     build_parser,
     command_words,
     global_options,
+    program_words,
     scan_global_options,
 )
 from app.entrypoints.cli.render import RENDERERS
-from app.kernel.errors import AppError, new_error_id
+from app.kernel.errors import AppError, InvocationError, new_error_id
 from app.kernel.events import Event, ItemCounts
 from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.modules.system import CheckResult, HealthReport
@@ -41,6 +42,8 @@ from app.platform.i18n import Translator
 from app.platform.log import as_fields, console_level
 
 logger = logging.getLogger(__name__)
+# Global options a session such as `serve` or `manage` cannot honour.
+_NOT_FOR_SESSIONS = (("--dry-run", "dry_run"), ("--json", "json"), ("--yes", "yes"))
 
 
 class Starter(Protocol):
@@ -62,13 +65,14 @@ class Starter(Protocol):
 def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None) -> int:
     """Runs the command line of the process and returns its exit code; never raises."""
     terminal = terminal or Terminal()
-    options = scan_global_options(argv)
+    options = scan_global_options(program_words(argv, COMMANDS))
     peek = options.help or options.version
     verb, obj = command_words(argv, COMMANDS)
     command = next((c for c in COMMANDS if (c.verb, c.object) == (verb, obj)), None)
+    service = command is not None and command.service
     start = StartOptions(
         options.language,
-        _console_level(options) or logging.WARNING,
+        _console_level(options) or (None if service else logging.WARNING),
         peek_settings=peek,
         prepare_data=not peek and (command is None or command.prepares_data),
     )
@@ -92,7 +96,7 @@ def execute(app: Application, argv: Sequence[str], terminal: Terminal) -> ExitCo
     Returns:
         The exit code of the command (ARC-11).
     """
-    options = scan_global_options(argv)
+    options = scan_global_options(program_words(argv, app.commands))
     no_color = options.no_color or terminal.no_color
     output = Output(terminal.stdout, terminal.stderr, app.translator, no_color=no_color)
     started = time.monotonic()
@@ -137,8 +141,9 @@ def _run(
         return ExitCode.SUCCESS, None
     if options.help:
         return _help(app, argv, options, output), None
+    own = program_words(argv, app.commands)
     try:
-        namespace = build_parser(app.program.name, app.commands).parse_args(list(argv))
+        namespace = build_parser(app.program.name, app.commands).parse_args(list(own))
     except (UsageError, argparse.ArgumentError) as error:
         logger.info(Event.RUN_STARTED, extra=_run_fields(app, None))
         output.error(t.text("error.usage", detail=str(error)))
@@ -150,8 +155,27 @@ def _run(
         output.notes(program_help(app.program, app.commands, t))
         return ExitCode.USAGE, None
     if command.session:
-        return app.sessions[command.key](app, terminal), None
+        words = tuple(argv[len(own) :])
+        return _session(app, command, namespace, words, output=output, terminal=terminal), None
     return _call(app, command, namespace, output, terminal)
+
+
+def _session(  # noqa: PLR0913 - what a session needs of the call
+    app: Application,
+    command: Command,
+    namespace: argparse.Namespace,
+    words: tuple[str, ...],
+    *,
+    output: Output,
+    terminal: Terminal,
+) -> ExitCode:
+    """Starts a session such as `serve` or `manage` with the words after its command."""
+    given = [flag for flag, name in _NOT_FOR_SESSIONS if getattr(namespace, name, False)]
+    if given:  # a session would ignore them, and `-n` must never change anything (CLI-05)
+        text = output.translator.text("error.session_option", option=given[0], command=command.name)
+        output.error(text)
+        return ExitCode.USAGE
+    return app.sessions[command.key](app, terminal, words)
 
 
 def _run_fields(
@@ -164,7 +188,9 @@ def _run_fields(
     arguments = {}
     if command is not None and namespace is not None:
         arguments = {
-            f"arg_{a.parameter}": getattr(namespace, a.parameter) for a in command.arguments
+            f"arg_{a.parameter}": getattr(namespace, a.parameter)
+            for a in command.arguments
+            if a.kind not in {Kind.SECRET, Kind.REST}
         }
     return {
         "version": app.program.version,
@@ -190,7 +216,12 @@ def _call(
     """
     options = global_options(namespace)
     action = app.actions[command.key]
-    arguments = {arg.parameter: getattr(namespace, arg.parameter) for arg in command.arguments}
+    arguments = {
+        arg.parameter: getattr(namespace, arg.parameter)
+        for arg in command.arguments
+        if arg.kind is not Kind.SECRET
+    }
+    arguments |= _secrets(command, output, terminal)
     if command.dry_run:
         arguments["dry_run"] = options.dry_run
     if command.confirm and not options.dry_run and not options.yes:
@@ -206,6 +237,39 @@ def _call(
         output.lines(RENDERERS[command.key](outcome, output.translator))
     code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
     return code, outcome
+
+
+def _secrets(command: Command, output: Output, terminal: Terminal) -> dict[str, str]:
+    """Asks for the command's secret arguments, which never stand on the command line (SEC-09).
+
+    On a terminal each is asked twice without echo; otherwise one line of standard input is read,
+    for example `docker exec -i <container> myprog <command> < file`.
+
+    Raises:
+        InvocationError: A value is empty, or the two entries differ.
+    """
+    values: dict[str, str] = {}
+    for argument in command.arguments:
+        if argument.kind is not Kind.SECRET:
+            continue
+        name = output.translator.text(f"secret.{argument.name}")
+        try:
+            value = _secret(name, output, terminal)
+        except EOFError:
+            value = ""
+        if not value:
+            raise InvocationError("secret_missing", name=name)
+        values[argument.parameter] = value
+    return values
+
+
+def _secret(name: str, output: Output, terminal: Terminal) -> str:
+    if not terminal.stdin.isatty():
+        return terminal.stdin.readline().rstrip("\r\n")
+    value = output.ask_secret(terminal.stdin, "cli.secret", name=name)
+    if output.ask_secret(terminal.stdin, "cli.secret_again", name=name) != value:
+        raise InvocationError("secret_mismatch", name=name)
+    return value
 
 
 def _help(

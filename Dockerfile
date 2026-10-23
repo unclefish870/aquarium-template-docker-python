@@ -63,8 +63,24 @@ tar -xzf /fetch/python/cpython-*.tar.gz -C /opt
 python3 -I -m pip install --no-compile -r /build/requirements.txt
 EOF
 
+# aquarium:begin block vue
+# --- frontend: the Vue build in a stage of its own (UI-10) ------------------------------------------------------------
+# Node.js and the npm packages of the toolchain build the islands and the app; only the result goes on to `build`, so
+# Node.js and node_modules never reach the image, and a change of the Python sources does not build it again.
+FROM deps AS frontend
+COPY frontend/ /app/frontend/
+RUN --network=none \
+    --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
+    --mount=type=bind,source=scripts/vue.py,target=/build/vue.py <<'EOF'
+set -eu
+mkdir /tmp/node
+tar -xzf /fetch/tools/node-v*.tar.gz -C /tmp/node --strip-components=1
+PATH=/tmp/node/bin:$PATH python3 -I /build/vue.py build --frontend /app/frontend --packages /fetch/npm --out /out/vue
+EOF
+# aquarium:end block vue
+
 # --- build: program files, bytecode, no pip ---------------------------------------------------------------------------
-# Later also model files from /fetch/models (REL-03) and, for frontend blocks, the frontend assets.
+# Later also model files from /fetch/models (REL-03).
 FROM deps AS build
 COPY src/ /app/src/
 # The shipped configuration (read-only at runtime, FMT-01) and pyproject.toml for name and version (PRI-13).
@@ -74,6 +90,10 @@ COPY config/settings/ /app/config/settings/
 COPY pyproject.toml /app/
 # Migrations and seeds of the databases (DAT-04, DAT-09).
 COPY data/ /app/data/
+# aquarium:begin block vue
+# Vue's built islands and app (UI-10).
+COPY --from=frontend /out/vue/ /app/src/app/entrypoints/web/static/build/vue/
+# aquarium:end block vue
 RUN --network=none <<'EOF'
 set -eu
 # aquarium:begin block reference-db
@@ -124,9 +144,6 @@ for f in /fetch/tools/syft_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin syft; do
 for f in /fetch/tools/biome-linux-*; do
     if [ -e "$f" ]; then install -m 0755 "$f" /opt/tools/bin/biome; fi
 done
-for f in /fetch/tools/tailwindcss-linux-*; do
-    if [ -e "$f" ]; then install -m 0755 "$f" /opt/tools/bin/tailwindcss; fi
-done
 for f in /fetch/tools/node-v*.tar.gz; do
     if [ -e "$f" ]; then mkdir -p /opt/node && tar -xzf "$f" -C /opt/node --strip-components=1; fi
 done
@@ -166,7 +183,9 @@ WORKDIR /app
 # Any user ID works (SEC-10, CTR-13); this is only the default when the platform sets none. A bind mount needs write
 # access for the chosen ID; a named volume is shared by every ID in group 0, the default user included.
 USER 10001:0
-# Web blocks (CTR-10): scripts/prune removes these two lines when no web block stays.
+# Web blocks (CTR-10): scripts/prune removes EXPOSE, HEALTHCHECK and CMD when no web block stays. Without arguments
+# the container serves the web interface; `docker run <image> <command>` runs a command instead.
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["python3", "-m", "app", "health"]
 ENTRYPOINT ["python3", "-m", "app"]
+CMD ["serve"]

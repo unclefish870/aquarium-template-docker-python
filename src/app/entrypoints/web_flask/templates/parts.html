@@ -1,0 +1,141 @@
+{#- Parts that a page shows and htmx polling asks for alone (UI-02). Imported without context:
+    they use only their arguments and the globals of create_app(). #}
+{# aquarium:begin block jobs #}
+{#- The jobs of the status page; /status/jobs polls it while jobs run. #}
+{% macro jobs_section(jobs) %}
+<section id="jobs" aria-labelledby="jobs-title"{% if jobs.active %} hx-get="{{ url_for('pages.jobs_part') }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <h2 id="jobs-title">{{ t("web.jobs.title") }}</h2>
+  {% if not jobs.running %}
+  <p>{{ t("web.jobs.none_running") }}</p>
+  {% endif %}
+  {% for job in jobs.running %}
+  <div class="job">
+    <p>
+      {{ t("jobs.title", job=job.id, task=job.task) }}:
+      {{ t("web.jobs.progress", handled=job.counts.handled, total=job.counts.total) }}
+      ({{ t("jobs.counts", done=job.counts.done, skipped=job.counts.skipped, failed=job.counts.failed, pending=job.counts.pending) }})
+    </p>
+    <progress max="{{ job.counts.total or 1 }}" value="{{ job.counts.handled }}" aria-label="{{ t('jobs.title', job=job.id, task=job.task) }}"></progress>
+    <form method="post" action="{{ url_for('pages.stop_job', job=job.id) }}">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
+      <button type="submit" class="quiet">{{ t("web.jobs.stop") }}</button>
+    </form>
+  </div>
+  {% endfor %}
+  {% if jobs.interrupted %}
+  <h3>{{ t("web.jobs.interrupted") }}</h3>
+  <p>{{ t("web.jobs.question") }}</p>
+  <ul>
+    {% for job in jobs.interrupted %}
+    <li>
+      {{ t("jobs.title", job=job.id, task=job.task) }},
+      {{ t("jobs.counts", done=job.counts.done, skipped=job.counts.skipped, failed=job.counts.failed, pending=job.counts.pending) }}
+      {% if job.id in jobs.starting %}
+      <span>{{ t("web.jobs.starting") }}</span>
+      {% else %}
+      <form method="post" action="{{ url_for('pages.resume_job', job=job.id) }}" class="in-line">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
+        <button type="submit">{{ t("web.jobs.resume") }}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endmacro %}
+{# aquarium:end block jobs #}
+{# aquarium:begin block backup #}
+{#- The body of the backup page; /backup/state polls it while an operation runs. #}
+{% macro backup_body(backups, running, outcome, preview=none) %}
+<div id="backup-body"{% if running %} hx-get="{{ url_for('backup.state') }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if running %}
+  <p class="message" role="status">{{ t("web.backup.running." + running) }}</p>
+  {% elif outcome %}
+  <div class="message {{ 'error' if outcome.error else 'ok' }}" role="status">
+    {% if outcome.error %}
+    <p>{{ outcome.error }}</p>
+    {% elif outcome.kind == "backup" %}
+    <p>{{ t("backup.created", name=outcome.result.name, files=outcome.result.files, size=outcome.result.size | size) }}</p>
+    {% for name in outcome.result.removed %}<p>{{ t("backup.removed", name=name) }}</p>{% endfor %}
+    {% elif outcome.kind == "verify" %}
+    {% if outcome.result.problems %}
+    <p>{{ t("backup.damaged", name=outcome.result.name) }}</p>
+    <ul>{% for problem in outcome.result.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+    {% else %}
+    <p>{{ t("backup.sound", name=outcome.result.name, files=outcome.result.files) }}</p>
+    {% endif %}
+    {% elif outcome.kind == "restore" %}
+    <p>{{ t("backup.restored", name=outcome.result.name, files=outcome.result.files | length) }}</p>
+    {% if outcome.result.safety_backup %}<p>{{ t("backup.safety", name=outcome.result.safety_backup) }}</p>{% endif %}
+    <p>{{ t("web.flask.backup.restart") }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if preview %}
+  <section aria-labelledby="preview-title">
+    <h2 id="preview-title">{{ t("web.backup.restore_title") }}</h2>
+    <p>{{ t("backup.restore_preview", name=preview.name, version=preview.version, created=preview.created | time) }}</p>
+    <p>{{ t("backup.restore_files", count=preview.files | length) }}</p>
+    <p>{{ t("backup.restore_replaced", count=preview.replaced | length) }}</p>
+    <form method="post" action="{{ url_for('backup.restore') }}">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
+      <input type="hidden" name="name" value="{{ preview.name }}">
+      <p>
+        <input id="confirm" name="confirm" type="checkbox" value="yes" required>
+        <label for="confirm">{{ t("web.backup.confirm") }}</label>
+      </p>
+      <div class="actions">
+        <button type="submit" class="danger">{{ t("web.backup.restore_now") }}</button>
+        <a href="{{ url_for('backup.backup') }}">{{ t("web.backup.cancel") }}</a>
+      </div>
+    </form>
+  </section>
+  {% else %}
+  <form method="post" action="{{ url_for('backup.create') }}">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
+    <button type="submit"{% if running %} disabled{% endif %}>{{ t("web.backup.create") }}</button>
+  </form>
+  {% if backups.same_device %}
+  <p class="message error" role="alert">{{ t("backup.same_device") }}</p>
+  {% endif %}
+  {% if backups.backups %}
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">{{ t("web.backup.name") }}</th>
+        <th scope="col">{{ t("web.backup.created") }}</th>
+        <th scope="col">{{ t("web.backup.version") }}</th>
+        <th scope="col">{{ t("web.backup.size") }}</th>
+        <th scope="col">{{ t("web.backup.encrypted") }}</th>
+        <th scope="col"><span class="sr-only">{{ t("web.backup.actions") }}</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for backup in backups.backups %}
+      <tr>
+        <td>{{ backup.name }}</td>
+        <td>{{ backup.created | time }}</td>
+        <td>{{ backup.version }}</td>
+        <td>{{ backup.size | size }}</td>
+        <td>{{ t("web.yes" if backup.encrypted else "web.no") }}</td>
+        <td class="actions">
+          <form method="post" action="{{ url_for('backup.verify') }}" class="in-line">
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token() }}">
+            <input type="hidden" name="name" value="{{ backup.name }}">
+            <button type="submit" class="quiet"{% if running %} disabled{% endif %}>{{ t("web.backup.verify") }}</button>
+          </form>
+          <a href="{{ url_for('backup.preview', name=backup.name) }}">{{ t("web.backup.restore") }}</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>{{ t("backup.none", folder=backups.folder) }}</p>
+  {% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+{# aquarium:end block backup #}

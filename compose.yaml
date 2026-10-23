@@ -24,9 +24,10 @@ services:
     volumes:
       - data:/data
       - backups:/backups
-    # A job finishes its current items and saves its state on `docker stop` (DAT-10).
-    stop_grace_period: 60s  # aquarium:block jobs
-    # Web blocks: scripts/prune removes these two settings when no web block stays.
+    # On `docker stop` a job finishes its current items and saves its state (DAT-10), and the web interface lets its
+    # operations end; serve.py counts on these 60 seconds.
+    stop_grace_period: 60s
+    # Web blocks: scripts/prune removes these two settings when no web block stays. The image's command is `serve`.
     ports:
       - 127.0.0.1:8080:8080
     restart: unless-stopped
