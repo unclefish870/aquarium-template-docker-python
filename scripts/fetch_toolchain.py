@@ -150,7 +150,11 @@ def main() -> None:
     context = None
     errors = []
     for entry in wanted:
-        target = args.out / FOLDERS[entry["kind"]] / entry["name"]
+        folder = args.out / FOLDERS[entry["kind"]]
+        # Debian packages of the group `runtime` go into the final image, the others only into dev.
+        if entry["kind"] == "deb" and entry.get("tool") == "runtime":
+            folder /= "runtime"
+        target = folder / entry["name"]
         target.parent.mkdir(parents=True, exist_ok=True)
         if entry["from"] == "source":
             context = context or ssl_context(entries, args.toolchain)

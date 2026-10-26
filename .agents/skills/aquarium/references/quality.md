@@ -239,7 +239,16 @@ loaders, the backup manifest, import formats.
 - **pointer files:** they contain only the pointer (DOC-12),
 - **rule files:** the Aquarium rule files match their checksums (PRI-06), the rules block in `AGENTS.md` matches the
   skill (PRI-13),
-- **consistency of forced duplicates** (PRI-13).
+- **consistency of forced duplicates** (PRI-13),
+- **package:** no blocked tool used (STK-07); every tool of the package has its workbench section (UI-12),
+- **API:** no JSON endpoint without a schema, `docs/openapi.json` and the generated client, types and Zod schemas
+  without drift (UI-18),
+- **interface:** every `t()` key exists in every UI language (UI-15), every icon name exists in Lucide, every file
+  linked by `index.html` has a hashed name and is in the manifest (UI-10),
+- **state:** no module-level mutable state in `entrypoints/` and `modules/` that would have to hold for all users,
+  except caches with a reason recorded in the test (ARC-01),
+- **data:** after writing example data, `/data` holds only the known files (DAT-01); every `.deb` in the image is a
+  marked runtime package (CTR-05).
 
 **Why.** These rules are about the repository, not the code, and they would erode silently without a test.
 
@@ -260,13 +269,14 @@ gates with the host's Docker (CTR-11). The fast gate checks every file Git would
 | ruff check and format, mypy strict, import-linter | yes | yes |
 | unit, contract and structural tests | yes | yes |
 | gitleaks | yes | yes |
-| Biome (web), ESLint and `vue-tsc` (Vue) | yes | yes |
+| Biome, ESLint and `vue-tsc` | yes | yes |
 | integration tests, coverage | – | yes |
 | property-based tests at full strength | – | yes |
 | mutation testing | – | changed modules; all at release and closing |
 | pip-audit, license audit, security gate (SEC-13) | – | yes |
 | image build per chosen architecture, ldd gate, start and `health` | – | yes |
-| end-to-end tests in the container; Playwright (web); Vitest (Vue) | – | yes |
+| end-to-end tests in the container (any user ID, read-only root, `docker stop` with a running job, memory emergency mode with `docker run --memory`); Playwright with contrast measurement; Vitest | – | yes |
+| load test against the image: correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the expected 409, 412 and 429), times with generous limits per architecture; the measurements go into the gate log and `docs/operations.md` | – | yes |
 | log tests (LOG-12), web header, debug and health tests | in unit tests | yes |
 
 The CI runs the same scripts. When the GitHub CI runs mutation testing, the local `scripts/gates full` skips it

@@ -67,7 +67,6 @@ class AppPaths:
         """The program runs from a Git checkout (the dev container), not from the image."""
         return (self.program / ".git").exists()
 
-    # aquarium:begin block user-db
     @property
     def user_db(self) -> Path:
         """The user database (DAT-03)."""
@@ -83,7 +82,6 @@ class AppPaths:
         """The CSV dumps of the databases (DAT-06)."""
         return self.data / "dumps"
 
-    # aquarium:end block user-db
     # aquarium:begin block reference-db
     @property
     def reference_db(self) -> Path:
@@ -108,20 +106,15 @@ class AppPaths:
         return self.program / "data" / "seed" / "reference.tinydb"
 
     # aquarium:end block tinydb
-    # aquarium:begin block web
     @property
     def web(self) -> Path:
-        """The generated secret key and, with Flask, the password hash (SEC-08, SEC-09)."""
+        """The generated secret key (SEC-08)."""
         return self.data / "web"
 
-    # aquarium:end block web
-    # aquarium:begin block web-django
     @property
     def web_db(self) -> Path:
-        """Django's database: accounts, sessions, the admin's log (E130, UI-04)."""
+        """Django's database: accounts and sessions (E130, UI-04)."""
         return self.data / "web.sqlite"
-
-    # aquarium:end block web-django
 
     def allowed_roots(self, *, writable: bool) -> tuple[Path, ...]:
         """Returns the roots user paths may lie in.

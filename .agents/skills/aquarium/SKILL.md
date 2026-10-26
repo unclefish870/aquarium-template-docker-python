@@ -25,6 +25,9 @@ detailed rule lives. Every rule has an ID (for example `PLN-06`); the full rules
 - **Deviations** only on a proven defect plus proven impossibility (PRI-03), or on the user's explicit wish as a
   fourth option with consequences (PRI-05). Users loosen rules only in their own project, recorded as an ADR and in
   `AGENTS.md` (PRI-06). Never edit the files of this skill.
+- **The package** (`references/stack.md`): for every purpose exactly one tool, used by its rule of use (STK-01,
+  STK-02). No other tool for a purpose of the package, not even on the user's explicit wish; this is never a deviation
+  (STK-05). What the package does not cover is added freely by STK-06; blocked tools never (STK-07).
 - **Solution ladder** (PRI-04): never simply refuse a wish. Try 1. the prescribed means, even at greater effort,
   2. a middle path within the rules, 3. an architecture change within the rules, 4. only then a rule deviation
      (PRI-05).
@@ -44,47 +47,54 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner
    decisions are final; deviate only as PRI-03, PRI-05 and PRI-06 allow. Never edit the skill files. (PRI-01–PRI-06)
 3. Never simply refuse a wish: prescribed means first, then a middle path, then an architecture change, then a rule
-   deviation with consequences and the user's explicit decision. (PRI-04, PRI-05)
-4. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
+   deviation with consequences and the user's explicit decision. Another tool for a purpose of the package is the one
+   exception: it is declined. (PRI-04, PRI-05, STK-05)
+4. The package: for every purpose exactly one tool from `stack.md`, used by its rule of use; never a second tool for
+   the same purpose; what the package does not cover is added with an ADR; blocked tools never. (STK-01–STK-07)
+5. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
    facts; never ask twice. At most three questions per round, own answer always possible. (PRI-09, PLN-07)
-5. Start round: working language, deployment targets, architecture, AI tools. Then listen, confirm summaries, ask the
-   transition question before targeted questions. (PLN-02–PLN-04)
-6. Completion gate: no plan approval and no project code while an applicable mandatory item is open. (PLN-05, PLN-06)
-7. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
+6. Start round: working language, kind of start (new, conversion, extension), deployment targets, architecture, AI
+   tools. Then listen, confirm summaries, ask the transition question before targeted questions. (PLN-02–PLN-04)
+7. Completion gate: no plan approval and no project code while an applicable mandatory item is open. (PLN-05, PLN-06)
+8. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
    suggestions list; experiments only in `playground/`, never moved into the program. (PLN-13, PLN-14, PLN-19, PLN-20)
-8. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
+9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
-9. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
-   documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. (GIT-02–GIT-08)
-10. Push, release, registry and repository settings only with permission. (GIT-10)
-11. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
+10. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
+    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. (GIT-02–GIT-08)
+11. Push, release, registry and repository settings only with permission. (GIT-10)
+12. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
     questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
-12. The image brings everything: the build installs only from the toolchain with checksums (very large files directly
+13. The image brings everything: the build installs only from the toolchain with checksums (very large files directly
     from their source in `fetch`); the container never downloads. On the host and in the development environment
     install only with consent and only if the toolchain cannot do it. The host needs a Linux environment with Docker
     and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
-13. Modular monolith: business modules with domain, application and adapters; other modules only through the public
+14. Modular monolith: business modules with domain, application and adapters; other modules only through the public
     interface; import-linter enforces it. (ARC-02–ARC-05)
-14. One canonical pattern per concept; the template code is the reference. (ARC-08)
-15. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
-16. The CLI is complete; one command catalog generates CLI, shell, MCP tools, help and `docs/cli.md`. One name per
-    thing, lowercase, DOS verbs with fixed meanings; changing commands confirm or need `--yes`. (CLI-01–CLI-08)
-17. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
+15. One canonical pattern per concept; the template code is the reference. (ARC-08)
+16. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
+17. The CLI is complete; one command catalog generates CLI, shell, MCP tools, the HTTP API with OpenAPI and the
+    browser's types, help and `docs/cli.md`. One name per thing, lowercase, DOS verbs with fixed meanings; changing
+    commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
+18. Every program has a web interface: Django pages only for sign-in and errors (Bootstrap, htmx), everything else one
+    Vue app over the API. `serve` supervises Granian and the worker process; no shared state in memory; all
+    background work and schedules go through the one queue. (UI-01–UI-05, CTR-15, ARC-01, DAT-10, DAT-16)
+19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
-18. Program data on `/data`, processed data outside; recommend external storage; backup stays unless refused. (DAT-01,
-    DAT-02, BAK-01)
-19. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
+20. Internal data on the local `/data` volume, working data outside (`/storage` or an external database); backup is
+    always part of the program. (DAT-01, DAT-02, DAT-05, BAK-01)
+21. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
     never in Git, image, records or logs. (SEC-05, SEC-06)
-20. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.
+22. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.
     (QUA-10, QUA-14, AUT-08)
-21. Report "done" only with green gates; name everything that was not run. (REV-03)
-22. Documentation is part of every step, in English, plus German in the same file if the working language is German;
+23. Report "done" only with green gates; name everything that was not run. (REV-03)
+24. Documentation is part of every step, in English, plus German in the same file if the working language is German;
     the project records only in the working language. (DOC-06, DOC-09)
-23. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
+25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
     (LIC-02, PRI-08)
-24. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
+26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
     documentation consistent; session summary and milestone report. (GIT-12)
-25. Collect feedback on the Aquarium rules in `records/standards-feedback.md`; show it and send it only with consent,
+27. Collect feedback on the Aquarium rules in `records/standards-feedback.md`; show it and send it only with consent,
     after the done message. (REV-05)
 <!-- aquarium:end rules-summary -->
 
@@ -93,14 +103,14 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 | Phase | What happens | Load |
 | --- | --- | --- |
 | Session start | read `AGENTS.md` "Current state"; check for a newer template version (REL-13) | principles, release |
-| Start round | four fixed questions (§4) | principles, planning, blocks |
-| Conversion | the user brings an existing program (PLN-17) | planning, conversion, and setup-milestone for M1-S1 |
-| Discovery | the user tells; summaries confirmed; inbox (§5) | principles, planning, blocks |
-| Targeted questions | mandatory items until the completion gate (§6, §7) | planning, blocks, and the files of the topics asked |
-| Plan | requirements, module cut, milestones, acceptance criteria, functional spec (§8) | planning, autonomy, git-workflow, architecture, documentation, and topic files |
-| Setup step M1-S1 | template → project (§9) | setup-milestone, blocks, release, container; conversion for a conversion |
-| Build | milestones of steps, vertical slices, playground when needed (§9) | autonomy, git-workflow, architecture, cli, interfaces, data-formats, persistence, backup, mcp, quality, logging, security, container, licensing, documentation, planning (PLN-20) |
-| Milestone check | gates, reviews, report (§9) | review, quality, security, documentation, licensing |
+| Start round | five fixed questions (§4) | principles, stack, planning, blocks |
+| Conversion or extension | the user brings an existing program (PLN-17) | planning, stack, conversion, and setup-milestone for M1-S1 |
+| Discovery | the user tells; summaries confirmed; inbox (§5) | principles, stack, planning, blocks |
+| Targeted questions | mandatory items until the completion gate (§6, §7) | planning, stack, blocks, and the files of the topics asked |
+| Plan | requirements, module cut, milestones, acceptance criteria, functional spec (§8) | planning, stack, autonomy, git-workflow, architecture, documentation, and topic files |
+| Setup step M1-S1 | template → project (§9) | setup-milestone, stack, blocks, release, container; conversion for a conversion |
+| Build | milestones of steps, vertical slices, playground when needed (§9) | stack, autonomy, git-workflow, architecture, cli, interfaces, data-formats, persistence, backup, mcp, quality, logging, security, container, licensing, documentation, planning (PLN-20) |
+| Milestone check | gates, reviews, report (§9) | review, stack, quality, security, documentation, licensing |
 | Closing milestone | final check, report, done, feedback (§10) | closing-milestone, review, documentation, git-workflow, security |
 | Release, update | tag, toolchain, standards (§11) | release, licensing, container |
 | Extension cycle | the same flow for every later wish (PLN-18) | planning, and as above |
@@ -110,24 +120,27 @@ with its file.
 
 ## 4. Start round
 
-Ask four fixed questions, in this order, skipping what the first message already answers (PLN-02). The three-questions
+Ask five fixed questions, in this order, skipping what the first message already answers (PLN-02). The three-questions
 limit does not apply here.
 
 1. **Working language**: English or German. Ask this one in both languages. From then on speak the chosen language.
-2. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
+2. **Kind of start**: build a new program, convert an existing one, or extend an existing one. Extending always
+   converts first (PLN-17); a program without a web interface gets one (UI-01) — say so.
+3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
    other.
-3. **Architecture**: x86-64, ARM64 or both; a fact: say how to find out, no recommendation; only if the user cannot
+4. **Architecture**: x86-64, ARM64 or both; a fact: say how to find out, no recommendation; only if the user cannot
    find out, recommend "both".
-4. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files.
+5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files.
 
-Working language is a preference, targets and tools are facts: no recommendation on them (PRI-09).
+Working language and kind of start are preferences, targets and tools are facts: no recommendation on them (PRI-09).
 
 The UI languages of the program are a separate, later question (UI-15).
 
 ## 5. Discovery
 
 Ask what the program is about, then listen (PLN-03). The user may bring text, files, images and interface ideas; store
-files in `inbox/` and list them in `records/inbox-index.md` (PLN-15). Confirm a summary of what you understood, every
+files in `inbox/` and list them in `records/inbox-index.md` (PLN-15); whenever you need material, say "put it into
+`inbox/` or give it to me here", and move what is worked through to `inbox/processed/`. Confirm a summary of what you understood, every
 time. Flag conflicts with fixed rules immediately and visibly; resolve them later with the solution ladder. If the
 user brings an existing program or repository, load `references/conversion.md` (PLN-17): two ways, inventory,
 deviation report and characterisation tests come first.
@@ -146,8 +159,11 @@ like to tell me more first?" (PLN-04). Start the questions only when the user ag
   order, fact with help to find it out; own answer always possible; use the tool's native question tool if it has
   one (mark a recommendation only on expert questions), otherwise answers like `1a 2b`.
 - Review depth (PLN-08): level 2 "senior architect" by default; mention levels 1 and 3 once.
-- Recommend actively on these expert questions: external storage for processed data (DAT-02), reverse proxy and HTTPS
-  beyond "this machine" (SEC-07), backup schedule, location and encryption (BAK), keeping `backup` and `mcp` (BLK-04).
+- Recommend actively on these expert questions: where working data lives (DAT-02), reverse proxy and HTTPS beyond
+  "this machine" (SEC-07), backup schedule, location and encryption (BAK), the building blocks (BLK-04), the license
+  (LIC-01). Two-factor sign-in and agents changing schedules (`two_factor`, `mcp_schedule_changes`) are the user's
+  preference.
+- Before naming any tool, check the purpose table (STK-02): what the package covers comes from the package.
 - Brainstorm only open project questions, never fixed rules (PLN-12).
 
 ## 7. Completion gate
@@ -165,9 +181,8 @@ and reason.
    IDs (`M2-S3-AC1`), the mandatory items table, the working agreement (AUT-04), edge cases and assumptions (PLN-11),
    suggestions, plan changes, deviation log.
 3. Write a `docs/functional-spec.md` entry for every function (DOC-05), linked to its acceptance criteria.
-4. For web interfaces, plan the design phase as a step (PLN-16): two or three directions in `playground/design/`,
-   chosen by the user as equals, result in `records/design/`. Derive the frontend levels provisionally (UI-05); the
-   design phase confirms them.
+4. Plan the design phase as a step (PLN-16): two or three directions in `playground/design/`, chosen by the user as
+   equals, result in `records/design/`; it also confirms the building blocks of the interface (BLK-04).
 5. Get explicit approval. Record every decision immediately in `records/decisions.md`.
 
 ## 9. Build
@@ -175,8 +190,8 @@ and reason.
 - **Mode** (AUT-01): interactive, guided or autonomous. Autonomous includes the deviation authority with its
   escalation ladder, six criteria and block list (AUT-05–AUT-08); name it when the user chooses the mode.
 - **M1-S1 setup step** (SET-01): check the start, decouple the base image, prune unused blocks with `scripts/prune`,
-  remove template-only files, unused pointer files and deployment templates, decouple the toolchain, add the copyright
-  line, set the program name, create the documentation skeleton, complete `records/`, all gates green, one commit.
+  remove template-only files, unused pointer files and deployment templates, decouple the toolchain, write `LICENSE`
+  with the chosen license (SET-09), set the program name, create the documentation skeleton, complete `records/`, all gates green, one commit.
   A conversion runs it with the differences of CNV-06.
 - **Steps**: one use case complete with tests, test first (QUA-10); follow the canonical patterns in the template code
   (ARC-08); documentation and the updated "Current state" in the same commit (DOC-09, GIT-12); fast gates green
@@ -192,15 +207,17 @@ and reason.
   with `--no-ff` (GIT-07), resumable state (GIT-12).
 - **Correction loop** (GIT-06): in interactive and guided mode stop after three failed rounds for the same finding, or
   when a fix would change the plan, and report.
-- **New tools or dependencies** follow PRI-07 and PRI-12; licenses follow LIC-02; very large packages and model files
-  follow the size zones (REL-03).
+- **New tools or dependencies**: the package first (STK-01, STK-02), a pruned building block is restored (BLK-05);
+  only what the package does not cover is added (STK-06, PRI-07, PRI-12); licenses follow LIC-02; very large packages
+  and model files follow the size zones (REL-03).
 - **Learning loop** (DOC-14): a missing project rule goes into `AGENTS.md` "Project rules"; gaps in Aquarium go into
   `records/standards-feedback.md`.
 
 ## 10. Closing
 
 The closing milestone (FIN-01) runs its checklist in order: full gates on every architecture, every acceptance
-criterion proven, consistency audit, bilingual completeness, clean-up (including an empty `playground/`), inbox,
+criterion proven, consistency audit, bilingual completeness, clean-up (unused building blocks, an empty
+`playground/`, what stays and what goes, FIN-06), inbox deleted after one question,
 secrets, independent review of the whole project, final report (deviation log first), changelog, `AGENTS.md`, then
 records out of Git and upload depending on the variant. Then report done (REV-03), then ask the feedback question
 (REV-05). The program can keep growing in extension cycles (PLN-18).
@@ -222,7 +239,7 @@ Scripts start on the host and run their Python parts in the dev container (CTR-1
 
 ## 12. Where to find the rules
 
-[references/index.md](references/index.md) lists all 270 rules by file and ID. Templates are in `assets/templates/`:
+[references/index.md](references/index.md) lists all 285 rules by file and ID. Templates are in `assets/templates/`:
 
 | Template | Becomes |
 | --- | --- |

@@ -8,20 +8,24 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 ---
 
-## LIC-01 Own code under MIT; copyright lines
+## LIC-01 The program's license is the user's choice; Aquarium stays visible
 
-**Rule.** The program's own code is MIT-licensed. `LICENSE` keeps the line `Copyright (c) 2026 Andreas Manz
-[unclefish870]` and adds the project owner's line below it (SET-09).
+**Rule.** The user chooses the program's license (`license`, PLN-05); the agent recommends MIT and explains the
+consequences of the alternatives (for example Apache-2.0, GPL-3.0, AGPL-3.0 for network programs, or proprietary).
+Every license is possible, because every tool of the package is permissively licensed. `LICENSE` holds the user's
+license with the project owner's copyright line (SET-09). The Aquarium template is a third-party component like every
+other: its notice "Aquarium template, MIT, Copyright (c) 2026 Andreas Manz [unclefish870]" stays in
+`THIRD_PARTY_NOTICES.md` and in the image's license collection (LIC-05), as the template's MIT license requires. The
+Vue app's "About" page shows the program's name, version and license, "Built with Aquarium" with a link, and every
+third-party license.
 
-**Why.** MIT is short, permissive and compatible with almost everything. The template line is required by the
-template's own MIT license.
+**Why.** The program belongs to the user, so its license is theirs to choose. Keeping the template's notice is what
+the MIT license asks for, and the "About" page makes it visible without restricting anything.
 
-**Rejected alternatives.** "A copyleft license for the program": it would restrict users who build on it, which
-contradicts the purpose of the template. "Drop the template line": violates the MIT license.
+**Rejected alternatives.** "MIT for every program": the user may have good reasons for another license. "Remove the
+template's notice": violates the MIT license.
 
-**Applies when.** Always. A converted program whose copyright holders keep a copyleft license deviates from it by ADR
-(CNV-08).
-
+**Applies when.** Always. A converted program whose copyright holders keep a copyleft license follows CNV-08.
 ---
 
 ## LIC-02 License class matrix
@@ -90,7 +94,9 @@ tool legal.
 ## LIC-05 Evidence: notices, SBOM, base image sources
 
 **Rule.** `THIRD_PARTY_NOTICES.md` is generated: component, version, SPDX identifier, how it is included, source
-location, changes. It covers Python packages, npm packages and toolchain files. The license audit (an own script over
+location, changes. It covers Python packages, npm packages, toolchain files, the Debian runtime packages, the Rust
+components of bundled binaries (from their SBOM) and the Aquarium template itself (LIC-01). NOTICE files of Apache-2.0
+components go into the image's license collection. The license audit (an own script over
 `importlib.metadata`, `package-lock.json` and `targets.toml`) runs in the full gates and blocks the release workflow
 if a component's class is not allowed or its decision is missing. Published images come with an SBOM (syft) and with
 the base image's source packages and SBOM (REL-04). The license table is drafted in the plan (`dependencies`).

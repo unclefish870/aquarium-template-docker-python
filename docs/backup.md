@@ -29,14 +29,10 @@ data in external folders or databases.
 archives of a newer program version (exit code `6`); an older archive is migrated after the restore. These commands
 work on data of any version, so that an older program can roll back after a failed update. If the program is stopped
 while it switches the data over, its next start puts the data back as it was.
-<!-- aquarium:begin block user-db -->
 
 The program also backs up before every database migration.
-<!-- aquarium:end block user-db -->
-<!-- aquarium:begin block jobs -->
 
 A restore is refused while a job runs (exit code `7`), and no job starts while a restore runs.
-<!-- aquarium:end block jobs -->
 
 ### The archive
 
@@ -55,12 +51,7 @@ is lost with that disk. `status` and `dir backup` warn when both volumes are on 
 
 ### Schedule and clean-up
 
-A web container backs up every day at `backup.schedule.time` once `backup.schedule.enabled` is `true`. A CLI container
-runs only per call, so the host starts the backup, for example with cron:
-
-```text
-0 3 * * * docker compose -f /path/to/compose.yaml run --rm app backup
-```
+The worker process of `serve` backs up every day at `backup.schedule.time` once `backup.schedule.enabled` is `true`.
 
 After each backup the clean-up keeps the newest `backup.keep.last` archives and, for each of the most recent `daily`
 days, `weekly` weeks and `monthly` months that have a backup, the newest one of it. Times in file names are UTC; `dir
@@ -112,15 +103,11 @@ Docker-Secrets, die mitgelieferte Referenzdatenbank und Daten in externen Ordner
 Archive einer neueren Programmversion ab (Exit-Code `6`); ein älteres Archiv wird nach der Wiederherstellung migriert.
 Diese Befehle arbeiten mit Daten jeder Version, damit ein älteres Programm nach einem missglückten Update zurückrollen
 kann. Wird das Programm angehalten, während es die Daten umschaltet, bringt sein nächster Start die Daten zurück.
-<!-- aquarium:begin block user-db -->
 
 Das Programm sichert auch vor jeder Datenbankmigration.
-<!-- aquarium:end block user-db -->
-<!-- aquarium:begin block jobs -->
 
 Eine Wiederherstellung wird abgewiesen, solange ein Job läuft (Exit-Code `7`), und kein Job startet, solange eine
 Wiederherstellung läuft.
-<!-- aquarium:end block jobs -->
 
 ### Das Archiv
 
@@ -140,12 +127,8 @@ beide Volumes auf derselben Platte liegen.
 
 ### Zeitplan und Aufräumen
 
-Ein Web-Container sichert jeden Tag um `backup.schedule.time`, sobald `backup.schedule.enabled` auf `true` steht. Ein
-CLI-Container läuft nur je Aufruf, deshalb startet der Rechner die Sicherung, zum Beispiel mit cron:
-
-```text
-0 3 * * * docker compose -f /path/to/compose.yaml run --rm app backup
-```
+Der Arbeitsprozess von `serve` sichert jeden Tag um `backup.schedule.time`, sobald `backup.schedule.enabled` auf
+`true` steht.
 
 Nach jeder Sicherung behält das Aufräumen die neuesten `backup.keep.last` Archive und für jeden der letzten `daily`
 Tage, `weekly` Wochen und `monthly` Monate, die eine Sicherung haben, deren neueste. Zeiten in Dateinamen sind UTC;

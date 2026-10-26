@@ -89,6 +89,9 @@ offers good middle paths. Solutions are tried in this order:
 For anything touching security, a rule violation or a large architecture change, the assistant asks and names the
 consequences openly. Greater effort is preferred over an architecture change or a rule change.
 
+One wish is not a matter of the ladder: another tool for a purpose of the package. The assistant shows how the package
+tool meets the wish and declines the other tool (STK-05).
+
 **Why.** Users come with an idea of their program, not with knowledge of the rules. A rule set that answers "not
 allowed" loses them; a rule set that finds a compliant way to give them what they want keeps both the user and the
 quality. Most wishes that look like conflicts are solvable at step 1 or 2.
@@ -108,7 +111,8 @@ If a user's wish is provably impossible to meet with steps 1–3 of the solution
 the deviation as a fourth option, with its consequences named openly. The user decides explicitly; the decision is
 recorded as an ADR and in `AGENTS.md` (PRI-06).
 
-The trigger is always a defect or a user wish, never an idea of the assistant.
+The trigger is always a defect or a user wish, never an idea of the assistant. The package is never offered as a
+deviation (STK-05).
 
 **Why.** The user owns the program; the rule set must not stand between a user and a deliberate choice. But the user
 can only choose responsibly when the consequences are visible, and the assistant must not plant the idea.
@@ -128,7 +132,8 @@ loosen fixed rules, but only on their own explicit wish:
 - recorded as an ADR with the rule ID, the reason and the consequences,
 - listed in `AGENTS.md`, section "Deviations from the standard", with rule ID, ADR link and who decided.
 
-The rule files themselves stay unchanged (a checksum test enforces it), so that standards updates keep working. Rule
+The rules of the package (`stack.md`) cannot be loosened this way (STK-05). The rule files themselves stay unchanged
+(a checksum test enforces it), so that standards updates keep working. Rule
 improvements that would help everyone go to the feedback channel (REV-05).
 
 **Why.** The user decides about their program. Editing the rule files would make every later standards update a merge
@@ -144,13 +149,13 @@ loosening": the rule set serves the user, not the other way round.
 
 ## PRI-07 Prescribed means and additions
 
-**Rule.** Everything the skill prescribes is used: runtime, standard library, libraries, tools, frameworks, formats
-and patterns. For additional tools (packages, external programs, JavaScript libraries) there are two cases:
+**Rule.** Everything the skill prescribes is used: runtime, standard library, the package (STK-02), formats and
+patterns. For additional tools (packages, external programs, JavaScript libraries) there are two cases:
 
 | Case | Allowed when | Decision |
 | --- | --- | --- |
-| **Overlap:** takes over a task for which a prescribed means exists (replacement or alternative) | (a) the requirement cannot be met with the prescribed means at a reasonable code size, (b) the user explicitly demands this tool, or (c) the function is impossible without it | user (W6, AUT-02), recorded as an ADR |
-| **No overlap:** does something entirely different or offers a special function no prescribed means covers | always, if it fulfils a requirement of the approved plan and no prescribed means covers it | in the plan with purpose and license; new during the build: W5 |
+| **Overlap:** takes over part of a task for which a prescribed means exists | (a) the requirement cannot be met with the prescribed means at a reasonable code size, or (b) the function is impossible without it; it only adds the missing part and never replaces a package tool (STK-01, STK-05); never a blocked tool (STK-07), never only because the user asks (STK-05) | the agent, recorded as an ADR (STK-06) |
+| **No overlap:** does something entirely different or offers a special function no prescribed means covers | always, if it fulfils a requirement and no prescribed means covers it | the agent: in the plan with purpose and license, during the build as an ADR (STK-06) |
 
 In both cases the license rules (LIC-02), the installation rules (PRI-15) and dependency quality (PRI-12) apply
 without exception.
@@ -159,15 +164,13 @@ without exception.
 module of its own with its own tests, such as a parser for a complex file format, a protocol, cryptography or an image
 codec. A few dozen extra lines are reasonable. The agent names both ways with an estimated size.
 
-**Justification for an overlap (cases a and c):**
+**Justification for an overlap:**
 
 1. The concrete requirement with its acceptance criterion ID.
 2. The responsible prescribed means and why it is not enough, backed by documentation, measurement, size estimate or
    an approved playground experiment (PLN-20).
 3. The smallest tool that solves the problem.
 4. The consequences for architectures, image size, maintenance and licenses.
-
-For case b the agent names the prescribed means and the consequences once, then follows the wish.
 
 Not valid reasons: habit, popularity, model preference, "best practice", assumed speed without measurement, and a few
 lines less code. If an overlap only becomes apparent during the build, autonomous mode uses the deviation authority
@@ -277,7 +280,8 @@ and cost context in every session.
 **Rule.** The template brings the complete folder structure and everything every project needs, including working
 Python code, plus optional building blocks. This baseline is intended: proportionality never removes or simplifies
 what the rule set prescribes (formats, hexagonal layers, databases, documentation, gates). Building blocks the project
-does not need are removed in the setup step (SET-03), not later and not piecemeal.
+does not need are removed in the setup step (SET-03); blocks that turned out unused go in the closing milestone
+(BLK-04, FIN-06).
 
 Everything the project adds must trace back to a current requirement:
 

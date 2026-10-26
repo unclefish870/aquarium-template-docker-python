@@ -1,4 +1,4 @@
-"""What the settings and the status page show, the same in Flask and Django (UI-13).
+"""What the settings and the status page show (UI-13).
 
 The frameworks render these values with their own templates; the values come from the use cases
 of the wired program, the same ones the CLI calls (CLI-01).
@@ -11,8 +11,8 @@ from typing import Literal
 from app.entrypoints.web.site import LIVE_SETTINGS, Site
 from app.entrypoints.web.theme import contrasts
 from app.kernel.settings import Source
-from app.modules.backup import BackupList  # aquarium:block backup
-from app.modules.jobs import JobList, JobReport, JobSummary  # aquarium:block jobs
+from app.modules.backup import BackupList
+from app.modules.jobs import JobList, JobReport, JobSummary
 from app.modules.system import SettingEntry, SettingsView, StatusReport
 from app.platform.config import setting_keys
 from app.platform.log import LogEntry
@@ -87,8 +87,8 @@ def styleguide_page(web: Site) -> dict[str, object]:
 def status_page(web: Site) -> dict[str, object]:
     """The values of the status page: system, jobs, the last backup, recent events."""
     page: dict[str, object] = {"status": web.call(StatusReport, "status"), "events": _events(web)}
-    page["jobs"] = jobs_view(web)  # aquarium:block jobs
-    page["backups"] = web.call(BackupList, "dir_backup", limit=1)  # aquarium:block backup
+    page["jobs"] = jobs_view(web)
+    page["backups"] = web.call(BackupList, "dir_backup", limit=1)
     return page
 
 
@@ -96,7 +96,6 @@ def _events(web: Site) -> list[LogEntry]:
     return list(reversed(web.recent.entries()))
 
 
-# aquarium:begin block jobs
 @dataclass(frozen=True, slots=True)
 class JobsView:
     """The jobs of the status page: running ones with progress, interrupted ones with a question.
@@ -164,8 +163,6 @@ def stop_job(web: Site, job: int) -> str:
     return web.translator.text(f"jobs.stop.{summary.state}", job=job)
 
 
-# aquarium:end block jobs
-# aquarium:begin block backup
 # One backup operation at a time: a backup, a verification or a restore.
 BACKUP_SLOT = "backup"
 
@@ -194,6 +191,3 @@ def start_backup_operation(web: Site, action: str, *arguments: str) -> str | Non
     if web.background.start(BACKUP_SLOT, action, lambda: use_case(*arguments)):
         return None
     return web.translator.text("web.backup.busy")
-
-
-# aquarium:end block backup

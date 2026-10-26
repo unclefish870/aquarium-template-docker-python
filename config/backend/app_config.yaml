@@ -8,13 +8,13 @@ user_overridable:
   - log.level
   - log.files
   - ui.language
-  - web.allowed_hosts                   # aquarium:block web
-  - web.backup_key                      # aquarium:block web
+  - web.allowed_hosts
+  - web.backup_key
 
 # Environment variables that override a key (FMT-11, precedence: YAML < user settings < environment < arguments).
 environment:
   log.level: LOG_LEVEL
-  web.allowed_hosts: WEB_ALLOWED_HOSTS  # aquarium:block web
+  web.allowed_hosts: WEB_ALLOWED_HOSTS
   jobs.workers: JOBS_WORKERS            # aquarium:block parallel
   jobs.executor: JOBS_EXECUTOR          # aquarium:block parallel
 
@@ -31,7 +31,6 @@ ui:
 #   photos: {path: /media/photos, read_only: true, purpose: "photos to import"}
 external_paths: {}
 
-# aquarium:begin block backup
 backup:
   keep:                    # the clean-up after each backup keeps the newest `last`, and the newest of each recent
     last: 3                #   day, week and month (BAK-01)
@@ -40,17 +39,14 @@ backup:
     monthly: 6
   exclude: [logs, dumps, cache, tmp]  # top-level folders of /data that are not backed up (BAK-02)
   schedule:
-    enabled: false         # the built-in scheduler of `serve` (BAK-06); CLI containers use the host's scheduler
+    enabled: false         # the built-in scheduler in the worker process of `serve` (BAK-06)
     time: "03:00"          # every day at this local time (TZ)
   encrypt: false           # encrypt with the Docker secret backup_password (BAK-07)  aquarium:block backup-encryption
-# aquarium:end block backup
 
-# aquarium:begin block jobs
 jobs:
   batch_size: 20           # items per transaction; the progress of a job is saved after each batch (DAT-10)
   workers: 0               # parallel workers; 0 = the CPU cores available to the container (DAT-11)  aquarium:block parallel
   executor: thread         # thread for I/O and external tools, process for CPU-bound Python code  aquarium:block parallel
-# aquarium:end block jobs
 
 # aquarium:begin block data-protection
 protection:
@@ -66,14 +62,15 @@ tools:
 notifications:
   events:                  # log events that notify; the services are the Apprise URLs in the Docker secret
     - unexpected_error     #   notification_urls, one per line (UI-16)
-    - job_finished         # aquarium:block jobs
-    - backup_failed        # aquarium:block backup
+    - job_finished
+    - backup_failed
+    - process_failed
+    - memory_stage
   timeout_seconds: 30      # how long each service may take, and how long the program waits at its end
 # aquarium:end block notifications
 
-# aquarium:begin block web
 web:
-  password_setup: code     # how the first password (Flask) or administrator account (Django) is set (PLN-05): code = in
+  password_setup: code     # how the first administrator account is set (PLN-05): code = in
                            #   the browser with the one-time code from the container log; terminal = only in a terminal
                            #   with a command (docs/operations.md); first_visit = the first visitor, without a
                            #   code (only on explicit request, with an ADR)
@@ -83,4 +80,3 @@ web:
   max_request_bytes: 1000000  # the largest request body the server accepts (SEC-08)
   backup_key: false        # backups hold the secret key that signs the logins (PLN-05); whoever can read such a backup
                            #   could forge a login; without it a restore keeps the current key
-# aquarium:end block web

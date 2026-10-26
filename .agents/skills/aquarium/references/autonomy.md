@@ -41,7 +41,7 @@ from users who want it. "Let the agent decide per situation how much to ask": un
 | W3 | legal consequences (licenses) | weak copyleft, AGPL, non-open-source components |
 | W4 | publishes something | push, release, registry, repository settings |
 | W5 | changes the content or size of the plan significantly | a new dependency, a much larger image, a Python version that a dependency does not support yet |
-| W6 | choice between fundamentally different solutions | an overlapping tool (PRI-07), a different storage concept |
+| W6 | choice between fundamentally different solutions | a different storage concept, a different process model |
 | W7 | contradictory requirements | two acceptance criteria that cannot both be met |
 
 **Why.** A short, fixed list lets every agent recognise the same decisions as important, so that "guided" means the

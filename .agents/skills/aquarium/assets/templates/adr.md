@@ -30,6 +30,14 @@ Related: <rule IDs, acceptance criteria IDs, decisions D<n>>
 
 <For architectures, image size, maintenance, licenses, users.>
 
+<!-- Only for a tool beyond the package (STK-06): -->
+## Addition beyond the package
+
+- Purpose: <…>; checked against the purpose table (STK-02): <not covered / covered only at this effort: …>
+- Tool and version: <…>; not a blocked tool (STK-07)
+- License class: <LIC-02>; toolchain entry: <targets.toml / lock file>
+- Rule of use, added to the purpose table in `docs/architecture.md`: <when it is used, when not>
+
 <!-- Only for deviations under the deviation authority (AUT-07): -->
 ## Deviation record
 

@@ -1,7 +1,7 @@
-"""The built-in scheduler of web containers: one backup a day (BAK-06).
+"""The built-in scheduler: one backup a day (BAK-06).
 
-`serve` runs it in a thread; CLI containers use the host's scheduler instead, with the snippets in
-deploy/. A failed backup is logged as `backup_failed` and does not stop the scheduler.
+The worker process of `serve` runs it in a thread (CTR-15). A failed backup is logged as
+`backup_failed` and does not stop the scheduler.
 """
 
 import logging

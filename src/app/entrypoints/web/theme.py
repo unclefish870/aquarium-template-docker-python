@@ -19,7 +19,7 @@ _NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 # A value cannot end its declaration, the rule or the style element (CSS injection).
 _UNSAFE = re.compile(r"[;{}<>\\\n\r]")
 _COLOR = re.compile(r"#[0-9a-f]{6}", re.IGNORECASE)
-# htmx and the styles, shared by Flask and Django.
+# htmx and the styles of the Django pages.
 STATIC = Path(__file__).parent / "static"
 
 # The colors the interface puts on top of each other, with their least contrast: 4.5:1 for text,

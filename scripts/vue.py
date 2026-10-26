@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Installs, builds and checks the Vue frontend (UI-09, UI-10), offline from the toolchain.
 
-    scripts/dev scripts/vue.py build      build islands and app into static/build/vue/
+    scripts/dev scripts/vue.py build      build the app into static/build/vue/
     scripts/dev scripts/vue.py watch      rebuild on every change
     scripts/dev scripts/vue.py check      ESLint and vue-tsc (fast gates)
     scripts/dev scripts/vue.py test       Vitest (full gates)

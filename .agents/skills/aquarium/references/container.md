@@ -10,7 +10,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 ## CTR-01 Platform prerequisite: a Linux environment with Docker
 
-**Rule.** Aquarium builds Linux containers and ships only Linux files: the Ubuntu base, Python, wheels and programs for
+**Rule.** Aquarium builds Linux containers and ships only Linux files: the Debian base, Python, wheels and programs for
 x86-64 and ARM64. Docker needs a Linux kernel. The user therefore provides a Linux environment:
 
 | Host | Linux environment |
@@ -29,7 +29,7 @@ explanation, its license and its consequences, and marks none.
 | Model | Options |
 | --- | --- |
 | VM in the background: Docker commands run on macOS, the tool manages the VM | Colima (MIT, free for everyone, Docker Engine), Docker Desktop (proprietary; free only for personal use, education, non-commercial open source and small businesses), OrbStack (proprietary; free only for personal use and non-commercial education), Rancher Desktop (Apache-2.0, with the `dockerd` engine) |
-| Full Ubuntu VM, the counterpart to WSL2 | UTM (Apache-2.0), Parallels Desktop (proprietary, paid), VMware Fusion (proprietary, free); the editor connects with VS Code Remote-SSH |
+| Full Linux VM, the counterpart to WSL2 | UTM (Apache-2.0), Parallels Desktop (proprietary, paid), VMware Fusion (proprietary, free); the editor connects with VS Code Remote-SSH |
 
 If a Docker solution is already set up on the Mac, the agent does not ask (a fact); it only points out that
 solution's license. The license terms are checked against the vendor's current terms when `docs/installation.md` is
@@ -56,22 +56,23 @@ are written for Docker.
 
 ---
 
-## CTR-02 Base image: Ubuntu LTS by digest
+## CTR-02 Base image: `debian:13-slim` by digest
 
-**Rule.** The base image is the current Ubuntu LTS release, pinned by digest in `config/build/targets.toml`. A new
-project first uses the Aquarium mirror and then its own copy (SET-08). This is an owner decision.
+**Rule.** Every stage of the Dockerfile builds on the official `debian:13-slim` image, pinned by digest in
+`config/build/targets.toml`. What the slim image lacks and the program needs (at least CA certificates and time zone
+data) comes as `.deb` packages from the toolchain (CTR-05). A new project first uses the Aquarium mirror and then its
+own copy (SET-08). This is an owner decision.
 
-**Why.** One base for every program, including GPU programs, whose official vendor stacks (NVIDIA CUDA, AMD ROCm) are
-built on Ubuntu; a predictable two-year rhythm with five years of updates (more with Ubuntu Pro); the same
-distribution as the GitHub runners that build and test; current system libraries as a buffer for tool binaries;
-chiselled images as a hardening path without changing the base.
+**Why.** A small, very stable base with long security support, the base of most official language images, supported
+by Playwright for the browser tests. Python does not come from the distribution (CTR-03), so the base only has to
+provide a C library, a few system packages and a shell for the bundled tools and the health check.
 
-**Rejected alternatives.** "Debian": works well, but GPU programs would need a second base and therefore a case
-distinction. "Alpine": musl would double the build matrix for compiled packages and tools. "scratch or distroless": no
-C library or shell for the bundled tools and the health check.
+**Rejected alternatives.** "Ubuntu LTS": larger, and nothing the template needs is missing from Debian. "The official
+`python` image": Python would come from a second source and be tied to the image's release (CTR-03). "Alpine": musl
+would double the build matrix for compiled packages and tools. "scratch or distroless": no C library or shell for the
+bundled tools and the health check.
 
-**Applies when.** Always.
-
+**Applies when.** Always, the GPU variant included (CTR-09).
 ---
 
 ## CTR-03 Runtime: python-build-standalone
@@ -79,11 +80,12 @@ C library or shell for the bundled tools and the health check.
 **Rule.** Python comes from python-build-standalone, the version pinned in `targets.toml` (QUA-01), one archive per
 architecture in the toolchain. The distribution's `python3` is not used.
 
-**Why.** The exact Python version is independent of the Ubuntu release, new versions are available immediately, and
+**Why.** The exact Python version is independent of the Debian release, new versions are available immediately, and
 the build contains no GPL components (libedit instead of readline, `_gdbm` disabled).
 
-**Rejected alternatives.** "Ubuntu's `python3`": the version is tied to the Ubuntu release and lags behind. "The
-official `python` Docker image": based on Debian, which would mean a second base (CTR-02).
+**Rejected alternatives.** "Debian's `python3`": the version is tied to the Debian release and lags behind. "The
+official `python` Docker image": Python would be tied to the image's release, and the toolchain would need a second
+way to provide it.
 
 **Applies when.** Always.
 
@@ -97,7 +99,7 @@ official `python` Docker image": based on Debian, which would mean a second base
 | --- | --- |
 | `fetch` | takes the toolchain files from the local toolchain (a cache that `scripts/update_toolchain fetch` fills from the toolchain release on the host; `scripts/dev` runs it before every build) and, for very large packages and model files under REL-03, downloads them directly from their source; verifies every SHA-256 |
 | `deps` | unpacks the runtime, installs `requirements.txt` with `pip install --no-index --require-hashes` |
-| `frontend` | for the Vue blocks: builds the islands and the app with Node.js and the npm packages from `fetch`; only the built files go on (UI-10) |
+| `frontend` | builds the Vue app, the stylesheet and `icons.svg` with Node.js and the npm packages from `fetch`; only the built files with hashed names and the manifest go on (UI-10) |
 | `build` | precompiles bytecode, builds the reference database and takes the built frontend files |
 | `dev` | adds `requirements-dev.txt` and the development tools; used by the dev container (CTR-11) |
 | `runtime` | the final image: only `COPY` from earlier stages, the non-root user, `HEALTHCHECK` for web containers |
@@ -119,14 +121,16 @@ from PyPI in the build": see PRI-15.
 ## CTR-05 Install only from the toolchain, with hashes; very large files from their source
 
 **Rule.** Everything the build installs comes from the toolchain, verified by SHA-256: the runtime, Python wheels
-(`--no-index --require-hashes`), tool binaries, Ubuntu packages for the dev stage (`dpkg`, never `apt-get`), and for
-frontend blocks Node.js and the npm packages (`npm ci --offline`, UI-10). Nothing is downloaded from package indexes
+(`--no-index --require-hashes`), tool binaries, Debian packages (`dpkg`, never `apt-get`) for the dev stage and, where the
+program needs them at runtime (for example CA certificates and time zone data), for the runtime stage, each marked as a
+runtime package in `targets.toml` (a test checks that every `.deb` in the image is marked), and Node.js and the npm
+packages for the frontend stage (`npm ci --offline`, UI-10). Nothing is downloaded from package indexes
 during the build.
 
 There are two exceptions. Files above the size threshold of REL-03 (very large packages and model files such as AI
 weights) may come directly from their source, only in the `fetch` stage, always with the SHA-256 and the source
-recorded in `config/build/targets.toml` (wheels with `--require-hashes`). The GPU variant may build on the vendor's
-base image (CTR-09). Every stage after `fetch` stays without network.
+recorded in `config/build/targets.toml` (wheels with `--require-hashes`); the GPU runtime packages are such files
+(CTR-09). Every stage after `fetch` stays without network.
 
 This applies to the build and the image without exception. Installing in the development environment and the
 playground follows PRI-15.
@@ -192,35 +196,47 @@ project.
 
 ---
 
-## CTR-09 GPU variant
+## CTR-09 GPU support on Debian
 
-**Rule.** If the program needs GPU acceleration (`gpu`), the `gpu` block replaces the base with the GPU vendor's
-Ubuntu-LTS-based image (NVIDIA CUDA or AMD ROCm); the base stays Ubuntu. The vendor image is referenced by digest but
-not mirrored into the toolchain release because of its size. Its license (CUDA is proprietary) is a W3 decision of the
-project (PRI-08).
+**Rule.** Debian is the only base, also for GPU programs (`gpu`); there is no vendor image and no Ubuntu image. The
+`gpu` block makes the Debian base as capable as possible:
 
-**Why.** GPU libraries must match the vendor's stack; using the vendor's image is the supported way.
+- the GPU runtime as the vendors' official Python packages (for NVIDIA the CUDA runtime packages such as
+  `nvidia-*-cu12`, for AMD the ROCm packages),
+- where a program needs more (for example the `nvcc` compiler, cuDNN or GPU video encoding in FFmpeg), the vendors'
+  packages for Debian, and Debian's own packages that use the GPU,
+- single packages built for other distributions only when they improve GPU support, install cleanly on Debian and pass
+  the ldd gate (CTR-10), each recorded with its source in `targets.toml`.
 
-**Rejected alternatives.** "Install CUDA into our base": large, fragile and against the vendor's support model.
+These are very large files under REL-03: they come directly from their source with SHA-256 and are not stored in the
+toolchain release. The graphics driver comes from the host (NVIDIA Container Toolkit, or the ROCm devices passed into
+the container). The licenses of the vendor packages (CUDA is proprietary) are a W3 decision of the project (PRI-08).
+
+**Why.** One base for every program keeps the toolchain, the tests and the documentation single (STK-01). The vendors
+ship their GPU libraries for any glibc system, so Debian loses nothing that a program needs.
+
+**Rejected alternatives.** "The vendors' container images": built on another distribution, a second base and far too
+large to keep. "Install CUDA from source into the base": large, fragile and against the vendor's support model.
 
 **Applies when.** The `gpu` block is kept.
 
 ---
 
-## CTR-10 CLI containers per job, web containers with `HEALTHCHECK`; ldd gate
+## CTR-10 The program container runs `serve` with a `HEALTHCHECK`; ldd gate
 
-**Rule.** CLI containers run per job (`docker run --rm` with volumes). Web containers run permanently and have a
-`HEALTHCHECK` that calls `myprog health` with the bundled runtime (no curl). The ldd gate in the full gates checks
-every bundled binary against the libraries of the base image.
+**Rule.** Every program container runs permanently with `myprog serve` as its main process (CTR-15); CLI commands run
+inside it with `docker exec` and use the same data. The image has a `HEALTHCHECK` that calls `myprog health` with the
+bundled runtime (no curl); it reports unhealthy when the web server or the worker process is not running. The ldd gate
+in the full gates checks every bundled binary against the libraries of the base image.
 
-**Why.** A health check is meaningful only for a running service. The ldd gate catches a tool binary that needs a
+**Why.** Every program has a web interface and schedules (UI-01), so it is always a running service; one container per
+program keeps the data, the schedules and the queue in one place. The ldd gate catches a tool binary that needs a
 library the base image does not have before a user does.
 
-**Rejected alternatives.** "curl in the health check": a tool in the image only for that. "Keep CLI containers
-running": idle containers consume memory and hide failed jobs.
+**Rejected alternatives.** "A container per CLI job": schedules and the queue would need a second scheduler on the
+host. "curl in the health check": a tool in the image only for that.
 
 **Applies when.** Always.
-
 ---
 
 ## CTR-11 Development environment in the container
@@ -275,25 +291,35 @@ system by hand, with mistakes.
 
 ---
 
-## CTR-13 Volumes: `/data`, `/backups`, secrets under `/run/secrets`
+## CTR-13 Volumes: `/data` local, `/backups`, `/storage`, secrets under `/run/secrets`
 
-**Rule.** The container uses the volume `/data` for program data (DAT-05) and `/backups` for backups (BAK-05). Secrets
-are mounted read-only as files under `/run/secrets/<name>` (SEC-05). Processed data outside the program (DAT-01), for
-example a NAS share, is mounted at a container path the user chooses; each such path is configured in YAML with its
-purpose and whether it is read-only, prepared in the deployment templates and documented in `docs/installation.md`.
-The image runs with whatever user ID the platform sets (`user:` in Compose, the NAS's user settings); the templates
-document which user ID needs write access to the volumes. Every user ID in group 0 shares a named volume: the image's
-default user is `10001:0`, the volumes keep new files in group 0 (setgid bit), and the program creates files and
-folders writable for their group (umask `007`).
+**Rule.** The container uses fixed mount points:
 
-**Why.** A small, fixed set of mount points works the same way on every deployment target.
+| Path | Holds | May be a network share |
+| --- | --- | --- |
+| `/data` | the program's internal data (DAT-05) | **no**: a local named volume; at every start of `serve` and of every CLI command the program checks the file system type (`nfs`, `nfs4`, `cifs`, `smb3`, `9p`, `drvfs`, and FUSE such as Unraid's `/mnt/user`, whose pool path `/mnt/cache/...` works) and runs a self-test (an `fcntl` lock and `mmap` from two processes); if either fails, it refuses to start with a clear message and the solution |
+| `/backups` | backups (BAK-05) | yes; backups are written as a temporary file, renamed, and their checksum read back |
+| `/storage` | the working data outside the program (DAT-01) | yes; written atomically through a temporary file and a rename |
+| `/run/secrets/<name>` | secrets, read-only (SEC-05) | – |
 
-**Rejected alternatives.** "Configurable program paths": every template and every document would need to explain them;
-this is accepted only for processed data, whose location the user knows best. "An entry point that changes ownership
-as root": the container would have to start as root.
+There is no setting to override the check of `/data`. The image runs with whatever user ID and group ID the platform
+sets (`user:` in Compose, `--user 99:100` on Unraid, the NAS's user settings), without an entry point that changes
+ownership; nothing in the image needs write access for a particular user. The image's default user is `10001:0`; the
+volumes keep new files in their group (setgid bit), and the program creates files and folders writable for their group
+(umask `007`). If `/data` is not writable, the program stops with a message that names `--user` and the owner of the
+folder. The templates document which user ID needs write access to the volumes, and `docs/operations.md` shows the
+standard split: `/data` local (on Unraid in the cache pool under `appdata`), `/backups` and `/storage` on the NAS.
+
+**Why.** SQLite with WAL needs working `fcntl` locks and shared memory, which network file systems do not provide
+reliably; refusing to start is the only protection that cannot be overlooked. A small, fixed set of mount points works
+the same way on every deployment target.
+
+**Rejected alternatives.** "Only warn about a network share": an overlooked warning can cost the data. "A local working
+copy written back to the NAS": data is lost between two synchronisations. "Configurable program paths": every template
+and document would need to explain them. "An entry point that changes ownership as root": the container would have to
+start as root, against `cap_drop: ALL` and `no-new-privileges`.
 
 **Applies when.** Always.
-
 ---
 
 ## CTR-14 Delivery: Dockerfile, `ghcr.io` image, `.tar` archive
@@ -309,3 +335,62 @@ target.
 "Registry only": no offline path.
 
 **Applies when.** Releases.
+
+---
+
+## CTR-15 `serve` supervises the processes
+
+**Rule.** `myprog serve` is PID 1 and supervises exactly two child processes: Granian with Django (UI-02) and the
+worker process (clock loop and job runner, DAT-10). It:
+
+- passes SIGTERM and SIGINT on to both; the worker process stops taking jobs and gives running jobs
+  `jobs.shutdown_grace` (45 s, below the `stop_grace_period` of the Compose templates) before they are stopped and
+  marked interrupted,
+- collects orphaned processes (it is PID 1; no `tini`),
+- restarts a crashed child with a pause and an upper limit, so it never restarts in a loop, and reports it in the log,
+  as an event and on the status page; Granian restarts its own crashed workers and workers above a memory limit,
+- holds the instance lock (`flock` on `/data/.instance.lock`): a second instance on the same data does not start,
+- measures the cores at start for the number of web workers (UI-02) and runs the memory emergency mode (CTR-16).
+
+**Why.** One supervisor that knows both processes keeps the web interface available when a job crashes, and the
+instance lock prevents two schedulers from running the same schedule twice.
+
+**Rejected alternatives.** "A process manager such as supervisord or s6": a further program in the image for what a
+small, tested supervisor does. "Threads instead of processes": a crash or a stuck job would take the web interface with
+it.
+
+**Applies when.** Always.
+
+---
+
+## CTR-16 Memory emergency mode
+
+**Rule.** `serve` measures memory continuously (cgroup v2: `memory.current` without the page cache the kernel can drop at
+once, `inactive_file` from `memory.stat`, against `memory.max`, and `memory.pressure`; without a limit `MemAvailable`)
+and switches in stages:
+
+| Stage | When (constants in the code) | Measure |
+| --- | --- | --- |
+| normal | – | workers by cores (UI-02), jobs by `jobs.max_parallel` |
+| 1 | memory above about 85 % of the limit, or noticeable pressure, for 60 s | new jobs start only one at a time; running jobs go on |
+| 2 | still short | Granian is restarted with one worker less (4 → 3, after a waiting time 3 → 2); running requests finish, new connections are refused for the seconds of the restart |
+| 3 | still critical with 2 workers | no new jobs start; a clear warning |
+
+Never fewer than 2 workers. The mode returns only after lasting relief, one stage at a time, and changes at most once
+every 10 minutes. It never stops running jobs itself; if memory still runs out, the kernel ends a process and `serve`
+restarts it (CTR-15). On hosts with cgroup v1 (older NAS systems) the program sees neither the container's limit nor its
+CPU quota; it then works with the memory and the cores of the machine. Every change is an event, a log entry, visible on
+the status page and in `/metrics`, and a notification when `notifications` is kept. Thresholds and waiting times are
+constants in the code, backed by the load test (QUA-14).
+
+**Why.** Small NAS devices run many containers with little memory; stepping down in a controlled way keeps the program
+alive where the kernel would otherwise end it at an arbitrary moment. Jobs come first because they use the most memory.
+
+**Rejected alternatives.** "Only a warning": the program would still be ended by the kernel. "Change the number of
+workers without a restart": Granian cannot do it. "Hand open connections over with `net.ipv4.tcp_migrate_req`": it
+works only between sockets with `SO_REUSEPORT`, Granian's workers share one socket, and the setting stops the container
+from starting on kernels older than 5.14. "Settings for the thresholds": values that are hard to choose and easy
+to get wrong; the load test backs the constants.
+
+**Applies when.** Always.
+

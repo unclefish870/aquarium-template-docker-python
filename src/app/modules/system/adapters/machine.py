@@ -1,8 +1,10 @@
 """Adapters to the machine: volume facts and the core health probes."""
 
+import os
 from pathlib import Path
 
 from app.platform import system
+from app.platform.files import parse_json
 from app.platform.user_settings import UserSettingsFile
 
 
@@ -54,3 +56,41 @@ class SettingsFileProbe:
     def healthy(self) -> bool:
         """Parses the file; a missing one is healthy, the next command creates it."""
         return not self._file.path.exists() or self._file.peek() is not None
+
+
+class ServeProbe:
+    """Healthy while `serve` runs both children, or when `serve` does not run (CTR-10, CTR-15).
+
+    Args:
+        state_file: Where `serve` writes the process IDs of its children.
+    """
+
+    name = "processes"
+
+    def __init__(self, state_file: Path) -> None:
+        self._state_file = state_file
+
+    def healthy(self) -> bool:
+        """Reads the state file: both children alive, and `serve` has not failed."""
+        try:
+            state = parse_json(self._state_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return True
+        except OSError, ValueError:
+            return False
+        if not isinstance(state, dict):
+            return False
+        pids = state.get("pids", {})
+        if state.get("failed") or set(pids) != {"web", "worker"}:
+            return False
+        return all(_alive(pid) for pid in pids.values())
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True

@@ -1,4 +1,4 @@
-# Multi-stage build: fetch -> deps -> build -> dev -> runtime (CTR-04).
+# Multi-stage build: fetch -> system -> deps -> frontend -> build -> dev -> runtime (CTR-04).
 #
 # Only `fetch` may reach the network; every later RUN has --network=none. Everything installed comes from the
 # toolchain, verified by SHA-256 against config/build/targets.toml (CTR-05). The toolchain enters as the named build
@@ -9,8 +9,9 @@
 # Without that context the stage below stays empty and `fetch` stops with a hint. toolchain/.dockerignore keeps the
 # source packages out of the context: the build never reads them.
 
-# Ubuntu LTS by digest (CTR-02). Forced duplicate of [base_image] in targets.toml, kept equal by a consistency test.
-ARG BASE_IMAGE=ubuntu:26.04@sha256:c098726dd9b9733f3e885f8de0ef375206a311b0a317eadc40d347b1115fb944
+# debian:13-slim by digest (CTR-02). Forced duplicate of [base_image] in targets.toml, kept equal by a consistency
+# test.
+ARG BASE_IMAGE=debian:13-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 
 FROM scratch AS toolchain
 
@@ -45,8 +46,20 @@ tar -xzf "/toolchain/python/$1" -C /opt
 rm -rf /opt/python
 EOF
 
+# --- system: the base image with the Debian packages the program needs at runtime (CTR-05) -------------------------
+# The group `runtime` of [debian_packages] in targets.toml, for example the CA certificates; every later stage and the
+# final image build on it, so that the final stage still only copies.
+FROM ${BASE_IMAGE} AS system
+RUN --network=none --mount=type=bind,from=fetch,source=/fetch,target=/fetch <<'EOF'
+set -eu
+if ls /fetch/debs/runtime/*.deb >/dev/null 2>&1; then
+    dpkg --install --skip-same-version /fetch/debs/runtime/*.deb >/dev/null
+fi
+rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old /var/log/dpkg.log /var/log/apt
+EOF
+
 # --- deps: the runtime and the runtime packages ----------------------------------------------------------------------
-FROM ${BASE_IMAGE} AS deps
+FROM system AS deps
 ENV PATH=/opt/python/bin:$PATH \
     PIP_NO_INDEX=1 \
     PIP_FIND_LINKS=/fetch/wheels \
@@ -63,9 +76,8 @@ tar -xzf /fetch/python/cpython-*.tar.gz -C /opt
 python3 -I -m pip install --no-compile -r /build/requirements.txt
 EOF
 
-# aquarium:begin block vue
 # --- frontend: the Vue build in a stage of its own (UI-10) ------------------------------------------------------------
-# Node.js and the npm packages of the toolchain build the islands and the app; only the result goes on to `build`, so
+# Node.js and the npm packages of the toolchain build the app; only the result goes on to `build`, so
 # Node.js and node_modules never reach the image, and a change of the Python sources does not build it again.
 FROM deps AS frontend
 COPY frontend/ /app/frontend/
@@ -77,7 +89,6 @@ mkdir /tmp/node
 tar -xzf /fetch/tools/node-v*.tar.gz -C /tmp/node --strip-components=1
 PATH=/tmp/node/bin:$PATH python3 -I /build/vue.py build --frontend /app/frontend --packages /fetch/npm --out /out/vue
 EOF
-# aquarium:end block vue
 
 # --- build: program files, bytecode, no pip ---------------------------------------------------------------------------
 # Later also model files from /fetch/models (REL-03).
@@ -90,10 +101,8 @@ COPY config/settings/ /app/config/settings/
 COPY pyproject.toml /app/
 # Migrations and seeds of the databases (DAT-04, DAT-09).
 COPY data/ /app/data/
-# aquarium:begin block vue
-# Vue's built islands and app (UI-10).
+# The built Vue app (UI-10).
 COPY --from=frontend /out/vue/ /app/src/app/entrypoints/web/static/build/vue/
-# aquarium:end block vue
 RUN --network=none <<'EOF'
 set -eu
 # aquarium:begin block reference-db
@@ -119,15 +128,14 @@ FROM deps AS dev
 ENV PATH=/opt/tools/bin:/opt/node/bin:$PATH \
     PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
     PYTHONPATH=/app/src
-# Ubuntu packages from the toolchain ([ubuntu_packages] in targets.toml): git, and the browser's system libraries.
-# The base image's user 1000 becomes `dev`, the editor's remote user. compose.dev.yaml runs the container with the
-# host user's ID, which may differ, so the home directory (caches only) is writable for every ID.
+# Debian packages from the toolchain ([debian_packages] in targets.toml): git, and the browser's system libraries.
+# User 1000 is `dev`, the editor's remote user. compose.dev.yaml runs the container with the host user's ID, which may
+# differ, so the home directory (caches only) is writable for every ID.
 RUN --network=none --mount=type=bind,from=fetch,source=/fetch,target=/fetch <<'EOF'
 set -eu
 dpkg --install --skip-same-version /fetch/debs/*.deb >/dev/null
 rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old
-usermod --login dev --home /home/dev --move-home ubuntu
-groupmod --new-name dev ubuntu
+useradd --uid 1000 --user-group --create-home --home-dir /home/dev --shell /bin/bash dev
 chmod 1777 /home/dev
 # The volumes of the program (CTR-13), so that `python3 -m app` runs in the dev container too.
 install -d -m 1777 /data /backups
@@ -169,7 +177,7 @@ EOF
 WORKDIR /app
 
 # --- runtime: the final image, only COPY from earlier stages ---------------------------------------------------------
-FROM ${BASE_IMAGE} AS runtime
+FROM system AS runtime
 COPY --from=build /opt/python /opt/python
 COPY --from=build /app /app
 COPY --from=build --chown=10001:0 /volumes/ /
@@ -183,8 +191,8 @@ WORKDIR /app
 # Any user ID works (SEC-10, CTR-13); this is only the default when the platform sets none. A bind mount needs write
 # access for the chosen ID; a named volume is shared by every ID in group 0, the default user included.
 USER 10001:0
-# Web blocks (CTR-10): scripts/prune removes EXPOSE, HEALTHCHECK and CMD when no web block stays. Without arguments
-# the container serves the web interface; `docker run <image> <command>` runs a command instead.
+# Without arguments the container serves the web interface (CTR-10); `docker run <image> <command>` runs a command
+# instead.
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["python3", "-m", "app", "health"]
 ENTRYPOINT ["python3", "-m", "app"]

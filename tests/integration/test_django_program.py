@@ -1,11 +1,11 @@
-"""The Django interface through the wired program (building block `web-django`, UI-04, SEC-08).
+"""The Django interface through the wired program (UI-04, SEC-08).
 
 Each test drives the application as a browser would: Django's test client, with the CSRF check
 on, against temporary volumes and a Django database of its own.
 """
 
-import html  # aquarium:block vue
-import json  # aquarium:block vue
+import html
+import json
 import logging
 import re
 import sqlite3
@@ -21,11 +21,11 @@ from django.test import Client
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
+from app.entrypoints.web import startup
+from app.entrypoints.web.interface import DjangoInterface
 from app.entrypoints.web.serve import WebServer
 from app.entrypoints.web.site import Site
-from app.entrypoints.web_django import startup
-from app.entrypoints.web_django.interface import DjangoInterface
-from app.entrypoints.web_django.site import SITE
+from app.entrypoints.web.wsgi import SITE
 from app.kernel.errors import UnsupportedVersionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -36,14 +36,14 @@ from conftest import Run, logged
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as Response
 
-    from app.entrypoints.web_django.models import Account
+    from app.entrypoints.web.models import Account
 
 PASSWORD = "correct horse battery"
 CODE = "ABCD-EFGH"
 
 
 def _accounts() -> type[Account]:
-    from app.entrypoints.web_django.models import Account  # noqa: PLC0415 - after setup
+    from app.entrypoints.web.models import Account  # noqa: PLC0415 - after setup
 
     return Account
 
@@ -159,13 +159,13 @@ def test_llms_txt_needs_no_login(web: WebFactory) -> None:
 
 def test_every_page_needs_the_login(web: WebFactory) -> None:
     browser = web()
-    for path in ("/", "/status", "/settings", "/backup", "/status/jobs", "/admin/"):
+    for path in ("/", "/status", "/settings", "/backup", "/status/jobs"):
         response = browser.client.get(path)
         assert response.status_code == 302, path
         assert response["Location"] in {"/login", "/status"}, path
     htmx = browser.client.get("/status/jobs", HTTP_HX_REQUEST="true")
     assert (htmx.status_code, htmx["HX-Redirect"]) == (204, "/login")
-    assert browser.client.get("/no-such-page")["Location"] == "/login"  # as with Flask
+    assert browser.client.get("/no-such-page")["Location"] == "/login"
     assert browser.client.head("/health").status_code == 200
     assert browser.client.head("/llms.txt").status_code == 200
 
@@ -436,7 +436,7 @@ def test_other_accounts_see_the_status_and_change_only_their_password(web: WebFa
     assert browser.post("/backup").status_code == 403
     assert browser.post("/jobs/1/stop").status_code == 403
     assert "events-title" not in status  # client addresses and account names: administrators only
-    assert browser.client.get("/admin/", follow=True).redirect_chain[-1][0] == "/status"
+    assert browser.client.get("/admin/").status_code == 404
 
 
 def test_changing_the_password_signs_out_the_other_browsers_only(
@@ -460,28 +460,14 @@ def test_changing_the_password_signs_out_the_other_browsers_only(
     assert other.sign_in(password="a new long phrase").status_code == 302
 
 
-def test_the_admin_manages_accounts_and_shows_the_reference_data(web: WebFactory) -> None:
-    browser = web()
-    assert browser.client.get("/admin/login/")["Location"] == "/login"
-    browser.sign_in()
-    admin = browser.text("/admin/")
-    assert "aquarium" in admin
-    assert "/admin/web/account/" in admin
-    assert "anna" in browser.text("/admin/web/account/")
-    media = browser.text("/admin/web/mediatype/")
-    assert "jpg" in media
-    assert browser.client.get("/admin/password_change/")["Location"] == "/settings"
-
-
 def test_an_administrator_without_superuser_manages_the_accounts(
     web: WebFactory, events: pytest.LogCaptureFixture
 ) -> None:
     browser = web()
     staff = _accounts().objects.create_user("cara", password=PASSWORD, is_staff=True)
     browser.sign_in("cara")
-    assert "anna" in browser.text("/admin/web/account/")
     staff.set_password("another long phrase")
-    staff.save()  # the admin, `manage changepassword` and the settings page save it this way
+    staff.save()  # `manage changepassword` and the settings page save it this way
     assert logged(events, Event.PASSWORD_CHANGED) == {"user": "cara"}
 
 
@@ -560,7 +546,7 @@ def test_a_browser_that_was_too_slow_for_the_first_account_goes_to_the_login(
     web: WebFactory,
 ) -> None:
     web()  # with its account
-    from app.entrypoints.web_django import views  # noqa: PLC0415 - after setup
+    from app.entrypoints.web import views  # noqa: PLC0415 - after setup
 
     assert views._save_first(_accounts()(username="second")) is False
     assert not _accounts().objects.filter(username="second").exists()
@@ -584,6 +570,23 @@ def test_a_database_from_a_newer_version_is_refused(web: WebFactory, paths: AppP
     warned = startup.prepare(browser.site.app, "key", None, refuse_newer=False)
     assert warned is not None
     assert warned.params == refused.value.params
+
+
+def test_the_tables_of_djangos_former_admin_are_removed(web: WebFactory, paths: AppPaths) -> None:
+    browser = web()
+    with closing(sqlite3.connect(paths.web_db)) as connection, connection:
+        connection.execute("CREATE TABLE django_admin_log (id INTEGER PRIMARY KEY)")
+        connection.execute(
+            "INSERT INTO django_migrations (app, name, applied) VALUES ('admin', '0001', '')"
+        )
+    backups: list[str] = []
+    assert startup.prepare(browser.site.app, "key", lambda: backups.append("made")) is None
+    assert backups == ["made"]
+    with closing(sqlite3.connect(paths.web_db)) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
+        admin = connection.execute("SELECT * FROM django_migrations WHERE app = 'admin'").fetchall()
+    assert "django_admin_log" not in tables
+    assert admin == []
 
 
 def test_manage_runs_djangos_commands_with_the_words_after_it(
@@ -611,28 +614,6 @@ def test_the_setup_is_open_until_an_account_exists(web: WebFactory) -> None:
     assert not interface.needs_setup()
 
 
-def test_the_reference_data_is_writable_only_in_the_dev_container(
-    web: WebFactory, tmp_path: Path
-) -> None:
-    from django.contrib import admin  # noqa: PLC0415 - after setup
-    from django.http import HttpRequest  # noqa: PLC0415 - after setup
-
-    from app.entrypoints.web_django.models import MediaType  # noqa: PLC0415 - after setup
-
-    browser = web()
-    model_admin = admin.site.get_model_admin(MediaType)
-    request = HttpRequest()
-    request.META[SITE] = browser.site
-    assert browser.site.app.paths.development
-    assert model_admin.has_add_permission(request)
-    paths = browser.site.app.paths
-    image = AppPaths(tmp_path / "app", paths.data, paths.backups, paths.secrets)
-    browser.site.app = replace(browser.site.app, paths=image)
-    assert not model_admin.has_add_permission(request)
-    assert not model_admin.has_change_permission(request)
-    assert not model_admin.has_delete_permission(request)
-
-
 def test_the_theme_is_served_without_login_and_cached(web: WebFactory) -> None:
     browser = web()
     response = browser.client.get("/theme.css")
@@ -654,7 +635,6 @@ def test_the_style_guide_exists_only_in_development_mode(web: WebFactory, tmp_pa
     assert browser.client.get("/styleguide").status_code == 404
 
 
-# aquarium:begin block vue
 def _props(page: str, attribute: str) -> dict[str, Any]:
     """The props a page hands to a Vue component, from `data-props` after the attribute."""
     found = re.search(attribute + r' data-props="([^"]*)"', page)
@@ -675,7 +655,7 @@ def _backup_failed() -> logging.LogRecord:
     )
 
 
-def test_the_events_island_reads_the_events_as_json_behind_the_login(web: WebFactory) -> None:
+def test_the_app_reads_the_events_as_json_behind_the_login(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     assert browser.client.get("/api/events").status_code == 302
     browser.sign_in("ben")
@@ -692,17 +672,9 @@ def test_the_events_island_reads_the_events_as_json_behind_the_login(web: WebFac
         "error_id": "E-1A2B",
         "details": ["reason=scheduled"],
     }
-    status = browser.text("/status")
-    props = _props(status, 'data-island="events"')
-    assert props["source"] == "/api/events"
-    assert props["texts"]["vue.events.shown"] == "{shown} of {total} events shown"
-    assert props["texts"]["web.status.time"] == "Time"
-    # The server's table stays until the island replaces it.
-    assert "<code>backup_failed</code>" in status
+    assert "<code>backup_failed</code>" in browser.text("/status")
 
 
-# aquarium:end block vue
-# aquarium:begin block vue-app
 def test_every_address_of_the_app_answers_with_its_page_behind_the_login(web: WebFactory) -> None:
     browser = web()
     assert browser.client.get("/app/").status_code == 302
@@ -713,6 +685,3 @@ def test_every_address_of_the_app_answers_with_its_page_behind_the_login(web: We
         assert (props["base"], props["source"]) == ("/app/", "/api/events")
         assert props["texts"]["vue.app.overview"] == "Overview"
         assert 'aria-current="page">App</a>' in page
-
-
-# aquarium:end block vue-app

@@ -222,7 +222,7 @@ database.
 **Rejected alternatives.** "Configure Django the usual way in `settings.py`": the precedence (FMT-11) would be
 bypassed.
 
-**Applies when.** The `web-django` block is kept.
+**Applies when.** Always.
 
 ---
 

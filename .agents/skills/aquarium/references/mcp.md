@@ -1,7 +1,7 @@
 # MCP server (MCP)
 
-The MCP server makes the program usable by AI agents through the Model Context Protocol. It is a building block that
-stays by default (BLK-04). Load this file when the `mcp` block is kept and whenever commands change.
+The MCP server makes the program usable by AI agents through the Model Context Protocol. It is part of the core
+(BLK-01). Load this file whenever commands change.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
 
@@ -27,7 +27,7 @@ through the agent interface.
 through a shell tool": no schema, no permission profiles, no annotations. "A third-party MCP framework": the official
 SDK is the reference implementation and is MIT-licensed.
 
-**Applies when.** The `mcp` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -41,7 +41,11 @@ SDK is the reference implementation and is MIT-licensed.
 | `operate` | additionally level `operate`: running jobs, importing, creating backups |
 | `admin` | additionally level `admin`: deleting, restoring, changing settings and users |
 
-Each command's level comes from the catalog. Tools above the profile are not listed and cannot be called.
+Each command's level comes from the catalog. Tools above the profile are not listed and cannot be called. Commands
+with secret arguments (passwords, two-factor setup) are never MCP tools. Schedules are always listed; creating,
+changing and deleting them through MCP needs, in addition to the profile, the setting `mcp.schedule_changes`, which
+the user decides in planning (PLN-05), is off by default, and can be changed by an administrator in the Vue app or
+the CLI, never through MCP (DAT-16).
 
 **Why.** An agent should get the least power that does the job. A read-only default means connecting an agent can
 never damage data by accident.
@@ -49,7 +53,7 @@ never damage data by accident.
 **Rejected alternatives.** "All tools always, rely on the client's approval prompt": users click through prompts.
 "Per-tool configuration by the user": too fine-grained to get right; three levels cover the real cases.
 
-**Applies when.** The `mcp` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -65,7 +69,7 @@ client's safety prompts meaningful.
 **Rejected alternatives.** "Leave annotations out": clients then treat every tool alike and either prompt for
 everything or for nothing.
 
-**Applies when.** The `mcp` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -80,7 +84,7 @@ arguments.
 **Rejected alternatives.** "Log only changing calls": read calls show what an agent looked at, which matters when
 investigating its behaviour.
 
-**Applies when.** The `mcp` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -96,7 +100,7 @@ security boundary.
 **Rejected alternatives.** "HTTP by default": an open port that accepts tool calls is an attack surface every program
 would have to secure.
 
-**Applies when.** The `mcp` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -110,4 +114,4 @@ command, the volumes and the profile. The configurations are kept current with e
 
 **Rejected alternatives.** "One generic example": every client has its own configuration format and location.
 
-**Applies when.** The `mcp` block is kept.
+**Applies when.** Always.

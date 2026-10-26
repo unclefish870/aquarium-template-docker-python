@@ -42,12 +42,15 @@ class StartOptions:
             apply pending database migrations (DAT-04). Off for `--help`, `--version` and the
             commands that work on data of any version (`Command.prepares_data`); they read the
             settings without changing them.
+        check_volume: Check the data volume (CTR-13). Off for `--help`, `--version`, `health`
+            and the children of `serve`, which checked it before it started them.
     """
 
     language: str | None
     console_level: int | None
     peek_settings: bool = False
     prepare_data: bool = True
+    check_volume: bool = True
 
 
 type Session = Callable[["Application", Terminal, Sequence[str]], ExitCode]

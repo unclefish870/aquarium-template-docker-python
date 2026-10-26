@@ -22,12 +22,18 @@ The driving side is shared by all modules: `entrypoints/` (CLI, shell, web, MCP)
 composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the use cases and hands
 the result to the entry point. Only `bootstrap.py` knows every part.
 
+The program runs in several processes (UI-02, CTR-15). No state that must hold for all users lives in a process's
+memory: sessions, sign-in protection, events, the queue, schedules and settings are in the database, which is the
+shared state of all processes. Module-level mutable state in `entrypoints/` and `modules/` is allowed only for caches
+of data that can be read again, each with its reason recorded in the structural test (QUA-13).
+
 **Why.** Business logic that does not know where its data comes from can be tested without I/O, reused by every
 interface and kept stable while tools, storage and frameworks change around it.
 
-**Rejected alternatives.** "Framework-centred layout (Flask blueprints or Django apps own the logic)": the logic would
+**Rejected alternatives.** "Framework-centred layout (Django apps own the logic)": the logic would
 be tied to one interface, and CLI–web parity (CLI-01) would need duplicate code. "A service locator or global registry
-instead of a composition root": it hides dependencies and couples tests.
+instead of a composition root": it hides dependencies and couples tests. "State in memory with one process": the
+program would lose the protection of several processes and could never grow beyond one.
 
 **Applies when.** Always.
 
@@ -143,7 +149,7 @@ concurrent batch work.
 ## ARC-08 One canonical pattern per concept; the template code is the reference
 
 **Rule.** For every recurring concept there is exactly one pattern, and the template code is its reference: tool
-adapter (call, timeout, error translation), repository, config loader, catalog command, Flask route, Django view, job
+adapter (call, timeout, error translation), repository, config loader, catalog command, API endpoint, Django view, Vue component, job
 processing, logging setup, progress display, migration. New code follows the reference. `docs/patterns.md` contains
 only the project's own patterns. If a second, different variant appears, a rule is missing; in a review it is a
 finding.
@@ -239,7 +245,7 @@ src/app/
   kernel/                   errors, exit codes, log events, Settings, AppPaths
   platform/                 config loaders, logging, i18n, secrets reader, system services
   catalog/                  command catalog (CLI-02)
-  entrypoints/              cli/ shell/ web/ web_flask/ web_django/ mcp/
+  entrypoints/              cli/ shell/ web/ (Django, API, serve) mcp/
   modules/<name>/           domain/ application/ adapters/
 config/
   build/                    targets.toml, blocks.toml
@@ -249,28 +255,28 @@ config/
 data/
   migrations/               reference/, user/
   seed/                     reference data as CSV
-frontend/                   Vue sources (building blocks vue, vue-app)
+frontend/                   the Vue app: sources, Sass, generated client and schemas (UI-05)
 deploy/                     deployment target templates
 docs/                       program documentation (DOC-03), adr/
 records/                    project records (DOC-02), never in the image
 playground/                 only while variants are compared (PLN-20), never in the image
 chat/                       chat package: core instruction and generated knowledge file (DOC-13)
 scripts/                    dev, gates, prune, update_toolchain, mirror_base_image, update_standards, generators,
-                            vue.py (vue)
-tests/                      unit/ contract/ integration/ e2e/ structure/ fakes/ fixtures/ browser/ (playwright)
+                            vue.py
+tests/                      unit/ contract/ integration/ e2e/ structure/ fakes/ fixtures/ browser/
 .agents/skills/aquarium/    the rule set
 .github/  .devcontainer/  Dockerfile  compose.yaml  compose.dev.yaml  .dockerignore
 pyproject.toml  requirements.txt  requirements-dev.txt  cliff.toml
 AGENTS.md  README.md  LICENSE  SECURITY.md  CHANGELOG.md  THIRD_PARTY_NOTICES.md
 ```
 
-`AppPaths` knows the fixed program paths `/app` (program, read-only), `/data`, `/backups` and `/run/secrets`, plus the
-paths for processed data configured in YAML (CTR-13).
+`AppPaths` knows the fixed program paths `/app` (program, read-only), `/data`, `/backups`, `/storage` (working data)
+and `/run/secrets` (CTR-13).
 
 **Why.** A fixed layout lets every agent find everything without searching, and lets tests and scripts rely on paths.
 
 **Rejected alternatives.** "Flat `src/app/` with modules at the top level": kernel, platform and business modules
-would mix. "Configurable program paths": every tool and test would need to read them first; only paths for processed
-data are configurable (CTR-13).
+would mix. "Configurable program paths": every tool and test would need to read them first; the user chooses what is
+mounted at `/storage`, not the path (CTR-13).
 
 **Applies when.** Always.

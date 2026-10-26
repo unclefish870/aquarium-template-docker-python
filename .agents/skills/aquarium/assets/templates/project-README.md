@@ -78,9 +78,10 @@ Please report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+<license chosen by the user (LIC-01)>, see [LICENSE](LICENSE). Copyright (c) <year> <project owner>.
+Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Credits
 
-Built with [Aquarium](https://github.com/unclefish870/aquarium-template-docker-python).
-Copyright (c) 2026 Andreas Manz [unclefish870] · Copyright (c) <year> <project owner>
+Built with [Aquarium](https://github.com/unclefish870/aquarium-template-docker-python) (MIT, Copyright (c) 2026 Andreas
+Manz [unclefish870]).

@@ -67,9 +67,9 @@ template's own history mixes with the project's.
 **Rule.** Building blocks the project does not need, according to the mandatory item `building_blocks`, are removed
 with `scripts/prune`. The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
 block: files, lines in `requirements*.txt`, tests, documentation sections, import-linter contracts and toolchain
-entries. Afterwards it checks that no orphans remain. Blocks are never removed by hand.
-
-Default-kept blocks (backup, MCP server) are removed only if the user explicitly refused them (BLK-04).
+entries, the npm packages with their lock entries, and the block's workbench section (STK-03). Afterwards it checks
+that no orphans remain. Blocks are never removed by hand. The base is never removed (BLK-01); blocks that turn out
+unused later go in the closing milestone (BLK-04).
 
 **Why.** A building block is spread across code, tests, configuration and documentation. Removing it by hand always
 leaves something behind. The manifest and the script make removal complete and repeatable, and restoring a block later
@@ -170,7 +170,7 @@ control. "Always put the toolchain into Git": large sets make every clone slow a
 
 ## SET-08 Decouple the base image
 
-**Rule.** The project first uses the Aquarium copy of the Ubuntu base image. Right at the start of the setup step the
+**Rule.** The project first uses the Aquarium copy of the Debian base image. Right at the start of the setup step the
 agent decouples it, keeping the same digest:
 
 | Variant | Where the base image lives |
@@ -183,27 +183,27 @@ The source packages and the SBOM of the base image (REL-04) go with it.
 **Why.** Same reason as the toolchain (SET-07): the project must build without depending on the template repository.
 Keeping the digest guarantees that decoupling changes nothing in the image.
 
-**Rejected alternatives.** "Pull `ubuntu` from Docker Hub": the tag moves, and rate limits and availability are
+**Rejected alternatives.** "Pull `debian` from Docker Hub": the tag moves, and rate limits and availability are
 outside the project's control.
 
 **Applies when.** M1-S1; mirroring for "local first" happens at the upload (FIN-10).
 
 ---
 
-## SET-09 Add the project owner's copyright line
+## SET-09 `LICENSE` and the project owner's copyright line
 
-**Rule.** `LICENSE` keeps `Copyright (c) 2026 Andreas Manz [unclefish870]` in every project. The agent adds the
-project owner's line directly below it: `Copyright (c) <year> <name>`. The agent asks for the name if it is not known;
-the Git author name is a suggestion, not an answer.
+**Rule.** In the setup step the agent writes `LICENSE` with the license the user chose (LIC-01) and the project
+owner's line `Copyright (c) <year> <name>`; it asks for the name if it is not known, the Git author name being a
+suggestion, not an answer. The template's own line moves with the template's MIT text into
+`THIRD_PARTY_NOTICES.md` (LIC-05).
 
-**Why.** The template is MIT-licensed; the MIT license requires keeping the original copyright notice. The project
-owner's work needs its own line.
+**Why.** The project owner's work needs its own license and line; the template's notice must stay with the program as
+its MIT license requires.
 
-**Rejected alternatives.** "Replace the template line": violates the MIT license. "Leave the owner's line out": the
-project owner's rights would be undocumented.
+**Rejected alternatives.** "Keep the template's `LICENSE` and add a line": it would put the user's program under MIT
+whatever the user chose. "Drop the template's notice": violates the MIT license.
 
 **Applies when.** M1-S1.
-
 ---
 
 ## SET-10 Set the program name
@@ -242,7 +242,7 @@ fills in its own section.
 
 **Rule.** The project records (DOC-02) are created in the first session, because the requirements summary and the plan
 live there (PLN-09, PLN-10). The setup step completes the structure (`README.md`, `sessions/`, `requirements.md`,
-`plan.md`, `decisions.md`, `inbox-index.md`, `design/` for web interfaces (PLN-16), `reviews/`, `reports/`,
+`plan.md`, `decisions.md`, `inbox-index.md`, `design/` (PLN-16), `reviews/`, `reports/`,
 `standards-feedback.md`) and commits it for the first time. During the build, `records/` is in Git in every variant;
 what happens to it at the end depends on the variant (FIN-09). The records are written only in the working language.
 

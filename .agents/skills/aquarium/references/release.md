@@ -16,9 +16,10 @@ as not latest:
 - runtime archives (python-build-standalone) per architecture,
 - wheels for runtime and development,
 - tool binaries per architecture,
-- for the frontend blocks Node.js and the npm packages, for the `playwright` block its browser,
-- Ubuntu packages (`.deb`) that the base image lacks, for the dev stage only (git, and the system libraries of the
-  `playwright` browser), taken from the Ubuntu snapshot archive at a fixed point in time.
+- Node.js and the npm packages, and Playwright's browser,
+- Debian packages (`.deb`) that the base image lacks, taken from the Debian snapshot archive at a fixed point in time:
+  for the dev stage (git, and the system libraries of Playwright's browser) and, marked as runtime packages, for the
+  runtime stage where the program needs them (CA certificates, time zone data; CTR-05).
 
 The source packages and the SBOM that the licenses require (REL-04) go into a separate release
 `toolchain-<date>-sources`, also marked as not latest; the build never reads it. Splitting by purpose keeps each
@@ -80,7 +81,7 @@ apply per file and per architecture:
 | Small | every file below 50 MiB and the whole set below 100 MiB | directly in Git | local Git |
 | Medium | above the small zone, up to the threshold | the project's own toolchain release | local Git |
 | Large | above the threshold: a file of 500 MiB or more, or more than 2 GiB of additional packages per architecture | the toolchain release **or** directly from the source | local Git **or** directly from the source |
-| Very large | a file of 2 GiB or more | only directly from the source, or a GPU vendor base image that contains it (CTR-09), because GitHub release files must be smaller than 2 GiB (REL-10) | directly from the source; local Git only with the user's explicit consent, which rules out uploading the full history later (FIN-10) |
+| Very large | a file of 2 GiB or more | only directly from the source (for example the GPU runtime packages, CTR-09), because GitHub release files must be smaller than 2 GiB (REL-10) | directly from the source; local Git only with the user's explicit consent, which rules out uploading the full history later (FIN-10) |
 
 "Additional packages" are those beyond the Aquarium toolchain. If they exceed 2 GiB in total, the largest files count
 as large first, until the rest is below 2 GiB. In the large zone the choice is the user's (a preference, PRI-09); in
@@ -109,18 +110,18 @@ complete, and every start would depend on the source. "Git LFS": not available f
 
 ---
 
-## REL-04 Base image mirror and Ubuntu sources
+## REL-04 Base image mirror and Debian sources
 
-**Rule.** `scripts/mirror_base_image` copies the Ubuntu base image by digest into the project's registry
+**Rule.** `scripts/mirror_base_image` copies the Debian base image by digest into the project's registry
 (`ghcr.io/<owner>/…`); without GitHub, a `.tar` per architecture goes into the local toolchain (SET-08). For every
-mirrored base image the sources release `toolchain-<date>-sources` (REL-01) contains the Ubuntu source packages of the
-exact versions and an SBOM; the program's images refer to them. This follows the usual interpretation of the license
+mirrored base image the sources release `toolchain-<date>-sources` (REL-01) contains the Debian source packages of the
+exact versions, including those of the runtime packages, and an SBOM; the program's images refer to them. This follows the usual interpretation of the license
 obligations and is not legal advice.
 
 **Why.** Distributing an image distributes every component of every layer, including the base's GPL components, which
 come with source obligations. Shipping the sources ourselves is the safe way to meet them.
 
-**Rejected alternatives.** "Point to the Ubuntu archive": considered sufficient only for non-commercial distribution,
+**Rejected alternatives.** "Point to the Debian archive": considered sufficient only for non-commercial distribution,
 and the archive does not keep every version forever.
 
 **Applies when.** Setup step, base image updates, releases.
@@ -233,7 +234,7 @@ understood.
 - Template repositories cannot use Git LFS (REL-01).
 - Release files must be smaller than 2 GiB each, and a release holds at most 1000 files; there is no limit on the
   total size of a release.
-- GitHub replaces special characters in release file names with a period (`~` in Ubuntu versions becomes `.`); the
+- GitHub replaces special characters in release file names with a period (`~` in Debian versions becomes `.`); the
   local file keeps its name, and downloads use the stored one.
 - A release marked as not latest still shows as "Latest" while the repository has no other release.
 - Deleting a release with hundreds of files often fails with a server error; an interrupted upload is therefore

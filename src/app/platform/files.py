@@ -1,15 +1,15 @@
 """The only parser of TOML, YAML, JSON and CSV files (FMT-01, FMT-12), and atomic writing."""
 
-import csv  # aquarium:block user-db
-import io  # aquarium:block user-db
+import csv
+import io
 import json
 import os
 import tempfile
 import tomllib
 from collections.abc import (
-    Iterable,  # aquarium:block user-db
+    Iterable,
     Iterator,
-    Sequence,  # aquarium:block user-db
+    Sequence,
 )
 from contextlib import contextmanager
 from pathlib import Path
@@ -151,7 +151,6 @@ def _sync_folder(folder: Path) -> None:
         os.close(fd)
 
 
-# aquarium:begin block user-db
 def read_csv(path: Path) -> Iterator[tuple[str | None, ...]]:
     """Reads a CSV file row by row, the header first (FMT-08); an empty field is `None` (NULL).
 
@@ -226,7 +225,6 @@ def _csv_field(value: object) -> object:
     return value
 
 
-# aquarium:end block user-db
 def parse_json(text: str) -> Any:  # Any (QUA-02): whatever the program stored
     """Parses JSON the program stored itself, for example a job's arguments or a manifest.
 

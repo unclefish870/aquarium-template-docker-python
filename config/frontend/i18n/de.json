@@ -53,18 +53,15 @@
     },
     "health": {
       "summary": "prüfen, ob das Programm gesund ist",
-      "description": "Prüft, dass das Daten-Volume beschreibbar ist und die Einstellungen lesbar sind. Gibt eine kurze Zeile aus und endet mit 0, wenn alles gesund ist, sonst mit 1. Der Health-Check des Containers nutzt diesen Befehl.",
-      "arguments": {}
+      "description": "Prüft, dass das Daten-Volume beschreibbar ist und die Einstellungen lesbar sind. Gibt eine kurze Zeile aus und endet mit 0, wenn alles gesund ist, sonst mit 1. Der Health-Check des Containers nutzt diesen Befehl."
     },
     "status": {
       "summary": "den Zustand des Programms anzeigen",
-      "description": "Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /data und /backups.",
-      "arguments": {}
+      "description": "Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /data und /backups."
     },
     "shell": {
       "summary": "die interaktive Shell starten",
-      "description": "Führt dieselben Befehle aus wie Einzelaufrufe, ohne den Programmnamen. cls leert den Bildschirm, exit beendet die Shell.",
-      "arguments": {}
+      "description": "Führt dieselben Befehle aus wie Einzelaufrufe, ohne den Programmnamen. cls leert den Bildschirm, exit beendet die Shell."
     },
     "dir_file": {
       "summary": "die Dateien eines Ordners auflisten",
@@ -170,13 +167,6 @@
     "serve": {
       "summary": "die Weboberfläche starten",
       "description": "Stellt die Weboberfläche auf Port 8080 bereit, bis der Container stoppt (docker stop) oder Strg+C. Die Seiten brauchen eine Anmeldung, /health und /llms.txt nicht. Protokolliert in der Stufe log.level."
-    },
-    "edit_password": {
-      "summary": "das Passwort der Weboberfläche festlegen",
-      "description": "Fragt das neue Passwort zweimal ab, ohne es anzuzeigen; ohne Terminal liest es eine Zeile von der Standardeingabe. Speichert nur einen gesalzenen Hash in /data/web. Browser-Sitzungen mit dem alten Passwort enden.",
-      "arguments": {
-        "password": "das neue Passwort, mindestens 8 Zeichen; wird abgefragt, nie auf der Befehlszeile eingegeben"
-      }
     },
     "manage": {
       "summary": "einen Django-Verwaltungsbefehl ausführen",
@@ -297,12 +287,16 @@
     "backup_created": "Die Sicherung {backup} wurde angelegt: {files} Dateien.",
     "backup_restored": "Die Sicherung {backup} wurde wiederhergestellt; der Stand davor liegt in {safety_backup}.",
     "unexpected_error": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
+    "memory_stage": "Arbeitsspeicher: Der Notbetrieb steht jetzt auf Stufe {stage} (0 = normal), mit {workers} Web-Workern.",
+    "process_failed": "Der Prozess {child} ist zu oft abgestürzt (Exit-Code {exit_code}); das Programm hat sich beendet.",
     "name": {
       "unexpected_error": "unerwarteter Fehler",
       "job_finished": "Job beendet",
       "backup_failed": "Sicherung fehlgeschlagen",
       "backup_created": "Sicherung angelegt",
-      "backup_restored": "Sicherung wiederhergestellt"
+      "backup_restored": "Sicherung wiederhergestellt",
+      "memory_stage": "Speicher-Notbetrieb",
+      "process_failed": "Prozess ausgefallen"
     }
   },
   "shell": {
@@ -312,74 +306,74 @@
     "session": "{command} funktioniert nicht innerhalb der Shell."
   },
   "error": {
-    "id": "Fehler-ID {error_id}",
-    "usage": "Falscher Aufruf: {detail}",
+    "backup_damaged": "Die Sicherung ist beschädigt: {detail}",
+    "backup_exists": "Eine Sicherung namens {name} gibt es schon; sie wird nie ersetzt.",
+    "backup_not_found": "Es gibt keine Sicherung {name} in /backups.",
+    "backup_other_program": "Die Sicherung gehört zu einem anderen Programm ({program}).",
+    "backup_password_missing": "Sicherungen werden verschlüsselt (backup.encrypt), oder diese Sicherung ist es, aber das Docker-Secret backup_password fehlt.",
+    "backup_password_wrong": "Die Sicherung kann nicht entschlüsselt werden: Das Passwort im Docker-Secret backup_password ist falsch, oder die Sicherung ist beschädigt.",
+    "backup_too_new": "Die Sicherung stammt von einer neueren Programmversion ({file} hat Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie zuerst das Programm.",
+    "backup_unreadable": "{path} kann für die Sicherung nicht gelesen werden.",
+    "backup_unwritable": "Die Sicherung kann nicht nach {folder} geschrieben werden. Prüfen Sie den freien Platz und ob die Nutzer-ID des Containers dort schreiben darf.",
     "command_unknown": "Unbekannter Befehl: {command}",
-    "session_option": "{option} gilt nicht für {command}, das eigenständig läuft.",
-    "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
-    "unexpected": "Ein unerwarteter Fehler ist aufgetreten. {log_hint}",
-    "log_hint_container": "Die Einzelheiten stehen im Container-Log (docker logs <container>).",
-    "log_hint_files": "Die Einzelheiten stehen in {folder}/error.log und im Container-Log.",
-    "config_missing": "Die Konfigurationsdatei {file} fehlt oder ist nicht lesbar.",
     "config_invalid": "Die Konfigurationsdatei {file} ist ungültig: {detail}",
     "config_key_invalid": "In {file}: {key} {detail}.",
-    "settings_unreadable": "Die Einstellungsdatei {file} ist nicht lesbar.",
-    "settings_unwritable": "Die Einstellungsdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
-    "settings_too_new": "Die Einstellungsdatei {file} stammt von einer neueren Programmversion (Schema {version}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Einstellungsdatei wieder her.",
-    "setting_unknown": "Es gibt keine Einstellung {key}.",
-    "setting_not_changeable": "Die Einstellung {key} kann nicht mit set geändert werden.",
-    "setting_invalid": "{value} ist kein gültiger Wert für {key}. Erlaubt: {allowed}",
-    "setting_key_missing": "--reset braucht den Schlüssel einer Einstellung.",
-    "setting_value_and_reset": "Geben Sie für {key} entweder einen Wert oder --reset an, nicht beides.",
-    "language_unknown": "Es gibt keine Texte in der Sprache {language}. Vorhanden: {available}",
-    "secret_file_missing": "Die Secret-Datei {file} fehlt oder ist nicht lesbar.",
-    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /backups oder einem konfigurierten externen Ordner liegen.",
-    "file_missing": "{path} existiert nicht.",
-    "folder_missing": "{path} ist kein Ordner.",
-    "file_unreadable": "{path} ist nicht lesbar.",
-    "setting_unstorable": "Der Wert von {key} enthält ein Zeichen, das die Einstellungsdatei nicht speichern kann, etwa ein Steuerzeichen.",
+    "config_missing": "Die Konfigurationsdatei {file} fehlt oder ist nicht lesbar.",
+    "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
+    "data_volume_fuse": "Der Datenordner {folder} liegt auf einem FUSE-Dateisystem ({type}), etwa Unraids /mnt/user; dort sind die Dateisperren der Datenbanken nicht zuverlässig. Legen Sie /data direkt auf den Pfad der Platte oder des Pools, auf Unraid zum Beispiel /mnt/cache/appdata/<programm> statt /mnt/user/appdata/<programm>.",
+    "data_volume_network": "Der Datenordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /data auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/backups, /storage).",
+    "data_volume_not_writable": "Das Programm kann im Datenordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
+    "data_volume_unsafe": "Der Datenordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /data auf ein lokales Volume.",
     "database_failed": "Die Datenbank {file} kann nicht verwendet werden: {detail}",
-    "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
     "database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion (Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
-    "manage_server": "manage {command} würde Djangos eigenen Server starten, den das Programm nicht verwendet; starten Sie die Weboberfläche mit serve.",
-    "web_database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
-    "dump_reference_development_only": "dump --reference schreibt die Seeds im Repository und funktioniert nur im Dev-Container.",
-    "lock_failed": "Die Sperrdatei {file} kann nicht verwendet werden: {detail}",
     "documents_damaged": "Die Dokumentdatei {file} ist beschädigt oder kann nicht gelesen werden.",
     "documents_read_only": "Die Dokumentdatei {file} wird mit dem Programm ausgeliefert und kann nicht geändert werden.",
     "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
-    "job_not_found": "Es gibt keinen Job {job}.",
-    "job_running": "Job {job} läuft. Halten Sie ihn mit stop job {job} an oder warten Sie, bis er endet.",
-    "job_not_running": "Job {job} läuft nicht; er ist {state}.",
-    "job_task_unknown": "Job {job} gehört zur Aufgabe {task}, die diese Programmversion nicht hat.",
-    "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
-    "tool_not_found": "Das Programm {tool} fehlt im Image.",
-    "tool_failed": "Das Programm {tool} ist fehlgeschlagen (Exit-Code {returncode}).",
-    "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds} Sekunden fertig und wurde beendet.",
-    "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
+    "dump_reference_development_only": "dump --reference schreibt die Seeds im Repository und funktioniert nur im Dev-Container.",
+    "file_missing": "{path} existiert nicht.",
+    "file_unreadable": "{path} ist nicht lesbar.",
     "file_unwritable": "{path} kann nicht geschrieben werden.",
+    "folder_missing": "{path} ist kein Ordner.",
+    "id": "Fehler-ID {error_id}",
+    "instance_running": "Eine andere Instanz des Programms arbeitet schon mit den Daten in {folder}; es darf nur eine laufen (CTR-15).",
+    "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
+    "job_not_found": "Es gibt keinen Job {job}.",
+    "job_not_running": "Job {job} läuft nicht; er ist {state}.",
+    "job_running": "Job {job} läuft. Halten Sie ihn mit stop job {job} an oder warten Sie, bis er endet.",
+    "job_task_unknown": "Job {job} gehört zur Aufgabe {task}, die diese Programmversion nicht hat.",
+    "language_unknown": "Es gibt keine Texte in der Sprache {language}. Vorhanden: {available}",
+    "lock_failed": "Die Sperrdatei {file} kann nicht verwendet werden: {detail}",
+    "log_hint_container": "Die Einzelheiten stehen im Container-Log (docker logs <container>).",
+    "log_hint_files": "Die Einzelheiten stehen in {folder}/error.log und im Container-Log.",
+    "manage_server": "manage {command} würde Djangos eigenen Server starten, den das Programm nicht verwendet; starten Sie die Weboberfläche mit serve.",
+    "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
     "original_not_kept": "{path} konnte vor der Änderung nicht nach {folder} kopiert werden und wurde deshalb nicht geändert.",
     "original_not_restored": "{path} konnte nicht aus {original} wiederhergestellt werden.",
-    "backup_not_found": "Es gibt keine Sicherung {name} in /backups.",
-    "backup_damaged": "Die Sicherung ist beschädigt: {detail}",
-    "backup_unwritable": "Die Sicherung kann nicht nach {folder} geschrieben werden. Prüfen Sie den freien Platz und ob die Nutzer-ID des Containers dort schreiben darf.",
-    "backup_unreadable": "{path} kann für die Sicherung nicht gelesen werden.",
-    "backup_too_new": "Die Sicherung stammt von einer neueren Programmversion ({file} hat Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie zuerst das Programm.",
-    "backup_other_program": "Die Sicherung gehört zu einem anderen Programm ({program}).",
-    "backup_password_missing": "Sicherungen werden verschlüsselt (backup.encrypt), oder diese Sicherung ist es, aber das Docker-Secret backup_password fehlt.",
-    "restore_jobs_running": "Eine Wiederherstellung kann nicht laufen, solange Jobs laufen ({jobs}). Halten Sie sie mit stop job an oder warten Sie, bis sie enden.",
+    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /backups oder einem konfigurierten externen Ordner liegen.",
     "restore_failed": "Die Wiederherstellung ist fehlgeschlagen; die Daten auf /data sind wie vorher: {detail}",
-    "backup_exists": "Eine Sicherung namens {name} gibt es schon; sie wird nie ersetzt.",
-    "backup_password_wrong": "Die Sicherung kann nicht entschlüsselt werden: Das Passwort im Docker-Secret backup_password ist falsch, oder die Sicherung ist beschädigt.",
     "restore_interrupted": "Die Wiederherstellung ist mittendrin fehlgeschlagen und konnte noch nicht zurückgenommen werden: {detail}. Der nächste Start des Programms bringt die Daten zurück.",
+    "restore_jobs_running": "Eine Wiederherstellung kann nicht laufen, solange Jobs laufen ({jobs}). Halten Sie sie mit stop job an oder warten Sie, bis sie enden.",
     "restore_running": "Eine Wiederherstellung läuft. Jobs können wieder starten, sobald sie beendet ist.",
-    "secret_missing": "{name}: Es wurde nichts eingegeben.",
+    "secret_file_missing": "Die Secret-Datei {file} fehlt oder ist nicht lesbar.",
     "secret_mismatch": "{name}: Die beiden Eingaben unterscheiden sich.",
-    "password_too_short": "Das Passwort braucht mindestens {minimum} Zeichen.",
-    "password_too_long": "Das Passwort darf höchstens {maximum} Zeichen haben.",
-    "password_control_character": "Das Passwort darf keine Steuerzeichen wie einen Zeilenumbruch enthalten.",
-    "password_unreadable": "Die Passwortdatei {file} kann nicht gelesen werden.",
-    "password_unwritable": "Die Passwortdatei {file} kann nicht geschrieben werden."
+    "secret_missing": "{name}: Es wurde nichts eingegeben.",
+    "session_option": "{option} gilt nicht für {command}, das eigenständig läuft.",
+    "setting_invalid": "{value} ist kein gültiger Wert für {key}. Erlaubt: {allowed}",
+    "setting_key_missing": "--reset braucht den Schlüssel einer Einstellung.",
+    "setting_not_changeable": "Die Einstellung {key} kann nicht mit set geändert werden.",
+    "setting_unknown": "Es gibt keine Einstellung {key}.",
+    "setting_unstorable": "Der Wert von {key} enthält ein Zeichen, das die Einstellungsdatei nicht speichern kann, etwa ein Steuerzeichen.",
+    "setting_value_and_reset": "Geben Sie für {key} entweder einen Wert oder --reset an, nicht beides.",
+    "settings_too_new": "Die Einstellungsdatei {file} stammt von einer neueren Programmversion (Schema {version}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Einstellungsdatei wieder her.",
+    "settings_unreadable": "Die Einstellungsdatei {file} ist nicht lesbar.",
+    "settings_unwritable": "Die Einstellungsdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
+    "tool_failed": "Das Programm {tool} ist fehlgeschlagen (Exit-Code {returncode}).",
+    "tool_not_found": "Das Programm {tool} fehlt im Image.",
+    "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
+    "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds} Sekunden fertig und wurde beendet.",
+    "unexpected": "Ein unerwarteter Fehler ist aufgetreten. {log_hint}",
+    "usage": "Falscher Aufruf: {detail}",
+    "web_database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -410,13 +404,6 @@
     "shell": "die interaktive Shell starten",
     "mcp": "den MCP-Server starten",
     "manage": "Django-Verwaltung"
-  },
-  "secret": {
-    "password": "Neues Passwort"
-  },
-  "access": {
-    "saved": "Passwort gespeichert. Browser-Sitzungen, die mit dem alten Passwort angemeldet sind, werden abgemeldet.",
-    "acceptable": "Das Passwort erfüllt die Regeln; gespeichert wurde nichts."
   },
   "web": {
     "skip": "Zum Inhalt springen",
@@ -561,24 +548,6 @@
       "row_ok": "eine normale Zeile",
       "row_error": "eine Zeile mit einem Fehler"
     },
-    "flask": {
-      "backup": {
-        "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich mit dem Passwort an, das die Sicherung enthält."
-      },
-      "login": {
-        "wrong": "Falsches Passwort."
-      },
-      "password": {
-        "rules": "Mindestens {minimum} Zeichen."
-      },
-      "setup": {
-        "intro_code": "Es ist noch kein Passwort festgelegt. Geben Sie den Einmal-Code aus dem Container-Log ein (Ereignis web_setup_code) und wählen Sie das Passwort dieser Oberfläche.",
-        "intro_first_visit": "Es ist noch kein Passwort festgelegt. Wählen Sie das Passwort dieser Oberfläche.",
-        "submit": "Passwort speichern",
-        "terminal": "Es ist noch kein Passwort festgelegt. Legen Sie es in einem Terminal des Containers fest:",
-        "title": "Passwort festlegen"
-      }
-    },
     "django": {
       "login": {
         "username": "Benutzername",
@@ -600,9 +569,6 @@
       },
       "backup": {
         "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich mit einem Konto an, das die Sicherung enthält."
-      },
-      "nav": {
-        "admin": "Verwaltung"
       },
       "account": "Angemeldet als {user}"
     }

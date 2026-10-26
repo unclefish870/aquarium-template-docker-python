@@ -14,7 +14,6 @@ Where the program keeps its data, how its databases are built and changed, and h
 The program keeps its own data on the volume `/data`: settings, databases, documents and, if switched on, log files.
 The data it processes, for example photos or documents, stays where it is: in a folder you mount and list in
 `external_paths`, or in an external database. Backups go to the separate volume `/backups`.
-<!-- aquarium:begin block user-db -->
 
 ### Databases
 
@@ -30,20 +29,16 @@ the reference database completely and never touches the user database except for
 
 | Table | Database | Content |
 | --- | --- | --- |
-| `job` | user | a job: its task, arguments and status | <!-- aquarium:block jobs --> |
-| `job_item` | user | an item of a job with its state and, if it failed, its error | <!-- aquarium:block jobs --> |
+| `job` | user | a job: its task, arguments and status | |
+| `job_item` | user | an item of a job with its state and, if it failed, its error | |
 | `undo_change` | user | a file a job changed, the copy of its original and what the job left | <!-- aquarium:block data-protection --> |
 | `media_type` | reference | sample reference data: file extensions and their media types | <!-- aquarium:block reference-db --> |
-<!-- aquarium:end block user-db -->
-<!-- aquarium:begin block web-django -->
 
 ### Django's database
 
 `/data/web.sqlite` belongs to the web interface: the accounts (`web_account`), their groups and permissions, the
 sessions and the admin's log. Django's migrations keep it up to date at the start of `serve` and `manage`, after a
 backup. The program's own tables stay in the user database; the admin reads the reference data through a router.
-<!-- aquarium:end block web-django -->
-<!-- aquarium:begin block jobs -->
 
 ```mermaid
 erDiagram
@@ -59,7 +54,6 @@ erDiagram
         text state
     }
 ```
-<!-- aquarium:end block jobs -->
 <!-- aquarium:begin block data-protection -->
 
 ```mermaid
@@ -73,7 +67,6 @@ erDiagram
     }
 ```
 <!-- aquarium:end block data-protection -->
-<!-- aquarium:begin block user-db -->
 
 ### Migrations
 
@@ -89,7 +82,6 @@ numbers after the last one.
 `dump` writes every table as a CSV file to a new folder below `/data/dumps`, for spreadsheets and other tools: UTF-8
 with a byte order mark, commas, a header row. An empty field is NULL. All tables come from one consistent read. A dump
 is an export; a backup is the complete state for restoring.
-<!-- aquarium:end block user-db -->
 <!-- aquarium:begin block reference-db -->
 
 ### Reference data
@@ -123,7 +115,6 @@ Das Programm hält seine eigenen Daten auf dem Volume `/data`: Einstellungen, Da
 eingeschaltet, Log-Dateien. Die Daten, die es verarbeitet, etwa Fotos oder Dokumente, bleiben, wo sie sind: in einem
 Ordner, den Sie einbinden und in `external_paths` eintragen, oder in einer externen Datenbank. Sicherungen kommen auf
 das eigene Volume `/backups`.
-<!-- aquarium:begin block user-db -->
 
 ### Datenbanken
 
@@ -139,12 +130,10 @@ Update ersetzt die Referenzdatenbank vollständig und fasst die Nutzerdatenbank 
 
 | Tabelle | Datenbank | Inhalt |
 | --- | --- | --- |
-| `job` | Nutzer | ein Job: seine Aufgabe, Argumente und sein Status | <!-- aquarium:block jobs --> |
-| `job_item` | Nutzer | ein Element eines Jobs mit seinem Zustand und, wenn es fehlschlug, seinem Fehler | <!-- aquarium:block jobs --> |
+| `job` | Nutzer | ein Job: seine Aufgabe, Argumente und sein Status | |
+| `job_item` | Nutzer | ein Element eines Jobs mit seinem Zustand und, wenn es fehlschlug, seinem Fehler | |
 | `undo_change` | Nutzer | eine Datei, die ein Job geändert hat, die Kopie ihres Originals und was der Job hinterließ | <!-- aquarium:block data-protection --> |
 | `media_type` | Referenz | Beispiel-Referenzdaten: Dateiendungen und ihre Medientypen | <!-- aquarium:block reference-db --> |
-<!-- aquarium:end block user-db -->
-<!-- aquarium:begin block web-django -->
 
 ### Djangos Datenbank
 
@@ -152,8 +141,6 @@ Update ersetzt die Referenzdatenbank vollständig und fasst die Nutzerdatenbank 
 das Protokoll des Admins. Djangos Migrationen halten sie beim Start von `serve` und `manage` aktuell, nach einer
 Sicherung. Die eigenen Tabellen des Programms bleiben in der Nutzerdatenbank; der Admin liest die Referenzdaten über
 einen Router.
-<!-- aquarium:end block web-django -->
-<!-- aquarium:begin block jobs -->
 
 ```mermaid
 erDiagram
@@ -169,7 +156,6 @@ erDiagram
         text state
     }
 ```
-<!-- aquarium:end block jobs -->
 <!-- aquarium:begin block data-protection -->
 
 ```mermaid
@@ -183,7 +169,6 @@ erDiagram
     }
 ```
 <!-- aquarium:end block data-protection -->
-<!-- aquarium:begin block user-db -->
 
 ### Migrationen
 
@@ -201,7 +186,6 @@ letzten.
 andere Werkzeuge: UTF-8 mit Byte Order Mark, Kommas, eine Kopfzeile. Ein leeres Feld ist NULL. Alle Tabellen stammen
 aus einem einzigen konsistenten Lesevorgang. Ein Dump ist ein Export; eine Sicherung ist der vollständige Zustand zum
 Wiederherstellen.
-<!-- aquarium:end block user-db -->
 <!-- aquarium:begin block reference-db -->
 
 ### Referenzdaten

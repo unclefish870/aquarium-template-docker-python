@@ -1,7 +1,7 @@
 # The program as it runs on a target (CTR-10, CTR-13, SEC-10), for local runs and the image gates.
 #
 #   docker compose up --build              web container, permanently
-#   docker compose run --rm app <command>  CLI container, one job
+#   docker compose run --rm app <command>  one command in a container of its own
 #
 # The deployment templates in deploy/ use the same settings (CTR-12).
 
@@ -27,7 +27,7 @@ services:
     # On `docker stop` a job finishes its current items and saves its state (DAT-10), and the web interface lets its
     # operations end; serve.py counts on these 60 seconds.
     stop_grace_period: 60s
-    # Web blocks: scripts/prune removes these two settings when no web block stays. The image's command is `serve`.
+    # The image's command is `serve`.
     ports:
       - 127.0.0.1:8080:8080
     restart: unless-stopped

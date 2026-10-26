@@ -15,86 +15,96 @@
 # npm entries of the toolchain follow it.
 
 [core]
-# always present, never pruned (BLK-01)
+# always present, never pruned (BLK-01): the program with its web interface, API, MCP, jobs, schedules and backup
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
     ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "data/README.md",
-    "docs/build.md", "docs/cli.md", "docs/configuration.md", "docs/data.md", "docs/operations.md",
-    "docs/security.md", "pyproject.toml", "requirements.txt", "requirements-dev.txt",
-    "scripts/dev", "scripts/gates", "scripts/hooks/**", "scripts/fetch_toolchain.py", "scripts/toolchain.py",
-    "scripts/update_toolchain", "scripts/mirror_base_image", "scripts/generate_docs.py",
-    "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py", "src/app/kernel/**",
-    "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
-    "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py",
-    "src/app/platform/secrets.py",
-    "src/app/platform/system.py", "src/app/platform/user_settings.py",
-    "src/app/catalog/**", "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py",
-    "src/app/entrypoints/cli/__init__.py", "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py",
-    "src/app/entrypoints/cli/parser.py", "src/app/entrypoints/cli/render.py", "src/app/entrypoints/cli/run.py",
-    "src/app/entrypoints/cli/units.py", "src/app/entrypoints/shell/**", "src/app/modules/__init__.py",
-    "src/app/modules/system/**/__init__.py", "src/app/modules/system/domain/health.py",
-    "src/app/modules/system/domain/setting.py", "src/app/modules/system/domain/status.py",
-    "src/app/modules/system/application/ports/probes.py",
+    "docs/build.md", "docs/cli.md", "docs/configuration.md", "docs/data.md", "docs/operations.md", "docs/security.md",
+    "pyproject.toml", "requirements.txt", "requirements-dev.txt", "scripts/dev", "scripts/gates", "scripts/hooks/**",
+    "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_base_image",
+    "scripts/generate_docs.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
+    "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
+    "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/secrets.py",
+    "src/app/platform/system.py", "src/app/platform/user_settings.py", "src/app/platform/capacity.py",
+    "src/app/platform/volumes.py", "src/app/processes.py", "src/app/catalog/**",
+    "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
+    "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py", "src/app/entrypoints/cli/parser.py",
+    "src/app/entrypoints/cli/render.py", "src/app/entrypoints/cli/run.py", "src/app/entrypoints/cli/units.py",
+    "src/app/entrypoints/shell/**", "src/app/modules/__init__.py", "src/app/modules/system/**/__init__.py",
+    "src/app/modules/system/domain/health.py", "src/app/modules/system/domain/setting.py",
+    "src/app/modules/system/domain/status.py", "src/app/modules/system/application/ports/probes.py",
     "src/app/modules/system/application/ports/settings_repository.py",
     "src/app/modules/system/application/use_cases/check_health.py",
     "src/app/modules/system/application/use_cases/manage_settings.py",
-    "src/app/modules/system/application/use_cases/show_status.py",
-    "src/app/modules/system/adapters/machine.py", "src/app/modules/system/adapters/xml_settings.py",
-    "tests/conftest.py", "tests/fakes/__init__.py", "tests/fakes/system.py", "tests/unit/kernel/**",
-    "tests/unit/platform/test_config.py", "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py",
-    "tests/unit/platform/test_log.py",
+    "src/app/modules/system/application/use_cases/show_status.py", "src/app/modules/system/adapters/machine.py",
+    "src/app/modules/system/adapters/xml_settings.py", "tests/conftest.py", "tests/fakes/__init__.py",
+    "tests/fakes/system.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
+    "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
+    "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_volumes.py",
     "tests/unit/platform/test_user_settings.py", "tests/unit/catalog/**", "tests/unit/entrypoints/**",
     "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
-    "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py", "tests/integration/test_program.py",
-    "tests/e2e/**", "tests/structure/**",
-    "toolchain/README.md", "toolchain/.dockerignore",
+    "tests/unit/modules/system/test_serve_probe.py",
+    "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py",
+    "tests/integration/test_program.py", "tests/e2e/**", "tests/structure/**", "toolchain/README.md",
+    "toolchain/.dockerignore", "src/app/platform/database.py", "src/app/modules/system/domain/dump.py",
+    "src/app/modules/system/application/ports/data_dump.py",
+    "src/app/modules/system/application/use_cases/dump_data.py", "src/app/modules/system/adapters/sqlite_dump.py",
+    "src/app/entrypoints/cli/render_data.py", "tests/unit/platform/test_database.py",
+    "tests/unit/modules/system/test_dump.py", "tests/integration/test_data_program.py", "src/app/modules/jobs/**",
+    "data/migrations/user/0001_jobs.sql", "src/app/entrypoints/cli/render_jobs.py", "tests/fakes/jobs.py",
+    "tests/unit/modules/jobs/**", "tests/contract/test_job_store_contract.py",
+    "src/app/modules/backup/**", "src/app/entrypoints/cli/render_backup.py",
+    "docs/backup.md", "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
+    "src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
+    "tests/integration/test_django_program.py",
+    "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
+    "scripts/vue.py", "tests/integration/test_vue_script.py", "frontend/src/app/**", "frontend/tests/app/**",
+    "tests/browser/**"
 ]
-requirements = ["defusedxml", "pyyaml", "tzdata"]
+requirements = [
+    "annotated-types", "anyio", "asgiref", "attrs", "cffi", "click", "croniter", "cryptography", "defusedxml",
+    "django", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema", "jsonschema-specifications", "mcp",
+    "mcp-types", "opentelemetry-api", "pycparser", "pydantic", "pydantic-core", "pyjwt", "python-dateutil",
+    "python-multipart", "pyyaml", "referencing", "rpds-py", "six", "sqlparse", "sse-starlette", "starlette",
+    "truststore", "typing-extensions", "typing-inspection", "tzdata", "uvicorn", "whitenoise"
+]
 requirements_dev = [
-    "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click", "coverage",
-    "cyclonedx-python-lib", "defusedxml", "distlib", "filelock", "git-cliff", "grimp", "hypothesis", "identify",
-    "idna", "import-linter", "iniconfig", "libcst", "librt", "license-expression", "linkify-it-py", "markdown-it-py",
-    "mdit-py-plugins", "mdurl", "msgpack", "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python",
-    "packaging", "pathspec", "pip", "pip-api", "pip-audit", "pip-requirements-parser", "platformdirs", "pluggy",
-    "pre-commit", "py-serializable", "pygments", "pyparsing", "pytest", "pytest-cov", "python-discovery", "pyyaml",
-    "requests", "rich", "ruff", "setproctitle", "sortedcontainers", "textual", "tomli", "tomli-w", "types-pyyaml",
+    "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
+    "coverage", "cyclonedx-python-lib", "defusedxml", "distlib", "django", "django-stubs", "django-stubs-ext",
+    "filelock", "git-cliff", "greenlet", "grimp", "hypothesis", "identify", "idna", "import-linter", "iniconfig",
+    "libcst", "librt", "license-expression", "linkify-it-py", "markdown-it-py", "mdit-py-plugins", "mdurl", "msgpack",
+    "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python", "packaging", "pathspec", "pip", "pip-api",
+    "pip-audit", "pip-requirements-parser", "platformdirs", "playwright", "pluggy", "pre-commit", "py-serializable",
+    "pyee", "pygments", "pyparsing", "pytest", "pytest-cov", "python-discovery", "pyyaml", "requests", "rich", "ruff",
+    "setproctitle", "sortedcontainers", "sqlparse", "textual", "tomli", "tomli-w", "types-pyyaml",
     "typing-extensions", "urllib3", "virtualenv"
 ]
-toolchain = ["git", "gitleaks", "python", "syft"]
+toolchain = [
+    "biome", "chromium-headless-shell", "git", "gitleaks", "node", "python", "syft"
+]
+npm = [
+    "@formkit/auto-animate", "@lucide/vue", "@pinia/colada", "@tanstack/vue-table", "@tanstack/vue-virtual",
+    "@vitejs/plugin-vue", "@vue/test-utils", "@vueuse/core", "@vueuse/integrations", "bootstrap",
+    "bootstrap-vue-next", "eslint", "eslint-plugin-vue", "focus-trap", "fuse.js", "jsdom", "msw", "pinia", "sass",
+    "typescript", "typescript-eslint", "vite", "vite-plugin-vue-devtools", "vitest", "vue", "vue-eslint-parser",
+    "vue-router", "vue-tsc", "zod"
+]
 
 [block.example]
 # the reference business module (ARC-08); removed in the setup step
 files = [
     "src/app/modules/example/**", "tests/fakes/files.py", "tests/unit/modules/example/**",
     "tests/contract/test_file_store_contract.py", "tests/integration/test_example_program.py",
+    "tests/integration/test_jobs_program.py",
 ]
-requires = ["jobs", "tool-adapter", "data-protection"]
+requires = ["tool-adapter", "data-protection"]
 texts = ["example", "command.dir_file", "command.type_file", "command.run_checksum"]
 # Names that core-owned files may use only on marked lines (QUA-13: no orphans after pruning).
 identifiers = [
     "app.modules.example", "dir_file", "type_file", "dir file", "type file", "run_checksum", "run checksum",
     "ChecksumFiles",
-]
-
-[block.user-db]
-# the user SQLite with migrations and `dump` (DAT-03, DAT-04, DAT-06)
-files = [
-    "src/app/platform/database.py",
-    "src/app/modules/system/domain/dump.py", "src/app/modules/system/application/ports/data_dump.py",
-    "src/app/modules/system/application/use_cases/dump_data.py", "src/app/modules/system/adapters/sqlite_dump.py",
-    "src/app/entrypoints/cli/render_data.py",
-    "tests/unit/platform/test_database.py", "tests/unit/modules/system/test_dump.py",
-    "tests/integration/test_data_program.py",
-]
-texts = [
-    "command.dump", "dump", "error.database_failed", "error.migration_failed", "error.database_too_new",
-    "error.dump_reference_development_only", "error.lock_failed",
-]
-identifiers = [
-    "app.platform.database", "DumpData", "DumpReport", "SqliteDumper", "render_dump",
-    "user_db",
 ]
 
 [block.reference-db]
@@ -103,7 +113,6 @@ files = [
     "src/app/platform/reference.py", "data/migrations/reference/**", "data/seed/*.csv",
     "tests/unit/platform/test_reference.py",
 ]
-requires = ["user-db"]
 texts = ["command.dump.arguments.reference"]
 identifiers = ["app.platform.reference", "reference_db", "paths.seed"]
 
@@ -116,27 +125,11 @@ requirements = ["tinydb"]
 texts = ["error.documents_damaged", "error.documents_read_only", "error.documents_unwritable"]
 identifiers = ["app.platform.documents", "user_documents", "reference_documents"]
 
-[block.jobs]
-# the job table, `run`, `stop`, `resume`, `retry`, `dir job`, `type job`, SIGTERM handling (DAT-10)
-files = [
-    "src/app/modules/jobs/**", "data/migrations/user/0001_jobs.sql", "src/app/entrypoints/cli/render_jobs.py",
-    "tests/fakes/jobs.py", "tests/unit/modules/jobs/**", "tests/contract/test_job_store_contract.py",
-    "tests/integration/test_jobs_program.py",
-]
-requires = ["user-db"]
-texts = [
-    "jobs", "command.dir_job", "command.type_job", "command.stop_job", "command.resume_job", "command.retry_job",
-    "error.job_not_found", "error.job_running", "error.job_not_running", "error.job_task_unknown",
-    "error.item_unexpected", "error.restore_running", "web.jobs",
-]
-identifiers = ["app.modules.jobs", "JobRunner", "SqliteJobStore", "render_job"]
-
 [block.parallel]
 # parallel workers and the benchmark script (DAT-11)
 files = [
     "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py", "tests/unit/platform/test_parallel.py",
 ]
-requires = ["jobs"]
 identifiers = ["app.platform.parallel", "PoolWorkers"]
 
 [block.data-protection]
@@ -145,7 +138,6 @@ files = [
     "src/app/modules/protection/**", "data/migrations/user/0002_undo_log.sql",
     "src/app/entrypoints/cli/render_protection.py", "tests/unit/modules/protection/**",
 ]
-requires = ["jobs"]
 texts = [
     "undo", "command.undo_job", "error.original_not_kept", "error.original_not_restored",
 ]
@@ -157,39 +149,15 @@ files = ["src/app/platform/tools.py", "tests/unit/platform/test_tools.py"]
 texts = ["error.tool_not_found", "error.tool_failed", "error.tool_timeout", "error.tool_output_invalid"]
 identifiers = ["app.platform.tools", "ToolRunner", "ToolSettings"]
 
-[block.backup]
-# backup, verify, dir backup, restore, clean-up and scheduler (BAK); kept unless refused (BLK-04)
-files = [
-    "src/app/modules/backup/**", "src/app/entrypoints/cli/render_backup.py", "docs/backup.md",
-    "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
-]
-texts = [
-    "backup", "command.backup", "command.dir_backup", "command.verify", "command.restore", "error.backup_not_found",
-    "error.backup_damaged", "error.backup_unwritable", "error.backup_unreadable", "error.backup_too_new",
-    "error.backup_other_program", "error.backup_password_missing", "error.restore_jobs_running",
-    "error.restore_failed", "error.backup_exists", "error.restore_interrupted", "web.backup", "web.nav.backup",
-    "web.maintenance", "web.flask.backup", "web.django.backup",
-]
-identifiers = ["app.modules.backup", "CreateBackup", "RestoreBackup", "render_backup", "SETTINGS_SCHEMA"]
-
 [block.backup-encryption]
 # AES-GCM encryption of backups, the password from the Docker secret backup_password (BAK-07)
 files = [
     "src/app/platform/encryption.py", "tests/unit/platform/test_encryption.py",
     "tests/integration/test_encrypted_backup_program.py",
 ]
-requires = ["backup"]
 requirements = ["cffi", "cryptography", "pycparser"]
 texts = ["error.backup_password_wrong"]
 identifiers = ["app.platform.encryption", "AesGcmCipher"]
-
-[block.mcp]
-requirements = [
-    "annotated-types", "anyio", "attrs", "cffi", "click", "cryptography", "h11", "httpcore2", "httpx2", "idna",
-    "jsonschema", "jsonschema-specifications", "mcp", "mcp-types", "opentelemetry-api", "pycparser", "pydantic",
-    "pydantic-core", "pyjwt", "python-multipart", "referencing", "rpds-py", "sse-starlette", "starlette", "truststore",
-    "typing-extensions", "typing-inspection", "uvicorn"
-]
 
 [block.notifications]
 # notifications through Apprise for chosen log events (UI-16)
@@ -201,90 +169,6 @@ requirements = [
     "requests-oauthlib", "urllib3"
 ]
 
-[block.web]
-# what both web blocks share: `serve` with Waitress, the site, background operations, `/llms.txt`, host check,
-# secret key, login throttle, the settings and status values, the theme from ui.json, htmx and the styles (UI-02,
-# UI-11); goes with both
-files = ["src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**"]
-requires = ["web-flask | web-django"]
-requirements = ["waitress"]
-toolchain = ["biome"]
-texts = ["web", "settings.label", "command.serve"]
-identifiers = [
-    "app.entrypoints.web", "WebServer", "WebParts", "WebSettings", "web.allowed_hosts", "WEB_ALLOWED_HOSTS",
-    "_wire_web", "settings.label",
-]
-
-[block.web-flask]
-# Flask with security.py, one password, login, settings, status and backup pages (UI-03); the password with
-# `edit password` (module access)
-files = [
-    "src/app/entrypoints/web_flask/**", "src/app/modules/access/**", "src/app/entrypoints/cli/render_access.py",
-    "tests/unit/web_flask/**", "tests/unit/modules/access/**", "tests/integration/test_flask_program.py",
-]
-requires = ["web"]
-requirements = ["blinker", "click", "flask", "itsdangerous", "jinja2", "markupsafe", "werkzeug"]
-texts = [
-    "web.flask", "access", "secret.password", "command.edit_password", "error.password_too_short",
-    "error.password_too_long", "error.password_control_character", "error.password_unreadable",
-    "error.password_unwritable",
-]
-identifiers = [
-    "app.entrypoints.web_flask", "app.modules.access", "FlaskInterface", "PasswordFile", "SetPassword",
-    "CheckPassword", "PasswordReport", "render_password", "edit_password", "edit password", "_flask(",
-]
-
-[block.web-django]
-# Django with WhiteNoise, accounts with the administrator role, login, settings, status and backup pages, the
-# admin, the router to the reference database, `manage` (UI-04); its own database /data/web.sqlite (E130)
-files = [
-    "src/app/entrypoints/web_django/**", "tests/unit/web_django/**", "tests/integration/test_django_program.py",
-]
-requires = ["web"]
-requirements = ["asgiref", "django", "sqlparse", "whitenoise"]
-requirements_dev = [
-    "asgiref", "django", "django-stubs", "django-stubs-ext", "sqlparse", "types-pyyaml", "typing-extensions"
-]
-texts = ["web.django", "command.manage", "error.web_database_too_new"]
-identifiers = [
-    "app.entrypoints.web_django", "DjangoInterface", "web_db", "ACCOUNT_CREATED", "WEB_MIGRATION_APPLIED",
-    "account_created", "web_migration_applied",
-]
-
-[block.vue]
-# Vue islands (UI-08, UI-09): frontend/ with Vite, TypeScript, ESLint, vue-tsc and Vitest, the events island of the
-# status page and its JSON endpoint; Node.js and the npm packages in the build only (UI-10)
-files = [
-    "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
-    "scripts/vue.py", "tests/integration/test_vue_script.py",
-]
-requires = ["web"]
-toolchain = ["node"]
-npm = [
-    "@vitejs/plugin-vue", "@vue/test-utils", "eslint", "eslint-plugin-vue", "jsdom", "typescript",
-    "typescript-eslint", "vite", "vitest", "vue", "vue-tsc",
-]
-texts = ["vue.events"]
-identifiers = [
-    "scripts/vue.py", "app.entrypoints.web.islands", "events_island", "events_json", "vue_views", "data-island",
-]
-
-[block.vue-app]
-# the Vue app (UI-08, level 3): Vue Router and Pinia, one page under /app/ behind the same login, its views (E132)
-files = ["frontend/src/app/**", "frontend/tests/app/**"]
-requires = ["vue"]
-npm = ["pinia", "vue-router"]
-texts = ["vue.app", "web.nav.app"]
-identifiers = ["app.entrypoints.web.vue_app", "vue_app", "src/app/main.ts"]
-
-[block.playwright]
-# the interface in a real browser: keyboard, focus, labels, CSP, theme, style guide (UI-12, UI-14)
-files = ["tests/browser/**"]
-requires = ["web"]
-requirements_dev = ["greenlet", "playwright", "pyee", "typing-extensions"]
-toolchain = ["chromium-headless-shell"]
-
-# AI tool pointer files (DOC-12); the setup step keeps those of the tools the user works with (SET-05).
 [pointer.claude]
 files = ["CLAUDE.md", ".claude/skills/aquarium/**"]
 
@@ -303,4 +187,4 @@ files = [".aider.conf.yml"]
 [template_only]
 # removed in the setup step (SET-04)
 files = []
-requirements_dev = ["click", "python-dateutil", "six", "skills-ref", "strictyaml"]
+requirements_dev = ["click", "skills-ref", "strictyaml"]

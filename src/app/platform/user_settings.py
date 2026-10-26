@@ -202,7 +202,6 @@ def _stamp() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%SZ")
 
 
-# aquarium:begin block backup
 def schema_version_of(path: Path) -> int | None:
     """Returns the schema version of a settings file, for the backup manifest (BAK-03).
 
@@ -217,6 +216,3 @@ def schema_version_of(path: Path) -> int | None:
         return int(root.get("schemaVersion", ""))
     except OSError, ValueError, ET.ParseError, DefusedXmlException:
         return None
-
-
-# aquarium:end block backup

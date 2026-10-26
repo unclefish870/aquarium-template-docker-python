@@ -8,20 +8,19 @@ from collections.abc import Callable
 from typing import Any
 
 from app.entrypoints.cli import units
-from app.entrypoints.cli.render_access import render_password  # aquarium:block web-flask
-from app.entrypoints.cli.render_backup import (  # aquarium:block backup
-    render_backup,  # aquarium:block backup
-    render_backup_list,  # aquarium:block backup
-    render_restore,  # aquarium:block backup
-    render_verify,  # aquarium:block backup
-)  # aquarium:block backup
-from app.entrypoints.cli.render_data import render_dump  # aquarium:block user-db
-from app.entrypoints.cli.render_jobs import (  # aquarium:block jobs
-    render_job,  # aquarium:block jobs
-    render_job_list,  # aquarium:block jobs
-    render_job_report,  # aquarium:block jobs
-    render_stop,  # aquarium:block jobs
-)  # aquarium:block jobs
+from app.entrypoints.cli.render_backup import (
+    render_backup,
+    render_backup_list,
+    render_restore,
+    render_verify,
+)
+from app.entrypoints.cli.render_data import render_dump
+from app.entrypoints.cli.render_jobs import (
+    render_job,
+    render_job_list,
+    render_job_report,
+    render_stop,
+)
 from app.entrypoints.cli.render_protection import render_undo  # aquarium:block data-protection
 from app.kernel.settings import Source
 from app.modules.example import FileEntry, FileList  # aquarium:block example
@@ -137,21 +136,20 @@ RENDERERS: dict[str, Renderer] = {
     "set": render_settings,
     "health": render_health,
     "status": render_status,
-    "backup": render_backup,  # aquarium:block backup
-    "dir_backup": render_backup_list,  # aquarium:block backup
-    "verify": render_verify,  # aquarium:block backup
-    "restore": render_restore,  # aquarium:block backup
-    "dump": render_dump,  # aquarium:block user-db
-    "dir_job": render_job_list,  # aquarium:block jobs
-    "type_job": render_job,  # aquarium:block jobs
-    "stop_job": render_stop,  # aquarium:block jobs
-    "resume_job": render_job_report,  # aquarium:block jobs
-    "retry_job": render_job_report,  # aquarium:block jobs
+    "backup": render_backup,
+    "dir_backup": render_backup_list,
+    "verify": render_verify,
+    "restore": render_restore,
+    "dump": render_dump,
+    "dir_job": render_job_list,
+    "type_job": render_job,
+    "stop_job": render_stop,
+    "resume_job": render_job_report,
+    "retry_job": render_job_report,
     "undo_job": render_undo,  # aquarium:block data-protection
     "dir_file": render_file_list,  # aquarium:block example
     "type_file": render_file,  # aquarium:block example
     "run_checksum": render_job_report,  # aquarium:block example
-    "edit_password": render_password,  # aquarium:block web-flask
 }
 
 

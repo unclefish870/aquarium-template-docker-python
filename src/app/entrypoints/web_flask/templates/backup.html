@@ -1,9 +1,0 @@
-{# aquarium:begin block backup #}
-{% extends "base.html" %}
-{% from "parts.html" import backup_body %}
-{% block title %}{{ t("web.backup.title") }}{% endblock %}
-{% block content %}
-<h1>{{ t("web.backup.title") }}</h1>
-{{ backup_body(backups, running, outcome, preview) }}
-{% endblock %}
-{# aquarium:end block backup #}

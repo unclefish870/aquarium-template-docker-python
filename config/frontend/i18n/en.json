@@ -53,18 +53,15 @@
     },
     "health": {
       "summary": "check whether the program is healthy",
-      "description": "Checks that the data volume is writable and the settings can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command.",
-      "arguments": {}
+      "description": "Checks that the data volume is writable and the settings can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command."
     },
     "status": {
       "summary": "show the state of the program",
-      "description": "Shows version, platform, language, log files and the free space of the volumes /data and /backups.",
-      "arguments": {}
+      "description": "Shows version, platform, language, log files and the free space of the volumes /data and /backups."
     },
     "shell": {
       "summary": "start the interactive shell",
-      "description": "Runs the same commands as single calls, without the program name. cls clears the screen, exit ends the shell.",
-      "arguments": {}
+      "description": "Runs the same commands as single calls, without the program name. cls clears the screen, exit ends the shell."
     },
     "dir_file": {
       "summary": "list the files in a folder",
@@ -170,13 +167,6 @@
     "serve": {
       "summary": "start the web interface",
       "description": "Serves the web interface on port 8080 until the container stops (docker stop) or Ctrl+C. Pages need a login; /health and /llms.txt do not. Logs at log.level."
-    },
-    "edit_password": {
-      "summary": "set the password of the web interface",
-      "description": "Asks for the new password twice without showing it; without a terminal it reads one line from standard input. Stores only a salted hash in /data/web. Browser sessions signed in with the old password end.",
-      "arguments": {
-        "password": "the new password, at least 8 characters; asked, never typed on the command line"
-      }
     },
     "manage": {
       "summary": "run a Django administration command",
@@ -297,12 +287,16 @@
     "backup_created": "The backup {backup} was created: {files} files.",
     "backup_restored": "The backup {backup} was restored; the state before is in {safety_backup}.",
     "unexpected_error": "An unexpected error occurred; its details are in the log under the error ID {error_id}.",
+    "memory_stage": "Memory: the emergency mode is now at stage {stage} (0 = normal), with {workers} web workers.",
+    "process_failed": "The process {child} crashed too often (exit code {exit_code}); the program has ended.",
     "name": {
       "unexpected_error": "unexpected error",
       "job_finished": "job ended",
       "backup_failed": "backup failed",
       "backup_created": "backup created",
-      "backup_restored": "backup restored"
+      "backup_restored": "backup restored",
+      "memory_stage": "memory emergency mode",
+      "process_failed": "process failed"
     }
   },
   "shell": {
@@ -312,74 +306,74 @@
     "session": "{command} does not work inside the shell."
   },
   "error": {
-    "id": "error ID {error_id}",
-    "usage": "Wrong invocation: {detail}",
+    "backup_damaged": "The backup is damaged: {detail}",
+    "backup_exists": "A backup named {name} exists already; it is never replaced.",
+    "backup_not_found": "There is no backup {name} in /backups.",
+    "backup_other_program": "The backup belongs to another program ({program}).",
+    "backup_password_missing": "Backups are encrypted (backup.encrypt), or this backup is, but the Docker secret backup_password is missing.",
+    "backup_password_wrong": "The backup cannot be decrypted: the password in the Docker secret backup_password is wrong, or the backup is damaged.",
+    "backup_too_new": "The backup comes from a newer program version ({file} has schema {version}; this version knows up to {supported}). Update the program first.",
+    "backup_unreadable": "{path} cannot be read for the backup.",
+    "backup_unwritable": "The backup cannot be written to {folder}. Check the free space and that the user ID of the container may write there.",
     "command_unknown": "Unknown command: {command}",
-    "session_option": "{option} does not apply to {command}, which runs on its own.",
-    "confirmation_needed": "This command needs a confirmation. Without a terminal, add --yes to confirm.",
-    "unexpected": "An unexpected error occurred. {log_hint}",
-    "log_hint_container": "The details are in the container log (docker logs <container>).",
-    "log_hint_files": "The details are in {folder}/error.log and in the container log.",
-    "config_missing": "The configuration file {file} is missing or cannot be read.",
     "config_invalid": "The configuration file {file} is invalid: {detail}",
     "config_key_invalid": "In {file}, {key} {detail}.",
-    "settings_unreadable": "The settings file {file} cannot be read.",
-    "settings_unwritable": "The settings file {file} cannot be written. Check that the user ID of the container may write to /data.",
-    "settings_too_new": "The settings file {file} comes from a newer program version (schema {version}). Update the program or restore an older settings file.",
-    "setting_unknown": "There is no setting {key}.",
-    "setting_not_changeable": "The setting {key} cannot be changed with set.",
-    "setting_invalid": "{value} is no valid value for {key}. Allowed: {allowed}",
-    "setting_key_missing": "--reset needs the key of a setting.",
-    "setting_value_and_reset": "Give either a value or --reset for {key}, not both.",
-    "language_unknown": "There are no texts in the language {language}. Available: {available}",
-    "secret_file_missing": "The secret file {file} is missing or cannot be read.",
-    "path_not_allowed": "{path} is not allowed. Paths must be absolute and lie below /data, /backups or a configured external folder.",
-    "file_missing": "{path} does not exist.",
-    "folder_missing": "{path} is no folder.",
-    "file_unreadable": "{path} cannot be read.",
-    "setting_unstorable": "The value of {key} contains a character the settings file cannot store, such as a control character.",
+    "config_missing": "The configuration file {file} is missing or cannot be read.",
+    "confirmation_needed": "This command needs a confirmation. Without a terminal, add --yes to confirm.",
+    "data_volume_fuse": "The data folder {folder} is on a FUSE file system ({type}), such as Unraid's /mnt/user, where the file locks of the databases are not reliable. Put /data on the disk or pool path itself, on Unraid for example /mnt/cache/appdata/<program> instead of /mnt/user/appdata/<program>.",
+    "data_volume_network": "The data folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /data on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/backups, /storage).",
+    "data_volume_not_writable": "The program cannot write in the data folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
+    "data_volume_unsafe": "The data folder {folder} ({type}) fails the self-test: its file locks or shared memory do not work, which can damage the databases. Put /data on a local volume.",
     "database_failed": "The database {file} cannot be used: {detail}",
-    "migration_failed": "The database migration {file} failed and was rolled back: {detail}",
     "database_too_new": "The database {file} comes from a newer program version (schema {version}; this version knows up to {supported}). Update the program or restore an older backup.",
-    "manage_server": "manage {command} would start Django's own server, which the program does not use; start the web interface with serve.",
-    "web_database_too_new": "The database {file} comes from a newer program version: it holds migrations this version does not know ({migrations}). Update the program or restore an older backup.",
-    "dump_reference_development_only": "dump --reference writes the seeds in the repository and works only in the dev container.",
-    "lock_failed": "The lock file {file} cannot be used: {detail}",
     "documents_damaged": "The document file {file} is damaged or cannot be read.",
     "documents_read_only": "The document file {file} is shipped with the program and cannot be changed.",
     "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /data.",
-    "job_not_found": "There is no job {job}.",
-    "job_running": "Job {job} is running. Stop it with stop job {job}, or wait until it ends.",
-    "job_not_running": "Job {job} is not running; it is {state}.",
-    "job_task_unknown": "Job {job} belongs to the task {task}, which this program version does not have.",
-    "item_unexpected": "An unexpected error occurred; the details are in the log under the error ID {error_id}.",
-    "tool_not_found": "The program {tool} is missing from the image.",
-    "tool_failed": "The program {tool} failed (exit code {returncode}).",
-    "tool_timeout": "The program {tool} did not finish within {seconds} seconds and was stopped.",
-    "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
+    "dump_reference_development_only": "dump --reference writes the seeds in the repository and works only in the dev container.",
+    "file_missing": "{path} does not exist.",
+    "file_unreadable": "{path} cannot be read.",
     "file_unwritable": "{path} cannot be written.",
+    "folder_missing": "{path} is no folder.",
+    "id": "error ID {error_id}",
+    "instance_running": "Another instance of the program already works with the data in {folder}; only one may run (CTR-15).",
+    "item_unexpected": "An unexpected error occurred; the details are in the log under the error ID {error_id}.",
+    "job_not_found": "There is no job {job}.",
+    "job_not_running": "Job {job} is not running; it is {state}.",
+    "job_running": "Job {job} is running. Stop it with stop job {job}, or wait until it ends.",
+    "job_task_unknown": "Job {job} belongs to the task {task}, which this program version does not have.",
+    "language_unknown": "There are no texts in the language {language}. Available: {available}",
+    "lock_failed": "The lock file {file} cannot be used: {detail}",
+    "log_hint_container": "The details are in the container log (docker logs <container>).",
+    "log_hint_files": "The details are in {folder}/error.log and in the container log.",
+    "manage_server": "manage {command} would start Django's own server, which the program does not use; start the web interface with serve.",
+    "migration_failed": "The database migration {file} failed and was rolled back: {detail}",
     "original_not_kept": "{path} could not be copied to {folder} before the change, so it was not changed.",
     "original_not_restored": "{path} could not be restored from {original}.",
-    "backup_not_found": "There is no backup {name} in /backups.",
-    "backup_damaged": "The backup is damaged: {detail}",
-    "backup_unwritable": "The backup cannot be written to {folder}. Check the free space and that the user ID of the container may write there.",
-    "backup_unreadable": "{path} cannot be read for the backup.",
-    "backup_too_new": "The backup comes from a newer program version ({file} has schema {version}; this version knows up to {supported}). Update the program first.",
-    "backup_other_program": "The backup belongs to another program ({program}).",
-    "backup_password_missing": "Backups are encrypted (backup.encrypt), or this backup is, but the Docker secret backup_password is missing.",
-    "restore_jobs_running": "A restore cannot run while jobs are running ({jobs}). Stop them with stop job, or wait until they end.",
+    "path_not_allowed": "{path} is not allowed. Paths must be absolute and lie below /data, /backups or a configured external folder.",
     "restore_failed": "The restore failed; the data on /data is as it was before: {detail}",
-    "backup_exists": "A backup named {name} exists already; it is never replaced.",
-    "backup_password_wrong": "The backup cannot be decrypted: the password in the Docker secret backup_password is wrong, or the backup is damaged.",
     "restore_interrupted": "The restore failed half way and could not be rolled back yet: {detail}. The next start of the program puts the data back.",
+    "restore_jobs_running": "A restore cannot run while jobs are running ({jobs}). Stop them with stop job, or wait until they end.",
     "restore_running": "A restore is running. Jobs can start again once it has ended.",
-    "secret_missing": "{name}: nothing was entered.",
+    "secret_file_missing": "The secret file {file} is missing or cannot be read.",
     "secret_mismatch": "{name}: the two entries differ.",
-    "password_too_short": "The password needs at least {minimum} characters.",
-    "password_too_long": "The password may have at most {maximum} characters.",
-    "password_control_character": "The password must not contain control characters such as a line break.",
-    "password_unreadable": "The password file {file} cannot be read.",
-    "password_unwritable": "The password file {file} cannot be written."
+    "secret_missing": "{name}: nothing was entered.",
+    "session_option": "{option} does not apply to {command}, which runs on its own.",
+    "setting_invalid": "{value} is no valid value for {key}. Allowed: {allowed}",
+    "setting_key_missing": "--reset needs the key of a setting.",
+    "setting_not_changeable": "The setting {key} cannot be changed with set.",
+    "setting_unknown": "There is no setting {key}.",
+    "setting_unstorable": "The value of {key} contains a character the settings file cannot store, such as a control character.",
+    "setting_value_and_reset": "Give either a value or --reset for {key}, not both.",
+    "settings_too_new": "The settings file {file} comes from a newer program version (schema {version}). Update the program or restore an older settings file.",
+    "settings_unreadable": "The settings file {file} cannot be read.",
+    "settings_unwritable": "The settings file {file} cannot be written. Check that the user ID of the container may write to /data.",
+    "tool_failed": "The program {tool} failed (exit code {returncode}).",
+    "tool_not_found": "The program {tool} is missing from the image.",
+    "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
+    "tool_timeout": "The program {tool} did not finish within {seconds} seconds and was stopped.",
+    "unexpected": "An unexpected error occurred. {log_hint}",
+    "usage": "Wrong invocation: {detail}",
+    "web_database_too_new": "The database {file} comes from a newer program version: it holds migrations this version does not know ({migrations}). Update the program or restore an older backup."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -410,13 +404,6 @@
     "shell": "start the interactive shell",
     "mcp": "start the MCP server",
     "manage": "Django administration"
-  },
-  "secret": {
-    "password": "New password"
-  },
-  "access": {
-    "saved": "Password saved. Browser sessions signed in with the old password are signed out.",
-    "acceptable": "The password meets the rules; nothing was stored."
   },
   "web": {
     "skip": "Skip to the content",
@@ -561,24 +548,6 @@
       "row_ok": "a normal row",
       "row_error": "a row with an error"
     },
-    "flask": {
-      "backup": {
-        "restart": "Restart the container, so that restored settings take effect. Sign in with the password the backup holds."
-      },
-      "login": {
-        "wrong": "Wrong password."
-      },
-      "password": {
-        "rules": "At least {minimum} characters."
-      },
-      "setup": {
-        "intro_code": "No password is set yet. Enter the one-time code from the container log (event web_setup_code) and choose the password of this interface.",
-        "intro_first_visit": "No password is set yet. Choose the password of this interface.",
-        "submit": "Save the password",
-        "terminal": "No password is set yet. Set it in a terminal of the container:",
-        "title": "Set the password"
-      }
-    },
     "django": {
       "login": {
         "username": "User name",
@@ -600,9 +569,6 @@
       },
       "backup": {
         "restart": "Restart the container, so that restored settings take effect. Sign in with an account the backup holds."
-      },
-      "nav": {
-        "admin": "Administration"
       },
       "account": "Signed in as {user}"
     }

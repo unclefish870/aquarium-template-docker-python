@@ -1,29 +1,37 @@
-"""`serve` around a WSGI server: setup code, events, scheduler, SIGTERM (UI-02, LOG-09).
+"""`serve` (UI-02, CTR-15): instance lock, setup code, measured workers, the supervised children.
 
-The framework is a fake here; Flask and Django have tests of their own interface.
+The supervisor is replaced here; tests/unit/web/test_supervisor.py runs real child processes.
 """
 
+import itertools
+import json
 import logging
-import signal
-import threading
-from collections.abc import Callable, Iterable
+import sys
+from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any
 from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
 import pytest
-from waitress.adjustments import Adjustments
 
-from app.bootstrap import Bootstrap
+from app.bootstrap import Bootstrap, paths_from
 from app.entrypoints.application import Application, StartOptions, Terminal
 from app.entrypoints.web import serve
-from app.entrypoints.web.serve import WAITRESS, WebServer
-from app.entrypoints.web.site import Site, WebParts
-from app.kernel.errors import ConfigError
+from app.entrypoints.web.serve import (
+    PATHS_VARIABLE,
+    WebServer,
+    forget_setup_code,
+    granian_command,
+    read_setup_code,
+    worker_command,
+)
+from app.entrypoints.web.site import Site
+from app.entrypoints.web.supervisor import Supervisor
+from app.kernel.errors import BlockedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.platform.log import RingBufferHandler
+from app.platform import locks
 from conftest import logged
 
 
@@ -47,20 +55,6 @@ class FakeInterface:
         return self.setup
 
 
-class FakeServer:
-    """Runs `during` instead of serving, then returns as Waitress does after SIGTERM."""
-
-    def __init__(self, during: Callable[[], object]) -> None:
-        self.during = during
-        self.closed = False
-
-    def run(self) -> None:
-        self.during()
-
-    def close(self) -> None:
-        self.closed = True
-
-
 def _program(paths: AppPaths, **web: Any) -> Application:
     app = Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))
     return replace(app, settings=replace(app.settings, web=replace(app.settings.web, **web)))
@@ -68,152 +62,119 @@ def _program(paths: AppPaths, **web: Any) -> Application:
 
 def _serve(
     app: Application,
-    during: Callable[[], object],
-    parts: WebParts | None = None,
     interface: FakeInterface | None = None,
-) -> tuple[ExitCode, list[FakeServer]]:
-    servers: list[FakeServer] = []
+    *,
+    cores: int = 3,
+    healthy: bool = True,
+) -> tuple[ExitCode, list[Supervisor]]:
+    supervisors: list[Supervisor] = []
 
-    def factory(application: WSGIApplication, max_request_bytes: int) -> FakeServer:
-        assert application is _answer
-        assert max_request_bytes == app.settings.web.max_request_bytes
-        servers.append(FakeServer(during))
-        return servers[-1]
+    def supervise(supervisor: Supervisor) -> bool:
+        supervisors.append(supervisor)
+        return healthy
 
     session = app.sessions["serve"]
     assert isinstance(session, WebServer)
-    server = WebServer(parts or session.parts, interface or FakeInterface(), factory)
-    return server(app, Terminal(), ()), servers
+    server = WebServer(
+        session.parts,
+        interface or FakeInterface(),
+        supervise,
+        memory=lambda: None,
+        cores=lambda: (cores, "300000 100000"),
+    )
+    return server(app, Terminal(), ()), supervisors
 
 
-def test_serve_logs_its_start_and_end_and_closes_the_server(
+def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
-    code, servers = _serve(_program(paths), lambda: None)
+    code, (supervisor,) = _serve(_program(paths), cores=3)
     assert code == ExitCode.SUCCESS
-    assert servers[0].closed
-    assert logged(events, Event.WEB_STARTED) == {"port": 8080, "scheduler": False}
+    assert logged(events, Event.WEB_STARTED) == {
+        "port": 8080,
+        "cores": 3,
+        "quota": "300000 100000",
+        "workers": serve.INTERIM_WORKERS,
+        "workers_by_cores": 3,
+        "threads": 32,
+    }
     assert logged(events, Event.WEB_STOPPED) == {}
+    assert [child.name for child in supervisor.children] == ["web", "worker"]
+    # Until M6 B6 the emergency mode never steps above the interim number of workers.
+    assert supervisor.emergency.normal == supervisor.workers == serve.INTERIM_WORKERS
+    assert paths_from(supervisor.environ) == replace(paths, external={})
 
 
-def test_while_the_setup_is_open_the_code_is_logged_and_kept_by_the_site(
+def test_a_child_that_crashed_too_often_ends_serve_with_an_error(paths: AppPaths) -> None:
+    code, _ = _serve(_program(paths), healthy=False)
+    assert code == ExitCode.UNEXPECTED
+
+
+def test_a_second_instance_on_the_same_data_does_not_start(paths: AppPaths) -> None:
+    with locks.held(paths.data / serve.INSTANCE_LOCK, wait=False) as mine:
+        assert mine
+        with pytest.raises(BlockedError):
+            _serve(_program(paths))
+
+
+def test_while_the_setup_is_open_the_code_is_logged_and_kept_for_the_workers(
     paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
-    interface = FakeInterface()
-    _serve(_program(paths), lambda: None, interface=interface)
+    app = _program(paths)
+    _serve(app)
     code = str(logged(events, Event.WEB_SETUP_CODE)["code"])
     assert (len(code), code[4]) == (9, "-")
-    assert interface.sites[0].setup_code == code
+    assert read_setup_code(app) == code
+    assert oct((paths.web / serve.SETUP_CODE).stat().st_mode)[-3:] == "640"
+    forget_setup_code(app)
+    assert read_setup_code(app) is None
 
 
 @pytest.mark.parametrize("mode", ["terminal", "first_visit"])
 def test_other_setup_modes_log_no_code(
     paths: AppPaths, events: pytest.LogCaptureFixture, mode: str
 ) -> None:
-    _serve(_program(paths, password_setup=mode), lambda: None)
+    app = _program(paths, password_setup=mode)
+    _serve(app)
     assert not [record for record in events.records if record.msg is Event.WEB_SETUP_CODE]
+    assert read_setup_code(app) is None
 
 
-def test_after_the_setup_no_code_is_logged(
-    paths: AppPaths, events: pytest.LogCaptureFixture
-) -> None:
-    interface = FakeInterface(setup=False)
-    _serve(_program(paths), lambda: None, interface=interface)
-    assert not [record for record in events.records if record.msg is Event.WEB_SETUP_CODE]
-    assert interface.sites[0].setup_code is None
-
-
-def test_the_status_page_keeps_warnings_masked_and_only_while_serving(paths: AppPaths) -> None:
-    app = _program(paths)
-    secret = paths.secrets / "web_secret_key"
-    secret.write_text("a key that is secret and long enough\n", encoding="utf-8")
-    seen: list[str] = []
-
-    def during() -> None:
-        handlers = [h for h in logging.getLogger().handlers if isinstance(h, RingBufferHandler)]
-        logging.getLogger("app.test").warning(
-            Event.REQUEST_REJECTED, extra={"reason": "a key that is secret and long enough"}
-        )
-        logging.getLogger("app.test").info(Event.JOB_FINISHED, extra={"job": 1})
-        logging.getLogger("app.test").info(Event.WEB_REQUEST, extra={"path": "/"})
-        (handler,) = handlers
-        seen.extend(f"{entry.event}:{entry.fields}" for entry in handler.entries())
-
-    _serve(app, during)
-    assert seen[0] == "web_setup_code:{'code': " + seen[0].split("'code': ")[1]
-    assert "request_rejected:{'reason': '***'}" in seen
-    assert "job_finished:{'job': 1}" in seen
-    assert not [entry for entry in seen if entry.startswith("web_request")]
-    assert not [h for h in logging.getLogger().handlers if isinstance(h, RingBufferHandler)]
-
-
-def test_the_scheduler_runs_while_serving_and_stops_with_it(
+def test_after_the_setup_no_code_is_logged_and_an_old_one_is_removed(
     paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
     app = _program(paths)
-    started, stopped = threading.Event(), threading.Event()
-
-    class Scheduler:
-        def run(self, stop: threading.Event) -> None:
-            started.set()
-            stop.wait(5)
-            stopped.set()
-
-    session = app.sessions["serve"]
-    assert isinstance(session, WebServer)
-    parts = replace(session.parts, backup_schedule=Scheduler())
-    _serve(app, lambda: started.wait(5), parts)
-    assert stopped.is_set()
-    assert logged(events, Event.WEB_STARTED)["scheduler"] is True
+    (paths.web).mkdir(parents=True, exist_ok=True)
+    (paths.web / serve.SETUP_CODE).write_text("OLD1-CODE", encoding="ascii")
+    _serve(app, FakeInterface(setup=False))
+    assert not [record for record in events.records if record.msg is Event.WEB_SETUP_CODE]
+    assert read_setup_code(app) is None
 
 
-def test_sigterm_ends_serving_and_the_old_handler_returns(paths: AppPaths) -> None:
-    before = signal.getsignal(signal.SIGTERM)
-
-    def during() -> None:
-        handler = signal.getsignal(signal.SIGTERM)
-        assert callable(handler)
-        with pytest.raises(SystemExit):
-            handler(signal.SIGTERM, None)
-
-    _serve(_program(paths), during)
-    assert signal.getsignal(signal.SIGTERM) == before
+def test_django_is_brought_up_to_date_once_before_any_worker(paths: AppPaths) -> None:
+    interface = FakeInterface()
+    _serve(_program(paths), interface)
+    assert len(interface.sites) == 1
 
 
-def test_outside_the_main_thread_no_handler_is_installed(paths: AppPaths) -> None:
+def test_granian_runs_django_with_the_measured_workers_and_dynamic_threads() -> None:
+    command = granian_command(3, 9000)
+    assert command[:3] == [sys.executable, "-m", "granian"]
+    assert command[-1] == "app.processes:web"
+    pairs = dict(itertools.pairwise(command))
+    assert pairs["--interface"] == "wsgi"
+    assert pairs["--port"] == "9000"
+    assert pairs["--workers"] == "3"
+    assert pairs["--blocking-threads"] == pairs["--backpressure"] == "32"
+    assert "--factory" in command
+    assert "--respawn-failed-workers" in command
+    assert worker_command() == [sys.executable, "-m", "app.processes"]
+
+
+def test_the_children_find_the_paths_in_their_environment(paths: AppPaths) -> None:
     app = _program(paths)
-    before = signal.getsignal(signal.SIGTERM)
-    seen: list[object] = []
-    thread = threading.Thread(
-        target=lambda: _serve(app, lambda: seen.append(signal.getsignal(signal.SIGTERM)))
+    assert paths_from({PATHS_VARIABLE: serve.paths_variable(app)}) == replace(
+        app.paths, external={}
     )
-    thread.start()
-    thread.join(10)
-    assert seen == [before]
-
-
-def test_waitress_listens_on_the_container_port_without_a_server_header() -> None:
-    adjustments = Adjustments(**WAITRESS)
-    assert adjustments.port == 8080
-    assert adjustments.max_request_body_size == 1073741824  # Waitress's own, replaced below
-    assert adjustments.ident is None  # Waitress then sends no Server header
-    assert adjustments.host == "0.0.0.0"  # noqa: S104
-    assert adjustments.clear_untrusted_proxy_headers is True
-
-
-def test_waitress_refuses_a_body_above_the_limit_before_reading_it(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    built: dict[str, object] = {}
-    monkeypatch.setattr(serve, "create_server", lambda _app, **options: built.update(options))
-    serve.waitress_server(_answer, 4096)
-    assert Adjustments(**built).max_request_body_size == 4096
-
-
-def test_a_failed_start_leaves_no_handler_behind(paths: AppPaths) -> None:
-    app = _program(paths)
-    (paths.data / "web").mkdir()
-    (paths.data / "web" / "secret_key").write_text("", encoding="utf-8")
-    with pytest.raises(ConfigError):
-        _serve(app, lambda: None)
-    assert not [h for h in logging.getLogger().handlers if isinstance(h, RingBufferHandler)]
+    assert paths_from({}) == AppPaths.container()
+    assert json.loads(serve.paths_variable(app))["data"] == str(paths.data)

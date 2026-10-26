@@ -86,6 +86,8 @@ class Command:
             version, such as `health` and `restore`, which rolls back after a failed update.
         service: The command runs until it is stopped, such as `serve`; it logs to stderr at
             `log.level`, not only warnings like a single command (LOG-04).
+        checks_volume: The program checks the data volume before the command (CTR-13). Off only
+            for `health`, which Docker calls every half minute and which checks the folder itself.
     """
 
     verb: str
@@ -103,6 +105,7 @@ class Command:
     session: bool = False
     prepares_data: bool = True
     service: bool = False
+    checks_volume: bool = True
 
     @property
     def name(self) -> str:

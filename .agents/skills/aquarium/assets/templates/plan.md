@@ -22,6 +22,22 @@ Option: <trial: walking skeleton / trial: playground / minimal version / single 
 <For single modules: the selected modules and the modules they depend on; the other modules of the module cut are
 "planned, not built yet".>
 
+## Building blocks
+
+The base of the package is always there (STK-03). Building blocks this program needs (BLK-02, BLK-04):
+
+| Block | Needed for (requirement or function ID) |
+| --- | --- |
+| `<block>` | <…> |
+
+## Tools beyond the package
+
+Only what the package does not cover, each with an ADR (STK-06):
+
+| Purpose | Tool | Why no package tool covers it | License class | ADR |
+| --- | --- | --- | --- | --- |
+| <…> | <…> | <…> | <…> | <docs/adr/NNNN-…> |
+
 ## Non-goals
 
 - <…>

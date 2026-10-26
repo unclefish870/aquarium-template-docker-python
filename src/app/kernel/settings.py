@@ -62,7 +62,6 @@ class ExternalPath:
     purpose: str
 
 
-# aquarium:begin block backup
 @dataclass(frozen=True, slots=True)
 class BackupKeep:
     """Which backups the clean-up keeps (BAK-01)."""
@@ -91,8 +90,6 @@ class BackupSettings:
     encrypt: bool  # aquarium:block backup-encryption
 
 
-# aquarium:end block backup
-# aquarium:begin block jobs
 @dataclass(frozen=True, slots=True)
 class JobSettings:
     """Batch jobs (DAT-10, DAT-11)."""
@@ -102,7 +99,6 @@ class JobSettings:
     executor: Literal["thread", "process"]  # aquarium:block parallel
 
 
-# aquarium:end block jobs
 # aquarium:begin block data-protection
 @dataclass(frozen=True, slots=True)
 class ProtectionSettings:
@@ -131,7 +127,6 @@ class ToolSettings:
 
 
 # aquarium:end block tool-adapter
-# aquarium:begin block web
 @dataclass(frozen=True, slots=True)
 class WebSettings:
     """The web interface (UI-02, SEC-08, SEC-09).
@@ -156,7 +151,6 @@ class WebSettings:
     backup_key: bool
 
 
-# aquarium:end block web
 @dataclass(frozen=True, slots=True)
 class Settings:
     """All settings of the program."""
@@ -164,9 +158,9 @@ class Settings:
     log: LogSettings
     ui: UiSettings
     external_paths: Mapping[str, ExternalPath] = field(hash=False)
-    backup: BackupSettings  # aquarium:block backup
-    jobs: JobSettings  # aquarium:block jobs
+    backup: BackupSettings
+    jobs: JobSettings
     protection: ProtectionSettings  # aquarium:block data-protection
     tools: ToolSettings  # aquarium:block tool-adapter
     notifications: NotificationSettings  # aquarium:block notifications
-    web: WebSettings  # aquarium:block web
+    web: WebSettings

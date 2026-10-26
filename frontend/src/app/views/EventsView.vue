@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The events with the filter of the status page's island: one component for both.
+// The events with their filter.
 import { inject } from "vue";
 import EventFilter from "../../components/EventFilter.vue";
 import { text } from "../../texts";

@@ -254,9 +254,10 @@ def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]
 
 
 def test_the_npm_packages_of_the_blocks_are_those_of_package_json() -> None:
-    """Every direct npm package belongs to a block, so that pruning knows when it goes."""
+    """Every direct npm package belongs to the core or a block, so pruning knows when it goes."""
     package = ROOT / "frontend" / "package.json"
-    listed = [name for block in BLOCKS["block"].values() for name in block.get("npm", [])]
+    owners = [BLOCKS["core"], *BLOCKS["block"].values()]
+    listed = [name for owner in owners for name in owner.get("npm", [])]
     assert len(listed) == len(set(listed))
     declared = json.loads(package.read_text(encoding="utf-8")) if package.is_file() else {}
     direct = {*declared.get("dependencies", {}), *declared.get("devDependencies", {})}

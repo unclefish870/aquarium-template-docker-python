@@ -176,7 +176,8 @@ version": consumers cannot tell which form they are reading.
 `backup.keep` (BAK-01). The warning names the scope and the effect ("2,314 files in /media/photos will be
 overwritten"). Without a terminal and without `--yes`, the command aborts with exit
 code 2. `--dry-run` shows exactly what would happen. There is no `--force`; confirmation always goes through `--yes`.
-The chosen data protection (DAT) applies in addition.
+The chosen data protection (DAT) applies in addition. Over the HTTP API the confirmation is a dry run
+followed by a call with `confirm: true`; the Vue app shows the preview in `confirm()` (UI-07, UI-18).
 
 **Why.** Destruction must be deliberate. Aborting without a terminal makes a forgotten `--yes` in a script fail safely
 instead of hanging or proceeding.

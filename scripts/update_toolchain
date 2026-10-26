@@ -63,7 +63,8 @@ platforms() {
     }' "$TARGETS"
 }
 
-# The Ubuntu packages are resolved against what each architecture's base image already has.
+# The Debian packages are resolved against what each architecture's base image already has, and checked with
+# Debian's archive keyring from the same image (the dev container's own keys may belong to another distribution).
 copy_base_status() {
   local image platform container
   image=$(base_image)
@@ -71,6 +72,8 @@ copy_base_status() {
   for platform in $(platforms); do
     container=$(docker create --quiet --platform "linux/$platform" "$image" true)
     docker cp --quiet "$container:/var/lib/dpkg/status" "toolchain/.base-image/status-$platform"
+    docker cp --quiet -L "$container:/usr/share/keyrings/debian-archive-keyring.gpg" \
+      toolchain/.base-image/archive-keyring.gpg
     docker rm "$container" >/dev/null
   done
 }
@@ -103,7 +106,7 @@ size_of() {
   wc -c <"$1" | tr -d ' '
 }
 
-# GitHub replaces special characters in asset names with a period (`~` in Ubuntu versions); the local file keeps
+# GitHub replaces special characters in asset names with a period (`~` in Debian versions); the local file keeps
 # its name, because a .dsc names its files with `~`. A `+` stays.
 asset_name() {  # $1 = file name
   sed 's/[^A-Za-z0-9._+-]/./g' <<<"$1"

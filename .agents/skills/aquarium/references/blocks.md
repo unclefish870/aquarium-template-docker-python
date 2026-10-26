@@ -19,12 +19,16 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 - XML user settings with the command `set`,
 - the command catalog, the CLI with its output module, `--help`, `--version`, `health`, `status`, `--json`, and the
   interactive shell (CLI),
+- the web interface (UI-01): `serve` supervising Granian with Django and the worker process, the Django pages with
+  Bootstrap and htmx, the Vue app with the base of the package (STK-02), the HTTP API generated from the catalog, the
+  workbench, accounts and sign-in protection, Playwright,
+- the user database, the job system with queue and schedules, backup, and the MCP server,
 - tests on four levels with fakes, and the structural tests (doc drift, parity, bilingual, blocks, pointer files),
 - all program documents, Dockerfile, Compose files, dev container, CI, release workflow, Dependabot, pre-commit,
 - `AGENTS.md`, the skill and the chat package.
 
-Only mandatory tools are part of the template; project-specific tools (for example ExifTool) are added in the project
-(PRI-07).
+Only the package is part of the template (STK-01); project-specific tools (for example ExifTool) are added in the project
+(STK-06).
 
 **Why.** These parts are what makes a program an Aquarium program. Every rule assumes they exist.
 
@@ -42,27 +46,27 @@ stay; the agent recommends from the confirmed requirements.
 
 | Block | Contains | Keep when |
 | --- | --- | --- |
-| `backup` | backup, verify, list, restore, clean-up, scheduler, backup page (BAK) | default; removed only on explicit refusal (BLK-04) |
-| `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | the user chooses encryption (requires `backup`) |
-| `mcp` | MCP server generated from the catalog (MCP) | default; removed only on explicit refusal |
-| `user-db` | user SQLite with migrations and `dump` | the program keeps relational state; with `web-django` too, for the tables of the blocks (Django's own database has Django's migrations, DAT-04) |
-| `reference-db` | reference database built from CSV seeds | the program ships reference data (requires `user-db`) |
-| `tinydb` | TinyDB for schemaless documents | the program keeps truly schemaless documents (DAT) |
-| `jobs` | job table, `run`, `stop`, `resume`, `retry`, SIGTERM handling | the program has batch work (requires `user-db`) |
-| `parallel` | parallel processing and the benchmark script | parallelism is considered (`data_volume`; requires `jobs`) |
-| `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`; requires `jobs`) |
+| `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | the user chooses encryption |
+| `reference-db` | reference database built from CSV seeds | the program ships reference data |
+| `tinydb` | TinyDB for document-like program information | the program keeps document-like, mostly read program information (DAT-07) |
+| `parallel` | parallel processing inside a job and the benchmark script | parallelism is considered (`data_volume`) |
+| `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`) |
 | `tool-adapter` | calling an external program through `subprocess` | the program uses an external program |
 | `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |
-| `web` | what both web blocks share: `serve` with Waitress, htmx, styles, host check, secret key, login throttle, `/llms.txt` | goes with the web block that stays (requires `web-flask` or `web-django`) |
-| `web-flask` | Flask with `security.py`, one password, login, settings, status and backup pages | browser interface without the Django criteria (UI-01; requires `web`) |
-| `web-django` | Django with WhiteNoise, accounts with the administrator role, login, router, admin, settings, status and backup pages, `manage` | browser interface with at least one Django criterion (requires `web`) |
-| `vue` | Vue islands with Vite and TypeScript, ESLint, `vue-tsc` and Vitest; Node.js and the npm packages in the build only | the Vue criteria for islands are met (UI-08; requires `web`) |
-| `vue-app` | the Vue app with Vue Router and Pinia, one page under `/app/` behind the same login | the Vue criteria for the app are met (UI-08; requires `vue`) |
-| `playwright` | Playwright and its browser in the dev container | the program has a web interface (requires `web`) |
-| `gpu` | GPU variant of the base image | `gpu` is answered with yes |
+| `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in page and in the account | the user chooses two-factor sign-in (`two_factor`) |
+| `charts` | Apache ECharts with vue-echarts, imported per chart type, theme from `ui.json`, `aria` and `decal` on, the data also as a table (UI-14), NOTICE in the license collection, chart on the status page | the program shows charts |
+| `sortable` | sorting by drag and drop with `useSortable` and sortablejs | the program has lists the user orders |
+| `dashboard` | an arrangeable dashboard with GridStack in one wrapper component, layout per user | the user arranges tiles |
+| `panes` | resizable panes with splitpanes | screens with list and detail or log and controls side by side |
+| `logview` | log and output view with ansi_up inside TanStack Virtual | the program shows tool or job output |
+| `api-docs` | the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18) | administrators want the API reference in the browser |
+| `tour` | guided tour with driver.js after setup | the program has a first-run tour |
+| `confetti` | canvas-confetti at the end of long actions the user started | the program has such moments |
+| `feedback` | sounds and speech through native browser APIs, opt-in per user | the program gives audible feedback |
+| `gpu` | GPU runtime as the vendors' Python packages on the Debian base (CTR-09) | `gpu` is answered with yes |
 
-At most one of `web-flask` and `web-django` stays; `web` stays with it and goes when both go. Deployment target
-templates and AI tool pointer files are entries in the same manifest; they are kept or removed by SET-05 and SET-06.
+Every block brings its workbench section and its tests (STK-03). Deployment target templates and AI tool pointer files
+are entries in the same manifest; they are kept or removed by SET-05 and SET-06.
 
 **Why.** Larger programs share most of their needs, but not all of them. Shipping every block ready-made and removing
 the unused ones is faster and more consistent than building each from scratch.
@@ -79,7 +83,7 @@ are tested in the template CI. "Tiers instead of blocks": tiers bundle needs tha
 **Rule.** `config/build/blocks.toml` is the manifest of all blocks. For each block it lists: files (paths or globs),
 lines in `requirements*.txt`, tests, documentation sections, import-linter contracts, toolchain entries, its npm
 packages, its texts (prefixes of the i18n keys), the names core files may use only on lines marked for it, the blocks
-it requires, and whether it is default-kept or template-only. A structural test assigns every file of the repository to
+it requires, and whether it is template-only. A structural test assigns every file of the repository to
 exactly one owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by
 `scripts/prune` (PLN-20).
 
@@ -93,19 +97,21 @@ documents), which a folder cannot express.
 
 ---
 
-## BLK-04 Default-kept blocks are removed only on explicit refusal
+## BLK-04 Building blocks follow the plan; unused ones go at the end
 
-**Rule.** The blocks `backup` and `mcp` stay unless the user explicitly refuses them. The agent recommends keeping
-them and names what is lost if they go; for `backup` that includes the backup before every migration and the rollback
-after an update (DAT-04, REL-09).
+**Rule.** The agent recommends the building blocks from the confirmed requirements; the user's answer to
+`building_blocks` (PLN-05) is recorded in the plan. The setup step removes the blocks that are not needed (SET-03). A
+block kept for a requirement that was dropped, or that turned out unused, is removed in the closing milestone (FIN-06)
+with everything that belongs to it. A block that becomes necessary later is restored (BLK-05), never replaced by
+another tool (STK-05).
 
-**Why.** Every program that owns data needs backup and restore, and every program benefits from being usable by AI
-agents. Users rarely ask for either, but they miss both when they are gone.
+**Why.** Shipping every block ready-made and removing the unused ones keeps programs complete where they need it and
+lean where they do not. Removing late leftovers at the end catches what the plan could not foresee.
 
-**Rejected alternatives.** "Ask like any other block": an unasked default-off would remove them from almost every
-project.
+**Rejected alternatives.** "Keep every block just in case": unused code still has to be understood, secured and
+updated. "Remove blocks only in the setup step": requirements change during the build.
 
-**Applies when.** Planning and the setup step.
+**Applies when.** Planning, the setup step and the closing milestone.
 
 ---
 

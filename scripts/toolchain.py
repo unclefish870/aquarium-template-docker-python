@@ -21,12 +21,14 @@ npm: the packages in frontend/package-lock.json (the vue block, UI-10). npm firs
     on Linux with glibc for one of the architectures is loaded from the registry and checked
     against the integrity checksum of the lock file; packages for other systems are left out.
     The packages in [npm_sources] get their source archive in the sources release (REL-04).
-debs: the groups in [ubuntu_packages], resolved with apt against the Ubuntu snapshot and the dpkg
-    status of each architecture's base image (scripts/update_toolchain copies it to
-    toolchain/.base-image/), checked against the signed package index. Files come from the
-    snapshot, or from the main archive under the same pool path when the snapshot fails.
+debs: the groups in [debian_packages], resolved with apt against the Debian snapshot (the main
+    and the security archive) and the dpkg status of each architecture's base image; the status
+    and Debian's archive keyring come from the base image (scripts/update_toolchain copies them to
+    toolchain/.base-image/). Checked against the signed package index. Files come from the
+    snapshot, or from the main archives under the same pool path when the snapshot fails. The
+    group `runtime` goes into the final image (CTR-05), the others only into the dev stage.
 sources: for the sources release (REL-04): every file of the source packages behind the base
-    images and the Ubuntu packages, checked against the signed source index, and an SPDX SBOM of
+    images and the Debian packages, checked against the signed source index, and an SPDX SBOM of
     the base image per architecture (syft, made once per digest). The build never reads them.
 
 add: a file the project brings itself, such as a program behind a tool adapter or a model file
@@ -138,8 +140,10 @@ FOLDERS = {
 # Size zones of REL-03: large files may come directly from their source, very large ones must.
 LARGE = 500 * 2**20
 VERY_LARGE = 2 * 2**30
-SNAPSHOT = "https://snapshot.ubuntu.com/ubuntu/{snapshot}/"
-ARCHIVE = "https://archive.ubuntu.com/ubuntu/"
+SNAPSHOT = "https://snapshot.debian.org/archive/{archive}/{snapshot}/"
+# Debian keeps its security updates in an archive of their own; the snapshot mirrors both.
+SNAPSHOT_ARCHIVES = ("debian", "debian-security")
+ARCHIVES = ("https://deb.debian.org/debian/", "https://security.debian.org/debian-security/")
 DEB_ARCHITECTURES = {"x86_64": "amd64", "aarch64": "arm64"}
 NPM_ARCHITECTURES = {"x86_64": "x64", "aarch64": "arm64"}
 BASE_STATUS = TOOLCHAIN / ".base-image"
@@ -193,6 +197,10 @@ def fetch_json(url: str) -> Any:
         return json.load(response)
 
 
+class MismatchError(SystemExit):
+    """A download that does not match its expected SHA-256; it ends the run unless caught."""
+
+
 def store(folder: Path, name: str, url: str, expected: str | None) -> tuple[str, int]:
     """Make sure folder holds the file; return its SHA-256 and size.
 
@@ -210,7 +218,7 @@ def store(folder: Path, name: str, url: str, expected: str | None) -> tuple[str,
             shutil.copyfileobj(response, out, CHUNK)
         digest = sha256(part)
         if expected and digest != expected:
-            sys.exit(f"toolchain: {name} does not match its SHA-256 (source {url})")
+            raise MismatchError(f"toolchain: {name} does not match its SHA-256 (source {url})")
         part.replace(target)
     return digest, target.stat().st_size
 
@@ -279,6 +287,11 @@ class Recorded:
         if published and recorded and published != recorded:
             sys.exit(f"toolchain: the file at {source} changed since it was recorded")
         return published or recorded
+
+    def expected_at(self, sources: list[str], published: str | None) -> str | None:
+        """As `expected`, for a file recorded under whichever of its places it came from."""
+        source = next((s for s in sources if s in self.by_source), sources[0])
+        return self.expected(source, published)
 
     def entry(self, fields: dict[str, Any]) -> dict[str, Any]:
         """Complete a new entry with `from` and, for an unchanged file, its release.
@@ -729,33 +742,42 @@ def update_npm_sources(recorded: Recorded, lock: dict[str, Any]) -> None:
     log(f"{len(entries)} npm source archives verified")
 
 
-# --- Ubuntu packages -------------------------------------------------------------------------
+# --- Debian packages -------------------------------------------------------------------------
 
 
 class Apt:
-    """apt-get and apt-cache without root, with their own folder, against the Ubuntu snapshot.
+    """apt-get and apt-cache without root, with their own folder, against the Debian snapshot.
 
     Their configuration is a file of their own (APT_CONFIG); the image's apt settings do not apply.
     """
 
     def __init__(self, folder: Path, snapshot: str, codename: str) -> None:
-        """Write sources and binaries for the architectures; apt checks them with Ubuntu's key."""
+        """Write sources and binaries for the architectures; apt checks them with Debian's key."""
         for sub in ("lists/partial", "cache/archives/partial", "parts"):
             (folder / sub).mkdir(parents=True)
-        keyring = "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
-        uri = SNAPSHOT.format(snapshot=snapshot)
+        keyring = BASE_STATUS / "archive-keyring.gpg"
+        if not keyring.is_file():
+            sys.exit(f"toolchain: {keyring} is missing; scripts/update_toolchain copies it")
         deb_arches = [DEB_ARCHITECTURES[arch] for arch in ARCHITECTURES]
+        binaries = f"arch={','.join(deb_arches)} signed-by={keyring}"
+        suites = {
+            "debian": (codename, f"{codename}-updates"),
+            "debian-security": (f"{codename}-security",),
+        }
         lines = []
-        for suite in (codename, f"{codename}-updates", f"{codename}-security"):
-            binaries = f"arch={','.join(deb_arches)} signed-by={keyring}"
-            lines.append(f"deb [{binaries}] {uri} {suite} main universe")
-            lines.append(f"deb-src [signed-by={keyring}] {uri} {suite} main universe")
+        for archive, names in suites.items():
+            uri = SNAPSHOT.format(archive=archive, snapshot=snapshot)
+            for suite in names:
+                lines.append(f"deb [{binaries}] {uri} {suite} main")
+                lines.append(f"deb-src [signed-by={keyring}] {uri} {suite} main")
         (folder / "sources.list").write_text("\n".join(lines) + "\n", encoding="utf-8")
         settings = {
             "Dir::State": folder, "Dir::Cache": folder / "cache", "Dir::Etc::Main": "/dev/null",
             "Dir::Etc::Parts": folder / "parts", "Dir::Etc::SourceList": folder / "sources.list",
             "Dir::Etc::SourceParts": folder / "parts", "Acquire::https::CaInfo": certifi.where(),
             "Debug::NoLocking": "true", "APT::Update::Error-Mode": "any",
+            # The snapshot's Release files are old by design; the signature still holds.
+            "Acquire::Check-Valid-Until": "false",
         }  # fmt: skip
         config = "".join(f'{key} "{value}";\n' for key, value in settings.items())
         config += "APT::Architectures { " + "".join(f'"{a}"; ' for a in deb_arches) + "};\n"
@@ -856,36 +878,48 @@ def resolve_debs(apt: Apt, groups: dict[str, list[str]]) -> dict[str, dict[str, 
     return files
 
 
+def pool_urls(snapshot: str, pool_path: str) -> list[str]:
+    """The places of a pool file: the snapshot's archives first, then Debian's main archives."""
+    snapshots = [SNAPSHOT.format(archive=a, snapshot=snapshot) for a in SNAPSHOT_ARCHIVES]
+    return [base + pool_path for base in (*snapshots, *ARCHIVES)]
+
+
 def store_pool(
     folder: str, name: str, pool_path: str, snapshot: str, expected: str
-) -> tuple[str, int]:
-    """Load a file from the snapshot, or from the main archive when the snapshot fails."""
+) -> tuple[str, int, str]:
+    """Load a file from the first place that has it; return its SHA-256, size and address."""
     target = TOOLCHAIN / folder
-    try:
-        return store(target, name, snapshot + pool_path, expected)
-    except urllib.error.URLError, TimeoutError, ConnectionError:
-        log(f"{name}: the snapshot failed, loading it from {ARCHIVE}")
-        return store(target, name, ARCHIVE + pool_path, expected)
+    failed = []
+    for url in pool_urls(snapshot, pool_path):
+        try:
+            digest, size = store(target, name, url, expected)
+        except urllib.error.URLError, TimeoutError, ConnectionError, MismatchError:
+            # The snapshot sometimes ends a transfer early; the next place has the same file.
+            failed.append(url)
+            continue
+        if failed:
+            log(f"{name}: loaded from {url}")
+        return digest, size, url
+    sys.exit(f"toolchain: {name} is in none of " + ", ".join(failed))
 
 
 def update_debs(recorded: Recorded, apt: Apt) -> None:
-    """Bring the Ubuntu packages and their entries to [ubuntu_packages]."""
-    section = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["ubuntu_packages"]
+    """Bring the Debian packages and their entries to [debian_packages]."""
+    section = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]
     groups = {key: value for key, value in section.items() if isinstance(value, list)}
-    snapshot = SNAPSHOT.format(snapshot=section["snapshot"])
+    stamp = section["snapshot"]
     files = resolve_debs(apt, groups)
     entries = []
     for name, file in sorted(files.items()):
         fields = file["fields"]
-        expected = recorded.expected(snapshot + fields["Filename"], fields["SHA256"]) or ""
-        digest, size = store_pool("debs", name, fields["Filename"], snapshot, expected)
+        urls = pool_urls(stamp, fields["Filename"])
+        expected = recorded.expected_at(urls, fields["SHA256"]) or ""
+        digest, size, url = store_pool("debs", name, fields["Filename"], stamp, expected)
         if size != int(fields["Size"]):
             sys.exit(f"toolchain: {name} does not match its size in the package index")
         arch = "any" if fields["Architecture"] == "all" else min(file["arches"])
         new = {"name": name, "kind": "deb", "tool": file["tool"], "arch": arch, "sha256": digest}
-        entries.append(
-            recorded.entry({**new, "size": size, "source": snapshot + fields["Filename"]})
-        )
+        entries.append(recorded.entry({**new, "size": size, "source": url}))
     write_entries(("deb",), entries)
     for tool in groups:
         for arch in ARCHITECTURES:
@@ -905,7 +939,7 @@ def base_sources() -> set[tuple[str, str]]:
 
 
 def deb_sources(debs: set[str]) -> set[tuple[str, str]]:
-    """Return (source package, version) of these Ubuntu packages of the toolchain.
+    """Return (source package, version) of these Debian packages of the toolchain.
 
     Only the .deb entries of targets.toml count; other files in toolchain/debs/ (left over from an
     earlier group) are not part of the toolchain.
@@ -927,7 +961,7 @@ def source_of(fields: dict[str, str]) -> tuple[str, str]:
 
 
 def source_entries(recorded: Recorded, apt: Apt, snapshot: str) -> list[dict[str, Any]]:
-    """Load every file of the source packages behind the base images and the Ubuntu packages."""
+    """Load every file of the source packages behind the base images and the Debian packages."""
     debs = {
         e["name"]
         for e in tomllib.loads(TARGETS.read_text(encoding="utf-8"))["file"]
@@ -941,18 +975,18 @@ def source_entries(recorded: Recorded, apt: Apt, snapshot: str) -> list[dict[str
         directory = control_fields(block)["Directory"]
         for digest, size, name in re.findall(r"^ ([0-9a-f]{64}) (\d+) (\S+)$", block, re.MULTILINE):
             path = f"{directory}/{name}"
-            expected = recorded.expected(snapshot + path, digest) or ""
-            stored, length = store_pool(FOLDERS["source"], name, path, snapshot, expected)
+            expected = recorded.expected_at(pool_urls(snapshot, path), digest) or ""
+            stored, length, url = store_pool(FOLDERS["source"], name, path, snapshot, expected)
             if length != int(size):
                 sys.exit(f"toolchain: {name} does not match its size in the source index")
             new = {
                 "name": name,
                 "kind": "source",
-                "tool": "ubuntu",
+                "tool": "debian",
                 "arch": "any",
                 "sha256": stored,
             }
-            entries.append(recorded.entry({**new, "size": length, "source": snapshot + path}))
+            entries.append(recorded.entry({**new, "size": length, "source": url}))
     return entries
 
 
@@ -1001,9 +1035,7 @@ def sbom_entries() -> list[dict[str, Any]]:
 
 def update_sources(recorded: Recorded, apt: Apt) -> None:
     """Bring the source packages and SBOMs of the sources release (REL-04) up to date."""
-    snapshot = SNAPSHOT.format(
-        snapshot=tomllib.loads(TARGETS.read_text(encoding="utf-8"))["ubuntu_packages"]["snapshot"]
-    )
+    snapshot = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]["snapshot"]
     sources = [{**entry, "from": "sources"} for entry in source_entries(recorded, apt, snapshot)]
     sboms = sbom_entries()
     npm = [
@@ -1073,7 +1105,7 @@ def update(parts: list[str]) -> None:
     if "debs" not in parts and "sources" not in parts:
         return
     with tempfile.TemporaryDirectory() as temp:
-        snapshot = targets["ubuntu_packages"]["snapshot"]
+        snapshot = targets["debian_packages"]["snapshot"]
         apt = Apt(Path(temp), snapshot, targets["base_image"]["codename"])
         apt.update()
         if "debs" in parts:

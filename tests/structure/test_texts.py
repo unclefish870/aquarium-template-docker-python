@@ -13,7 +13,7 @@ from app.entrypoints.cli.parser import GLOBAL_OPTIONS
 from app.kernel import errors
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import Language, Source
-from app.platform.config import load_app_config  # aquarium:block web
+from app.platform.config import load_app_config
 from app.platform.i18n import load_texts
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -97,14 +97,10 @@ def test_every_catalog_text_exists(key: str) -> None:
     assert key in TEXTS["en"]
 
 
-# aquarium:begin block web
 def test_every_changeable_setting_has_a_label_for_the_settings_page() -> None:
     shipped = load_app_config(ROOT / "config" / "backend" / "app_config.yaml")
     for key in shipped.user_overridable:
         assert f"settings.label.{key}" in TEXTS["en"], key
-
-
-# aquarium:end block web
 
 
 def _placeholders(text: str) -> set[str]:

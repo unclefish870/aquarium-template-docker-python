@@ -8,10 +8,8 @@
 !data/README.md
 !data/migrations/
 !data/seed/
-# aquarium:begin block vue
 !frontend/
 !scripts/vue.py
-# aquarium:end block vue
 !pyproject.toml
 !scripts/fetch_toolchain.py
 !requirements.txt

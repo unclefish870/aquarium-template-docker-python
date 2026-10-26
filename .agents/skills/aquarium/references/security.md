@@ -47,7 +47,7 @@ absolute path inside the image, never through `PATH`. File paths are passed afte
 ## SEC-03 Paths: `pathlib`, resolved, checked against allowed roots
 
 **Rule.** Only `pathlib`. User-supplied paths are resolved and checked against the allowed roots (`/data`, `/backups`
-and the paths for processed data configured in YAML, CTR-13) before use. Linux file names are case-sensitive; the
+and `/storage`, CTR-13) before use. Linux file names are case-sensitive; the
 program never assumes otherwise.
 
 **Why.** Path traversal turns a file name into access to any file the container can read.
@@ -114,7 +114,7 @@ environment of the shell": invisible to the user and lost with the session.
 
 ## SEC-07 Network access, reverse proxy, HTTPS: recommended, user decides
 
-**Rule.** For programs with a web interface the assistant asks `network_access` (this machine only, home network,
+**Rule.** The assistant asks `network_access` (this machine only, home network,
 internet; a preference without recommendation, PRI-09), `reverse_proxy` and `https` (PLN-05; expert questions). It
 explicitly recommends a reverse proxy and HTTPS for anything beyond "this machine only"; the user decides. If the user
 declines, the assistant names the consequences openly (for example passwords travelling in clear text across the
@@ -133,7 +133,7 @@ the standard protection; making them the explicit recommendation prevents silent
 **Rejected alternatives.** "HTTPS inside the program": certificates are better handled by the reverse proxy that most
 NAS systems already provide. "Forbid access beyond localhost": users would work around it.
 
-**Applies when.** Programs with a web interface.
+**Applies when.** Always.
 
 ---
 
@@ -143,42 +143,60 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 
 | Danger | Measure |
 | --- | --- |
-| Debug mode (the Werkzeug debugger allows code execution) | hard off, checked by a test |
+| Debug mode | hard off outside development mode, checked by a test |
 | Reachable on the network | authentication always on in the container (UI-02) |
 | DNS rebinding | host header whitelist |
-| XSS | autoescaping, never `safe` on user data, CSP `'self'` only, no inline scripts |
-| CSRF | a token for every state-changing request |
-| Path traversal | `safe_join` plus root check |
-| Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/data`, readable only by the program's user and group (any user ID in group 0, SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
-| Large uploads | the WSGI server's request body limit from YAML, so that a large body is refused before it is read; `MAX_CONTENT_LENGTH` (or Django's limits) on top |
-| Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy` |
+| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only, no inline scripts or styles, no `unsafe-eval`; every tool of the package works under it (STK-04) |
+| CSRF | a token for every state-changing request; the Vue app sends it as a header |
+| Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
+| Path traversal | `pathlib` plus root check (SEC-03) |
+| Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/data`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
+| Large and slow uploads | an own WSGI middleware refuses a request body above the limit from YAML with `413` before Django reads it; Django's limits on top; large uploads go straight to `/storage`; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
+| Server information | no response header names a version (Granian's own error responses say `server: granian`, without version) |
+| Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10) |
+| API documentation | Swagger UI only inside the Vue app's administration page, read-only in operation (UI-18) |
 
-The protections both frameworks share live in one tested module of the `web` block (host check, content security
-policy, secret key, login throttle); Flask adds the rest in its `security.py`, Django through its middleware,
-configured and tested.
+The shared protections live in one tested module (host check, content security policy, secret key, sign-in
+throttle, body limit); the rest is Django's middleware and Django's content security policy, configured and tested.
 
 **Why.** These are the attacks every web application faces; each has a known, testable defence.
 
-**Rejected alternatives.** "Rely on the framework defaults": Flask's defaults cover only part of the list.
+**Rejected alternatives.** "Rely on the framework defaults": they cover only part of the list. "django-csp or
+django-cors-headers": Django's own policy covers the first, and the second opens what one origin keeps closed
+(STK-07).
 
-**Applies when.** Programs with a web interface.
-
+**Applies when.** Always.
 ---
 
-## SEC-09 Passwords, sessions, login throttling
+## SEC-09 Passwords, sessions, sign-in throttling, two-factor sign-in
 
-**Rule.** Passwords only as salted hashes (scrypt through Werkzeug in Flask, Django's hashers in Django), never stored
-or logged in clear text, and never an argument on the command line, where shell history and process lists keep them:
-the CLI asks for them without echo, twice, or reads one line of standard input. Session cookies with `HttpOnly` and
-`SameSite=Lax`, plus `Secure` with HTTPS. Failed logins are slowed down with growing waits.
+**Rule.**
 
-**Why.** Hashes protect passwords even if `/data` leaks; throttling makes online guessing impractical.
+- **Passwords** only as salted hashes (Django's hashers, scrypt first), never stored or logged in clear text, and never
+  an argument on the command line: the CLI asks for them without echo, twice, or reads one line of standard input; the
+  API takes them only in the body of a `POST` (UI-18); the Vue app keeps them only in the form field. Changing one's own
+  password needs the old one; an administrator confirms account changes with their own password, valid for a few
+  minutes. A new password signs out every other session of that account. Password and two-factor commands are never
+  MCP tools (MCP-02).
+- **Sessions:** Django's sessions in `web.sqlite`, cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with
+  HTTPS, at most 24 hours.
+- **Sign-in throttle:** failed sign-ins, password confirmations and second factors are slowed down with growing waits
+  per client address; the state lives in `web.sqlite` (it holds across restarts and processes, ARC-01), never in
+  memory.
+- **Two-factor sign-in** (`two_factor`, PLN-05; block `two-factor`): if the user chooses it, TOTP after RFC 6238,
+  implemented with the standard library (`hmac`), recovery codes, the setup QR code as SVG rendered on the server with
+  `segno`; switched on per account in the Vue app, enforceable for administrators by a setting; the second step is on
+  the Django sign-in page (UI-03). The secrets live only in `web.sqlite`, never in the log.
+
+**Why.** Hashes protect passwords even if `/data` leaks; a throttle in the database makes online guessing impractical
+for every process; a second factor protects programs that are reachable through a reverse proxy.
 
 **Rejected alternatives.** "Fast hashes (SHA-256)": built for speed, which helps attackers. "Account lockout": lets
-anyone lock out the owner of a single-user program.
+anyone lock out the owner. "A throttle in memory": each process would count on its own, and a restart would reset it.
+"django-two-factor-auth or allauth": a second account system next to Django's accounts and the catalog commands
+(STK-07).
 
-**Applies when.** Programs with a web interface.
-
+**Applies when.** Always; two-factor sign-in when the user chooses it.
 ---
 
 ## SEC-10 Container hardening

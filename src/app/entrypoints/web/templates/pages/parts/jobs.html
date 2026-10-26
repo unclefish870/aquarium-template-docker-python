@@ -1,0 +1,44 @@
+{# The jobs of the status page; /status/jobs polls it while jobs run (UI-02). #}
+<section id="jobs" aria-labelledby="jobs-title"{% if jobs.active %} hx-get="{% url 'jobs_part' %}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <h2 id="jobs-title">{% t "web.jobs.title" %}</h2>
+  {% if not jobs.running %}
+  <p>{% t "web.jobs.none_running" %}</p>
+  {% endif %}
+  {% for job in jobs.running %}
+  {% t "jobs.title" job=job.id task=job.task as title %}
+  <div class="job">
+    <p>
+      {{ title }}:
+      {% t "web.jobs.progress" handled=job.counts.handled total=job.counts.total %}
+      ({% t "jobs.counts" done=job.counts.done skipped=job.counts.skipped failed=job.counts.failed pending=job.counts.pending %})
+    </p>
+    <progress max="{{ job.counts.total|default:1 }}" value="{{ job.counts.handled }}" aria-label="{{ title }}"></progress>
+    {% if staff %}
+    <form method="post" action="{% url 'stop_job' job.id %}">
+      {% csrf_token %}
+      <button type="submit" class="quiet">{% t "web.jobs.stop" %}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if jobs.interrupted %}
+  <h3>{% t "web.jobs.interrupted" %}</h3>
+  {% if staff %}<p>{% t "web.jobs.question" %}</p>{% endif %}
+  <ul>
+    {% for job in jobs.interrupted %}
+    <li>
+      {% t "jobs.title" job=job.id task=job.task %},
+      {% t "jobs.counts" done=job.counts.done skipped=job.counts.skipped failed=job.counts.failed pending=job.counts.pending %}
+      {% if job.id in jobs.starting %}
+      <span>{% t "web.jobs.starting" %}</span>
+      {% elif staff %}
+      <form method="post" action="{% url 'resume_job' job.id %}" class="in-line">
+        {% csrf_token %}
+        <button type="submit">{% t "web.jobs.resume" %}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>

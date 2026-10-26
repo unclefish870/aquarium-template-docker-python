@@ -758,7 +758,6 @@ def test_the_error_prefix_keeps_its_color_on_a_terminal(monkeypatch: pytest.Monk
     assert stderr.getvalue() == "\x1b[31mError:\x1b[0m x\\u001by\n"
 
 
-# aquarium:begin block web
 def test_a_service_logs_at_the_level_of_the_settings(calls: Calls) -> None:
     """LOG-04: `serve` without -v or -q leaves the stderr level to `log.level`."""
     starter = Starter(_app(calls))
@@ -767,6 +766,3 @@ def test_a_service_logs_at_the_level_of_the_settings(calls: Calls) -> None:
     assert starter.options == StartOptions(None, None)
     main(["serve", "-v"], starter, terminal)
     assert starter.options == StartOptions(None, logging.INFO)
-
-
-# aquarium:end block web

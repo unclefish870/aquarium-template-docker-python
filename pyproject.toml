@@ -64,7 +64,7 @@ max-nested-blocks = 3
 # assert, docstrings, literal values and made-up passwords are the substance of tests
 "tests/**" = ["S101", "S105", "S106", "D", "PLR2004"]
 # Django writes the migrations (`manage makemigrations`); its long help texts stay as they are.
-"src/app/entrypoints/web_django/migrations/*" = ["E501", "D", "RUF012"]  # aquarium:block web-django
+"src/app/entrypoints/web/migrations/*" = ["E501", "D", "RUF012"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -72,13 +72,6 @@ strict = true
 mypy_path = "src:scripts:tests"
 files = ["src", "scripts", "tests"]
 warn_unreachable = true
-
-# aquarium:begin block web
-[[tool.mypy.overrides]]
-# Waitress ships no type hints, and no stub package is pinned; serve.py types the server it uses.
-module = ["waitress.*"]
-ignore_missing_imports = true
-# aquarium:end block web
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -165,11 +158,10 @@ name = "modules are independent until the plan declares a dependency (ARC-04)"
 type = "independence"
 modules = [
     "app.modules.system",
-    "app.modules.backup",  # aquarium:block backup
-    "app.modules.jobs",  # aquarium:block jobs
+    "app.modules.backup",
+    "app.modules.jobs",
     "app.modules.protection",  # aquarium:block data-protection
     "app.modules.example",  # aquarium:block example
-    "app.modules.access",  # aquarium:block web-flask
 ]
 
 # Mutation testing (QUA-11): domain and application layers of every module, and the kernel. scripts/gates full runs

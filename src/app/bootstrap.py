@@ -13,52 +13,49 @@ from pathlib import Path
 from app.catalog.commands import COMMANDS
 from app.entrypoints.application import Application, Session, StartOptions
 from app.entrypoints.shell.shell import run_shell
-from app.entrypoints.web.serve import WebServer  # aquarium:block web
-from app.entrypoints.web.site import Scheduler, WebParts  # aquarium:block web
-from app.entrypoints.web_django.interface import DjangoInterface  # aquarium:block web-django
-from app.entrypoints.web_flask.app import FlaskInterface  # aquarium:block web-flask
+from app.entrypoints.web.interface import DjangoInterface
+from app.entrypoints.web.serve import PATHS_VARIABLE, STATE_FILE, WebServer
+from app.entrypoints.web.site import Scheduler, WebParts
 from app.kernel.errors import AppError, ConfigError, InvocationError, SettingsError
 from app.kernel.events import Event  # aquarium:block notifications
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import (
-    BackupSchedule,  # aquarium:block backup
+    BackupSchedule,
     LogSettings,
     Settings,
 )
-from app.modules.access import CheckPassword, SetPassword  # aquarium:block web-flask
-from app.modules.access.adapters.password_file import PasswordFile  # aquarium:block web-flask
-from app.modules.backup import (  # aquarium:block backup
-    BackupScheduler,  # aquarium:block backup
-    CreateBackup,  # aquarium:block backup
-    Keep,  # aquarium:block backup
-    ListBackups,  # aquarium:block backup
-    RestoreBackup,  # aquarium:block backup
-    RunningJobs,  # aquarium:block backup
-    VerifyBackup,  # aquarium:block backup
-    parse_time,  # aquarium:block backup
-)  # aquarium:block backup
-from app.modules.backup.adapters import (  # aquarium:block backup
-    local_data,  # aquarium:block backup
-    program_state,  # aquarium:block backup
-    tar_archives,  # aquarium:block backup
-)  # aquarium:block backup
+from app.modules.backup import (
+    BackupScheduler,
+    CreateBackup,
+    Keep,
+    ListBackups,
+    RestoreBackup,
+    RunningJobs,
+    VerifyBackup,
+    parse_time,
+)
+from app.modules.backup.adapters import (
+    local_data,
+    program_state,
+    tar_archives,
+)
 from app.modules.example import ChecksumFiles, ListFiles, ShowFile  # aquarium:block example
 from app.modules.example.adapters.local_files import LocalFileStore  # aquarium:block example
 from app.modules.example.adapters.sha256sum import Sha256sumTool  # aquarium:block example
-from app.modules.jobs import (  # aquarium:block jobs
-    JobRunner,  # aquarium:block jobs
-    ListJobs,  # aquarium:block jobs
-    ResumeJob,  # aquarium:block jobs
+from app.modules.jobs import (
+    JobRunner,
+    ListJobs,
+    ResumeJob,
     RunJob,  # aquarium:block example
-    SequentialWorkers,  # aquarium:block jobs
-    ShowJob,  # aquarium:block jobs
-    StopJob,  # aquarium:block jobs
-    Task,  # aquarium:block jobs
-    Workers,  # aquarium:block jobs
-)  # aquarium:block jobs
-from app.modules.jobs.adapters.signals import SignalInterruption  # aquarium:block jobs
-from app.modules.jobs.adapters.sqlite_jobs import SqliteJobStore  # aquarium:block jobs
+    SequentialWorkers,
+    ShowJob,
+    StopJob,
+    Task,
+    Workers,
+)
+from app.modules.jobs.adapters.signals import SignalInterruption
+from app.modules.jobs.adapters.sqlite_jobs import SqliteJobStore
 from app.modules.protection import (  # aquarium:block data-protection
     ProtectChange,  # aquarium:block example
     UndoJob,  # aquarium:block data-protection
@@ -69,19 +66,24 @@ from app.modules.protection.adapters import (  # aquarium:block data-protection
 )  # aquarium:block data-protection
 from app.modules.system import (
     CheckHealth,
-    DumpData,  # aquarium:block user-db
+    DumpData,
     ManageSettings,
     ShowStatus,
 )
-from app.modules.system.adapters.machine import LocalVolumes, SettingsFileProbe, WritableFolderProbe
-from app.modules.system.adapters.sqlite_dump import SqliteDumper  # aquarium:block user-db
+from app.modules.system.adapters.machine import (
+    LocalVolumes,
+    ServeProbe,
+    SettingsFileProbe,
+    WritableFolderProbe,
+)
+from app.modules.system.adapters.sqlite_dump import SqliteDumper
 from app.modules.system.adapters.xml_settings import XmlSettingsRepository
 from app.platform import log
 from app.platform import reference as reference_db  # aquarium:block reference-db
 from app.platform.config import load_app_config, parse_value, resolve, valid_user_values
-from app.platform.database import Database  # aquarium:block user-db
+from app.platform.database import Database
 from app.platform.encryption import AesGcmCipher  # aquarium:block backup-encryption
-from app.platform.files import Document, read_yaml
+from app.platform.files import Document, parse_json, read_yaml
 from app.platform.i18n import ENGLISH, Translator, load_texts
 from app.platform.notify import (  # aquarium:block notifications
     NotificationHandler,  # aquarium:block notifications
@@ -92,8 +94,9 @@ from app.platform.parallel import PoolWorkers, worker_count  # aquarium:block pa
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.system import read_program_info
 from app.platform.tools import ToolRunner  # aquarium:block example
-from app.platform.user_settings import SCHEMA_VERSION as SETTINGS_SCHEMA  # aquarium:block backup
+from app.platform.user_settings import SCHEMA_VERSION as SETTINGS_SCHEMA
 from app.platform.user_settings import UserSettingsFile
+from app.platform.volumes import check_data_volume
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +112,18 @@ class _Parts:
     registry: SecretRegistry
 
 
+def paths_from(environ: Mapping[str, str]) -> AppPaths:
+    """The paths `serve` hands its children (and tests their `serve`), or the container's."""
+    given = environ.get(PATHS_VARIABLE)
+    if not given:
+        return AppPaths.container()
+    values = parse_json(given)
+    return AppPaths(
+        Path(values["program"]), Path(values["data"]), Path(values["backups"]),
+        Path(values["secrets"]),
+    )  # fmt: skip
+
+
 class Bootstrap:
     """Wires the program for one process.
 
@@ -120,8 +135,8 @@ class Bootstrap:
     def __init__(
         self, paths: AppPaths | None = None, environ: Mapping[str, str] | None = None
     ) -> None:
-        self._paths = paths or AppPaths.container()
         self._environ = os.environ if environ is None else environ
+        self._paths = paths or paths_from(self._environ)
 
     def start(self, options: StartOptions) -> Application:
         """Builds the program with the global options of the call.
@@ -138,6 +153,9 @@ class Bootstrap:
         registry = SecretRegistry()
         # Logging starts with the defaults, so that reading the user settings can log already.
         self._configure_logging(logging_config, options, config.defaults.log, registry)
+        # Before anything is written to the volume, the settings file too.
+        if options.check_volume and not options.peek_settings:
+            check_data_volume(self._paths.data)
         settings_file = UserSettingsFile(self._paths.settings, self._paths.settings_default)
         changes = options.prepare_data and not options.peek_settings
         stored = settings_file.read() if changes else (settings_file.peek() or {})
@@ -152,7 +170,11 @@ class Bootstrap:
         actions: dict[str, Callable[..., object]] = {
             "set": ManageSettings(repository),
             "health": CheckHealth(
-                [WritableFolderProbe("data_volume", paths.data), SettingsFileProbe(settings_file)]
+                [
+                    WritableFolderProbe("data_volume", paths.data),
+                    SettingsFileProbe(settings_file),
+                    ServeProbe(STATE_FILE),
+                ]
             ),
             "status": ShowStatus(program, settings, paths, LocalVolumes()),
         }
@@ -180,13 +202,12 @@ class Bootstrap:
     ) -> None:
         """Adds the use cases and sessions of the building blocks (BLK-02), marked per block."""
         paths, settings = parts.paths, parts.settings
-        database = self._user_database(paths)  # aquarium:block user-db
-        actions["dump"] = DumpData(SqliteDumper(database, paths, _now))  # aquarium:block user-db
+        database = self._user_database(paths)
+        actions["dump"] = DumpData(SqliteDumper(database, paths, _now))
         # aquarium:begin block example
         files = LocalFileStore(paths)
         actions |= {"dir_file": ListFiles(files), "type_file": ShowFile(files)}
         # aquarium:end block example
-        # aquarium:begin block jobs
         jobs = SqliteJobStore(database, paths.locks, _now)
         runner = JobRunner(
             jobs, self._workers(settings), SignalInterruption(), settings.jobs.batch_size
@@ -199,7 +220,6 @@ class Bootstrap:
             "resume_job": ResumeJob(tasks, jobs, runner),
             "retry_job": ResumeJob(tasks, jobs, runner, retry=True),
         }
-        # aquarium:end block jobs
         # aquarium:begin block data-protection
         undo_log = sqlite_undo_log.SqliteUndoLog(database, _now)
         originals = local_originals.LocalOriginals(settings.protection.originals)
@@ -211,11 +231,10 @@ class Bootstrap:
         tasks[checksum.name] = checksum
         actions["run_checksum"] = RunJob(checksum, jobs, runner)
         # aquarium:end block example
-        # aquarium:begin block backup
         running: RunningJobs = program_state.NoRunningJobs()
-        running = jobs  # aquarium:block jobs
+        running = jobs
         supported = {"settings": SETTINGS_SCHEMA}
-        supported[paths.user_db.name] = database.latest()  # aquarium:block user-db
+        supported[paths.user_db.name] = database.latest()
         cipher: tar_archives.StreamCipher | None = None
         cipher = _cipher(parts)  # aquarium:block backup-encryption
         archives = tar_archives.TarArchiveStore(
@@ -226,7 +245,7 @@ class Bootstrap:
             paths.backups,
             settings.backup.exclude,
             paths.locks,
-            kept_out=() if settings.web.backup_key else ("web/secret_key",),  # aquarium:block web
+            kept_out=() if settings.web.backup_key else ("web/secret_key",),
         )
         if parts.options.prepare_data:
             data.recover()  # before anything reads the data
@@ -239,8 +258,8 @@ class Bootstrap:
             encrypted=settings.backup.encrypt,  # aquarium:block backup-encryption
         )
         after_restore: list[Callable[[], object]] = [
-            database.migrate,  # aquarium:block user-db
-            DjangoInterface.after_restore,  # aquarium:block web-django
+            database.migrate,
+            DjangoInterface.after_restore,
         ]
         maintenance = program_state.MaintenanceFlag(paths.locks)
         restore = RestoreBackup(
@@ -252,7 +271,7 @@ class Bootstrap:
             jobs=running,
             maintenance=maintenance,
             migrate=lambda: [step() for step in after_restore],
-            check=DjangoInterface.check_restored,  # aquarium:block web-django
+            check=DjangoInterface.check_restored,
         )
         actions |= {
             "backup": backup,
@@ -263,25 +282,19 @@ class Bootstrap:
         _check_schedule(settings.backup.schedule.time)
         # One backup before migrations per process: the first covers all of /data (DAT-04).
         migration_backup = _once(lambda: backup(reason="migration"))
-        # aquarium:end block backup
-        # aquarium:begin block web
         _wire_web(
-            actions,
             sessions,
             parts,
-            restoring=maintenance.is_active,  # aquarium:block backup
-            schedule=_backup_schedule(settings.backup.schedule, backup),  # aquarium:block backup
-            migration_backup=migration_backup,  # aquarium:block backup
+            restoring=maintenance.is_active,
+            schedule=_backup_schedule(settings.backup.schedule, backup),
+            migration_backup=migration_backup,
         )
-        # aquarium:end block web
         # Notifications first, so that a failing backup or migration at the start notifies.
         self._notifications(parts)  # aquarium:block notifications
-        # aquarium:begin block user-db
         if parts.options.prepare_data:
             before: Callable[[], object] | None = None
-            before = migration_backup  # aquarium:block backup
+            before = migration_backup
             database.migrate(before)
-        # aquarium:end block user-db
 
     def fallback_translator(self) -> Translator | None:
         """Returns English texts for a message when the start failed, if they can be loaded."""
@@ -321,7 +334,6 @@ class Bootstrap:
             registry=registry,
         )
 
-    # aquarium:begin block user-db
     @staticmethod
     def _user_database(paths: AppPaths) -> Database:
         """Opens the user database; its migrations run once the backup is wired (DAT-04)."""
@@ -329,7 +341,6 @@ class Bootstrap:
         reference = Bootstrap._reference_database(paths)  # aquarium:block reference-db
         return Database(paths.user_db, paths.migrations / "user", paths.locks, reference=reference)
 
-    # aquarium:end block user-db
     # aquarium:begin block reference-db
     @staticmethod
     def _reference_database(paths: AppPaths) -> Path:
@@ -364,7 +375,6 @@ class Bootstrap:
         logging.getLogger().addHandler(handler)
 
     # aquarium:end block notifications
-    # aquarium:begin block jobs
     @staticmethod
     def _workers(settings: Settings) -> Workers:
         """One item after another, or parallel with the `parallel` block (DAT-11)."""
@@ -373,7 +383,6 @@ class Bootstrap:
         workers = PoolWorkers(count, settings.jobs.executor)  # aquarium:block parallel
         return workers
 
-    # aquarium:end block jobs
     def _config_sources(self, environment: Mapping[str, str], backend: Path) -> tuple[str, ...]:
         variables = [name for name in environment.values() if name in self._environ]
         return (str(backend / "app_config.yaml"), str(self._paths.settings), *variables)
@@ -391,7 +400,6 @@ def _invalid(key: str, detail: str) -> ConfigError:
     return ConfigError("config_key_invalid", file=APP_CONFIG, key=key, detail=detail)
 
 
-# aquarium:begin block backup
 def _once(make: Callable[[], object]) -> Callable[[], object]:
     """Runs `make` at its first call only and returns that result to every later call."""
     done: list[object] = []
@@ -428,7 +436,6 @@ def _check_schedule(text: str) -> None:
         raise _invalid("backup.schedule.time", "must be a time as HH:MM") from error
 
 
-# aquarium:end block backup
 # aquarium:begin block backup-encryption
 def _cipher(parts: _Parts) -> AesGcmCipher:
     """Encrypts and decrypts backups with the Docker secret `backup_password` (BAK-07)."""
@@ -436,14 +443,12 @@ def _cipher(parts: _Parts) -> AesGcmCipher:
 
 
 # aquarium:end block backup-encryption
-# aquarium:begin block web
 def _never() -> bool:
     """No restore runs: a program without the backup block has none."""
     return False
 
 
-def _wire_web(  # noqa: PLR0913 - one keyword per block that adds to the web
-    actions: dict[str, Callable[..., object]],
+def _wire_web(
     sessions: dict[str, Session],
     parts: _Parts,
     *,
@@ -454,7 +459,6 @@ def _wire_web(  # noqa: PLR0913 - one keyword per block that adds to the web
     """Adds `serve`, and the commands of the web block that stays (UI-02).
 
     Args:
-        actions: Where the commands of Flask's password are added.
         sessions: Where `serve`, and Django's `manage`, are added.
         parts: The wired program's parts.
         restoring: Tells whether a restore runs now (BAK-04).
@@ -462,28 +466,6 @@ def _wire_web(  # noqa: PLR0913 - one keyword per block that adds to the web
         migration_backup: Makes the backup before Django's database is migrated (DAT-04).
     """
     web = WebParts(parts.registry, restoring, schedule)
-    django = DjangoInterface(migration_backup)  # aquarium:block web-django
-    sessions["manage"] = django.manage  # aquarium:block web-django
-    sessions["serve"] = WebServer(web, django)  # aquarium:block web-django
-    # The template has both web blocks: Flask's replaces Django's `serve`.  aquarium:block web-flask
-    sessions["serve"] = WebServer(web, _flask(actions, parts))  # aquarium:block web-flask
-
-
-# aquarium:end block web
-# aquarium:begin block web-flask
-def _flask(actions: dict[str, Callable[..., object]], parts: _Parts) -> FlaskInterface:
-    """The Flask interface and its password with `edit password` (UI-03).
-
-    Args:
-        actions: Where `edit password` is added.
-        parts: The wired program's parts.
-
-    Returns:
-        The interface for `serve`.
-    """
-    passwords = PasswordFile(parts.paths.web / "password")
-    actions["edit_password"] = SetPassword(passwords)
-    return FlaskInterface(CheckPassword(passwords))
-
-
-# aquarium:end block web-flask
+    django = DjangoInterface(migration_backup)
+    sessions["manage"] = django.manage
+    sessions["serve"] = WebServer(web, django)

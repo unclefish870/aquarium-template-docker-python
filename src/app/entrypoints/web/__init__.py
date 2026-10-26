@@ -1,7 +1,9 @@
-"""What the Flask and the Django interface share (UI-02).
+"""The web interface (UI-01 to UI-05): Django with the Vue app, served by `serve`.
 
-`serve` with Waitress, the site state, background operations, `/llms.txt`, the protections that
-need no framework, the values of the settings and status pages, htmx and the styles.
-
-Building block `web`; it stays with either web block and goes with both (BLK-02).
+`serve` starts Django (UI-02), `manage` runs Django's administration commands; the pages and the
+JSON endpoints call the same use cases as the CLI, through the wired program. Django renders only
+the sign-in and error pages (UI-03); everything else is the Vue app under /app/. There is no
+`manage.py` and no settings module of its own: settings.py translates the program's `Settings`
+(FMT-13). Also here: the site state, background operations, `/llms.txt`, the protections, the
+values of the pages and the styles.
 """

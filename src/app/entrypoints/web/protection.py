@@ -1,8 +1,8 @@
-"""The protections both web interfaces share, without a framework (SEC-08, SEC-09).
+"""The protections that need no framework (SEC-08, SEC-09).
 
 Allowed host names against DNS rebinding, the content security policy, the secret key, the
-one-time code of the first setup and growing waits after failed logins. Flask applies them in its
-`security.py`, Django through its settings and middleware.
+one-time code of the first setup and growing waits after failed logins. Django applies them through
+its settings and middleware.
 """
 
 import hmac
@@ -19,7 +19,7 @@ from pathlib import Path
 from app.kernel.errors import ConfigError
 from app.platform.files import atomic_file
 
-# Only the program's own files; no inline scripts or styles, no frames (SEC-08, UI-06).
+# Only the program's own files; no inline scripts or styles, no frames (SEC-08, UI-03).
 CONTENT_SECURITY_POLICY: dict[str, tuple[str, ...]] = {
     "default-src": ("'self'",),
     "base-uri": ("'none'",),

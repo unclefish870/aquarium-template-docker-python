@@ -19,15 +19,12 @@ repos:
         language: system
         types_or: [python, pyi]
         require_serial: true
-      # aquarium:begin block web
       - id: biome
         name: biome (CSS, JavaScript, TypeScript, JSON; UI-06, UI-09)
         entry: biome ci --colors=off --no-errors-on-unmatched --files-ignore-unknown=true
         language: system
         types_or: [css, javascript, json, ts]
         require_serial: true
-      # aquarium:end block web
-      # aquarium:begin block vue
       - id: vue
         name: eslint and vue-tsc (Vue, UI-09)
         entry: python3 scripts/vue.py check
@@ -35,7 +32,6 @@ repos:
         files: ^frontend/
         pass_filenames: false
         require_serial: true
-      # aquarium:end block vue
       - id: mypy
         name: mypy strict
         entry: mypy

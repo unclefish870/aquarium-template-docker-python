@@ -30,47 +30,54 @@ round of the skill (§4).
 2. Precedence: skill rules, then user decisions, then project rules in `AGENTS.md`, then everything else. Owner
    decisions are final; deviate only as PRI-03, PRI-05 and PRI-06 allow. Never edit the skill files. (PRI-01–PRI-06)
 3. Never simply refuse a wish: prescribed means first, then a middle path, then an architecture change, then a rule
-   deviation with consequences and the user's explicit decision. (PRI-04, PRI-05)
-4. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
+   deviation with consequences and the user's explicit decision. Another tool for a purpose of the package is the one
+   exception: it is declined. (PRI-04, PRI-05, STK-05)
+4. The package: for every purpose exactly one tool from `stack.md`, used by its rule of use; never a second tool for
+   the same purpose; what the package does not cover is added with an ADR; blocked tools never. (STK-01–STK-07)
+5. Ask by the kind of question: recommend on expert questions, present preferences as equal options, help find out
    facts; never ask twice. At most three questions per round, own answer always possible. (PRI-09, PLN-07)
-5. Start round: working language, deployment targets, architecture, AI tools. Then listen, confirm summaries, ask the
-   transition question before targeted questions. (PLN-02–PLN-04)
-6. Completion gate: no plan approval and no project code while an applicable mandatory item is open. (PLN-05, PLN-06)
-7. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
+6. Start round: working language, kind of start (new, conversion, extension), deployment targets, architecture, AI
+   tools. Then listen, confirm summaries, ask the transition question before targeted questions. (PLN-02–PLN-04)
+7. Completion gate: no plan approval and no project code while an applicable mandatory item is open. (PLN-05, PLN-06)
+8. No project code before plan approval; build only what the approved plan and its scope contain; own ideas go to the
    suggestions list; experiments only in `playground/`, never moved into the program. (PLN-13, PLN-14, PLN-19, PLN-20)
-8. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
+9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
-9. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
-   documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. (GIT-02–GIT-08)
-10. Push, release, registry and repository settings only with permission. (GIT-10)
-11. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
+10. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
+    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. (GIT-02–GIT-08)
+11. Push, release, registry and repository settings only with permission. (GIT-10)
+12. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
     questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
-12. The image brings everything: the build installs only from the toolchain with checksums (very large files directly
+13. The image brings everything: the build installs only from the toolchain with checksums (very large files directly
     from their source in `fetch`); the container never downloads. On the host and in the development environment
     install only with consent and only if the toolchain cannot do it. The host needs a Linux environment with Docker
     and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
-13. Modular monolith: business modules with domain, application and adapters; other modules only through the public
+14. Modular monolith: business modules with domain, application and adapters; other modules only through the public
     interface; import-linter enforces it. (ARC-02–ARC-05)
-14. One canonical pattern per concept; the template code is the reference. (ARC-08)
-15. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
-16. The CLI is complete; one command catalog generates CLI, shell, MCP tools, help and `docs/cli.md`. One name per
-    thing, lowercase, DOS verbs with fixed meanings; changing commands confirm or need `--yes`. (CLI-01–CLI-08)
-17. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
+15. One canonical pattern per concept; the template code is the reference. (ARC-08)
+16. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
+17. The CLI is complete; one command catalog generates CLI, shell, MCP tools, the HTTP API with OpenAPI and the
+    browser's types, help and `docs/cli.md`. One name per thing, lowercase, DOS verbs with fixed meanings; changing
+    commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
+18. Every program has a web interface: Django pages only for sign-in and errors (Bootstrap, htmx), everything else one
+    Vue app over the API. `serve` supervises Granian and the worker process; no shared state in memory; all
+    background work and schedules go through the one queue. (UI-01–UI-05, CTR-15, ARC-01, DAT-10, DAT-16)
+19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
-18. Program data on `/data`, processed data outside; recommend external storage; backup stays unless refused. (DAT-01,
-    DAT-02, BAK-01)
-19. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
+20. Internal data on the local `/data` volume, working data outside (`/storage` or an external database); backup is
+    always part of the program. (DAT-01, DAT-02, DAT-05, BAK-01)
+21. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
     never in Git, image, records or logs. (SEC-05, SEC-06)
-20. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.
+22. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.
     (QUA-10, QUA-14, AUT-08)
-21. Report "done" only with green gates; name everything that was not run. (REV-03)
-22. Documentation is part of every step, in English, plus German in the same file if the working language is German;
+23. Report "done" only with green gates; name everything that was not run. (REV-03)
+24. Documentation is part of every step, in English, plus German in the same file if the working language is German;
     the project records only in the working language. (DOC-06, DOC-09)
-23. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
+25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
     (LIC-02, PRI-08)
-24. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
+26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
     documentation consistent; session summary and milestone report. (GIT-12)
-25. Collect feedback on the Aquarium rules in `records/standards-feedback.md`; show it and send it only with consent,
+27. Collect feedback on the Aquarium rules in `records/standards-feedback.md`; show it and send it only with consent,
     after the done message. (REV-05)
 <!-- aquarium:end rules-summary -->
 
@@ -88,7 +95,8 @@ round of the skill (§4).
 
 Scripts start on the host and run their Python parts in the dev container (CTR-11, QUA-14). How AI agents find the
 program's own commands: README section "For AI agents and scripts", `docs/cli.md`, `<program> --help --json`, the OCI
-image labels, `/llms.txt` for web interfaces, and the MCP server's `tools/list` (CLI-11).
+image labels, `/llms.txt`, the OpenAPI document `/api/openapi.json`, and the MCP server's `tools/list`
+(CLI-11, UI-18).
 <!-- aquarium:end commands -->
 
 ## 5. Architecture in brief

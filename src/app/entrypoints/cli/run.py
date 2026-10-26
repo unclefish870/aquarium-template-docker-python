@@ -75,6 +75,7 @@ def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None
         _console_level(options) or (None if service else logging.WARNING),
         peek_settings=peek,
         prepare_data=not peek and (command is None or command.prepares_data),
+        check_volume=not peek and (command is None or command.checks_volume),
     )
     try:
         app = starter.start(start)

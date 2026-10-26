@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies the Ubuntu base image by digest into the registry named in [base_image] mirror (REL-04, SET-08, CTR-02).
+# Copies the Debian base image by digest into the registry named in [base_image] mirror (REL-04, SET-08, CTR-02).
 #
 #   scripts/mirror_base_image             shows what it would copy
 #   scripts/mirror_base_image --confirm   copies every architecture and checks that the digest stayed the same

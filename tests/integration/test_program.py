@@ -48,6 +48,8 @@ def test_health_fails_when_the_data_volume_is_not_writable(cli: Cli, paths: AppP
     finally:
         paths.data.chmod(0o700)
     assert run.code == ExitCode.UNEXPECTED
+    # `health` skips the start's volume check, which Docker would run every half minute, and checks
+    # the folder itself (CTR-10, CTR-13).
     assert json.loads(run.stdout)["checks"][0] == {"name": "data_volume", "healthy": False}
 
 

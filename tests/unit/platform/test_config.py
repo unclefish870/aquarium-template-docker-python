@@ -1,7 +1,7 @@
 """Settings from YAML defaults and overrides (FMT-05, FMT-09, FMT-11)."""
 
 import logging
-import tempfile  # aquarium:block backup
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -41,12 +41,12 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
         "log.level",
         "log.files",
         "ui.language",
-        "web.allowed_hosts",  # aquarium:block web
-        "web.backup_key",  # aquarium:block web
+        "web.allowed_hosts",
+        "web.backup_key",
     }
     assert shipped.environment == {
         "log.level": "LOG_LEVEL",
-        "web.allowed_hosts": "WEB_ALLOWED_HOSTS",  # aquarium:block web
+        "web.allowed_hosts": "WEB_ALLOWED_HOSTS",
         "jobs.workers": "JOBS_WORKERS",  # aquarium:block parallel
         "jobs.executor": "JOBS_EXECUTOR",  # aquarium:block parallel
     }
@@ -59,24 +59,24 @@ def test_every_single_value_key_is_known() -> None:
         "log.file_max_bytes",
         "log.file_count",
         "ui.language",
-        "backup.keep.last",  # aquarium:block backup
-        "backup.keep.daily",  # aquarium:block backup
-        "backup.keep.weekly",  # aquarium:block backup
-        "backup.keep.monthly",  # aquarium:block backup
-        "backup.schedule.enabled",  # aquarium:block backup
-        "backup.schedule.time",  # aquarium:block backup
+        "backup.keep.last",
+        "backup.keep.daily",
+        "backup.keep.weekly",
+        "backup.keep.monthly",
+        "backup.schedule.enabled",
+        "backup.schedule.time",
         "backup.encrypt",  # aquarium:block backup-encryption
-        "jobs.batch_size",  # aquarium:block jobs
+        "jobs.batch_size",
         "jobs.workers",  # aquarium:block parallel
         "jobs.executor",  # aquarium:block parallel
         "protection.originals",  # aquarium:block data-protection
         "tools.timeout_seconds",  # aquarium:block tool-adapter
         "notifications.timeout_seconds",  # aquarium:block notifications
-        "web.password_setup",  # aquarium:block web
-        "web.allowed_hosts",  # aquarium:block web
-        "web.recent_events",  # aquarium:block web
-        "web.max_request_bytes",  # aquarium:block web
-        "web.backup_key",  # aquarium:block web
+        "web.password_setup",
+        "web.allowed_hosts",
+        "web.recent_events",
+        "web.max_request_bytes",
+        "web.backup_key",
     }
 
 
@@ -90,13 +90,9 @@ def test_every_single_value_key_is_known() -> None:
         (lambda c: c["log"].update(file_count=True), "log.file_count must be of type int"),
         (lambda c: c["log"].update(file_max_bytes=0), "log.file_max_bytes must be at least 1"),
         (lambda c: c["log"].update(file_count=-1), "log.file_count must be at least 0"),
-        # aquarium:begin block jobs
         (lambda c: c["jobs"].update(batch_size=0), "jobs.batch_size must be at least 1"),
-        # aquarium:end block jobs
-        # aquarium:begin block backup
         (lambda c: c["backup"]["keep"].update(last=-2), "backup.keep.last must be at least 0"),
         (lambda c: c["backup"].update(exclude="logs"), "backup.exclude must be a list"),
-        # aquarium:end block backup
         (lambda c: c.update(ui="en"), "ui must be a mapping"),
         (lambda c: c.update(external_paths=[]), "external_paths must be a mapping"),
         (
@@ -163,8 +159,8 @@ def test_later_sources_win(shipped: AppConfig) -> None:
         "log.level": Source.ENVIRONMENT,
         "ui.language": Source.ARGUMENT,
         "log.files": Source.USER,
-        "web.allowed_hosts": Source.DEFAULT,  # aquarium:block web
-        "web.backup_key": Source.DEFAULT,  # aquarium:block web
+        "web.allowed_hosts": Source.DEFAULT,
+        "web.backup_key": Source.DEFAULT,
     }
 
 
@@ -253,7 +249,6 @@ def test_values_are_read_and_replaced_by_dotted_key(shipped: AppConfig) -> None:
     assert config.get_value(shipped.defaults, "log.level") == "info"
 
 
-# aquarium:begin block backup
 @given(st.lists(st.text(max_size=6) | st.integers() | st.none(), max_size=4) | st.text(max_size=4))
 def test_a_yaml_list_of_texts_loads_or_is_refused(value: object) -> None:
     """QUA-12: `backup.exclude`, a YAML list, accepts texts only."""
@@ -268,6 +263,3 @@ def test_a_yaml_list_of_texts_loads_or_is_refused(value: object) -> None:
             assert not (isinstance(value, list) and all(isinstance(v, str) for v in value))
             return
     assert loaded.defaults.backup.exclude == tuple(value)  # type: ignore[arg-type]
-
-
-# aquarium:end block backup

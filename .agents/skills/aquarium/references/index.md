@@ -6,6 +6,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | File | Prefix | Rules | Load when |
 | --- | --- | --- | --- |
 | [principles.md](principles.md) | PRI | PRI-01–PRI-15 | in every phase |
+| [stack.md](stack.md) | STK | STK-01–STK-07 | in every phase, and always before choosing, adding or replacing a tool, library, framework or package |
 | [planning.md](planning.md) | PLN | PLN-01–PLN-20 | for the start round, discovery, targeted questions, the plan, every extension cycle and whenever the playground is used during the build |
 | [conversion.md](conversion.md) | CNV | CNV-01–CNV-10 | together with `planning.md` as soon as the user brings an existing program, and together with `setup-milestone.md` for the setup step of a conversion |
 | [autonomy.md](autonomy.md) | AUT | AUT-01–AUT-11 | when writing the plan (mode and working agreement) and throughout the build phase |
@@ -16,20 +17,20 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [architecture.md](architecture.md) | ARC | ARC-01–ARC-12 | when writing the plan (module cut) and throughout the build |
 | [blocks.md](blocks.md) | BLK | BLK-01–BLK-05 | for the start round, discovery, the plan and the setup step |
 | [cli.md](cli.md) | CLI | CLI-01–CLI-11 | whenever a command is planned, added or changed |
-| [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | when the `mcp` block is kept and whenever commands change |
-| [interfaces.md](interfaces.md) | UI | UI-01–UI-17 | when the program has a web interface, and for the UI language question |
+| [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change |
+| [interfaces.md](interfaces.md) | UI | UI-01–UI-18 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
 | [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, settings file or export is created or changed |
-| [persistence.md](persistence.md) | DAT | DAT-01–DAT-13 | when the program stores or processes data |
+| [persistence.md](persistence.md) | DAT | DAT-01–DAT-16 | when the program stores or processes data |
 | [backup.md](backup.md) | BAK | BAK-01–BAK-09 | when the `backup` block is kept (the default) and for the mandatory item `backup` |
 | [quality.md](quality.md) | QUA | QUA-01–QUA-14 | throughout the build and at every milestone check |
-| [logging.md](logging.md) | LOG | LOG-01–LOG-12 | throughout the build |
+| [logging.md](logging.md) | LOG | LOG-01–LOG-14 | throughout the build |
 | [security.md](security.md) | SEC | SEC-01–SEC-13 | throughout the build and for every security gate |
-| [container.md](container.md) | CTR | CTR-01–CTR-14 | for the setup step, the build infrastructure and every release |
+| [container.md](container.md) | CTR | CTR-01–CTR-16 | for the setup step, the build infrastructure and every release |
 | [release.md](release.md) | REL | REL-01–REL-13 | for the setup step, toolchain updates, releases and standards updates |
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 270 rules in 23 files.
+Total: 285 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -51,12 +52,24 @@ Total: 270 rules in 23 files.
 | PRI-14 | Data is not code |
 | PRI-15 | Installing is strictly regulated: the image brings everything |
 
+## The package (STK) – [stack.md](stack.md)
+
+| ID | Rule |
+| --- | --- |
+| STK-01 | One way: the package gives one tool per purpose |
+| STK-02 | The purpose table |
+| STK-03 | Base and building blocks; the workbench proves every tool |
+| STK-04 | Rules that apply to every tool of the interface |
+| STK-05 | No alternative to a package tool, not even on request |
+| STK-06 | Extending beyond the package |
+| STK-07 | Blocked tools and their test |
+
 ## Planning (PLN) – [planning.md](planning.md)
 
 | ID | Rule |
 | --- | --- |
 | PLN-01 | Phases from first message to plan approval |
-| PLN-02 | Start round: language, deployment targets, architecture, AI tools |
+| PLN-02 | Start round: language, kind of start, deployment targets, architecture, AI tools |
 | PLN-03 | Discovery: listen, confirm summaries, flag conflicts |
 | PLN-04 | Transition question before targeted questions |
 | PLN-05 | Mandatory items and answer types |
@@ -70,8 +83,8 @@ Total: 270 rules in 23 files.
 | PLN-13 | No scope drift; suggestions list |
 | PLN-14 | Template code is the base; no project code before approval; experiments in the playground |
 | PLN-15 | Inbox: collect, incorporate, clean up |
-| PLN-16 | Design phase for web interfaces |
-| PLN-17 | Converting an existing program |
+| PLN-16 | Design phase |
+| PLN-17 | Converting or extending an existing program |
 | PLN-18 | Extension cycles: the program keeps growing, always by the rules |
 | PLN-19 | Scope: six options; the scope changes, the quality never |
 | PLN-20 | Playground: compare variants, decide, rebuild, delete |
@@ -119,7 +132,7 @@ Total: 270 rules in 23 files.
 | SET-06 | Keep only the chosen deployment target templates |
 | SET-07 | Decouple the toolchain |
 | SET-08 | Decouple the base image |
-| SET-09 | Add the project owner's copyright line |
+| SET-09 | `LICENSE` and the project owner's copyright line |
 | SET-10 | Set the program name |
 | SET-11 | Create the documentation skeleton in the chosen languages |
 | SET-12 | Complete `records/` |
@@ -135,7 +148,7 @@ Total: 270 rules in 23 files.
 | FIN-04 | Consistency audit: code, documents, ADRs, `AGENTS.md` |
 | FIN-05 | Bilingual completeness |
 | FIN-06 | Clean-up: dead files, unused dependencies and blocks, TODOs |
-| FIN-07 | Inbox: incorporated, keep/delete question |
+| FIN-07 | Inbox: incorporated, deleted after one question |
 | FIN-08 | Secrets: list, keep locally or migrate safely |
 | FIN-09 | Records: complete; remove from Git per variant |
 | FIN-10 | Upload to GitHub per variant |
@@ -193,7 +206,7 @@ Total: 270 rules in 23 files.
 | BLK-01 | Core: always present, never pruned |
 | BLK-02 | Building blocks and what each contains |
 | BLK-03 | `blocks.toml` assigns every file exactly once |
-| BLK-04 | Default-kept blocks are removed only on explicit refusal |
+| BLK-04 | Building blocks follow the plan; unused ones go at the end |
 | BLK-05 | Prune and restore from the same template version |
 
 ## Command line (CLI) – [cli.md](cli.md)
@@ -227,23 +240,24 @@ Total: 270 rules in 23 files.
 
 | ID | Rule |
 | --- | --- |
-| UI-01 | Selection rule: CLI always; Flask or Django by D1–D4 |
-| UI-02 | Common web rules |
-| UI-03 | Flask specifics |
+| UI-01 | Every program: web interface, CLI, HTTP API and MCP |
+| UI-02 | Web server and processes |
+| UI-03 | Django pages: sign-in and error pages only, with Bootstrap and htmx |
 | UI-04 | Django specifics |
-| UI-05 | Frontend levels: order and evidence |
-| UI-06 | Level 1: HTML, modern CSS, htmx, vanilla JS, Web Components |
-| UI-07 | Styling: tokens and components, no Tailwind |
-| UI-08 | When Vue: islands first, app only by criteria (V1–V6) |
+| UI-05 | The program interface is one Vue app |
+| UI-06 | Styling: Bootstrap 5.3 through Sass |
+| UI-07 | Components: BootstrapVueNext |
+| UI-08 | State, data and forms |
 | UI-09 | How Vue is written |
 | UI-10 | Frontend build and supply chain |
 | UI-11 | Theme from `ui.json` |
-| UI-12 | Design tokens and style guide |
-| UI-13 | Status page in every web interface |
+| UI-12 | Design tokens and the workbench |
+| UI-13 | Status page in every program |
 | UI-14 | Accessibility: baseline always, WCAG 2.2 AA on request |
 | UI-15 | All user-visible text from i18n JSON; UI languages are mandatory |
 | UI-16 | Notifications: optional block, service provided by the user |
-| UI-17 | `/llms.txt` for web interfaces |
+| UI-17 | `/llms.txt` for every program |
+| UI-18 | HTTP API generated from the catalog |
 
 ## Data formats (FMT) – [data-formats.md](data-formats.md)
 
@@ -268,25 +282,28 @@ Total: 270 rules in 23 files.
 
 | ID | Rule |
 | --- | --- |
-| DAT-01 | Program data inside, processed data outside |
-| DAT-02 | Recommending external storage |
+| DAT-01 | Program data inside, working data outside |
+| DAT-02 | Recommending where working data lives |
 | DAT-03 | Reference data and user data are separate |
 | DAT-04 | Migrations: `user_version`, backup first, automatic at start |
-| DAT-05 | Program data lives on the `/data` volume |
+| DAT-05 | Program data lives on the local `/data` volume |
 | DAT-06 | Dumps |
-| DAT-07 | TinyDB only for schemaless documents |
+| DAT-07 | TinyDB for document-like program information, with one writer |
 | DAT-08 | Stream data that grows with the input |
 | DAT-09 | Seeds as CSV; the reference database is a build artifact |
-| DAT-10 | Resumable batch jobs |
+| DAT-10 | Jobs: one queue, child processes, resumable |
 | DAT-11 | Parallelism: measure, don't assume |
 | DAT-12 | Protecting user data in mutating operations |
 | DAT-13 | External databases: drivers by license, connection and retry |
+| DAT-14 | SQLite at its best |
+| DAT-15 | Database first for the program's own information |
+| DAT-16 | Schedules |
 
 ## Backup and restore (BAK) – [backup.md](backup.md)
 
 | ID | Rule |
 | --- | --- |
-| BAK-01 | Backup is a default-kept block |
+| BAK-01 | Backup is part of the core |
 | BAK-02 | What is backed up |
 | BAK-03 | Archive, `manifest.json`, `SHA256SUMS` |
 | BAK-04 | Safe restore |
@@ -327,10 +344,12 @@ Total: 270 rules in 23 files.
 | LOG-06 | Mandatory events and the event enum |
 | LOG-07 | Multiple processes log through a queue |
 | LOG-08 | Container logging: stderr, optional files on `/data/logs` |
-| LOG-09 | Ring buffer for the status page |
+| LOG-09 | Event table for the status page |
 | LOG-10 | Web request logging |
 | LOG-11 | No secrets in logs |
 | LOG-12 | Log tests |
+| LOG-13 | Metrics at `/metrics` |
+| LOG-14 | Audit log |
 
 ## Security (SEC) – [security.md](security.md)
 
@@ -344,7 +363,7 @@ Total: 270 rules in 23 files.
 | SEC-06 | The agent's secrets folder `.secrets/` |
 | SEC-07 | Network access, reverse proxy, HTTPS: recommended, user decides |
 | SEC-08 | Web protections |
-| SEC-09 | Passwords, sessions, login throttling |
+| SEC-09 | Passwords, sessions, sign-in throttling, two-factor sign-in |
 | SEC-10 | Container hardening |
 | SEC-11 | GitHub workflows pinned by commit SHA, minimal permissions |
 | SEC-12 | Pre-commit hooks, gitleaks, secret scanning with push protection |
@@ -355,19 +374,21 @@ Total: 270 rules in 23 files.
 | ID | Rule |
 | --- | --- |
 | CTR-01 | Platform prerequisite: a Linux environment with Docker |
-| CTR-02 | Base image: Ubuntu LTS by digest |
+| CTR-02 | Base image: `debian:13-slim` by digest |
 | CTR-03 | Runtime: python-build-standalone |
 | CTR-04 | Multi-stage Dockerfile; the runtime stage only copies |
 | CTR-05 | Install only from the toolchain, with hashes; very large files from their source |
 | CTR-06 | Multi-arch images |
 | CTR-07 | No writes to the program directory; read-only file system |
 | CTR-08 | Bundled tzdata, identical time zones, `TZ` |
-| CTR-09 | GPU variant |
-| CTR-10 | CLI containers per job, web containers with `HEALTHCHECK`; ldd gate |
+| CTR-09 | GPU support on Debian |
+| CTR-10 | The program container runs `serve` with a `HEALTHCHECK`; ldd gate |
 | CTR-11 | Development environment in the container |
 | CTR-12 | Deployment targets and their templates |
-| CTR-13 | Volumes: `/data`, `/backups`, secrets under `/run/secrets` |
+| CTR-13 | Volumes: `/data` local, `/backups`, `/storage`, secrets under `/run/secrets` |
 | CTR-14 | Delivery: Dockerfile, `ghcr.io` image, `.tar` archive |
+| CTR-15 | `serve` supervises the processes |
+| CTR-16 | Memory emergency mode |
 
 ## Release (REL) – [release.md](release.md)
 
@@ -376,7 +397,7 @@ Total: 270 rules in 23 files.
 | REL-01 | Toolchain release: contents, archives as delivered, never changed |
 | REL-02 | `update_toolchain` and Dependabot |
 | REL-03 | Toolchain location and size zones |
-| REL-04 | Base image mirror and Ubuntu sources |
+| REL-04 | Base image mirror and Debian sources |
 | REL-05 | Toolchain versions in project releases: the keep/delete question |
 | REL-06 | CI on every push, native runners for both architectures |
 | REL-07 | Release flow, triggered by a tag |
@@ -391,7 +412,7 @@ Total: 270 rules in 23 files.
 
 | ID | Rule |
 | --- | --- |
-| LIC-01 | Own code under MIT; copyright lines |
+| LIC-01 | The program's license is the user's choice; Aquarium stays visible |
 | LIC-02 | License class matrix |
 | LIC-03 | Calling a program is aggregation |
 | LIC-04 | Obligations when shipping a GPL binary |

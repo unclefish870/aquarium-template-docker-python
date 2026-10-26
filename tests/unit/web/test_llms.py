@@ -24,9 +24,6 @@ def test_the_guide_names_the_discovery_chain_and_every_command_in_english() -> N
         summary = TEXTS.text_in("en", f"command.{command.key}.summary")
         assert f"`myprog {command.name}" in text
         assert summary in text
-    # aquarium:begin block web-flask
-    assert "- `myprog edit password`: set the password of the web interface" in text
-    # aquarium:end block web-flask
     assert text.endswith("\n")
     assert not text.endswith("\n\n")
 

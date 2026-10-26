@@ -37,26 +37,30 @@ way to say when the program is done.
 
 ---
 
-## PLN-02 Start round: language, deployment targets, architecture, AI tools
+## PLN-02 Start round: language, kind of start, deployment targets, architecture, AI tools
 
-**Rule.** The start round has four fixed questions, asked in this order. Anything the first message already answers is
+**Rule.** The start round has five fixed questions, asked in this order. Anything the first message already answers is
 not asked. The three-questions-per-round limit (PLN-07) does not apply to the start round.
 
 1. **Working language** (`working_language`, preference): English or German. This question is asked in both languages
    because the user's language is not yet known. From then on the assistant talks to the user in the chosen language.
    The program's UI languages are a separate question (`ui_languages`, PLN-05).
-2. **Deployment targets** (`deployment_targets`, fact, multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer,
+2. **Kind of start** (`start_kind`, preference): build a new program, convert an existing program, or extend an
+   existing program. Extending always starts with converting the program to the Aquarium standard and then adds the
+   extension in its own milestone (PLN-17); a program that already follows the current standard goes straight to the
+   extension. An existing program without a web interface gets one (UI-01); the assistant says so here.
+3. **Deployment targets** (`deployment_targets`, fact, multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer,
    CasaOS, plain Docker/Compose, or the user's own answer.
-3. **Architecture** (`architecture`, fact): x86-64, ARM64 or both. The assistant explains in one sentence how the user
+4. **Architecture** (`architecture`, fact): x86-64, ARM64 or both. The assistant explains in one sentence how the user
    can find out what their devices use. If the user cannot find out, the question becomes an expert question with the
    recommendation "both" (PRI-09).
-4. **AI tools** (`ai_tools`, fact, multiple choice): every AI tool the user works with. The answer decides which
+5. **AI tools** (`ai_tools`, fact, multiple choice): every AI tool the user works with. The answer decides which
    pointer files stay (SET-05).
 
-The kinds follow PRI-09: no recommendation on the language, the targets or the tools; for the architecture only the
+The kinds follow PRI-09: no recommendation on the language, the kind of start, the targets or the tools; for the architecture only the
 fallback above.
 
-**Why.** These four answers shape everything after them: the language of every conversation, the deployment templates,
+**Why.** These five answers shape everything after them: the language of every conversation, the way the work starts, the deployment templates,
 the toolchain and image architectures, and the files each agent loads. Asking them first prevents rework.
 
 **Rejected alternatives.** "Infer the language from the first message": a German speaker may write the first line in
@@ -130,6 +134,7 @@ and each part follows its own kind.
 | Key | Content | Kind |
 | --- | --- | --- |
 | `working_language` | English or German (PLN-02) | preference |
+| `start_kind` | new program, conversion, or extension (PLN-02); an extension is converted first (PLN-17) | preference |
 | `deployment_targets` | Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, other (PLN-02) | fact |
 | `architecture` | x86-64, ARM64 or both (PLN-02) | fact; if unknown, expert question (both) |
 | `ai_tools` | every AI tool in use; decides the pointer files (SET-05) | fact |
@@ -138,11 +143,17 @@ and each part follows its own kind.
 | `io_definition` | inputs (what the user has) and outputs (what the user wants) | fact (inputs), preference (outputs) |
 | `non_goals` | what the program explicitly does not do; the agent lists candidates from the requirements, none marked | preference |
 | `program_name` | name of image, repository and command; the internal package stays `app` | preference |
-| `ui_type` | browser interface yes/no; if yes, criteria D1–D4 (Flask or Django, UI-01); batch or automation cases | derived; the criteria themselves by their kind |
+| `two_factor` | whether the program offers two-factor sign-in (SEC-09); the template can do both; the block `two-factor` follows the answer | preference |
+| `license` | the program's license (LIC-01); the agent recommends MIT and explains the consequences of the alternatives; Aquarium stays visible as a third-party component | expert question |
+| `mcp_schedule_changes` | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
 | `ui_languages` | languages of the program's interface; German alone is allowed | preference |
-| `building_blocks` | which building blocks stay (BLK-02); backup and MCP stay unless the user refuses them | expert question; removing a default-kept block explicit only |
-| `storage` | where the data the program processes lives today (external database, NAS share, S3), and what belongs to the program on its `/data` volume; the agent must actively recommend external storage for processed data | fact (where the data lives), expert question (the storage concept) |
-| `backup` | keep backup and restore (default); schedule, encryption, location, backup of external data (BAK) | expert question; the available locations are a fact; refusal explicit only |
+| `building_blocks` | which building blocks the program needs (BLK-02, BLK-04); the base is always there (STK-03), and blocks that turn out unused go in the closing milestone | expert question |
+| `storage` | which working data the program processes and where they live (DAT-01, DAT-02): files under `/storage` (local volume or NAS share) or an external database (recommended PostgreSQL, the driver added by the agent); the internal data stay on the local `/data` volume | fact (where the data live today), expert question (the storage concept) |
+| `backup` | schedule, encryption, location of `/backups`, and whether the program also backs up the working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
+| `accessibility` | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
+| `network_access` | this machine only / home network / internet | preference |
+| `password_setup` | how the first administrator account is set: in the browser with a one-time code from the container log, only with a command in the terminal, or by the first visitor; resetting by command is always possible | expert question (one-time code); "first visitor" explicit only, with its consequence named and an ADR |
+| `backup_key` | whether backups hold the secret key that signs the logins: with it, whoever can read a backup could forge a login; without it, a restore keeps the current key, and after a restore on a new computer everyone signs in again | expert question (no); the user's choice sets the default in `app_config.yaml`, which the operator can change with `set` |
 | `gpu` | which GPU the devices have, and whether the program uses it | fact (hardware), expert question (use) |
 | `permissions` | Git variant: local only / local first, then GitHub / full GitHub (GIT-09); for "local first", the follow-up: full history or fresh start (FIN-10), noting that toolchain files above 100 MiB in the history allow only the fresh start; release and container registry yes/no; GitHub account and repository | preference (account and repository: fact) |
 | `dependencies` | packages and bundled tools with purpose and license class | expert question; weak copyleft, AGPL and non-open-source only explicit (W3) |
@@ -155,12 +166,8 @@ and each part follows its own kind.
 | Key | Condition | Content | Kind |
 | --- | --- | --- | --- |
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
-| `accessibility` | web interface | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
-| `network_access` | web interface | this machine only / home network / internet | preference |
-| `reverse_proxy` | web interface reachable beyond this machine | yes/no, which one | expert question (yes); an existing proxy is a fact |
-| `https` | web interface reachable beyond this machine | yes/no | expert question (yes) |
-| `password_setup` | web interface | how the first password (Flask) or the first admin account (Django) is set: in the browser with a one-time code from the container log, only with a command in the terminal, or by the first visitor; resetting by command is always possible | expert question (one-time code); "first visitor" explicit only, with its consequence named and an ADR |
-| `backup_key` | web interface and backups | whether backups hold the secret key that signs the logins: with it, whoever can read a backup could forge a login; without it, a restore keeps the current key, and after a restore on a new computer everyone signs in again | expert question (no); the user's choice sets the default in `app_config.yaml`, which the operator can change with `set` |
+| `reverse_proxy` | reachable beyond this machine | yes/no, which one | expert question (yes); an existing proxy is a fact |
+| `https` | reachable beyond this machine | yes/no | expert question (yes) |
 | `notifications` | the program has long-running jobs, schedules or backups | whether and how to notify (e-mail, ntfy, Gotify, Telegram and others); the user provides the service | preference (whether), fact (the service) |
 | `data_volume` | data grows with the input, or parallelism is considered | realistic data volume for streaming and benchmark; an estimate is enough | fact |
 | `conversion_path` | converting an existing program (PLN-17) | Aquarium into the existing repository, or the program into the template (CNV-01) | expert question (by the source material) |
@@ -170,7 +177,6 @@ and each part follows its own kind.
 
 | Key | Derived from |
 | --- | --- |
-| `frontend_level` | the frontend levels and the Vue criteria (UI-05, UI-08) applied to the confirmed requirements; provisional until the design phase confirms it (UI-05) |
 | `toolchain_location` | `permissions` and the size zones (REL-03); in the large zone a preference of the user, in autonomous mode fixed to "directly from the source" |
 | `version` | the first version follows from `scope` (PLN-19) |
 
@@ -382,40 +388,45 @@ are hard to remove completely.
 
 ## PLN-15 Inbox: collect, incorporate, clean up
 
-**Rule.** Everything the user brings goes into the folder `inbox/` (ignored by Git). If the user uploads something in
-the chat and the tool has file access, the assistant stores it in `inbox/` as well. Each item is listed in
-`records/inbox-index.md`: relevant or not, where it was incorporated, keep or delete.
+**Rule.** Everything the user brings goes into the folder `inbox/` (ignored by Git, never in the image): files, images,
+documents, and whole programs or repositories that are to be converted, rebuilt or built in. Whenever the assistant
+needs material from the user, it says where to put it: "please put it into `inbox/` or give it to me here in the
+chat"; if the user uploads something in the chat and the tool has file access, the assistant stores it in `inbox/`
+itself. Each item is listed in `records/inbox-index.md`: relevant or not, where it was incorporated, keep or delete.
 
 Everything relevant is incorporated into the project: into the plan, the documentation or test fixtures; images go
-into `docs/assets/` only with the user's consent. Personal data never enters Git. At the end the assistant asks what
-in `inbox/` should be kept and what may be deleted (FIN-07).
+into `docs/assets/` only with the user's consent. Personal data never enters Git. An item that has been worked through
+moves to `inbox/processed/`, so the folder shows what is still open. At the end both are deleted: deleting is the
+default, and the assistant shows the list and asks once whether everything may go (FIN-07).
 
 **Why.** User material is the most precise description of the program, but it often contains personal data. One known
-place, ignored by Git, keeps it available and safe; the index makes sure nothing is forgotten.
+place, ignored by Git, keeps it available and safe; the index and the processed folder make sure nothing is forgotten.
 
 **Rejected alternatives.** "Commit the material for traceability": personal data would stay in the Git history
-forever. "Keep it only in the chat": the next session or another agent would not see it.
+forever. "Keep it only in the chat": the next session or another agent would not see it. "Delete without asking": the
+inbox may hold the user's only copy.
 
-**Applies when.** Whenever the user provides files, images or documents.
-
+**Applies when.** Whenever the user provides files, images, documents, programs or repositories.
 ---
 
-## PLN-16 Design phase for web interfaces
+## PLN-16 Design phase
 
-**Rule.** If the program has a web interface, a design phase comes before the first interface is implemented:
+**Rule.** Before the first screen of the Vue app is implemented, a design phase comes:
 
-1. Capture the user's style: wishes, examples, material in `inbox/`.
-2. Build two to three design directions as clickable HTML prototypes in the playground (`playground/design/`, PLN-20).
+1. Capture the user's style: wishes, examples, material in `inbox/`; when converting, the screenshots of the old
+   interface (CNV-02).
+2. Build two to three design directions as clickable prototypes in the playground (`playground/design/`, PLN-20), with
+   Bootstrap and the tokens (UI-06, UI-11).
 3. The user chooses one. The design direction is a preference: the directions are shown side by side as equals,
    without a recommendation (PRI-09).
 4. Record the result in `records/design/`: the directions with screenshots, the choice and its reason.
 5. Write the design tokens into `ui.json`.
-6. Build the style guide page `/styleguide` (development mode only).
+6. Check the workbench (UI-12) with the new tokens, including the contrast measurement (UI-14).
 7. Then implement the interface; the prototypes are deleted with the playground topic.
 
-The design phase is a planned step of the plan and ends by confirming the frontend levels (UI-05). The prototypes are
-playground code, never product code (PLN-14). Playwright (building block) lets the assistant see, test and check the
-accessibility of the interface (UI).
+The design phase is a planned step of the plan and also confirms which building blocks of the interface the program
+needs (BLK-04). The prototypes are playground code, never product code (PLN-14). Playwright lets the assistant see,
+test and check the accessibility of the interface.
 
 **Why.** Users judge an interface by seeing and clicking it, not by reading about it. Choosing between concrete
 directions early is cheaper than reworking a finished interface.
@@ -423,29 +434,31 @@ directions early is cheaper than reworking a finished interface.
 **Rejected alternatives.** "Describe the design in words and build it": the user sees it for the first time when
 changing it is expensive. "One prototype only": the user has nothing to compare it with.
 
-**Applies when.** The program has a web interface.
-
+**Applies when.** Every new program, and conversions whose interface is rebuilt.
 ---
 
-## PLN-17 Converting an existing program
+## PLN-17 Converting or extending an existing program
 
-**Rule.** When the user brings an existing program or repository, the agent loads `conversion.md` and follows it
-(CNV-01 to CNV-10). In short: what already meets the rules stays as it is; what is built differently is rebuilt to
-the standard. The agent offers two ways (Aquarium into the existing repository, or the program into the template) with
-a recommendation by the source material; the user decides. Inventory, deviation report, characterisation tests and a
-migration path for user data come before any change. Planning follows the same phases and mandatory items as a new
-project, plus `conversion_path` and `migration` (PLN-05).
+**Rule.** When the user brings an existing program or repository (`start_kind`, PLN-02), the agent loads
+`conversion.md` and follows it (CNV-01 to CNV-10). In short: as much as possible is kept; what already meets the rules
+stays as it is, what does not is rebuilt to the standard and the old part removed. Function and look are kept as
+exactly as possible unless the user wants changes (CNV-03, CNV-05). The agent offers two ways (Aquarium into the
+existing repository, or the program into the template) with a recommendation by the source material; the user
+decides. Inventory, deviation report, characterisation tests and a migration path for user data come before any
+change. **Extending** an existing program always starts with this conversion; the extension follows in its own
+milestone. A program that already follows the current Aquarium standard goes straight to the extension; one built on
+an older Aquarium version is first brought up to date (REL-12). Planning follows the same phases and mandatory items as
+a new project, plus `conversion_path` and `migration` (PLN-05).
 
-**Why.** Rebuilding a working program without first pinning down its behaviour loses features nobody remembered to
-mention, and its users' data needs a safe way across. The details only matter for conversions, so they live in a file
-of their own.
+**Why.** Rebuilding a working program without first pinning down its behaviour and look loses features and details
+nobody remembered to mention, and its users' data needs a safe way across. Extending a program that does not follow
+the rules would build new code on two sets of rules.
 
 **Rejected alternatives.** "Start over from the template and port features": undocumented behaviour gets lost, and
 user data has no migration path. "Keep the existing program as it is and add Aquarium around it": the project would
-follow two sets of rules.
+follow two sets of rules. "Extend first, convert later": the extension would be built twice.
 
 **Applies when.** The user brings an existing program.
-
 ---
 
 ## PLN-18 Extension cycles: the program keeps growing, always by the rules

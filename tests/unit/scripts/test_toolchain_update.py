@@ -7,6 +7,7 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Any
+from urllib.error import URLError
 
 import pytest
 from packaging.tags import Tag
@@ -97,6 +98,17 @@ def test_an_unchanged_file_keeps_its_release_and_a_changed_one_has_none() -> Non
     fields = {k: v for k, v in entry.items() if k not in ("from", "release")}
     assert recorded.entry(fields)["release"] == "toolchain-2026-01-01"
     assert "release" not in recorded.entry({**fields, "sha256": "f" * 64})
+
+
+def test_a_pool_file_is_checked_under_the_place_it_was_recorded_from() -> None:
+    urls = toolchain.pool_urls("20260101T000000Z", "pool/main/o/openssl/libssl3.deb")
+    entry = {"name": "libssl3.deb", "kind": "deb", "sha256": "1" * 64, "from": "release"}
+    entry["source"] = urls[1]
+    recorded = toolchain.Recorded([entry])
+    assert recorded.expected_at(urls, None) == "1" * 64
+    with pytest.raises(SystemExit, match="changed since it was recorded"):
+        recorded.expected_at(urls, "2" * 64)
+    assert toolchain.Recorded([]).expected_at(urls, "3" * 64) == "3" * 64
 
 
 REGISTRY = "https://registry.npmjs.org/"
@@ -194,12 +206,12 @@ def test_an_npm_tarball_must_match_the_integrity_of_the_lock_file(tmp_path: Path
     assert not path.exists()
 
 
-def test_a_copyleft_npm_package_gets_its_source_archive_beside_the_ubuntu_sources(
+def test_a_copyleft_npm_package_gets_its_source_archive_beside_the_debian_sources(
     monkeypatch: pytest.MonkeyPatch, targets: Path
 ) -> None:
-    ubuntu = _tool("acl_2.3.2.dsc", "ubuntu", kind="source", arch="any", **{"from": "sources"})
+    debian = _tool("acl_2.3.2.dsc", "debian", kind="source", arch="any", **{"from": "sources"})
     sources = '[npm_sources]\nlightningcss = "https://example.org/v{version}.tar.gz"\n\n'
-    targets.write_text(HEAD + sources + _block(**ubuntu), encoding="utf-8")
+    targets.write_text(HEAD + sources + _block(**debian), encoding="utf-8")
     loaded: list[tuple[str, str]] = []
 
     def store(folder: Path, name: str, url: str, expected: str | None) -> tuple[str, int]:
@@ -368,3 +380,35 @@ def test_a_failed_npm_update_puts_the_old_lock_file_back(
     with pytest.raises(SystemExit):
         toolchain.update_npm(toolchain.Recorded([]))
     assert lock.read_text(encoding="utf-8") == "old"
+
+
+def test_debian_packages_come_from_the_snapshot_then_the_main_archives() -> None:
+    """The security updates live in an archive of their own; the snapshot mirrors both."""
+    path = "pool/main/g/git/git_1_amd64.deb"
+    assert toolchain.pool_urls("20261021T000000Z", path) == [
+        f"https://snapshot.debian.org/archive/debian/20261021T000000Z/{path}",
+        f"https://snapshot.debian.org/archive/debian-security/20261021T000000Z/{path}",
+        f"https://deb.debian.org/debian/{path}",
+        f"https://security.debian.org/debian-security/{path}",
+    ]
+
+
+def test_a_pool_file_is_taken_from_the_first_place_that_has_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    tried: list[str] = []
+
+    def store(_folder: Path, _name: str, url: str, expected: str | None) -> tuple[str, int]:
+        tried.append(url)
+        if "deb.debian.org" in url:
+            return expected or "", 7
+        if "debian-security" in url:
+            raise toolchain.MismatchError("cut short")
+        raise URLError("not here")
+
+    monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path)
+    monkeypatch.setattr(toolchain, "store", store)
+    digest, size, url = toolchain.store_pool("debs", "a.deb", "pool/a.deb", "1", "abc")
+    assert (digest, size) == ("abc", 7)
+    assert url == tried[-1] == "https://deb.debian.org/debian/pool/a.deb"
+    assert len(tried) == 3

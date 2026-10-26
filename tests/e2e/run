@@ -68,27 +68,22 @@ check "the environment overrides a stored value" 0 '"source": "environment"' \
 check "an invalid environment value stops the start" 3 "LOG_LEVEL|log.level" app -e LOG_LEVEL=loud -- status
 check "the program directory is not writable, even without --read-only" 1 "Permission denied" \
   docker run --rm --network none --entrypoint python3 "$image" -c "open('/app/x', 'w')"
-# aquarium:begin block vue
 check "Node.js, node_modules and the Vue sources stay out of the image" 1 "" \
   docker run --rm --network none --entrypoint sh "$image" \
   -c 'test -e /app/frontend || command -v node || find / -xdev -name node_modules | grep -q .'
-# aquarium:end block vue
 # aquarium:begin block example
 check "a path outside the volumes is refused" 5 "/etc/passwd" app type file /etc/passwd
 check "a folder in the volume is listed" 0 "settings/" app dir file /data
 # aquarium:end block example
 check "the image has a health check" 0 "health" \
   docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$image"
-# aquarium:begin block user-db
 check "the user database dumps to the data volume" 0 '"folder": "/data/dumps/' app dump --dry-run --json
-# aquarium:end block user-db
 # aquarium:begin block reference-db
 check "the reference database is built into the image" 0 "" \
   docker run --rm --network none --entrypoint test "$image" -f /app/data/reference.sqlite
 check "the seeds stay out of the image" 1 "" \
   docker run --rm --network none --entrypoint test "$image" -e /app/data/seed/media_type.csv
 # aquarium:end block reference-db
-# aquarium:begin block backup
 
 backup_round_trip() {  # backup, change, restore by another user ID in group 0, check
   local name
@@ -108,7 +103,6 @@ checked_without_program() {  # BAK-03: tar and sha256sum are enough
 
 check "a backup is restored with real volumes" 0 "Sprache: de" backup_round_trip
 check "a backup checks without the program" 0 "OK" checked_without_program
-# aquarium:end block backup
 # aquarium:begin block example
 
 stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finishes the job
@@ -134,50 +128,6 @@ check "a job writes its checksum files" 0 "finished" app run checksum /data/sett
 check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_and_resumed
 # aquarium:end block example
 
-# aquarium:begin block web-flask
-
-web_round_trip() (  # serve with a published port: health, headers, setup code, password, login, docker stop
-  container=$run_id-web
-  jar=$(mktemp)
-  trap 'docker rm --force "$container" >/dev/null 2>&1; rm -f "$jar"' EXIT
-  docker run -d --name "$container" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-    -p 127.0.0.1::8080 -v "$data:/data" -v "$backups:/backups" "$image" serve >/dev/null
-  port=$(docker port "$container" 8080/tcp | head -1 | sed 's/.*://')
-  base=http://127.0.0.1:$port
-  for _ in $(seq 100); do  # until it answers, at most 20 seconds
-    curl -fsS "$base/health" >/dev/null 2>&1 && break
-    sleep 0.2
-  done
-  curl -fsS "$base/health" | grep -qx healthy || { echo "no healthy answer"; docker logs "$container"; return 1; }
-  curl -sSI "$base/login" | grep -qi "^content-security-policy: default-src 'self'" || { echo "no CSP"; return 1; }
-  ! curl -sSI "$base/login" | grep -qi "^server:" || { echo "a Server header"; return 1; }
-  [[ $(curl -s -o /dev/null -w '%{redirect_url}' "$base/status") == */setup ]] || { echo "no way to the setup"; return 1; }
-  docker logs "$container" 2>&1 | grep -q "event=web_setup_code" || { echo "no setup code in the log"; return 1; }
-  [[ $(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$base/login") == 400 ]] \
-    || { echo "an unknown host was answered"; return 1; }
-  printf 'e2e password\n' | docker exec -i "$container" python3 -m app edit password >/dev/null \
-    || { echo "edit password failed"; return 1; }
-  page=$(curl -sS -c "$jar" -b "$jar" "$base/login")
-  token=$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' <<<"$page" | head -1)
-  [[ -n $token ]] || { echo "no CSRF token in the login form"; return 1; }
-  code=$(curl -sS -o /dev/null -w '%{http_code}' -c "$jar" -b "$jar" --data-urlencode "csrf_token=$token" \
-    --data-urlencode "password=e2e password" "$base/login")
-  [[ $code == 302 ]] || { echo "login answered $code"; return 1; }
-  curl -sS -b "$jar" "$base/status" | grep -q "<h1>Status</h1>" || { echo "no status page after login"; return 1; }
-  curl -sS -b "$jar" "$base/status" | grep -q 'src="/static/build/vue/islands.js"' || { echo "no island"; return 1; }  # aquarium:block vue
-  curl -fsS -o /dev/null "$base/static/build/vue/vendor.js" || { echo "no Vue build"; return 1; }  # aquarium:block vue
-  curl -fsS -b "$jar" "$base/api/events" | grep -q '"events"' || { echo "no events as JSON"; return 1; }  # aquarium:block vue
-  curl -sS -b "$jar" "$base/app/events" | grep -q 'src="/static/build/vue/app.js"' || { echo "no app"; return 1; }  # aquarium:block vue-app
-  docker stop --timeout 30 "$container" >/dev/null
-  code=$(docker wait "$container")
-  docker logs "$container" 2>&1 | grep -q "event=web_stopped" || { echo "no web_stopped"; return 1; }
-  [[ $code -eq 0 ]] || { echo "exit $code after docker stop"; return 1; }
-  echo "web ok"
-)
-
-check "the web interface serves, signs in and stops cleanly" 0 "web ok" web_round_trip
-# aquarium:end block web-flask
-# aquarium:begin block web-django
 
 django_account() {  # manage migrates Django's database and creates the first account, read-only and as any user
   app --user 4321:0 -e DJANGO_SUPERUSER_PASSWORD="e2e password phrase" -- \
@@ -186,7 +136,6 @@ django_account() {  # manage migrates Django's database and creates the first ac
 }
 
 check "manage creates the first account in Django's database" 0 "no issues" django_account
-# aquarium:end block web-django
 
 if ((failures > 0)); then
   echo "e2e: $failures failed" >&2

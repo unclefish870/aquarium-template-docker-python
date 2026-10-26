@@ -16,7 +16,7 @@ from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.platform import locks  # aquarium:block jobs
+from app.platform import locks
 from conftest import ROOT, Run
 
 type Cli = Callable[..., Run]
@@ -77,7 +77,6 @@ def test_an_unknown_backup_is_reported(cli: Cli) -> None:
     assert "There is no backup" in run.stderr
 
 
-# aquarium:begin block jobs
 def test_restore_is_refused_while_a_job_runs(cli: Cli, paths: AppPaths) -> None:
     cli("status")  # migrates the user database
     name = json.loads(cli("backup", "--json").stdout)["name"]
@@ -91,9 +90,6 @@ def test_restore_is_refused_while_a_job_runs(cli: Cli, paths: AppPaths) -> None:
         run = cli("restore", name, "--yes")
     assert run.code == ExitCode.BLOCKED
     assert "jobs are running (5)" in run.stderr
-
-
-# aquarium:end block jobs
 
 
 @pytest.fixture
@@ -135,7 +131,6 @@ def test_a_backup_is_made_before_a_migration(
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
 
 
-# aquarium:begin block user-db
 def _update(program: AppPaths) -> Path:
     """A program version with one more migration."""
     step = program.migrations / "user" / "0009_tag.sql"
@@ -171,7 +166,6 @@ def test_after_a_failed_update_the_older_program_rolls_back(program: AppPaths) -
     assert "Sprache: de" in status.stdout
 
 
-# aquarium:end block user-db
 def test_an_invalid_schedule_time_stops_the_start(program: AppPaths) -> None:
     config = program.config / "backend" / "app_config.yaml"
     config.write_text(

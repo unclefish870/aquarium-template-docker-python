@@ -63,33 +63,35 @@ allowed folders, is no program error: its message explains what to change, witho
 | `settings_damaged` | warning | the user settings file could not be read; it was kept as `kept_as` and recreated |
 | `log_files_unavailable` | warning | the log files could not be opened; the program logs to stderr only (`reason`) |
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
-| `migration_applied` | info | a database migration was applied: `database`, `version` | <!-- aquarium:block user-db --> |
-| `dump_written` | info | `dump` wrote CSV files: `folder`, `tables`, `rows` | <!-- aquarium:block user-db --> |
+| `migration_applied` | info | a database migration was applied: `database`, `version` | |
+| `dump_written` | info | `dump` wrote CSV files: `folder`, `tables`, `rows` | |
 | `reference_built` | info | the reference database was built from its seeds: `rows` | <!-- aquarium:block reference-db --> |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `dump --reference` saves the changes | <!-- aquarium:block reference-db --> |
-| `job_started` | info | a job started, or was resumed or retried: `job`, `task` | <!-- aquarium:block jobs --> |
-| `job_finished` | info | a job ended: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | <!-- aquarium:block jobs --> |
-| `job_item_failed` | warning | an item of a job failed and the job went on: `item`, `error`; unexpected errors at level error with `error_id` | <!-- aquarium:block jobs --> |
-| `job_stop_requested` | info | `stop job` asked a job to stop | <!-- aquarium:block jobs --> |
+| `job_started` | info | a job started, or was resumed or retried: `job`, `task` | |
+| `job_finished` | info | a job ended: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | |
+| `job_item_failed` | warning | an item of a job failed and the job went on: `item`, `error`; unexpected errors at level error with `error_id` | |
+| `job_stop_requested` | info | `stop job` asked a job to stop | |
 | `job_undone` | info | `undo job` brought back the files of a job: `restored`, `removed` | <!-- aquarium:block data-protection --> |
 | `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
-| `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed` | <!-- aquarium:block backup --> |
-| `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | <!-- aquarium:block backup --> |
-| `backup_restored` | info | a backup was restored: `backup`, `files`, `safety_backup` | <!-- aquarium:block backup --> |
+| `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed` | |
+| `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | |
+| `backup_restored` | info | a backup was restored: `backup`, `files`, `safety_backup` | |
 | `notification_failed` | warning | a notification could not be sent: `title` | <!-- aquarium:block notifications --> |
-| `password_changed` | info | a password of the web interface was set: with Flask the one password (`replaced` tells whether one existed), with Django any account's, wherever it was set (`user`) | <!-- aquarium:block web --> |
-| `web_started` | info | `serve` answers on `port`; `scheduler` tells whether the daily backup runs | <!-- aquarium:block web --> |
-| `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | <!-- aquarium:block web --> |
-| `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | <!-- aquarium:block web --> |
-| `web_setup_code` | warning | no password is set yet (Flask), or no account exists yet (Django): `code` is the one-time code for the first setup in the browser, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows | <!-- aquarium:block web --> |
-| `login_succeeded` | info | a browser signed in: `client`, with Django `user` | <!-- aquarium:block web --> |
-| `login_failed` | warning | a wrong password, user name or one-time code: `client`, `form` (`login`, `setup`, `password`); every failure doubles the wait before the next attempt | <!-- aquarium:block web --> |
-| `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | <!-- aquarium:block web --> |
-| `account_created` | info | an account was created, on the setup page, in the admin or with `manage`: `user`, `staff` | <!-- aquarium:block web-django --> |
-| `web_migration_applied` | info | a migration of Django's database `/data/web.sqlite` was applied: `migration` | <!-- aquarium:block web-django --> |
+| `password_changed` | info | a password of the web interface was set: with Flask the one password (`replaced` tells whether one existed), with Django any account's, wherever it was set (`user`) | |
+| `web_started` | info | `serve` answers on `port`; `cores` and `quota` as measured, `workers` started (`workers_by_cores` by the rule 2 to 4), `threads` per worker | |
+| `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
+| `process_restarted` | warning | a child of `serve` (`child`: `web` or `worker`) ended with `exit_code` and starts again after `pause` seconds | |
+| `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
+| `memory_stage` | warning | the memory emergency mode changed to `stage` with `workers` web workers (`reason`, `used`, `limit`, `pressure`) | |
+| `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | |
+| `web_setup_code` | warning | no password is set yet (Flask), or no account exists yet (Django): `code` is the one-time code for the first setup in the browser, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows | |
+| `login_succeeded` | info | a browser signed in: `client`, with Django `user` | |
+| `login_failed` | warning | a wrong password, user name or one-time code: `client`, `form` (`login`, `setup`, `password`); every failure doubles the wait before the next attempt | |
+| `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
+| `account_created` | info | an account was created, on the setup page, in the admin or with `manage`: `user`, `staff` | |
+| `web_migration_applied` | info | a migration of Django's database `/data/web.sqlite` was applied: `migration` | |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
-<!-- aquarium:begin block jobs -->
 ### Jobs
 
 Batch work runs as a job, started with `run <task>`. A job saves its progress after every
@@ -99,7 +101,6 @@ without that, for example after a crash, shows as `interrupted`; `run` of the sa
 jobs, `type job <id>` shows one with its failed items. A job with failed items ends with the exit code of its worst
 failure (`1` before `4` before `5`), a stopped one with `130`. `compose.yaml` gives a stopping container 60 seconds.
 
-<!-- aquarium:end block jobs -->
 ### Health check
 
 `health` checks that `/data` is writable and the settings can be read. It prints `healthy`, or `unhealthy` with the
@@ -111,7 +112,6 @@ containers run it as their Docker `HEALTHCHECK`.
 `status` shows version, platform, language, whether log files are on, and the free space of `/data` and `/backups`.
 It warns when `/backups` is on the same disk as `/data`. `status --json` gives the same for scripts.
 
-<!-- aquarium:begin block web -->
 ### Web interface
 
 `serve` starts the web interface on port 8080 of the container. The image runs it when the container gets no command;
@@ -130,13 +130,6 @@ with an unknown name is refused (`request_rejected`). The status page shows the 
 the last backup and the recent warnings and errors with their error IDs. During a restore every page shows a maintenance
 page.
 
-<!-- aquarium:end block web -->
-<!-- aquarium:begin block web-flask -->
-The interface has one password. With `terminal`, `docker exec -it <container> myprog edit password` sets the first
-one; `edit password` also replaces a forgotten password, and every browser signed in with the old one is signed out.
-
-<!-- aquarium:end block web-flask -->
-<!-- aquarium:begin block web-django -->
 The interface has accounts. The first one is an administrator; administrators change the settings, make and restore
 backups, continue and stop jobs, see the recent events and manage the accounts in the admin under `/admin/`. Everyone
 else sees the status page without the events, which name client addresses and accounts, and changes their own password
@@ -147,17 +140,12 @@ are `--dry-run`, `--json` and `--yes` before `manage`. `createsuperuser` lets yo
 question "Bypass", or `DJANGO_SUPERUSER_PASSWORD` with `--noinput`); choose a long password anyway. Accounts and
 sessions are kept in `/data/web.sqlite`, whose migrations run at the start of `serve` and `manage`, after a backup.
 
-<!-- aquarium:end block web-django -->
-<!-- aquarium:begin block vue -->
 On the status page, a filter above the recent events narrows them by text and level as you type; the counts and the
 table follow at once.
 
-<!-- aquarium:end block vue -->
-<!-- aquarium:begin block vue-app -->
 The page **App** (`/app/`) shows the events by level and the newest one, and the events with the same filter. It
 switches between its views without loading a new page; a link to a view, or a reload, opens that view.
 
-<!-- aquarium:end block vue-app -->
 
 ---
 
@@ -219,33 +207,35 @@ ein Pfad außerhalb der erlaubten Ordner, ist kein Programmfehler: Ihre Meldung 
 | `settings_damaged` | warning | die Einstellungsdatei war nicht lesbar; sie wurde als `kept_as` aufbewahrt und neu angelegt |
 | `log_files_unavailable` | warning | die Log-Dateien ließen sich nicht öffnen; das Programm loggt nur auf stderr (`reason`) |
 | `secret_from_environment` | warning | ein Secret wurde aus einer einfachen Umgebungsvariablen statt aus einer Datei gelesen |
-| `migration_applied` | info | eine Datenbankmigration wurde angewendet: `database`, `version` | <!-- aquarium:block user-db --> |
-| `dump_written` | info | `dump` hat CSV-Dateien geschrieben: `folder`, `tables`, `rows` | <!-- aquarium:block user-db --> |
+| `migration_applied` | info | eine Datenbankmigration wurde angewendet: `database`, `version` | |
+| `dump_written` | info | `dump` hat CSV-Dateien geschrieben: `folder`, `tables`, `rows` | |
 | `reference_built` | info | die Referenzdatenbank wurde aus ihren Seeds gebaut: `rows` | <!-- aquarium:block reference-db --> |
 | `reference_kept` | warning | der Dev-Container hat eine seit ihrem letzten Bau geänderte Referenzdatenbank behalten, obwohl ein Seed neuer ist; `dump --reference` sichert die Änderungen | <!-- aquarium:block reference-db --> |
-| `job_started` | info | ein Job wurde gestartet, fortgesetzt oder wiederholt: `job`, `task` | <!-- aquarium:block jobs --> |
-| `job_finished` | info | ein Job endete: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | <!-- aquarium:block jobs --> |
-| `job_item_failed` | warning | ein Element eines Jobs ist fehlgeschlagen, der Job lief weiter: `item`, `error`; unerwartete Fehler auf Stufe error mit `error_id` | <!-- aquarium:block jobs --> |
-| `job_stop_requested` | info | `stop job` hat einen Job gebeten anzuhalten | <!-- aquarium:block jobs --> |
+| `job_started` | info | ein Job wurde gestartet, fortgesetzt oder wiederholt: `job`, `task` | |
+| `job_finished` | info | ein Job endete: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | |
+| `job_item_failed` | warning | ein Element eines Jobs ist fehlgeschlagen, der Job lief weiter: `item`, `error`; unerwartete Fehler auf Stufe error mit `error_id` | |
+| `job_stop_requested` | info | `stop job` hat einen Job gebeten anzuhalten | |
 | `job_undone` | info | `undo job` hat die Dateien eines Jobs zurückgeholt: `restored`, `removed` | <!-- aquarium:block data-protection --> |
 | `tool_failed` | warning | ein externes Programm ist fehlgeschlagen: `tool`, `returncode`, gekürzter `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
-| `backup_created` | info | eine Sicherung wurde angelegt: `backup`, `reason`, `files`, `size`, `removed` | <!-- aquarium:block backup --> |
-| `backup_failed` | error | eine Sicherung ist fehlgeschlagen: `backup`, `reason`, `error` | <!-- aquarium:block backup --> |
-| `backup_restored` | info | eine Sicherung wurde wiederhergestellt: `backup`, `files`, `safety_backup` | <!-- aquarium:block backup --> |
+| `backup_created` | info | eine Sicherung wurde angelegt: `backup`, `reason`, `files`, `size`, `removed` | |
+| `backup_failed` | error | eine Sicherung ist fehlgeschlagen: `backup`, `reason`, `error` | |
+| `backup_restored` | info | eine Sicherung wurde wiederhergestellt: `backup`, `files`, `safety_backup` | |
 | `notification_failed` | warning | eine Benachrichtigung konnte nicht gesendet werden: `title` | <!-- aquarium:block notifications --> |
-| `password_changed` | info | ein Passwort der Weboberfläche wurde gesetzt: bei Flask das eine Passwort (`replaced` sagt, ob es schon eines gab), bei Django das eines beliebigen Kontos, wo immer es gesetzt wurde (`user`) | <!-- aquarium:block web --> |
-| `web_started` | info | `serve` antwortet auf `port`; `scheduler` sagt, ob die tägliche Sicherung läuft | <!-- aquarium:block web --> |
-| `web_stopped` | info | `serve` endete nach `docker stop` oder Strg+C | <!-- aquarium:block web --> |
-| `web_request` | info | eine Anfrage an die Weboberfläche: `method`, `path` ohne Query-String, `status`, `ms`; `/health` wird nicht protokolliert | <!-- aquarium:block web --> |
-| `web_setup_code` | warning | es ist noch kein Passwort gesetzt (Flask) oder es gibt noch kein Konto (Django): `code` ist der Einmal-Code für die erste Einrichtung im Browser; gültig, bis sie erledigt ist oder das Programm neu startet; ein Fehler, wenn `log.level` Warnungen ausblendet, damit er immer erscheint | <!-- aquarium:block web --> |
-| `login_succeeded` | info | ein Browser hat sich angemeldet: `client`, bei Django `user` | <!-- aquarium:block web --> |
-| `login_failed` | warning | ein falsches Passwort, ein falscher Benutzername oder Einmal-Code: `client`, `form` (`login`, `setup`, `password`); jeder Fehlversuch verdoppelt die Wartezeit bis zum nächsten | <!-- aquarium:block web --> |
-| `request_rejected` | warning | eine Anfrage wurde abgelehnt: `reason` (`host`: ein Hostname, der nicht in `web.allowed_hosts` steht; `csrf`: ein fehlendes oder falsches CSRF-Token), `path` | <!-- aquarium:block web --> |
-| `account_created` | info | ein Konto wurde angelegt, auf der Einrichtungsseite, im Admin oder mit `manage`: `user`, `staff` | <!-- aquarium:block web-django --> |
-| `web_migration_applied` | info | eine Migration von Djangos Datenbank `/data/web.sqlite` wurde angewendet: `migration` | <!-- aquarium:block web-django --> |
+| `password_changed` | info | ein Passwort der Weboberfläche wurde gesetzt: bei Flask das eine Passwort (`replaced` sagt, ob es schon eines gab), bei Django das eines beliebigen Kontos, wo immer es gesetzt wurde (`user`) | |
+| `web_started` | info | `serve` antwortet auf `port`; `cores` und `quota` wie gemessen, `workers` gestartet (`workers_by_cores` nach der Regel 2 bis 4), `threads` je Worker | |
+| `web_stopped` | info | `serve` endete nach `docker stop` oder Strg+C | |
+| `process_restarted` | warning | ein Kindprozess von `serve` (`child`: `web` oder `worker`) endete mit `exit_code` und startet nach `pause` Sekunden neu | |
+| `process_failed` | error | ein Kindprozess endete binnen zehn Minuten zu oft; `serve` hält an, Dockers Neustart-Regel übernimmt | |
+| `memory_stage` | warning | der Notbetrieb bei Speicherknappheit wechselte auf `stage` mit `workers` Web-Workern (`reason`, `used`, `limit`, `pressure`) | |
+| `web_request` | info | eine Anfrage an die Weboberfläche: `method`, `path` ohne Query-String, `status`, `ms`; `/health` wird nicht protokolliert | |
+| `web_setup_code` | warning | es ist noch kein Passwort gesetzt (Flask) oder es gibt noch kein Konto (Django): `code` ist der Einmal-Code für die erste Einrichtung im Browser; gültig, bis sie erledigt ist oder das Programm neu startet; ein Fehler, wenn `log.level` Warnungen ausblendet, damit er immer erscheint | |
+| `login_succeeded` | info | ein Browser hat sich angemeldet: `client`, bei Django `user` | |
+| `login_failed` | warning | ein falsches Passwort, ein falscher Benutzername oder Einmal-Code: `client`, `form` (`login`, `setup`, `password`); jeder Fehlversuch verdoppelt die Wartezeit bis zum nächsten | |
+| `request_rejected` | warning | eine Anfrage wurde abgelehnt: `reason` (`host`: ein Hostname, der nicht in `web.allowed_hosts` steht; `csrf`: ein fehlendes oder falsches CSRF-Token), `path` | |
+| `account_created` | info | ein Konto wurde angelegt, auf der Einrichtungsseite, im Admin oder mit `manage`: `user`, `staff` | |
+| `web_migration_applied` | info | eine Migration von Djangos Datenbank `/data/web.sqlite` wurde angewendet: `migration` | |
 | `external_message` | jede | eine Meldung einer Bibliothek, mit `logger` und `msg` |
 
-<!-- aquarium:begin block jobs -->
 ### Jobs
 
 Stapelarbeit läuft als Job, gestartet mit `run <aufgabe>`. Ein Job speichert seinen Fortschritt nach je
@@ -256,7 +246,6 @@ fehlgeschlagenen Elemente. Ein Job, dessen Prozess ohne das endete, etwa nach ei
 fehlgeschlagenen Elementen. Ein Job mit fehlgeschlagenen Elementen endet mit dem Exit-Code seines schwersten Fehlers
 (`1` vor `4` vor `5`), ein angehaltener mit `130`. `compose.yaml` gibt einem anhaltenden Container 60 Sekunden.
 
-<!-- aquarium:end block jobs -->
 ### Health-Check
 
 `health` prüft, dass `/data` beschreibbar ist und die Einstellungen lesbar sind. Der Befehl gibt `healthy` aus oder
@@ -268,7 +257,6 @@ gescheiterte Prüfung `start`. Web-Container nutzen ihn als Docker-`HEALTHCHECK`
 `status` zeigt Version, Plattform, Sprache, ob Log-Dateien an sind, und den freien Platz von `/data` und `/backups`.
 Er warnt, wenn `/backups` auf derselben Platte liegt wie `/data`. `status --json` liefert dasselbe für Skripte.
 
-<!-- aquarium:begin block web -->
 ### Weboberfläche
 
 `serve` startet die Weboberfläche auf Port 8080 des Containers. Das Image führt es aus, wenn der Container keinen
@@ -288,14 +276,6 @@ Anfrage mit unbekanntem Namen wird abgelehnt (`request_rejected`). Die Statussei
 unterbrochene Jobs, die letzte Sicherung und die letzten Warnungen und Fehler mit ihren Fehler-IDs. Während einer
 Wiederherstellung zeigt jede Seite eine Wartungsseite.
 
-<!-- aquarium:end block web -->
-<!-- aquarium:begin block web-flask -->
-Die Oberfläche hat ein Passwort. Bei `terminal` setzt `docker exec -it <container> myprog edit password` das erste;
-`edit password` ersetzt auch ein vergessenes Passwort, und jeder Browser, der mit dem alten angemeldet ist, wird
-abgemeldet.
-
-<!-- aquarium:end block web-flask -->
-<!-- aquarium:begin block web-django -->
 Die Oberfläche hat Konten. Das erste ist ein Administrator; Administratoren ändern die Einstellungen, legen Sicherungen
 an und stellen sie wieder her, setzen Jobs fort und halten sie an und sehen die letzten Ereignisse und verwalten die
 Konten im Admin unter `/admin/`. Alle anderen sehen die Statusseite ohne die Ereignisse, die Client-Adressen und Konten
@@ -307,15 +287,10 @@ abgelehnt, ebenso `--dry-run`, `--json` und `--yes` vor `manage`. `createsuperus
 Passwort. Konten und Sitzungen liegen in `/data/web.sqlite`, deren Migrationen beim Start von `serve` und `manage`
 laufen, nach einer Sicherung.
 
-<!-- aquarium:end block web-django -->
-<!-- aquarium:begin block vue -->
 Auf der Statusseite engt ein Filter über den letzten Ereignissen diese beim Tippen nach Text und Stufe ein; Zähler
 und Tabelle folgen sofort.
 
-<!-- aquarium:end block vue -->
-<!-- aquarium:begin block vue-app -->
 Die Seite **App** (`/app/`) zeigt die Ereignisse nach Stufe und das neueste, und die Ereignisse mit demselben Filter.
 Sie wechselt zwischen ihren Ansichten, ohne eine neue Seite zu laden; ein Link auf eine Ansicht oder ein Neuladen
 öffnet diese Ansicht.
 
-<!-- aquarium:end block vue-app -->

@@ -1,6 +1,6 @@
-// Builds the Vue islands (and the app) into the web interface's static folder (UI-09, UI-10). The files keep
-// fixed names, so the pages link them without a manifest; the folder is never committed. Vitest runs the
-// component tests with the same configuration.
+// Builds the Vue app into the web interface's static folder (UI-05, UI-10). The files keep fixed names until
+// M6 C1 (hashed names and a manifest); the folder is never committed. Vitest runs the component tests with the same
+// configuration.
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vitest/config";
 
@@ -19,8 +19,7 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     rolldownOptions: {
       input: {
-        islands: "src/islands.ts",
-        app: "src/app/main.ts", // aquarium:block vue-app
+        app: "src/app/main.ts",
       },
       output: {
         entryFileNames: "[name].js",

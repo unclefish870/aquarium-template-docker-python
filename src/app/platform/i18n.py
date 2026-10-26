@@ -54,17 +54,14 @@ class Translator:
         """Tells whether a key exists."""
         return key in self._texts[self.language]
 
-    # aquarium:begin block vue
     def templates(self, *prefixes: str) -> dict[str, str]:
-        """Returns the texts below the prefixes with their placeholders, for Vue (UI-09)."""
+        """Returns the texts below the prefixes with their placeholders, for Vue (UI-15)."""
         texts = self._texts[self.language]
         return {
             key: text
             for key, text in texts.items()
             if any(key.startswith(f"{prefix}.") for prefix in prefixes)
         }
-
-    # aquarium:end block vue
 
 
 def load_texts(folder: Path) -> dict[str, dict[str, str]]:

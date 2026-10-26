@@ -7,22 +7,23 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 ---
 
-## BAK-01 Backup is a default-kept block
+## BAK-01 Backup is part of the core
 
-**Rule.** The `backup` block stays unless the user explicitly refuses it (BLK-04). It provides the commands `backup`
-(create), `verify`, `dir backup` (list), `restore` and the clean-up according to `backup.keep` in YAML, which runs
-after each backup without asking (CLI-07) and never removes the archive a restore brings back. The backup
-before every migration (DAT-04) uses the same function. In the web interface the "Backup" page (admin only) offers the
-same functions, and the status page shows the last backup (UI-13).
+**Rule.** Every program has backup (BLK-01). It provides the commands `backup` (create), `verify`, `dir backup` (list),
+`restore` and the clean-up according to `backup.keep` in YAML, which runs after each backup without asking (CLI-07) and
+never removes the archive a restore brings back. The backup before every migration (DAT-04) uses the same function.
+SQLite databases are copied with SQLite's online backup API and checked with `integrity_check` (DAT-14). In the Vue
+app the backups page (administrators only) offers the same functions, and the status page shows the last backup and
+where it went (UI-13).
 
 **Why.** Users of self-hosted programs rarely plan backups until they need one. A built-in, tested backup with a safe
 restore is the cheapest insurance a program can offer.
 
 **Rejected alternatives.** "Leave backups to the NAS": a snapshot of a running SQLite file can be inconsistent, and
-NAS backups do not know about schema versions.
+NAS backups do not know about schema versions. "Backup as an optional block": almost every program needs it, and
+removing it also removes the backup before migrations.
 
-**Applies when.** Always, unless refused.
-
+**Applies when.** Always.
 ---
 
 ## BAK-02 What is backed up
@@ -44,7 +45,7 @@ a half-written transaction; the backup API cannot.
 **Rejected alternatives.** "Copy the `/data` folder": inconsistent databases. "Back up only the databases": settings
 and login data would be lost.
 
-**Applies when.** The `backup` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -70,7 +71,7 @@ Paperless).
 **Rejected alternatives.** "A database dump as the backup": loses non-database files and schema information. "A
 proprietary archive format": unreadable without the program.
 
-**Applies when.** The `backup` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -91,37 +92,39 @@ before. The safety copy makes even a wrong restore reversible.
 **Rejected alternatives.** "Overwrite files in place": an interruption leaves a mix of old and new state. "Restore
 newer backups and hope": the old program cannot know the newer schema.
 
-**Applies when.** The `backup` block is kept.
+**Applies when.** Always.
 
 ---
 
 ## BAK-05 Backup location and the same-disk warning
 
-**Rule.** Backups go to the separate volume `/backups`. The assistant recommends placing it on another disk, a NAS
-share or S3, and warns if it is on the same disk as `/data`. Where the program can detect that both volumes are on the
-same device, it shows the warning on the status page and in `status`.
+**Rule.** Backups go to the separate volume `/backups`, which may be a NAS share (CTR-13): every archive is written as
+a temporary file, renamed when complete, and its checksum is read back. The assistant recommends placing `/backups` on
+another disk or a NAS share, and warns if it is on the same disk as `/data`. Where the program can detect that both
+volumes are on the same device, it shows the warning on the status page and in `status`.
 
-**Why.** A backup on the same disk as the data dies with that disk.
+**Why.** A backup on the same disk as the data dies with that disk. Writing a single archive is safe on a network
+share, unlike the locks of a running database.
 
 **Rejected alternatives.** "A folder inside `/data`": the backup would be backed up into itself and lost with it.
 
-**Applies when.** The `backup` block is kept.
-
+**Applies when.** Always.
 ---
 
 ## BAK-06 Schedule: recommended, user decides
 
-**Rule.** The assistant recommends a schedule; the user decides. Web containers, which run permanently, use the
-built-in scheduler. CLI containers, which run per job, get ready-made host snippets for each chosen deployment target
-(for example Unraid User Scripts, TrueNAS cron jobs, the Synology Task Scheduler, cron or a systemd timer). Clean-up
-follows `backup.keep`.
+**Rule.** The assistant recommends a schedule; the user decides. The backup schedule is a preset entry of the
+program's schedules (DAT-16), changed like every other schedule in the Vue app, the CLI or the API. Clean-up follows
+`backup.keep`.
 
-**Why.** Backups that depend on remembering them do not happen. The container type decides where a schedule can run.
+**Why.** Backups that depend on remembering them do not happen. One scheduler for every command means the backup
+schedule survives restarts and restores like any other.
 
-**Rejected alternatives.** "A scheduler in every container": CLI containers are not running between jobs.
+**Rejected alternatives.** "A separate backup scheduler with its own settings": a second mechanism next to the
+schedules. "Host snippets for cron or the NAS's task scheduler": every program container runs permanently (CTR-10),
+so the schedule belongs inside it.
 
-**Applies when.** The `backup` block is kept.
-
+**Applies when.** Always.
 ---
 
 ## BAK-07 Encryption: recommended for sensitive data, user decides
@@ -136,7 +139,7 @@ lost password means a lost backup.
 **Rejected alternatives.** "Always encrypt": a forgotten password destroys every backup, which is worse than an
 unencrypted backup of harmless data. "Password in YAML": it would sit next to the data it protects.
 
-**Applies when.** The `backup` block is kept.
+**Applies when.** Always.
 
 ---
 
@@ -166,4 +169,4 @@ an end-to-end test in the container with real volumes.
 
 **Rejected alternatives.** "Test the happy path": the happy path is not the one users depend on.
 
-**Applies when.** The `backup` block is kept.
+**Applies when.** Always.

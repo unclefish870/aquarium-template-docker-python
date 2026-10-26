@@ -135,6 +135,23 @@ def test_the_build_takes_verified_files_of_its_architecture_and_never_the_source
     assert [p.name for p in (tmp_path / "out").rglob("*") if p.is_file()] == ["tool.tar.gz"]
 
 
+def test_runtime_debian_packages_go_where_the_system_stage_installs_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """CTR-05: the group `runtime` goes into the final image, the others only into the dev stage."""
+    (tmp_path / "toolchain/debs").mkdir(parents=True)
+    for name in ("ca.deb", "git.deb"):
+        (tmp_path / "toolchain/debs" / name).write_bytes(CONTENT)
+    debs = [
+        _entry(name="ca.deb", kind="deb", tool="runtime", **{"from": "release"}),
+        _entry(name="git.deb", kind="deb", tool="git", **{"from": "release"}),
+    ]
+    _run_main(monkeypatch, tmp_path, debs)
+    out = tmp_path / "out" / "debs"
+    assert (out / "runtime" / "ca.deb").read_bytes() == CONTENT
+    assert sorted(p.name for p in out.iterdir() if p.is_file()) == ["git.deb"]
+
+
 def test_a_damaged_local_file_stops_the_build_with_every_problem_named(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

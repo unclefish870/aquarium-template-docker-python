@@ -6,24 +6,23 @@ command follows CLI-10; its texts go to config/frontend/i18n/ under `command.<ke
 
 from app.catalog.model import Argument, Command, Kind, Level
 from app.kernel.exit_codes import ExitCode
-from app.modules.access import PasswordReport  # aquarium:block web-flask
-from app.modules.backup import (  # aquarium:block backup
-    BackupList,  # aquarium:block backup
-    BackupReport,  # aquarium:block backup
-    RestoreReport,  # aquarium:block backup
-    VerifyReport,  # aquarium:block backup
-)  # aquarium:block backup
+from app.modules.backup import (
+    BackupList,
+    BackupReport,
+    RestoreReport,
+    VerifyReport,
+)
 from app.modules.example import FileEntry, FileList, SortKey  # aquarium:block example
-from app.modules.jobs import (  # aquarium:block jobs
-    JobDetails,  # aquarium:block jobs
-    JobList,  # aquarium:block jobs
-    JobReport,  # aquarium:block jobs
-    JobState,  # aquarium:block jobs
-    JobSummary,  # aquarium:block jobs
-)  # aquarium:block jobs
+from app.modules.jobs import (
+    JobDetails,
+    JobList,
+    JobReport,
+    JobState,
+    JobSummary,
+)
 from app.modules.protection import UndoReport  # aquarium:block data-protection
 from app.modules.system import (
-    DumpReport,  # aquarium:block user-db
+    DumpReport,
     HealthReport,
     SettingsView,
     StatusReport,
@@ -63,6 +62,7 @@ HEALTH = Command(
     exit_codes=(ExitCode.SUCCESS, ExitCode.UNEXPECTED, ExitCode.USAGE),
     level=Level.READ,
     prepares_data=False,
+    checks_volume=False,
 )
 
 STATUS = Command(
@@ -86,7 +86,6 @@ SHELL = Command(
     session=True,
 )
 
-# aquarium:begin block backup
 _BACKUP = Argument("name", Kind.TEXT, positional=True, required=True)
 _BACKUP_EXAMPLE = "myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz"
 
@@ -139,8 +138,6 @@ RESTORE = Command(
     prepares_data=False,
 )
 
-# aquarium:end block backup
-# aquarium:begin block user-db
 DUMP = Command(
     verb="dump",
     object=None,
@@ -158,8 +155,6 @@ DUMP = Command(
     changes_data=True,
 )
 
-# aquarium:end block user-db
-# aquarium:begin block jobs
 _JOB = Argument("job", Kind.INTEGER, positional=True, required=True)
 # A job that ran ends with 0, 130 when it was stopped, or the code of its worst failed item.
 _JOB_RUN_CODES = (*_COMMON, ExitCode.TOOL, ExitCode.INPUT, ExitCode.BLOCKED, ExitCode.ABORTED)
@@ -223,7 +218,6 @@ RETRY_JOB = Command(
     open_world=True,
 )
 
-# aquarium:end block jobs
 # aquarium:begin block data-protection
 UNDO_JOB = Command(
     verb="undo",
@@ -284,7 +278,6 @@ RUN_CHECKSUM = Command(
 )
 
 # aquarium:end block example
-# aquarium:begin block web
 SERVE = Command(
     verb="serve",
     object=None,
@@ -297,21 +290,6 @@ SERVE = Command(
     service=True,
 )
 
-# aquarium:end block web
-# aquarium:begin block web-flask
-EDIT_PASSWORD = Command(
-    verb="edit",
-    object="password",
-    arguments=(Argument("password", Kind.SECRET, required=True),),
-    examples=("edit password", "edit password --dry-run"),
-    result=PasswordReport,
-    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
-    level=Level.ADMIN,
-    changes_data=True,
-)
-
-# aquarium:end block web-flask
-# aquarium:begin block web-django
 MANAGE = Command(
     verb="manage",
     object=None,
@@ -323,28 +301,26 @@ MANAGE = Command(
     session=True,
 )
 
-# aquarium:end block web-django
 
 COMMANDS: tuple[Command, ...] = (
     SET,
     HEALTH,
     STATUS,
     SHELL,
-    BACKUP,  # aquarium:block backup
-    DIR_BACKUP,  # aquarium:block backup
-    VERIFY,  # aquarium:block backup
-    RESTORE,  # aquarium:block backup
-    DUMP,  # aquarium:block user-db
-    DIR_JOB,  # aquarium:block jobs
-    TYPE_JOB,  # aquarium:block jobs
-    STOP_JOB,  # aquarium:block jobs
-    RESUME_JOB,  # aquarium:block jobs
-    RETRY_JOB,  # aquarium:block jobs
+    BACKUP,
+    DIR_BACKUP,
+    VERIFY,
+    RESTORE,
+    DUMP,
+    DIR_JOB,
+    TYPE_JOB,
+    STOP_JOB,
+    RESUME_JOB,
+    RETRY_JOB,
     UNDO_JOB,  # aquarium:block data-protection
     DIR_FILE,  # aquarium:block example
     TYPE_FILE,  # aquarium:block example
     RUN_CHECKSUM,  # aquarium:block example
-    SERVE,  # aquarium:block web
-    EDIT_PASSWORD,  # aquarium:block web-flask
-    MANAGE,  # aquarium:block web-django
+    SERVE,
+    MANAGE,
 )

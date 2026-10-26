@@ -30,7 +30,7 @@ def test_python_version_in_pyproject_follows_targets() -> None:
 
 
 def test_vendored_files_are_the_ones_targets_names() -> None:
-    """UI-06: a browser library is committed as its vendor ships it, with version and checksum."""
+    """UI-03: a browser library is committed as its vendor ships it, with version and checksum."""
     vendored = _toml("config/build/targets.toml").get("vendored", {})
     for name, entry in vendored.items():
         path = ROOT / entry["path"]

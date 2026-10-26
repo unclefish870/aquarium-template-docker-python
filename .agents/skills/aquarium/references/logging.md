@@ -14,7 +14,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | Channel | Purpose | Where |
 | --- | --- | --- |
 | Messages | what the user should read | CLI: stderr through the output module, texts from i18n; web: the page |
-| Progress | what the program is doing: phase, "2,314 of 80,000", remaining time | CLI: one updating line on a terminal, otherwise single lines at fixed intervals; web: job status through htmx polling; no extra package |
+| Progress | what the program is doing: phase, "2,314 of 80,000", remaining time | CLI: one updating line on a terminal, otherwise single lines at fixed intervals; Vue app: job status by polling the API (UI-02); no extra package |
 | Log | tracing and troubleshooting | stderr (container log), optionally files (LOG-08) |
 
 The log is never a data source for program logic. Job status and the undo log live in the database.
@@ -148,19 +148,20 @@ files": some NAS log views keep only a few hundred lines.
 
 ---
 
-## LOG-09 Ring buffer for the status page
+## LOG-09 Event table for the status page
 
-**Rule.** The web interface keeps the most recent events of level WARNING and above, and job events, in an in-memory
-ring buffer (size from YAML) for the status page (UI-13). It is never persisted and passes through the same secret
-filter as the log (LOG-11).
+**Rule.** Events of level WARNING and above, and job events, are also written to the event table in `user.sqlite`
+with a running ID; the status page and the Vue app read them through the API by polling (`after=<id>`, UI-02).
+Retention is set in YAML. Events pass through the same secret filter as the log (LOG-11) before they are stored. The
+log itself stays the log (LOG-08); an in-memory ring buffer is not used for the interface.
 
-**Why.** The status page shows recent problems without reading log files or the container log.
+**Why.** With several processes (UI-02) an in-memory buffer would show each worker's own events only, and a restart
+would empty it; the table is shared by every process and survives restarts.
 
-**Rejected alternatives.** "Read the log files": they may be off (LOG-08). "Store events in the database": the log is
-not a data source (LOG-01).
+**Rejected alternatives.** "Read the log files": they may be off (LOG-08). "A ring buffer per process": every reload
+could land on a different worker with different events.
 
-**Applies when.** Programs with a web interface.
-
+**Applies when.** Always.
 ---
 
 ## LOG-10 Web request logging
@@ -171,7 +172,7 @@ not a data source (LOG-01).
 
 **Rejected alternatives.** "Full access logs": a privacy and secret risk, and the reverse proxy already has them.
 
-**Applies when.** Programs with a web interface.
+**Applies when.** Always.
 
 ---
 
@@ -197,5 +198,37 @@ secrets.
 
 **Rejected alternatives.** "Logging is not worth testing": it is the only record when something goes wrong at a user's
 site.
+
+**Applies when.** Always.
+
+---
+
+## LOG-13 Metrics at `/metrics`
+
+**Rule.** `/metrics` (behind the login, administrators only) returns plain text: requests and duration per endpoint,
+length of the queue, run times of jobs, SQLite waiting times, measured cores and quota, workers and threads, the stage
+of the memory emergency mode (CTR-16). It is own code, without a metrics library. The load test (QUA-14) reads it.
+
+**Why.** Limits and constants are backed by measurements, not guesses; the same numbers help users when the program
+feels slow.
+
+**Rejected alternatives.** "A Prometheus client library": a dependency for a few counters. "No metrics": tuning and
+the emergency mode would rest on assumptions.
+
+**Applies when.** Always.
+
+---
+
+## LOG-14 Audit log
+
+**Rule.** Every command with `changes_data` or `deletes_data` is recorded in the audit table in `user.sqlite`: who,
+when, which command with which arguments (secret arguments masked), through which way (CLI, Vue app, API, MCP,
+schedule) and with which result. Administrators see it in the administration area of the Vue app; retention is set in
+YAML.
+
+**Why.** With several users and agents, "who changed this?" must have an answer that does not depend on reading logs.
+
+**Rejected alternatives.** "The log is enough": logs rotate, may be off and are hard to search per user. "Audit only
+in the web interface": changes through the CLI, MCP or schedules would be missing.
 
 **Applies when.** Always.

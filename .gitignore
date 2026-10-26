@@ -1,6 +1,3 @@
-# Planning workspace of the template build (never committed)
-_planung/
-
 # Local toolchain cache; the template's toolchain lives in its toolchain release (REL-01, SET-07)
 /toolchain/*
 !/toolchain/README.md
@@ -16,7 +13,7 @@ CLAUDE.local.md
 # Built from data/migrations/reference and data/seed, never committed (DAT-09)
 /data/reference.sqlite*
 
-# Built by scripts/vue.py (UI-10), never committed  aquarium:block vue
+# Built by scripts/vue.py (UI-10), never committed
 /src/app/entrypoints/web/static/build/
 
 # Python

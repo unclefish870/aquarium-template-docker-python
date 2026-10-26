@@ -43,7 +43,8 @@ so it is an expert question.
 
 **Rule.** Before planning the conversion, the agent records what exists, in `records/conversion/inventory.md`:
 
-- structure, entry points, commands, user interfaces,
+- structure, entry points, commands, user interfaces, with screenshots of every screen of an existing interface in
+  `records/conversion/screens/` (the reference for the look, CNV-05),
 - dependencies with versions and licenses, bundled or called external programs,
 - tests and whether they pass,
 - data formats, configuration, data storage (where, schema, size), and where user data lives today,
@@ -79,7 +80,10 @@ licensing) it states:
 The report lists every existing function, including undocumented behaviour found in the inventory. Each function is
 kept or dropped; dropping one is the user's decision and becomes a non-goal. The user approves the report
 (`migration`, PLN-05). A deviation that the user wants to keep is a rule deviation under PRI-05 and PRI-06, never a
-silent exception.
+silent exception; a tool outside the package is never kept (STK-05) but replaced by the package tool for its purpose.
+The look of an existing interface is kept: colours, fonts and spacing go into `ui.json`, and the screens are rebuilt
+with the package (UI-05, UI-06) as close to the original as possible; a visible change is listed in the report and is
+the user's decision. A program without a web interface gets one (UI-01).
 
 **Why.** "Rebuild everything" wastes working code; "keep everything" keeps the problems. A report per rule makes the
 line between them visible and lets the user see the effort before the plan.
@@ -120,7 +124,9 @@ works, not what the user wants from it now.
 **Rule.** Before the first change to the program's behaviour, characterisation tests record what it does today:
 representative and edge-case inputs with their outputs, the files and database contents it writes, its messages and
 exit codes. They run against the old program (way A in place, way B against the reference in `inbox/`) and keep the
-results as fixtures in `tests/`, with test data only: synthetic or anonymised copies, never real user data in Git.
+results as fixtures in `tests/`, with test data only: synthetic or anonymised copies, never real user data in Git. For
+the look, Playwright takes screenshots of the rebuilt screens and places them beside the reference screenshots
+(CNV-02); agent and user compare them, not pixel by pixel.
 
 During the conversion every step keeps these tests green. A change of behaviour is a plan item with the user's
 approval; the test is then changed in the same step and names the acceptance criterion ID.
@@ -249,8 +255,8 @@ not are welcome, as in any project.
 
 1. Copy the existing data and the old deployment's volumes before anything else, and verify the copy.
 2. Develop and test the migration on a copy, never on the only copy (DAT-12).
-3. Migrate into the Aquarium formats and onto the `/data` volume, or keep it in place as processed data outside the
-   program (DAT-01).
+3. Migrate into the Aquarium formats and onto the `/data` volume, or keep it in place as working data outside the
+   program (`/storage` or an external database, DAT-01).
 4. Verify the result against the characterisation tests and counts or checksums of the old data.
 5. The old deployment keeps running until the user accepts the new one; until then the way back is simply the old
    deployment with the copied data.

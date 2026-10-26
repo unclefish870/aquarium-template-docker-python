@@ -101,10 +101,20 @@ one.
 
 - dead files and code nobody uses,
 - unused dependencies in `requirements*.txt` and unused toolchain entries,
-- building blocks that turned out to be unused (with `scripts/prune`),
+- building blocks that turned out to be unused (with `scripts/prune`, BLK-04), with their workbench sections and
+  packages,
 - `TODO`, `FIXME` and commented-out code,
 - the playground: `playground/` is empty or missing, and every topic's result is in the records or an ADR (PLN-20),
 - suggestions in `records/plan.md` that were implemented or rejected (moved to the decisions).
+
+What stays and what goes is fixed:
+
+| Stays | Goes |
+| --- | --- |
+| the base of the package with code, tests and gates, and the building blocks the program uses | unused building blocks, the example module, template-only files |
+| `AGENTS.md`, the pointer files and the skill `aquarium` (needed for every later extension and for `update_standards`) | `inbox/` and `inbox/processed/` (FIN-07), `playground/` |
+| `docs/`, `LICENSE`, `THIRD_PARTY_NOTICES.md` with Aquarium as a third-party component (LIC-05) | `records/` from Git, by the Git variant (FIN-09) |
+| the toolchain references in `targets.toml` | |
 
 **Why.** Every leftover is something the next agent or the next maintainer has to understand first.
 
@@ -115,18 +125,20 @@ fresh.
 
 ---
 
-## FIN-07 Inbox: incorporated, keep/delete question
+## FIN-07 Inbox: incorporated, deleted after one question
 
-**Rule.** Every item in `inbox/` is either incorporated or marked as not relevant in `records/inbox-index.md`
-(PLN-15). Then the agent asks what to keep and what may be deleted, and deletes only what the user approves.
+**Rule.** Every item in `inbox/` and `inbox/processed/` is either incorporated or marked as not relevant in
+`records/inbox-index.md` (PLN-15). Then the agent shows the list and asks once whether everything may be deleted;
+deleting is the default. Items the user wants to keep are moved out of the project by the user, then both folders are
+deleted.
 
-**Why.** The inbox often contains personal material. The user decides what happens to it; nothing is deleted without
-consent, and nothing relevant is left unused.
+**Why.** The inbox often contains personal material and has no place in a finished program. One question protects the
+user's only copy without turning the clean-up into a negotiation.
 
-**Rejected alternatives.** "Delete the inbox automatically at the end": it may hold the user's only copy.
+**Rejected alternatives.** "Delete the inbox without asking": it may hold the user's only copy. "Ask item by item":
+long lists make the question meaningless.
 
 **Applies when.** Closing milestone.
-
 ---
 
 ## FIN-08 Secrets: list, keep locally or migrate safely

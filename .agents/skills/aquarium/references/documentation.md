@@ -88,12 +88,13 @@ for the user and the agent, who share one working language.
 | `docs/user-guide.md` | every function from the user's view, step by step, web and CLI, with screenshots (Playwright) | always |
 | `docs/installation.md` | installation per chosen deployment target: volumes, ports, environment variables, secrets, user ID, `TZ`, update, rollback, removal; the Linux environment per host system (CTR-01) | always |
 | `docs/cli.md` | command reference, generated from the catalog | always |
-| `docs/mcp.md` | MCP server: profiles, setup per AI client | block `mcp` |
+| `docs/mcp.md` | MCP server: profiles, setup per AI client | always |
+| `docs/api.md` | HTTP API: endpoints, permissions, errors, paging, versions, polling, link to the OpenAPI document (UI-18) | always |
 | `docs/configuration.md` | every file and key: type, default, meaning, overridable, precedence; format exceptions | always |
 | `docs/architecture.md` | layers and modules (Mermaid), ports and adapters, data flow per use case | always |
 | `docs/data.md` | ER diagram, data inside and outside, migrations, dumps | always |
-| `docs/backup.md` | backup and restore, schedule, encryption, external data | block `backup` |
-| `docs/ui.md` | frontend level with reasons, design tokens, components, style guide, accessibility | web interface |
+| `docs/backup.md` | backup and restore, schedule, encryption, external data | always |
+| `docs/ui.md` | the tools of the package the program uses, building blocks, design tokens, components, workbench, accessibility | always |
 | `docs/operations.md` | logs, event catalogue, error IDs, exit codes, status page, health check, troubleshooting | always |
 | `docs/security.md` | threat model with references to the code (SEC-13) | always |
 | `docs/development.md` | dev container per host system and editor (CTR-01, CTR-11), gate commands, test strategy, playground (PLN-20), adding a module, use case or adapter | always |

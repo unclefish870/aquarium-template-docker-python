@@ -1,4 +1,4 @@
-// The Vue app (UI-08, level 3): the page from the server holds the element and the props as JSON.
+// The Vue app (UI-05): the page from the server holds the element and the props as JSON.
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
