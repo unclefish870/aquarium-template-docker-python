@@ -171,7 +171,7 @@ break exactly there.
 3. Build the multi-arch image, push it to `ghcr.io`, create the `.tar` archives (CTR-14).
 4. Create `SHA256SUMS` and the SBOM (syft).
 5. Create artifact attestations, verifiable with `gh attestation verify` (REL-10 for private repositories).
-6. Create the release with notes from `CHANGELOG.md`, English first, then German if applicable (DOC-08).
+6. Create the release with notes from `CHANGELOG.md`, in the documentation languages, English first (DOC-08).
 7. Attach the sources of any bundled GPL binaries (LIC-04).
 
 Tags are created only with permission (GIT-10).
@@ -189,7 +189,8 @@ here (GIT-07).
 
 **Rule.** Versions follow SemVer: major for incompatible changes, including user data, settings and the CLI; minor for
 new functions; patch for fixes. Every migration of user data is noted in the changelog. `CHANGELOG.md` is generated
-with git-cliff from the Conventional Commits; the German part is written by the agent (DOC-06).
+with git-cliff from the Conventional Commits; a German part, if German is a documentation language, is written by the
+agent (DOC-06).
 
 The first version follows from the scope (PLN-19): `0.1.0` for trial versions, `1.0.0` otherwise. A pre-release is
 written `1.0.0-beta.N` in the Git tag (`v1.0.0-beta.N`), the image tag and the release, and `1.0.0bN` in

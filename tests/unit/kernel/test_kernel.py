@@ -13,14 +13,19 @@ from app.kernel.settings import ExternalPath
 
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
-    for name in ("data", "backups", "photos", "inbox", "outside"):
+    for name in ("data", "backups", "storage", "photos", "inbox", "outside"):
         (tmp_path / name).mkdir()
     external = {
         "photos": ExternalPath(tmp_path / "photos", read_only=True, purpose="photos"),
         "inbox": ExternalPath(tmp_path / "inbox", read_only=False, purpose="inbox"),
     }
     return AppPaths(
-        Path("/app"), tmp_path / "data", tmp_path / "backups", Path("/run/secrets"), external
+        Path("/app"),
+        tmp_path / "data",
+        tmp_path / "backups",
+        Path("/run/secrets"),
+        external,
+        storage=tmp_path / "storage",
     )
 
 
@@ -51,19 +56,17 @@ def test_allowed_roots_for_reading_include_read_only_folders(
     assert paths.allowed_roots(writable=False) == (
         tmp_path / "data",
         tmp_path / "backups",
+        tmp_path / "storage",
         tmp_path / "photos",
         tmp_path / "inbox",
     )
 
 
-def test_allowed_roots_for_writing_leave_out_read_only_folders(
-    paths: AppPaths, tmp_path: Path
-) -> None:
-    assert paths.allowed_roots(writable=True) == (
-        tmp_path / "data",
-        tmp_path / "backups",
-        tmp_path / "inbox",
-    )
+def test_working_data_is_written_only_outside_the_program(paths: AppPaths, tmp_path: Path) -> None:
+    # Never to /data or /backups, and never to read-only folders (DAT-01, SEC-03).
+    assert paths.allowed_roots(writable=True) == (tmp_path / "storage", tmp_path / "inbox")
+    with pytest.raises(PathNotAllowedError):
+        paths.resolve_allowed(tmp_path / "data" / "note.txt", writable=True)
 
 
 def test_a_path_below_a_root_is_resolved(paths: AppPaths, tmp_path: Path) -> None:

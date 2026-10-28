@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.kernel.errors import SettingsError
+from app.kernel.errors import ChangedMeanwhileError, SettingsError
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
@@ -13,13 +13,14 @@ from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import (
     CheckHealth,
     CheckResult,
+    DataPart,
     ManageSettings,
     SettingEntry,
     ShowStatus,
     VolumeStatus,
 )
 from conftest import settings_with
-from fakes.system import FakeProbe, FakeSettingsRepository, FakeVolumes
+from fakes.system import FakeProbe, FakeServer, FakeSettingsRepository, FakeVolumes
 
 
 def test_check_health_runs_every_probe_in_order() -> None:
@@ -32,12 +33,19 @@ def test_check_health_runs_every_probe_in_order() -> None:
     )
 
 
+SERVER = FakeServer()
+
+
 def test_show_status_collects_program_settings_and_volumes() -> None:
     paths = AppPaths(Path("/app"), Path("/data"), Path("/backups"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1), UiSettings("de"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("de"))
     volumes = FakeVolumes({Path("/data"): 1234}, writable={Path("/data")})
     report = ShowStatus(
-        ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"), settings, paths, volumes
+        ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
+        lambda: settings,
+        paths,
+        volumes,
+        SERVER,
     )()
     assert (report.program, report.version, report.python, report.architecture) == (
         "myprog",
@@ -52,9 +60,11 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
         VolumeStatus("backups", Path("/backups"), None, writable=False),
     )
     assert report.same_device is False
+    assert report.server == SERVER.server()
+    assert report.data == (DataPart("program.sqlite", 3000), DataPart("logs", 1000))
     shared = FakeVolumes({}, writable=set(), same_device=True)
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
-    assert ShowStatus(program, settings, paths, shared)().same_device is True
+    assert ShowStatus(program, lambda: settings, paths, shared, SERVER)().same_device is True
 
 
 @pytest.fixture
@@ -163,3 +173,22 @@ def test_an_unknown_key_is_named_as_unknown(repository: FakeSettingsRepository) 
         {"key": "log.levl"},
     )
     assert repository.stored == {}
+
+
+def test_every_view_names_the_version_and_a_change_raises_it(
+    repository: FakeSettingsRepository,
+) -> None:
+    manage = ManageSettings(repository)
+    assert manage().version == 0
+    assert manage("log.level", "debug", version=0).version == 1
+    assert manage("log.level", dry_run=True, reset=True).version == 1
+
+
+def test_a_change_from_an_old_version_is_refused(repository: FakeSettingsRepository) -> None:
+    manage = ManageSettings(repository)
+    manage("log.level", "debug")
+    with pytest.raises(ChangedMeanwhileError):
+        manage("log.level", "info", version=0)
+    with pytest.raises(ChangedMeanwhileError):
+        manage("log.level", reset=True, version=0)
+    assert repository.stored == {"log.level": "debug"}

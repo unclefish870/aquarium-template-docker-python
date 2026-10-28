@@ -6,6 +6,12 @@ command follows CLI-10; its texts go to config/frontend/i18n/ under `command.<ke
 
 from app.catalog.model import Argument, Command, Kind, Level
 from app.kernel.exit_codes import ExitCode
+from app.modules.accounts import AccountList, AccountReport
+
+# aquarium:begin block two-factor
+from app.modules.accounts.two_factor import TwoFactorReport, TwoFactorSetup
+
+# aquarium:end block two-factor
 from app.modules.backup import (
     BackupList,
     BackupReport,
@@ -21,6 +27,7 @@ from app.modules.jobs import (
     JobSummary,
 )
 from app.modules.protection import UndoReport  # aquarium:block data-protection
+from app.modules.schedules import ScheduleList, ScheduleReport
 from app.modules.system import (
     DumpReport,
     HealthReport,
@@ -36,6 +43,9 @@ _COMMON = (
     ExitCode.CONFIGURATION,
     ExitCode.VERSION,
 )
+# Every `dir` lists in pages: `next` of one page is `--after` of the next.
+_AFTER = Argument("after", Kind.TEXT)
+_LIMIT = Argument("limit", Kind.INTEGER)
 
 SET = Command(
     verb="set",
@@ -50,6 +60,8 @@ SET = Command(
     exit_codes=_COMMON,
     level=Level.ADMIN,
     changes_data=True,
+    versioned=True,
+    reads_without=("value", "reset"),
 )
 
 HEALTH = Command(
@@ -86,6 +98,10 @@ SHELL = Command(
     session=True,
 )
 
+# Time limits of queued jobs (DAT-10): generous, they catch a job that hangs, not a slow one.
+_ARCHIVE_MINUTES = 6 * 60
+_ITEM_MINUTES = 24 * 60
+
 _BACKUP = Argument("name", Kind.TEXT, positional=True, required=True)
 _BACKUP_EXAMPLE = "myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz"
 
@@ -100,12 +116,17 @@ BACKUP = Command(
     changes_data=True,
     deletes_data=True,
     prepares_data=False,
+    queued=True,
+    time_limit=_ARCHIVE_MINUTES,
+    repeatable=True,
+    retries=2,
+    schedulable=True,
 )
 
 DIR_BACKUP = Command(
     verb="dir",
     object="backup",
-    arguments=(Argument("reverse", Kind.FLAG), Argument("limit", Kind.INTEGER)),
+    arguments=(Argument("reverse", Kind.FLAG), _LIMIT, _AFTER),
     examples=("dir backup", "dir backup --limit 3 --json"),
     result=BackupList,
     exit_codes=(*_COMMON, ExitCode.TOOL),
@@ -122,6 +143,11 @@ VERIFY = Command(
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.ADMIN,
     prepares_data=False,
+    queued=True,
+    time_limit=_ARCHIVE_MINUTES,
+    repeatable=True,
+    retries=2,
+    schedulable=True,
 )
 
 RESTORE = Command(
@@ -136,6 +162,10 @@ RESTORE = Command(
     deletes_data=True,
     confirm=True,
     prepares_data=False,
+    queued=True,
+    time_limit=_ARCHIVE_MINUTES,
+    replaces_data=True,
+    exclusive=True,
 )
 
 DUMP = Command(
@@ -153,6 +183,11 @@ DUMP = Command(
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.BLOCKED),
     level=Level.ADMIN,
     changes_data=True,
+    queued=True,
+    time_limit=_ARCHIVE_MINUTES,
+    repeatable=True,
+    exclusive=True,
+    schedulable=True,
 )
 
 _JOB = Argument("job", Kind.INTEGER, positional=True, required=True)
@@ -164,10 +199,18 @@ DIR_JOB = Command(
     object="job",
     arguments=(
         Argument("status", Kind.CHOICE, choices=tuple(state.value for state in JobState)),
+        Argument("schedule", Kind.TEXT),
         Argument("reverse", Kind.FLAG),
-        Argument("limit", Kind.INTEGER),
+        _LIMIT,
+        _AFTER,
     ),
-    examples=("dir job", "dir job --status failed", "dir job --limit 5 --json"),
+    examples=(
+        "dir job",
+        "dir job --status failed",
+        "dir job --limit 5 --json",
+        "dir job --limit 5 --after aQAAAAI0Mg",
+        "dir job --schedule backup",
+    ),
     result=JobList,
     exit_codes=(*_COMMON, ExitCode.TOOL),
     level=Level.READ,
@@ -192,6 +235,7 @@ STOP_JOB = Command(
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.OPERATE,
     changes_data=True,
+    requester=True,
 )
 
 RESUME_JOB = Command(
@@ -204,6 +248,7 @@ RESUME_JOB = Command(
     level=Level.OPERATE,
     changes_data=True,
     open_world=True,
+    queued=True,
 )
 
 RETRY_JOB = Command(
@@ -216,6 +261,7 @@ RETRY_JOB = Command(
     level=Level.OPERATE,
     changes_data=True,
     open_world=True,
+    queued=True,
 )
 
 # aquarium:begin block data-protection
@@ -230,6 +276,9 @@ UNDO_JOB = Command(
     changes_data=True,
     deletes_data=True,
     confirm=True,
+    queued=True,
+    time_limit=_ITEM_MINUTES,
+    repeatable=True,
 )
 
 # aquarium:end block data-protection
@@ -245,12 +294,19 @@ DIR_FILE = Command(
         Argument("path", Kind.PATH, positional=True, required=True),
         _SORT,
         Argument("reverse", Kind.FLAG),
-        Argument("limit", Kind.INTEGER),
+        _LIMIT,
+        _AFTER,
     ),
-    examples=("dir file /data", "dir file /data --sort size --limit 10", "dir file /data --json"),
+    examples=(
+        "dir file /storage",
+        "dir file /storage --sort size --limit 10",
+        "dir file /storage --json",
+    ),
     result=FileList,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.READ,
+    # Reads a whole folder, which may lie on a network share.
+    calls_per_minute=60,
 )
 
 TYPE_FILE = Command(
@@ -267,7 +323,7 @@ RUN_CHECKSUM = Command(
     verb="run",
     object="checksum",
     arguments=(Argument("folder", Kind.PATH, positional=True, required=True),),
-    examples=("run checksum /data/photos --dry-run", "run checksum /data/photos --yes"),
+    examples=("run checksum /storage/photos --dry-run", "run checksum /storage/photos --yes"),
     result=JobReport,
     exit_codes=_JOB_RUN_CODES,
     level=Level.OPERATE,
@@ -275,9 +331,209 @@ RUN_CHECKSUM = Command(
     deletes_data=True,
     confirm=True,
     open_world=True,
+    queued=True,
+    time_limit=_ITEM_MINUTES,
+    repeatable=True,
+    schedulable=True,
 )
 
 # aquarium:end block example
+# Accounts (SEC-09): passwords are secret arguments, never on the command line; in the web
+# interface and the API the account confirms its own password first; the terminal counts as
+# an administrator.
+_PASSWORD = Argument("password", Kind.SECRET, required=True)
+_ACCOUNT_CODES = (*_COMMON, ExitCode.INPUT)
+
+DIR_USER = Command(
+    verb="dir",
+    object="user",
+    arguments=(_LIMIT, _AFTER),
+    examples=("dir user", "dir user --limit 20 --json"),
+    result=AccountList,
+    exit_codes=_COMMON,
+    level=Level.ADMIN,
+)
+
+NEW_USER = Command(
+    verb="new",
+    object="user",
+    arguments=(
+        Argument("name", Kind.TEXT, positional=True, required=True),
+        _PASSWORD,
+        Argument("admin", Kind.FLAG),
+    ),
+    examples=("new user anna", "new user ben --admin"),
+    result=AccountReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+# Every account changes its own password; only administrators and the terminal name another.
+EDIT_PASSWORD = Command(
+    verb="edit",
+    object="password",
+    arguments=(Argument("user", Kind.TEXT, positional=True), _PASSWORD),
+    examples=("edit password anna",),
+    result=AccountReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+DEL_USER = Command(
+    verb="del",
+    object="user",
+    arguments=(Argument("name", Kind.TEXT, positional=True, required=True),),
+    examples=("del user anna --dry-run", "del user anna --yes"),
+    result=AccountReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+# aquarium:begin block two-factor
+# Two-factor sign-in (SEC-09): an account sets up its own in the web interface; the terminal
+# and administrators only switch off another account's, for a lost device.
+NEW_TWO_FACTOR = Command(
+    verb="new",
+    object="two-factor",
+    arguments=(),
+    examples=("new two-factor",),
+    result=TwoFactorSetup,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+EDIT_TWO_FACTOR = Command(
+    verb="edit",
+    object="two-factor",
+    arguments=(Argument("code", Kind.TEXT, required=True),),
+    examples=("edit two-factor --code 123456",),
+    result=TwoFactorReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+DEL_TWO_FACTOR = Command(
+    verb="del",
+    object="two-factor",
+    arguments=(Argument("user", Kind.TEXT, positional=True),),
+    examples=("del two-factor anna --yes",),
+    result=TwoFactorReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+# aquarium:end block two-factor
+# Schedules (DAT-16): a command line of the catalog and when it runs. An account
+# schedules what it may run itself and changes its own schedules; administrators and the terminal
+# every one. A schedule of a deleting command asks first, with that command's dry run.
+_SCHEDULE = Argument("name", Kind.TEXT, positional=True, required=True)
+_SCHEDULE_CODES = (*_COMMON, ExitCode.INPUT)
+
+DIR_SCHEDULE = Command(
+    verb="dir",
+    object="schedule",
+    arguments=(_LIMIT, _AFTER),
+    examples=("dir schedule", "dir schedule --json"),
+    result=ScheduleList,
+    exit_codes=_COMMON,
+    level=Level.READ,
+)
+
+NEW_SCHEDULE = Command(
+    verb="new",
+    object="schedule",
+    arguments=(
+        _SCHEDULE,
+        Argument("when", Kind.TEXT, positional=True, required=True),
+        Argument("command", Kind.TEXT, required=True),
+        Argument("disabled", Kind.FLAG),
+    ),
+    examples=(
+        "new schedule nightly @daily --command dump",
+        # aquarium:begin block example
+        'new schedule photos "30 2 * * *" --command "run checksum /storage/photos"',
+        # aquarium:end block example
+        'new schedule often "every 15m" --command dump --disabled',
+    ),
+    result=ScheduleReport,
+    exit_codes=_SCHEDULE_CODES,
+    level=Level.OPERATE,
+    changes_data=True,
+    requester=True,
+    confirm_target="command",
+)
+
+EDIT_SCHEDULE = Command(
+    verb="edit",
+    object="schedule",
+    arguments=(
+        _SCHEDULE,
+        Argument("when", Kind.TEXT),
+        Argument("command", Kind.TEXT),
+        Argument("enabled", Kind.CHOICE, choices=("yes", "no")),
+    ),
+    examples=(
+        "edit schedule backup --enabled yes",
+        'edit schedule backup --when "0 4 * * *"',
+    ),
+    result=ScheduleReport,
+    exit_codes=_SCHEDULE_CODES,
+    level=Level.OPERATE,
+    changes_data=True,
+    requester=True,
+    versioned=True,
+    confirm_target="command",
+)
+
+DEL_SCHEDULE = Command(
+    verb="del",
+    object="schedule",
+    arguments=(_SCHEDULE,),
+    examples=("del schedule nightly --dry-run", "del schedule nightly --yes"),
+    result=ScheduleReport,
+    exit_codes=_SCHEDULE_CODES,
+    level=Level.OPERATE,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+    requester=True,
+    versioned=True,
+)
+
+RUN_SCHEDULE = Command(
+    verb="run",
+    object="schedule",
+    arguments=(_SCHEDULE,),
+    examples=("run schedule backup",),
+    result=ScheduleReport,
+    exit_codes=_SCHEDULE_CODES,
+    level=Level.OPERATE,
+    requester=True,
+    changes_data=True,  # it queues a job: never a `GET`, always in the audit log
+)
+
 SERVE = Command(
     verb="serve",
     object=None,
@@ -294,7 +550,7 @@ MANAGE = Command(
     verb="manage",
     object=None,
     arguments=(Argument("arguments", Kind.REST),),
-    examples=("manage createsuperuser", "manage changepassword anna", "manage check"),
+    examples=("manage check", "manage showmigrations", "manage clearsessions"),
     result=None,
     exit_codes=_COMMON,
     level=Level.ADMIN,
@@ -321,6 +577,18 @@ COMMANDS: tuple[Command, ...] = (
     DIR_FILE,  # aquarium:block example
     TYPE_FILE,  # aquarium:block example
     RUN_CHECKSUM,  # aquarium:block example
+    DIR_USER,
+    NEW_USER,
+    EDIT_PASSWORD,
+    DEL_USER,
+    NEW_TWO_FACTOR,  # aquarium:block two-factor
+    EDIT_TWO_FACTOR,  # aquarium:block two-factor
+    DEL_TWO_FACTOR,  # aquarium:block two-factor
+    DIR_SCHEDULE,
+    NEW_SCHEDULE,
+    EDIT_SCHEDULE,
+    DEL_SCHEDULE,
+    RUN_SCHEDULE,
     SERVE,
     MANAGE,
 )

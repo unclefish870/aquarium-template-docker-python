@@ -85,3 +85,32 @@ def same_device(first: Path, second: Path) -> bool:
         return first.stat().st_dev == second.stat().st_dev
     except OSError:
         return False
+
+
+def part_sizes(folder: Path) -> dict[str, int]:
+    """The bytes each top-level entry of a folder takes, for `status` and `/metrics` (DAT-17).
+
+    A SQLite database counts with its write-ahead log and shared memory (`-wal`, `-shm`); a
+    folder counts with everything below it. Files that vanish meanwhile count as nothing.
+
+    Returns:
+        By name, largest first; empty if the folder is missing.
+    """
+    sizes: dict[str, int] = {}
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return sizes
+    for entry in entries:
+        name = entry.name.removesuffix("-wal").removesuffix("-shm")
+        sizes[name] = sizes.get(name, 0) + _size(entry)
+    return dict(sorted(sizes.items(), key=lambda item: (-item[1], item[0])))
+
+
+def _size(entry: Path) -> int:
+    try:
+        if not entry.is_dir() or entry.is_symlink():
+            return entry.lstat().st_size
+        return sum(_size(child) for child in entry.iterdir())
+    except OSError:
+        return 0

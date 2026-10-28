@@ -1,4 +1,8 @@
-"""The user settings file (FMT-07): created, migrated, read with defusedxml, written atomically."""
+"""The user settings file (FMT-07): created, migrated, read with defusedxml, written atomically.
+
+The root element counts every change in `revision`, the version of the settings: a change
+that names the revision it read is refused when another change came first.
+"""
 
 import logging
 import shutil
@@ -10,8 +14,9 @@ from pathlib import Path
 from defusedxml import DefusedXmlException  # type: ignore[import-untyped]
 from defusedxml.ElementTree import fromstring  # type: ignore[import-untyped]
 
-from app.kernel.errors import SettingsError, UnsupportedVersionError
+from app.kernel.errors import ChangedMeanwhileError, SettingsError, UnsupportedVersionError
 from app.kernel.events import Event
+from app.platform import locks
 from app.platform.files import write_atomic
 
 logger = logging.getLogger(__name__)
@@ -32,6 +37,8 @@ class UserSettingsFile:
     Args:
         path: The user settings file.
         template: The shipped template, copied when the file does not exist yet.
+        lock: The lock file every change holds, so that changes from several processes never
+            overwrite each other; next to the file unless given.
         migrations: The migration chain; tests pass their own.
         version: The schema version this program writes.
     """
@@ -41,11 +48,13 @@ class UserSettingsFile:
         path: Path,
         template: Path,
         *,
+        lock: Path | None = None,
         migrations: Mapping[int, Migration] = MIGRATIONS,
         version: int = SCHEMA_VERSION,
     ) -> None:
         self._path = path
         self._template = template
+        self._lock = lock or path.with_name(f".{path.name}.lock")
         self._migrations = migrations
         self._version = version
 
@@ -80,6 +89,41 @@ class UserSettingsFile:
             root = self._migrate(root, version)
         return _values(root)
 
+    def revision(self) -> int:
+        """Returns how often the settings were changed: their version.
+
+        Raises:
+            UnsupportedVersionError: The file was written by a newer program version.
+            SettingsError: The file cannot be read or written.
+        """
+        self.read()  # creates, repairs or migrates the file first
+        root = self._parse_or_none(self._read_bytes())
+        return _revision(root)
+
+    def update(
+        self, change: Callable[[dict[str, str]], Mapping[str, str]], *, expected: int | None = None
+    ) -> int:
+        """Reads the stored values, changes them and writes them back, as one step.
+
+        Args:
+            change: Returns the new values from the stored ones.
+            expected: The revision the caller read; `None` changes whatever came before.
+
+        Returns:
+            The new revision.
+
+        Raises:
+            ChangedMeanwhileError: The revision is no longer `expected`.
+            SettingsError: A value cannot be stored, or the file cannot be read or written.
+            AdapterError: The lock cannot be taken.
+        """
+        with locks.held(self._lock):
+            current = self.revision()
+            if expected is not None and expected != current:
+                raise ChangedMeanwhileError("changed_meanwhile", version=expected, current=current)
+            self._write(change(self.read()), current + 1)
+        return current + 1
+
     def peek(self) -> dict[str, str] | None:
         """Reads the stored values without creating, repairing or migrating anything.
 
@@ -102,10 +146,13 @@ class UserSettingsFile:
             SettingsError: A key or value holds a character XML cannot store, such as a control
                 character, or the file cannot be written.
         """
+        self.update(lambda _stored: values)
+
+    def _write(self, values: Mapping[str, str], revision: int) -> None:
         for key, value in values.items():
             if not (_storable(key) and _storable(value)):
                 raise SettingsError("setting_unstorable", key=key)
-        root = ET.Element("settings", schemaVersion=str(self._version))
+        root = ET.Element("settings", schemaVersion=str(self._version), revision=str(revision))
         root.append(ET.Comment(NOTICE))
         for key in sorted(values):
             ET.SubElement(root, "setting", key=key).text = values[key]
@@ -177,6 +224,11 @@ class UserSettingsFile:
             )
         except OSError as error:
             raise SettingsError("settings_unwritable", file=str(self._path)) from error
+
+
+def _revision(root: ET.Element | None) -> int:
+    text = "" if root is None else root.get("revision", "")
+    return int(text) if text.isdecimal() else 0
 
 
 def _values(root: ET.Element) -> dict[str, str]:

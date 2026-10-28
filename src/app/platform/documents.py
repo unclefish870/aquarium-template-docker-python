@@ -1,9 +1,11 @@
-"""TinyDB for truly schemaless documents, for example tool outputs kept unchanged (DAT-07).
+"""TinyDB for document-like program information that is mostly read, for example tool descriptions.
 
-Building block `tinydb`. Everything with a known structure belongs in SQLite. The user's documents
-live in /data/user.tinydb; the shipped ones are read straight from data/seed/reference.tinydb and
-never written (DAT-03). Every write replaces the file atomically, so a backup copies either the old
-or the new state, never half of one (BAK-02).
+Building block `tinydb` (DAT-07). Everything relational or written concurrently belongs in SQLite;
+working data never comes here (DAT-01). The program's documents live in /data/program.tinydb, and
+only one way writes to them: the start, a migration or an administrator's command through the
+queue. The shipped ones are read straight from data/seed/reference.tinydb and never written
+(DAT-03). Every write replaces the file atomically, so a backup copies either the old or the new
+state, never half of one (BAK-02).
 """
 
 import json
@@ -63,7 +65,7 @@ def opened(path: Path, folder: Path | None = None, *, read_only: bool = False) -
     whole use: processes sharing the volume take turns and never lose each other's update.
 
     Args:
-        path: The file, `AppPaths.user_documents` or `AppPaths.reference_documents`.
+        path: The file, `AppPaths.program_documents` or `AppPaths.reference_documents`.
         folder: The lock folder, `AppPaths.locks`; needed unless `read_only`.
         read_only: For the shipped documents.
 

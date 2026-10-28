@@ -98,7 +98,12 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
     core = _owners()["core"]
     # Generated, the manifest itself, texts, which prune removes by their prefixes, and the rule
     # files, which describe every block and stay unchanged in every project (PRI-06).
-    skipped = {"docs/cli.md", "config/build/blocks.toml"}
+    skipped = {
+        "docs/cli.md",
+        "docs/openapi.json",
+        "frontend/src/api/generated.ts",
+        "config/build/blocks.toml",
+    }
     owners = [
         (identifier, name)
         for name, block in BLOCKS["block"].items()
@@ -343,6 +348,40 @@ def test_output_and_parsers_stay_in_their_module(allowed: set[str], names: set[s
         relative = str(path.relative_to(ROOT))
         found = names & set(_calls_and_imports(path))
         assert relative in allowed or not found, f"{relative}: {sorted(found)}"
+
+
+def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> None:
+    """UI-18: no JSON endpoint without a schema. Only the API answers JSON; the integration test
+    `test_every_json_endpoint_is_in_the_openapi_document` matches its addresses and the document.
+    """
+    allowed = {"src/app/entrypoints/web/api.py", "src/app/entrypoints/web/api_answers.py"}
+    for path in sorted((ROOT / "src").rglob("*.py")):
+        relative = str(path.relative_to(ROOT))
+        assert relative in allowed or "JsonResponse" not in path.read_text(encoding="utf-8")
+
+
+# Lint rules (`noqa: E731`, `"E501"` in pyproject.toml) look like decision numbers.
+_LINT_CODE = re.compile(r"noqa: [A-Z0-9, ]*\bE\d{3}\b|\"E\d{3}\"")
+
+
+def test_no_file_names_a_decision_of_the_templates_makers() -> None:
+    """Decision numbers (an E and digits) belong to the template's own records, not to a project."""
+    found = []
+    for name in _files():
+        if name.startswith(
+            ("toolchain/", "frontend/package-lock.json", "config/build/targets.toml")
+        ):
+            continue
+        try:
+            lines = (ROOT / name).read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:  # images, archives
+            continue
+        found += [
+            f"{name}:{number}"
+            for number, line in enumerate(lines, 1)
+            if re.search(r"\bE\d{2,3}\b", _LINT_CODE.sub("", line))
+        ]
+    assert found == []
 
 
 def test_no_two_paths_differ_only_in_case() -> None:

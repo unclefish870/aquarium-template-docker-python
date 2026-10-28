@@ -1,5 +1,6 @@
 """Adapter: the data volume, as a backup copies it and a restore replaces it (BAK-02, BAK-04)."""
 
+import contextlib
 import hashlib
 import json
 import os
@@ -145,8 +146,13 @@ class LocalData:
     def recover(self) -> None:
         """Rolls back a switch a killed process left half done, and removes leftovers (BAK-04).
 
-        Runs only while no other process uses the data: not during a restore or a job.
+        Runs only while no other process uses the data: not during a restore or a job. Every
+        process starts with it, so it looks first without the lock; taking the data's lock for
+        nothing would make a job starting at the same moment fail (`restore_running`).
         """
+        old = time.time() - _STALE_SECONDS
+        if not self._left_over(old):
+            return
         with locks.held(self._locks / locks.DATA, wait=False) as alone:
             if not alone:
                 return
@@ -155,10 +161,24 @@ class LocalData:
             for entry in self._data.glob(f"{_RESTORE_PREFIX}*"):
                 _remove(entry)
             (self._locks / "maintenance").unlink(missing_ok=True)
-            old = time.time() - _STALE_SECONDS
-            for entry in self._staging.glob(f"{_STAGING_PREFIX}*"):
+            for entry in self._stale(old):
+                _remove(entry)
+
+    def _left_over(self, old: float) -> bool:
+        """Whether a killed restore left anything behind."""
+        return (
+            any(self._data.glob(f"{_RESTORE_PREFIX}*"))
+            or (self._locks / "maintenance").exists()
+            or any(self._stale(old))
+        )
+
+    def _stale(self, old: float) -> list[Path]:
+        found = []
+        for entry in self._staging.glob(f"{_STAGING_PREFIX}*"):
+            with contextlib.suppress(FileNotFoundError):  # another process removed it meanwhile
                 if entry.stat().st_mtime < old:
-                    _remove(entry)
+                    found.append(entry)
+        return found
 
     @property
     def _journal(self) -> Path:
@@ -254,7 +274,11 @@ def _is_sqlite(path: Path) -> bool:
 
 
 def _copy_database(source: Path, target: Path) -> int:
-    """Copies a database consistently and returns its schema version (BAK-02, BAK-03)."""
+    """Copies a database consistently and returns its schema version (BAK-02, BAK-03).
+
+    The copy is checked with `integrity_check` (DAT-14): a damaged database is reported instead of
+    being kept as if it were a good backup.
+    """
     try:
         with (
             closing(sqlite3.connect(source, timeout=_BUSY_SECONDS)) as reading,
@@ -262,9 +286,13 @@ def _copy_database(source: Path, target: Path) -> int:
         ):
             reading.backup(copy)
             copy.execute("PRAGMA journal_mode = DELETE")
-            return int(copy.execute("PRAGMA user_version").fetchone()[0])
+            problems = [row[0] for row in copy.execute("PRAGMA integrity_check")]
+            version = int(copy.execute("PRAGMA user_version").fetchone()[0])
     except sqlite3.Error as error:
         raise AdapterError("backup_unreadable", path=str(source)) from error
+    if problems != ["ok"]:
+        raise AdapterError("backup_database_damaged", path=str(source), detail=problems[0])
+    return version
 
 
 def _remove(path: Path) -> None:

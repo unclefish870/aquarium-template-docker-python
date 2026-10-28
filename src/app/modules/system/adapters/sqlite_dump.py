@@ -1,5 +1,7 @@
 """Adapter: dumps of the SQLite databases as CSV (DAT-06, FMT-08)."""
 
+import re
+import shutil
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -9,20 +11,27 @@ from app.modules.system.domain.dump import DumpedTable, DumpReport
 from app.platform.database import Database, dump_tables
 from app.platform.reference import mark_built  # aquarium:block reference-db
 
+# The name of a dump folder; the clean-up removes nothing else in /data/dumps.
+_DUMP_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z(-\d+)?")
+
 
 class SqliteDumper:
-    """Dumps the user database, and the attached reference database if there is one.
+    """Dumps the program database, and the attached reference database if there is one.
 
     Args:
-        database: The user database, with the reference database attached if there is one.
+        database: The program database, with the reference database attached if there is one.
         paths: The program paths.
         now: The current time, with time zone; names the dump folder.
+        keep: How many of the newest dumps the clean-up keeps (`dump.keep`, DAT-17).
     """
 
-    def __init__(self, database: Database, paths: AppPaths, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self, database: Database, paths: AppPaths, now: Callable[[], datetime], keep: int
+    ) -> None:
         self._database = database
         self._paths = paths
         self._now = now
+        self._keep = keep
 
     @property
     def development(self) -> bool:
@@ -54,7 +63,24 @@ class SqliteDumper:
             for (counted, table), rows in counts.items()
             if counted == schema
         )
+        if not reference:
+            self.prune()
         return DumpReport(folder, tables, written=True)
+
+    def prune(self) -> int:
+        """Removes all but the newest `keep` dumps; after each dump and in the upkeep (DAT-17).
+
+        Returns:
+            How many dumps were removed.
+        """
+        try:
+            found = [p for p in self._paths.dumps.iterdir() if _DUMP_FOLDER.fullmatch(p.name)]
+        except FileNotFoundError:
+            return 0
+        found.sort(key=lambda folder: (folder.stat().st_mtime, folder.name), reverse=True)
+        for folder in found[self._keep :]:
+            shutil.rmtree(folder, ignore_errors=True)
+        return len(found[self._keep :])
 
     def _folder(self, *, reference: bool) -> Path:
         # aquarium:begin block reference-db
@@ -73,7 +99,7 @@ class SqliteDumper:
         if reference:
             return [("reference", "reference", folder)]
         # aquarium:end block reference-db
-        databases = [("user", "main", folder / "user")]
+        databases = [("program", "main", folder / "program")]
         # aquarium:begin block reference-db
         if self._database.attached:
             databases.append(("reference", "reference", folder / "reference"))

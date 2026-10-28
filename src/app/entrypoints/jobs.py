@@ -1,0 +1,237 @@
+"""The queue as the entry points use it (DAT-10), and what a job process runs.
+
+A long-running command (`queued` in the catalog) is not called where it arrives: the CLI, the API
+and the pages put it into the queue, and a job process runs it. That process is started by the
+executor in the worker process of `serve`, or by the CLI itself when no `serve` runs.
+"""
+
+import json
+import logging
+import signal
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from app.catalog.model import Command
+from app.catalog.schema import to_json
+from app.entrypoints.application import Application, perform
+from app.kernel.errors import AppError, new_error_id
+from app.kernel.events import Event
+from app.kernel.exit_codes import ExitCode, ExitStatus
+from app.kernel.requester import Requester
+from app.modules.jobs import (
+    Interruption,
+    JobExecutor,
+    JobFailure,
+    JobReport,
+    JobState,
+    QueuedJob,
+    QueueStore,
+    SubmitJob,
+    retried,
+    retry_pause,
+)
+from app.platform import locks
+from app.platform.audit import Way
+from app.platform.log import as_fields
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class JobQueue:
+    """What the entry points need of the queue; bootstrap.py builds it.
+
+    Attributes:
+        submitter: Queues a command (`SubmitJob`).
+        store: The job table as the queue.
+        request_stop: Asks a job to stop; its executor ends it.
+        run_items: Runs the items of an item job in its job process (`RunItems`).
+        executor: Builds an executor whose job processes log to the console at this level, `None`
+            for `log.level`: the worker process's, or the CLI's own.
+        instance_lock: Held while `serve` runs, and with it the worker process.
+        ready: Tells whether the program database is at the program's version, so that a command
+            that works on data of any version can go through the queue (DAT-04).
+        interruption: Ctrl+C while the CLI waits.
+    """
+
+    submitter: SubmitJob
+    store: QueueStore
+    request_stop: Callable[[int], None]
+    run_items: Callable[[int], JobReport]
+    executor: Callable[[int | None], JobExecutor]
+    instance_lock: Path
+    ready: Callable[[], bool]
+    interruption: Interruption
+
+    def submit(
+        self,
+        command: Command,
+        arguments: Mapping[str, object],
+        *,
+        requester: Requester,
+        way: Way,
+    ) -> int:
+        """Queues a command and returns its job.
+
+        Args:
+            command: The catalog entry; `queued`.
+            arguments: The use case's arguments; `dry_run` and `requester` are left out.
+            requester: Who asks; the terminal in a terminal.
+            way: How the command reached the program.
+
+        Raises:
+            AppError: The arguments do not fit, the job to continue runs already, or it is
+                another account's.
+        """
+        values = {k: v for k, v in arguments.items() if k not in {"dry_run", "requester"}}
+        limit = None if command.time_limit is None else command.time_limit * 60
+        return self.submitter(
+            command.key,
+            values,
+            actor=requester.account,
+            way=way.value,
+            time_limit=limit,
+            requester=requester,
+        )
+
+    def worker_runs(self) -> bool:
+        """Whether `serve` runs, so that its worker process takes the job."""
+        return locks.is_held(self.instance_lock)
+
+    def usable(self, command: Command) -> bool:
+        """Whether the command goes through the queue now.
+
+        A command that works on data of any version (`prepares_data` off: backup, verify,
+        restore) runs at once in the CLI while the program database is not at the program's
+        version, so that a roll-back after a failed update always works.
+        """
+        return command.prepares_data or self.ready()
+
+
+def run_job(app: Application, number: int) -> ExitCode:
+    """Runs one job in this process, the job process (DAT-10); stores how it ended.
+
+    SIGTERM from the executor ends the command like Ctrl+C; an item job instead finishes its
+    current items first and saves its state. Who sent it, and why, the executor records.
+
+    Args:
+        app: The wired program, its `queue` included.
+        number: The job; the executor took it and handed its lock to this process.
+
+    Returns:
+        The command's exit code.
+    """
+    queue = app.queue
+    if queue is None:  # the program database is not prepared; the executor never does this
+        raise RuntimeError(f"job {number} needs the queue of a prepared program")
+    job = queue.store.get(number)
+    if job is None or job.state is not JobState.RUNNING:
+        fields = {"job": number, "exit_code": "", "reason": "state"}
+        logger.error(Event.JOB_PROCESS_FAILED, extra=fields)
+        return ExitCode.UNEXPECTED
+    if all(command.key != job.command for command in app.commands):
+        from app.entrypoints.web import tasks  # noqa: PLC0415 - Django only for a task's job
+
+        return tasks.run(app, job)  # a call of a Django task
+    command = app.command_by_key(job.command)
+    arguments: dict[str, object] = dict(job.arguments)
+    call = _call(app, queue, command, job, arguments)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        outcome = perform(
+            app, command, call, way=Way(job.way), actor=job.actor, arguments=arguments
+        )
+    except KeyboardInterrupt:
+        return ExitCode.ABORTED
+    except AppError as error:
+        store_events()
+        _failed_or_retried(queue.store, job, command, _failed(error))
+        return error.exit_code
+    except Exception:
+        error_id = new_error_id()
+        logger.critical(Event.UNEXPECTED_ERROR, exc_info=True, extra={"error_id": error_id})
+        failure = JobFailure("job_unexpected", {}, ExitCode.UNEXPECTED, error_id)
+        store_events()
+        queue.store.complete(number, status="finished", exit_code=failure.exit_code, error=failure)
+        return ExitCode.UNEXPECTED
+    store_events()
+    code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
+    result = json.dumps(to_json(outcome, command.schema_version), separators=(",", ":"))
+    if command.replaces_data:
+        # The job table is the backup's now: the job is entered again.
+        queue.store.restored(job, exit_code=int(code), result=result)
+    else:
+        stopped = isinstance(outcome, JobReport) and outcome.state is JobState.STOPPED
+        status = "stopped" if stopped else "finished"
+        queue.store.complete(number, status=status, exit_code=int(code), result=result)
+    return code
+
+
+def store_events() -> None:
+    """Waits until the job's events are in the event table, before its end is stored.
+
+    The event table writes in a thread of its own (LOG-09); whoever sees the job ended, the Vue
+    app polling for it for example, then finds its events too.
+    """
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+
+
+def _call(
+    app: Application,
+    queue: JobQueue,
+    command: Command,
+    job: QueuedJob,
+    arguments: dict[str, object],
+) -> Callable[[], object]:
+    """What the job process calls: the items of an item job, or the command's use case."""
+    if job.task is not None:
+        return lambda: queue.run_items(job.id)
+    action = app.actions[command.key]
+    if command.dry_run:
+        arguments["dry_run"] = False
+    return lambda: action(**arguments)
+
+
+def _failed_or_retried(
+    store: QueueStore, job: QueuedJob, command: Command, failure: JobFailure
+) -> None:
+    """Stores the failure, or queues the job again when its command allows it.
+
+    The job process decides in the same transaction that ends the attempt, so that whoever
+    waits for the job never sees it failed between two attempts.
+    """
+    if not retried(failure, attempt=job.attempt, retries=command.retries):
+        store.complete(job.id, status="finished", exit_code=failure.exit_code, error=failure)
+        return
+    pause = retry_pause(job.attempt)
+    if not store.retry(job.id, failure, datetime.now(UTC) + timedelta(seconds=pause)):
+        return  # `stop job` came first: stopped with this failure
+    fields = {
+        "job": job.id,
+        "command": job.command,
+        "attempt": job.attempt,
+        "seconds": pause,
+        "error": failure.key,
+        "error_id": failure.error_id or "",
+    }
+    logger.warning(Event.JOB_RETRY, extra=fields)
+
+
+def _failed(error: AppError) -> JobFailure:
+    """Logs a failed command as the CLI does (ARC-10, LOG-05) and returns it as data."""
+    fields = {"error": error.message_key, **as_fields(error.params)}
+    if error.caused_by_input:
+        logger.info(Event.COMMAND_REJECTED, extra=fields)
+        error_id = None
+    else:
+        error_id = new_error_id()
+        logger.error(Event.COMMAND_FAILED, exc_info=error, extra={**fields, "error_id": error_id})
+    params = {key: _plain(value) for key, value in error.params.items()}
+    return JobFailure(error.message_key, params, int(error.exit_code), error_id)
+
+
+def _plain(value: object) -> str | int | bool | None:
+    return value if value is None or isinstance(value, bool | int | str) else str(value)

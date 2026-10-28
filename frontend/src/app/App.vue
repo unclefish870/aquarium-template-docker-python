@@ -2,12 +2,19 @@
 // The frame of the app: its own navigation between the views, the views below it.
 import { onMounted, provide } from "vue";
 import { type Texts, text } from "../texts";
-import { TEXTS } from "./context";
+import { DEVELOPMENT, TEXTS } from "./context";
 import { useEventsStore } from "./store";
 
-const props = defineProps<{ base: string; source: string; texts: Texts }>();
+const props = defineProps<{
+  base: string;
+  source: string;
+  texts: Texts;
+  admin: boolean;
+  development: boolean;
+}>();
 
 provide(TEXTS, props.texts);
+provide(DEVELOPMENT, props.development);
 const store = useEventsStore();
 onMounted(() => store.load(props.source));
 </script>
@@ -20,6 +27,11 @@ onMounted(() => store.load(props.source));
     <RouterLink :to="{ name: 'events' }">
       {{ text(texts, "vue.app.events") }}
     </RouterLink>
+    <!-- aquarium:begin block api-docs -->
+    <RouterLink v-if="admin" :to="{ name: 'api' }">
+      {{ text(texts, "vue.api.nav") }}
+    </RouterLink>
+    <!-- aquarium:end block api-docs -->
   </nav>
   <p v-if="store.state === 'failed'" class="message error" role="alert">
     {{ text(texts, "vue.events.failed") }}

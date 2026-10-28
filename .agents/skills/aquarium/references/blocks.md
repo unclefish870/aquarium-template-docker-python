@@ -22,8 +22,8 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 - the web interface (UI-01): `serve` supervising Granian with Django and the worker process, the Django pages with
   Bootstrap and htmx, the Vue app with the base of the package (STK-02), the HTTP API generated from the catalog, the
   workbench, accounts and sign-in protection, Playwright,
-- the user database, the job system with queue and schedules, backup, and the MCP server,
-- tests on four levels with fakes, and the structural tests (doc drift, parity, bilingual, blocks, pointer files),
+- the program database, the job system with queue and schedules, backup, and the MCP server,
+- tests on four levels with fakes, and the structural tests (doc drift, parity, documentation languages, blocks, pointer files),
 - all program documents, Dockerfile, Compose files, dev container, CI, release workflow, Dependabot, pre-commit,
 - `AGENTS.md`, the skill and the chat package.
 

@@ -16,15 +16,21 @@ from app.modules.jobs.domain.job import (
 class JobStore(Protocol):
     """Jobs and their items in the database; every method is one transaction."""
 
-    def create(self, task: str, arguments: Mapping[str, ArgumentValue]) -> int:
-        """Creates a running job without items and returns its number."""
-        ...
-
     def hold(self, job: int) -> AbstractContextManager[bool]:
-        """Marks the job as run by this process while the block runs.
+        """Keeps the job from starting while the block runs, for example during `undo job`.
 
         Returns:
-            A context that tells whether this process got the job; `False` if another runs it.
+            A context that tells whether this process got the job; `False` if it runs.
+
+        Raises:
+            BlockedError: A restore runs (BAK-04).
+        """
+        ...
+
+    def share_data(self) -> AbstractContextManager[None]:
+        """Holds the lock of the data shared while a job process runs the job's items.
+
+        The job's own lock comes with the process from the executor (`QueueStore.take`).
 
         Raises:
             BlockedError: A restore runs (BAK-04).
@@ -93,8 +99,24 @@ class JobStore(Protocol):
         """Returns the exit codes of the failed items."""
         ...
 
-    def jobs(self, state: JobState | None, limit: int | None) -> tuple[JobSummary, ...]:
-        """Returns jobs, newest first, optionally only those in one state."""
+    def jobs(
+        self,
+        state: JobState | None,
+        limit: int | None,
+        *,
+        after: int | None = None,
+        oldest_first: bool = False,
+        schedule: str | None = None,
+    ) -> tuple[JobSummary, ...]:
+        """Returns jobs, newest first, optionally only those in one state.
+
+        Args:
+            state: Only jobs in this state.
+            limit: At most this many.
+            after: Only jobs behind this number in the order, for the next page.
+            oldest_first: The oldest job first.
+            schedule: Only the runs of this schedule.
+        """
         ...
 
     def running(self) -> tuple[int, ...]:

@@ -4,33 +4,43 @@ bootstrap.py builds `WebParts`; `serve` turns them into a `Site`, which every re
 framework reaches.
 """
 
+import inspect
 import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.entrypoints.application import Application
-from app.entrypoints.web.background import Background
+from app.entrypoints.application import Application, perform
 from app.entrypoints.web.protection import LoginThrottle, allowed_hosts
 from app.entrypoints.web.theme import Theme, load_theme, theme_css
-from app.kernel.errors import AppError, new_error_id
+from app.entrypoints.web.throttle_store import DatabaseThrottleStore
+from app.kernel.errors import AppError, NotAllowedError, new_error_id
 from app.kernel.events import Event
+from app.kernel.requester import Requester
+from app.modules.jobs import CONTINUING, QueueFigures
+from app.platform.audit import Way
+from app.platform.call_limit import CallLimit
+from app.platform.event_table import EventTable
 from app.platform.i18n import Translator
-from app.platform.log import RingBufferHandler, as_fields
+from app.platform.live_settings import LiveSettings
+from app.platform.log import as_fields
+from app.platform.metrics import Flusher
 from app.platform.secrets import SecretRegistry
 
 logger = logging.getLogger(__name__)
 
 # Settings the running interface applies at once; every other change needs a restart.
 LIVE_SETTINGS = frozenset({"ui.language"})
+# How many of the newest events the status page and the Vue app show (LOG-09).
+SHOWN_EVENTS = 200
 
 
 class Scheduler(Protocol):
-    """The daily backup of a web container (BAK-06), run by `serve` in a thread of its own."""
+    """The clock loop of the schedules (DAT-16), run by the worker process in a thread."""
 
     def run(self, stop: threading.Event) -> None:
-        """Makes the backup every day until `stop` is set."""
+        """Queues the due schedules until `stop` is set."""
         ...
 
 
@@ -39,16 +49,32 @@ class WebParts:
     """What the web interface needs besides the wired program; built by bootstrap.py.
 
     Attributes:
-        registry: The secret values the log masks; the status page's events pass the same
-            filter (LOG-09).
+        registry: The secret values the log masks.
         maintenance: Tells whether a restore runs now, in this or another process (BAK-04).
-        backup_schedule: The daily backup (BAK-06); `None` without the backup block or when
-            `backup.schedule.enabled` is off.
+        clock: The clock loop of the schedules (DAT-16); the backup is one of them (BAK-06).
+        events: The event table the status page reads (LOG-09).
+        upkeep: Checkpoints the databases (DAT-14); the worker process calls it at intervals,
+            `serve` once more at shutdown.
+        call_limit: Counts the calls of expensive commands per account (UI-18).
+        metrics: Counts this process's requests and SQLite waits and writes them into the
+            program database for `/metrics` (LOG-13); the web workers and the worker process
+            start it.
+        queue_figures: The length of the queue and the jobs' run times, for `/metrics`.
+        housekeeping: Removes the program's old data (DAT-17); the worker process calls it at
+            intervals.
+        live: The settings as the file says now, for those that apply at once (`LIVE_SETTINGS`).
     """
 
     registry: SecretRegistry
     maintenance: Callable[[], bool]
-    backup_schedule: Scheduler | None
+    clock: Scheduler | None
+    events: EventTable
+    upkeep: Callable[[], None]
+    call_limit: CallLimit
+    metrics: Flusher
+    queue_figures: Callable[[], QueueFigures]
+    housekeeping: Callable[[], None]
+    live: LiveSettings
 
 
 class Site:
@@ -58,7 +84,6 @@ class Site:
         app: The wired program.
         parts: What bootstrap.py built for the web.
         secret_key: Signs the session cookies and CSRF tokens (SEC-08).
-        recent: The events of the status page (LOG-09).
         setup_code: The one-time code for the first setup in the browser, `None` if the code is
             not used (`web.password_setup`) or was used.
 
@@ -71,49 +96,133 @@ class Site:
         app: Application,
         parts: WebParts,
         secret_key: bytes,
-        recent: RingBufferHandler,
         setup_code: str | None = None,
     ) -> None:
         self.app = app
         self.parts = parts
         self.secret_key = secret_key
-        self.recent = recent
         self.setup_code = setup_code
         self.allowed_hosts = allowed_hosts(app.settings.web.allowed_hosts)
-        self.throttle = LoginThrottle()
-        self.background = Background(self.report)
+        self.throttle = LoginThrottle(DatabaseThrottleStore())
         self.theme: Theme = load_theme(app.paths.config / "frontend" / "ui.json")
         self.theme_css = theme_css(self.theme)
         self._translator = app.translator
 
     @property
+    def events(self) -> EventTable:
+        """The event table (LOG-09), shared by every process."""
+        return self.parts.events
+
+    @property
     def translator(self) -> Translator:
-        """The texts in the interface's language."""
+        """The texts in the interface's language, as the settings file says now (`ui.language`).
+
+        A new language applies in every worker at once, wherever it was set.
+        """
+        language = self.parts.live.current().ui.language
+        if language != self._translator.language:
+            self._translator = self._translator.with_language(language)
         return self._translator
 
-    def use_language(self, language: str) -> None:
-        """Switches the pages to another language at once, after `ui.language` changed."""
-        self._translator = self._translator.with_language(language)
-
-    def call[T](self, result: type[T], key: str, /, *args: object, **kwargs: object) -> T:
+    def call[T](
+        self,
+        result: type[T],
+        key: str,
+        /,
+        *args: object,
+        requester: Requester | None = None,
+        confirmed: bool = False,
+        way: Way = Way.WEB,
+        **kwargs: object,
+    ) -> T:
         """Calls the use case of a catalog command and returns its result (CLI-01).
+
+        A command that changes or deletes data goes to the audit log (LOG-14). A command marked
+        `reauthenticate` runs only after the account confirmed its own password.
 
         Args:
             result: The type the command returns, as its catalog entry names it.
             key: The command key, for example `dir_job`.
             *args: The use case's arguments.
+            requester: The signed-in account; the use case gets it if the command asks for it.
+            confirmed: The account confirmed its password a few minutes ago at most.
+            way: The pages or the API, for the audit log.
             **kwargs: The use case's keyword arguments.
 
         Returns:
             The result.
 
         Raises:
+            NotAllowedError: The command needs a fresh confirmation, and there is none.
             TypeError: The use case returned another type; the catalog and the page disagree.
         """
-        outcome = self.app.actions[key](*args, **kwargs)
+        command = self.app.command_by_key(key)
+        if command.reauthenticate and not confirmed and kwargs.get("dry_run") is not True:
+            raise NotAllowedError("reauthentication_needed")
+        if command.requester:
+            if requester is None:
+                raise TypeError(f"{key} needs the requester")
+            kwargs["requester"] = requester
+        action = self.app.actions[key]
+        arguments = inspect.signature(action).bind(*args, **kwargs).arguments
+        outcome = perform(
+            self.app,
+            command,
+            lambda: action(*args, **kwargs),
+            way=way,
+            actor=None if requester is None else requester.account,
+            arguments=arguments,
+        )
         if not isinstance(outcome, result):
             raise TypeError(f"{key} returned {type(outcome).__name__}, not {result.__name__}")
         return outcome
+
+    def submit(
+        self,
+        key: str,
+        /,
+        *,
+        requester: Requester,
+        confirmed: bool = False,
+        way: Way = Way.WEB,
+        **kwargs: object,
+    ) -> int:
+        """Queues a long-running catalog command and returns its job (DAT-10).
+
+        The checks are those of `call`; the job process records the command in the audit log,
+        except who continued a job, which is recorded here.
+
+        Args:
+            key: The command key; the command is `queued`.
+            requester: The signed-in account.
+            confirmed: The account confirmed its password a few minutes ago at most.
+            way: The pages or the API.
+            **kwargs: The use case's keyword arguments, without `dry_run`.
+
+        Returns:
+            The job.
+
+        Raises:
+            NotAllowedError: The command needs a fresh confirmation, and there is none.
+            AppError: The arguments do not fit, or the job to continue runs already.
+            TypeError: The command is not queued, or the queue is missing.
+        """
+        command = self.app.command_by_key(key)
+        queue = self.app.queue
+        if not command.queued or queue is None:
+            raise TypeError(f"{key} is no queued command")
+        if command.reauthenticate and not confirmed:
+            raise NotAllowedError("reauthentication_needed")
+        if command.key not in CONTINUING:
+            return queue.submit(command, kwargs, requester=requester, way=way)
+        return perform(
+            self.app,
+            command,
+            lambda: queue.submit(command, kwargs, requester=requester, way=way),
+            way=way,
+            actor=requester.account,
+            arguments=kwargs,
+        )
 
     def report(self, error: Exception) -> str:
         """Logs an error like the CLI does and returns its message for the page (ARC-10).
@@ -121,18 +230,28 @@ class Site:
         A rejected input is logged as such; anything else gets an error ID, which the message
         names and the status page lists (LOG-05, UI-13).
         """
+        text, error_id = self.failure(error)
+        if error_id is None:
+            return text
+        return f"{text} ({self._translator.text('error.id', error_id=error_id)})"
+
+    def failure(self, error: Exception) -> tuple[str, str | None]:
+        """Logs an error like the CLI does; returns its message and its error ID apart, for the API.
+
+        Returns:
+            The translated message, and the error ID, `None` for a rejected input.
+        """
         t = self._translator
         if isinstance(error, AppError):
             fields = {"error": error.message_key, **as_fields(error.params)}
             text = t.text(f"error.{error.message_key}", **error.params)
             if error.caused_by_input:
                 logger.info(Event.COMMAND_REJECTED, extra=fields)
-                return text
+                return text, None
             error_id = new_error_id()
             fields["error_id"] = error_id
             logger.error(Event.COMMAND_FAILED, exc_info=error, extra=fields)
-        else:
-            error_id = new_error_id()
-            logger.critical(Event.UNEXPECTED_ERROR, exc_info=error, extra={"error_id": error_id})
-            text = t.text("web.error.unexpected")
-        return f"{text} ({t.text('error.id', error_id=error_id)})"
+            return text, error_id
+        error_id = new_error_id()
+        logger.critical(Event.UNEXPECTED_ERROR, exc_info=error, extra={"error_id": error_id})
+        return t.text("web.error.unexpected"), error_id

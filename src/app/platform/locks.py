@@ -64,6 +64,36 @@ def held(path: Path, *, wait: bool = True, shared: bool = False) -> Iterator[boo
         os.close(fd)
 
 
+def take(path: Path) -> int | None:
+    """Takes an exclusive lock without waiting and returns its file descriptor.
+
+    For a lock that another process keeps: the descriptor is handed to a child process, which
+    holds the lock until it ends; the caller closes its own copy (DAT-10).
+
+    Args:
+        path: The lock file; it and its folder are created when missing.
+
+    Returns:
+        The descriptor, `None` if another process holds the lock.
+
+    Raises:
+        AdapterError: The lock file cannot be created or locked.
+    """
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o660)
+    except OSError as error:
+        raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
+    try:
+        fcntl.fcntl(fd, OFD_SETLK, struct.pack(_FLOCK, fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0))
+    except OSError as error:
+        os.close(fd)
+        if error.errno not in {errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES}:
+            raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
+        return None
+    return fd
+
+
 def is_held(path: Path) -> bool:
     """Tells whether any process holds a lock on a file, without taking it.
 

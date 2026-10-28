@@ -20,9 +20,9 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change |
 | [interfaces.md](interfaces.md) | UI | UI-01–UI-18 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
 | [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, settings file or export is created or changed |
-| [persistence.md](persistence.md) | DAT | DAT-01–DAT-16 | when the program stores or processes data |
+| [persistence.md](persistence.md) | DAT | DAT-01–DAT-17 | when the program stores or processes data |
 | [backup.md](backup.md) | BAK | BAK-01–BAK-09 | when the `backup` block is kept (the default) and for the mandatory item `backup` |
-| [quality.md](quality.md) | QUA | QUA-01–QUA-14 | throughout the build and at every milestone check |
+| [quality.md](quality.md) | QUA | QUA-01–QUA-15 | throughout the build and at every milestone check |
 | [logging.md](logging.md) | LOG | LOG-01–LOG-14 | throughout the build |
 | [security.md](security.md) | SEC | SEC-01–SEC-13 | throughout the build and for every security gate |
 | [container.md](container.md) | CTR | CTR-01–CTR-16 | for the setup step, the build infrastructure and every release |
@@ -30,7 +30,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 285 rules in 24 files.
+Total: 287 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -146,7 +146,7 @@ Total: 285 rules in 24 files.
 | FIN-02 | Full gates on every architecture |
 | FIN-03 | Every acceptance criterion proven |
 | FIN-04 | Consistency audit: code, documents, ADRs, `AGENTS.md` |
-| FIN-05 | Bilingual completeness |
+| FIN-05 | Completeness in every documentation language |
 | FIN-06 | Clean-up: dead files, unused dependencies and blocks, TODOs |
 | FIN-07 | Inbox: incorporated, deleted after one question |
 | FIN-08 | Secrets: list, keep locally or migrate safely |
@@ -298,6 +298,7 @@ Total: 285 rules in 24 files.
 | DAT-14 | SQLite at its best |
 | DAT-15 | Database first for the program's own information |
 | DAT-16 | Schedules |
+| DAT-17 | Internal data has a bound |
 
 ## Backup and restore (BAK) – [backup.md](backup.md)
 
@@ -331,6 +332,7 @@ Total: 285 rules in 24 files.
 | QUA-12 | Property-based testing for parsers and adapters |
 | QUA-13 | Structural tests |
 | QUA-14 | Quality gates (fast / full) |
+| QUA-15 | Refactoring: behaviour-preserving, in small steps, separate commits |
 
 ## Logging (LOG) – [logging.md](logging.md)
 
@@ -427,7 +429,7 @@ Total: 285 rules in 24 files.
 | DOC-03 | The complete program documentation set |
 | DOC-04 | README structure |
 | DOC-05 | Functional specification |
-| DOC-06 | Bilingual documents: English first, German below, one file |
+| DOC-06 | Documentation languages: English, English and German, or German |
 | DOC-07 | Glossary for consistent terms |
 | DOC-08 | Repository description and release notes from `pyproject.toml` |
 | DOC-09 | Documentation is part of every step |

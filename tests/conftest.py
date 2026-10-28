@@ -19,6 +19,7 @@ from app.kernel.paths import AppPaths
 from app.kernel.settings import LogSettings, Settings, UiSettings
 from app.platform.config import load_app_config
 from app.platform.log import context_fields
+from web_client import WebFactory, web_factory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -60,9 +61,15 @@ class Answer(io.StringIO):
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
     """The program from this repository with empty volumes in a temporary folder."""
-    for name in ("data", "backups", "secrets"):
+    for name in ("data", "backups", "secrets", "storage"):
         (tmp_path / name).mkdir()
-    return AppPaths(ROOT, tmp_path / "data", tmp_path / "backups", tmp_path / "secrets")
+    return AppPaths(
+        ROOT,
+        tmp_path / "data",
+        tmp_path / "backups",
+        tmp_path / "secrets",
+        storage=tmp_path / "storage",
+    )
 
 
 @pytest.fixture
@@ -99,3 +106,9 @@ def events(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixtur
         logger.removeHandler(caplog.handler)
         logger.setLevel(level)
         logger.propagate = propagate
+
+
+@pytest.fixture
+def web(paths: AppPaths) -> WebFactory:
+    """The Django interface of the wired program and a browser for it (web_client.py)."""
+    return web_factory(paths)

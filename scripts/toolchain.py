@@ -32,7 +32,7 @@ sources: for the sources release (REL-04): every file of the source packages beh
     the base image per architecture (syft, made once per digest). The build never reads them.
 
 add: a file the project brings itself, such as a program behind a tool adapter or a model file
-    (E122): loaded from its https source, checked against the vendor's SHA-256 when one is given
+   : loaded from its https source, checked against the vendor's SHA-256 when one is given
     (recorded on first download otherwise), and entered as a file of its own tool.
 
 Usage:
@@ -879,9 +879,14 @@ def resolve_debs(apt: Apt, groups: dict[str, list[str]]) -> dict[str, dict[str, 
 
 
 def pool_urls(snapshot: str, pool_path: str) -> list[str]:
-    """The places of a pool file: the snapshot's archives first, then Debian's main archives."""
-    snapshots = [SNAPSHOT.format(archive=a, snapshot=snapshot) for a in SNAPSHOT_ARCHIVES]
-    return [base + pool_path for base in (*snapshots, *ARCHIVES)]
+    """The places of a pool file: its archive in the snapshot first, then on Debian's server.
+
+    Security updates lie under pool/updates/ and only in the security archive; the first place is
+    also the one recorded for a file that is cached already.
+    """
+    archive = 1 if pool_path.startswith("pool/updates/") else 0
+    snapshot_url = SNAPSHOT.format(archive=SNAPSHOT_ARCHIVES[archive], snapshot=snapshot)
+    return [snapshot_url + pool_path, ARCHIVES[archive] + pool_path]
 
 
 def store_pool(

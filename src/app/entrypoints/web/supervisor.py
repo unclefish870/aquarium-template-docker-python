@@ -2,12 +2,12 @@
 
 PID 1 starts Granian (the web) and the worker process, passes SIGTERM and SIGINT on, collects every
 child that ended (also orphans, as PID 1 must), restarts a crashed child with a growing pause and
-gives up after too many restarts, so that Docker's restart policy takes over. It writes a state file
-for `health` and runs the memory emergency mode (CTR-16): when the mode wants fewer web workers, it
-restarts Granian with that number.
+gives up after too many restarts, so that Docker's restart policy takes over. It writes the state
+file (platform/serve_state.py) for `health`, `status`, `/metrics` and the job slots and runs the
+memory emergency mode (CTR-16): when the mode wants fewer web workers, it restarts Granian with that
+number.
 """
 
-import json
 import logging
 import os
 import signal
@@ -16,12 +16,14 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import FrameType
 
 from app.kernel.events import Event
+from app.platform import capacity
 from app.platform.capacity import Decision, EmergencyMode, Memory
+from app.platform.serve_state import ServeState
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +32,7 @@ MAX_PAUSE_SECONDS = 60.0
 # More restarts of one child than this within the window end `serve`.
 MAX_RESTARTS = 5
 RESTART_WINDOW_SECONDS = 600.0
-# How often the memory is measured.
+# How often the memory and the threads of the web workers are measured.
 MEMORY_SECONDS = 10.0
 TICK_SECONDS = 0.5
 
@@ -62,8 +64,11 @@ class Supervisor:
         workers: The number of web workers to start with.
         emergency: The memory emergency mode, with the normal number of workers.
         environ: The environment of the children.
-        state_file: Where `health` reads which children run.
+        state_file: Where `health`, `status` and the job slots read the state.
+        facts: What `serve` measured at its start (port, cores, quota, workers by cores, threads);
+            every round adds what changes.
         memory: Measures the memory; `None` when it cannot.
+        threads: Counts the threads of Granian's web workers, by Granian's process ID.
         clock: Monotonic seconds.
         sleep: Waits between two rounds.
         stop_seconds: How long the children may take to end after SIGTERM.
@@ -77,7 +82,9 @@ class Supervisor:
         emergency: EmergencyMode,
         environ: Mapping[str, str],
         state_file: Path,
+        facts: ServeState,
         memory: Callable[[], Memory | None],
+        threads: Callable[[int], int | None] = capacity.web_threads,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         stop_seconds: float = 50.0,
@@ -87,7 +94,11 @@ class Supervisor:
         self.emergency = emergency
         self.environ = dict(environ)
         self.state_file = state_file
+        self.facts = facts
         self._memory = memory
+        self._threads = threads
+        self._measured_threads: int | None = None
+        self._reading: Memory | None = None
         self._clock = clock
         self._sleep = sleep
         self._stop_seconds = stop_seconds
@@ -165,7 +176,11 @@ class Supervisor:
         )
 
     def _watch_memory(self, now: float) -> None:
+        web = next((c for c in self.children if c.name == "web"), None)
+        if web is not None and web.process is not None:
+            self._measured_threads = self._threads(web.process.pid)
         memory = self._memory()
+        self._reading = memory
         if memory is None:
             return
         self.emergency, decision = self.emergency.observe(memory, now)
@@ -193,16 +208,20 @@ class Supervisor:
                     self._start(web)
 
     def _write_state(self) -> None:
-        state = {
-            "pids": {c.name: c.process.pid for c in self.children if c.process is not None},
-            "workers": self.workers,
-            "stage": self.emergency.stage,
-            "failed": self._failed,
-        }
-        temporary = self.state_file.with_name(self.state_file.name + ".tmp")
+        memory = self._reading
+        state = replace(
+            self.facts,
+            pids={c.name: c.process.pid for c in self.children if c.process is not None},
+            failed=self._failed,
+            workers=self.workers,
+            threads=self._measured_threads,
+            stage=self.emergency.stage,
+            memory_used=None if memory is None else memory.used,
+            memory_limit=None if memory is None else memory.limit,
+            memory_pressure=None if memory is None else memory.pressure,
+        )
         try:
-            temporary.write_text(json.dumps(state), encoding="utf-8")
-            temporary.replace(self.state_file)
+            state.write(self.state_file)
         except OSError:
             logger.debug("state file not written", exc_info=True)
 

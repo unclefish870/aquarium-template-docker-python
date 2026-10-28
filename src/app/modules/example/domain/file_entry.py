@@ -6,7 +6,8 @@ from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 
-from app.kernel.errors import DomainError
+from app.kernel.errors import NotFoundError
+from app.kernel.paging import Key, behind, cut, position
 
 
 class SortKey(StrEnum):
@@ -36,32 +37,71 @@ class FileEntry:
 
 @dataclass(frozen=True, slots=True)
 class FileList:
-    """The entries of a folder, in the requested order."""
+    """The entries of a folder, in the requested order.
+
+    Attributes:
+        folder: The folder.
+        entries: The entries of this page.
+        next: The cursor of the next page (`--after`), `None` on the last.
+    """
 
     folder: Path
     entries: tuple[FileEntry, ...]
+    next: str | None = None
 
 
-class FileMissingError(DomainError):
+class FileMissingError(NotFoundError):
     """The file or folder does not exist."""
 
 
 def arrange(
-    entries: Iterable[FileEntry], sort: SortKey, *, reverse: bool, limit: int | None
-) -> tuple[FileEntry, ...]:
-    """Sorts entries and keeps the first `limit` of them.
+    entries: Iterable[FileEntry],
+    sort: SortKey,
+    *,
+    reverse: bool,
+    limit: int | None,
+    after: str | None = None,
+) -> tuple[tuple[FileEntry, ...], str | None]:
+    """Sorts entries and returns one page of them.
 
-    Names sort case-insensitively, then by exact name, so that the order is stable. Date and size
-    sort with the newest and the largest first; `reverse` turns each order around.
+    Names sort case-insensitively, then by exact name. Date and size sort with the newest and the
+    largest first, equal ones by name, so that the order is complete and a cursor finds its
+    place; `reverse` turns each order around.
+
+    Args:
+        entries: The entries of the folder.
+        sort: The order.
+        reverse: Turn the order around.
+        limit: At most this many; `None` keeps all.
+        after: The cursor of the page before.
+
+    Returns:
+        The page and the cursor of the next page, `None` on the last.
+
+    Raises:
+        InvocationError: The cursor is not valid for this order.
     """
-    if sort is SortKey.NAME:
-        ordered = sorted(
-            entries,
-            key=lambda entry: (entry.path.name.casefold(), entry.path.name),
-            reverse=reverse,
-        )
-    elif sort is SortKey.DATE:
-        ordered = sorted(entries, key=lambda entry: entry.modified, reverse=not reverse)
-    else:
-        ordered = sorted(entries, key=lambda entry: entry.size, reverse=not reverse)
-    return tuple(ordered[:limit])
+    key = _KEYS[sort]
+    start = position(after, *_KINDS[sort])
+    ordered = sorted(entries, key=key, reverse=reverse)
+    return cut(behind(ordered, key, start, descending=reverse), limit, key)
+
+
+def _by_name(entry: FileEntry) -> Key:
+    return (entry.path.name.casefold(), entry.path.name)
+
+
+def _by_date(entry: FileEntry) -> Key:
+    return (-entry.modified.timestamp(), *_by_name(entry))  # newest first
+
+
+def _by_size(entry: FileEntry) -> Key:
+    return (-entry.size, *_by_name(entry))  # largest first
+
+
+_KEYS = {SortKey.NAME: _by_name, SortKey.DATE: _by_date, SortKey.SIZE: _by_size}
+_KINDS: dict[SortKey, tuple[type, ...]] = {
+    SortKey.NAME: (str, str),
+    SortKey.DATE: (float, str, str),
+    SortKey.SIZE: (int, str, str),
+}

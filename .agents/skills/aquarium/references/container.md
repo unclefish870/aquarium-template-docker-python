@@ -226,8 +226,10 @@ large to keep. "Install CUDA from source into the base": large, fragile and agai
 
 **Rule.** Every program container runs permanently with `myprog serve` as its main process (CTR-15); CLI commands run
 inside it with `docker exec` and use the same data. The image has a `HEALTHCHECK` that calls `myprog health` with the
-bundled runtime (no curl); it reports unhealthy when the web server or the worker process is not running. The ldd gate
-in the full gates checks every bundled binary against the libraries of the base image.
+bundled runtime (no curl); it reports unhealthy while `serve` starts, when the web server or the worker process is not
+running, and when the web does not answer its `/health` over HTTP within two seconds. The web's own `/health` runs the
+same checks without asking itself. The ldd gate in the full gates checks every bundled binary against the libraries of
+the base image.
 
 **Why.** Every program has a web interface and schedules (UI-01), so it is always a running service; one container per
 program keeps the data, the schedules and the queue in one place. The ldd gate catches a tool binary that needs a
@@ -350,6 +352,12 @@ worker process (clock loop and job runner, DAT-10). It:
 - restarts a crashed child with a pause and an upper limit, so it never restarts in a loop, and reports it in the log,
   as an event and on the status page; Granian restarts its own crashed workers and workers above a memory limit,
 - holds the instance lock (`flock` on `/data/.instance.lock`): a second instance on the same data does not start,
+- handles SIGTERM from its first moment, also during the migrations of its start, which roll back,
+- runs a short-lived child first, which brings Django's database up to date and makes the one-time setup code, so
+  that PID 1 never loads Django; an error there ends `serve` with the child's exit code,
+- writes a state file into the temporary folder, one per data folder, with the children, the port and what it
+  measured, for `health`, `status`, `/metrics` and the job slots; the children find the program's paths in an
+  environment variable that the program itself never reads,
 - measures the cores at start for the number of web workers (UI-02) and runs the memory emergency mode (CTR-16).
 
 **Why.** One supervisor that knows both processes keeps the web interface available when a job crashes, and the
@@ -371,15 +379,17 @@ and switches in stages:
 
 | Stage | When (constants in the code) | Measure |
 | --- | --- | --- |
-| normal | – | workers by cores (UI-02), jobs by `jobs.max_parallel` |
+| normal | – | workers by cores (UI-02), jobs by the slots (DAT-10) |
 | 1 | memory above about 85 % of the limit, or noticeable pressure, for 60 s | new jobs start only one at a time; running jobs go on |
 | 2 | still short | Granian is restarted with one worker less (4 → 3, after a waiting time 3 → 2); running requests finish, new connections are refused for the seconds of the restart |
 | 3 | still critical with 2 workers | no new jobs start; a clear warning |
 
 Never fewer than 2 workers. The mode returns only after lasting relief, one stage at a time, and changes at most once
 every 10 minutes. It never stops running jobs itself; if memory still runs out, the kernel ends a process and `serve`
-restarts it (CTR-15). On hosts with cgroup v1 (older NAS systems) the program sees neither the container's limit nor its
-CPU quota; it then works with the memory and the cores of the machine. Every change is an event, a log entry, visible on
+restarts it (CTR-15). On hosts with cgroup v1 (older NAS systems) the program reads the container's limit and CPU
+quota from the v1 files (`memory.limit_in_bytes`, `cpu.cfs_quota_us`); only without them does it work with the memory
+and the cores of the machine. The pressure of CPU and I/O for the job slots comes from the container's cgroup, else
+from `/proc/pressure`. Every change is an event, a log entry, visible on
 the status page and in `/metrics`, and a notification when `notifications` is kept. Thresholds and waiting times are
 constants in the code, backed by the load test (QUA-14).
 
@@ -388,8 +398,9 @@ alive where the kernel would otherwise end it at an arbitrary moment. Jobs come 
 
 **Rejected alternatives.** "Only a warning": the program would still be ended by the kernel. "Change the number of
 workers without a restart": Granian cannot do it. "Hand open connections over with `net.ipv4.tcp_migrate_req`": it
-works only between sockets with `SO_REUSEPORT`, Granian's workers share one socket, and the setting stops the container
-from starting on kernels older than 5.14. "Settings for the thresholds": values that are hard to choose and easy
+moves waiting connections only to another worker's socket, and a restart of Granian closes them all; set in the image,
+it stops the container from starting on kernels older than 5.14. The deployment may set it for the restart of a single
+worker over its memory limit (docs/operations.md). "Settings for the thresholds": values that are hard to choose and easy
 to get wrong; the load test backs the constants.
 
 **Applies when.** Always.

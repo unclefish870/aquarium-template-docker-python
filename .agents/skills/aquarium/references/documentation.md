@@ -124,7 +124,7 @@ reader needs.
 **Rule.** The README follows this order:
 
 1. name and one sentence on what the program does,
-2. bilingual notice (working language German only),
+2. the notice of both languages (English and German documents only, DOC-06),
 3. badges: CI, release, license,
 4. What it does (purpose, for whom),
 5. Features,
@@ -175,73 +175,61 @@ describes what was built, and it stays valid after the plan is done.
 
 ---
 
-## DOC-06 Bilingual documents: English first, German below, one file
+## DOC-06 Documentation languages: English, English and German, or German
 
-**Rule.** If the working language is German, every human-readable document is completely bilingual, inside the same
-file:
+**Rule.** The user chooses the languages of the program's documents (`doc_languages`, PLN-05), independent of the
+working language: English only (the default), English and German, or German only. The agent recommends English and
+German when the user speaks German, and advises against German only, which shuts out everyone else; the user
+decides. The choice is recorded in `pyproject.toml` as `[tool.app.docs] languages` (`["en"]`, `["en", "de"]` or
+`["de"]`), and the structural test checks every document against it.
 
-```markdown
-# Backup and Restore · Sicherung und Wiederherstellung
+- **One language:** the document is written in it; no notice, no language headings.
+- **English and German:** one file per document, English first and authoritative. Below the title a notice in both
+  languages says so, with links to both parts; then `## English`, the English part, a line `---`, `## Deutsch` and the
+  German part. Both parts are complete and structured the same: the same headings per level in the same order, the
+  same code blocks. Never "see the English version".
+- Commands, code, paths, key names and exit codes are identical and untranslated in every language.
+- Terms follow `docs/glossary.md` when German is a documentation language (DOC-07).
+- Always English, whatever the choice: generated references (`docs/cli.md`, `docs/openapi.json`), `LICENSE` (legal
+  text), `AGENTS.md` and the skill (for agents), code, comments, commits, logs. The template ships its documents in
+  English only; the agent writes a German part or German documents when the user chose them.
+- `CHANGELOG.md`: the English part is generated from the commits; the agent writes a German part at every release
+  when German is a documentation language. A test checks that every version is in every part.
+- Not affected: the project records, which are written in the working language only (DOC-02), and the languages of
+  the program's interface (`ui_languages`, UI-15).
 
-> **English:** This document is bilingual. The English version comes first, the German version follows below. The English version is authoritative.
-> **Deutsch:** Dieses Dokument ist zweisprachig. Zuerst kommt die englische Fassung, darunter die deutsche. Maßgeblich ist die englische Fassung.
->
-> [English](#english) · [Deutsch](#deutsch)
-
-## English
-...
-
----
-
-## Deutsch
-...
-```
-
-- Both parts are complete and structured the same: the same number of headings per level, in the same order. Never
-  "see the English version".
-- Commands, code, paths, key names and exit codes are identical and untranslated in both parts.
-- Terms follow `docs/glossary.md` (DOC-07).
-- Generated documents (`docs/cli.md`, parts of `docs/configuration.md`) are generated in both parts; the texts come
-  from the catalog and i18n.
-- `CHANGELOG.md`: the English part is generated from the commits; the agent writes the German part at every release. A
-  test checks that every version is in both parts.
-- English only: `LICENSE` (legal text), `AGENTS.md` and the skill (for agents), code, comments, commits, logs.
-- Not bilingual: the project records, which are written in the working language only (DOC-02).
-- The bilingual test in the fast gate checks: notice block present, both parts present, same heading structure, same
-  code blocks.
-
-With English as the working language, documents have only the English part and no notice.
-
-**Why.** German-speaking users get documentation in their language without a second set of files that drifts away. One
+**Why.** German-speaking users can have documentation in their language without a second set of files that drifts
+away; an English default keeps the program open to everyone and halves the writing where nobody needs German. One
 authoritative version settles any difference.
 
-**Rejected alternatives.** "Separate files per language": they drift apart within weeks. "German only": the program
-could not be shared with anyone else.
+**Rejected alternatives.** "Separate files per language": they drift apart within weeks. "The working language decides
+the documents": a German-speaking user may want English documents for a program others will use. "German only as a
+recommendation": the program could not be shared with anyone else.
 
-**Applies when.** Working language German.
+**Applies when.** Always; German parts only when the user chose them.
 
 ---
 
 ## DOC-07 Glossary for consistent terms
 
-**Rule.** With German as the working language, `docs/glossary.md` lists every technical and domain term with its
-English and German name. Both language parts of every document use these names.
+**Rule.** When German is a documentation language (DOC-06), `docs/glossary.md` lists every technical and domain term
+with its English and German name. Every document uses these names.
 
 **Why.** Without a glossary, the same thing gets three German names in three documents.
 
 **Rejected alternatives.** "Translate as you go": inconsistent by construction.
 
-**Applies when.** Working language German.
+**Applies when.** German is a documentation language.
 
 ---
 
 ## DOC-08 Repository description and release notes from `pyproject.toml`
 
-**Rule.** The only source is `pyproject.toml`, for example `[tool.app.repository]` with `description_en`,
-`description_de`, `topics` and `homepage`. The GitHub "About" description (at most 350 characters) shows English
-first, then German, separated by ` · `. Topics are English, lowercase, hyphenated. The agent sets them with `gh repo
-edit` only with permission. The same source fills the OCI image labels and the head of the release notes. Release
-notes are English first, then German.
+**Rule.** The only source is `pyproject.toml`, for example `[tool.app.repository]` with `description_en`, `topics`
+and `homepage`, and `description_de` when German is a documentation language (DOC-06). The GitHub "About" description
+(at most 350 characters) shows the documentation languages in their order, separated by ` · `. Topics are English,
+lowercase, hyphenated. The agent sets them with `gh repo edit` only with permission. The same source fills the OCI
+image labels and the head of the release notes. Release notes are in the documentation languages, English first.
 
 **Why.** One source keeps the repository page, the image and the releases saying the same thing.
 
@@ -257,7 +245,7 @@ notes are English first, then German.
 
 - **Every step** is done only when code, tests, documentation (in every required language) and the updated "Current
   state" in `AGENTS.md` are in the same commit, with the documentation checked for contradictions (GIT-04, GIT-12).
-  The doc drift and bilingual tests run in the fast gate.
+  The doc drift and documentation language tests run in the fast gate.
 - **Every decision** goes into `records/decisions.md` immediately.
 - **Every session** ends with its summary in `records/sessions/`.
 - **Every milestone** ends with its report and reviews in `records/reports/` and `records/reviews/`, and the resumable

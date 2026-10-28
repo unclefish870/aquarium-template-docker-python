@@ -1,0 +1,287 @@
+"""Use cases `dir`, `new`, `edit`, `del` and `run schedule` (DAT-16).
+
+An account schedules only commands it may run itself, and changes only its own schedules;
+administrators and the terminal change every schedule. A schedule of a command that deletes
+data shows that command's dry run first: the dry run of `new` and `edit schedule` carries it,
+and the CLI and the API ask before they store.
+"""
+
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import datetime
+
+from app.kernel.errors import InvocationError, NotAllowedError
+from app.kernel.events import Event
+from app.kernel.paging import cursor, position
+from app.kernel.requester import Requester
+from app.modules.schedules.application.ports.command_lines import CommandLines, Planned
+from app.modules.schedules.application.ports.cron import Cron
+from app.modules.schedules.application.ports.runs import Runs
+from app.modules.schedules.application.ports.schedule_store import ScheduleStore
+from app.modules.schedules.domain.schedule import (
+    Schedule,
+    ScheduleList,
+    ScheduleNotFoundError,
+    ScheduleReport,
+    ScheduleSummary,
+)
+
+logger = logging.getLogger(__name__)
+
+_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+# `--enabled` of `edit schedule`.
+_ENABLED = {"yes": True, "no": False}
+
+
+class ListSchedules:
+    """`dir schedule`: every schedule by name, with its next time and its last run.
+
+    Args:
+        store: The schedules.
+        runs: The jobs of their runs.
+    """
+
+    def __init__(self, store: ScheduleStore, runs: Runs) -> None:
+        self._store = store
+        self._runs = runs
+
+    def __call__(self, *, limit: int | None = None, after: str | None = None) -> ScheduleList:
+        """Runs `dir schedule`."""
+        start = position(after, str)
+        found = self._store.page(
+            None if limit is None else limit + 1, None if start is None else str(start[0])
+        )
+        page = found if limit is None else found[:limit]
+        following = cursor((page[-1].name,)) if limit is not None and len(found) > limit else None
+        return ScheduleList(tuple(summary(s, self._runs) for s in page), following)
+
+
+class CreateSchedule:
+    """`new schedule <name> <when> <command>`.
+
+    Args:
+        store: The schedules.
+        cron: Reads the time.
+        lines: Reads the command line.
+        runs: The jobs of the runs.
+        now: The current time, with time zone.
+    """
+
+    def __init__(
+        self,
+        store: ScheduleStore,
+        cron: Cron,
+        lines: CommandLines,
+        runs: Runs,
+        now: Callable[[], datetime],
+    ) -> None:
+        self._store = store
+        self._cron = cron
+        self._lines = lines
+        self._runs = runs
+        self._now = now
+
+    def __call__(  # noqa: PLR0913 - one value per argument of the command
+        self,
+        name: str,
+        when: str,
+        command: str,
+        *,
+        requester: Requester,
+        disabled: bool = False,
+        dry_run: bool = False,
+    ) -> ScheduleReport:
+        """Runs `new schedule`.
+
+        Raises:
+            InvocationError: The name, the time or the command line is not valid (exit code 2).
+            NotAllowedError: The account may not run the command itself.
+            ScheduleExistsError: The name is taken.
+        """
+        if not _NAME.fullmatch(name):
+            raise InvocationError("schedule_name_invalid", name=name)
+        cron = self._cron.normalize(when)
+        planned = self._lines.parse(command)
+        _may_run(planned, requester)
+        due = None if disabled else self._cron.next_after(cron, self._now())
+        schedule = Schedule(
+            name, cron, planned.line, planned.command, dict(planned.arguments),
+            requester.account, enabled=not disabled, due=due,
+        )  # fmt: skip
+        if dry_run:
+            preview = self._lines.preview(planned) if planned.deletes_data else ()
+            return ScheduleReport(summary(schedule, self._runs), preview=preview)
+        stored = self._store.add(schedule)
+        logger.info(Event.SCHEDULE_CHANGED, extra={"schedule": name, "change": "new"})
+        return ScheduleReport(summary(stored, self._runs), changed=True)
+
+
+class ChangeSchedule:
+    """`edit schedule <name> [--when] [--command] [--enabled]`, with the version read.
+
+    Args:
+        store: The schedules.
+        cron: Reads the time.
+        lines: Reads the command line.
+        runs: The jobs of the runs.
+        now: The current time, with time zone.
+    """
+
+    def __init__(
+        self,
+        store: ScheduleStore,
+        cron: Cron,
+        lines: CommandLines,
+        runs: Runs,
+        now: Callable[[], datetime],
+    ) -> None:
+        self._store = store
+        self._cron = cron
+        self._lines = lines
+        self._runs = runs
+        self._now = now
+
+    def __call__(  # noqa: PLR0913 - one value per argument of the command
+        self,
+        name: str,
+        *,
+        requester: Requester,
+        when: str | None = None,
+        command: str | None = None,
+        enabled: str | None = None,
+        version: int | None = None,
+        dry_run: bool = False,
+    ) -> ScheduleReport:
+        """Runs `edit schedule`; the owner stays who made the schedule.
+
+        Raises:
+            ScheduleNotFoundError: There is none of this name.
+            NotAllowedError: It belongs to another account, or the account may not run the new
+                command itself.
+            ChangedMeanwhileError: It changed since the caller read `version`.
+        """
+        current = _existing(self._store, name)
+        _may_change(current, requester)
+        cron = current.when if when is None else self._cron.normalize(when)
+        planned = Planned(current.line, current.command, current.arguments)
+        if command is not None:
+            planned = self._lines.parse(command)
+            _may_run(planned, requester)
+        on = current.enabled if enabled is None else _ENABLED[enabled]
+        timing = cron != current.when or on != current.enabled
+        due = current.due
+        if timing:
+            due = self._cron.next_after(cron, self._now()) if on else None
+        changed = replace(
+            current, when=cron, line=planned.line, command=planned.command,
+            arguments=dict(planned.arguments), enabled=on, due=due,
+        )  # fmt: skip
+        if dry_run:
+            preview = self._lines.preview(planned) if planned.deletes_data else ()
+            return ScheduleReport(summary(changed, self._runs), preview=preview)
+        stored = self._store.replace(changed, version=version)
+        logger.info(Event.SCHEDULE_CHANGED, extra={"schedule": name, "change": "edit"})
+        return ScheduleReport(summary(stored, self._runs), changed=True)
+
+
+class DeleteSchedule:
+    """`del schedule <name>`, with the version read.
+
+    Args:
+        store: The schedules.
+        runs: The jobs of the runs; the jobs stay.
+    """
+
+    def __init__(self, store: ScheduleStore, runs: Runs) -> None:
+        self._store = store
+        self._runs = runs
+
+    def __call__(
+        self,
+        name: str,
+        *,
+        requester: Requester,
+        version: int | None = None,
+        dry_run: bool = False,
+    ) -> ScheduleReport:
+        """Runs `del schedule`.
+
+        Raises:
+            ScheduleNotFoundError: There is none of this name.
+            NotAllowedError: It belongs to another account.
+            ChangedMeanwhileError: It changed since the caller read `version`.
+        """
+        current = _existing(self._store, name)
+        _may_change(current, requester)
+        if dry_run:
+            return ScheduleReport(summary(current, self._runs))
+        self._store.remove(name, version=version)
+        logger.info(Event.SCHEDULE_CHANGED, extra={"schedule": name, "change": "del"})
+        return ScheduleReport(summary(current, self._runs), changed=True, removed=True)
+
+
+class RunSchedule:
+    """`run schedule <name>`: one run now, for the account that asks, as interactive work.
+
+    Args:
+        store: The schedules.
+        lines: Reads the command line again, against the catalog of this version.
+        runs: Queues the run.
+    """
+
+    def __init__(self, store: ScheduleStore, lines: CommandLines, runs: Runs) -> None:
+        self._store = store
+        self._lines = lines
+        self._runs = runs
+
+    def __call__(self, name: str, *, requester: Requester, dry_run: bool = False) -> ScheduleReport:
+        """Runs `run schedule`; the dry run shows the schedule and its command's dry run.
+
+        Raises:
+            ScheduleNotFoundError: There is none of this name.
+            NotAllowedError: It belongs to another account, or the account may not run its
+                command.
+        """
+        current = _existing(self._store, name)
+        _may_change(current, requester)
+        planned = self._lines.parse(current.line)
+        _may_run(planned, requester)
+        if dry_run:
+            preview = self._lines.preview(planned) if planned.deletes_data else ()
+            return ScheduleReport(summary(current, self._runs), preview=preview)
+        way = "cli" if requester.terminal else "web"
+        job = self._runs.submit(name, planned, actor=requester.account, way=way)
+        self._store.ran(name, job)
+        logger.info(Event.SCHEDULE_QUEUED, extra={"schedule": name, "job": job, "manual": True})
+        found = self._store.get(name) or current
+        return ScheduleReport(summary(found, self._runs), changed=True, job=job)
+
+
+def summary(schedule: Schedule, runs: Runs) -> ScheduleSummary:
+    """A schedule as the commands show it, with its last run."""
+    last = None if schedule.last_job is None else runs.last(schedule.last_job)
+    return ScheduleSummary(
+        schedule.name, schedule.when, schedule.line, schedule.owner, schedule.enabled,
+        schedule.version, schedule.due if schedule.enabled else None, last,
+    )  # fmt: skip
+
+
+def _existing(store: ScheduleStore, name: str) -> Schedule:
+    found = store.get(name)
+    if found is None:
+        raise ScheduleNotFoundError("schedule_not_found", schedule=name)
+    return found
+
+
+def _may_change(schedule: Schedule, requester: Requester) -> None:
+    """Accounts change their own schedules; administrators and the terminal every one."""
+    if not requester.admin and schedule.owner != requester.account:
+        raise NotAllowedError("not_allowed")
+
+
+def _may_run(planned: Planned, requester: Requester) -> None:
+    """An account schedules only what it may run itself."""
+    if planned.admin_only and not requester.admin:
+        raise NotAllowedError("schedule_admin_command", command=planned.line)

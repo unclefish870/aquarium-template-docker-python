@@ -119,7 +119,7 @@ chmod -R u=rwX,go=rX /app
 # Mount points of the volumes (CTR-13). A new named volume takes over owner and mode: the default user and group 0
 # can write, the group Docker gives a user ID set without a group (SEC-10). The setgid bit keeps everything created
 # inside in group 0, and the program creates it group-writable (umask 007), so any user ID in group 0 can use it.
-install -d -m 2770 /volumes/data /volumes/backups
+install -d -m 2770 /volumes/data /volumes/backups /volumes/storage
 EOF
 
 # --- dev: development packages and tools for the dev container (CTR-11) ----------------------------------------------
@@ -138,7 +138,7 @@ rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old
 useradd --uid 1000 --user-group --create-home --home-dir /home/dev --shell /bin/bash dev
 chmod 1777 /home/dev
 # The volumes of the program (CTR-13), so that `python3 -m app` runs in the dev container too.
-install -d -m 1777 /data /backups
+install -d -m 1777 /data /backups /storage
 EOF
 RUN --network=none \
     --mount=type=bind,from=fetch,source=/fetch,target=/fetch \

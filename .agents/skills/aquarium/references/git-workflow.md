@@ -57,7 +57,8 @@ commits. "Trunk-based development on `main`": `main` would contain unapproved st
 **Rule.** Every step is exactly one atomic commit; the plan cuts the steps so that this fits (PLN-10). A step is
 committed only with green fast gates, enforced by the pre-commit hook, and only together with its tests, its
 documentation in every required language (DOC-09) and the updated resumable state (GIT-12). Corrections are separate
-commits (`fix: …`).
+commits (`fix: …`), and so is every refactoring (`refactor: …`), which never shares a commit with a change of behaviour
+(QUA-15).
 
 **Why.** One commit per step makes every step revertable and reviewable on its own, and the changelog reflects the
 plan. Docs in the same commit keep them from falling behind the code.

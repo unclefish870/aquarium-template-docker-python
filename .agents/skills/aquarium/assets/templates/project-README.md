@@ -1,16 +1,12 @@
 <!-- Template for the project README (DOC-04). The setup step replaces the template README with this file (SET-04).
-Keep the section order. If the working language is German, add the bilingual notice and the complete German part
-below the English part (DOC-06). Remove sections 6 and 11 if they do not apply. -->
+Keep the section order. Write it in the documentation languages (DOC-06); with English and German, add the notice and
+the complete German part below the English part. Remove sections 6 and 11 if they do not apply. -->
 # <program_name>
 
 <One sentence: what the program does.>
 
-<!-- 2. Bilingual notice, only with German as working language:
-> **English:** This document is bilingual. The English version comes first, the German version follows below. The English version is authoritative.
-> **Deutsch:** Dieses Dokument ist zweisprachig. Zuerst kommt die englische Fassung, darunter die deutsche. Maßgeblich ist die englische Fassung.
->
-> [English](#english) · [Deutsch](#deutsch)
--->
+<!-- 2. Notice, only with English and German as documentation languages (DOC-06): one line in each language saying
+that the English part comes first and is authoritative, then the links [English](#english) · [Deutsch](#deutsch). -->
 
 [![CI](https://github.com/<owner>/<repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<owner>/<repo>/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/<owner>/<repo>)](https://github.com/<owner>/<repo>/releases)

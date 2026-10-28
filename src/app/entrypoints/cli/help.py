@@ -186,6 +186,7 @@ def command_json(command: Command, t: Translator) -> JsonObject:
         "changes_data": command.changes_data,
         "deletes_data": command.deletes_data,
         "confirm": command.confirm,
+        "confirm_target": command.confirm_target,
         "dry_run": command.dry_run,
         "session": command.session,
         "output_schema": None if command.result is None else json_schema(command.result),

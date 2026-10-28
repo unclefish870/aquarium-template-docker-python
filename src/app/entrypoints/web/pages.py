@@ -8,14 +8,17 @@ import typing
 from dataclasses import dataclass
 from typing import Literal
 
-from app.entrypoints.web.site import LIVE_SETTINGS, Site
+from app.catalog.schema import from_json
+from app.entrypoints.web.site import LIVE_SETTINGS, SHOWN_EVENTS, Site
 from app.entrypoints.web.theme import contrasts
+from app.kernel.requester import Requester
 from app.kernel.settings import Source
 from app.modules.backup import BackupList
-from app.modules.jobs import JobList, JobReport, JobSummary
+from app.modules.jobs import JobList, JobReport, JobState, JobSummary
 from app.modules.system import SettingEntry, SettingsView, StatusReport
 from app.platform.config import setting_keys
-from app.platform.log import LogEntry
+from app.platform.event_table import StoredEvent
+from app.platform.files import parse_json
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,15 +43,13 @@ def setting_fields(web: Site) -> list[SettingField]:
     return [_field(entry) for entry in web.call(SettingsView, "set").entries]
 
 
-def change_setting(web: Site, key: str, value: str | None) -> str:
+def change_setting(web: Site, key: str, value: str | None, *, requester: Requester) -> str:
     """Stores a value, or goes back to the default with `None`, like `set`; returns the message.
 
     Raises:
         AppError: The key or the value is refused; the page shows the message.
     """
-    view = web.call(SettingsView, "set", key, value, reset=value is None)
-    if key == "ui.language":
-        web.use_language(view.entries[0].value)
+    web.call(SettingsView, "set", key, value, reset=value is None, requester=requester)
     message = web.translator.text("web.settings.saved", key=key)
     if key not in LIVE_SETTINGS:
         message += " " + web.translator.text("web.settings.restart")
@@ -92,102 +93,132 @@ def status_page(web: Site) -> dict[str, object]:
     return page
 
 
-def _events(web: Site) -> list[LogEntry]:
-    return list(reversed(web.recent.entries()))
+def _events(web: Site) -> list[StoredEvent]:
+    return web.events.latest(SHOWN_EVENTS)
 
 
 @dataclass(frozen=True, slots=True)
 class JobsView:
-    """The jobs of the status page: running ones with progress, interrupted ones with a question.
+    """The jobs of the status page: waiting and running ones, interrupted ones with a question.
 
     Attributes:
-        running: Jobs running now, in this or another container.
-        interrupted: Jobs whose process ended without finishing them (DAT-10).
-        starting: Job numbers this interface resumes, before their state says so.
+        running: Jobs waiting in the queue or running now (DAT-10).
+        interrupted: Jobs whose process ended without finishing them.
     """
 
     running: tuple[JobSummary, ...]
     interrupted: tuple[JobSummary, ...]
-    starting: tuple[int, ...]
 
     @property
     def active(self) -> bool:
         """Whether the page should ask again for progress."""
-        return bool(self.running or self.starting)
+        return bool(self.running)
 
 
 def jobs_view(web: Site) -> JobsView:
     """The jobs section of the status page; htmx polls it while jobs run (UI-02)."""
+    queued = web.call(JobList, "dir_job", "queued", reverse=True).jobs
     running = web.call(JobList, "dir_job", "running").jobs
     interrupted = web.call(JobList, "dir_job", "interrupted").jobs
-    starting = tuple(
-        job.id for job in interrupted if web.background.running(f"job-{job.id}") is not None
-    )
-    return JobsView(running, interrupted, starting)
+    return JobsView(running + queued, interrupted)
 
 
-def resume_job(web: Site, job: int) -> tuple[str, bool]:
-    """Continues an interrupted job in the background, like `resume job` (DAT-10).
-
-    The job is checked first, so that an error such as an unknown job reaches the page; what
-    happens while it runs reaches the log and the status page.
+def resume_job(web: Site, job: int, *, requester: Requester) -> tuple[str, bool]:
+    """Puts an interrupted job back into the queue, like `resume job` (DAT-10).
 
     Returns:
-        The message and whether it started; `False` while the job is being continued already or
-        is not interrupted.
+        The message and whether it was queued; `False` when the job is not interrupted.
 
     Raises:
-        AppError: The job does not exist, or the program lost its task.
+        AppError: The job does not exist, runs already, or the program lost its task.
     """
-    actions = web.app.actions
     if web.call(JobReport, "resume_job", job, dry_run=True).state != "interrupted":
         return web.translator.text("web.jobs.not_interrupted", job=job), False
-    started = web.background.start(
-        f"job-{job}",
-        "resume",
-        lambda: actions["resume_job"](job),
-        stop=lambda: actions["stop_job"](job),
-        keep=False,
-    )
-    key = "web.jobs.resumed" if started else "web.jobs.busy"
-    return web.translator.text(key, job=job), started
+    web.submit("resume_job", job=job, requester=requester)
+    return web.translator.text("web.jobs.resumed", job=job), True
 
 
-def stop_job(web: Site, job: int) -> str:
+def stop_job(web: Site, job: int, *, requester: Requester) -> str:
     """Asks a running job to stop, like `stop job` (DAT-10); returns the message.
 
     Raises:
         AppError: The job does not exist or does not run.
     """
-    summary = web.call(JobSummary, "stop_job", job)
+    summary = web.call(JobSummary, "stop_job", job, requester=requester)
     return web.translator.text(f"jobs.stop.{summary.state}", job=job)
 
 
-# One backup operation at a time: a backup, a verification or a restore.
-BACKUP_SLOT = "backup"
+# The backup page shows the newest job of these commands: one operation at a time.
+BACKUP_COMMANDS = ("backup", "verify", "restore")
+# How many of the newest jobs the backup page looks through for it.
+_BACKUP_LOOK = 50
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """How the last backup operation ended.
+
+    Attributes:
+        kind: `backup`, `verify` or `restore`.
+        result: The command's result, `None` after an error.
+        error: The message of the error, with its error ID if it has one.
+    """
+
+    kind: str
+    result: object = None
+    error: str | None = None
 
 
 def backup_page(web: Site) -> dict[str, object]:
-    """The values of the backup page (BAK-01): the backups and the state of the last operation."""
-    return {
-        "backups": web.call(BackupList, "dir_backup"),
-        "running": web.background.running(BACKUP_SLOT),
-        "outcome": web.background.outcome(BACKUP_SLOT),
-    }
+    """The values of the backup page (BAK-01): the backups and the last operation's state."""
+    running, outcome = _last_operation(web)
+    return {"backups": web.call(BackupList, "dir_backup"), "running": running, "outcome": outcome}
 
 
-def start_backup_operation(web: Site, action: str, *arguments: str) -> str | None:
-    """Starts `backup`, `verify <name>` or `restore <name>` in the background (UI-02).
+def _last_operation(web: Site) -> tuple[str | None, Outcome | None]:
+    jobs = web.call(JobList, "dir_job", limit=_BACKUP_LOOK).jobs
+    last = next((job for job in jobs if job.command in BACKUP_COMMANDS), None)
+    queue = web.app.queue
+    if last is None or queue is None:
+        return None, None
+    if last.state in {JobState.QUEUED, JobState.RUNNING}:
+        return last.command, None
+    found = queue.store.get(last.id)
+    if found is None:
+        return None, None
+    if found.error is not None:
+        text = web.translator.text(f"error.{found.error.key}", **found.error.params)
+        if found.error.error_id is not None:
+            text += f" ({web.translator.text('error.id', error_id=found.error.error_id)})"
+        return None, Outcome(last.command, error=text)
+    result_type = web.app.command_by_key(last.command).result
+    if found.result is None or result_type is None:
+        return None, None
+    return None, Outcome(last.command, result=from_json(result_type, parse_json(found.result)))
+
+
+def start_backup_operation(
+    web: Site, action: str, *arguments: str, requester: Requester
+) -> str | None:
+    """Queues `backup`, `verify <name>` or `restore <name>` (DAT-10).
 
     Args:
         web: The site.
         action: `backup`, `verify` or `restore`.
         *arguments: The backup's name for `verify` and `restore`.
+        requester: The signed-in account, for the audit log (LOG-14).
 
     Returns:
-        The message if another operation runs, `None` once it started.
+        The message if another operation waits or runs, `None` once it is queued.
+
+    Raises:
+        AppError: The job could not be queued.
     """
-    use_case = web.app.actions[action]
-    if web.background.start(BACKUP_SLOT, action, lambda: use_case(*arguments)):
-        return None
-    return web.translator.text("web.backup.busy")
+    running, _ = _last_operation(web)
+    if running is not None:
+        return web.translator.text("web.backup.busy")
+    if arguments:
+        web.submit(action, requester=requester, name=arguments[0])
+    else:
+        web.submit(action, requester=requester)
+    return None

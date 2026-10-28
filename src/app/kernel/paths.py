@@ -10,14 +10,15 @@ from app.kernel.settings import ExternalPath
 
 @dataclass(frozen=True, slots=True)
 class AppPaths:
-    """The fixed program paths and the configured folders of processed data (CTR-13).
+    """The fixed program paths and the configured folders of working data (CTR-13).
 
     Attributes:
         program: The program, read-only in the image.
         data: The volume for program data (DAT-05).
         backups: The volume for backups (BAK-05).
         secrets: Docker secrets (SEC-05).
-        external: Folders of processed data by name, from YAML.
+        external: Further folders of working data by name, from YAML.
+        storage: The volume for working data (DAT-01): a local named volume or a NAS share.
     """
 
     program: Path
@@ -27,6 +28,7 @@ class AppPaths:
     external: Mapping[str, ExternalPath] = field(
         default_factory=dict[str, ExternalPath], hash=False
     )
+    storage: Path = Path("/storage")
 
     @classmethod
     def container(cls) -> AppPaths:
@@ -63,14 +65,19 @@ class AppPaths:
         return self.data / "locks"
 
     @property
+    def instance_lock(self) -> Path:
+        """Held by `serve` as long as it runs: one instance per data volume (CTR-15)."""
+        return self.data / ".instance.lock"
+
+    @property
     def development(self) -> bool:
         """The program runs from a Git checkout (the dev container), not from the image."""
         return (self.program / ".git").exists()
 
     @property
-    def user_db(self) -> Path:
-        """The user database (DAT-03)."""
-        return self.data / "user.sqlite"
+    def program_db(self) -> Path:
+        """The program database (DAT-03)."""
+        return self.data / "program.sqlite"
 
     @property
     def migrations(self) -> Path:
@@ -96,9 +103,9 @@ class AppPaths:
     # aquarium:end block reference-db
     # aquarium:begin block tinydb
     @property
-    def user_documents(self) -> Path:
-        """The user's schemaless documents (DAT-07)."""
-        return self.data / "user.tinydb"
+    def program_documents(self) -> Path:
+        """The program's document-like information (DAT-07)."""
+        return self.data / "program.tinydb"
 
     @property
     def reference_documents(self) -> Path:
@@ -113,18 +120,21 @@ class AppPaths:
 
     @property
     def web_db(self) -> Path:
-        """Django's database: accounts and sessions (E130, UI-04)."""
+        """Django's database: accounts and sessions (UI-04)."""
         return self.data / "web.sqlite"
 
     def allowed_roots(self, *, writable: bool) -> tuple[Path, ...]:
-        """Returns the roots user paths may lie in.
+        """Returns the roots user paths may lie in (SEC-03).
 
         Args:
-            writable: Only roots the program may write to; external folders marked read-only are
-                left out.
+            writable: Only roots the program may write working data to: `/storage` and the
+                external folders not marked read-only. Working data never goes to `/data` or
+                `/backups` (DAT-01).
         """
         external = (e.path for e in self.external.values() if not (writable and e.read_only))
-        return (self.data, self.backups, *external)
+        if writable:
+            return (self.storage, *external)
+        return (self.data, self.backups, self.storage, *external)
 
     def resolve_allowed(self, path: Path, *, writable: bool = False) -> Path:
         """Resolves a user-supplied path and checks it against the allowed roots.

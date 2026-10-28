@@ -29,8 +29,11 @@ none of that.
 
 **Rule.** Every command is defined once, in the command catalog (`app.catalog`): name, object type, arguments with
 type, requirement and default, short and long description, at least one example, JSON output schema, possible exit
-codes, permission level, and whether it changes or deletes data. From the catalog are generated: the `argparse`
-parser, the shell commands, the MCP tools (MCP-01), `--help`, `--help --json` and `docs/cli.md`.
+codes, permission level, whether it changes or deletes data, whether it changes a record with a version, a
+limit of API calls for an expensive command, and whether it is long-running: then it runs as a job (`queued`, with its
+time limit and whether an interrupted job may run again, DAT-10). From the catalog are generated: the `argparse` parser, the shell
+commands, the HTTP API with its OpenAPI document (UI-18), the MCP tools (MCP-01), `--help`, `--help --json`,
+`docs/cli.md` and `docs/openapi.json`.
 
 The parser is always built with `argparse` from the standard library.
 
@@ -88,7 +91,7 @@ Linux background.
 
 | Verb | Origin | Meaning |
 | --- | --- | --- |
-| `dir` | DOS | list objects of a type; `--sort name\|date\|size`, `--reverse`, `--limit`, `--since`, `--until`, type-specific filters |
+| `dir` | DOS | list objects of a type, in pages (CLI-06); `--sort name\|date\|size`, `--reverse`, `--limit`, `--after`, `--since`, `--until`, type-specific filters |
 | `type` | DOS | show one object completely |
 | `new` | – | create an object |
 | `edit` | DOS | change fields of an object (`--field value`) |
@@ -107,7 +110,7 @@ Linux background.
 | `import`, `export` | – | take data in from outside; give data out |
 | `dump` | – | write a database as CSV |
 | `health`, `status` | Linux/Docker | state for the health check (exit code and a short line only); overview like the status page |
-| `serve`, `shell`, `mcp`, `manage` | – | web server, interactive shell, MCP server, Django administration (Django only) |
+| `serve`, `shell`, `mcp`, `manage` | – | web server, interactive shell, MCP server, Django's maintenance commands (UI-04) |
 
 **Why.** A verb that means the same everywhere is learned once. Fixed meanings also let agents guess commands
 correctly.
@@ -156,14 +159,20 @@ project options": they collide across programs and are hard to remember.
 - `--json` prints the result in a fixed, versioned schema (`schema_version`), described in the catalog and tested.
   Descriptions in `--help --json` are always in English plus the UI languages.
 - Exit codes follow ARC-11.
+- **Lists come in pages:** every `dir` takes `--limit` and `--after <cursor>`, and its result names `next`, the
+  cursor of the next page (`null` on the last); the human output names it on stderr. The cursor holds the sort key
+  of the last entry, so a page starts behind it even when entries came or went (keyset, never an offset); stores
+  read only the page. The CLI shows all without `--limit`; the API and MCP have a default and a maximum (UI-18).
 - `NO_COLOR` is respected, and information never depends on color alone.
 - Human output uses texts from i18n (UI-15); the CLI output module is the one place that writes user output.
 
 **Why.** Separate channels and a stable JSON schema let scripts and agents rely on the output; a schema version lets
-it evolve without breaking them.
+it evolve without breaking them. Pages keep long lists cheap for every way the same: the CLI, the API and MCP.
 
 **Rejected alternatives.** "Parse the human output": it changes with every wording fix. "JSON without a schema
-version": consumers cannot tell which form they are reading.
+version": consumers cannot tell which form they are reading. "Pages by offset": an entry added or removed between
+two calls shifts every later page, so entries are skipped or shown twice. "Pages only in the API": every page would
+read the whole list.
 
 **Applies when.** Every command.
 
@@ -236,10 +245,11 @@ container would have to be started for every single command.
    target.
 4. **Arguments:** identifiers and paths as positional arguments, at most two. Everything else as `--option`.
 5. **Options:** reuse existing option names with the same meaning (`--status`, `--since`, `--until`, `--limit`,
-   `--sort`, `--reverse`, `--input`, `--output`, `--all`, `--name`). New options long and hyphenated, without a short
+   `--after`, `--sort`, `--reverse`, `--input`, `--output`, `--all`, `--name`). New options long and hyphenated, without a short
    form. No `--force`. No yes/no values as positional arguments.
 6. **Classify:** permission level (`read`, `operate`, `admin`), changes data yes/no, deletes yes/no, confirmation
-   yes/no, data protection.
+   yes/no, data protection; whether it changes a record several people may change, which then carries a version
+   (UI-18); whether it is expensive enough for a limit of API calls.
 7. **Register in the catalog** (CLI-02); parser, shell command, MCP tool, help and documentation follow.
 8. **Test:** parser test, parity test, JSON schema test, confirmation and `--yes` tests for changing commands, doc
    drift test.

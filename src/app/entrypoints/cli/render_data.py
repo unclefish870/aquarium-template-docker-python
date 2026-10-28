@@ -1,4 +1,4 @@
-"""Human output of `dump` (building block `user-db`)."""
+"""Human output of `dump` (building block `program-db`)."""
 
 from app.modules.system import DumpReport
 from app.platform.i18n import Translator

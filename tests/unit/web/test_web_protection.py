@@ -118,7 +118,7 @@ class Clock:
 
 def test_every_failure_doubles_the_wait_up_to_the_longest() -> None:
     clock = Clock()
-    throttle = protection.LoginThrottle(clock, longest=8)
+    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock, longest=8)
     assert throttle.wait("a") == 0
     waits = []
     for _ in range(6):
@@ -132,7 +132,7 @@ def test_every_failure_doubles_the_wait_up_to_the_longest() -> None:
 
 def test_a_parallel_attempt_waits_while_one_is_checked() -> None:
     clock = Clock()
-    throttle = protection.LoginThrottle(clock)
+    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock)
     assert throttle.wait("a") == 0
     assert throttle.wait("a") == 2
     assert throttle.wait("b") == 0
@@ -153,7 +153,7 @@ def test_code_and_token_comparisons_refuse_other_characters_without_an_error() -
 
 def test_success_and_an_hour_without_failure_start_again() -> None:
     clock = Clock()
-    throttle = protection.LoginThrottle(clock)
+    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock)
     throttle.failed("a")
     throttle.failed("a")
     throttle.succeeded("a")
@@ -166,10 +166,11 @@ def test_success_and_an_hour_without_failure_start_again() -> None:
     assert throttle.wait("a") == 1
 
 
-def test_the_oldest_addresses_are_forgotten_first() -> None:
-    throttle = protection.LoginThrottle(Clock(), addresses=2)
-    for address in ("a", "b", "c"):
-        throttle.failed(address)
-    assert throttle.wait("b") > 0
-    assert throttle.wait("c") > 0
-    assert throttle.wait("a") == 0
+def test_addresses_without_a_failure_for_an_hour_are_forgotten() -> None:
+    clock, store = Clock(), protection.MemoryThrottleStore()
+    throttle = protection.LoginThrottle(store, clock)
+    throttle.failed("a")  # its wait ends a second later
+    clock.now += 3602
+    throttle.failed("b")  # every failure removes what is older than an hour
+    assert store.change("a", lambda entry: (entry, entry)) is None
+    assert store.change("b", lambda entry: (entry, entry)) is not None

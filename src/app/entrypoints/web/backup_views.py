@@ -1,6 +1,6 @@
 """The backup page (BAK-01): create, verify and restore, for administrators.
 
-Backup, verification and restore run in the background (UI-02); the page asks for their state with
+Backup, verification and restore are jobs in the queue (DAT-10); the page asks for their state with
 htmx. A restore shows its preview first and needs a confirmation (BAK-04, CLI-07).
 """
 
@@ -12,6 +12,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
+from app.entrypoints.web.accounts import requester
 from app.entrypoints.web.middleware import staff_only
 from app.entrypoints.web.pages import backup_page, start_backup_operation
 from app.entrypoints.web.wsgi import site
@@ -67,7 +68,11 @@ def restore(request: HttpRequest) -> HttpResponseBase:
 
 
 def _start(request: HttpRequest, action: str, *arguments: str) -> HttpResponseBase:
-    busy = start_backup_operation(site(request), action, *arguments)
+    web = site(request)
+    try:
+        busy = start_backup_operation(web, action, *arguments, requester=requester(request))
+    except AppError as error:
+        busy = web.report(error)
     if busy:
         messages.error(request, busy)
     return redirect("backup")

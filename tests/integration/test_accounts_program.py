@@ -1,0 +1,54 @@
+"""The user commands through the wired program and the CLI (SEC-09, LOG-14)."""
+
+import sqlite3
+from collections.abc import Callable
+from contextlib import closing
+
+from app.kernel.exit_codes import ExitCode
+from app.kernel.paths import AppPaths
+from conftest import Run
+
+type Cli = Callable[..., Run]
+PHRASE = "a long phrase for the test\n"
+
+
+def test_the_terminal_creates_lists_changes_and_deletes_accounts(cli: Cli) -> None:
+    assert cli("new", "user", "anna", "--admin", stdin=PHRASE).code == ExitCode.SUCCESS
+    created = cli("new", "user", "ben", stdin=PHRASE)
+    assert (created.code, created.stdout) == (ExitCode.SUCCESS, "The account ben was created.\n")
+    listed = cli("dir", "user")
+    assert [line.split()[0] for line in listed.stdout.splitlines()] == ["anna", "ben"]
+    assert "administrator" in listed.stdout.splitlines()[0]
+    changed = cli("edit", "password", "ben", stdin="another long phrase\n")
+    assert changed.stdout == "The password of ben was changed.\n"
+    refused = cli("del", "user", "anna", "--yes")
+    assert refused.code == ExitCode.INPUT
+    assert "last administrator" in refused.stderr
+    assert cli("del", "user", "ben", "--yes").stdout == "The account ben was deleted.\n"
+
+
+def test_the_terminal_names_the_account_and_passwords_follow_the_rules(cli: Cli) -> None:
+    own = cli("edit", "password", stdin=PHRASE)
+    assert own.code == ExitCode.USAGE
+    assert "edit password <user>" in own.stderr
+    weak = cli("new", "user", "anna", stdin="anna\n")
+    assert weak.code == ExitCode.INPUT
+    assert "not accepted" in weak.stderr
+    assert cli("dir", "user").stdout == "There are no accounts.\n"
+
+
+def test_the_audit_log_masks_the_password(cli: Cli, paths: AppPaths) -> None:
+    cli("new", "user", "anna", "--admin", stdin=PHRASE)
+    with closing(sqlite3.connect(paths.program_db)) as connection:
+        rows = connection.execute("SELECT actor, way, command, arguments FROM audit").fetchall()
+    assert rows == [(None, "cli", "new_user", '{"admin": true, "name": "anna", "password": "***"}')]
+
+
+def test_manage_runs_only_the_maintenance_commands(cli: Cli) -> None:
+    assert cli("manage", "check").code == ExitCode.SUCCESS
+    instead = cli("manage", "createsuperuser")
+    assert instead.code == ExitCode.USAGE
+    assert "new user <name> --admin" in instead.stderr
+    other = cli("manage", "shell")
+    assert other.code == ExitCode.USAGE
+    assert "check, clearsessions, migrate, showmigrations" in other.stderr

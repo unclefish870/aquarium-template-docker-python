@@ -1,12 +1,25 @@
-"""`health` checks the children of `serve` through its state file (CTR-10, CTR-15)."""
+"""`health` and `status` read the state file of `serve` (CTR-10, CTR-15, UI-02).
+
+`health` checks the children and asks the web over HTTP; `status` shows the cores, workers, threads
+and the memory emergency mode.
+"""
 
 import json
 import os
+import socket
 import subprocess
 import sys
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from app.modules.system.adapters.machine import ServeProbe
+import pytest
+
+from app.modules.system import ServerStatus
+from app.modules.system.adapters.machine import ServeProbe, ServeStateServer, WebProbe
+from app.platform.capacity import Memory
+from app.platform.serve_state import ServeState, state_path
 
 
 def _state(path: Path, **state: object) -> ServeProbe:
@@ -33,3 +46,97 @@ def test_a_missing_or_ended_child_or_a_failed_serve_is_unhealthy(tmp_path: Path)
     assert not _state(path, pids={"web": pid, "worker": pid}, failed=True).healthy()
     path.write_text("not json", encoding="utf-8")
     assert not ServeProbe(path).healthy()
+
+
+def test_a_state_file_with_wrong_types_is_unhealthy(tmp_path: Path) -> None:
+    pid = os.getpid()
+    path = tmp_path / "s.json"
+    assert not _state(path, pids={"web": pid, "worker": "x"}).healthy()
+    assert not _state(path, pids={"web": pid, "worker": pid}, failed="no").healthy()
+
+
+class _Health(BaseHTTPRequestHandler):
+    """A web that answers `/health` with the status the test sets."""
+
+    status = 200
+
+    def do_GET(self) -> None:
+        self.send_response(self.status if self.path == "/health" else 404)
+        self.end_headers()
+
+    def log_message(self, *_args: object) -> None:
+        """Quiet."""
+
+
+@pytest.fixture
+def web() -> Iterator[ThreadingHTTPServer]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Health)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def _web_state(path: Path, port: int) -> Path:
+    path.write_text(json.dumps({"pids": {"web": 1, "worker": 2}, "port": port}), encoding="utf-8")
+    return path
+
+
+def test_health_asks_the_web_over_http(tmp_path: Path, web: ThreadingHTTPServer) -> None:
+    path = _web_state(tmp_path / "s.json", web.server_address[1])
+    _Health.status = 200
+    assert WebProbe(path).healthy()
+    _Health.status = 503
+    assert not WebProbe(path).healthy()
+    _Health.status = 200
+
+
+def test_a_web_that_does_not_answer_is_unhealthy(tmp_path: Path) -> None:
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        port = unused.getsockname()[1]
+    assert not WebProbe(_web_state(tmp_path / "s.json", port), timeout=0.5).healthy()
+
+
+def test_without_serve_the_web_is_not_asked(tmp_path: Path) -> None:
+    assert WebProbe(tmp_path / "none.json").healthy()
+    (tmp_path / "s.json").write_text(json.dumps({"pids": {"worker": 2}}), encoding="utf-8")
+    assert not WebProbe(tmp_path / "s.json").healthy()  # serve runs, but Granian does not
+
+
+def test_the_status_shows_what_serve_measured(tmp_path: Path) -> None:
+    path = tmp_path / "s.json"
+    ServeState(
+        pids={"web": 1, "worker": 2},
+        port=8080,
+        cores=3,
+        quota="300000 100000",
+        workers=2,
+        workers_by_cores=3,
+        threads_limit=32,
+        threads=40,
+        stage=2,
+        memory_used=900,
+        memory_limit=1000,
+        memory_pressure=12.0,
+    ).write(path)
+    server = ServeStateServer(path).server()
+    assert server == ServerStatus(True, 3, "300000 100000", 2, 3, 32, 40, 2, 900, 1000, 12.0)
+
+
+def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> None:
+    server = ServeStateServer(
+        tmp_path / "none.json", cores=lambda: (1, None), memory=lambda: Memory(10, 100, 1.5)
+    ).server()
+    assert server == ServerStatus(False, 1, None, None, 2, 32, None, None, 10, 100, 1.5)
+    (tmp_path / "bad.json").write_text("[]", encoding="utf-8")
+    unread = ServeStateServer(tmp_path / "bad.json", cores=lambda: (4, None), memory=lambda: None)
+    assert unread.server().running is False
+
+
+def test_each_data_folder_has_its_own_state_file(tmp_path: Path) -> None:
+    first, second = state_path(Path("/data"), tmp_path), state_path(Path("/other"), tmp_path)
+    assert first != second
+    assert first.parent == tmp_path
+    assert first == state_path(Path("/data"), tmp_path)

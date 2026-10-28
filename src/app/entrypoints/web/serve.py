@@ -1,62 +1,57 @@
 """`serve`: the container's main process, until `docker stop` or Ctrl+C (UI-02, CTR-15).
 
-`serve` is PID 1. It holds the instance lock, brings Django's database up to date once, makes the
-one-time setup code, measures the usable cores and then supervises two child processes: Granian with
-Django (the web) and the worker process (the clock loop and, from M6 B4, the job runner). The web
-workers build their `Site` through the factory in app/processes.py; the framework, Django, comes as
-an `Interface`.
+`serve` is PID 1. It holds the instance lock and runs a short-lived child first, which brings
+Django's database up to date and makes the one-time setup code, so that PID 1 itself never loads
+Django. Then it measures the usable cores and supervises two child processes: Granian with Django
+(the web) and the worker process (the clock loop and the job runner). The web workers build their
+`Site` through the factory in app/processes.py; the framework, Django, comes as an `Interface`.
+
+The children find the program's paths in `AQUARIUM_PATHS`; the program itself never reads it, so
+that a variable set by hand cannot move the data (app/processes.py).
 """
 
+import contextlib
 import json
 import logging
 import os
+import subprocess
 import sys
-import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
 from wsgiref.types import WSGIApplication
 
 from app.entrypoints.application import Application, Terminal
+from app.entrypoints.web import granian_log
 from app.entrypoints.web.protection import new_setup_code, secret_key
 from app.entrypoints.web.site import Site, WebParts
 from app.entrypoints.web.supervisor import Child, Supervisor
 from app.kernel.errors import BlockedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
+from app.kernel.paths import AppPaths
 from app.platform import capacity, locks
 from app.platform.capacity import EmergencyMode, Memory
-from app.platform.log import ErrorIdFilter, RingBufferHandler, SecretFilter
+from app.platform.serve_state import ServeState, state_path
 
 logger = logging.getLogger(__name__)
 
 PORT = 8080  # the container's port (CTR-10); the deployment maps it
-# Events the status page keeps at any level; warnings and errors it keeps anyway (LOG-09).
-KEPT_EVENTS = (
-    Event.JOB_STARTED,
-    Event.JOB_FINISHED,
-    Event.JOB_STOP_REQUESTED,
-    Event.BACKUP_CREATED,
-    Event.BACKUP_RESTORED,
-    Event.PASSWORD_CHANGED,
-    Event.ACCOUNT_CREATED,
-)
 # How long the children may take to end; compose.yaml gives a stopping container 60 seconds.
 STOP_SECONDS = 50.0
 # Granian's web workers get less, so that Granian ends them itself before `serve` would have to kill
 # Granian and leave its workers behind.
 WORKER_STOP_SECONDS = 40
-# Until the shared state lives in the database (M6 B1, B2, B4), one web worker serves; the rule
-# max(2, min(cores, 4)) is measured and logged already, and this cap goes in M6 B6 (E184, E189).
-INTERIM_WORKERS = 1
-# Granian restarts a web worker whose memory stays above this (E189); the load test backs it.
+# Granian restarts a web worker whose memory stays above this; the load test backs it.
 WORKER_MAX_RSS_MB = 1024
-INSTANCE_LOCK = ".instance.lock"
+# Whether the kernel hands the connections waiting at a restarting web worker to the others.
+MIGRATE_REQ = Path("/proc/sys/net/ipv4/tcp_migrate_req")
 SETUP_CODE = "setup_code"
-# Where the children find the program's paths, and the tests another port.
+# Where the children find the program's paths.
 PATHS_VARIABLE = "AQUARIUM_PATHS"
-PORT_VARIABLE = "AQUARIUM_PORT"
-STATE_FILE = Path(tempfile.gettempdir()) / "aquarium-serve.json"
+
+type RunChild = Callable[[Sequence[str], Mapping[str, str]], int]
+"""Runs a child process to its end and returns its exit code."""
 
 
 class Interface(Protocol):
@@ -80,21 +75,31 @@ class WebServer:
         supervise: Runs the supervisor; tests replace it.
         memory: Measures the memory for the emergency mode.
         cores: Measures the usable cores and the cgroup quota.
+        port: The port of the web; tests choose a free one.
+        run_child: Runs the preparing child; tests run it in their own process.
+        handover: Tells whether the kernel hands over waiting connections (`tcp_migrate_req`).
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the parts tests replace
         self,
         parts: WebParts,
         interface: Interface,
+        *,
         supervise: Callable[[Supervisor], bool] = Supervisor.run,
         memory: Callable[[], Memory | None] = capacity.read_memory,
         cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
+        port: int = PORT,
+        run_child: RunChild | None = None,
+        handover: Callable[[], bool] = lambda: connections_handed_over(MIGRATE_REQ),
     ) -> None:
         self.parts = parts
         self.interface = interface
+        self.port = port
         self._supervise = supervise
         self._memory = memory
         self._cores = cores
+        self._run_child = run_child or run_to_end
+        self._handover = handover
 
     def __call__(
         self,
@@ -103,64 +108,77 @@ class WebServer:
         arguments: Sequence[str] = (),  # noqa: ARG002
     ) -> ExitCode:
         """Supervises the web and the worker process until SIGTERM or Ctrl+C."""
-        with locks.held(app.paths.data / INSTANCE_LOCK, wait=False) as mine:
+        with locks.held(app.paths.instance_lock, wait=False) as mine:
             if not mine:
                 raise BlockedError("instance_running", folder=str(app.paths.data))
-            recent = self.recent(app)
+            state_file = state_path(app.paths.data)
+            # From now on `health` sees that `serve` starts, and is unhealthy until both children
+            # run; without the file it would take the container for one without `serve`.
+            with contextlib.suppress(OSError):  # the supervisor tries again every round
+                ServeState(port=self.port).write(state_file)
             try:
-                web = self.site(app, recent)
-                self.interface.application(web)  # Django's migrations, once, before any worker
-                self._write_setup_code(app)
+                return self._serve(app, state_file)
             finally:
-                logging.getLogger().removeHandler(recent)
-            cores, quota = self._cores()
-            normal = capacity.web_workers(cores)
-            workers = min(normal, INTERIM_WORKERS)
-            port = int(os.environ.get(PORT_VARIABLE, PORT))
-            supervisor = Supervisor(
-                [
-                    Child("web", lambda n: granian_command(n, port)),
-                    Child("worker", lambda _n: worker_command()),
-                ],
-                workers=workers,
-                # Until the background work runs in the worker (M6 B6), the mode never goes
-                # above the interim number either.
-                emergency=EmergencyMode(workers, workers=workers),
-                environ={**os.environ, PATHS_VARIABLE: paths_variable(app)},
-                state_file=STATE_FILE,
-                memory=self._memory,
-                stop_seconds=STOP_SECONDS,
-            )
-            logger.info(
-                Event.WEB_STARTED,
-                extra={
-                    "port": port,
-                    "cores": cores,
-                    "quota": quota or "none",
-                    "workers": workers,
-                    "workers_by_cores": normal,
-                    "threads": capacity.THREADS,
-                },
-            )
-            healthy = self._supervise(supervisor)
-            logger.info(Event.WEB_STOPPED)
+                state_file.unlink(missing_ok=True)
+
+    def _serve(self, app: Application, state_file: Path) -> ExitCode:
+        environ = children_environ(app.paths)
+        # Django's migrations and the setup code, once, before any worker (CTR-15).
+        prepared = self._run_child(prepare_command(), environ)
+        if prepared != ExitCode.SUCCESS:
+            return _exit_code(prepared)  # the child reported why
+        cores, quota = self._cores()
+        workers = capacity.web_workers(cores)
+        port = self.port
+        supervisor = Supervisor(
+            [
+                Child("web", lambda n: granian_command(n, port)),
+                Child("worker", lambda _n: worker_command()),
+            ],
+            workers=workers,
+            emergency=EmergencyMode(workers),
+            environ=environ,
+            state_file=state_file,
+            facts=ServeState(
+                port=port,
+                cores=cores,
+                quota=quota,
+                workers_by_cores=workers,
+                threads_limit=capacity.THREADS,
+            ),
+            memory=self._memory,
+            stop_seconds=STOP_SECONDS,
+        )
+        logger.info(
+            Event.WEB_STARTED,
+            extra={
+                "port": port,
+                "cores": cores,
+                "quota": quota or "none",
+                "workers": workers,
+                "threads": capacity.THREADS,
+                "tcp_migrate_req": "on" if self._handover() else "off",
+            },
+        )
+        healthy = self._supervise(supervisor)
+        self.parts.upkeep()  # the last checkpoint, once both children have stopped (DAT-14)
+        logger.info(Event.WEB_STOPPED)
         return ExitCode.SUCCESS if healthy else ExitCode.UNEXPECTED
 
-    def recent(self, app: Application) -> RingBufferHandler:
-        """The events of the status page (LOG-09), added to the root logger, masked like the log."""
-        recent = RingBufferHandler(app.settings.web.recent_events, KEPT_EVENTS)
-        recent.addFilter(ErrorIdFilter())
-        recent.addFilter(SecretFilter(self.parts.registry))
-        logging.getLogger().addHandler(recent)
-        return recent
+    def prepare(self, app: Application) -> None:
+        """The preparing child's work: Django's database up to date, the secret key, the code.
 
-    def site(
-        self, app: Application, recent: RingBufferHandler, setup_code: str | None = None
-    ) -> Site:
+        Raises:
+            AppError: Django's database comes from a newer version, or a migration fails.
+        """
+        self.interface.application(self.site(app))
+        self._write_setup_code(app)
+
+    def site(self, app: Application, setup_code: str | None = None) -> Site:
         """Builds the shared state of the interface; the secret key is made at the first start."""
         from_secret = app.secrets.read("web_secret_key")
         key = secret_key(from_secret, app.paths.web / "secret_key")
-        return Site(app, self.parts, key, recent, setup_code)
+        return Site(app, self.parts, key, setup_code)
 
     def _write_setup_code(self, app: Application) -> None:
         """Makes the one-time code and logs it while the first setup is open and uses the code.
@@ -194,17 +212,58 @@ def forget_setup_code(app: Application) -> None:
     (app.paths.web / SETUP_CODE).unlink(missing_ok=True)
 
 
-def paths_variable(app: Application) -> str:
+def children_environ(paths: AppPaths) -> dict[str, str]:
+    """The environment of the children: this one, with the program's paths."""
+    return {**os.environ, PATHS_VARIABLE: paths_variable(paths)}
+
+
+def run_to_end(command: Sequence[str], environ: Mapping[str, str]) -> int:
+    """Runs a child and waits; SIGTERM meanwhile (as KeyboardInterrupt) is passed on to it.
+
+    `serve` is PID 1: without its own handler the kernel would ignore SIGTERM, and `docker stop`
+    would wait for the kill (CTR-15). app/entrypoints/cli/run.py installs the handler before the
+    program's own migrations already.
+    """
+    # A fixed command line from the program itself; no shell.
+    child = subprocess.Popen(command, env=environ)  # noqa: S603
+    try:
+        return child.wait()
+    except KeyboardInterrupt:
+        child.terminate()
+        try:
+            child.wait(STOP_SECONDS)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+        raise
+
+
+def _exit_code(code: int) -> ExitCode:
+    try:
+        return ExitCode(code)
+    except ValueError:  # ended by a signal, for example the kernel's out-of-memory kill
+        return ExitCode.UNEXPECTED
+
+
+def paths_variable(paths: AppPaths) -> str:
     """The program's paths for the children, as JSON."""
-    paths = app.paths
     return json.dumps(
         {
             "program": str(paths.program),
             "data": str(paths.data),
             "backups": str(paths.backups),
             "secrets": str(paths.secrets),
+            "storage": str(paths.storage),
         }
     )
+
+
+def connections_handed_over(setting: Path) -> bool:
+    """Whether `net.ipv4.tcp_migrate_req` is on; False where the kernel does not know it."""
+    try:
+        return setting.read_text(encoding="ascii").strip() == "1"
+    except OSError:
+        return False
 
 
 def granian_command(workers: int, port: int = PORT) -> list[str]:
@@ -227,6 +286,7 @@ def granian_command(workers: int, port: int = PORT) -> list[str]:
         "--no-ws",
         "--no-access-log",
         "--log-level", "warning",
+        "--log-config", str(granian_log.CONFIG),
         "app.processes:web",
     ]  # fmt: skip
 
@@ -234,3 +294,8 @@ def granian_command(workers: int, port: int = PORT) -> list[str]:
 def worker_command() -> list[str]:
     """The worker process: the clock loop and the job runner."""
     return [sys.executable, "-m", "app.processes"]
+
+
+def prepare_command() -> list[str]:
+    """The preparing child: Django's migrations and the setup code, then it ends."""
+    return [sys.executable, "-m", "app.processes", "prepare"]

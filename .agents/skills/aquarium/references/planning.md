@@ -44,7 +44,8 @@ not asked. The three-questions-per-round limit (PLN-07) does not apply to the st
 
 1. **Working language** (`working_language`, preference): English or German. This question is asked in both languages
    because the user's language is not yet known. From then on the assistant talks to the user in the chosen language.
-   The program's UI languages are a separate question (`ui_languages`, PLN-05).
+   The languages of the documents (`doc_languages`) and of the program's interface (`ui_languages`) are separate
+   questions (PLN-05).
 2. **Kind of start** (`start_kind`, preference): build a new program, convert an existing program, or extend an
    existing program. Extending always starts with converting the program to the Aquarium standard and then adds the
    extension in its own milestone (PLN-17); a program that already follows the current standard goes straight to the
@@ -64,7 +65,7 @@ fallback above.
 the toolchain and image architectures, and the files each agent loads. Asking them first prevents rework.
 
 **Rejected alternatives.** "Infer the language from the first message": a German speaker may write the first line in
-English; the choice also decides whether documentation is bilingual (DOC-06), so it is asked. "Ask the architecture
+English, and every later question depends on understanding the answers. "Ask the architecture
 later": it determines the toolchain and the CI matrix. "Recommend the architecture from the deployment targets": the
 targets do not say which hardware the user owns; a guess presented as a recommendation builds the wrong image.
 
@@ -146,7 +147,8 @@ and each part follows its own kind.
 | `two_factor` | whether the program offers two-factor sign-in (SEC-09); the template can do both; the block `two-factor` follows the answer | preference |
 | `license` | the program's license (LIC-01); the agent recommends MIT and explains the consequences of the alternatives; Aquarium stays visible as a third-party component | expert question |
 | `mcp_schedule_changes` | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
-| `ui_languages` | languages of the program's interface; German alone is allowed | preference |
+| `doc_languages` | languages of the program's documents (DOC-06): English only, English and German, or German only; the agent recommends English and German to a German-speaking user and advises against German only | preference |
+| `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |
 | `building_blocks` | which building blocks the program needs (BLK-02, BLK-04); the base is always there (STK-03), and blocks that turn out unused go in the closing milestone | expert question |
 | `storage` | which working data the program processes and where they live (DAT-01, DAT-02): files under `/storage` (local volume or NAS share) or an external database (recommended PostgreSQL, the driver added by the agent); the internal data stay on the local `/data` volume | fact (where the data live today), expert question (the storage concept) |
 | `backup` | schedule, encryption, location of `/backups`, and whether the program also backs up the working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |

@@ -3,9 +3,9 @@
 from collections.abc import Mapping
 from pathlib import Path
 
-from app.kernel.errors import SettingsError
+from app.kernel.errors import ChangedMeanwhileError, SettingsError
 from app.kernel.settings import Source
-from app.modules.system import SettingEntry
+from app.modules.system import ServerStatus, SettingEntry
 
 
 class FakeProbe:
@@ -17,6 +17,13 @@ class FakeProbe:
 
     def healthy(self) -> bool:
         return self._healthy
+
+
+class FakeServer:
+    """The web server as `serve` measured it."""
+
+    def server(self) -> ServerStatus:
+        return ServerStatus(True, 2, None, 2, 2, 32, 9, 0, 100, 1000, 0.0)
 
 
 class FakeVolumes:
@@ -37,6 +44,9 @@ class FakeVolumes:
 
     def same_device(self, first: Path, second: Path) -> bool:
         return self._same_device and {first, second} == {Path("/data"), Path("/backups")}
+
+    def part_sizes(self, folder: Path) -> dict[str, int]:
+        return {"program.sqlite": 3000, "logs": 1000} if folder == Path("/data") else {}
 
 
 class FakeSettingsRepository:
@@ -61,6 +71,7 @@ class FakeSettingsRepository:
         self._overrides = dict(overrides or {})
         self._fixed = fixed
         self.stored: dict[str, str] = {}
+        self.revision = 0
 
     def entries(self) -> tuple[SettingEntry, ...]:
         return tuple(self._entry(key) for key in sorted(self._defaults))
@@ -75,11 +86,21 @@ class FakeSettingsRepository:
             raise SettingsError("setting_invalid", key=key, value=value, allowed="")
         return value
 
-    def store(self, key: str, value: str) -> None:
+    def version(self) -> int:
+        return self.revision
+
+    def store(self, key: str, value: str, *, version: int | None = None) -> None:
+        self._change(version)
         self.stored[key] = value
 
-    def remove(self, key: str) -> None:
+    def remove(self, key: str, *, version: int | None = None) -> None:
+        self._change(version)
         self.stored.pop(key, None)
+
+    def _change(self, version: int | None) -> None:
+        if version is not None and version != self.revision:
+            raise ChangedMeanwhileError("changed_meanwhile", version=version, current=self.revision)
+        self.revision += 1
 
     def _check_key(self, key: str) -> None:
         if key in self._fixed:

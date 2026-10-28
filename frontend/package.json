@@ -22,6 +22,7 @@
     "focus-trap": "8.2.3",
     "fuse.js": "7.5.0",
     "pinia": "4.1.0",
+    "swagger-ui-dist": "5.34.0",
     "vue": "3.5.44",
     "vue-router": "5.4.0",
     "zod": "4.6.7"
@@ -41,5 +42,8 @@
     "vitest": "5.0.5",
     "vue-eslint-parser": "10.4.1",
     "vue-tsc": "3.3.13"
+  },
+  "scarfSettings": {
+    "enabled": false
   }
 }

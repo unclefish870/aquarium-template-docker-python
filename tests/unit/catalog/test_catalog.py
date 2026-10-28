@@ -6,8 +6,16 @@ import shlex
 
 import pytest
 
-from app.catalog.commands import COMMANDS
-from app.catalog.model import Command, Kind
+from app.catalog.commands import (
+    BACKUP,
+    COMMANDS,
+    DEL_SCHEDULE,
+    DIR_JOB,
+    EDIT_SCHEDULE,
+    NEW_SCHEDULE,
+    VERIFY,
+)
+from app.catalog.model import Command, Kind, asks_first, named
 from app.catalog.schema import json_schema
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS, build_parser
 from app.entrypoints.cli.render import RENDERERS
@@ -127,3 +135,36 @@ def test_the_help_lists_every_global_option_of_the_parser() -> None:
     listed = {flag.split(" ")[0] for flags, _ in GLOBAL_OPTIONS for flag in flags.split(", ")}
     parsed = {flag for action in parser._actions for flag in action.option_strings}
     assert parsed == listed - {"-vv"}
+
+
+def test_a_schedulable_command_takes_no_secret_and_acts_for_no_one() -> None:
+    """A schedule runs without anyone at the terminal (DAT-16)."""
+    schedulable = [c for c in COMMANDS if c.schedulable]
+    assert {c.name for c in schedulable} >= {"backup", "verify", "dump"}
+    for command in schedulable:
+        assert not (command.session or command.requester or command.reauthenticate), command.name
+        assert all(a.kind not in {Kind.SECRET, Kind.REST} for a in command.arguments), command.name
+
+
+def test_a_queued_command_takes_no_secret() -> None:
+    """A queued command's arguments are stored with its job, in every backup and dump too."""
+    for command in (c for c in COMMANDS if c.queued):
+        assert all(a.kind is not Kind.SECRET for a in command.arguments), command.name
+
+
+def test_a_command_line_names_its_command_by_its_words() -> None:
+    assert named("backup", COMMANDS) is BACKUP
+    assert named("verify x.tar.gz --json", COMMANDS) is VERIFY
+    assert named("dir job --limit 3", COMMANDS) is DIR_JOB
+    assert named("dir", COMMANDS) is None
+    assert named("nothing here", COMMANDS) is None
+    assert named('broken "quote', COMMANDS) is None
+    assert named("", COMMANDS) is None
+
+
+def test_a_schedule_asks_first_only_for_a_command_that_deletes_data() -> None:
+    assert asks_first(NEW_SCHEDULE, {"command": "backup"}, COMMANDS)  # it cleans up old backups
+    assert not asks_first(NEW_SCHEDULE, {"command": "verify x.tar.gz"}, COMMANDS)
+    assert not asks_first(EDIT_SCHEDULE, {"command": None}, COMMANDS)
+    assert asks_first(DEL_SCHEDULE, {}, COMMANDS)  # asks always
+    assert not asks_first(DIR_JOB, {}, COMMANDS)

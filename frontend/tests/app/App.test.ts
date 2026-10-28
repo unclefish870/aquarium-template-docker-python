@@ -11,13 +11,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function app(path: string) {
+async function app(path: string, admin = true) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  const router = createAppRouter("/app/", createMemoryHistory("/app/"));
+  const router = createAppRouter("/app/", admin, createMemoryHistory("/app/"));
   await router.push(path);
   const wrapper = mount(App, {
-    props: { base: "/app/", source: "/api/events", texts: TEXTS },
+    props: { base: "/app/", source: "/api/v1/events", texts: TEXTS, admin, development: false },
     global: { plugins: [pinia, router] },
   });
   await flushPromises();
@@ -87,7 +87,7 @@ describe("the app", () => {
     await wrapper.find("button").trigger("click");
     await flushPromises();
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch).toHaveBeenLastCalledWith("/api/events", expect.anything());
+    expect(fetch).toHaveBeenLastCalledWith("/api/v1/events", expect.anything());
     expect(wrapper.text()).toContain("command_failed");
   });
 });

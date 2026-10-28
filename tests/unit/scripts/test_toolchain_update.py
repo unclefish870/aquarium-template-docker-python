@@ -382,19 +382,39 @@ def test_a_failed_npm_update_puts_the_old_lock_file_back(
     assert lock.read_text(encoding="utf-8") == "old"
 
 
-def test_debian_packages_come_from_the_snapshot_then_the_main_archives() -> None:
-    """The security updates live in an archive of their own; the snapshot mirrors both."""
+def test_debian_packages_come_from_their_archive_in_the_snapshot_then_from_debian() -> None:
     path = "pool/main/g/git/git_1_amd64.deb"
     assert toolchain.pool_urls("20261021T000000Z", path) == [
         f"https://snapshot.debian.org/archive/debian/20261021T000000Z/{path}",
-        f"https://snapshot.debian.org/archive/debian-security/20261021T000000Z/{path}",
         f"https://deb.debian.org/debian/{path}",
+    ]
+
+
+def test_security_updates_come_only_from_the_security_archive() -> None:
+    """pool/updates/ exists only there; the main archive answers 404 for it."""
+    path = "pool/updates/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb"
+    assert toolchain.pool_urls("20261021T000000Z", path) == [
+        f"https://snapshot.debian.org/archive/debian-security/20261021T000000Z/{path}",
         f"https://security.debian.org/debian-security/{path}",
     ]
 
 
-def test_a_pool_file_is_taken_from_the_first_place_that_has_it(
+def test_a_cached_security_update_keeps_its_place_in_the_security_archive(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = "pool/updates/main/p/pcre2/pcre2_10.46.orig.tar.gz"
+    folder = tmp_path / "sources"
+    folder.mkdir()
+    (folder / "pcre2_10.46.orig.tar.gz").write_bytes(b"pcre2")
+    monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path)
+    digest = toolchain.sha256(folder / "pcre2_10.46.orig.tar.gz")
+    _, _, url = toolchain.store_pool("sources", "pcre2_10.46.orig.tar.gz", path, "1", digest)
+    assert url == f"https://snapshot.debian.org/archive/debian-security/1/{path}"
+
+
+@pytest.mark.parametrize("failure", [URLError("not here"), toolchain.MismatchError("cut short")])
+def test_a_pool_file_is_taken_from_the_first_place_that_has_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure: Exception
 ) -> None:
     tried: list[str] = []
 
@@ -402,13 +422,11 @@ def test_a_pool_file_is_taken_from_the_first_place_that_has_it(
         tried.append(url)
         if "deb.debian.org" in url:
             return expected or "", 7
-        if "debian-security" in url:
-            raise toolchain.MismatchError("cut short")
-        raise URLError("not here")
+        raise failure
 
     monkeypatch.setattr(toolchain, "TOOLCHAIN", tmp_path)
     monkeypatch.setattr(toolchain, "store", store)
     digest, size, url = toolchain.store_pool("debs", "a.deb", "pool/a.deb", "1", "abc")
     assert (digest, size) == ("abc", 7)
     assert url == tried[-1] == "https://deb.debian.org/debian/pool/a.deb"
-    assert len(tried) == 3
+    assert len(tried) == 2

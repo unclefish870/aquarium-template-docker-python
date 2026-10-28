@@ -3,7 +3,8 @@
 `GuardMiddleware` comes first: the host name, the maintenance mode of a restore, the language, the
 log line and `Cache-Control`, and an error page with an error ID for any error of a view.
 `AccessMiddleware` comes last: the first account, the login, the administrator role. Django's
-middleware in between adds the security headers, the CSP, sessions and the CSRF check.
+middleware in between adds the security headers, the CSP, sessions and the CSRF check. Below
+`/api/` every answer of these is JSON instead of a page (UI-18).
 """
 
 import logging
@@ -17,10 +18,13 @@ from django.shortcuts import render, resolve_url
 from django.urls import Resolver404, resolve
 from django.utils import translation
 
+from app.entrypoints.web.api_answers import error_json, http_error, is_api
 from app.entrypoints.web.protection import host_allowed
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
+from app.kernel.exit_codes import ExitCode
+from app.platform.meter import labels
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +39,12 @@ MAINTENANCE_RETRY_SECONDS = 5
 _DJANGO_ANSWERS = (BadRequest, Http404, PermissionDenied, SuspiciousOperation)
 
 type View = Callable[..., HttpResponseBase]
+
+
+def _route(request: HttpRequest) -> str:
+    """The URL pattern that answered, so that `/metrics` has one series per page, not per path."""
+    match = getattr(request, "resolver_match", None)
+    return match.route if match is not None else "unmatched"
 
 
 def staff_only[V: View](view: V) -> V:
@@ -59,15 +69,22 @@ class GuardMiddleware:
             response = self._guarded(request, web)
         if not _asset(request):
             response.headers.setdefault("Cache-Control", "no-store")
+            ms = (time.monotonic() - started) * 1000
             logger.info(
                 Event.WEB_REQUEST,
                 extra={
                     "method": request.method,
                     "path": request.path,
                     "status": response.status_code,
-                    "ms": round((time.monotonic() - started) * 1000),
+                    "ms": round(ms),
                 },
             )
+            series = labels(
+                route=_route(request),
+                method=_method(request),
+                status=str(response.status_code),
+            )
+            web.parts.metrics.meter.add("request", series, ms)
         return response
 
     def _guarded(self, request: HttpRequest, web: Site) -> HttpResponseBase:
@@ -76,12 +93,16 @@ class GuardMiddleware:
             rejected(request, "host", host=host)
             return error_page(request, 400)
         if web.parts.maintenance() and not _asset(request):
-            page = render(
-                request,
-                "pages/maintenance.html",
-                {"seconds": MAINTENANCE_RETRY_SECONDS},
-                status=503,
-            )
+            page: HttpResponse
+            if is_api(request):
+                page = http_error(503, web.translator.text("web.error.503"))
+            else:
+                page = render(
+                    request,
+                    "pages/maintenance.html",
+                    {"seconds": MAINTENANCE_RETRY_SECONDS},
+                    status=503,
+                )
             page.headers["Retry-After"] = str(MAINTENANCE_RETRY_SECONDS)
             return page
         response = self.get_response(request)
@@ -98,6 +119,9 @@ class GuardMiddleware:
         """
         if isinstance(exception, _DJANGO_ANSWERS):
             return None
+        if is_api(request):
+            text, error_id = site(request).failure(exception)
+            return error_json(500, text, ExitCode.UNEXPECTED, error_id)
         return error_page(request, 500, site(request).report(exception))
 
 
@@ -139,7 +163,9 @@ class AccessMiddleware:
 
 
 def _to_login(request: HttpRequest) -> HttpResponse:
-    """To the login, or to the first setup while no account exists."""
+    """To the login, or to the first setup while no account exists; the API answers 401."""
+    if is_api(request):
+        return http_error(401, site(request).translator.text("web.error.401"))
     from app.entrypoints.web.models import Account  # noqa: PLC0415 - after setup
 
     return redirect(request, "login" if Account.objects.exists() else "setup")
@@ -164,9 +190,21 @@ def rejected(request: HttpRequest, reason: str, **fields: object) -> None:
 
 
 def error_page(request: HttpRequest, code: int, message: str | None = None) -> HttpResponse:
-    """The error page with the text of the status code, or the given message."""
+    """The error page with the text of the status code, or the given message; JSON for the API."""
     t = site(request).translator
     if message is None:
         key = f"web.error.{code}" if t.has(f"web.error.{code}") else "web.error.other"
         message = t.text(key)
+    if is_api(request):
+        return http_error(code, message)
     return render(request, "pages/error.html", {"message": message}, status=code)
+
+
+# The methods /metrics counts by name; any other a client sends counts as `other`, so that made-up
+# methods never add rows to the table `metric` (DAT-17).
+_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+
+
+def _method(request: HttpRequest) -> str:
+    method = str(request.method)
+    return method if method in _METHODS else "other"

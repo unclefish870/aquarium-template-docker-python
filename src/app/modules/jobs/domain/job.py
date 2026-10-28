@@ -6,17 +6,19 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from app.kernel.errors import BlockedError, DomainError
+from app.kernel.errors import BlockedError, DomainError, NotFoundError
 from app.kernel.exit_codes import ExitCode
 
 
 class JobState(StrEnum):
     """The state of a job.
 
-    `interrupted` is a job whose process ended without finishing or stopping it, for example
-    after `docker kill` or a crash; `failed` is a finished job with failed items.
+    `queued` waits for the worker process (DAT-10); `interrupted` is a job whose process ended
+    without finishing or stopping it, for example after `docker kill` or a crash; `failed` is a
+    finished job with failed items or an exit code other than 0.
     """
 
+    QUEUED = "queued"
     RUNNING = "running"
     INTERRUPTED = "interrupted"
     STOPPED = "stopped"
@@ -118,41 +120,61 @@ class JobSummary:
 
     Attributes:
         id: The job number.
-        task: The task, for example `checksum`.
+        command: The command it runs, by its key, for example `backup` or `dump`.
+        task: The task of an item job, for example `checksum`; `None` for other commands.
         state: Its state.
-        created: When it was started.
+        created: When it was queued.
         updated: When its state last changed.
-        counts: Items per state.
+        counts: Items per state; all zero for a job without items.
+        exit_code: The exit code of a finished or stopped job, else `None`.
+        actor: The account that queued it; `None` in a terminal.
+        attempt: Its attempt, from 1; a retry counts up.
+        schedule: The schedule whose run it is.
     """
 
     id: int
-    task: str
+    command: str
+    task: str | None
     state: JobState
     created: datetime
     updated: datetime
     counts: Counts
+    exit_code: int | None = None
+    actor: str | None = None
+    attempt: int = 1
+    schedule: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class JobList:
-    """The jobs `dir job` shows, newest first unless reversed."""
+    """The jobs `dir job` shows, newest first unless reversed.
+
+    Attributes:
+        jobs: The jobs of this page.
+        next: The cursor of the next page (`--after`), `None` on the last.
+    """
 
     jobs: tuple[JobSummary, ...]
+    next: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class JobDetails:
-    """One job with its arguments and failed items (`type job`).
+    """One job with its arguments, failed items and error (`type job`).
 
     Attributes:
         job: The job.
         arguments: The arguments it was started with.
         failures: The failed items, at most `FAILURES_SHOWN`.
+        error: Why it failed or stopped as a whole, for example its time limit.
+        attempts: The attempts that failed before this one and were retried.
     """
 
     job: JobSummary
     arguments: Mapping[str, ArgumentValue] = field(hash=False)
     failures: tuple[ItemFailure, ...]
+    error: JobFailure | None = None
+    attempts: tuple[JobAttempt, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,8 +216,147 @@ class JobReport:
         return self.counts.done, self.counts.skipped, self.counts.failed
 
 
+@dataclass(frozen=True, slots=True)
+class JobFailure:
+    """Why a job failed as a whole, as data, so that whoever waits for it shows it.
+
+    Attributes:
+        key: The message key below `error.`.
+        params: The values of the message.
+        exit_code: The exit code (ARC-11).
+        error_id: The error ID (LOG-05); `None` for a rejected input.
+    """
+
+    key: str
+    params: Mapping[str, ArgumentValue] = field(hash=False)
+    exit_code: int
+    error_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class JobAttempt:
+    """An attempt of a job that failed and was retried.
+
+    Attributes:
+        attempt: Its number, from 1.
+        ended: When it ended.
+        failure: Why it failed.
+    """
+
+    attempt: int
+    ended: datetime
+    failure: JobFailure
+
+
+@dataclass(frozen=True, slots=True)
+class Policy:
+    """How the queue treats the jobs of one command, from its catalog entry (DAT-10).
+
+    Attributes:
+        retries: Attempts after the first when it fails with exit code 4.
+        exclusive: It runs alone, and nothing starts while it runs.
+        repeatable: An interrupted job is queued again at the next start.
+    """
+
+    retries: int = 0
+    exclusive: bool = False
+    repeatable: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Usage:
+    """What a job process used, as the kernel reports it when the process ends.
+
+    Attributes:
+        cpu_seconds: User and system time of the process and of the children it waited for.
+        max_rss: Bytes of its largest process at the peak.
+        seconds: Wall time from its start to its end.
+    """
+
+    cpu_seconds: float
+    max_rss: int
+    seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class QueuedJob:
+    """A job as the queue holds it: what to run, for whom, and how it ended (DAT-10).
+
+    Attributes:
+        id: The job number.
+        command: The command's key.
+        task: The task of an item job; `None` for other commands.
+        arguments: The use case's arguments.
+        actor: The account that queued it; `None` in a terminal.
+        way: How it reached the program: `cli`, `web`, `api`, `mcp` or `schedule`.
+        state: Its state.
+        time_limit: Seconds it may run, `None` without a limit.
+        exit_code: The exit code once it ended.
+        result: The command's result as JSON text, as `--json` writes it; `None` until it ends
+            and after an error.
+        error: Why it failed as a whole.
+        priority: Higher runs sooner, -100 to 100 (Django Tasks).
+        attempt: Its attempt, from 1.
+        created: When it was queued.
+        started: When a job process took it last.
+        ended_at: When it ended.
+    """
+
+    id: int
+    command: str
+    task: str | None
+    arguments: Mapping[str, ArgumentValue] = field(hash=False)
+    actor: str | None
+    way: str
+    state: JobState
+    time_limit: int | None = None
+    exit_code: int | None = None
+    result: str | None = None
+    error: JobFailure | None = None
+    priority: int = 0
+    attempt: int = 1
+    created: datetime | None = None
+    started: datetime | None = None
+    ended_at: datetime | None = None
+
+    @property
+    def share(self) -> str:
+        """Whose share of the slots it counts against."""
+        return share_of(self.actor, self.way)
+
+    @property
+    def ended(self) -> bool:
+        """Whether nothing runs or waits any more: stopped, interrupted, failed or finished."""
+        return self.state not in {JobState.QUEUED, JobState.RUNNING}
+
+
 FAILURES_SHOWN = 100
 CHANGES_SHOWN = 100
+
+# The pauses before the 2nd, 3rd … attempt of a job that failed with exit code 4; later
+# attempts wait as long as the last.
+RETRY_PAUSES = (60, 300, 900)
+
+
+def share_of(actor: str | None, way: str) -> str:
+    """The share of the slots a job counts against: its account, the terminal or the schedules.
+
+    The same key decides which waiting job a new, identical one is merged with.
+    """
+    if way == "schedule":
+        return "schedule"
+    return "terminal" if actor is None else f"account:{actor}"
+
+
+def retry_pause(attempt: int) -> int:
+    """Seconds to wait before the attempt after this failed one."""
+    return RETRY_PAUSES[min(attempt, len(RETRY_PAUSES)) - 1]
+
+
+def retried(failure: JobFailure, *, attempt: int, retries: int) -> bool:
+    """Whether a failed job is tried again: exit code 4 only, at most `retries` times."""
+    return failure.exit_code == ExitCode.TOOL and attempt <= retries
+
 
 # The order in which failure codes decide a job's exit code: a program error first, then a tool.
 _SEVERITY = (
@@ -221,31 +382,66 @@ def failure_exit_code(codes: Iterable[int]) -> ExitCode:
     return next((code for code in _SEVERITY if code in found), ExitCode.UNEXPECTED)
 
 
-def state_of(stored: str, *, alive: bool, failed: int) -> JobState:
+def state_of(stored: str, *, alive: bool, failed: int, exit_code: int | None = None) -> JobState:
     """Returns the state of a job from its stored status and whether its process still runs.
 
     Args:
-        stored: `running`, `stopped` or `finished`, as the job table holds it.
+        stored: `queued`, `running`, `stopped` or `finished`, as the job table holds it.
         alive: Whether a process holds the job's lock.
         failed: The number of failed items.
+        exit_code: The exit code of a job that ended.
 
     Returns:
         The state.
     """
+    if stored == "queued":
+        return JobState.QUEUED
     if stored == "running":
         return JobState.RUNNING if alive else JobState.INTERRUPTED
     if stored == "stopped":
         return JobState.STOPPED
-    return JobState.FAILED if failed else JobState.FINISHED
+    return JobState.FAILED if failed or exit_code else JobState.FINISHED
 
 
-class JobNotFoundError(DomainError):
+class JobNotFoundError(NotFoundError):
     """There is no job with this number."""
 
 
 class JobRunningError(BlockedError):
-    """The job runs in another process; it cannot be resumed or retried now."""
+    """The job runs or waits in the queue; it cannot be resumed or retried now."""
 
 
 class JobNotRunningError(DomainError):
     """`stop job` for a job that does not run."""
+
+
+@dataclass(frozen=True, slots=True)
+class CommandRuns:
+    """The finished runs of one command that the job table still holds.
+
+    Attributes:
+        command: The command key, for example `backup`.
+        count: How many runs.
+        seconds: Their wall time together.
+        longest: The longest run.
+    """
+
+    command: str
+    count: int
+    seconds: float
+    longest: float
+
+
+@dataclass(frozen=True, slots=True)
+class QueueFigures:
+    """The length of the queue and the run times of the jobs, for `/metrics` (LOG-13).
+
+    Attributes:
+        waiting: Jobs in the queue, also those waiting for their next attempt.
+        running: Jobs that run now.
+        runs: The run times per command.
+    """
+
+    waiting: int
+    running: int
+    runs: tuple[CommandRuns, ...]

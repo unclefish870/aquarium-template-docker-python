@@ -1,0 +1,82 @@
+"""Accounts as the user commands show and change them (SEC-09, UI-04)."""
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+from app.kernel.errors import DomainError
+
+# Django's rules for a user name: letters, digits and @ . + - _, at most 150 characters.
+_NAME = re.compile(r"[\w.@+-]{1,150}")
+
+
+@dataclass(frozen=True, slots=True)
+class AccountSummary:
+    """One account.
+
+    Attributes:
+        name: The name it signs in with.
+        admin: Whether it is an administrator (`is_staff`).
+        two_factor: Whether its second factor is switched on (block `two-factor`).
+        joined: When it was created.
+        last_login: When it last signed in; `None` if never.
+    """
+
+    name: str
+    admin: bool
+    two_factor: bool
+    joined: datetime
+    last_login: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class AccountList:
+    """The result of `dir user`: the accounts by name.
+
+    Attributes:
+        accounts: The accounts of this page.
+        next: The cursor of the next page (`--after`), `None` on the last.
+    """
+
+    accounts: tuple[AccountSummary, ...]
+    next: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AccountReport:
+    """The result of `new user`, `edit password` and `del user`.
+
+    Attributes:
+        name: The account.
+        admin: Whether it is an administrator.
+        changed: Whether something was changed; `False` after `--dry-run`.
+        signed_out: How many sessions of the account were ended.
+    """
+
+    name: str
+    admin: bool
+    changed: bool
+    signed_out: int = 0
+
+
+def checked_name(name: str) -> str:
+    """Returns a new account's name without surrounding spaces.
+
+    Raises:
+        DomainError: The name is empty, too long or holds characters Django does not allow.
+    """
+    plain = name.strip()
+    if not _NAME.fullmatch(plain):
+        raise DomainError("account_name_invalid", user=plain)
+    return plain
+
+
+def check_removable(target: AccountSummary, accounts: tuple[AccountSummary, ...]) -> None:
+    """Refuses to remove the last administrator, so that the program never loses its owner.
+
+    Raises:
+        DomainError: The account is the only administrator.
+    """
+    admins = [a for a in accounts if a.admin]
+    if target.admin and admins == [target]:
+        raise DomainError("account_last_admin", user=target.name)

@@ -8,6 +8,7 @@ version is refused by `serve`; `manage` only warns, so that its commands can rep
 import contextlib
 import logging
 import sys
+import threading
 from collections.abc import Callable, Iterator, Sequence
 from wsgiref.types import WSGIApplication
 
@@ -16,8 +17,10 @@ from django.contrib.sessions.backends.db import SessionStore
 from django.core.management import call_command, execute_from_command_line
 from django.db import connections
 from django.db.migrations.executor import MigrationExecutor
+from django.utils import timezone
 
 from app.entrypoints.application import Application, Terminal
+from app.entrypoints.web import tasks
 from app.entrypoints.web.restore import RETIRED
 from app.entrypoints.web.settings import configure, django_settings
 from app.entrypoints.web.site import Site
@@ -26,8 +29,12 @@ from app.kernel.errors import UnsupportedVersionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.platform import locks
+from app.platform.database import shared_file
 
 logger = logging.getLogger(__name__)
+
+# Django is set up once per process; threads that need it wait for the first (`ready`).
+_READY = threading.Lock()
 
 
 def prepare(
@@ -54,7 +61,9 @@ def prepare(
         UnsupportedVersionError: The database holds migrations this version does not know.
     """
     app.paths.data.mkdir(parents=True, exist_ok=True)
+    shared_file(app.paths.web_db)  # any user ID of group 0 writes it, as program.sqlite
     configure(django_settings(app, secret_key))
+    tasks.install(app.queue)
     app.paths.locks.mkdir(parents=True, exist_ok=True)
     with locks.held(app.paths.locks / "web-migrations.lock"):
         executor = MigrationExecutor(connections["default"])
@@ -69,6 +78,20 @@ def prepare(
         applied = bool(executor.loader.applied_migrations)
         _migrate(executor, before_migration if applied else None)
     return None
+
+
+def ready(app: Application, secret_key: str, before_migration: Callable[[], object] | None) -> None:
+    """Sets Django up for commands that use the accounts, unless it is set up for this program.
+
+    `serve` and its web workers set Django up at their start; the CLI does it here, at the first
+    user command, so that `new user` and the others work without `serve`. In the worker process
+    the schedules' thread and the clean-up may ask at once; the lock lets one set it up.
+    """
+    with _READY:
+        if settings.configured and settings.DATABASES["default"]["NAME"] == str(app.paths.web_db):
+            tasks.install(app.queue)
+            return
+        prepare(app, secret_key, before_migration)
 
 
 def migrate_restored() -> None:
@@ -127,9 +150,15 @@ def application(web: Site) -> WSGIApplication:
     return wsgi_application(web)
 
 
-def clear_expired_sessions() -> None:
-    """Removes sessions that ended, as `manage clearsessions` does; `serve` runs it at its start."""
-    SessionStore.clear_expired()
+def clear_expired_sessions() -> int:
+    """Removes sessions that ended, as `manage clearsessions` does; returns how many.
+
+    `serve` runs it at its start, the worker process with its clean-up (DAT-17).
+    """
+    removed, _ = (
+        SessionStore.get_model_class().objects.filter(expire_date__lt=timezone.now()).delete()
+    )
+    return removed
 
 
 def accounts_exist() -> bool:

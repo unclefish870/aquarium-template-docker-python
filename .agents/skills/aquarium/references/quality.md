@@ -231,7 +231,8 @@ loaders, the backup manifest, import formats.
 - **doc drift:** every CLI command, configuration key, exit code, log event, database table and use case is documented
   (DOC-10),
 - **parity:** every use case reachable from an interface has its CLI command (CLI-01),
-- **bilingual:** bilingual documents have both parts with the same structure (DOC-06),
+- **documentation languages:** every document has the form of the chosen documentation languages, and with English
+  and German both parts have the same structure (DOC-06),
 - **blocks:** every file is assigned exactly once in `blocks.toml` (BLK-03), no orphans after pruning; `playground/` is
   excluded,
 - **playground:** no code outside `playground/` imports from it (PLN-20),
@@ -276,7 +277,7 @@ gates with the host's Docker (CTR-11). The fast gate checks every file Git would
 | pip-audit, license audit, security gate (SEC-13) | – | yes |
 | image build per chosen architecture, ldd gate, start and `health` | – | yes |
 | end-to-end tests in the container (any user ID, read-only root, `docker stop` with a running job, memory emergency mode with `docker run --memory`); Playwright with contrast measurement; Vitest | – | yes |
-| load test against the image: correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the expected 409, 412 and 429), times with generous limits per architecture; the measurements go into the gate log and `docs/operations.md` | – | yes |
+| load test against the image: correctness under load is checked strictly (no 5xx, no job twice, no event lost, only the status codes each kind of request may answer, such as 412 when another user changed a record first), times with generous limits per architecture; the measurements go into the gate log and `docs/operations.md` | – | yes |
 | log tests (LOG-12), web header, debug and health tests | in unit tests | yes |
 
 The CI runs the same scripts. When the GitHub CI runs mutation testing, the local `scripts/gates full` skips it
@@ -290,3 +291,54 @@ scripts locally and in the CI means "green here" equals "green there".
 problems surface after pushing, or never, for local projects.
 
 **Applies when.** Always.
+
+---
+
+## QUA-15 Refactoring: behaviour-preserving, in small steps, separate commits
+
+**Rule.** A refactoring changes the structure of the code, never what it does.
+
+- **Safety net first.** The tests that pass before pass afterwards, unchanged; a test that has to change shows a
+  change of behaviour, which is not a refactoring. Code without tests that pin its behaviour gets characterisation
+  tests first, as in a conversion (CNV-05).
+- **Small steps.** One transformation at a time, fast gates green after each; what cannot be cut into green steps is a
+  rewrite and goes into the plan with the user (PLN-10), never as one large change.
+- **A step of its own.** A refactoring is its own step and commit (`refactor: …`, GIT-04), never together with a
+  feature or a fix; the message names the smell and what was done, for example `refactor: split the export into one
+  function per format (long function)`. A fix comes first with its test (`fix: …`), a clean-up after it.
+- **When.** Before a feature that the current shape makes hard (first make the change easy, then make the easy
+  change), after a fix that showed the weakness, and for findings of a review. Only code the step touches anyway;
+  other smells become a finding or an entry in the suggestions list (PLN-13), not a change in passing.
+- **Judged by the result.** The limits of QUA-03 are signals to split, not targets to meet mechanically; cohesion
+  comes first. The agent reads the result and takes the step back if the code is not clearer than before.
+
+Typical smells and what helps in this rule set:
+
+| Smell | What helps here |
+| --- | --- |
+| long function, deep nesting, tangled conditions | extract a function with a name for its purpose, guard clauses (QUA-06), one function per case of a condition; Ruff's limits point to them (QUA-03) |
+| long parameter list, the same values travelling together | a frozen dataclass as one parameter or a domain value type; keyword-only arguments |
+| bare numbers, strings and flags for domain concepts | a named constant, a `StrEnum`, a small value type in the domain (ARC-02); settings in YAML (FMT-05) |
+| a chain of `if`/`match` on a kind that keeps growing | a mapping from kind to handler, or a `Protocol` with one implementation per kind when each kind brings behaviour |
+| duplicated logic | abstract on the third repetition (QUA-07); a duplicated fact goes at once (PRI-13) |
+| a module or class with several reasons to change | split it by responsibility along modules and layers (ARC-02, ARC-03) |
+| one change needs edits in many places | one source for the fact (PRI-13), generated from the catalog where it is a command (CLI-02) |
+| a function that works mostly on another module's data | move it to the module that owns the data, called through its public interface (ARC-04) |
+| reaching through objects, pass-through wrappers | ask the object that owns the answer; remove the wrapper (QUA-05) |
+| a comment that explains what the code does | a better name or an extracted function; comments explain why (QUA-04) |
+| dead code, hooks for imagined needs | delete it; additions need a requirement (PRI-11) |
+| an attribute that is set only in some states | separate types per state, or a value that is passed instead of stored |
+
+**Why.** A refactoring that changes behaviour, or shares a commit with a change that does, hides regressions from the
+tests and from the review, and cannot be taken back alone. Small, green steps keep every state of the project
+releasable. The smells follow Martin Fowler's catalog, as refactoring.guru presents it, adapted to Python and this rule
+set.
+
+**Rejected alternatives.** "A general clean-code skill next to this rule set": a second source of rules that
+contradicts it, for example removing duplication at its second occurrence (QUA-07), getters and setters, data classes
+as a smell, patterns not tied to the layers (ARC-05). "Rewrite the module in one go": no green intermediate state, and
+the review sees everything at once. "Clean up whatever the step passes by": the diff hides the step, and unrelated
+changes slip through.
+
+**Applies when.** Build phase and maintenance; reviews treat mixed commits and refactorings that change tests as
+findings.

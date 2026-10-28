@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.kernel.errors import SettingsError
+from app.kernel.errors import ChangedMeanwhileError, SettingsError
 from app.kernel.settings import Source
 from app.modules.system import SettingEntry, SettingsRepository
 from app.modules.system.adapters.xml_settings import XmlSettingsRepository
@@ -22,6 +22,7 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsReposi
     defaults = {"log.files": "false", "log.level": "info", "ui.language": "en"}
     defaults["web.allowed_hosts"] = ""
     defaults["web.backup_key"] = "false"
+    defaults["web.two_factor_admins"] = "false"  # aquarium:block two-factor
     if request.param == "fake":
         return FakeSettingsRepository(
             defaults,
@@ -46,6 +47,9 @@ def test_entries_are_sorted_with_their_sources(repository: SettingsRepository) -
         SettingEntry("ui.language", "en", "en", Source.DEFAULT),
         SettingEntry("web.allowed_hosts", "", "", Source.DEFAULT),
         SettingEntry("web.backup_key", "false", "false", Source.DEFAULT),
+        # aquarium:begin block two-factor
+        SettingEntry("web.two_factor_admins", "false", "false", Source.DEFAULT),
+        # aquarium:end block two-factor
     )
 
 
@@ -95,3 +99,21 @@ def test_describe_returns_the_entry(repository: SettingsRepository) -> None:
 def test_valid_values_come_back_unchanged(repository: SettingsRepository) -> None:
     assert repository.validate("log.files", "true") == "true"
     assert repository.validate("log.level", "debug") == "debug"
+
+
+def test_every_change_raises_the_version(repository: SettingsRepository) -> None:
+    start = repository.version()
+    repository.store("ui.language", "de")
+    repository.remove("ui.language")
+    assert repository.version() == start + 2
+
+
+def test_a_change_with_an_old_version_is_refused(repository: SettingsRepository) -> None:
+    read = repository.version()
+    repository.store("ui.language", "de", version=read)
+    with pytest.raises(ChangedMeanwhileError):
+        repository.store("log.files", "true", version=read)
+    with pytest.raises(ChangedMeanwhileError):
+        repository.remove("ui.language", version=read)
+    assert repository.describe("log.files").value == "false"
+    assert repository.describe("ui.language").value == "de"

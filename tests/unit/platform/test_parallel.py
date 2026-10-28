@@ -1,4 +1,4 @@
-"""Parallel workers: order, stop, streaming and logging from processes (DAT-11, LOG-07)."""
+"""Parallel workers: order, stop, streaming, tuning and logging from processes (DAT-11)."""
 
 import logging
 import multiprocessing
@@ -6,19 +6,18 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Iterator
-from pathlib import Path
+from collections.abc import Callable, Iterator
 
 import pytest
 
 from app.kernel.events import Event
-from app.platform.parallel import PoolWorkers, worker_count
+from app.platform.parallel import PoolWorkers, WorkerTuner, ceiling
 from fakes.workers import log_and_square, slow_square, square
 
 
 @pytest.mark.parametrize("kind", ["thread", "process"])
 def test_results_come_in_the_items_order(kind: str) -> None:
-    workers = PoolWorkers(3, kind)  # type: ignore[arg-type]
+    workers = PoolWorkers(kind, 3)  # type: ignore[arg-type]
     assert list(workers.map(square, range(20), lambda: False)) == [n * n for n in range(20)]
 
 
@@ -34,7 +33,7 @@ def test_no_item_starts_after_a_stop_and_running_ones_finish() -> None:
 
     stop = threading.Event()
     results = []
-    for result in PoolWorkers(2, "thread").map(record, range(100), stop.is_set):
+    for result in PoolWorkers("thread", 2).map(record, range(100), stop.is_set):
         results.append(result)
         if result == 3:
             stop.set()
@@ -42,7 +41,7 @@ def test_no_item_starts_after_a_stop_and_running_ones_finish() -> None:
     assert len(started) == len(results) < 100
 
 
-def test_at_most_twice_as_many_items_as_workers_are_taken_ahead() -> None:
+def test_only_as_many_items_as_the_tuner_allows_are_taken_ahead() -> None:
     taken: list[int] = []
 
     def source() -> Iterator[int]:
@@ -50,9 +49,45 @@ def test_at_most_twice_as_many_items_as_workers_are_taken_ahead() -> None:
             taken.append(number)
             yield number
 
-    results = PoolWorkers(2, "thread").map(square, source(), lambda: False)
+    results = PoolWorkers("thread", 2).map(square, source(), lambda: False)
     assert next(results) == 0
-    assert len(taken) <= 5
+    assert len(taken) <= 3
+
+
+def test_the_ceiling_is_the_cores_for_processes_and_more_for_threads() -> None:
+    assert [ceiling("process", cores) for cores in (0, 1, 6)] == [1, 1, 6]
+    assert [ceiling("thread", cores) for cores in (1, 6, 12)] == [4, 24, 32]
+
+
+def _measure(tuner: WorkerTuner, per_item: Callable[[int], float], rounds: int) -> list[int]:
+    """Feeds the tuner items whose time depends on the workers in flight; returns the workers."""
+    seen = []
+    for _ in range(rounds):
+        setting = tuner.setting
+        tuner.finished(setting, per_item(setting.workers))
+        seen.append(tuner.workers)
+    return seen
+
+
+def test_the_tuner_adds_workers_while_they_raise_the_throughput() -> None:
+    tuner = WorkerTuner(1, 8)
+    seen = _measure(tuner, lambda _workers: 0.1, 400)  # each item takes as long, whatever runs
+    assert max(seen) == 8
+    assert seen[-1] >= 7
+
+
+def test_the_tuner_keeps_few_workers_when_more_only_wait() -> None:
+    tuner = WorkerTuner(1, 8)
+    seen = _measure(tuner, lambda workers: 0.1 * workers, 400)  # one shared resource
+    assert seen[-1] <= 2
+
+
+def test_the_tuner_never_leaves_its_range() -> None:
+    tuner = WorkerTuner(20, 3)
+    assert tuner.workers == 3
+    seen = _measure(tuner, lambda workers: 0.05 * workers**2, 300)
+    assert min(seen) >= 1
+    assert max(seen) <= 3
 
 
 def test_worker_processes_log_through_the_parent(caplog: pytest.LogCaptureFixture) -> None:
@@ -60,32 +95,12 @@ def test_worker_processes_log_through_the_parent(caplog: pytest.LogCaptureFixtur
     root.addHandler(caplog.handler)
     caplog.handler.setLevel(logging.DEBUG)
     try:
-        list(PoolWorkers(2, "process").map(log_and_square, range(4), lambda: False))
+        list(PoolWorkers("process", 2).map(log_and_square, range(4), lambda: False))
     finally:
         root.removeHandler(caplog.handler)
     records = [r for r in caplog.records if r.msg is Event.JOB_ITEM_FAILED]
     assert sorted(vars(r)["item"] for r in records) == ["0", "1", "2", "3"]
     assert {vars(r)["pid"] for r in records} - {os.getpid()}
-
-
-def test_zero_workers_means_the_available_cores(tmp_path: Path) -> None:
-    assert worker_count(3) == 3
-    assert worker_count(0, tmp_path / "no-quota") == (os.process_cpu_count() or 1)
-
-
-@pytest.mark.parametrize(
-    ("content", "count"),
-    [("200000 100000\n", 2), ("150000 100000\n", 2), ("max 100000\n", 12), ("50000 100000", 1)],
-)
-def test_the_cpu_quota_of_the_container_limits_the_workers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, count: int
-) -> None:
-    monkeypatch.setattr(os, "process_cpu_count", lambda: 12)
-    quota = tmp_path / "cpu.max"
-    quota.write_text(content, encoding="ascii")
-    assert worker_count(0, quota) == count
-    assert worker_count(0, tmp_path / "missing") == 12
-    assert worker_count(5, quota) == 5
 
 
 def test_ctrl_c_to_the_process_group_spares_the_worker_processes() -> None:
@@ -100,7 +115,7 @@ def test_ctrl_c_to_the_process_group_spares_the_worker_processes() -> None:
         stop.set()
 
     threading.Thread(target=interrupt).start()
-    for result in PoolWorkers(2, "process").map(slow_square, range(40), stop.is_set):
+    for result in PoolWorkers("process", 2).map(slow_square, range(40), stop.is_set):
         results.append(result)
     assert 0 < len(results) < 40
     assert results == [n * n for n in range(len(results))]

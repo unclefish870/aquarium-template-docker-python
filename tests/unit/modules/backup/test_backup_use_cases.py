@@ -18,7 +18,6 @@ from app.kernel.program import ProgramInfo
 from app.modules.backup import (
     BackupDamagedError,
     BackupNotFoundError,
-    BackupScheduler,
     CreateBackup,
     Keep,
     ListBackups,
@@ -66,7 +65,7 @@ class Volumes:
         )
         (self.data / "logs" / "app.log").write_text("log", encoding="utf-8")
         (self.data / "locks" / "job-1.lock").write_text("", encoding="utf-8")
-        self.database = self.data / "user.sqlite"
+        self.database = self.data / "program.sqlite"
         with closing(sqlite3.connect(self.database)) as connection, connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.execute("CREATE TABLE note (text TEXT)")
@@ -85,7 +84,7 @@ class Volumes:
             self.source,
             self.create,
             PROGRAM,
-            supported={"user.sqlite": 2, "settings": 1},
+            supported={"program.sqlite": 2, "settings": 1},
             jobs=self.jobs,
             maintenance=MaintenanceFlag(self.data / "locks"),
             migrate=lambda: self.migrated.append(True),
@@ -108,8 +107,8 @@ def test_a_backup_holds_the_data_without_logs_and_locks(
     assert report.created
     assert report.name == "myprog-1.4.0-backup-2026-10-19T14-30-01Z.tar.gz"
     manifest = volumes.archives.manifest(report.name)
-    assert [f.path for f in manifest.files] == ["settings/user_settings.xml", "user.sqlite"]
-    assert manifest.schemas == {"user.sqlite": 2, "settings": 1}
+    assert [f.path for f in manifest.files] == ["program.sqlite", "settings/user_settings.xml"]
+    assert manifest.schemas == {"program.sqlite": 2, "settings": 1}
     assert manifest.reason == "manual"
     with tarfile.open(volumes.backups / report.name) as tar:
         names = tar.getnames()
@@ -261,8 +260,8 @@ def test_a_restore_brings_back_the_state_and_keeps_a_safety_backup(
     assert sorted(p.name for p in volumes.data.iterdir()) == [
         "locks",
         "logs",
+        "program.sqlite",
         "settings",
-        "user.sqlite",
     ]
 
 
@@ -319,23 +318,6 @@ def test_a_full_disk_leaves_no_half_archive(
     assert Event.BACKUP_FAILED in [r.msg for r in events.records]
 
 
-def test_the_scheduler_backs_up_and_survives_a_failure() -> None:
-    calls: list[str] = []
-
-    def backup(*, reason: str) -> None:
-        calls.append(reason)
-        if len(calls) == 1:
-            raise AdapterError("backup_unwritable", folder="/backups")
-
-    scheduler = BackupScheduler(backup, datetime.now(UTC).time(), lambda: datetime.now(UTC))
-    scheduler.run_once()
-    scheduler.run_once()
-    assert calls == ["scheduled", "scheduled"]
-    stop = threading.Event()
-    stop.set()
-    scheduler.run(stop)  # returns at once when stopped
-
-
 def test_without_the_jobs_block_no_job_runs() -> None:
     assert NoRunningJobs().running() == ()
 
@@ -382,7 +364,7 @@ def test_a_restore_is_logged_and_names_the_running_jobs(
     }
     assert (report.version, report.files) == (
         "1.4.0",
-        ("settings/user_settings.xml", "user.sqlite"),
+        ("program.sqlite", "settings/user_settings.xml"),
     )
     volumes.jobs = Jobs(3, 5)
     with pytest.raises(BlockedError) as raised:
@@ -398,37 +380,6 @@ def test_only_file_names_in_the_backup_folder_are_accepted(volumes: Volumes, nam
     with pytest.raises(BackupNotFoundError) as raised:
         VerifyBackup(volumes.archives)(name)
     assert (raised.value.message_key, raised.value.params) == ("backup_not_found", {"name": name})
-
-
-def test_the_scheduler_waits_until_the_next_run() -> None:
-    class Stop:
-        def __init__(self) -> None:
-            self.waited: list[float] = []
-
-        def is_set(self) -> bool:
-            return len(self.waited) > 1
-
-        def wait(self, seconds: float) -> bool:
-            self.waited.append(seconds)
-            return len(self.waited) > 1
-
-    calls: list[str] = []
-    now = datetime(2026, 10, 19, 2, 0, tzinfo=UTC)
-    scheduler = BackupScheduler(
-        lambda *, reason: calls.append(reason), datetime(2026, 1, 1, 3, 0).time(), lambda: now
-    )
-    stop = Stop()
-    scheduler.run(stop)  # type: ignore[arg-type]
-    assert stop.waited == [3600.0, 3600.0]
-    assert calls == ["scheduled"]
-
-
-def test_an_unexpected_scheduler_failure_is_logged(events: pytest.LogCaptureFixture) -> None:
-    def broken(*, reason: str) -> None:
-        raise RuntimeError(reason)
-
-    BackupScheduler(broken, datetime(2026, 1, 1).time(), lambda: datetime.now(UTC)).run_once()
-    assert logged(events, Event.BACKUP_FAILED)["reason"] == "scheduled"
 
 
 def test_a_list_names_its_folder_and_a_sound_report_succeeds(volumes: Volumes) -> None:
@@ -463,11 +414,11 @@ def test_the_snapshot_is_consistent_while_another_connection_writes(volumes: Vol
     ready.wait(5)
     try:
         with volumes.source.snapshot() as snapshot:
-            copy = snapshot.folder / "user.sqlite"
+            copy = snapshot.folder / "program.sqlite"
             with closing(sqlite3.connect(copy)) as connection:
                 assert connection.execute("SELECT text FROM note").fetchall() == [("kept",)]
                 assert connection.execute("PRAGMA journal_mode").fetchone() == ("delete",)
-            assert snapshot.schemas["user.sqlite"] == 2
+            assert snapshot.schemas["program.sqlite"] == 2
     finally:
         done.set()
         thread.join()
@@ -551,12 +502,12 @@ def test_a_switch_a_killed_process_left_is_rolled_back(volumes: Volumes) -> None
         journal = {
             "aside": aside.name,
             "staging": folder.name,
-            "old": ["new.txt", "settings", "user.sqlite"],
-            "new": ["settings", "user.sqlite"],
+            "old": ["new.txt", "settings", "program.sqlite"],
+            "new": ["settings", "program.sqlite"],
         }
         (volumes.data / ".restore-journal").write_text(json.dumps(journal), encoding="utf-8")
         # killed after moving two entries aside and one new entry in
-        (volumes.data / "user.sqlite").rename(aside / "user.sqlite")
+        (volumes.data / "program.sqlite").rename(aside / "program.sqlite")
         (volumes.data / "settings").rename(aside / "settings")
         (folder / "settings").rename(volumes.data / "settings")
     volumes.source.recover()
@@ -566,8 +517,8 @@ def test_a_switch_a_killed_process_left_is_rolled_back(volumes: Volumes) -> None
         "locks",
         "logs",
         "new.txt",
+        "program.sqlite",
         "settings",
-        "user.sqlite",
     ]
 
 
@@ -579,6 +530,18 @@ def test_recovery_waits_while_the_data_is_in_use(volumes: Volumes) -> None:
     assert leftover.exists()
     volumes.source.recover()
     assert not leftover.exists()
+
+
+def test_recovery_with_nothing_left_never_takes_the_data_lock(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every process starts with it; a job starting at that moment must find the lock free."""
+
+    def taken(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("the data lock was taken")
+
+    monkeypatch.setattr(locks, "held", taken)
+    volumes.source.recover()
 
 
 def test_an_archive_member_out_of_the_folder_is_refused(volumes: Volumes) -> None:
@@ -614,3 +577,25 @@ def test_an_archive_with_a_link_is_refused(volumes: Volumes) -> None:
         tar.addfile(link)
     with pytest.raises(BackupDamagedError):
         volumes.archives.extract(name, volumes.data / "target")
+
+
+def test_a_damaged_database_is_reported_instead_of_backed_up(volumes: Volumes) -> None:
+    """DAT-14: every backup checks the copy of each database with `integrity_check`."""
+    with closing(sqlite3.connect(volumes.database)) as connection, connection:
+        connection.execute("CREATE TABLE tag (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+        connection.execute("CREATE INDEX tag_name ON tag (name)")
+        connection.executemany(
+            "INSERT INTO tag (name) VALUES (?)", [(f"t{n:04}",) for n in range(50)]
+        )
+        connection.execute("PRAGMA journal_mode = DELETE")
+        (root,) = connection.execute(
+            "SELECT rootpage FROM sqlite_schema WHERE name = 'tag_name'"
+        ).fetchone()
+        page = connection.execute("PRAGMA page_size").fetchone()[0]
+    with volumes.database.open("r+b") as file:  # wipe the index's entries, not its page header
+        file.seek(root * page - 300)  # the entries fill the page from its end
+        file.write(b"\x00" * 300)
+    with pytest.raises(AdapterError) as raised:
+        volumes.create()
+    assert raised.value.message_key == "backup_database_damaged"
+    assert raised.value.params["path"] == str(volumes.database)

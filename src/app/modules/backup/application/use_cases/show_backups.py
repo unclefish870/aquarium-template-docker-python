@@ -2,8 +2,14 @@
 
 from pathlib import PurePath
 
+from app.kernel.paging import Key, behind, cut, position
 from app.modules.backup.application.ports.backup_ports import ArchiveStore
-from app.modules.backup.domain.archive import BackupList, BackupNotFoundError, VerifyReport
+from app.modules.backup.domain.archive import (
+    BackupInfo,
+    BackupList,
+    BackupNotFoundError,
+    VerifyReport,
+)
 
 
 class ListBackups:
@@ -18,17 +24,26 @@ class ListBackups:
         self._archives = archives
         self._folder = folder
 
-    def __call__(self, *, reverse: bool = False, limit: int | None = None) -> BackupList:
+    def __call__(
+        self, *, reverse: bool = False, limit: int | None = None, after: str | None = None
+    ) -> BackupList:
         """Runs `dir backup`.
 
         Args:
             reverse: Oldest first.
             limit: At most this many.
+            after: The cursor of the page before.
+
+        Raises:
+            InvocationError: The cursor is not valid.
         """
-        backups = self._archives.list()
+        start = position(after, float, str)
+        backups = self._archives.list()  # newest first
         if reverse:
             backups = tuple(reversed(backups))
-        return BackupList(self._folder, backups[:limit], self._archives.same_device())
+        rest = behind(backups, _key, start, descending=not reverse)
+        page, following = cut(rest, limit, _key)
+        return BackupList(self._folder, page, self._archives.same_device(), following)
 
 
 class VerifyBackup:
@@ -49,6 +64,10 @@ class VerifyBackup:
         """
         files, problems = self._archives.verify(archive_name(name))
         return VerifyReport(name, files, problems)
+
+
+def _key(info: BackupInfo) -> Key:
+    return (info.created.timestamp(), info.name)
 
 
 def archive_name(name: str) -> str:

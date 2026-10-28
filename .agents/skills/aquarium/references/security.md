@@ -46,9 +46,10 @@ absolute path inside the image, never through `PATH`. File paths are passed afte
 
 ## SEC-03 Paths: `pathlib`, resolved, checked against allowed roots
 
-**Rule.** Only `pathlib`. User-supplied paths are resolved and checked against the allowed roots (`/data`, `/backups`
-and `/storage`, CTR-13) before use. Linux file names are case-sensitive; the
-program never assumes otherwise.
+**Rule.** Only `pathlib`. User-supplied paths are resolved and checked against the allowed roots before use: for
+reading `/data`, `/backups`, `/storage` and the configured external folders (CTR-13); for writing only `/storage` and
+the external folders that are not read-only, so that working data never lands in `/data` or `/backups` (DAT-01).
+Linux file names are case-sensitive; the program never assumes otherwise.
 
 **Why.** Path traversal turns a file name into access to any file the container can read.
 
@@ -146,7 +147,7 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 | Debug mode | hard off outside development mode, checked by a test |
 | Reachable on the network | authentication always on in the container (UI-02) |
 | DNS rebinding | host header whitelist |
-| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only, no inline scripts or styles, no `unsafe-eval`; every tool of the package works under it (STK-04) |
+| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only, no inline scripts or styles, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files |
 | CSRF | a token for every state-changing request; the Vue app sends it as a header |
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
@@ -174,10 +175,14 @@ django-cors-headers": Django's own policy covers the first, and the second opens
 
 - **Passwords** only as salted hashes (Django's hashers, scrypt first), never stored or logged in clear text, and never
   an argument on the command line: the CLI asks for them without echo, twice, or reads one line of standard input; the
-  API takes them only in the body of a `POST` (UI-18); the Vue app keeps them only in the form field. Changing one's own
-  password needs the old one; an administrator confirms account changes with their own password, valid for a few
-  minutes. A new password signs out every other session of that account. Password and two-factor commands are never
-  MCP tools (MCP-02).
+  API takes them only in the body of a `POST` (UI-18); the Vue app keeps them only in the form field. Accounts are
+  managed only with the catalog commands `dir user`, `new user`, `edit password`, `del user` (UI-04), never past them.
+  In the web interface and the API, a command marked `reauthenticate` (account and two-factor commands) runs only after
+  the account typed its own password again, valid for five minutes in that session; for one's own password that is the
+  old one. The terminal counts as an administrator and needs no confirmation; what needs an account of its own (one's
+  own password without a name, setting up one's own second factor) is refused there with the command that names the
+  account. The last administrator is never deleted. A new password signs out every other session of that account.
+  Password and two-factor commands are never MCP tools (MCP-02).
 - **Sessions:** Django's sessions in `web.sqlite`, cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with
   HTTPS, at most 24 hours.
 - **Sign-in throttle:** failed sign-ins, password confirmations and second factors are slowed down with growing waits
@@ -185,8 +190,12 @@ django-cors-headers": Django's own policy covers the first, and the second opens
   memory.
 - **Two-factor sign-in** (`two_factor`, PLN-05; block `two-factor`): if the user chooses it, TOTP after RFC 6238,
   implemented with the standard library (`hmac`), recovery codes, the setup QR code as SVG rendered on the server with
-  `segno`; switched on per account in the Vue app, enforceable for administrators by a setting; the second step is on
-  the Django sign-in page (UI-03). The secrets live only in `web.sqlite`, never in the log.
+  `segno`; a code counts one step early or late and never twice; switched on per account in the Vue app, enforceable
+  for administrators by `web.two_factor_admins` (off by default); the second step is on the Django sign-in page
+  (UI-03). The secret lives only in `web.sqlite`, encrypted with a key derived from the secret key, never in the log;
+  after a restore without that key it cannot be decrypted, the second factor counts as off and the account sets it up
+  again. Recovery codes are stored only as their SHA-256; each works once. The terminal and administrators switch off
+  another account's second factor when its device is lost.
 
 **Why.** Hashes protect passwords even if `/data` leaks; a throttle in the database makes online guessing impractical
 for every process; a second factor protects programs that are reachable through a reverse proxy.

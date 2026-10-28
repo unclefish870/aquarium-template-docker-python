@@ -1,21 +1,14 @@
-# Command reference · Befehlsreferenz
-
-> **English:** This document is bilingual. The English version comes first, the German version follows below. The English version is authoritative.
-> **Deutsch:** Dieses Dokument ist zweisprachig. Zuerst kommt die englische Fassung, darunter die deutsche. Maßgeblich ist die englische Fassung.
->
-> [English](#english) · [Deutsch](#deutsch)
-
-## English
+# Command reference
 
 Generated from the command catalog (`scripts/generate_docs.py`); do not edit.
 
-### Command form
+## Command form
 
 ```text
 aquarium [options] <verb> [<object>] [<arguments>] [--options]
 ```
 
-### Global options
+## Global options
 
 | Option | Meaning |
 | --- | --- |
@@ -29,7 +22,7 @@ aquarium [options] <verb> [<object>] [<arguments>] [--options]
 | `--lang <code>` | language of messages, for example en or de |
 | `--no-color` | no colors (the environment variable NO_COLOR does the same) |
 
-### Verbs
+## Verbs
 
 Every verb has one fixed meaning (CLI-04); new verbs are added here.
 
@@ -50,12 +43,15 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `retry` | retry the failed items of a job |
 | `undo` | reverse the changes of a job |
 | `run` | start a defined task as a job |
+| `new` | create an object |
+| `edit` | change fields of an object |
+| `del` | delete an object |
 | `serve` | start the web server |
 | `manage` | Django administration |
 
-### Commands
+## Commands
 
-#### `set`
+### `set`
 
 Show and change settings.
 
@@ -86,7 +82,7 @@ Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium set --help --json` shows the schema.
 
-#### `health`
+### `health`
 
 Check whether the program is healthy.
 
@@ -106,7 +102,7 @@ Exit codes: `0`, `1`, `2`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium health --help --json` shows the schema.
 
-#### `status`
+### `status`
 
 Show the state of the program.
 
@@ -127,7 +123,7 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium status --help --json` shows the schema.
 
-#### `shell`
+### `shell`
 
 Start the interactive shell.
 
@@ -147,7 +143,7 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
 
 Starts a session; not available as an MCP tool.
 
-#### `backup`
+### `backup`
 
 Back up the program's data.
 
@@ -171,20 +167,21 @@ Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium backup --help --json` shows the schema.
 
-#### `dir backup`
+### `dir backup`
 
 List the backups.
 
 Lists the backups in /backups, newest first, with time and size. Warns when /backups is on the same disk as /data.
 
 ```text
-aquarium dir backup [--reverse] [--limit <integer>]
+aquarium dir backup [--reverse] [--limit <integer>] [--after <text>]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `--reverse` | oldest first |
 | `--limit` | show only this many backups |
+| `--after` | continue after this cursor: next of the page before |
 
 Examples:
 
@@ -197,7 +194,7 @@ Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium dir backup --help --json` shows the schema.
 
-#### `verify`
+### `verify`
 
 Check a backup.
 
@@ -221,7 +218,7 @@ Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium verify --help --json` shows the schema.
 
-#### `restore`
+### `restore`
 
 Restore a backup.
 
@@ -248,7 +245,7 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium restore --help --json` shows the schema.
 
-#### `dump`
+### `dump`
 
 Write the databases as CSV.
 
@@ -276,21 +273,23 @@ Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium dump --help --json` shows the schema.
 
-#### `dir job`
+### `dir job`
 
 List the jobs.
 
 Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; resume job continues it.
 
 ```text
-aquarium dir job [--status running|interrupted|stopped|failed|finished] [--reverse] [--limit <integer>]
+aquarium dir job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `--status` | only jobs in this state |
+| `--schedule` | only the runs of this schedule |
 | `--reverse` | oldest first |
 | `--limit` | show only this many jobs |
+| `--after` | continue after this cursor: next of the page before |
 
 Examples:
 
@@ -298,13 +297,15 @@ Examples:
 aquarium dir job
 aquarium dir job --status failed
 aquarium dir job --limit 5 --json
+aquarium dir job --limit 5 --after aQAAAAI0Mg
+aquarium dir job --schedule backup
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium dir job --help --json` shows the schema.
 
-#### `type job`
+### `type job`
 
 Show one job.
 
@@ -329,7 +330,7 @@ Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium type job --help --json` shows the schema.
 
-#### `stop job`
+### `stop job`
 
 Stop a running job.
 
@@ -355,7 +356,7 @@ Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium stop job --help --json` shows the schema.
 
-#### `resume job`
+### `resume job`
 
 Continue a job.
 
@@ -381,7 +382,7 @@ Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium resume job --help --json` shows the schema.
 
-#### `retry job`
+### `retry job`
 
 Repeat the failed items of a job.
 
@@ -407,7 +408,7 @@ Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium retry job --help --json` shows the schema.
 
-#### `undo job`
+### `undo job`
 
 Undo the changes of a job.
 
@@ -434,14 +435,14 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium undo job --help --json` shows the schema.
 
-#### `dir file`
+### `dir file`
 
 List the files in a folder.
 
-Lists the files and folders directly inside a folder below /data, /backups or a configured external folder. Example command of the template.
+Lists the files and folders directly inside a folder below /data, /backups, /storage or a configured external folder. Example command of the template.
 
 ```text
-aquarium dir file <path> [--sort name|date|size] [--reverse] [--limit <integer>]
+aquarium dir file <path> [--sort name|date|size] [--reverse] [--limit <integer>] [--after <text>]
 ```
 
 | Argument | Meaning |
@@ -450,24 +451,25 @@ aquarium dir file <path> [--sort name|date|size] [--reverse] [--limit <integer>]
 | `--sort` | sort by name, date or size; date and size show the newest and largest first |
 | `--reverse` | reverse the order |
 | `--limit` | show only this many entries |
+| `--after` | continue after this cursor: next of the page before |
 
 Examples:
 
 ```text
-aquarium dir file /data
-aquarium dir file /data --sort size --limit 10
-aquarium dir file /data --json
+aquarium dir file /storage
+aquarium dir file /storage --sort size --limit 10
+aquarium dir file /storage --json
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium dir file --help --json` shows the schema.
 
-#### `type file`
+### `type file`
 
 Show one file.
 
-Shows path, kind, size and time of the last change of a file or folder below /data, /backups or a configured external folder. Example command of the template.
+Shows path, kind, size and time of the last change of a file or folder below /data, /backups, /storage or a configured external folder. Example command of the template.
 
 ```text
 aquarium type file <path>
@@ -487,7 +489,7 @@ Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium type file --help --json` shows the schema.
 
-#### `run checksum`
+### `run checksum`
 
 Write a checksum file for every file in a folder.
 
@@ -499,13 +501,13 @@ aquarium run checksum <folder>
 
 | Argument | Meaning |
 | --- | --- |
-| `<folder>` | the folder, below /data or a configured folder |
+| `<folder>` | the folder, below /storage or a writable external folder |
 
 Examples:
 
 ```text
-aquarium run checksum /data/photos --dry-run
-aquarium run checksum /data/photos --yes
+aquarium run checksum /storage/photos --dry-run
+aquarium run checksum /storage/photos --yes
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Permission level: `operate`.
@@ -514,7 +516,330 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium run checksum --help --json` shows the schema.
 
-#### `serve`
+### `dir user`
+
+List the accounts.
+
+Lists every account with its last sign-in, and marks administrators and accounts with a second factor.
+
+```text
+aquarium dir user [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--limit` | show only this many accounts |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir user
+aquarium dir user --limit 20 --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium dir user --help --json` shows the schema.
+
+### `new user`
+
+Create an account.
+
+Creates an account that signs in to the web interface. The password is asked twice without echo, or read from one line of standard input; it must pass the password rules. With --admin the account is an administrator. In the web interface you confirm your own password first.
+
+```text
+aquarium new user <name> [--admin]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the name the account signs in with: letters, digits and @ . + - _ |
+| `(password)` | the account's password, asked, never on the command line |
+| `--admin` | make the account an administrator |
+
+Examples:
+
+```text
+aquarium new user anna
+aquarium new user ben --admin
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new user --help --json` shows the schema.
+
+### `edit password`
+
+Change a password.
+
+Sets a new password. In the web interface every account changes its own after confirming the current one; administrators and the terminal name another account. Every other session of the account is signed out.
+
+```text
+aquarium edit password [<user>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<user>` | the account; in the web interface without it, your own |
+| `(password)` | the new password, asked, never on the command line |
+
+Examples:
+
+```text
+aquarium edit password anna
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit password --help --json` shows the schema.
+
+### `del user`
+
+Delete an account.
+
+Deletes an account and signs it out everywhere. The last administrator is never deleted. Asks first; --dry-run shows what would happen.
+
+```text
+aquarium del user <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the account |
+
+Examples:
+
+```text
+aquarium del user anna --dry-run
+aquarium del user anna --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `admin`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del user --help --json` shows the schema.
+
+### `new two-factor`
+
+Set up two-factor sign-in.
+
+Creates a secret for your own account and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows your account.
+
+```text
+aquarium new two-factor
+```
+
+Examples:
+
+```text
+aquarium new two-factor
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new two-factor --help --json` shows the schema.
+
+### `edit two-factor`
+
+Switch two-factor sign-in on.
+
+Checks the first code of the authenticator app and switches the second factor on. Shows ten recovery codes once; each signs in once if the device is lost.
+
+```text
+aquarium edit two-factor --code <text>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--code` | the six digits the authenticator app shows |
+
+Examples:
+
+```text
+aquarium edit two-factor --code 123456
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit two-factor --help --json` shows the schema.
+
+### `del two-factor`
+
+Switch two-factor sign-in off.
+
+Forgets the secret and the recovery codes; the account signs in with its password again. Administrators and the terminal do this for another account whose device is lost.
+
+```text
+aquarium del two-factor [<user>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<user>` | the account; in the web interface without it, your own |
+
+Examples:
+
+```text
+aquarium del two-factor anna --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del two-factor --help --json` shows the schema.
+
+### `dir schedule`
+
+List the schedules.
+
+Lists every schedule by name with its time, its command line, when it runs next and its last run. dir job --schedule <name> shows all its runs.
+
+```text
+aquarium dir schedule [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--limit` | show only this many schedules |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir schedule
+aquarium dir schedule --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium dir schedule --help --json` shows the schema.
+
+### `new schedule`
+
+Run a command at set times.
+
+Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. An account schedules what it may run itself. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.
+
+```text
+aquarium new schedule <name> <when> --command <text> [--disabled]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the schedule's name: lower-case letters, digits, - and _ |
+| `<when>` | when it runs: a cron string such as "30 2 * * *", or @daily, every 15m and the like |
+| `--command` | the command line it runs, for example "run checksum /storage/photos" |
+| `--disabled` | make it switched off |
+
+Examples:
+
+```text
+aquarium new schedule nightly @daily --command dump
+aquarium new schedule photos "30 2 * * *" --command "run checksum /storage/photos"
+aquarium new schedule often "every 15m" --command dump --disabled
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new schedule --help --json` shows the schema.
+
+### `edit schedule`
+
+Change a schedule.
+
+Changes the time, the command line or whether a schedule runs. An account changes its own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.
+
+```text
+aquarium edit schedule <name> [--when <text>] [--command <text>] [--enabled yes|no]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the schedule |
+| `--when` | the new time |
+| `--command` | the new command line |
+| `--enabled` | yes switches it on, no off |
+
+Examples:
+
+```text
+aquarium edit schedule backup --enabled yes
+aquarium edit schedule backup --when "0 4 * * *"
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit schedule --help --json` shows the schema.
+
+### `del schedule`
+
+Delete a schedule.
+
+Deletes a schedule; the jobs of its runs stay. Asks first; --dry-run shows what would happen.
+
+```text
+aquarium del schedule <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the schedule |
+
+Examples:
+
+```text
+aquarium del schedule nightly --dry-run
+aquarium del schedule nightly --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del schedule --help --json` shows the schema.
+
+### `run schedule`
+
+Run a schedule now.
+
+Queues one run of the schedule's command now, for the account that asks; its times stay as they are.
+
+```text
+aquarium run schedule <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the schedule |
+
+Examples:
+
+```text
+aquarium run schedule backup
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium run schedule --help --json` shows the schema.
+
+### `serve`
 
 Start the web interface.
 
@@ -534,11 +859,11 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
 
 Starts a session; not available as an MCP tool.
 
-#### `manage`
+### `manage`
 
 Run a Django administration command.
 
-Runs a command of Django's manage.py, for example createsuperuser or changepassword <name>. Everything after manage goes to Django unchanged; the program's own options come before it. The database of the web interface is brought up to date first.
+Runs one of Django's maintenance commands for its database web.sqlite: migrate, showmigrations, check or clearsessions. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.
 
 ```text
 aquarium manage [<arguments> ...]
@@ -551,16 +876,16 @@ aquarium manage [<arguments> ...]
 Examples:
 
 ```text
-aquarium manage createsuperuser
-aquarium manage changepassword anna
 aquarium manage check
+aquarium manage showmigrations
+aquarium manage clearsessions
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
 
 Starts a session; not available as an MCP tool.
 
-### Exit codes
+## Exit codes
 
 | Code | Meaning |
 | --- | --- |
@@ -574,589 +899,10 @@ Starts a session; not available as an MCP tool.
 | `7` | the operation cannot run now |
 | `130` | aborted by the user |
 
-### Errors with `--json`
+## Errors with `--json`
 
 A failed command also writes its error to stdout; `error_id` is `null` for a rejected input. `--help --json` gives the schema as `error_output_schema`.
 
 ```json
-{"schema_version": 1, "error": {"message": "...", "exit_code": 4, "error_id": "E-3F9A"}}
-```
-
----
-
-## Deutsch
-
-Erzeugt aus dem Befehlskatalog (`scripts/generate_docs.py`); nicht ändern.
-
-### Form der Befehle
-
-```text
-aquarium [options] <verb> [<object>] [<arguments>] [--options]
-```
-
-### Globale Optionen
-
-| Option | Bedeutung |
-| --- | --- |
-| `-h, --help` | Hilfe zum Programm oder zum Befehl anzeigen |
-| `--version` | Programmversion anzeigen |
-| `-v, -vv` | mehr Ausgabe: -v informative Log-Ereignisse, -vv Debug-Details (auf stderr) |
-| `-q` | nur Fehler anzeigen |
-| `--json` | maschinenlesbare Ausgabe in einem festen JSON-Schema |
-| `-y, --yes` | ohne Rückfrage bestätigen |
-| `-n, --dry-run` | genau zeigen, was passieren würde, nichts ändern |
-| `--lang <code>` | Sprache der Meldungen, zum Beispiel en oder de |
-| `--no-color` | keine Farben (die Umgebungsvariable NO_COLOR wirkt genauso) |
-
-### Verben
-
-Jedes Verb hat eine feste Bedeutung (CLI-04); neue Verben kommen hierher.
-
-| Verb | Bedeutung |
-| --- | --- |
-| `set` | Einstellungen anzeigen und ändern |
-| `health` | Zustand für den Health-Check |
-| `status` | Übersicht über den Zustand des Programms |
-| `shell` | die interaktive Shell starten |
-| `backup` | ein Backup erstellen |
-| `dir` | Objekte eines Typs auflisten |
-| `verify` | ein Backup prüfen |
-| `restore` | ein Backup wiederherstellen |
-| `dump` | eine Datenbank als CSV ausgeben |
-| `type` | ein Objekt vollständig anzeigen |
-| `stop` | einen laufenden Job abbrechen |
-| `resume` | einen Job fortsetzen |
-| `retry` | die fehlgeschlagenen Elemente eines Jobs wiederholen |
-| `undo` | die Änderungen eines Jobs rückgängig machen |
-| `run` | eine definierte Aufgabe als Job starten |
-| `serve` | den Web-Server starten |
-| `manage` | Django-Verwaltung |
-
-### Befehle
-
-#### `set`
-
-Einstellungen anzeigen und ändern.
-
-Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Standardwert. Gespeichert wird in /data/settings/user_settings.xml. Umgebungsvariablen und --lang gehen gespeicherten Werten vor.
-
-```text
-aquarium set [<key>] [<value>] [--reset]
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<key>` | die Einstellung, zum Beispiel log.level |
-| `<value>` | der neue Wert |
-| `--reset` | den gespeicherten Wert entfernen, damit der Standardwert gilt |
-
-Beispiele:
-
-```text
-aquarium set
-aquarium set log.level
-aquarium set log.level debug
-aquarium set log.level --reset
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`. Berechtigungsstufe: `admin`.
-
-Ändert Daten; `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium set --help --json` zeigt das Schema.
-
-#### `health`
-
-Prüfen, ob das Programm gesund ist.
-
-Prüft, dass das Daten-Volume beschreibbar ist und die Einstellungen lesbar sind. Gibt eine kurze Zeile aus und endet mit 0, wenn alles gesund ist, sonst mit 1. Der Health-Check des Containers nutzt diesen Befehl.
-
-```text
-aquarium health
-```
-
-Beispiele:
-
-```text
-aquarium health
-```
-
-Exit-Codes: `0`, `1`, `2`. Berechtigungsstufe: `read`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium health --help --json` zeigt das Schema.
-
-#### `status`
-
-Den Zustand des Programms anzeigen.
-
-Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /data und /backups.
-
-```text
-aquarium status
-```
-
-Beispiele:
-
-```text
-aquarium status
-aquarium status --json
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`. Berechtigungsstufe: `read`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium status --help --json` zeigt das Schema.
-
-#### `shell`
-
-Die interaktive Shell starten.
-
-Führt dieselben Befehle aus wie Einzelaufrufe, ohne den Programmnamen. cls leert den Bildschirm, exit beendet die Shell.
-
-```text
-aquarium shell
-```
-
-Beispiele:
-
-```text
-aquarium shell
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`. Berechtigungsstufe: `admin`.
-
-Startet eine Sitzung; nicht als MCP-Werkzeug verfügbar.
-
-#### `backup`
-
-Die Daten des Programms sichern.
-
-Legt in /backups ein Archiv mit allem an, was dem Programm auf /data gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Danach werden ältere Sicherungen nach backup.keep entfernt.
-
-```text
-aquarium backup
-```
-
-Beispiele:
-
-```text
-aquarium backup
-aquarium backup --dry-run
-aquarium backup --json
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`. Berechtigungsstufe: `admin`.
-
-Ändert Daten; `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium backup --help --json` zeigt das Schema.
-
-#### `dir backup`
-
-Die Sicherungen auflisten.
-
-Listet die Sicherungen in /backups auf, die neuesten zuerst, mit Zeit und Größe. Warnt, wenn /backups auf derselben Platte liegt wie /data.
-
-```text
-aquarium dir backup [--reverse] [--limit <integer>]
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `--reverse` | die ältesten zuerst |
-| `--limit` | nur so viele Sicherungen anzeigen |
-
-Beispiele:
-
-```text
-aquarium dir backup
-aquarium dir backup --limit 3 --json
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`. Berechtigungsstufe: `admin`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium dir backup --help --json` zeigt das Schema.
-
-#### `verify`
-
-Eine Sicherung prüfen.
-
-Liest eine Sicherung und prüft jede Datei gegen SHA256SUMS und manifest.json. Endet mit 5, wenn etwas nicht passt.
-
-```text
-aquarium verify <name>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<name>` | der Dateiname der Sicherung in /backups |
-
-Beispiele:
-
-```text
-aquarium verify myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Berechtigungsstufe: `admin`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium verify --help --json` zeigt das Schema.
-
-#### `restore`
-
-Eine Sicherung wiederherstellen.
-
-Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /data. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert.
-
-```text
-aquarium restore <name>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<name>` | der Dateiname der Sicherung in /backups |
-
-Beispiele:
-
-```text
-aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --dry-run
-aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --yes
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`. Berechtigungsstufe: `admin`.
-
-Fragt nach; `--yes` bestätigt, `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium restore --help --json` zeigt das Schema.
-
-#### `dump`
-
-Die Datenbanken als CSV schreiben.
-
-Schreibt jede Tabelle der Datenbanken als CSV-Datei in einen neuen Ordner unter /data/dumps, für Tabellenkalkulationen und andere Werkzeuge. Ein Dump ist ein Export, keine Sicherung.
-
-```text
-aquarium dump [--reference]
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `--reference` | stattdessen die Referenzdaten zurück nach data/seed schreiben (nur im Dev-Container) |
-
-Beispiele:
-
-```text
-aquarium dump
-aquarium dump --dry-run
-aquarium dump --reference
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `7`. Berechtigungsstufe: `admin`.
-
-Ändert Daten; `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium dump --help --json` zeigt das Schema.
-
-#### `dir job`
-
-Die Jobs auflisten.
-
-Listet die Jobs auf, die neuesten zuerst, mit ihrem Zustand und wie viele Elemente erledigt, übersprungen, fehlgeschlagen und offen sind. Ein unterbrochener Job ist einer, dessen Prozess endete, ohne ihn abzuschließen, etwa nach einem Absturz; resume job setzt ihn fort.
-
-```text
-aquarium dir job [--status running|interrupted|stopped|failed|finished] [--reverse] [--limit <integer>]
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `--status` | nur Jobs in diesem Zustand |
-| `--reverse` | die ältesten zuerst |
-| `--limit` | nur so viele Jobs anzeigen |
-
-Beispiele:
-
-```text
-aquarium dir job
-aquarium dir job --status failed
-aquarium dir job --limit 5 --json
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`. Berechtigungsstufe: `read`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium dir job --help --json` zeigt das Schema.
-
-#### `type job`
-
-Einen Job anzeigen.
-
-Zeigt Aufgabe, Zustand, Zeiten und Elementzahlen eines Jobs, die Argumente, mit denen er gestartet wurde, und seine fehlgeschlagenen Elemente mit ihren Meldungen.
-
-```text
-aquarium type job <job>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<job>` | die Jobnummer |
-
-Beispiele:
-
-```text
-aquarium type job 3
-aquarium type job 3 --json
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Berechtigungsstufe: `read`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium type job --help --json` zeigt das Schema.
-
-#### `stop job`
-
-Einen laufenden Job anhalten.
-
-Bittet einen laufenden Job anzuhalten. Der Job beendet die Elemente, an denen er arbeitet, und speichert seinen Zustand; resume job setzt ihn später fort. Ein unterbrochener Job wird als angehalten markiert.
-
-```text
-aquarium stop job <job>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<job>` | die Jobnummer |
-
-Beispiele:
-
-```text
-aquarium stop job 3
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Berechtigungsstufe: `operate`.
-
-Ändert Daten; `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium stop job --help --json` zeigt das Schema.
-
-#### `resume job`
-
-Einen Job fortsetzen.
-
-Setzt einen angehaltenen oder unterbrochenen Job mit seinen offenen Elementen fort. Erledigte Elemente bleiben erledigt.
-
-```text
-aquarium resume job <job>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<job>` | die Jobnummer |
-
-Beispiele:
-
-```text
-aquarium resume job 3
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Berechtigungsstufe: `operate`.
-
-Ändert Daten; `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium resume job --help --json` zeigt das Schema.
-
-#### `retry job`
-
-Die fehlgeschlagenen Elemente eines Jobs wiederholen.
-
-Setzt die fehlgeschlagenen Elemente eines Jobs wieder auf offen und verarbeitet sie erneut, zusammen mit allen offenen Elementen.
-
-```text
-aquarium retry job <job>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<job>` | die Jobnummer |
-
-Beispiele:
-
-```text
-aquarium retry job 3
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Berechtigungsstufe: `operate`.
-
-Ändert Daten; `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium retry job --help --json` zeigt das Schema.
-
-#### `undo job`
-
-Die Änderungen eines Jobs rückgängig machen.
-
-Stellt jede Datei, die der Job geändert hat, aus den vor jeder Änderung aufbewahrten Kopien wieder her und entfernt die Dateien, die er angelegt hat. Fragt vorher nach; --dry-run zeigt zuerst die Dateien.
-
-```text
-aquarium undo job <job>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<job>` | die Jobnummer |
-
-Beispiele:
-
-```text
-aquarium undo job 3 --dry-run
-aquarium undo job 3
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `7`. Berechtigungsstufe: `operate`.
-
-Fragt nach; `--yes` bestätigt, `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium undo job --help --json` zeigt das Schema.
-
-#### `dir file`
-
-Die Dateien eines Ordners auflisten.
-
-Listet die Dateien und Ordner direkt in einem Ordner unter /data, /backups oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.
-
-```text
-aquarium dir file <path> [--sort name|date|size] [--reverse] [--limit <integer>]
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<path>` | der Ordner |
-| `--sort` | nach Name, Datum oder Größe sortieren; Datum und Größe zeigen das Neueste und Größte zuerst |
-| `--reverse` | die Reihenfolge umkehren |
-| `--limit` | nur so viele Einträge zeigen |
-
-Beispiele:
-
-```text
-aquarium dir file /data
-aquarium dir file /data --sort size --limit 10
-aquarium dir file /data --json
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Berechtigungsstufe: `read`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium dir file --help --json` zeigt das Schema.
-
-#### `type file`
-
-Eine Datei anzeigen.
-
-Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data, /backups oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.
-
-```text
-aquarium type file <path>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<path>` | die Datei oder der Ordner |
-
-Beispiele:
-
-```text
-aquarium type file /data/settings/user_settings.xml
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Berechtigungsstufe: `read`.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium type file --help --json` zeigt das Schema.
-
-#### `run checksum`
-
-Für jede Datei in einem Ordner eine Prüfsummendatei schreiben.
-
-Schreibt <datei>.sha256 neben jede Datei unter dem Ordner, im Format von sha256sum, sodass sha256sum -c die Dateien später prüfen kann. Läuft als Job: Strg+C oder docker stop speichert den Fortschritt, resume job setzt fort. Eine aktuelle Prüfsummendatei wird übersprungen; eine veraltete wird vor dem Ersetzen aufbewahrt, sodass undo job sie zurückholt.
-
-```text
-aquarium run checksum <folder>
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<folder>` | der Ordner, unter /data oder einem eingerichteten Ordner |
-
-Beispiele:
-
-```text
-aquarium run checksum /data/photos --dry-run
-aquarium run checksum /data/photos --yes
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Berechtigungsstufe: `operate`.
-
-Fragt nach; `--yes` bestätigt, `--dry-run` zeigt nur die Wirkung.
-
-Ausgabe mit `--json`: Schema-Version 1; `aquarium run checksum --help --json` zeigt das Schema.
-
-#### `serve`
-
-Die Weboberfläche starten.
-
-Stellt die Weboberfläche auf Port 8080 bereit, bis der Container stoppt (docker stop) oder Strg+C. Die Seiten brauchen eine Anmeldung, /health und /llms.txt nicht. Protokolliert in der Stufe log.level.
-
-```text
-aquarium serve
-```
-
-Beispiele:
-
-```text
-aquarium serve
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`. Berechtigungsstufe: `admin`.
-
-Startet eine Sitzung; nicht als MCP-Werkzeug verfügbar.
-
-#### `manage`
-
-Einen Django-Verwaltungsbefehl ausführen.
-
-Führt einen Befehl von Djangos manage.py aus, zum Beispiel createsuperuser oder changepassword <name>. Alles nach manage geht unverändert an Django; die eigenen Optionen des Programms stehen davor. Die Datenbank der Weboberfläche wird zuerst auf den neuesten Stand gebracht.
-
-```text
-aquarium manage [<arguments> ...]
-```
-
-| Argument | Bedeutung |
-| --- | --- |
-| `<arguments> ...` | der Django-Befehl und seine Argumente |
-
-Beispiele:
-
-```text
-aquarium manage createsuperuser
-aquarium manage changepassword anna
-aquarium manage check
-```
-
-Exit-Codes: `0`, `1`, `2`, `3`, `6`. Berechtigungsstufe: `admin`.
-
-Startet eine Sitzung; nicht als MCP-Werkzeug verfügbar.
-
-### Exit-Codes
-
-| Code | Bedeutung |
-| --- | --- |
-| `0` | Erfolg |
-| `1` | unerwarteter Fehler; bei health: nicht gesund |
-| `2` | falscher Aufruf, oder eine Bestätigung war nötig, ohne Terminal und ohne --yes |
-| `3` | Fehler in Konfiguration oder Einstellungen |
-| `4` | Fehler eines externen Werkzeugs oder einer anderen Systemgrenze, etwa des Dateisystems |
-| `5` | ungültige Eingabedaten |
-| `6` | Daten einer neueren Programmversion |
-| `7` | der Vorgang kann gerade nicht laufen |
-| `130` | vom Nutzer abgebrochen |
-
-### Fehler mit `--json`
-
-Ein gescheiterter Befehl schreibt seinen Fehler auch auf stdout; `error_id` ist `null` bei einer abgewiesenen Eingabe. `--help --json` liefert das Schema als `error_output_schema`.
-
-```json
-{"schema_version": 1, "error": {"message": "...", "exit_code": 4, "error_id": "E-3F9A"}}
+{"schema_version": 1, "error": {"message": "...", "exit_code": 4, "error_id": "E-3F9A", "argument": null}}
 ```

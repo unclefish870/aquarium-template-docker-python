@@ -93,8 +93,8 @@ JavaScript bundle. "Django pages for the whole interface": a second interface te
 
 | Topic | Django |
 | --- | --- |
-| Accounts | Django's accounts; `is_staff` is the administrator role, the first account an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir user`, `new user`, `edit password`, `del user`), in the CLI, the Vue app and the API (SEC-09) |
-| ORM | only for accounts, sessions and sign-in protection, in `/data/web.sqlite` with Django migrations; the program's own tables stay in the user database with SQL migrations (DAT-04) |
+| Accounts | Django's accounts with two roles: `is_staff` is the administrator; every account may run commands of the levels `read` and `operate`, administrators also `admin` (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir user`, `new user`, `edit password`, `del user`), in the CLI, the Vue app and the API (SEC-09) |
+| ORM | only for accounts, sessions and sign-in protection, in `/data/web.sqlite` with Django migrations; the program's own tables stay in the program database with SQL migrations (DAT-04) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
 | Static files | WhiteNoise (UI-10) |
@@ -342,9 +342,12 @@ the i18n JSON files in `config/frontend/i18n/`. The Vue app loads them once at s
 uses its own small `t()` with the same placeholder syntax (`{name}`); numbers, dates and plurals are formatted with the
 browser's `Intl`. A structural test checks that every key used in `frontend/src` exists in every UI language. The only
 exception are Swagger UI's own labels on the API page (UI-18). The UI
-languages (`ui_languages`) are a mandatory item that only the user answers (PLN-05); German alone is allowed. Command
+languages (`ui_languages`) are a mandatory item that only the user answers (PLN-05): English always, German as a
+second language if the user wants it; without German the setup step removes `config/frontend/i18n/de.json` and the
+tests that switch to German (SET-11). Command
 descriptions in `--help --json` are always in English plus the UI languages (CLI-06). Django's built-in translations
-stay gettext (FMT-13).
+stay gettext (FMT-13). A new `ui.language` applies at once in every process, wherever it was set: each one reads the
+settings file again when it changed (ARC-01).
 
 **Why.** Texts in code cannot be translated or corrected without a code change, and they drift between interfaces. One
 source for every interface keeps the wording identical.
@@ -393,27 +396,40 @@ server without guessing.
 ## UI-18 HTTP API generated from the catalog
 
 **Rule.** Every catalog command except `serve`, `shell` and `manage` is an HTTP endpoint below `/api/v1/`, named by
-its verb and object (`GET /api/v1/dir/file`, `POST /api/v1/set`):
+its verb and object (`GET /api/v1/dir/file`, `POST /api/v1/set`), behind the login of the web interface:
 
 | Catalog | API |
 | --- | --- |
-| reading command | `GET` |
-| `changes_data` | `POST` |
-| `deletes_data` | `DELETE` |
-| `Level` | the permission (sign-in, administrator) |
-| exit code | HTTP status (for example 2 → 400, conflict or newer database → 409, system boundary 4 → 502), body `ErrorReport` with the error ID of the log |
-| confirmation (CLI-07) | `dry_run` returns the preview, `confirm: true` carries it out |
+| reading command | `GET`, arguments in the query |
+| verb `del` | `DELETE`, arguments in the query |
+| every other command that changes data, also one that deletes or overwrites on the way (`backup`, `restore`), and every long-running command, also a reading one (`verify`): it creates a job | `POST`, arguments as one JSON object |
+| `reads_without` (`set` without `value`) | additionally `GET` for the reading form |
+| `Level` | `read` and `operate`: every signed-in account; `admin`: administrators |
+| exit code | HTTP status: 2 → 400, 3 → 500 (400 when the call's input is at fault), 4 → 502, 5 → 422, 6, 7 and 130 → 409, 1 → 500; a missing object → 404, not allowed → 403, an old version → 412 |
+| confirmation (CLI-07) | `dry_run` returns the preview, `confirm: true` carries it out; without either, 400 |
+| `reauthenticate` | a fresh confirmation of the own password (`POST /api/v1/confirmation`), else 403 (SEC-09) |
 | secret argument | only in the body of a `POST`, `writeOnly` and `format: password` in OpenAPI, never in a response, masked in the log |
 
-Lists are paged with a cursor (`after`, `limit`, a fixed maximum); changeable records carry a version as ETag, and
-changing calls need `If-Match` (`412` on a mismatch); expensive commands have a per-user throttle (`429` with
-`Retry-After`). Long-running commands are jobs (DAT-10). Endpoints that are no command (polling for events and job
-progress, the texts) get an additional schema in the same generator; a structural test checks that no JSON endpoint is
-without a schema.
+Arguments carry the use case's parameter names (`dry_run`). Every error is an `ErrorReport` as `--json` writes it
+(CLI-06), with the error ID of the log and the `argument` it is about, so that a form marks its field; below `/api/`
+also a missing login (401), an unknown address (404) and an unexpected error (500) answer that way, never with a
+page or a redirect.
+
+Lists are paged with a cursor (`after`, `limit` with a default of 100 and a maximum of 1000, `next` in the result;
+CLI-06). A record that several people may change carries a **version** stored with it; the result names it, the
+answer sends it as `ETag`, a change needs it as `If-Match` (428 without, 412 when the record moved on), and the
+adapter compares and writes in one step. Reading answers carry an `ETag` and answer `304` to `If-None-Match`.
+Expensive commands have a per-account limit (`calls_per_minute` in the catalog, counted in the program database,
+`429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
+(`Location: /api/v1/jobs/<id>`), which tells the job's state and, once it ended, the command's result or error; a dry
+run answers at once. Endpoints that are no command (the confirmation,
+polling for events, the texts, the OpenAPI document) get an additional schema in the same generator; a structural
+test checks that no JSON endpoint is without a schema.
 
 The own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and
-`docs/openapi.json` with a drift test), the TypeScript types, the client, the Zod schemas and the query keys of Pinia
-Colada. `docs/api.md` describes the API in both languages.
+`docs/openapi.json` with a drift test), with `x-aquarium` for what the catalog knows beyond OpenAPI (level,
+confirmation, version, pages), the TypeScript types, the client, the Zod schemas and the query keys of Pinia Colada.
+`docs/api.md` describes the API in both languages.
 
 **API reference (block `api-docs`).** The administration area of the Vue app has a page "API" that embeds Swagger UI
 in one wrapper component, reading `/api/openapi.json`; there is no other Swagger route. In operation it is read-only
@@ -428,8 +444,10 @@ operation, and the contrast measurement, whose findings are fixed in that styles
 is described twice, so nothing can drift.
 
 **Rejected alternatives.** "Django REST Framework or Django Ninja": a second description of every command next to the
-catalog (STK-07). "openapi-typescript or another generator for the browser types": a heavy tree of dependencies for
-what the catalog generator already knows. "Hand-written endpoints": they drift from the CLI. "Swagger UI on a
-route of its own": a second interface outside the Vue app.
+catalog (STK-07). "`DELETE` for every command that deletes data": `DELETE /api/v1/backup` would surprise every
+client and proxy, which read `DELETE` as "remove this address". "A checksum of the record as its version": there is
+a moment between comparing and writing. "openapi-typescript or another generator for the browser types": a heavy
+tree of dependencies for what the catalog generator already knows. "Hand-written endpoints": they drift from the
+CLI. "Swagger UI on a route of its own": a second interface outside the Vue app.
 
 **Applies when.** Always.

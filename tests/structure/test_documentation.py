@@ -1,66 +1,76 @@
-"""The documentation matches the program and keeps its bilingual form (DOC-06, DOC-10)."""
+"""The documentation matches the program and has the form of its languages (DOC-06, DOC-10)."""
 
 import re
 from pathlib import Path
 
 import pytest
 
+import documents
 import generate_docs
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.platform.config import load_app_config, setting_keys, yaml_only_keys
+from documents import GENERATED, LANGUAGES, parts, section
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = sorted((ROOT / "docs").glob("*.md"))
-NOTICE = (
-    "> **English:** This document is bilingual. The English version comes first, the German "
-    "version follows below. The English version is authoritative."
-)
+LINKS = "> [English](#english) · [Deutsch](#deutsch)"
 
 
-def _parts(path: Path) -> tuple[str, str]:
-    text = path.read_text(encoding="utf-8")
-    english, german = text.split("\n## Deutsch\n", 1)
-    return english.split("\n## English\n", 1)[1], german
-
-
-def _table_names(part: str, heading: str) -> set[str]:
-    section = part.split(f"\n### {heading}\n", 1)[1].split("\n### ", 1)[0]
-    return set(re.findall(r"^\| `([^`]+)` \|", section, re.MULTILINE))
+def _table_names(path: Path, heading: str) -> list[set[str]]:
+    """The names in the first column of a section's table, in every language of the document."""
+    return [
+        set(re.findall(r"^\| `([^`]+)` \|", section(part, heading, language), re.MULTILINE))
+        for language, part in parts(path).items()
+    ]
 
 
 def test_the_command_reference_is_generated_from_the_catalog() -> None:
     assert (ROOT / "docs" / "cli.md").read_text(encoding="utf-8") == generate_docs.render()
 
 
-@pytest.mark.parametrize(("part", "heading"), [(0, "Exit codes"), (1, "Exit-Codes")])
-def test_every_exit_code_is_documented(part: int, heading: str) -> None:
-    documented = _table_names(_parts(ROOT / "docs" / "operations.md")[part], heading)
-    assert documented == {str(code.value) for code in ExitCode}
+def test_the_openapi_document_is_generated_from_the_catalog() -> None:
+    assert (ROOT / "docs" / "openapi.json").read_text(
+        encoding="utf-8"
+    ) == generate_docs.render_openapi()
 
 
-@pytest.mark.parametrize(("part", "heading"), [(0, "Log events"), (1, "Log-Ereignisse")])
-def test_every_log_event_is_documented(part: int, heading: str) -> None:
-    documented = _table_names(_parts(ROOT / "docs" / "operations.md")[part], heading)
-    assert documented == {event.value for event in Event}
+def test_the_api_client_of_the_browser_is_generated_from_the_catalog() -> None:
+    generated = ROOT / "frontend" / "src" / "api" / "generated.ts"
+    assert generated.read_text(encoding="utf-8") == generate_docs.render_client()
 
 
-@pytest.mark.parametrize(("part", "heading"), [(0, "Settings"), (1, "Einstellungen")])
-def test_every_setting_and_environment_variable_is_documented(part: int, heading: str) -> None:
-    text = _parts(ROOT / "docs" / "configuration.md")[part]
-    assert _table_names(text, heading) == {*setting_keys(), *yaml_only_keys()}
+def test_every_exit_code_is_documented() -> None:
+    for documented in _table_names(ROOT / "docs" / "operations.md", "Exit codes"):
+        assert documented == {str(code.value) for code in ExitCode}
+
+
+def test_every_log_event_is_documented() -> None:
+    for documented in _table_names(ROOT / "docs" / "operations.md", "Log events"):
+        assert documented == {event.value for event in Event}
+
+
+def test_every_setting_and_environment_variable_is_documented() -> None:
     environment = load_app_config(ROOT / "config" / "backend" / "app_config.yaml").environment
-    for key, variable in environment.items():
-        assert re.search(rf"^\| `{re.escape(key)}` \|.*\| `{variable}` \|", text, re.MULTILINE)
+    path = ROOT / "docs" / "configuration.md"
+    for documented in _table_names(path, "Settings"):
+        assert documented == {*setting_keys(), *yaml_only_keys()}
+    for part in parts(path).values():
+        for key, variable in environment.items():
+            assert re.search(rf"^\| `{re.escape(key)}` \|.*\| `{variable}` \|", part, re.MULTILINE)
 
 
 @pytest.mark.parametrize("path", DOCS, ids=lambda path: path.name)
-def test_bilingual_documents_have_both_parts_with_the_same_structure(path: Path) -> None:
+def test_every_document_has_the_form_of_the_documentation_languages(path: Path) -> None:
+    """DOC-06: one language without language headings, or an English and a German part alike."""
     text = path.read_text(encoding="utf-8")
-    assert NOTICE in text
-    assert "> [English](#english) · [Deutsch](#deutsch)" in text
+    if len(LANGUAGES) == 1 or path.name in GENERATED:
+        assert not re.search(r"^## (English|Deutsch)$", text, re.MULTILINE)
+        assert LINKS not in text
+        return
+    assert LINKS in text
     assert "\n---\n\n## Deutsch\n" in text
-    english, german = _parts(path)
+    english, german = parts(path).values()
     assert re.findall(r"^#+ ", english, re.MULTILINE) == re.findall(r"^#+ ", german, re.MULTILINE)
     blocks = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
     assert blocks.findall(english) == blocks.findall(german)
@@ -68,14 +78,81 @@ def test_bilingual_documents_have_both_parts_with_the_same_structure(path: Path)
     assert len(tables.findall(english)) == len(tables.findall(german))
 
 
-@pytest.mark.parametrize(("part", "heading"), [(0, "Tables"), (1, "Tabellen")])
-def test_every_database_table_is_documented(part: int, heading: str) -> None:
+def test_a_document_in_english_and_german_is_read_per_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A project that chose English and German: each part is found, and its sections."""
+    monkeypatch.setattr(documents, "LANGUAGES", ["en", "de"])
+    path = tmp_path / "operations.md"
+    path.write_text(
+        "# Operations · Betrieb\n\n"
+        + LINKS
+        + "\n\n## English\n\n### Exit codes\n\n| `0` | ok |\n\n### Logs\n\nx\n\n---\n\n"
+        "## Deutsch\n\n### Exit-Codes\n\n| `0` | gut |\n\n### Logs\n\nx\n",
+        encoding="utf-8",
+    )
+    found = documents.parts(path)
+    assert list(found) == ["en", "de"]
+    assert [
+        documents.section(part, "Exit codes", language).strip() for language, part in found.items()
+    ] == ["| `0` | ok |", "| `0` | gut |"]
+
+
+def test_the_template_documents_are_english() -> None:
+    """The template ships English documents; a project may choose German as well (DOC-06)."""
+    assert LANGUAGES in (["en"], ["en", "de"], ["de"])
+
+
+# Places the documents name that the template does not ship: the project fills them.
+NOT_SHIPPED = {
+    "data/seed/reference.tinydb",  # the shipped documents of a project with the block tinydb
+    "scripts/update_standards",  # follows before the first release
+}
+
+
+@pytest.mark.parametrize("path", DOCS, ids=lambda path: path.name)
+def test_every_file_test_and_name_the_documents_point_to_exists(path: Path) -> None:
+    """A row of the threat model or a pointer in the text must lead to code that is there."""
+    text = path.read_text(encoding="utf-8")
+    places = r"(?:src|tests|scripts|frontend|config|data|docs)/[^`\s<>*]+"
+    for place in set(re.findall(rf"`({places})`", text)) - NOT_SHIPPED:
+        assert (ROOT / place.rstrip(":")).exists(), place
+    for file, names in re.findall(rf"`({places}\.(?:py|ts))`: ((?:`test_\w+`(?:, )?)+)", text):
+        source = (ROOT / file).read_text(encoding="utf-8")
+        for name in re.findall(r"`(test_\w+)`", names):
+            assert f"def {name}(" in source, f"{file}: {name}"
+    for file, names in re.findall(rf"`({places}\.py)` \(((?:`\w+(?:\.\w+)?`(?:, )?)+)\)", text):
+        source = (ROOT / file).read_text(encoding="utf-8")
+        for name in re.findall(r"`(\w+(?:\.\w+)?)`", names):
+            assert re.search(rf"\b{name.rsplit('.', 1)[-1]}\b", source), f"{file}: {name}"
+
+
+def test_the_threat_model_is_read_by_the_pointer_check() -> None:
+    """Guards the patterns above: they find the tests and names of docs/security.md."""
+    text = (ROOT / "docs" / "security.md").read_text(encoding="utf-8")
+    assert len(re.findall(r"`tests/[^`]+\.py`: `test_", text)) > 50
+    assert len(re.findall(r"`src/[^`]+\.py` \(`", text)) > 30
+
+
+def test_every_database_table_is_documented() -> None:
     """DOC-10: every table the migrations create has a row in docs/data.md."""
+    scripts = [
+        path.read_text(encoding="utf-8") for path in (ROOT / "data" / "migrations").rglob("*.sql")
+    ]
     created = {
-        match.group(1)
-        for path in (ROOT / "data" / "migrations").rglob("*.sql")
-        for match in re.finditer(r"CREATE TABLE (\w+)", path.read_text(encoding="utf-8"))
+        match.group(1) for text in scripts for match in re.finditer(r"CREATE TABLE (\w+)", text)
     }
-    text = _parts(ROOT / "docs" / "data.md")[part]
-    section = text.split(f"\n#### {heading}\n", 1)[1].split("\n### ", 1)[0] if created else ""
-    assert created <= set(re.findall(r"^\| `([^`]+)` \|", section, re.MULTILINE))
+    # A table built anew under another name and renamed afterwards (Database._migration).
+    renamed = {
+        match.group(1)
+        for text in scripts
+        for match in re.finditer(r"ALTER TABLE (\w+) RENAME TO", text)
+    }
+    created -= renamed
+    for language, part in parts(ROOT / "docs" / "data.md").items():
+        tables = section(part, "Tables", language)
+        assert created <= set(re.findall(r"^\| `([^`]+)` \|", tables, re.MULTILINE))
+        # DAT-17: every table says how long it keeps its rows.
+        for row in re.findall(r"^\| `[^`]+` \|.*$", tables, re.MULTILINE):
+            cells = [cell.strip() for cell in row.strip("|").split(" | ")]
+            assert len(cells) >= 4 and cells[3], f"no retention: {row[:60]}"

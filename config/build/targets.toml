@@ -216,6 +216,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "adaptive_concurrency-0.1.1-py3-none-any.whl"
+kind = "wheel"
+arch = "any"
+sha256 = "05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c"
+size = 30769
+source = "https://files.pythonhosted.org/packages/7b/09/01e9e52f299563317fc4cdf5d78e70eced9f15811365636ce3a6ed4a9262/adaptive_concurrency-0.1.1-py3-none-any.whl"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "annotated_types-0.8.0-py3-none-any.whl"
 kind = "wheel"
 arch = "any"
@@ -1252,6 +1262,16 @@ arch = "x86_64"
 sha256 = "a6ef98e51de8ef38082f90653ceeb84944bd7673783eea13e1647c5b9b064189"
 size = 10350811
 source = "https://files.pythonhosted.org/packages/62/86/5566290219708ce2928f3a29c4f843a1185b341ec6111c4631a33c5ceced/ruff-0.17.1-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "segno-1.6.6-py3-none-any.whl"
+kind = "wheel"
+arch = "any"
+sha256 = "28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7"
+size = 76503
+source = "https://files.pythonhosted.org/packages/d6/02/12c73fd423eb9577b97fc1924966b929eff7074ae6b2e15dd3d30cb9e4ae/segno-1.6.6-py3-none-any.whl"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -7498,7 +7518,7 @@ tool = "debian"
 arch = "any"
 sha256 = "8d28d7f2c3b970c3a4bf3776bcbb5adfc923183ce74bc8df1ebaad8c1985bd07"
 size = 2718545
-source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/updates/main/p/pcre2/pcre2_10.46.orig.tar.gz"
+source = "https://snapshot.debian.org/archive/debian-security/20261021T000000Z/pool/updates/main/p/pcre2/pcre2_10.46.orig.tar.gz"
 from = "sources"
 release = "toolchain-2026-10-21-sources"
 
@@ -10892,6 +10912,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "scarf-scarf-1.4.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d5b13758ca8f84c0e050bbe4b4b36247cba55871d0b7ef9c8bc8c42c6b52ae14"
+size = 12428
+source = "https://registry.npmjs.org/@scarf/scarf/-/scarf-1.4.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "scule-1.3.0.tgz"
 kind = "npm"
 arch = "any"
@@ -11018,6 +11048,16 @@ arch = "any"
 sha256 = "2fa01de86a5022ef32773abbc4e84a53a1c5d31f5a5cbf03ed2575f10408543f"
 size = 2156
 source = "https://registry.npmjs.org/strip-ansi/-/strip-ansi-7.2.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "swagger-ui-dist-5.34.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "15cdd55151558cf29ee70fb485332251a9911ebe27414b243ddd10fef9942394"
+size = 3299322
+source = "https://registry.npmjs.org/swagger-ui-dist/-/swagger-ui-dist-5.34.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 

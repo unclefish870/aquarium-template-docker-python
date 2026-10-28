@@ -78,12 +78,12 @@ def test_an_unknown_backup_is_reported(cli: Cli) -> None:
 
 
 def test_restore_is_refused_while_a_job_runs(cli: Cli, paths: AppPaths) -> None:
-    cli("status")  # migrates the user database
+    cli("status")  # migrates the program database
     name = json.loads(cli("backup", "--json").stdout)["name"]
-    with closing(sqlite3.connect(paths.user_db)) as connection, connection:
+    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
         connection.execute(
-            "INSERT INTO job (id, task, arguments, status, created, updated) "
-            "VALUES (5, 'checksum', '{}', 'running', ?, ?)",
+            "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
+            "VALUES (5, 'run_scan', 'scan', '{}', 'cli', 'running', ?, ?)",
             (MOMENT, MOMENT),
         )
     with locks.held(paths.locks / "job-5.lock"):
@@ -116,9 +116,7 @@ def test_a_backup_is_made_before_a_migration(
 ) -> None:
     assert _run(program, "status").code == ExitCode.SUCCESS
     assert list(program.backups.iterdir()) == []  # a new database needs no backup
-    (program.migrations / "user" / "0009_tag.sql").write_text(
-        "CREATE TABLE tag (name TEXT);\n", encoding="utf-8"
-    )
+    _update(program)
     assert _run(program, "status").code == ExitCode.SUCCESS
     (archive,) = program.backups.iterdir()
     created = next(r for r in events.records if r.msg is Event.BACKUP_CREATED)
@@ -127,13 +125,17 @@ def test_a_backup_is_made_before_a_migration(
     assert old["restored"] is False
     run = _run(program, "restore", archive.name, "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
-    with closing(sqlite3.connect(program.user_db)) as connection:  # migrated after the restore
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
+    with closing(sqlite3.connect(program.program_db)) as connection:  # migrated after the restore
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == _NEXT
+
+
+# The number of a migration one version later than this program.
+_NEXT = len(list((ROOT / "data" / "migrations" / "program").glob("*.sql"))) + 1
 
 
 def _update(program: AppPaths) -> Path:
     """A program version with one more migration."""
-    step = program.migrations / "user" / "0009_tag.sql"
+    step = program.migrations / "program" / f"{_NEXT:04d}_tag.sql"
     step.write_text("CREATE TABLE tag (name TEXT);\n", encoding="utf-8")
     return step
 
@@ -164,14 +166,3 @@ def test_after_a_failed_update_the_older_program_rolls_back(program: AppPaths) -
     status = _run(program, "status")
     assert status.code == ExitCode.SUCCESS
     assert "Sprache: de" in status.stdout
-
-
-def test_an_invalid_schedule_time_stops_the_start(program: AppPaths) -> None:
-    config = program.config / "backend" / "app_config.yaml"
-    config.write_text(
-        config.read_text(encoding="utf-8").replace('time: "03:00"', 'time: "3 Uhr"'),
-        encoding="utf-8",
-    )
-    run = _run(program, "status")
-    assert run.code == ExitCode.CONFIGURATION
-    assert "backup.schedule.time" in run.stderr

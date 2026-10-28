@@ -30,12 +30,14 @@ class Jobs:
 
 @pytest.fixture
 def protection(tmp_path: Path) -> tuple[SqliteUndoLog, LocalOriginals]:
-    database = Database(tmp_path / "user.sqlite", ROOT / "data" / "migrations" / "user", tmp_path)
+    database = Database(
+        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
+    )
     database.migrate()
     with database.transaction() as connection:
         connection.execute(
-            "INSERT INTO job (id, task, arguments, status, created, updated) "
-            "VALUES (1, 't', '{}', 'finished', '', '')"
+            "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
+            "VALUES (1, 'run_t', 't', '{}', 'cli', 'finished', '', '')"
         )
     now = lambda: datetime(2026, 10, 22, tzinfo=UTC)  # noqa: E731
     return SqliteUndoLog(database, now), LocalOriginals(tmp_path / "originals")
@@ -156,3 +158,17 @@ def test_the_original_is_kept_per_job(tmp_path: Path) -> None:
     assert copy is not None
     assert copy.parent == tmp_path / "originals" / "job-7"
     assert copy.read_text(encoding="utf-8") == "x"
+
+
+def test_the_copies_go_with_their_removed_job(tmp_path: Path) -> None:
+    """DAT-17: undo is possible as long as the job is kept (`jobs.keep_days`)."""
+    file = tmp_path / "photo.jpg"
+    file.write_bytes(b"original")
+    originals = LocalOriginals(tmp_path / "originals")
+    kept = originals.keep(file, 7)
+    gone = originals.keep(file, 8)
+    assert kept is not None
+    assert gone is not None
+    originals.forget([8, 9])  # job 9 never kept a copy
+    assert kept.exists()
+    assert not gone.parent.exists()

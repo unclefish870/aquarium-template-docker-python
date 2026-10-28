@@ -1,0 +1,184 @@
+// Swagger UI on the tokens of ui.json (block api-docs, UI-18): its own classes, mapped to the custom properties of
+// theme.css, so that the reference looks like the rest of the interface in light and dark. Only this stylesheet
+// may name Swagger UI's classes; findings of the contrast measurement are fixed here.
+
+.api-reference .swagger-ui {
+  font-family: var(--font);
+  color: var(--color-text);
+
+  .info .title,
+  .opblock-tag,
+  .opblock .opblock-summary-description,
+  .opblock .opblock-section-header h4,
+  .parameter__name,
+  .parameter__type,
+  .response-col_status,
+  .response-col_description,
+  .model-title,
+  .model,
+  .tab li,
+  table thead tr th,
+  table thead tr td,
+  label,
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5 {
+    color: var(--color-text);
+    font-family: var(--font);
+  }
+
+  .info,
+  .scheme-container {
+    margin: var(--space) 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .opblock-tag {
+    border-bottom: var(--line) solid var(--color-border);
+  }
+
+  .opblock {
+    border: var(--line) solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    box-shadow: none;
+
+    .opblock-summary {
+      border-color: var(--color-border);
+    }
+
+    .opblock-section-header {
+      background: var(--color-background);
+      box-shadow: none;
+    }
+
+    .opblock-summary-path,
+    .opblock-summary-path__deprecated {
+      color: var(--color-text);
+      font-family: var(--font-mono);
+    }
+  }
+
+  // The method keeps its meaning as a word; the color only underlines it.
+  .opblock .opblock-summary-method {
+    border-radius: var(--radius);
+    color: var(--color-accent-text);
+    font-family: var(--font-mono);
+    background: var(--color-accent);
+  }
+
+  .opblock-post .opblock-summary-method {
+    background: var(--color-ok);
+  }
+
+  .opblock-delete .opblock-summary-method {
+    background: var(--color-error);
+  }
+
+  code,
+  pre,
+  .microlight,
+  .highlight-code > .microlight {
+    font-family: var(--font-mono);
+  }
+
+  .highlight-code > .microlight,
+  .model-box,
+  section.models {
+    border-color: var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-background);
+  }
+
+  .model-toggle::after,
+  .arrow,
+  svg:not(:root) {
+    fill: var(--color-text);
+  }
+
+  .btn {
+    border: var(--line) solid var(--color-control);
+    border-radius: var(--radius);
+    color: var(--color-text);
+    font-family: var(--font);
+    background: var(--color-background);
+    box-shadow: none;
+  }
+
+  .btn.execute {
+    border-color: var(--color-accent);
+    color: var(--color-accent-text);
+    background: var(--color-accent);
+  }
+
+  input,
+  select,
+  textarea {
+    border: var(--line) solid var(--color-control);
+    border-radius: var(--radius);
+    color: var(--color-text);
+    font-family: var(--font);
+    background: var(--color-background);
+  }
+
+  a,
+  .link {
+    color: var(--color-accent);
+  }
+
+  .response-col_status,
+  .parameter__in,
+  .prop-format,
+  .parameter__deprecated {
+    color: var(--color-muted);
+  }
+
+  .parameter__name.required::after,
+  .parameter__name.required span {
+    color: var(--color-error);
+  }
+
+  :focus-visible {
+    outline: var(--outline) solid var(--color-focus);
+    outline-offset: calc(var(--line) * 2);
+  }
+
+  // Swagger UI draws its icons as data: images, which the CSP refuses (SEC-08). The same icons come as files
+  // from this folder, as masks in the text color, the way Swagger UI itself does it in forced-colors mode.
+  select {
+    padding-right: var(--space);
+    background-image: none;
+    appearance: auto;
+  }
+
+  .copy-to-clipboard {
+    background: var(--color-surface);
+  }
+
+  .copy-to-clipboard button {
+    background: var(--color-text);
+    mask-image: url("./icons/copy.svg");
+    mask-position: center;
+    mask-repeat: no-repeat;
+  }
+
+  .model-toggle::after {
+    background: var(--color-text);
+    mask-image: url("./icons/arrow.svg");
+    mask-position: center;
+    mask-repeat: no-repeat;
+    mask-size: 100%;
+  }
+
+  .checkbox input[type="checkbox"]:checked + label > .item {
+    background: var(--color-text);
+    mask-image: url("./icons/check.svg");
+    mask-position: center;
+    mask-repeat: no-repeat;
+  }
+}

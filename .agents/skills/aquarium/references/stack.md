@@ -50,9 +50,10 @@ tests.
 | Generated code | own generator from the catalog: OpenAPI, TypeScript types, client, Zod schemas, query keys (UI-18) | not for hand-written endpoints without schema | base |
 | Live updates | polling with `after` and ETag/304 through Pinia Colada (UI-02, UI-08) | no Server-Sent Events, no WebSockets | base |
 | AI agents | MCP from the catalog (MCP-01) | never password or two-factor commands | base |
-| Background work | own job system, queue in SQLite, every job a child process (DAT-10) | fairness, retries, time limit | base |
+| Background work | own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) as the API in program code | fair slots by the container's offer, retries, time limit; no setting for how many | base |
+| Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | building block `parallel` |
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
-| Internal data | SQLite (`user.sqlite`, `web.sqlite`) | the program's own information first in the database | base |
+| Internal data | SQLite (`program.sqlite`, `web.sqlite`) | the program's own information first in the database | base |
 | Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | building block `tinydb` |
 | Reference data | reference database from CSV seeds (DAT-09) | – | building block `reference-db` |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |
@@ -214,7 +215,7 @@ Starlette under the MCP SDK) is no hit; the program never uses it itself.
 | styling or components twice | Bulma, Tailwind, Pico, Element Plus, Naive UI, Vuetify, Quasar, PrimeVue, Oruga, Buefy, Headless UI, Shoelace and Web Awesome, Bootstrap's JavaScript (`data-bs-*`), `@popperjs/core`, Font Awesome, Bootstrap Icons |
 | data, API or forms twice | axios, ky, vue-i18n, pinia-plugin-persistedstate, FormKit, vee-validate, Inertia, Django Ninja, Django REST Framework, openapi-typescript |
 | interface twice | Chart.js, ApexCharts, Unovis, vue-sonner, Vue Toastification, Notivue, SweetAlert2, hotkeys.js, vue-draggable-plus, grid-layout-plus |
-| jobs or schedules twice | Celery, Huey, django-q2, RQ, Dramatiq, APScheduler, schedule |
+| jobs or schedules twice | Celery, Huey, django-q2, RQ, Dramatiq, APScheduler, schedule, django-tasks, django-tasks-db |
 | server twice | Waitress, Gunicorn, Uvicorn, Flask, FastAPI |
 | security or architecture | Redis and Valkey, Django Channels, Centrifugo, django-cors-headers, django-csp, django-allauth, django-two-factor-auth, Django's admin with Unfold or Jazzmin, django-lifecycle, unplugin auto-import and components, Dexie or IndexedDB for program data |
 | license | Shepherd.js (AGPL-3.0) |

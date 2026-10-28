@@ -11,10 +11,10 @@ import math
 import secrets
 import threading
 import time
-from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Protocol
 
 from app.kernel.errors import ConfigError
 from app.platform.files import atomic_file
@@ -151,27 +151,87 @@ def _plain_code(code: str) -> str:
     return "".join(char for char in code.upper() if char.isalnum())
 
 
-@dataclass(slots=True)
-class _Failures:
+@dataclass(frozen=True, slots=True)
+class Failures:
+    """The failed attempts of one client address (SEC-09); times are seconds since 1970.
+
+    Attributes:
+        count: Failures in a row.
+        until: The next attempt is refused unchecked before this.
+        last: The last failure.
+        checking: An attempt of the address is being checked until this.
+    """
+
     count: int
     until: float
     last: float
-    checking: float = -math.inf
+    checking: float = 0.0
+
+
+class ThrottleStore(Protocol):
+    """Where the throttle keeps its state: shared by every process, kept across restarts."""
+
+    def change[T](
+        self, address: str, change: Callable[[Failures | None], tuple[Failures | None, T]]
+    ) -> T:
+        """Reads the address's entry and stores what `change` makes of it, as one step.
+
+        Args:
+            address: The client address.
+            change: Gets the entry, `None` if there is none; returns the new entry, `None` to
+                remove it, and a result.
+
+        Returns:
+            The result of `change`.
+        """
+        ...
+
+    def forget(self, before: float) -> None:
+        """Removes the entries whose last failure and wait both lie before `before`."""
+        ...
+
+
+class MemoryThrottleStore:
+    """The throttle's state in memory, for tests; the program keeps it in web.sqlite."""
+
+    def __init__(self) -> None:
+        self._entries: dict[str, Failures] = {}
+        self._lock = threading.Lock()
+
+    def change[T](
+        self, address: str, change: Callable[[Failures | None], tuple[Failures | None, T]]
+    ) -> T:
+        """Changes one entry under a lock."""
+        with self._lock:
+            entry, result = change(self._entries.get(address))
+            if entry is None:
+                self._entries.pop(address, None)
+            else:
+                self._entries[address] = entry
+            return result
+
+    def forget(self, before: float) -> None:
+        """Removes old entries."""
+        with self._lock:
+            for address, entry in list(self._entries.items()):
+                if max(entry.last, entry.until, entry.checking) < before:
+                    del self._entries[address]
 
 
 class LoginThrottle:
-    """Growing waits after failed logins, per client address (SEC-09); never a lockout.
+    """Growing waits after failed attempts, per client address (SEC-09); never a lockout.
 
     After the n-th failure in a row, the next attempt is checked only after 2^(n-1) seconds, at
     most `longest`. Attempts during the wait are refused unchecked, so they cost nothing and do not
     count. While one attempt of an address is being checked, a parallel one waits too, so that
-    several threads cannot try at once. An address without a failure for an hour starts again from
-    the beginning.
+    several threads or processes cannot try at once. An address without a failure for an hour
+    starts again from the beginning. The sign-in, the password confirmation and the second
+    factor count together.
 
     Args:
-        clock: Seconds of a monotonic clock.
+        store: Where the state lives; web.sqlite in the program.
+        clock: Seconds since 1970; a wall clock, because every process must agree.
         longest: The longest wait in seconds.
-        addresses: How many addresses are remembered; the oldest are forgotten first.
     """
 
     _FORGET_AFTER = 3600.0
@@ -179,16 +239,11 @@ class LoginThrottle:
     _CHECKING = 2.0
 
     def __init__(
-        self,
-        clock: Callable[[], float] = time.monotonic,
-        longest: int = 60,
-        addresses: int = 4096,
+        self, store: ThrottleStore, clock: Callable[[], float] = time.time, longest: int = 60
     ) -> None:
+        self._store = store
         self._clock = clock
         self._longest = longest
-        self._addresses = addresses
-        self._failures: OrderedDict[str, _Failures] = OrderedDict()
-        self._lock = threading.Lock()
 
     def wait(self, address: str) -> int:
         """Returns the whole seconds until the address may try again; 0 if it may now.
@@ -197,32 +252,31 @@ class LoginThrottle:
         attempts of the address wait.
         """
         now = self._clock()
-        with self._lock:
-            entry = self._failures.get(address)
-            if entry is None:
-                entry = self._failures[address] = _Failures(0, now, -math.inf)
-                self._forget_oldest()
-            ready = max(entry.until, entry.checking)
+
+        def change(entry: Failures | None) -> tuple[Failures | None, int]:
+            current = entry or Failures(0, 0.0, 0.0)
+            ready = max(current.until, current.checking)
             if ready > now:
-                return math.ceil(ready - now)
-            entry.checking = now + self._CHECKING
-            return 0
+                return entry, math.ceil(ready - now)
+            return replace(current, checking=now + self._CHECKING), 0
+
+        return self._store.change(address, change)
 
     def failed(self, address: str) -> None:
         """Records a failed attempt of the address."""
         now = self._clock()
-        with self._lock:
-            entry = self._failures.pop(address, None)
-            count = 1 if entry is None or now - entry.last > self._FORGET_AFTER else entry.count + 1
+
+        def change(entry: Failures | None) -> tuple[Failures | None, None]:
+            if entry is None or entry.count == 0 or now - entry.last > self._FORGET_AFTER:
+                count = 1
+            else:
+                count = entry.count + 1
             delay = min(2 ** (count - 1), self._longest)
-            self._failures[address] = _Failures(count, now + delay, now)
-            self._forget_oldest()
+            return Failures(count, now + delay, now), None
+
+        self._store.change(address, change)
+        self._store.forget(now - self._FORGET_AFTER)
 
     def succeeded(self, address: str) -> None:
         """Forgets the address's failures."""
-        with self._lock:
-            self._failures.pop(address, None)
-
-    def _forget_oldest(self) -> None:
-        while len(self._failures) > self._addresses:
-            self._failures.popitem(last=False)
+        self._store.change(address, lambda _entry: (None, None))

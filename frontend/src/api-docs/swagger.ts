@@ -1,0 +1,43 @@
+// Swagger UI for the API reference (block api-docs, UI-18): the options, and the one place that loads it.
+// It comes as a chunk of its own when the page opens, so no other page carries it.
+import type { SwaggerOptions, SwaggerRequest } from "swagger-ui-dist/swagger-ui-es-bundle.js";
+import { CSRF_COOKIE } from "../api/generated";
+import { csrfToken } from "../api/http";
+
+/**
+ * The options of Swagger UI: read-only in operation, "Try it out" in development mode only; no call
+ * to the validator on the internet, no address of its own (deep links), the token on every call.
+ */
+export function swaggerOptions(
+  element: HTMLElement,
+  spec: Record<string, unknown>,
+  development: boolean,
+): SwaggerOptions {
+  return {
+    domNode: element,
+    spec,
+    deepLinking: false,
+    validatorUrl: null,
+    supportedSubmitMethods: development ? ["get", "post", "delete"] : [],
+    tryItOutEnabled: false,
+    defaultModelsExpandDepth: 0,
+    requestInterceptor: (request: SwaggerRequest) => {
+      request.headers["X-CSRFToken"] = csrfToken(CSRF_COOKIE);
+      return request;
+    },
+  };
+}
+
+/** Renders the reference into the element; Swagger UI owns the element's content from then on. */
+export async function renderReference(
+  element: HTMLElement,
+  spec: Record<string, unknown>,
+  development: boolean,
+): Promise<void> {
+  const [{ default: SwaggerUI }] = await Promise.all([
+    import("swagger-ui-dist/swagger-ui-es-bundle.js"),
+    import("swagger-ui-dist/swagger-ui.css"),
+    import("./swagger.scss"),
+  ]);
+  SwaggerUI(swaggerOptions(element, spec, development));
+}

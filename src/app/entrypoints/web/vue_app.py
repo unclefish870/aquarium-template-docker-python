@@ -10,12 +10,16 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.entrypoints.cli import units
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.theme import STATIC
 
 BUILD = "build/vue"
-APP_TEXTS = ("web.status", "vue.events", "vue.app")
+APP_TEXTS = (
+    "web.status",
+    "vue.events",
+    "vue.app",
+    "vue.api",  # aquarium:block api-docs
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,29 +46,22 @@ def props(**values: object) -> str:
     return json.dumps(values, ensure_ascii=False, separators=(",", ":"))
 
 
-def app_mount(web: Site, base: str, source: str) -> Mount:
+def app_mount(web: Site, base: str, source: str, *, admin: bool) -> Mount:
     """The app's page.
 
     Args:
         web: The site.
         base: The address of the app, the router's base.
         source: The address of the events as JSON.
+        admin: The account is an administrator; the app shows its administration pages. The
+            server checks every call of theirs again (UI-18).
     """
     texts = web.translator.templates(*APP_TEXTS)
-    return Mount(script("app"), props(base=base, source=source, texts=texts))
-
-
-def events_json(web: Site) -> dict[str, object]:
-    """The recent events, newest first (LOG-09)."""
-    return {
-        "events": [
-            {
-                "time": units.time_text(entry.ts),
-                "level": entry.level,
-                "event": entry.event,
-                "error_id": entry.error_id,
-                "details": [f"{name}={value}" for name, value in entry.fields.items()],
-            }
-            for entry in reversed(web.recent.entries())
-        ]
-    }
+    values = props(
+        base=base,
+        source=source,
+        texts=texts,
+        admin=admin,
+        development=web.app.paths.development,
+    )
+    return Mount(script("app"), values)

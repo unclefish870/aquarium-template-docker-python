@@ -4,7 +4,7 @@
 <h1>{% t "web.django.setup.title" %}</h1>
 {% if mode == "terminal" %}
 <p>{% t "web.django.setup.terminal" %}</p>
-<pre><code>docker exec -it &lt;container&gt; {{ program.name }} manage createsuperuser</code></pre>
+<pre><code>docker exec -it &lt;container&gt; {{ program.name }} new user &lt;name&gt; --admin</code></pre>
 {% else %}
 <p>{% if mode == "code" %}{% t "web.django.setup.intro_code" %}{% else %}{% t "web.django.setup.intro_first_visit" %}{% endif %}</p>
 <form method="post" class="narrow">

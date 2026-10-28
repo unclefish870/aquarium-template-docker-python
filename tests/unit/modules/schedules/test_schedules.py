@@ -1,0 +1,295 @@
+"""The schedule commands and the clock loop against fakes (DAT-16)."""
+
+from datetime import timedelta
+
+import pytest
+
+from app.kernel.errors import ChangedMeanwhileError, InvocationError, NotAllowedError
+from app.kernel.events import Event
+from app.kernel.requester import TERMINAL, Requester
+from app.modules.schedules import (
+    ChangeSchedule,
+    CreateSchedule,
+    DeleteSchedule,
+    ListSchedules,
+    RunSchedule,
+    ScheduleClock,
+    ScheduleExistsError,
+    ScheduleNotFoundError,
+)
+from conftest import logged
+from fakes.schedules import (
+    MOMENT,
+    FakeCron,
+    FakeLines,
+    FakeOwners,
+    FakeRuns,
+    InMemoryScheduleStore,
+)
+
+ANNA = Requester("anna", admin=False)
+BEN = Requester("ben", admin=False)
+ROOT = Requester("root", admin=True)
+
+
+class Parts:
+    """A schedule store, its ports and a clock that moves when a test moves it."""
+
+    def __init__(self) -> None:
+        self.store = InMemoryScheduleStore()
+        self.cron = FakeCron()
+        self.lines = FakeLines()
+        self.runs = FakeRuns()
+        self.owners = FakeOwners({"anna": False, "root": True})
+        self.now = MOMENT
+
+    def create(self) -> CreateSchedule:
+        return CreateSchedule(self.store, self.cron, self.lines, self.runs, lambda: self.now)
+
+    def change(self) -> ChangeSchedule:
+        return ChangeSchedule(self.store, self.cron, self.lines, self.runs, lambda: self.now)
+
+    def clock(self) -> ScheduleClock:
+        return ScheduleClock(
+            self.store, self.cron, self.lines, self.runs, owners=self.owners, now=lambda: self.now
+        )
+
+
+@pytest.fixture
+def parts() -> Parts:
+    return Parts()
+
+
+def test_a_new_schedule_runs_next_at_its_time_and_belongs_to_its_account(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    report = parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    assert report.changed
+    schedule = report.schedule
+    assert (schedule.when, schedule.line, schedule.owner, schedule.enabled, schedule.version) == (
+        "0 0 * * *",
+        "dump",
+        "anna",
+        True,
+        1,
+    )
+    assert schedule.next_run == (MOMENT + timedelta(days=1)).replace(hour=0)
+    assert logged(events, Event.SCHEDULE_CHANGED) == {"schedule": "nightly", "change": "new"}
+    off = parts.create()("later", "@daily", "dump", requester=ANNA, disabled=True)
+    assert (off.schedule.enabled, off.schedule.next_run) == (False, None)
+
+
+def test_a_new_schedule_checks_name_time_command_and_rights(parts: Parts) -> None:
+    create = parts.create()
+    with pytest.raises(InvocationError, match="schedule_name_invalid"):
+        create("Nightly!", "@daily", "dump", requester=ANNA)
+    with pytest.raises(InvocationError, match="schedule_when_invalid"):
+        create("nightly", "bad", "dump", requester=ANNA)
+    with pytest.raises(InvocationError, match="schedule_command_invalid"):
+        create("nightly", "@daily", "serve", requester=ANNA)
+    with pytest.raises(NotAllowedError) as raised:
+        create("nightly", "@daily", "backup", requester=ANNA)  # an administrator's command
+    assert raised.value.message_key == "schedule_admin_command"
+    assert create("nightly", "@daily", "backup", requester=ROOT).changed
+    with pytest.raises(ScheduleExistsError):
+        create("nightly", "@daily", "dump", requester=ROOT)
+    assert create("terminal", "@daily", "backup", requester=TERMINAL).schedule.owner is None
+
+
+def test_a_deleting_command_shows_its_dry_run_before_the_schedule_is_made(parts: Parts) -> None:
+    preview = parts.create()("clean", "@daily", "clean /storage/tmp", requester=ANNA, dry_run=True)
+    assert (preview.changed, preview.preview) == (False, ("would delete below /storage/tmp",))
+    assert parts.store.get("clean") is None
+    quiet = parts.create()("dump", "@daily", "dump", requester=ANNA, dry_run=True)
+    assert (quiet.preview, parts.lines.previews) == ((), 1)
+
+
+def test_an_account_changes_its_own_schedules_an_administrator_every_one(parts: Parts) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    change = parts.change()
+    with pytest.raises(NotAllowedError):
+        change("nightly", requester=BEN, enabled="no")
+    report = change("nightly", requester=ROOT, when="@hourly", version=1)
+    assert (report.schedule.when, report.schedule.owner, report.schedule.version) == (
+        "0 * * * *",
+        "anna",
+        2,
+    )
+    with pytest.raises(ChangedMeanwhileError):
+        change("nightly", requester=ANNA, enabled="no", version=1)
+    with pytest.raises(NotAllowedError):
+        change("nightly", requester=ANNA, command="backup")  # not hers to run
+    with pytest.raises(ScheduleNotFoundError):
+        change("missing", requester=ROOT)
+
+
+def test_switching_off_clears_the_next_time_and_switching_on_sets_it(parts: Parts) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    off = parts.change()("nightly", requester=ANNA, enabled="no")
+    assert off.schedule.next_run is None
+    parts.now = MOMENT + timedelta(days=3)
+    on = parts.change()("nightly", requester=ANNA, enabled="yes")
+    assert on.schedule.next_run == (parts.now + timedelta(days=1)).replace(hour=0)
+    same = parts.change()("nightly", requester=ANNA, command="dump")
+    assert same.schedule.next_run == on.schedule.next_run  # the time stays as it was
+
+
+def test_a_new_deleting_command_of_a_schedule_shows_its_dry_run(parts: Parts) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    report = parts.change()("nightly", requester=ANNA, command="clean /x", dry_run=True)
+    assert report.preview == ("would delete below /x",)
+    assert parts.store.get("nightly").line == "dump"  # type: ignore[union-attr]
+
+
+def test_a_schedule_is_deleted_by_its_account_or_an_administrator(parts: Parts) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    delete = DeleteSchedule(parts.store, parts.runs)
+    with pytest.raises(NotAllowedError):
+        delete("nightly", requester=BEN)
+    assert not delete("nightly", requester=ANNA, dry_run=True).removed
+    with pytest.raises(ChangedMeanwhileError):
+        delete("nightly", requester=ANNA, version=2)
+    assert delete("nightly", requester=ANNA, version=1).removed
+    assert parts.store.get("nightly") is None
+
+
+def test_run_schedule_queues_one_run_now_for_whoever_asks(parts: Parts) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    report = RunSchedule(parts.store, parts.lines, parts.runs)("nightly", requester=ANNA)
+    assert report.job == 1
+    assert parts.runs.submitted == [("nightly", "dump", "anna", "web")]
+    assert report.schedule.last_run is not None
+    assert report.schedule.next_run == (MOMENT + timedelta(days=1)).replace(hour=0)
+    RunSchedule(parts.store, parts.lines, parts.runs)("nightly", requester=TERMINAL)
+    assert parts.runs.submitted[-1] == ("nightly", "dump", None, "cli")
+
+
+def test_the_dry_run_of_run_schedule_queues_nothing(parts: Parts) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    report = RunSchedule(parts.store, parts.lines, parts.runs)(
+        "nightly", requester=ANNA, dry_run=True
+    )
+    assert (report.job, report.changed, parts.runs.submitted) == (None, False, [])
+
+
+def test_dir_schedule_lists_by_name_in_pages_with_the_last_run(parts: Parts) -> None:
+    for name in ("c", "a", "b"):
+        parts.create()(name, "@daily", "dump", requester=ANNA)
+    RunSchedule(parts.store, parts.lines, parts.runs)("b", requester=ANNA)
+    listing = ListSchedules(parts.store, parts.runs)
+    first = listing(limit=2)
+    assert [s.name for s in first.schedules] == ["a", "b"]
+    assert first.schedules[1].last_run is not None
+    assert first.next is not None
+    rest = listing(limit=2, after=first.next)
+    assert ([s.name for s in rest.schedules], rest.next) == (["c"], None)
+
+
+def test_the_clock_queues_due_schedules_and_counts_the_next_time_from_now(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    clock = parts.clock()
+    assert clock.tick() == ()
+    parts.now = MOMENT + timedelta(days=3)  # the program was down for two of its times
+    assert clock.tick() == (1,)  # the missed times run once
+    assert parts.runs.submitted == [("nightly", "dump", "anna", "schedule")]
+    assert parts.store.get("nightly").due == (parts.now + timedelta(days=1)).replace(hour=0)  # type: ignore[union-attr]
+    assert logged(events, Event.SCHEDULE_QUEUED) == {"schedule": "nightly", "job": 1}
+    assert clock.tick() == ()
+
+
+def test_a_schedule_never_overlaps_itself(parts: Parts, events: pytest.LogCaptureFixture) -> None:
+    parts.create()("often", "@hourly", "dump", requester=ANNA)
+    clock = parts.clock()
+    parts.now += timedelta(hours=1)
+    assert clock.tick() == (1,)
+    parts.now += timedelta(hours=1)
+    assert clock.tick() == ()  # job 1 still waits
+    assert logged(events, Event.SCHEDULE_SKIPPED) == {"schedule": "often", "job": 1}
+    parts.runs.end(1, "finished", exit_code=0)
+    parts.now += timedelta(hours=1)
+    assert clock.tick() == (2,)
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda p: p.owners.accounts.pop("anna"), "schedule_owner_missing"),
+        (lambda p: p.lines.gone.add("dump"), "schedule_command_invalid"),
+    ],
+)
+def test_the_clock_refuses_what_the_owner_or_the_catalog_no_longer_allow(
+    parts: Parts, events: pytest.LogCaptureFixture, change: object, reason: str
+) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    change(parts)  # type: ignore[operator]
+    parts.now += timedelta(days=1)
+    assert parts.clock().tick() == ()
+    assert logged(events, Event.SCHEDULE_REFUSED) == {"schedule": "nightly", "reason": reason}
+    assert parts.store.get("nightly").due > parts.now  # type: ignore[union-attr, operator]
+
+
+def test_an_administrator_command_runs_only_while_its_owner_is_one(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    parts.owners.accounts["carl"] = True
+    parts.create()("backup", "@daily", "backup", requester=Requester("carl", admin=True))
+    parts.owners.accounts["carl"] = False  # no longer an administrator
+    parts.now += timedelta(days=1)
+    assert parts.clock().tick() == ()
+    assert logged(events, Event.SCHEDULE_REFUSED)["reason"] == "schedule_admin_command"
+
+
+def test_a_failed_run_is_reported_once_and_a_good_one_not_at_all(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    parts.create()("a", "@daily", "dump", requester=ANNA)
+    parts.create()("b", "@daily", "dump", requester=ANNA)
+    clock = parts.clock()
+    parts.now += timedelta(days=1)
+    assert clock.tick() == (1, 2)
+    parts.runs.end(1, "failed", exit_code=4, error="tool_failed", error_id="E-1A2B")
+    parts.runs.end(2, "finished", exit_code=0)
+    clock.tick()
+    failed = [r for r in events.records if r.msg is Event.SCHEDULE_FAILED]
+    assert [vars(r)["schedule"] for r in failed] == ["a"]
+    assert vars(failed[0])["error_id"] == "E-1A2B"
+    events.clear()
+    clock.tick()
+    assert not [r for r in events.records if r.msg is Event.SCHEDULE_FAILED]
+
+
+def test_a_run_stopped_by_its_time_limit_counts_as_failed(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    parts.create()("a", "@daily", "dump", requester=ANNA)
+    clock = parts.clock()
+    parts.now += timedelta(days=1)
+    clock.tick()
+    parts.runs.end(1, "stopped", exit_code=130, error="job_time_limit")
+    clock.tick()
+    assert logged(events, Event.SCHEDULE_FAILED)["state"] == "stopped"
+
+
+def test_the_clock_loop_ticks_until_stopped_and_survives_an_error(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
+    import threading  # noqa: PLC0415 - only this test
+
+    clock = parts.clock()
+    stop = threading.Event()
+    calls = 0
+
+    def tick() -> tuple[int, ...]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("broken")
+        stop.set()
+        return ()
+
+    clock.tick = tick  # type: ignore[method-assign]
+    clock.run(stop, tick=0)
+    assert calls == 2
+    assert logged(events, Event.SCHEDULE_REFUSED)["reason"] == "clock"

@@ -1,44 +1,72 @@
-# Data · Daten
-
-> **English:** This document is bilingual. The English version comes first, the German version follows below. The English version is authoritative.
-> **Deutsch:** Dieses Dokument ist zweisprachig. Zuerst kommt die englische Fassung, darunter die deutsche. Maßgeblich ist die englische Fassung.
->
-> [English](#english) · [Deutsch](#deutsch)
-
-## English
+# Data
 
 Where the program keeps its data, how its databases are built and changed, and how to get the data out.
 
-### Inside and outside
+## Inside and outside
 
-The program keeps its own data on the volume `/data`: settings, databases, documents and, if switched on, log files.
-The data it processes, for example photos or documents, stays where it is: in a folder you mount and list in
-`external_paths`, or in an external database. Backups go to the separate volume `/backups`.
+The program keeps its own data on the volume `/data`, which must be local: settings, databases, documents and, if
+switched on, log files. Your working data, everything you enter, upload or let the program produce, never goes there:
+it lives on the volume `/storage` (a local volume or a NAS share), in further folders you mount and list in
+`external_paths`, or in an external database. The program writes working data only below `/storage` and the external
+folders that are not read-only. Backups go to the separate volume `/backups`.
 
-### Databases
+### What /data holds
+
+Nothing the program keeps for itself grows without bound (DAT-17): the clean-up of the worker process, every ten
+minutes, removes what is only kept for a while. It never touches `/storage`, the external folders or an external
+database. `status` and `/metrics` show how much each entry takes.
+
+| Entry | Content | Kept |
+| --- | --- | --- |
+| `program.sqlite` | the program database, with its `-wal` and `-shm` | its tables as listed below |
+| `program.tinydb` | the program's documents in TinyDB | bounded by its content: only the start, a migration or an administrator's command writes it | <!-- aquarium:block tinydb -->
+| `web.sqlite` | accounts, sessions and the sign-in throttle of the web interface, with its `-wal` and `-shm` | accounts until `del user`; sessions until they end, removed by the clean-up; failed sign-ins one hour |
+| `.instance.lock` | the lock of the running `serve` | one file |
+| `settings/` | `user_settings.xml` | one file |
+| `web/` | the secret key and, while the first setup is open, the one-time code | the code until the first account exists |
+| `locks/` | lock files of migrations, the data, the settings and each job | a job's lock file with its job |
+| `dumps/` | the CSV dumps of `dump` | the newest `dump.keep` (5) |
+| `logs/` | `app.log` and `error.log` with their lock files, if `log.files` is on | `log.file_count` (5) files of `log.file_max_bytes` each |
+
+Temporary files a killed process left behind, the halves of an atomic write or of the volume check, are removed once
+they are an hour old. With the block `data-protection`, the copies of the originals for `undo job` live in
+`protection.originals` and go with their job.
+
+## Databases
 
 | File | Content | Access |
 | --- | --- | --- |
-| `/data/user.sqlite` | everything the program creates for you | read and write |
+| `/data/program.sqlite` | the program's own data: jobs, events, the audit log, the API call counts, and the catalog and texts mirrored from the files at start | read and write |
 | `/app/data/reference.sqlite` | data shipped with the program, for example mappings and master data | read only |
 
-The user database attaches the reference database as `reference`, so that one query can join both. An update replaces
-the reference database completely and never touches the user database except for pending migrations.
+The program database attaches the reference database as `reference`, so that one query can join both. An update replaces
+the reference database completely and never touches the program database except for pending migrations.
 
-#### Tables
+### Tables
 
-| Table | Database | Content |
-| --- | --- | --- |
-| `job` | user | a job: its task, arguments and status | |
-| `job_item` | user | an item of a job with its state and, if it failed, its error | |
-| `undo_change` | user | a file a job changed, the copy of its original and what the job left | <!-- aquarium:block data-protection --> |
-| `media_type` | reference | sample reference data: file extensions and their media types | <!-- aquarium:block reference-db --> |
+| Table | Database | Content | Kept |
+| --- | --- | --- | --- |
+| `job` | program | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, account, way and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days; waiting, running and the newest always | |
+| `job_attempt` | program | an attempt of a job that failed with exit code 4 and was tried again, with its error and error ID | with its job | |
+| `job_item` | program | an item of a job with its state and, if it failed, its error | with its job | |
+| `schedule` | program | a schedule: its name, cron string, command line with its command and arguments, owner, whether it runs, its version, its next time and its last run | until `del schedule` | |
+| `shipped` | program | which shipped information was loaded from the files, with its checksum | one row per kind of shipped information | |
+| `command` | program | the command catalog, mirrored from the code at start; commands that left it stay marked | one row per command the program ever had | |
+| `command_argument` | program | the arguments of each command: name and kind | with its command | |
+| `text` | program | the texts of every language, mirrored from `config/frontend/i18n/` at start | one row per text and language | |
+| `event` | program | warnings, errors and job events of every process, for the status page | `log.events_keep_days` (30) days | |
+| `audit` | program | who changed what, when, through which way and with which result | `log.audit_keep_days` (365) days | |
+| `api_call` | program | how often each account called an expensive API command in the current minute | the current minute | |
+| `metric` | program | the counters of `/metrics`: requests per URL pattern, method and status, and the waits for SQLite's write lock, summed over every process (LOG-13) | one row per series; only its counts grow | |
+| `undo_change` | program | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | <!-- aquarium:block data-protection --> |
+| `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | <!-- aquarium:block reference-db --> |
 
-### Django's database
+## Django's database
 
 `/data/web.sqlite` belongs to the web interface: the accounts (`web_account`), their groups and permissions, the
-sessions and the admin's log. Django's migrations keep it up to date at the start of `serve` and `manage`, after a
-backup. The program's own tables stay in the user database; the admin reads the reference data through a router.
+sessions, the sign-in throttle (`web_signinthrottle`) and, with two-factor sign-in, the encrypted second factors
+(`web_twofactor`). Django's migrations keep it up to date at the start of `serve` and `manage`, after a backup. The
+program's own tables stay in the program database.
 
 ```mermaid
 erDiagram
@@ -68,23 +96,23 @@ erDiagram
 ```
 <!-- aquarium:end block data-protection -->
 
-### Migrations
+## Migrations
 
-The schema of a database changes in numbered steps, `data/migrations/user/0001_<name>.sql` and so on. The database
+The schema of a database changes in numbered steps, `data/migrations/program/0001_<name>.sql` and so on. The database
 records its step in `PRAGMA user_version`. At every start the program applies the steps it has not applied yet, each
 in one transaction, and, with the `backup` block, after a backup of the data. A database from a newer program version
 is refused with exit code `6`: update the program, or restore an older backup with `restore`, which works on any
 version. Numbers may have gaps, for example after a building block was removed; a block added back later gets new
 numbers after the last one.
 
-### Dumps
+## Dumps
 
 `dump` writes every table as a CSV file to a new folder below `/data/dumps`, for spreadsheets and other tools: UTF-8
 with a byte order mark, commas, a header row. An empty field is NULL. All tables come from one consistent read. A dump
 is an export; a backup is the complete state for restoring.
 <!-- aquarium:begin block reference-db -->
 
-### Reference data
+## Reference data
 
 The reference data lives in the repository as CSV files in `data/seed/`, one per table, and the schema as migrations
 in `data/migrations/reference/`. The image build turns them into `reference.sqlite`; the file is never committed. In
@@ -95,114 +123,10 @@ files.
 <!-- aquarium:end block reference-db -->
 <!-- aquarium:begin block tinydb -->
 
-### Documents
+## Documents
 
-Data without a fixed structure, for example the raw output of a tool, lives in `/data/user.tinydb`, a TinyDB file.
-Everything with a known structure belongs in the user database. Shipped documents are read from
-`data/seed/reference.tinydb` and never changed. Writes take a lock, so that processes sharing the volume never lose
-an update.
-<!-- aquarium:end block tinydb -->
-
----
-
-## Deutsch
-
-Wo das Programm seine Daten hält, wie seine Datenbanken entstehen und sich ändern, und wie man die Daten herausholt.
-
-### Drinnen und draußen
-
-Das Programm hält seine eigenen Daten auf dem Volume `/data`: Einstellungen, Datenbanken, Dokumente und, wenn
-eingeschaltet, Log-Dateien. Die Daten, die es verarbeitet, etwa Fotos oder Dokumente, bleiben, wo sie sind: in einem
-Ordner, den Sie einbinden und in `external_paths` eintragen, oder in einer externen Datenbank. Sicherungen kommen auf
-das eigene Volume `/backups`.
-
-### Datenbanken
-
-| Datei | Inhalt | Zugriff |
-| --- | --- | --- |
-| `/data/user.sqlite` | alles, was das Programm für Sie anlegt | lesen und schreiben |
-| `/app/data/reference.sqlite` | Daten, die das Programm mitbringt, etwa Zuordnungen und Stammdaten | nur lesen |
-
-Die Nutzerdatenbank bindet die Referenzdatenbank als `reference` an, sodass eine Abfrage beide verbinden kann. Ein
-Update ersetzt die Referenzdatenbank vollständig und fasst die Nutzerdatenbank nur für offene Migrationen an.
-
-#### Tabellen
-
-| Tabelle | Datenbank | Inhalt |
-| --- | --- | --- |
-| `job` | Nutzer | ein Job: seine Aufgabe, Argumente und sein Status | |
-| `job_item` | Nutzer | ein Element eines Jobs mit seinem Zustand und, wenn es fehlschlug, seinem Fehler | |
-| `undo_change` | Nutzer | eine Datei, die ein Job geändert hat, die Kopie ihres Originals und was der Job hinterließ | <!-- aquarium:block data-protection --> |
-| `media_type` | Referenz | Beispiel-Referenzdaten: Dateiendungen und ihre Medientypen | <!-- aquarium:block reference-db --> |
-
-### Djangos Datenbank
-
-`/data/web.sqlite` gehört zur Weboberfläche: die Konten (`web_account`), ihre Gruppen und Rechte, die Sitzungen und
-das Protokoll des Admins. Djangos Migrationen halten sie beim Start von `serve` und `manage` aktuell, nach einer
-Sicherung. Die eigenen Tabellen des Programms bleiben in der Nutzerdatenbank; der Admin liest die Referenzdaten über
-einen Router.
-
-```mermaid
-erDiagram
-    job ||--o{ job_item : "has"
-    job {
-        integer id
-        text task
-        text status
-    }
-    job_item {
-        integer id
-        text item
-        text state
-    }
-```
-<!-- aquarium:begin block data-protection -->
-
-```mermaid
-erDiagram
-    job ||--o{ undo_change : "records"
-    undo_change {
-        integer id
-        text path
-        text original
-        text result
-    }
-```
-<!-- aquarium:end block data-protection -->
-
-### Migrationen
-
-Das Schema einer Datenbank ändert sich in nummerierten Schritten, `data/migrations/user/0001_<name>.sql` und so weiter.
-Die Datenbank vermerkt ihren Schritt in `PRAGMA user_version`. Bei jedem Start wendet das Programm die Schritte an,
-die noch fehlen, jeden in einer Transaktion, und mit dem Baustein `backup` nach einer Sicherung der Daten. Eine
-Datenbank einer neueren Programmversion wird mit Exit-Code `6` abgewiesen: Aktualisieren Sie das Programm oder stellen
-Sie mit `restore`, das mit jeder Version arbeitet, eine ältere Sicherung wieder her. Die Nummern dürfen Lücken haben,
-etwa nachdem ein Baustein entfernt wurde; ein später wieder aufgenommener Baustein bekommt neue Nummern nach der
-letzten.
-
-### Dumps
-
-`dump` schreibt jede Tabelle als CSV-Datei in einen neuen Ordner unter `/data/dumps`, für Tabellenkalkulationen und
-andere Werkzeuge: UTF-8 mit Byte Order Mark, Kommas, eine Kopfzeile. Ein leeres Feld ist NULL. Alle Tabellen stammen
-aus einem einzigen konsistenten Lesevorgang. Ein Dump ist ein Export; eine Sicherung ist der vollständige Zustand zum
-Wiederherstellen.
-<!-- aquarium:begin block reference-db -->
-
-### Referenzdaten
-
-Die Referenzdaten liegen im Repository als CSV-Dateien in `data/seed/`, eine je Tabelle, das Schema als Migrationen
-in `data/migrations/reference/`. Der Image-Build macht daraus `reference.sqlite`; die Datei wird nie committet. Im
-Dev-Container baut das Programm sie, wenn sie fehlt oder älter ist als ein Seed, außer die Datenbank wurde seit ihrem
-letzten Bau direkt geändert: Dann behält es die Datenbank und warnt (`reference_kept`). Um Referenzdaten zu ändern,
-ändern Sie die CSV-Datei, oder Sie ändern die Datenbank direkt und schreiben sie mit `dump --reference` zurück; dann
-committen Sie die CSV-Dateien.
-<!-- aquarium:end block reference-db -->
-<!-- aquarium:begin block tinydb -->
-
-### Dokumente
-
-Daten ohne feste Struktur, etwa die Rohausgabe eines Werkzeugs, liegen in `/data/user.tinydb`, einer TinyDB-Datei.
-Alles mit bekannter Struktur gehört in die Nutzerdatenbank. Mitgelieferte Dokumente werden aus
-`data/seed/reference.tinydb` gelesen und nie geändert. Schreibzugriffe nehmen eine Sperre, sodass Prozesse, die sich
-das Volume teilen, nie eine Änderung verlieren.
+Program information without a fixed structure that is mostly read, for example the descriptions of a tool, lives in
+`/data/program.tinydb`, a TinyDB file. Everything relational or written by several processes belongs in the program
+database. Only one way writes to the file, under a lock: the start, a migration or an administrator's command.
+Shipped documents are read from `data/seed/reference.tinydb` and never changed.
 <!-- aquarium:end block tinydb -->

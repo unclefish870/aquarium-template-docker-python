@@ -11,8 +11,9 @@ image=${1:?usage: tests/e2e/run <image>}
 run_id=aquarium-e2e-$$
 data=$run_id-data
 backups=$run_id-backups
+storage=$run_id-storage
 failures=0
-trap 'docker volume rm --force "$data" "$backups" >/dev/null' EXIT
+trap 'docker volume rm --force "$data" "$backups" "$storage" >/dev/null' EXIT
 
 app() {  # [docker run options --] command…
   local options=()
@@ -21,7 +22,7 @@ app() {  # [docker run options --] command…
     shift
   fi
   docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$data:/data" -v "$backups:/backups" "${options[@]}" "$image" "$@"
+    -v "$data:/data" -v "$backups:/backups" -v "$storage:/storage" "${options[@]}" "$image" "$@"
 }
 
 exists() {  # path: whether the file exists in the data volume
@@ -52,7 +53,24 @@ check() {  # name expected-exit-code expected-output-pattern command…
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -1)
 name=$(sed -n 's/^name = "\(.*\)"$/\1/p' pyproject.toml | head -1)
 
+installed() {  # image: its Debian packages as name_version_architecture, the epoch left out like in file names
+  docker run --rm --pull never --network none --entrypoint dpkg-query "$1" -W -f '${Package}_${Version}_${Architecture}\n' |
+    sed 's/_[0-9]*:/_/' | sort
+}
+
+debs_marked() {  # CTR-05: every package the image adds to its base is a runtime package of targets.toml, and is there
+  local base arch added marked
+  base=$(sed -n 's/^ARG BASE_IMAGE=//p' Dockerfile)
+  arch=$(docker image inspect --format '{{.Architecture}}' "$image")
+  added=$(comm -13 <(installed "$base") <(installed "$image"))
+  marked=$(awk '/^name = /{name=$3} /^tool = "runtime"/{print name}' config/build/targets.toml | tr -d '"' |
+    grep -E "_(all|$arch)\.deb\$" | sed 's/\.deb$//; s/%3a/:/g' | sort)
+  echo "added: $(wc -w <<<"$added"), marked: $(wc -w <<<"$marked")"
+  [[ -n $marked && $added == "$marked" ]] || { diff <(echo "$added") <(echo "$marked"); return 1; }
+}
+
 check "version from pyproject.toml" 0 "^$name $version\$" app --version
+check "every Debian package added to the base is marked as runtime" 0 "added: [1-9]" debs_marked
 check "healthy on a fresh volume" 0 "^healthy\$" app health
 check "health changes nothing on the volume" 1 "" exists /data/settings/user_settings.xml
 check "settings file created on the first command" 0 "" settings_after_status
@@ -77,7 +95,7 @@ check "a folder in the volume is listed" 0 "settings/" app dir file /data
 # aquarium:end block example
 check "the image has a health check" 0 "health" \
   docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$image"
-check "the user database dumps to the data volume" 0 '"folder": "/data/dumps/' app dump --dry-run --json
+check "the program database dumps to the data volume" 0 '"folder": "/data/dumps/' app dump --dry-run --json
 # aquarium:begin block reference-db
 check "the reference database is built into the image" 0 "" \
   docker run --rm --network none --entrypoint test "$image" -f /app/data/reference.sqlite
@@ -107,10 +125,11 @@ check "a backup checks without the program" 0 "OK" checked_without_program
 
 stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finishes the job
   local container=$run_id-job code job
-  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
-    'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
+  docker run --rm --network none -v "$storage:/storage" --entrypoint sh "$image" -c \
+    'mkdir -p /storage/many && cd /storage/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
   docker run -d --name "$container" --read-only --tmpfs /tmp --network none --cap-drop ALL \
-    -e JOBS_WORKERS=1 -v "$data:/data" -v "$backups:/backups" "$image" run checksum /data/many --yes >/dev/null
+    --cpus 1 -v "$data:/data" -v "$backups:/backups" -v "$storage:/storage" "$image" \
+    run checksum /storage/many --yes >/dev/null
   for _ in $(seq 100); do  # until the job runs, at most 10 seconds
     app dir job --status running | grep -q checksum && break
     sleep 0.1
@@ -124,18 +143,25 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   app resume job "$job" --lang en
 }
 
-check "a job writes its checksum files" 0 "finished" app run checksum /data/settings --yes --lang en
+checksum_in_storage() {  # DAT-01: working data and what the program makes of it live in /storage
+  docker run --rm --network none -v "$storage:/storage" --entrypoint sh "$image" -c \
+    'mkdir -p /storage/few && echo a > /storage/few/a && echo b > /storage/few/b'
+  app run checksum /storage/few --yes --lang en
+}
+
+check "a job writes its checksum files to /storage" 0 "finished" checksum_in_storage
+check "working data is never written below /data" 5 "not allowed" app run checksum /data/settings --yes --lang en
 check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_and_resumed
 # aquarium:end block example
 
 
-django_account() {  # manage migrates Django's database and creates the first account, read-only and as any user
-  app --user 4321:0 -e DJANGO_SUPERUSER_PASSWORD="e2e password phrase" -- \
-    manage createsuperuser --noinput --username admin --email admin@example.org >/dev/null \
-    && exists /data/web.sqlite && app manage check
+django_account() {  # new user creates the first account in Django's database, read-only and as any user
+  echo "e2e password phrase" | app -i --user 4321:0 -- new user admin --admin >/dev/null \
+    && exists /data/web.sqlite && app manage check && app dir user --lang en
 }
 
-check "manage creates the first account in Django's database" 0 "no issues" django_account
+check "new user creates the first account in Django's database" 0 "admin .*administrator" django_account
+check "manage refuses createsuperuser" 2 "new user <name> --admin" app manage createsuperuser
 
 if ((failures > 0)); then
   echo "e2e: $failures failed" >&2

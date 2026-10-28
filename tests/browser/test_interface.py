@@ -26,7 +26,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from app.entrypoints.web.serve import PATHS_VARIABLE, PORT_VARIABLE
+from app.entrypoints.web.serve import PATHS_VARIABLE
 from app.entrypoints.web.theme import Theme, load_theme
 from conftest import ROOT
 
@@ -75,18 +75,23 @@ def _free_port() -> int:
 @pytest.fixture(scope="module")
 def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Running]:
     root = tmp_path_factory.mktemp("web")
-    for name in ("data", "backups", "secrets"):
+    for name in ("data", "backups", "secrets", "storage"):
         (root / name).mkdir()
     port = _free_port()
-    folders = {"program": ROOT, "data": root / "data", "backups": root / "backups"}
+    folders = {
+        "program": ROOT,
+        "data": root / "data",
+        "backups": root / "backups",
+        "storage": root / "storage",
+    }
     environ = {
         **os.environ,
         PATHS_VARIABLE: json.dumps(
             {**{k: str(v) for k, v in folders.items()}, "secrets": str(root / "secrets")}
         ),
-        PORT_VARIABLE: str(port),
     }
-    serving = subprocess.Popen([sys.executable, "-m", "app", "serve"], env=environ)
+    command = [sys.executable, str(ROOT / "tests" / "serving.py"), str(port)]
+    serving = subprocess.Popen(command, env=environ)  # noqa: S603 - the test's own script
     base = f"http://127.0.0.1:{port}"
     _wait_until_it_answers(base, serving)
     yield Running(base, root / "data", load_theme(ROOT / "config" / "frontend" / "ui.json"))
@@ -277,3 +282,32 @@ def test_the_app_switches_views_without_a_page_load_and_keeps_them_on_reload(pag
     expect(heading).to_have_text("Events")
     current = page.locator("[data-vue-app] a[aria-current=page]")
     expect(current).to_have_text("Events")
+
+
+# aquarium:begin block api-docs
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_api_reference_renders_under_the_csp_on_the_tokens(
+    browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"]
+) -> None:
+    """Swagger UI on the administration page, in both schemes, without a console error (UI-18)."""
+    expected = server.theme.dark if scheme == "dark" else server.theme.tokens
+    pages = _page(browser, server, storage_state=signed_in, color_scheme=scheme)
+    page = next(pages)
+    page.goto("/app/")
+    page.locator("[data-vue-app]").get_by_role("link", name="API").click()
+    page.wait_for_url("**/app/admin/api")
+    expect(page.locator("[data-vue-app] h2")).to_have_text("API reference")
+    reference = page.locator(".api-reference")
+    expect(reference).to_have_attribute("lang", "en")
+    expect(reference.locator(".opblock").first).to_be_visible(timeout=15_000)
+    expect(reference.get_by_text("/api/v1/dir/job", exact=True)).to_be_visible()
+    method = reference.locator(".opblock-get .opblock-summary-method").first
+    background = method.evaluate("element => getComputedStyle(element).backgroundColor")
+    assert background == _rgb(expected["color-accent"])
+    # The server runs from a Git checkout, in development mode: "Try it out" is there.
+    reference.locator(".opblock-summary").first.click()
+    expect(reference.get_by_role("button", name="Try it out")).to_be_visible()
+    next(pages, None)  # closes the browser and checks the console
+
+
+# aquarium:end block api-docs

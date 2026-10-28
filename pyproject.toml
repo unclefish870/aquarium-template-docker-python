@@ -14,11 +14,14 @@ authors = [{ name = "Andreas Manz [unclefish870]" }]
 [project.urls]
 Repository = "https://github.com/unclefish870/aquarium-template-docker-python"
 
+# The languages of the documents (DOC-06): ["en"], ["en", "de"] or ["de"]; the structural test checks every document.
+[tool.app.docs]
+languages = ["en"]
+
 # Single source for the GitHub "About" text, the topics, the OCI image labels and the head of the release notes
 # (DOC-08).
 [tool.app.repository]
 description_en = "Aquarium: rule set and template for building larger Python programs as Docker containers with any AI tool."
-description_de = "Aquarium: Regelwerk und Vorlage für größere Python-Programme als Docker-Container, mit jedem KI-Werkzeug."
 topics = ["agent-skills", "ai-agents", "docker", "homelab", "nas", "python", "self-hosted", "template"]
 homepage = ""
 
@@ -158,8 +161,10 @@ name = "modules are independent until the plan declares a dependency (ARC-04)"
 type = "independence"
 modules = [
     "app.modules.system",
+    "app.modules.accounts",
     "app.modules.backup",
     "app.modules.jobs",
+    "app.modules.schedules",
     "app.modules.protection",  # aquarium:block data-protection
     "app.modules.example",  # aquarium:block example
 ]

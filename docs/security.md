@@ -1,24 +1,17 @@
-# Security · Sicherheit
-
-> **English:** This document is bilingual. The English version comes first, the German version follows below. The English version is authoritative.
-> **Deutsch:** Dieses Dokument ist zweisprachig. Zuerst kommt die englische Fassung, darunter die deutsche. Maßgeblich ist die englische Fassung.
->
-> [English](#english) · [Deutsch](#deutsch)
-
-## English
+# Security
 
 The threat model of the program, row by row: for every kind of input, the danger, the countermeasure, where the code
 does it and which test proves it. Everything from outside is hostile until it is checked. Paths are relative to the
 repository root; a test is named by its file and function.
 
-### How this document is kept
+## How this document is kept
 
 The full gate checks the known patterns with tools (below). Walking the threat model finds the gaps between them: at
 every milestone, release and the closing milestone, the agent goes through each section, checks that the code
 locations and tests still hold, and adds a row for every new input, such as a new module, adapter or building block.
 A countermeasure without a code location is a gap and goes under [Known limits](#known-limits).
 
-### Security gate
+## Security gate
 
 `scripts/gates full` runs these checks; any finding stops the gate.
 
@@ -30,7 +23,7 @@ A countermeasure without a code location is a gap and goes under [Known limits](
 | gitleaks over the history | secrets in any commit, also on every commit (pre-commit) | `scripts/gates`, `.pre-commit-config.yaml` |
 | `git check-ignore .secrets/` | the agent's secrets folder is not ignored by Git (SEC-06) | `scripts/gates` |
 
-### File names
+## File names
 
 A name like `-delete.jpg` read as a tool option, path traversal, control characters.
 
@@ -41,9 +34,9 @@ A name like `-delete.jpg` read as a tool option, path traversal, control charact
 | Tools get file paths after `--` and as absolute paths, so no name is read as an option | `src/app/modules/example/adapters/sha256sum.py` (`digest`) | `tests/unit/modules/example/test_checksum.py`: `test_the_real_tool_computes_the_checksum` | <!-- aquarium:block example -->
 | Control and format characters in names reach the log and the terminal escaped (`\u001b`), never raw; a data line also escapes line breaks, so a name cannot forge a second line; JSON output escapes what `json.dumps` leaves raw (C1, DEL, bidi marks) | `src/app/platform/log.py` (`escaped`), `src/app/entrypoints/cli/output.py` (`_shown`, `_json_char`) | `tests/unit/platform/test_log.py`: `test_any_value_stays_on_one_parsable_line`; `tests/unit/entrypoints/test_cli.py`: `test_control_characters_in_names_reach_the_terminal_escaped`, `test_json_output_escapes_what_json_dumps_leaves_raw` |
 | A restore takes only paths that stay inside the folder it restores to: relative, without `..`, regular files listed in the manifest | `src/app/modules/backup/domain/archive.py` (`safe_path`), `src/app/modules/backup/adapters/tar_archives.py` (`extract`) | `tests/unit/modules/backup/test_backup_domain.py`: `test_paths_must_stay_inside_the_folder` |
-| Static files are served only from the program's own folder: Flask's static route joins paths safely, WhiteNoise serves only files it found | `src/app/entrypoints/web_flask/app.py`, `src/app/entrypoints/web/settings.py` (`WHITENOISE_USE_FINDERS`) | `tests/browser/test_interface.py`: `test_every_page_loads_without_a_console_error_or_csp_violation` |
+| Static files are served only from the program's own folder: WhiteNoise serves only files it found | `src/app/entrypoints/web/settings.py` (`WHITENOISE_USE_FINDERS`) | `tests/browser/test_interface.py`: `test_every_page_loads_without_a_console_error_or_csp_violation` |
 
-### File contents and metadata
+## File contents and metadata
 
 Manipulated metadata, huge files, archive bombs.
 
@@ -51,11 +44,11 @@ Manipulated metadata, huge files, archive bombs.
 | --- | --- | --- |
 | Every external program runs with a timeout (`tools.timeout_seconds`) and is stopped after it; its stderr is shortened before it reaches a message or the log | `src/app/platform/tools.py` (`ToolRunner.run`) | `tests/unit/platform/test_tools.py`: `test_a_tool_that_runs_too_long_is_stopped`, `test_a_failing_tool_is_reported_with_shortened_stderr` | <!-- aquarium:block tool-adapter -->
 | A backup archive is read as one stream; only regular files count, each written only up to the size in its header and checked against the size and SHA-256 of the manifest; the data is replaced only after every file matched | `src/app/modules/backup/adapters/tar_archives.py` (`extract`, `_extract`), `src/app/modules/backup/application/use_cases/restore_backup.py` | `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_truncated_archive_is_damaged`, `test_a_full_disk_while_extracting_leaves_the_data` |
-| The web server refuses a request body above `web.max_request_bytes` before it reads it, for both frameworks | `src/app/entrypoints/web/serve.py` (`waitress_server`) | `tests/unit/web/test_serve.py`: `test_waitress_refuses_a_body_above_the_limit_before_reading_it` |
+| A request body above `web.max_request_bytes` is refused with 413 before it is read, one without a length with 411, before Django sees either | `src/app/entrypoints/web/limits.py` (`BodyLimit`) | `tests/unit/web/test_limits.py`: `test_a_larger_body_is_refused_before_it_is_read`, `test_a_body_of_unknown_size_is_refused` |
 | Django also checks the limit of form fields itself | `src/app/entrypoints/web/settings.py` (`DATA_UPLOAD_MAX_MEMORY_SIZE`) | `tests/unit/web/test_settings.py`: `test_the_values_come_from_the_programs_settings` |
 | The preview of a restore in the browser reads only the manifest; the restore itself checks the whole archive | `src/app/modules/backup/application/use_cases/restore_backup.py` (`verify`) | `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_changed_file_fails_verification_and_restore` |
 
-### Settings and configuration files
+## Settings and configuration files
 
 Manipulated YAML, XML or JSON.
 
@@ -67,7 +60,7 @@ Manipulated YAML, XML or JSON.
 | `ui.json` is checked before it becomes CSS: token names, values without characters that could end a declaration, colors only as `#rrggbb` | `src/app/entrypoints/web/theme.py` | `tests/unit/web/test_theme.py`: `test_an_invalid_ui_json_stops_the_start` |
 | The Docker secret `web_secret_key` must have at least 32 characters | `src/app/entrypoints/web/protection.py` (`secret_key`) | `tests/unit/web/test_web_protection.py`: `test_a_secret_key_from_the_docker_secret_wins` |
 
-### Tool outputs
+## Tool outputs
 
 Unexpected format, encoding garbage.
 
@@ -77,32 +70,50 @@ Unexpected format, encoding garbage.
 | An adapter translates the output into a domain value and treats anything it does not recognise as the error `tool_output_invalid` | `src/app/modules/example/adapters/sha256sum.py` (`parse_digest`) | `tests/unit/modules/example/test_checksum.py`: `test_unexpected_output_is_an_adapter_error` | <!-- aquarium:block example -->
 | Tools are called by their absolute path, never through `PATH`, without a shell, and see no secrets: they run with an environment of their own (SEC-02) | `src/app/platform/tools.py` | `tests/unit/platform/test_tools.py`: `test_a_tool_must_be_an_executable_file_at_an_absolute_path`, `test_a_tool_sees_no_secret_from_the_environment` | <!-- aquarium:block tool-adapter -->
 
-### Web requests
+## Web requests
 
-XSS, CSRF, host header attacks (DNS rebinding), brute force. Both frameworks share the protections in
-`src/app/entrypoints/web/protection.py`.
+XSS, CSRF, host header attacks (DNS rebinding), brute force. The protections are in
+`src/app/entrypoints/web/protection.py` and Django's middleware.
 
 | Countermeasure | Where | Proven by |
 | --- | --- | --- |
-| The same for Django; settings, backups, jobs, the recent events and the admin are for administrators only | `src/app/entrypoints/web/middleware.py` (`AccessMiddleware`), `src/app/entrypoints/web/models.py` (`Account`) | `tests/integration/test_django_program.py`: `test_every_page_needs_the_login`, `test_other_accounts_see_the_status_and_change_only_their_password` |
+| The same for Django; settings, backups, jobs, the recent events, the accounts and the API reference are for administrators only | `src/app/entrypoints/web/middleware.py` (`AccessMiddleware`), `src/app/entrypoints/web/models.py` (`Account`) | `tests/integration/test_django_program.py`: `test_every_page_needs_the_login`, `test_other_accounts_see_the_status_and_change_only_their_password` |
 | Only `localhost`, IP addresses and the names in `web.allowed_hosts` are answered (DNS rebinding needs a name); `/health` answers any host | `src/app/entrypoints/web/protection.py` (`host_allowed`) | `tests/unit/web/test_web_protection.py`: `test_only_localhost_addresses_and_listed_names_are_answered` |
 | Django does it in its middleware, behind the header middleware | `src/app/entrypoints/web/middleware.py` (`GuardMiddleware`) | `tests/integration/test_django_program.py`: `test_unknown_host_names_are_refused` |
-| XSS: the templates escape every value (Jinja2 and Django autoescaping); no template or component marks data as safe or inserts HTML; htmx runs without `eval` and script tags and only against the program itself | `src/app/entrypoints/web_flask/templates/base.html`, `src/app/entrypoints/web/templates/pages/base.html` (`htmx-config`) | `tests/unit/web/test_no_raw_html.py`: `test_nothing_marks_data_as_safe_html` |
+| XSS: the templates escape every value (Django's autoescaping); no template or component marks data as safe or inserts HTML; htmx runs without `eval` and script tags and only against the program itself | `src/app/entrypoints/web/templates/pages/base.html` (`htmx-config`) | `tests/unit/web/test_no_raw_html.py`: `test_nothing_marks_data_as_safe_html` |
 | The content security policy allows only the program's own files, no inline scripts or styles, no frames | `src/app/entrypoints/web/protection.py` (`CONTENT_SECURITY_POLICY`) | `tests/browser/test_interface.py`: `test_every_page_loads_without_a_console_error_or_csp_violation`, `test_htmx_runs_under_the_csp` |
-| Vue islands get their props as JSON in an attribute the template escapes, render text only through interpolation, and give every island ids of its own | `src/app/entrypoints/web/islands.py` (`props`), `frontend/src/mount.ts` | `tests/unit/web/test_islands.py`; `frontend/tests/mount.test.ts` |
-| CSRF in Django: `CsrfViewMiddleware`; behind a reverse proxy with HTTPS the names of `web.allowed_hosts` are trusted origins (E140) | `src/app/entrypoints/web/settings.py` (`MIDDLEWARE`, `CSRF_TRUSTED_ORIGINS`) | `tests/integration/test_django_program.py`: `test_a_state_changing_request_without_the_token_is_refused`, `test_the_login_works_behind_a_reverse_proxy_with_https` |
-| Tokens and one-time codes are compared in constant time as bytes; other characters are refused, never an error | `src/app/entrypoints/web/protection.py` (`code_matches`), `src/app/entrypoints/web_flask/security.py` (`csrf_valid`) | `tests/unit/web/test_web_protection.py`: `test_code_and_token_comparisons_refuse_other_characters_without_an_error` |
+| The Vue app gets its props as JSON in an attribute the template escapes and renders text only through interpolation | `src/app/entrypoints/web/vue_app.py` (`props`), `frontend/src/app/main.ts` | `tests/unit/web/test_vue_app.py`: `test_props_are_json_that_keeps_every_character`; `tests/unit/web/test_no_raw_html.py`: `test_nothing_marks_data_as_safe_html` |
+| CSRF in Django: `CsrfViewMiddleware`; behind a reverse proxy with HTTPS the names of `web.allowed_hosts` are trusted origins | `src/app/entrypoints/web/settings.py` (`MIDDLEWARE`, `CSRF_TRUSTED_ORIGINS`) | `tests/integration/test_django_program.py`: `test_a_state_changing_request_without_the_token_is_refused`, `test_the_login_works_behind_a_reverse_proxy_with_https` |
+| One-time codes are compared in constant time as bytes; other characters are refused, never an error | `src/app/entrypoints/web/protection.py` (`code_matches`) | `tests/unit/web/test_web_protection.py`: `test_code_and_token_comparisons_refuse_other_characters_without_an_error` |
 | Brute force: every failed login, setup or password form doubles the wait for that client address, up to 60 seconds; an attempt being checked makes parallel ones wait; nobody is locked out | `src/app/entrypoints/web/protection.py` (`LoginThrottle`) | `tests/unit/web/test_web_protection.py`: `test_every_failure_doubles_the_wait_up_to_the_longest`, `test_a_parallel_attempt_waits_while_one_is_checked` |
-| Django applies it on the login, setup and password forms; the admin's login and password pages lead to these | `src/app/entrypoints/web/views.py`, `src/app/entrypoints/web/admin_site.py` | `tests/integration/test_django_program.py`: `test_a_wrong_password_is_refused_and_the_next_attempt_waits`, `test_the_admin_manages_accounts_and_shows_the_reference_data` |
+| Django applies it on the login, the setup and the confirmation with the own password; the waits are kept in `/data/web.sqlite`, the same for every worker and across restarts | `src/app/entrypoints/web/views.py`, `src/app/entrypoints/web/accounts.py` (`confirm_password`), `src/app/entrypoints/web/throttle_store.py` (`DatabaseThrottleStore`) | `tests/integration/test_django_program.py`: `test_a_wrong_password_is_refused_and_the_next_attempt_waits`, `test_an_account_command_needs_a_fresh_confirmation`; `tests/integration/test_web_workers.py`: `test_a_failed_sign_in_slows_down_the_next_on_every_worker` |
 | The same for Django's first account | `src/app/entrypoints/web/views.py` (`setup`) | `tests/integration/test_django_program.py`: `test_the_first_account_needs_the_code_from_the_log` |
 | The same for Django; its own log lines about refused requests stay out of the log | `src/app/entrypoints/web/settings.py` (`DEBUG`), `config/backend/logging.yaml` | `tests/integration/test_django_program.py`: `test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off` |
 | The same headers through Django's settings, also on a refused host and the maintenance page | `src/app/entrypoints/web/settings.py` (`MIDDLEWARE`) | `tests/integration/test_django_program.py`: `test_every_page_carries_the_security_headers` |
-| The secret key comes from the Docker secret `web_secret_key`, otherwise it is generated once on `/data` (mode 0640); backups hold it only with `web.backup_key` (E141), otherwise a restore keeps the current one | `src/app/entrypoints/web/protection.py` (`secret_key`), `src/app/modules/backup/adapters/local_data.py` (`kept_out`) | `tests/unit/web/test_web_protection.py`: `test_the_secret_key_is_generated_once_and_kept`; `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_file_kept_out_is_not_backed_up_and_a_restore_keeps_the_current_one` |
+| The secret key comes from the Docker secret `web_secret_key`, otherwise it is generated once on `/data` (mode 0640); backups hold it only with `web.backup_key`, otherwise a restore keeps the current one | `src/app/entrypoints/web/protection.py` (`secret_key`), `src/app/modules/backup/adapters/local_data.py` (`kept_out`) | `tests/unit/web/test_web_protection.py`: `test_the_secret_key_is_generated_once_and_kept`; `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_file_kept_out_is_not_backed_up_and_a_restore_keeps_the_current_one` |
 | Sessions in Django's database with the same cookie settings, 24 hours after the session last changed | `src/app/entrypoints/web/settings.py` | `tests/integration/test_django_program.py`: `test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off` |
-| Django's hashers, scrypt first, with its password rules; every changed password is logged | `src/app/entrypoints/web/settings.py` (`PASSWORD_HASHERS`), `src/app/entrypoints/web/models.py` (`Account.save`) | `tests/integration/test_django_program.py`: `test_an_administrator_without_superuser_manages_the_accounts` |
-| Refused requests and failed logins anyone can cause never push an error out of the status page | `src/app/platform/log.py` (`RingBufferHandler`) | `tests/unit/platform/test_log.py`: `test_a_flood_of_warnings_never_pushes_an_error_out` |
+| Django's hashers, scrypt first, with its password rules; every changed password is logged | `src/app/entrypoints/web/settings.py` (`PASSWORD_HASHERS`), `src/app/modules/accounts/application/use_cases/manage_accounts.py` | `tests/integration/test_django_program.py`: `test_an_administrator_without_superuser_manages_the_accounts` |
+| Refused requests and failed logins anyone can cause never push an error out of the status page: the event table counts errors apart | `src/app/platform/event_table.py` (`latest`) | `tests/unit/platform/test_event_table.py`: `test_a_flood_of_warnings_never_pushes_an_error_out` |
 
-### Supply chain
+## HTTP API and accounts
+
+Calls of other accounts' or administrators' commands, changes without a fresh password, lost updates, floods of
+expensive calls, secrets in logs and backups, a second factor that can be replayed.
+
+| Countermeasure | Where | Proven by |
+| --- | --- | --- |
+| Every address below `/api/` needs the login and answers JSON, also its errors; an error of the program names only its error ID | `src/app/entrypoints/web/api_answers.py` (`error_json`), `src/app/entrypoints/web/middleware.py` | `tests/integration/test_api_program.py`: `test_every_address_below_api_answers_json_and_needs_the_login`, `test_an_unknown_object_is_404_and_an_error_of_the_program_names_its_id` |
+| Commands of the level `admin` are for administrators only (403); the use cases check whose jobs, schedules and passwords an account may change | `src/app/entrypoints/web/api.py` (`command`), `src/app/modules/accounts/application/use_cases/manage_accounts.py`, `src/app/modules/schedules/application/use_cases/manage_schedules.py` | `tests/integration/test_api_program.py`: `test_administrator_commands_are_refused_to_other_accounts`; `tests/unit/modules/jobs/test_job_use_cases.py`: `test_an_account_stops_only_its_own_jobs_an_administrator_every_job`; `tests/unit/modules/schedules/test_schedules.py`: `test_an_account_changes_its_own_schedules_an_administrator_every_one` |
+| Changing calls need Django's CSRF token; long commands are always `POST`, so that no `GET` makes a job | `src/app/entrypoints/web/api_calls.py` (`methods`) | `tests/integration/test_api_program.py`: `test_a_changing_call_without_the_csrf_token_is_refused`; `tests/unit/web/test_api_calls.py`: `test_reading_is_get_del_is_delete_and_every_other_change_post` |
+| Account commands (accounts, passwords, second factor) need the account's own password again, valid for five minutes; deleting needs `dry_run` or `confirm` | `src/app/entrypoints/web/site.py` (`call`), `src/app/entrypoints/web/accounts.py` (`confirm_password`) | `tests/integration/test_api_program.py`: `test_deleting_needs_a_dry_run_or_confirm_and_a_fresh_password`; `tests/integration/test_django_program.py`: `test_an_account_command_needs_a_fresh_confirmation` |
+| Secrets are taken only in the body of a `POST`, never answered, and masked in the audit log | `src/app/entrypoints/web/api_calls.py`, `src/app/platform/audit.py` | `tests/integration/test_api_program.py`: `test_a_secret_goes_only_in_the_body_and_never_back`; `tests/unit/entrypoints/test_perform.py`: `test_secret_arguments_are_masked_and_the_way_is_kept` |
+| Settings and schedules change only with the version they were read at (`If-Match`, 412) | `src/app/entrypoints/web/api_calls.py` (`version_of`) | `tests/integration/test_api_program.py`: `test_a_setting_changes_only_with_the_version_it_was_read_at`, `test_a_schedule_changes_only_with_the_version_and_asks_before_it_deletes` |
+| Expensive commands are limited per account and minute (429 with `Retry-After`), across all workers | `src/app/platform/call_limit.py` (`CallLimit`) | `tests/integration/test_api_program.py`: `test_an_expensive_command_is_throttled_per_account` |
+| A schedule runs its command only while its owner may still run it | `src/app/modules/schedules/application/use_cases/manage_schedules.py` | `tests/unit/modules/schedules/test_schedules.py`: `test_the_clock_refuses_what_the_owner_or_the_catalog_no_longer_allow` |
+| Two-factor codes count one step early or late and never twice; recovery codes are kept as SHA-256 and work once; the secret is encrypted (AES-GCM) with a key from the secret key | `src/app/modules/accounts/adapters/django_two_factor.py` (`DjangoTwoFactorStore`) | `tests/unit/modules/accounts/test_two_factor.py`: `test_a_code_counts_one_step_early_or_late_and_never_twice`, `test_the_sign_in_takes_a_code_once_and_each_recovery_code_once`; `tests/integration/test_two_factor_program.py`: `test_a_secret_from_another_key_counts_as_off` | <!-- aquarium:block two-factor -->
+| `/metrics` is for administrators only | `src/app/entrypoints/web/metrics.py` | `tests/integration/test_web_workers.py`: `test_metrics_are_for_administrators_only` |
+
+## Supply chain
 
 Manipulated binaries or packages.
 
@@ -116,7 +127,7 @@ Manipulated binaries or packages.
 | npm packages are checked against the `sha512` of the lock file when they enter the toolchain; npm installs offline from it, without install scripts; Node.js and `node_modules` stay out of the image | `scripts/toolchain.py` (npm), `scripts/vue.py` (`install`), `frontend/.npmrc`, `Dockerfile` (stage `frontend`) | `tests/unit/scripts/test_toolchain_update.py`: `test_an_npm_tarball_must_match_the_integrity_of_the_lock_file`; `tests/integration/test_vue_script.py`; `tests/e2e/run` |
 | Known vulnerabilities: pip-audit and npm audit in the full gate | `scripts/gates` | the gate itself |
 
-### Own errors
+## Own errors
 
 Half-written files, migrations that go wrong, a process killed in between.
 
@@ -130,7 +141,7 @@ Half-written files, migrations that go wrong, a process killed in between.
 | A restore makes a safety backup first and switches with a journal, so an interruption rolls back; a maintenance flag left by a killed restore does not count | `src/app/modules/backup/adapters/local_data.py` (`replace`, `recover`), `src/app/modules/backup/adapters/program_state.py` (`MaintenanceFlag`) | `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_restore_brings_back_the_state_and_keeps_a_safety_backup`, `test_a_flag_left_by_a_killed_restore_does_not_block_the_web` |
 | A restore refuses a Django database with migrations this version does not know and migrates an older one at once | `src/app/entrypoints/web/restore.py` | `tests/unit/web/test_restore.py`: `test_a_database_from_a_newer_version_is_refused`; `tests/integration/test_django_program.py`: `test_a_backup_is_made_verified_and_restored_after_the_confirmation` |
 
-### Further measures
+## Further measures
 
 | Rule | Measure | Where |
 | --- | --- | --- |
@@ -139,7 +150,7 @@ Half-written files, migrations that go wrong, a process killed in between.
 | SEC-10 | Non-root user, any user ID in group 0, read-only root file system, all capabilities dropped, `no-new-privileges`, port published on `127.0.0.1` | `Dockerfile` (`USER`), `compose.yaml`; checked by `tests/e2e/run` |
 | SEC-12 | ruff and gitleaks on every commit | `.pre-commit-config.yaml` |
 
-### Known limits
+## Known limits
 
 - A restore does not check the free space on `/data` beforehand. An archive larger than the free space stops with
   `restore_failed`; the half-restored folder is removed and the data stays as it was.
@@ -147,149 +158,3 @@ Half-written files, migrations that go wrong, a process killed in between.
   throttle slows them down together (it never locks anyone out). Someone who changes addresses, for example with
   IPv6, is slowed down per address only. The program does not yet read the client address from proxy headers, does
   not mark the session cookie `Secure` for HTTPS and does not support a URL subpath (SEC-07, planned for milestone 7).
-
----
-
-## Deutsch
-
-Das Bedrohungsmodell des Programms, Zeile für Zeile: für jede Art von Eingabe die Gefahr, die Gegenmaßnahme, wo der
-Code sie umsetzt und welcher Test sie belegt. Alles von außen ist feindlich, bis es geprüft ist. Pfade sind relativ zum
-Wurzelordner des Repositorys; ein Test ist mit Datei und Funktion genannt.
-
-### Wie dieses Dokument gepflegt wird
-
-Das volle Gate prüft die bekannten Muster mit Werkzeugen (unten). Der Gang durch das Bedrohungsmodell findet die Lücken
-dazwischen: Bei jedem Meilenstein, Release und im Abschlussmeilenstein geht der Agent jeden Abschnitt durch, prüft, ob
-Code-Stellen und Tests noch stimmen, und ergänzt eine Zeile für jede neue Eingabe, etwa durch ein neues Modul, einen
-Adapter oder einen Baustein. Eine Gegenmaßnahme ohne Code-Stelle ist eine Lücke und gehört unter
-[Bekannte Grenzen](#bekannte-grenzen).
-
-### Sicherheits-Gate
-
-`scripts/gates full` führt diese Prüfungen aus; jeder Fund stoppt das Gate.
-
-| Prüfung | Was sie findet | Wo |
-| --- | --- | --- |
-| ruff mit den `S`-Regeln (bandit) | `shell=True`, `eval`, `pickle`, unsichere temporäre Dateien, fest eingetragene Passwörter | `pyproject.toml` (`select`), jeder Commit (pre-commit) |
-| pip-audit | bekannte Schwachstellen in den gepinnten Python-Paketen, geprüft mit ihren Hashes | `scripts/gates` |
-| npm audit | bekannte Schwachstellen in den gesperrten npm-Paketen | `scripts/gates`, `scripts/vue.py audit` |
-| gitleaks über die Historie | Geheimnisse in irgendeinem Commit, auch bei jedem Commit (pre-commit) | `scripts/gates`, `.pre-commit-config.yaml` |
-| `git check-ignore .secrets/` | der Geheimnisordner des Agenten wird von Git nicht ignoriert (SEC-06) | `scripts/gates` |
-
-### Dateinamen
-
-Ein Name wie `-delete.jpg`, der als Option eines Werkzeugs gelesen wird, Pfad-Traversal, Steuerzeichen.
-
-| Gegenmaßnahme | Wo | Belegt durch |
-| --- | --- | --- |
-| Pfade werden aufgelöst (`..` und symbolische Links eingeschlossen) und müssen unter einer erlaubten Wurzel liegen: `/data`, `/backups` und die konfigurierten Ordner; geschrieben wird nur unter den beschreibbaren | `src/app/kernel/paths.py` (`AppPaths.resolve_allowed`) | `tests/unit/kernel/test_kernel.py`: `test_paths_outside_the_roots_are_not_allowed`, `test_a_symbolic_link_out_of_a_root_is_not_allowed` |
-| Jeder Dateizugriff des Beispielmoduls läuft über diese Prüfung; ein Pfad außerhalb wird abgelehnt und geloggt | `src/app/modules/example/adapters/local_files.py` | `tests/integration/test_example_program.py`: `test_a_path_outside_the_volumes_is_rejected_and_logged` | <!-- aquarium:block example -->
-| Werkzeuge bekommen Dateipfade nach `--` und als absolute Pfade, damit kein Name als Option gilt | `src/app/modules/example/adapters/sha256sum.py` (`digest`) | `tests/unit/modules/example/test_checksum.py`: `test_the_real_tool_computes_the_checksum` | <!-- aquarium:block example -->
-| Steuer- und Formatzeichen in Namen erreichen Log und Terminal maskiert (`\u001b`), nie roh; eine Datenzeile maskiert auch Zeilenumbrüche, damit ein Name keine zweite Zeile vortäuscht; die JSON-Ausgabe maskiert, was `json.dumps` roh lässt (C1, DEL, Bidi-Zeichen) | `src/app/platform/log.py` (`escaped`), `src/app/entrypoints/cli/output.py` (`_shown`, `_json_char`) | `tests/unit/platform/test_log.py`: `test_any_value_stays_on_one_parsable_line`; `tests/unit/entrypoints/test_cli.py`: `test_control_characters_in_names_reach_the_terminal_escaped`, `test_json_output_escapes_what_json_dumps_leaves_raw` |
-| Eine Wiederherstellung nimmt nur Pfade, die im Zielordner bleiben: relativ, ohne `..`, reguläre Dateien aus dem Manifest | `src/app/modules/backup/domain/archive.py` (`safe_path`), `src/app/modules/backup/adapters/tar_archives.py` (`extract`) | `tests/unit/modules/backup/test_backup_domain.py`: `test_paths_must_stay_inside_the_folder` |
-| Statische Dateien kommen nur aus dem eigenen Ordner des Programms: Flasks Route für statische Dateien verbindet Pfade sicher, WhiteNoise liefert nur gefundene Dateien | `src/app/entrypoints/web_flask/app.py`, `src/app/entrypoints/web/settings.py` (`WHITENOISE_USE_FINDERS`) | `tests/browser/test_interface.py`: `test_every_page_loads_without_a_console_error_or_csp_violation` |
-
-### Dateiinhalte und Metadaten
-
-Manipulierte Metadaten, riesige Dateien, Archivbomben.
-
-| Gegenmaßnahme | Wo | Belegt durch |
-| --- | --- | --- |
-| Jedes externe Programm läuft mit Zeitlimit (`tools.timeout_seconds`) und wird danach gestoppt; sein stderr wird gekürzt, bevor es eine Meldung oder das Log erreicht | `src/app/platform/tools.py` (`ToolRunner.run`) | `tests/unit/platform/test_tools.py`: `test_a_tool_that_runs_too_long_is_stopped`, `test_a_failing_tool_is_reported_with_shortened_stderr` | <!-- aquarium:block tool-adapter -->
-| Ein Sicherungsarchiv wird als ein Datenstrom gelesen; nur reguläre Dateien zählen, jede wird nur bis zur Größe aus ihrem Kopf geschrieben und gegen Größe und SHA-256 des Manifests geprüft; die Daten werden erst ersetzt, wenn jede Datei passt | `src/app/modules/backup/adapters/tar_archives.py` (`extract`, `_extract`), `src/app/modules/backup/application/use_cases/restore_backup.py` | `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_truncated_archive_is_damaged`, `test_a_full_disk_while_extracting_leaves_the_data` |
-| Der Webserver lehnt einen Anfragekörper über `web.max_request_bytes` ab, bevor er ihn liest, für beide Frameworks | `src/app/entrypoints/web/serve.py` (`waitress_server`) | `tests/unit/web/test_serve.py`: `test_waitress_refuses_a_body_above_the_limit_before_reading_it` |
-| Django prüft die Grenze der Formularfelder zusätzlich selbst | `src/app/entrypoints/web/settings.py` (`DATA_UPLOAD_MAX_MEMORY_SIZE`) | `tests/unit/web/test_settings.py`: `test_the_values_come_from_the_programs_settings` |
-| Die Vorschau einer Wiederherstellung im Browser liest nur das Manifest; die Wiederherstellung selbst prüft das ganze Archiv | `src/app/modules/backup/application/use_cases/restore_backup.py` (`verify`) | `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_changed_file_fails_verification_and_restore` |
-
-### Einstellungen und Konfigurationsdateien
-
-Manipuliertes YAML, XML oder JSON.
-
-| Gegenmaßnahme | Wo | Belegt durch |
-| --- | --- | --- |
-| YAML nur mit `safe_load`, als Mapping mit ganzzahliger `schema_version` | `src/app/platform/files.py` (`read_yaml`) | `tests/unit/platform/test_files.py`: `test_yaml_never_builds_python_objects` |
-| `app_config.yaml` wird gegen die Dataclasses der Einstellungen geprüft: unbekannte und fehlende Schlüssel und falsche Typen stoppen den Start; `user_overridable` und `environment` dürfen nur bekannte Schlüssel nennen | `src/app/platform/config.py`, `src/app/kernel/settings.py` | `tests/unit/platform/test_config.py`: `test_wrong_keys_and_values_stop_the_start`, `test_wrong_lists_stop_the_start` |
-| Das XML der Nutzereinstellungen wird mit defusedxml und `forbid_dtd` gelesen (keine Entitäten, keine externen Verweise); nur bekannte Schlüssel gelten, Werte, die XML nicht fassen kann, werden abgelehnt | `src/app/platform/user_settings.py` | `tests/unit/platform/test_user_settings.py`: `test_a_control_character_is_refused_and_the_file_kept`, `test_a_damaged_file_is_kept_aside_and_replaced`; `tests/unit/platform/test_config.py`: `test_invalid_stored_values_are_skipped_with_a_warning` |
-| `ui.json` wird geprüft, bevor es CSS wird: Namen der Tokens, Werte ohne Zeichen, die eine Deklaration beenden könnten, Farben nur als `#rrggbb` | `src/app/entrypoints/web/theme.py` | `tests/unit/web/test_theme.py`: `test_an_invalid_ui_json_stops_the_start` |
-| Das Docker-Secret `web_secret_key` muss mindestens 32 Zeichen haben | `src/app/entrypoints/web/protection.py` (`secret_key`) | `tests/unit/web/test_web_protection.py`: `test_a_secret_key_from_the_docker_secret_wins` |
-
-### Ausgaben von Werkzeugen
-
-Unerwartetes Format, kaputte Zeichenkodierung.
-
-| Gegenmaßnahme | Wo | Belegt durch |
-| --- | --- | --- |
-| Die Ausgabe wird als UTF-8 dekodiert, ungültige Bytes werden ersetzt | `src/app/platform/tools.py` (`ToolRunner.run`) | `tests/unit/platform/test_tools.py`: `test_invalid_bytes_in_the_output_are_replaced` | <!-- aquarium:block tool-adapter -->
-| Ein Adapter übersetzt die Ausgabe in einen Wert der Domäne und behandelt alles, was er nicht erkennt, als Fehler `tool_output_invalid` | `src/app/modules/example/adapters/sha256sum.py` (`parse_digest`) | `tests/unit/modules/example/test_checksum.py`: `test_unexpected_output_is_an_adapter_error` | <!-- aquarium:block example -->
-| Werkzeuge werden über ihren absoluten Pfad aufgerufen, nie über `PATH`, ohne Shell, und sehen keine Geheimnisse: Sie laufen mit eigener Umgebung (SEC-02) | `src/app/platform/tools.py` | `tests/unit/platform/test_tools.py`: `test_a_tool_must_be_an_executable_file_at_an_absolute_path`, `test_a_tool_sees_no_secret_from_the_environment` | <!-- aquarium:block tool-adapter -->
-
-### Webanfragen
-
-XSS, CSRF, Angriffe über den Host-Header (DNS-Rebinding), Durchprobieren von Passwörtern. Beide Frameworks teilen die
-Schutzmaßnahmen in `src/app/entrypoints/web/protection.py`.
-
-| Gegenmaßnahme | Wo | Belegt durch |
-| --- | --- | --- |
-| Dasselbe für Django; Einstellungen, Sicherungen, Jobs, die letzten Ereignisse und der Admin sind nur für Administratoren | `src/app/entrypoints/web/middleware.py` (`AccessMiddleware`), `src/app/entrypoints/web/models.py` (`Account`) | `tests/integration/test_django_program.py`: `test_every_page_needs_the_login`, `test_other_accounts_see_the_status_and_change_only_their_password` |
-| Nur `localhost`, IP-Adressen und die Namen in `web.allowed_hosts` bekommen eine Antwort (DNS-Rebinding braucht einen Namen); `/health` antwortet jedem Host | `src/app/entrypoints/web/protection.py` (`host_allowed`) | `tests/unit/web/test_web_protection.py`: `test_only_localhost_addresses_and_listed_names_are_answered` |
-| Django tut es in seiner Middleware, hinter der Middleware der Header | `src/app/entrypoints/web/middleware.py` (`GuardMiddleware`) | `tests/integration/test_django_program.py`: `test_unknown_host_names_are_refused` |
-| XSS: Die Vorlagen maskieren jeden Wert (Autoescaping von Jinja2 und Django); keine Vorlage und keine Komponente erklärt Daten für sicher oder setzt HTML ein; htmx läuft ohne `eval` und Script-Tags und nur gegen das Programm selbst | `src/app/entrypoints/web_flask/templates/base.html`, `src/app/entrypoints/web/templates/pages/base.html` (`htmx-config`) | `tests/unit/web/test_no_raw_html.py`: `test_nothing_marks_data_as_safe_html` |
-| Die Content Security Policy erlaubt nur die eigenen Dateien des Programms, keine Inline-Skripte oder -Stile, keine Frames | `src/app/entrypoints/web/protection.py` (`CONTENT_SECURITY_POLICY`) | `tests/browser/test_interface.py`: `test_every_page_loads_without_a_console_error_or_csp_violation`, `test_htmx_runs_under_the_csp` |
-| Vue-Inseln bekommen ihre Props als JSON in einem Attribut, das die Vorlage maskiert, zeigen Text nur über Interpolation und bekommen je Insel eigene IDs | `src/app/entrypoints/web/islands.py` (`props`), `frontend/src/mount.ts` | `tests/unit/web/test_islands.py`; `frontend/tests/mount.test.ts` |
-| CSRF in Django: `CsrfViewMiddleware`; hinter einem Reverse Proxy mit HTTPS gelten die Namen aus `web.allowed_hosts` als vertrauenswürdige Herkunft (E140) | `src/app/entrypoints/web/settings.py` (`MIDDLEWARE`, `CSRF_TRUSTED_ORIGINS`) | `tests/integration/test_django_program.py`: `test_a_state_changing_request_without_the_token_is_refused`, `test_the_login_works_behind_a_reverse_proxy_with_https` |
-| Tokens und Einmal-Codes werden in konstanter Zeit als Bytes verglichen; andere Zeichen werden abgelehnt, nie ein Fehler | `src/app/entrypoints/web/protection.py` (`code_matches`), `src/app/entrypoints/web_flask/security.py` (`csrf_valid`) | `tests/unit/web/test_web_protection.py`: `test_code_and_token_comparisons_refuse_other_characters_without_an_error` |
-| Durchprobieren: Jeder fehlgeschlagene Versuch bei Anmeldung, Einrichtung oder Passwort verdoppelt die Wartezeit für diese Client-Adresse, bis 60 Sekunden; ein Versuch in Prüfung lässt parallele warten; niemand wird ausgesperrt | `src/app/entrypoints/web/protection.py` (`LoginThrottle`) | `tests/unit/web/test_web_protection.py`: `test_every_failure_doubles_the_wait_up_to_the_longest`, `test_a_parallel_attempt_waits_while_one_is_checked` |
-| Django wendet sie auf Anmeldung, Einrichtung und Passwortformular an; Anmeldung und Passwortseite des Admins führen dorthin | `src/app/entrypoints/web/views.py`, `src/app/entrypoints/web/admin_site.py` | `tests/integration/test_django_program.py`: `test_a_wrong_password_is_refused_and_the_next_attempt_waits`, `test_the_admin_manages_accounts_and_shows_the_reference_data` |
-| Dasselbe für Djangos erstes Konto | `src/app/entrypoints/web/views.py` (`setup`) | `tests/integration/test_django_program.py`: `test_the_first_account_needs_the_code_from_the_log` |
-| Dasselbe für Django; seine eigenen Logzeilen über abgelehnte Anfragen bleiben aus dem Log | `src/app/entrypoints/web/settings.py` (`DEBUG`), `config/backend/logging.yaml` | `tests/integration/test_django_program.py`: `test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off` |
-| Dieselben Header über Djangos Einstellungen, auch bei abgelehntem Host und auf der Wartungsseite | `src/app/entrypoints/web/settings.py` (`MIDDLEWARE`) | `tests/integration/test_django_program.py`: `test_every_page_carries_the_security_headers` |
-| Der geheime Schlüssel kommt aus dem Docker-Secret `web_secret_key`, sonst wird er einmal auf `/data` erzeugt (Modus 0640); Sicherungen enthalten ihn nur mit `web.backup_key` (E141), sonst behält eine Wiederherstellung den aktuellen | `src/app/entrypoints/web/protection.py` (`secret_key`), `src/app/modules/backup/adapters/local_data.py` (`kept_out`) | `tests/unit/web/test_web_protection.py`: `test_the_secret_key_is_generated_once_and_kept`; `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_file_kept_out_is_not_backed_up_and_a_restore_keeps_the_current_one` |
-| Sitzungen in Djangos Datenbank mit denselben Cookie-Einstellungen, 24 Stunden nach der letzten Änderung der Sitzung | `src/app/entrypoints/web/settings.py` | `tests/integration/test_django_program.py`: `test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off` |
-| Djangos Hasher, scrypt zuerst, mit seinen Passwortregeln; jedes geänderte Passwort wird geloggt | `src/app/entrypoints/web/settings.py` (`PASSWORD_HASHERS`), `src/app/entrypoints/web/models.py` (`Account.save`) | `tests/integration/test_django_program.py`: `test_an_administrator_without_superuser_manages_the_accounts` |
-| Abgelehnte Anfragen und fehlgeschlagene Anmeldungen, die jeder auslösen kann, verdrängen nie einen Fehler von der Statusseite | `src/app/platform/log.py` (`RingBufferHandler`) | `tests/unit/platform/test_log.py`: `test_a_flood_of_warnings_never_pushes_an_error_out` |
-
-### Lieferkette
-
-Manipulierte Programme oder Pakete.
-
-| Gegenmaßnahme | Wo | Belegt durch |
-| --- | --- | --- |
-| Jede Datei, die der Build verwendet, ist an einer Stelle mit Version, SHA-256 und Größe festgelegt | `config/build/targets.toml` | die Stufe `fetch`, unten |
-| Das Basis-Image ist über seinen Digest festgelegt | `Dockerfile` (`BASE_IMAGE`), `config/build/targets.toml` (`[base_image]`) | `tests/structure/test_forced_duplicates.py`: `test_dockerfile_base_image_is_the_pinned_one` |
-| Die Stufe `fetch` prüft das Python-Archiv mit `sha256sum`, bevor sie etwas daraus startet, danach jede andere Datei der Architektur; eine Abweichung stoppt den Build und nennt jede Datei | `Dockerfile` (Stufe `fetch`), `scripts/fetch_toolchain.py` (`check`) | `tests/unit/scripts/test_fetch_toolchain.py`: `test_a_damaged_local_file_stops_the_build_with_every_problem_named` |
-| Nur `fetch` darf ins Netz; jeder spätere Schritt läuft mit `--network=none` | `Dockerfile` | der Build selbst |
-| pip installiert nur aus der Toolchain, nur Wheels, jedes mit seinem SHA-256 (`PIP_NO_INDEX`, `PIP_REQUIRE_HASHES`, `PIP_ONLY_BINARY`) | `Dockerfile` (Stufe `deps`), `requirements.txt`, `requirements-dev.txt` | der Build selbst |
-| npm-Pakete werden beim Eintritt in die Toolchain gegen den `sha512` der Lock-Datei geprüft; npm installiert offline daraus, ohne Installationsskripte; Node.js und `node_modules` bleiben aus dem Image | `scripts/toolchain.py` (npm), `scripts/vue.py` (`install`), `frontend/.npmrc`, `Dockerfile` (Stufe `frontend`) | `tests/unit/scripts/test_toolchain_update.py`: `test_an_npm_tarball_must_match_the_integrity_of_the_lock_file`; `tests/integration/test_vue_script.py`; `tests/e2e/run` |
-| Bekannte Schwachstellen: pip-audit und npm audit im vollen Gate | `scripts/gates` | das Gate selbst |
-
-### Eigene Fehler
-
-Halb geschriebene Dateien, Migrationen, die schiefgehen, ein Prozess, der mittendrin endet.
-
-| Gegenmaßnahme | Wo | Belegt durch |
-| --- | --- | --- |
-| Dateien werden in eine temporäre Datei im selben Ordner geschrieben, synchronisiert und umbenannt; ein fehlgeschlagener Schreibvorgang lässt den alten Inhalt stehen | `src/app/platform/files.py` (`write_atomic`, `atomic_file`) | `tests/unit/platform/test_files.py`: `test_a_failed_atomic_write_keeps_the_old_content` |
-| SQL nur mit Parametern; temporäre Dateien nur über `tempfile` (SEC-04) | `src/app/platform/database.py`, `src/app/platform/files.py` | die `S`-Regeln von ruff im Gate |
-| Eine Sicherung vor jeder Migration einer Datenbank mit Daten, eine je Start; eine fehlgeschlagene Migration wird vollständig zurückgerollt | `src/app/platform/database.py` (`Database.migrate`), `src/app/bootstrap.py` (`_once`) | `tests/unit/platform/test_database.py`: `test_the_backup_runs_before_migrating_a_database_with_data`, `test_a_failing_migration_is_rolled_back_completely` |
-| Dasselbe für die Datei der Nutzereinstellungen | `src/app/platform/user_settings.py` | `tests/unit/platform/test_user_settings.py`: `test_an_older_file_is_migrated_after_a_backup` |
-| Djangos Datenbank: zuerst eine Sicherung, ihre Migrationen ein Prozess nach dem anderen; Django rollt nur die fehlgeschlagene Migration zurück | `src/app/entrypoints/web/startup.py` (`prepare`) | `tests/integration/test_django_program.py`: `test_pending_migrations_of_a_database_with_data_run_after_a_backup`, `test_a_fresh_database_is_migrated_without_a_backup` |
-| Eine Wiederherstellung macht zuerst eine Sicherheitskopie und tauscht mit einem Journal, sodass eine Unterbrechung zurückgerollt wird; ein Wartungsflag, das eine abgebrochene Wiederherstellung hinterlässt, zählt nicht | `src/app/modules/backup/adapters/local_data.py` (`replace`, `recover`), `src/app/modules/backup/adapters/program_state.py` (`MaintenanceFlag`) | `tests/unit/modules/backup/test_backup_use_cases.py`: `test_a_restore_brings_back_the_state_and_keeps_a_safety_backup`, `test_a_flag_left_by_a_killed_restore_does_not_block_the_web` |
-| Eine Wiederherstellung lehnt eine Django-Datenbank mit Migrationen ab, die diese Version nicht kennt, und migriert eine ältere sofort | `src/app/entrypoints/web/restore.py` | `tests/unit/web/test_restore.py`: `test_a_database_from_a_newer_version_is_refused`; `tests/integration/test_django_program.py`: `test_a_backup_is_made_verified_and_restored_after_the_confirmation` |
-
-### Weitere Maßnahmen
-
-| Regel | Maßnahme | Wo |
-| --- | --- | --- |
-| SEC-05 | Geheimnisse nur aus Docker-Secrets (`/run/secrets/<name>` oder `<NAME>_FILE`); eine einfache Variable ist ein geloggter Rückfall; geheime Werte werden im Log maskiert und nie mit den Argumenten geloggt | `src/app/platform/secrets.py`, `src/app/platform/log.py` (`SecretFilter`), `compose.yaml` |
-| SEC-06 | `.secrets/` von Git und Docker ignoriert, im Dev-Container verborgen | `.gitignore`, `.dockerignore`, `compose.dev.yaml` |
-| SEC-10 | Nutzer ohne Root-Rechte, jede Nutzer-ID in Gruppe 0, nur lesbares Wurzeldateisystem, alle Capabilities entzogen, `no-new-privileges`, Port auf `127.0.0.1` veröffentlicht | `Dockerfile` (`USER`), `compose.yaml`; geprüft von `tests/e2e/run` |
-| SEC-12 | ruff und gitleaks bei jedem Commit | `.pre-commit-config.yaml` |
-
-### Bekannte Grenzen
-
-- Eine Wiederherstellung prüft den freien Platz auf `/data` nicht vorab. Ein Archiv, das größer ist als der freie
-  Platz, stoppt mit `restore_failed`; der halb wiederhergestellte Ordner wird entfernt, die Daten bleiben, wie sie waren.
-- Hinter einem Reverse Proxy oder Dockers Portweiterleitung haben alle Browser dieselbe Client-Adresse, und die
-  Login-Bremse verlangsamt sie gemeinsam (sie sperrt nie jemanden aus). Wer die Adresse wechselt, etwa mit IPv6, wird nur
-  je Adresse gebremst. Das Programm liest die Client-Adresse noch nicht aus Proxy-Headern, markiert das Sitzungscookie
-  für HTTPS noch nicht als `Secure` und unterstützt keinen Unterpfad (SEC-07, geplant für Meilenstein 7).

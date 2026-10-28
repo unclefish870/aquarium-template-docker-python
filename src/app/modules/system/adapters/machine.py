@@ -1,10 +1,14 @@
 """Adapters to the machine: volume facts and the core health probes."""
 
+import http.client
 import os
+from collections.abc import Callable
+from http import HTTPStatus
 from pathlib import Path
 
-from app.platform import system
-from app.platform.files import parse_json
+from app.modules.system.domain.status import ServerStatus
+from app.platform import capacity, system
+from app.platform.serve_state import read_state
 from app.platform.user_settings import UserSettingsFile
 
 
@@ -22,6 +26,66 @@ class LocalVolumes:
     def same_device(self, first: Path, second: Path) -> bool:
         """Compares the devices of two folders."""
         return system.same_device(first, second)
+
+    def part_sizes(self, folder: Path) -> dict[str, int]:
+        """Measures the top-level entries of the folder."""
+        return system.part_sizes(folder)
+
+
+class ServeStateServer:
+    """The web server's state from the state file of `serve`, else measured now (UI-02, CTR-16).
+
+    Args:
+        state_file: Where `serve` writes its state.
+        cores: Measures the usable cores and the quota, for when `serve` does not run.
+        memory: Reads the memory, for when `serve` does not run.
+    """
+
+    def __init__(
+        self,
+        state_file: Path,
+        cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
+        memory: Callable[[], capacity.Memory | None] = capacity.read_memory,
+    ) -> None:
+        self._state_file = state_file
+        self._cores = cores
+        self._memory = memory
+
+    def server(self) -> ServerStatus:
+        """What `serve` wrote last; an unreadable file counts as `serve` not running."""
+        try:
+            state = read_state(self._state_file)
+        except OSError, ValueError:
+            state = None
+        if state is not None:
+            return ServerStatus(
+                running=True,
+                cores=state.cores,
+                quota=state.quota,
+                workers=state.workers,
+                workers_by_cores=state.workers_by_cores,
+                threads_limit=state.threads_limit,
+                threads=state.threads,
+                stage=state.stage,
+                memory_used=state.memory_used,
+                memory_limit=state.memory_limit,
+                memory_pressure=state.memory_pressure,
+            )
+        cores, quota = self._cores()
+        memory = self._memory()
+        return ServerStatus(
+            running=False,
+            cores=cores,
+            quota=quota,
+            workers=None,
+            workers_by_cores=capacity.web_workers(cores),
+            threads_limit=capacity.THREADS,
+            threads=None,
+            stage=None,
+            memory_used=None if memory is None else memory.used,
+            memory_limit=None if memory is None else memory.limit,
+            memory_pressure=None if memory is None else memory.pressure,
+        )
 
 
 class WritableFolderProbe:
@@ -73,17 +137,52 @@ class ServeProbe:
     def healthy(self) -> bool:
         """Reads the state file: both children alive, and `serve` has not failed."""
         try:
-            state = parse_json(self._state_file.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return True
+            state = read_state(self._state_file)
         except OSError, ValueError:
             return False
-        if not isinstance(state, dict):
+        if state is None:
+            return True
+        if state.failed or set(state.pids) != {"web", "worker"}:
             return False
-        pids = state.get("pids", {})
-        if state.get("failed") or set(pids) != {"web", "worker"}:
+        return all(_alive(pid) for pid in state.pids.values())
+
+
+class WebProbe:
+    """Healthy while the web answers `/health` with 200, or when `serve` does not run (CTR-10).
+
+    `health` in the container's health check asks the web over HTTP, so that a Granian that runs
+    but no longer answers counts as unhealthy. The web's own `/health` leaves this probe out: it
+    would ask itself.
+
+    Args:
+        state_file: Where `serve` writes the port of the web.
+        timeout: Seconds for the answer; the health check gives the whole command 5.
+    """
+
+    name = "web"
+
+    def __init__(self, state_file: Path, timeout: float = 2.0) -> None:
+        self._state_file = state_file
+        self._timeout = timeout
+
+    def healthy(self) -> bool:
+        """Sends `GET /health` to the port in the state file."""
+        try:
+            state = read_state(self._state_file)
+        except OSError, ValueError:
             return False
-        return all(_alive(pid) for pid in pids.values())
+        if state is None:
+            return True
+        if not state.port or "web" not in state.pids:
+            return False
+        connection = http.client.HTTPConnection("127.0.0.1", state.port, timeout=self._timeout)
+        try:
+            connection.request("GET", "/health", headers={"Host": "localhost"})
+            return connection.getresponse().status == HTTPStatus.OK
+        except OSError, http.client.HTTPException:
+            return False
+        finally:
+            connection.close()
 
 
 def _alive(pid: int) -> bool:

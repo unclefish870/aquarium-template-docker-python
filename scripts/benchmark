@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Measures a job with different workers and executors (DAT-11): time and peak memory, as a table.
+"""Measures a job with each executor (DAT-11): time and peak memory, as a table.
 
     scripts/dev scripts/benchmark --files 2000 --size 200000 -- run checksum {folder} --yes
-    scripts/dev scripts/benchmark --workers 1,2,4,8 --executors thread,process --repeat 3 \
+    scripts/dev scripts/benchmark --executors thread,process --repeat 3 \
         -- run checksum {folder} --yes
 
-For every combination the script fills a fresh folder below /data with generated files ({folder}
-in the command), runs the program as `python3 -m app` with JOBS_WORKERS and JOBS_EXECUTOR set, and
-measures the wall time and the peak memory of the largest process. Use the data volume a real
+For every executor the script fills a fresh folder below /storage with generated files ({folder} in
+the command), runs the program as `python3 -m app` with JOBS_EXECUTOR set, and measures the wall
+time and the peak memory of the largest process. How many items run at a time the program tunes
+itself; the table decides between threads and processes. Use the amount of data a real
 deployment has (`data_volume` in the plan); paste the table into the ADR that records the choice.
 """
 
@@ -22,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-DATA = Path(os.environ.get("BENCHMARK_DATA", "/data"))
+DATA = Path(os.environ.get("BENCHMARK_DATA", "/storage"))
 
 
 def main() -> int:
@@ -30,13 +31,12 @@ def main() -> int:
     arguments = _arguments()
     rows = []
     for executor in arguments.executors:
-        for workers in arguments.workers:
-            seconds, memory = [], []
-            for _ in range(arguments.repeat):
-                elapsed, peak = _measure(arguments, workers, executor)
-                seconds.append(elapsed)
-                memory.append(peak)
-            rows.append((executor, workers, statistics.median(seconds), max(memory)))
+        seconds, memory = [], []
+        for _ in range(arguments.repeat):
+            elapsed, peak = _measure(arguments, executor)
+            seconds.append(elapsed)
+            memory.append(peak)
+        rows.append((executor, statistics.median(seconds), max(memory)))
     _table(arguments, rows)
     return 0
 
@@ -45,23 +45,18 @@ def _arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("--files", type=int, default=1000, help="generated files per run")
     parser.add_argument("--size", type=int, default=100_000, help="bytes per generated file")
-    parser.add_argument("--workers", type=_numbers, default=[1, 2, 4, os.process_cpu_count() or 1])
     parser.add_argument("--executors", type=lambda text: text.split(","), default=["thread"])
     parser.add_argument("--repeat", type=int, default=1, help="runs per combination; the median")
     parser.add_argument("command", nargs="+", help="the program's command; {folder} is the data")
     return parser.parse_args()
 
 
-def _numbers(text: str) -> list[int]:
-    return sorted({int(part) for part in text.split(",")})
-
-
-def _measure(arguments: argparse.Namespace, workers: int, executor: str) -> tuple[float, int]:
+def _measure(arguments: argparse.Namespace, executor: str) -> tuple[float, int]:
     """One run on fresh data: seconds and the peak memory of the largest process in kB."""
     folder = DATA / f"benchmark-{os.getpid()}"
     _generate(folder, arguments.files, arguments.size)
     command = [part.replace("{folder}", str(folder)) for part in arguments.command]
-    environment = os.environ | {"JOBS_WORKERS": str(workers), "JOBS_EXECUTOR": executor}
+    environment = os.environ | {"JOBS_EXECUTOR": executor}
     # A fresh process per run, so that the peak memory belongs to this run alone.
     probe = (
         "import resource, subprocess, sys; "
@@ -95,21 +90,21 @@ def _generate(folder: Path, count: int, size: int) -> None:
         path.write_bytes(generator.randbytes(size))
 
 
-def _table(arguments: argparse.Namespace, rows: list[tuple[str, int, float, int]]) -> None:
-    baseline = next((s for _, w, s, _ in rows if w == 1), rows[0][2])
+def _table(arguments: argparse.Namespace, rows: list[tuple[str, float, int]]) -> None:
+    baseline = rows[0][1]
     lines = [
         f"Benchmark: {arguments.files} files of {arguments.size} bytes, "
         f"{os.process_cpu_count()} CPU cores, median of {arguments.repeat} run(s)",
         f"Command: {' '.join(arguments.command)}",
         "",
-        "| Executor | Workers | Seconds | Speed-up | Peak memory per process |",
-        "| --- | --- | --- | --- | --- |",
+        "| Executor | Seconds | Speed-up | Peak memory per process |",
+        "| --- | --- | --- | --- |",
     ]
     lines += [
-        f"| {executor} | {workers} | {seconds:.2f} | {baseline / seconds:.2f} | {peak // 1024} MB |"
-        for executor, workers, seconds, peak in rows
+        f"| {executor} | {seconds:.2f} | {baseline / seconds:.2f} | {peak // 1024} MB |"
+        for executor, seconds, peak in rows
     ]
-    lines += ["", "With processes, the memory need is about workers times the peak per process."]
+    lines += ["", "With processes, every item running at a time needs about the peak per process."]
     sys.stdout.write("\n".join(lines) + "\n")
 
 

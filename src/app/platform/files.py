@@ -240,6 +240,27 @@ def parse_json(text: str) -> Any:  # Any (QUA-02): whatever the program stored
     return json.loads(text)
 
 
+def parse_received_json(content: bytes) -> Any:  # Any (QUA-02): whatever a client sent
+    """Parses JSON a client sent, for example the body of an API call (UI-18).
+
+    `NaN` and `Infinity`, which JSON does not know, are refused like any other invalid text.
+
+    Args:
+        content: The bytes as received.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        ValueError: The bytes are no valid JSON.
+    """
+    return json.loads(content, parse_constant=_no_constant)
+
+
+def _no_constant(name: str) -> object:
+    raise ValueError(f"not JSON: {name}")
+
+
 # aquarium:begin block tinydb
 def read_json_document(path: Path) -> Document | None:
     """Reads a JSON object the program wrote itself, for example TinyDB documents (DAT-07).

@@ -1,8 +1,9 @@
-"""logfmt, error IDs, secret masking, ring buffer and setup of the log (LOG-02 to LOG-12)."""
+"""logfmt, error IDs, secret masking, shared rotation and setup of the log (LOG-02 to LOG-12)."""
 
 import io
 import logging
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -140,29 +141,6 @@ def test_reserved_record_names_are_renamed() -> None:
     }
 
 
-def test_the_ring_buffer_keeps_warnings_and_chosen_events() -> None:
-    buffer = log.RingBufferHandler(2, events=[Event.RUN_FINISHED])
-    buffer.handle(_record(Event.RUN_STARTED))
-    buffer.handle(_record(Event.RUN_FINISHED, exit_code=0))
-    buffer.handle(_record(Event.SETTINGS_KEY_IGNORED, logging.WARNING, key="x"))
-    buffer.handle(_record(Event.COMMAND_FAILED, logging.ERROR, error_id="E-0001", error="x"))
-    entries = buffer.entries()
-    assert [(e.event, e.level, e.error_id) for e in entries] == [
-        ("run_finished", "info", None),
-        ("settings_key_ignored", "warning", None),
-        ("command_failed", "error", "E-0001"),
-    ]
-    assert entries[2].fields == {"error": "x"}
-
-
-def test_a_flood_of_warnings_never_pushes_an_error_out() -> None:
-    buffer = log.RingBufferHandler(2)
-    buffer.handle(_record(Event.COMMAND_FAILED, logging.ERROR, error="first"))
-    for key in "abcde":
-        buffer.handle(_record(Event.SETTINGS_KEY_IGNORED, logging.WARNING, key=key))
-    assert [e.fields for e in buffer.entries()] == [{"error": "first"}, {"key": "d"}, {"key": "e"}]
-
-
 def _configure(tmp_path: Path, *, files: bool, stream: io.StringIO) -> None:
     config = {
         **LOGGING,
@@ -174,7 +152,7 @@ def _configure(tmp_path: Path, *, files: bool, stream: io.StringIO) -> None:
     log.configure(
         config,
         console_level=logging.WARNING,
-        settings=LogSettings("info", files, 10_000, 2),
+        settings=LogSettings("info", files, 10_000, 2, 30, 365),
         folder=tmp_path / "logs",
         registry=SecretRegistry(),
     )
@@ -254,7 +232,7 @@ def test_a_logging_file_without_its_parts_is_a_config_error(tmp_path: Path, miss
         log.configure(
             config,
             console_level=logging.WARNING,
-            settings=LogSettings("info", False, 1, 1),
+            settings=LogSettings("info", False, 1, 1, 30, 365),
             folder=tmp_path,
             registry=SecretRegistry(),
         )
@@ -267,8 +245,38 @@ def test_a_logging_file_dictconfig_rejects_is_a_config_error(tmp_path: Path) -> 
         log.configure(
             config,
             console_level=logging.WARNING,
-            settings=LogSettings("info", False, 1, 1),
+            settings=LogSettings("info", False, 1, 1, 30, 365),
             folder=tmp_path,
             registry=SecretRegistry(),
         )
     assert raised.value.message_key == "config_invalid"
+
+
+_WRITER = """
+import logging, sys
+from app.platform.log import SharedFileHandler
+handler = SharedFileHandler(sys.argv[1], maxBytes=2000, backupCount=500, encoding="utf-8")
+handler.setFormatter(logging.Formatter("%(message)s"))
+logger = logging.getLogger("writer")
+logger.addHandler(handler)
+logger.setLevel(logging.INFO)
+for number in range(400):
+    logger.info("%s %04d %s", sys.argv[2], number, "x" * 30)
+"""
+
+
+def test_several_processes_share_one_rotating_log_without_losing_a_line(tmp_path: Path) -> None:
+    """The web workers, the worker process and the jobs write the same files (LOG-08, UI-02)."""
+    log = tmp_path / "app.log"
+    writers = [
+        subprocess.Popen([sys.executable, "-c", _WRITER, str(log), name])  # noqa: S603
+        for name in ("a", "b", "c")
+    ]
+    assert [writer.wait(60) for writer in writers] == [0, 0, 0]
+    files = sorted(tmp_path.glob("app.log*"))
+    lines = [line for path in files for line in path.read_text(encoding="utf-8").splitlines()]
+    assert len(files) > 10  # it did rotate, many times
+    assert sorted(lines) == sorted(
+        f"{name} {number:04d} {'x' * 30}" for name in "abc" for number in range(400)
+    )
+    assert all(path.stat().st_size <= 2000 for path in files)

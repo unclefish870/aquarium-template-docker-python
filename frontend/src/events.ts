@@ -1,12 +1,22 @@
-// The events of the status page (LOG-09), as the server's JSON endpoint delivers them.
+// The events of the status page (LOG-09), from the API's event table (GET /api/v1/events, UI-18).
 
-/** One event; the server formats the time in the page's language. */
+/** One event as the views show it: the time in local time, the fields as `name=value`. */
 export interface EventEntry {
   time: string;
   level: string;
   event: string;
   error_id: string | null;
   details: string[];
+}
+
+/** One event as the API delivers it, oldest first. */
+export interface StoredEvent {
+  id: number;
+  at: string;
+  level: string;
+  event: string;
+  error_id: string | null;
+  fields: Record<string, string | number | boolean | null>;
 }
 
 /** Loads the events, newest first. A redirect to the login (the session ended) is a failure. */
@@ -18,8 +28,26 @@ export async function loadEvents(source: string): Promise<EventEntry[]> {
   if (!response.ok) {
     throw new Error(`${source}: HTTP ${response.status}`);
   }
-  const body = (await response.json()) as { events: EventEntry[] };
-  return body.events;
+  const body = (await response.json()) as { events: StoredEvent[] };
+  return body.events.map(shown).reverse();
+}
+
+/** An event as the views show it. */
+export function shown(entry: StoredEvent): EventEntry {
+  return {
+    time: localTime(new Date(entry.at)),
+    level: entry.level,
+    event: entry.event,
+    error_id: entry.error_id,
+    details: Object.entries(entry.fields).map(([name, value]) => `${name}=${String(value)}`),
+  };
+}
+
+/** `YYYY-MM-DD HH:MM` in local time, as the CLI and the pages write times. */
+function localTime(at: Date): string {
+  const two = (value: number): string => String(value).padStart(2, "0");
+  const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `${day} ${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
 /** Counts the events per level, in the order the levels first appear. */

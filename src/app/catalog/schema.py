@@ -34,6 +34,11 @@ def json_schema(result: type) -> JsonSchema:
     return schema
 
 
+def object_schema(hint: type) -> JsonSchema:
+    """Returns the JSON Schema of a dataclass nested in a result, without `schema_version`."""
+    return _schema(hint)
+
+
 def to_json(result: object, schema_version: int) -> dict[str, JsonValue]:
     """Returns a result as a JSON object with its `schema_version` first.
 
@@ -53,6 +58,98 @@ def to_json(result: object, schema_version: int) -> dict[str, JsonValue]:
         field.name: _value(getattr(result, field.name)) for field in dataclasses.fields(result)
     }
     return {"schema_version": schema_version, **fields}
+
+
+def from_json[T](result: type[T], value: JsonValue) -> T:
+    """Builds a result again from its JSON object, the reverse of `to_json`.
+
+    A queued job stores its result as JSON; the CLI that waits for it reads it back to show it
+    like any other result.
+
+    Args:
+        result: The result dataclass of the command.
+        value: The JSON object; `schema_version` is ignored.
+
+    Returns:
+        The result.
+
+    Raises:
+        TypeError: The value does not fit the type.
+    """
+    if not isinstance(value, dict):
+        raise TypeError(f"{result.__name__} needs an object")
+    built = _build(result, {k: v for k, v in value.items() if k != "schema_version"})
+    if not isinstance(built, result):
+        raise TypeError(result.__name__)
+    return built
+
+
+def _build(hint: Any, value: JsonValue) -> object:  # noqa: PLR0911 - one return per JSON type
+    if hint is JsonValue:
+        return value
+    if isinstance(hint, TypeAliasType):
+        return _build(hint.__value__, value)
+    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if origin is UnionType or origin is typing.Union:
+        return _build_union(args, value)
+    if origin is Literal:
+        if value not in args:
+            raise TypeError(f"{value!r} is none of {args!r}")
+        return value
+    if origin in {tuple, list, Mapping, dict}:
+        return _build_collection(origin, args, value)
+    if dataclasses.is_dataclass(hint) and isinstance(hint, type):
+        if not isinstance(value, dict):
+            raise TypeError(f"{hint.__name__} needs an object")
+        hints = typing.get_type_hints(hint)
+        given = (field.name for field in dataclasses.fields(hint) if field.init)  # not derived ones
+        return hint(**{name: _build(hints[name], value.get(name)) for name in given})
+    return _build_scalar(hint, value)
+
+
+def _build_collection(origin: Any, args: tuple[Any, ...], value: JsonValue) -> object:
+    if origin is tuple or origin is list:
+        if not isinstance(value, list):
+            raise TypeError(f"{origin.__name__} needs a list")
+        items = [_build(args[0], item) for item in value]
+        return tuple(items) if origin is tuple else items
+    if not isinstance(value, dict):
+        raise TypeError(f"{value!r} is no object for a mapping")
+    return {key: _build(args[1], item) for key, item in value.items()}
+
+
+def _build_union(arms: tuple[Any, ...], value: JsonValue) -> object:
+    """The first arm the value fits; `None` fits only `None`."""
+    if value is None and NoneType in arms:
+        return None
+    for arm in arms:
+        if arm is NoneType:
+            continue
+        try:
+            return _build(arm, value)
+        except TypeError, ValueError:
+            continue
+    raise TypeError(f"{value!r} fits none of {arms!r}")
+
+
+def _build_scalar(hint: Any, value: JsonValue) -> object:  # noqa: PLR0911 - one return per type
+    if isinstance(hint, type) and issubclass(hint, Enum):
+        return hint(value)
+    if hint is NoneType and value is None:
+        return None
+    if hint is bool and isinstance(value, bool):
+        return value
+    if hint is int and isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if hint is float and isinstance(value, int | float) and not isinstance(value, bool):
+        return float(value)
+    if hint is str and isinstance(value, str):
+        return value
+    if hint is Path and isinstance(value, str):
+        return Path(value)
+    if hint is datetime and isinstance(value, str):
+        return datetime.fromisoformat(value)
+    raise TypeError(f"{value!r} is no {hint!r}")
 
 
 def _value(value: object) -> JsonValue:  # noqa: PLR0911 - one return per JSON type
@@ -76,6 +173,8 @@ def _value(value: object) -> JsonValue:  # noqa: PLR0911 - one return per JSON t
 
 
 def _schema(hint: Any) -> JsonSchema:  # noqa: PLR0911 - one return per JSON type
+    if hint is JsonValue:  # a stored result of any command, for example a job's
+        return {}
     if isinstance(hint, TypeAliasType):
         return _schema(hint.__value__)
     origin, args = typing.get_origin(hint), typing.get_args(hint)

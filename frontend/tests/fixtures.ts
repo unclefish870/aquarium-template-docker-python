@@ -1,5 +1,5 @@
 // Events and texts as the server hands them over.
-import type { EventEntry } from "../src/events";
+import type { EventEntry, StoredEvent } from "../src/events";
 import type { Texts } from "../src/texts";
 
 export const EVENTS: EventEntry[] = [
@@ -48,14 +48,31 @@ export const TEXTS: Texts = {
   "vue.app.nav": "Views",
 };
 
-/** Answers fetch with the events, or fails as a redirect to the login would. */
+/** Answers fetch with the events as the API sends them, or fails as a redirect to the login would. */
 export function answerWith(events: EventEntry[] | "redirect"): typeof fetch {
   return async () => {
     if (events === "redirect") {
       throw new TypeError("Failed to fetch");
     }
-    return new Response(JSON.stringify({ events }), {
-      headers: { "Content-Type": "application/json" },
-    });
+    const stored = events.map((entry, index) => toStored(entry, events.length - index)).reverse();
+    return new Response(
+      JSON.stringify({ schema_version: 1, events: stored, last: events.length }),
+      {
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  };
+}
+
+/** An event of the views as the API would store it; the time is local, as the views show it. */
+function toStored(entry: EventEntry, id: number): StoredEvent {
+  const fields = Object.fromEntries(entry.details.map((detail) => detail.split("=", 2)));
+  return {
+    id,
+    at: `${entry.time.replace(" ", "T")}:00`,
+    level: entry.level,
+    event: entry.event,
+    error_id: entry.error_id,
+    fields,
   };
 }

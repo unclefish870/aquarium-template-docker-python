@@ -1,4 +1,4 @@
-"""Adapter: the undo log in the user database (data/migrations/user/0002_undo_log.sql)."""
+"""Adapter: the undo log in the program database (data/migrations/program/0002_undo_log.sql)."""
 
 from collections.abc import Callable
 from datetime import datetime
@@ -12,7 +12,7 @@ class SqliteUndoLog:
     """Changes in the table `undo_change`.
 
     Args:
-        database: The user database.
+        database: The program database.
         now: The current time, with time zone.
     """
 

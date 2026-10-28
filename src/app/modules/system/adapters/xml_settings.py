@@ -72,16 +72,34 @@ class XmlSettingsRepository:
         self._check_key(key)
         return format_value(parse_value(key, value))
 
-    def store(self, key: str, value: str) -> None:
-        """Stores a validated value; stored values that are no longer valid are dropped (FMT-07)."""
-        self._file.write(self._valid_stored() | {key: value})
+    def version(self) -> int:
+        """Returns the version of the stored settings, which every change raises."""
+        return self._file.revision()
 
-    def remove(self, key: str) -> None:
-        """Removes a stored value; stored values that are no longer valid are dropped (FMT-07)."""
-        self._file.write({k: v for k, v in self._valid_stored().items() if k != key})
+    def store(self, key: str, value: str, *, version: int | None = None) -> None:
+        """Stores a validated value; stored values that are no longer valid are dropped (FMT-07).
+
+        Raises:
+            ChangedMeanwhileError: The settings are no longer at `version`.
+        """
+        self._file.update(lambda stored: self._valid(stored) | {key: value}, expected=version)
+
+    def remove(self, key: str, *, version: int | None = None) -> None:
+        """Removes a stored value; stored values that are no longer valid are dropped (FMT-07).
+
+        Raises:
+            ChangedMeanwhileError: The settings are no longer at `version`.
+        """
+        self._file.update(
+            lambda stored: {k: v for k, v in self._valid(stored).items() if k != key},
+            expected=version,
+        )
 
     def _valid_stored(self) -> dict[str, str]:
-        return valid_user_values(self._config, self._file.read())
+        return self._valid(self._file.read())
+
+    def _valid(self, stored: Mapping[str, str]) -> dict[str, str]:
+        return valid_user_values(self._config, stored)
 
     def _check_key(self, key: str) -> None:
         if key not in setting_keys():

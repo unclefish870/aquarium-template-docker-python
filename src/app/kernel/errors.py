@@ -42,6 +42,18 @@ class DomainError(AppError):
     caused_by_input = True
 
 
+class NotAllowedError(DomainError):
+    """The requester may not do this, for example change another account's password (SEC-09)."""
+
+
+class NotFoundError(DomainError):
+    """The object the command names does not exist, for example a job number (HTTP 404, UI-18)."""
+
+
+class ChangedMeanwhileError(DomainError):
+    """The record changed since the caller read it: its version differs (HTTP 412, UI-18)."""
+
+
 class UnsupportedVersionError(DomainError):
     """Data comes from a newer program version, for example a backup or a settings file."""
 

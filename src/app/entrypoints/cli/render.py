@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.entrypoints.cli import units
+from app.entrypoints.cli.render_accounts import render_account, render_account_list
 from app.entrypoints.cli.render_backup import (
     render_backup,
     render_backup_list,
@@ -22,9 +23,15 @@ from app.entrypoints.cli.render_jobs import (
     render_stop,
 )
 from app.entrypoints.cli.render_protection import render_undo  # aquarium:block data-protection
+from app.entrypoints.cli.render_schedules import render_schedule, render_schedule_list
+
+# aquarium:begin block two-factor
+from app.entrypoints.cli.render_two_factor import render_two_factor, render_two_factor_setup
+
+# aquarium:end block two-factor
 from app.kernel.settings import Source
 from app.modules.example import FileEntry, FileList  # aquarium:block example
-from app.modules.system import HealthReport, SettingsView, StatusReport
+from app.modules.system import HealthReport, ServerStatus, SettingsView, StatusReport
 from app.platform.i18n import Translator
 
 type Renderer = Callable[[Any, Translator], list[str]]
@@ -91,6 +98,42 @@ def render_status(report: StatusReport, t: Translator) -> list[str]:
         )
     if report.same_device:
         lines.append(t.text("status.same_device"))
+    if report.data:
+        parts = ", ".join(f"{part.name} {units.size_text(part.size)}" for part in report.data)
+        total = units.size_text(sum(part.size for part in report.data))
+        lines.append(t.text("status.data", total=total, parts=parts))
+    return [*lines, *_server_lines(report.server, t)]
+
+
+def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
+    """Cores, web workers, threads, memory and the emergency mode (UI-02, CTR-16)."""
+    quota = server.quota or t.text("status.no_quota")
+    lines = [t.text("status.cores", cores=server.cores, quota=quota)]
+    if server.running:
+        threads = "?" if server.threads is None else server.threads
+        lines.append(
+            t.text(
+                "status.web",
+                workers=server.workers,
+                by_cores=server.workers_by_cores,
+                limit=server.threads_limit,
+                threads=threads,
+            )
+        )
+    else:
+        lines.append(t.text("status.web_stopped", by_cores=server.workers_by_cores))
+    if server.memory_used is not None and server.memory_limit:
+        lines.append(
+            t.text(
+                "status.memory",
+                used=units.size_text(server.memory_used),
+                limit=units.size_text(server.memory_limit),
+                pressure=f"{server.memory_pressure or 0:.1f}",
+            )
+        )
+    if server.stage is not None:
+        key = "status.stage_normal" if server.stage == 0 else "status.stage"
+        lines.append(t.text(key, stage=server.stage))
     return lines
 
 
@@ -150,6 +193,18 @@ RENDERERS: dict[str, Renderer] = {
     "dir_file": render_file_list,  # aquarium:block example
     "type_file": render_file,  # aquarium:block example
     "run_checksum": render_job_report,  # aquarium:block example
+    "dir_user": render_account_list,
+    "new_user": lambda report, t: render_account(report, t, "created"),
+    "edit_password": lambda report, t: render_account(report, t, "password"),
+    "del_user": lambda report, t: render_account(report, t, "deleted"),
+    "new_two-factor": render_two_factor_setup,  # aquarium:block two-factor
+    "edit_two-factor": render_two_factor,  # aquarium:block two-factor
+    "del_two-factor": render_two_factor,  # aquarium:block two-factor
+    "dir_schedule": render_schedule_list,
+    "new_schedule": lambda report, t: render_schedule(report, t, "created"),
+    "edit_schedule": lambda report, t: render_schedule(report, t, "changed"),
+    "del_schedule": lambda report, t: render_schedule(report, t, "deleted"),
+    "run_schedule": lambda report, t: render_schedule(report, t, "queued"),
 }
 
 

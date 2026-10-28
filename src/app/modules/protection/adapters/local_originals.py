@@ -3,6 +3,7 @@
 import hashlib
 import secrets
 import shutil
+from collections.abc import Iterable
 from pathlib import Path
 
 from app.kernel.errors import AdapterError
@@ -50,6 +51,21 @@ class LocalOriginals:
             path.unlink(missing_ok=True)
         except OSError as error:
             raise AdapterError("file_unwritable", path=str(path)) from error
+
+    def forget(self, jobs: Iterable[int]) -> None:
+        """Removes the copies of jobs that are removed themselves (DAT-17).
+
+        Raises:
+            AdapterError: A copy cannot be removed; the jobs then stay for the next clean-up.
+        """
+        for job in jobs:
+            folder = self._folder / f"job-{job}"
+            try:
+                shutil.rmtree(folder)
+            except FileNotFoundError:
+                continue
+            except OSError as error:
+                raise AdapterError("file_unwritable", path=str(folder)) from error
 
     def digest(self, path: Path) -> str | None:
         """Returns the SHA-256 of a file now, `None` if it does not exist."""

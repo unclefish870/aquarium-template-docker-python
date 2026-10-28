@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.kernel.errors import SettingsError, UnsupportedVersionError
+from app.kernel.errors import ChangedMeanwhileError, SettingsError, UnsupportedVersionError
 from app.kernel.events import Event
 from app.platform.user_settings import UserSettingsFile
 
@@ -34,6 +34,32 @@ def test_written_values_read_back(file: UserSettingsFile, tmp_path: Path) -> Non
     text = (tmp_path / "settings" / "user_settings.xml").read_text(encoding="utf-8")
     assert text.index("log.level") < text.index("ui.language")
     assert "Managed by the program" in text
+
+
+def test_every_write_raises_the_revision(file: UserSettingsFile) -> None:
+    assert file.revision() == 0  # the template has none
+    file.write({"ui.language": "de"})
+    assert file.update(lambda stored: stored | {"log.level": "debug"}) == 2
+    assert file.revision() == 2
+    assert file.read() == {"ui.language": "de", "log.level": "debug"}
+
+
+def test_a_change_from_an_old_revision_is_refused_and_writes_nothing(
+    file: UserSettingsFile,
+) -> None:
+    file.write({"ui.language": "de"})
+    with pytest.raises(ChangedMeanwhileError) as refused:
+        file.update(lambda _stored: {}, expected=0)
+    assert refused.value.params == {"version": 0, "current": 1}
+    assert file.update(lambda _stored: {}, expected=1) == 2
+    assert file.read() == {}
+
+
+def test_changes_hold_the_lock_file(tmp_path: Path) -> None:
+    lock = tmp_path / "locks" / "settings.lock"
+    file = UserSettingsFile(tmp_path / "user_settings.xml", TEMPLATE, lock=lock)
+    file.write({"ui.language": "de"})
+    assert lock.is_file()
 
 
 def _xml_char(char: str) -> bool:

@@ -2,6 +2,8 @@
 # Installed only from the toolchain: pip install --no-index --require-hashes (CTR-05).
 # Written by scripts/update_toolchain; the building blocks of each line are in config/build/blocks.toml.
 
+adaptive-concurrency==0.1.1 \
+    --hash=sha256:05e598ddb3ebbe443b04d5fc1834b407ef040a382385f0c30e9e9f424507bc3c
 annotated-types==0.8.0 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 anyio==4.15.1 \
@@ -81,6 +83,8 @@ requests-oauthlib==2.0.0 \
 rpds-py==2026.9.1 \
     --hash=sha256:07deecbfce94c78473018bc7d10b337cc651d12df87a1eb2cb3e4024bc9c33d0 \
     --hash=sha256:eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd
+segno==1.6.6 \
+    --hash=sha256:28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7
 six==1.17.0 \
     --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
 sqlparse==0.6.0 \

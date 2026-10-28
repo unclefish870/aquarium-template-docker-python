@@ -1,7 +1,7 @@
 """Fakes for the ports of the jobs module (QUA-09); the contract tests keep the store honest."""
 
 import itertools
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -11,12 +11,27 @@ from app.kernel.errors import DomainError
 from app.modules.jobs import (
     ArgumentValue,
     Counts,
+    Demand,
+    Enqueued,
     ItemContext,
     ItemFailure,
+    JobAttempt,
+    JobFailure,
     JobState,
     JobSummary,
+    QueuedJob,
+    Supply,
+    Taken,
+    Usage,
 )
-from app.modules.jobs.domain.job import ItemResult, ItemState, state_of
+from app.modules.jobs.application.slots import Head, learned
+from app.modules.jobs.domain.job import (
+    ItemResult,
+    ItemState,
+    JobRunningError,
+    share_of,
+    state_of,
+)
 
 MOMENT = datetime(2026, 10, 22, 9, 30, tzinfo=UTC)
 
@@ -32,27 +47,55 @@ class _Item:
 @dataclass
 class _Job:
     id: int
-    task: str
+    command: str
+    task: str | None
     arguments: dict[str, ArgumentValue]
-    status: str = "running"
+    actor: str | None = None
+    way: str = "cli"
+    status: str = "queued"
+    time_limit: int | None = None
     listed: bool = False
     stop: bool = False
     items: dict[str, _Item] = field(default_factory=dict)
+    exit_code: int | None = None
+    result: str | None = None
+    error: JobFailure | None = None
+    priority: int = 0
+    attempt: int = 1
+    due: datetime | None = None
+    created: datetime = MOMENT
+    started: datetime | None = None
+    usage: Usage | None = None
+    attempts: list[JobAttempt] = field(default_factory=list)
+    schedule: str | None = None
+    pid: int | None = None
+    parent: int | None = None
 
 
 class InMemoryJobStore:
-    """Jobs in memory; `alive` lists jobs another process holds."""
+    """Jobs and the queue in memory; `alive` lists jobs whose process runs (it holds the lock).
+
+    `take` puts the job into `alive`; `release` is the job process ending. `now` is the time
+    the store compares due jobs with and stamps starts with.
+    """
 
     def __init__(self) -> None:
         self._jobs: dict[int, _Job] = {}
         self._held: set[int] = set()
         self.alive: set[int] = set()
         self._seq = itertools.count(1)
+        self.shared = 0
+        self.now = MOMENT
 
-    def create(self, task: str, arguments: Mapping[str, ArgumentValue]) -> int:
-        job = len(self._jobs) + 1
-        self._jobs[job] = _Job(job, task, dict(arguments))
-        return job
+    def new(self, task: str = "fake", arguments: Mapping[str, ArgumentValue] | None = None) -> int:
+        """A waiting item job, as `SubmitJob` queues it."""
+        return self.enqueue(
+            f"run_{task}", arguments or {}, task=task, actor=None, way="cli", time_limit=None
+        ).job
+
+    def release(self, job: int) -> None:
+        """The job's process ended: its lock is free."""
+        self.alive.discard(job)
 
     @contextmanager
     def hold(self, job: int) -> Iterator[bool]:
@@ -64,6 +107,14 @@ class InMemoryJobStore:
             yield True
         finally:
             self._held.discard(job)
+
+    @contextmanager
+    def share_data(self) -> Iterator[None]:
+        self.shared += 1
+        try:
+            yield
+        finally:
+            self.shared -= 1
 
     def add_items(self, job: int, items: Iterable[str], batch: int) -> int:  # noqa: ARG002
         added = 0
@@ -124,8 +175,11 @@ class InMemoryJobStore:
             }
         )
         alive = job in self._held or job in self.alive
-        state = state_of(found.status, alive=alive, failed=counts.failed)
-        return JobSummary(job, found.task, state, MOMENT, MOMENT, counts)
+        state = state_of(found.status, alive=alive, failed=counts.failed, exit_code=found.exit_code)
+        return JobSummary(
+            job, found.command, found.task, state, MOMENT, MOMENT, counts, found.exit_code,
+            found.actor, found.attempt, found.schedule,
+        )  # fmt: skip
 
     def arguments(self, job: int) -> Mapping[str, ArgumentValue]:
         return self._jobs[job].arguments
@@ -156,13 +210,200 @@ class InMemoryJobStore:
             )
         )
 
-    def jobs(self, state: JobState | None, limit: int | None) -> tuple[JobSummary, ...]:
-        summaries = [self.summary(job) for job in sorted(self._jobs, reverse=True)]
+    def jobs(
+        self,
+        state: JobState | None,
+        limit: int | None,
+        *,
+        after: int | None = None,
+        oldest_first: bool = False,
+        schedule: str | None = None,
+    ) -> tuple[JobSummary, ...]:
+        numbers = sorted(self._jobs, reverse=not oldest_first)
+        if schedule is not None:
+            numbers = [n for n in numbers if self._jobs[n].schedule == schedule]
+        if after is not None:
+            numbers = [n for n in numbers if (n > after if oldest_first else n < after)]
+        summaries = [self.summary(job) for job in numbers]
         found = [s for s in summaries if s is not None and (state is None or s.state is state)]
         return tuple(found[:limit])
 
     def running(self) -> tuple[int, ...]:
-        return tuple(job.id for job in self.jobs(JobState.RUNNING, None))
+        return tuple(sorted(self.alive | self._held))
+
+    # The queue (QueueStore).
+
+    def enqueue(  # noqa: PLR0913 - as the port
+        self,
+        command: str,
+        arguments: Mapping[str, ArgumentValue],
+        *,
+        task: str | None,
+        actor: str | None,
+        way: str,
+        time_limit: int | None,
+        priority: int = 0,
+        due: datetime | None = None,
+        schedule: str | None = None,
+    ) -> Enqueued:
+        share = share_of(actor, way)
+        for found in sorted(self._jobs.values(), key=lambda j: j.id):
+            same = (found.command, found.arguments, share_of(found.actor, found.way))
+            if found.status == "queued" and not found.stop and same == (command, arguments, share):
+                return Enqueued(found.id, merged=True)
+        job = max(self._jobs, default=0) + 1
+        self._jobs[job] = _Job(
+            job, command, task, dict(arguments), actor, way, time_limit=time_limit,
+            priority=priority, due=due, created=self.now, schedule=schedule,
+        )  # fmt: skip
+        return Enqueued(job)
+
+    def take(self, job: int | None = None) -> Taken | None:
+        waiting = sorted(n for n, j in self._jobs.items() if j.status == "queued" and self._due(j))
+        for candidate in waiting:
+            if (job is not None and candidate != job) or candidate in self._held:
+                continue
+            self._jobs[candidate].status = "running"
+            self._jobs[candidate].started = self.now
+            self.alive.add(candidate)
+            found = self.get(candidate)
+            assert found is not None
+            return Taken(found, -1)
+        return None
+
+    def heads(self, now: datetime) -> tuple[Head, ...]:
+        firsts: dict[str, _Job] = {}
+        for found in sorted(self._jobs.values(), key=lambda j: (-j.priority, j.id)):
+            if found.status == "queued" and (found.due is None or found.due <= now):
+                firsts.setdefault(share_of(found.actor, found.way), found)
+        heads = []
+        for share, found in firsts.items():
+            starts = [
+                j.started
+                for j in self._jobs.values()
+                if j.started is not None and share_of(j.actor, j.way) == share
+            ]
+            queued = self.get(found.id)
+            assert queued is not None
+            heads.append(Head(queued, max(starts, default=None)))
+        return tuple(heads)
+
+    def demands(self, commands: Collection[str]) -> Mapping[str, Demand]:
+        found: dict[str, Demand] = {}
+        for command in commands:
+            runs = [
+                (j.usage.cpu_seconds, j.usage.max_rss, j.usage.seconds)
+                for j in sorted(self._jobs.values(), key=lambda j: -j.id)
+                if j.command == command and j.usage is not None
+            ][:5]
+            if runs:
+                found[command] = learned(runs)
+        return found
+
+    def record_usage(self, job: int, usage: Usage) -> None:
+        self._jobs[job].usage = usage
+
+    def retry(self, job: int, failure: JobFailure, due: datetime) -> bool:
+        found = self._jobs[job]
+        if found.stop:
+            found.status, found.stop = "stopped", False
+            found.exit_code, found.error = failure.exit_code, failure
+            return False
+        found.attempts.append(JobAttempt(found.attempt, self.now, failure))
+        found.status, found.stop, found.attempt, found.due = "queued", False, found.attempt + 1, due
+        found.exit_code, found.result, found.error = None, None, None
+        return True
+
+    def attempts(self, job: int) -> tuple[JobAttempt, ...]:
+        return tuple(self._jobs[job].attempts)
+
+    def _due(self, job: _Job) -> bool:
+        return job.due is None or job.due <= self.now
+
+    def get(self, job: int) -> QueuedJob | None:
+        found = self._jobs.get(job)
+        summary = self.summary(job)
+        if found is None or summary is None:
+            return None
+        return QueuedJob(
+            found.id, found.command, found.task, dict(found.arguments), found.actor, found.way,
+            summary.state, found.time_limit, found.exit_code, found.result, found.error,
+            found.priority, found.attempt, found.created, found.started,
+        )  # fmt: skip
+
+    def requeue(self, job: int, *, retry: bool) -> int:
+        found = self._jobs[job]
+        if found.status == "queued" or (found.status == "running" and job in self.alive):
+            raise JobRunningError(f"job_{found.status}", job=job)
+        reset = self.reset_failed(job) if retry else 0
+        found.status, found.stop, found.exit_code, found.result, found.error = (
+            "queued", False, None, None, None
+        )  # fmt: skip
+        found.attempt, found.due = 1, None
+        return reset
+
+    def complete(
+        self,
+        job: int,
+        *,
+        status: str,
+        exit_code: int,
+        result: str | None = None,
+        error: JobFailure | None = None,
+    ) -> None:
+        found = self._jobs[job]
+        found.status, found.stop = status, False
+        found.exit_code, found.result, found.error = exit_code, result, error
+
+    def cancel(self, job: int) -> bool:
+        found = self._jobs[job]
+        if found.status != "queued":
+            return False
+        found.status, found.stop, found.exit_code = "stopped", False, 130
+        return True
+
+    def stopped(self, job: int, error: JobFailure | None = None) -> None:
+        found = self._jobs[job]
+        if found.status == "finished":
+            return
+        found.status, found.stop = "stopped", False
+        found.exit_code = error.exit_code if error else (found.exit_code or 130)
+        found.error = error or found.error
+
+    def started(self, job: int, pid: int, parent: int) -> None:
+        self._jobs[job].pid, self._jobs[job].parent = pid, parent
+
+    def left_behind(self) -> tuple[tuple[QueuedJob, int, int], ...]:
+        return tuple(
+            (queued, found.pid, found.parent)
+            for job, found in sorted(self._jobs.items())
+            if found.status == "running"
+            and found.pid is not None
+            and found.parent is not None
+            and job in self.alive
+            and (queued := self.get(job)) is not None
+        )
+
+    def interrupt(self, job: int) -> None:
+        found = self._jobs[job]
+        if found.status != "finished":
+            found.status, found.stop = "running", False
+
+    def interrupted(self) -> tuple[QueuedJob, ...]:
+        found = (self.get(job) for job in sorted(self._jobs))
+        return tuple(j for j in found if j is not None and j.state is JobState.INTERRUPTED)
+
+    def restored(self, job: QueuedJob, *, exit_code: int, result: str) -> int:
+        for found in self._jobs.values():
+            if found.status in {"queued", "running"}:
+                found.status, found.exit_code = "stopped", 130
+                found.error = JobFailure("job_restored", {}, 130)
+        number = job.id if job.id not in self._jobs else max(self._jobs) + 1
+        self._jobs[number] = _Job(
+            number, job.command, job.task, dict(job.arguments), job.actor, job.way, "finished",
+            job.time_limit, exit_code=exit_code, result=result,
+        )  # fmt: skip
+        return number
 
 
 class FakeTask:
@@ -210,3 +451,85 @@ class FakeInterruption:
     @contextmanager
     def watch(self) -> Iterator[Callable[[], bool]]:
         yield lambda: self._fired
+
+
+class FakeProcess:
+    """A job process that ends when the test or a signal says so; it records the signals."""
+
+    def __init__(self, store: InMemoryJobStore, job: int, *, ends_on_term: bool) -> None:
+        self._store = store
+        self.job = job
+        self.code: int | None = None
+        self.signals: list[str] = []
+        self._ends_on_term = ends_on_term
+        self.used: tuple[float, int] | None = None
+        self.pid = 1000 + job
+        self.parent = 7  # the worker process that started it
+
+    def poll(self) -> int | None:
+        return self.code
+
+    def terminate(self) -> None:
+        self.signals.append("TERM")
+        if self._ends_on_term:
+            self.end(130)
+
+    def kill(self) -> None:
+        self.signals.append("KILL")
+        self.end(-9)
+
+    def usage(self) -> tuple[float, int] | None:
+        return self.used if self.code is not None else None
+
+    def end(self, code: int = 0) -> None:
+        """The process exits; its lock is free."""
+        if self.code is None:
+            self.code = code
+            self._store.release(self.job)
+
+
+class FakeProcesses:
+    """Starts fake job processes; `ends_on_term` decides whether SIGTERM ends them."""
+
+    def __init__(self, store: InMemoryJobStore, *, ends_on_term: bool = True) -> None:
+        self._store = store
+        self.ends_on_term = ends_on_term
+        self.started: dict[int, FakeProcess] = {}
+        self.parents: dict[int, int] = {}
+        """The current parent of each process another executor started; missing: its starter."""
+        self.ended_left: list[int] = []
+
+    def end_left(self, pid: int, parent: int, grace: float) -> bool:  # noqa: ARG002
+        if self.parents.get(pid, parent) == parent:
+            return False
+        self.ended_left.append(pid)
+        self._store.release(pid - 1000)
+        return True
+
+    def start(self, job: int, lock: int) -> FakeProcess:  # noqa: ARG002
+        process = FakeProcess(self._store, job, ends_on_term=self.ends_on_term)
+        self.started[job] = process
+        return process
+
+
+class FakeCapacity:
+    """What the container offers, as the test sets it in `offer`."""
+
+    def __init__(self, cores: int = 4) -> None:
+        self.offer = Supply(cores)
+
+    def supply(self) -> Supply:
+        return self.offer
+
+
+class Clock:
+    """Monotonic seconds that only move when a test moves them."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds

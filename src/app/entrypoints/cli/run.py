@@ -6,15 +6,24 @@ same (CLI-09).
 
 import argparse
 import logging
+import signal
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from types import FrameType
 from typing import Protocol
 
 from app.catalog.commands import COMMANDS, HEALTH
-from app.catalog.model import ERROR_SCHEMA_VERSION, Command, ErrorOutput, ErrorReport, Kind
-from app.catalog.schema import to_json
-from app.entrypoints.application import Application, StartOptions, Terminal
+from app.catalog.model import (
+    ERROR_SCHEMA_VERSION,
+    Command,
+    ErrorOutput,
+    ErrorReport,
+    Kind,
+    asks_first,
+)
+from app.catalog.schema import from_json, to_json
+from app.entrypoints.application import Application, StartOptions, Terminal, perform
 from app.entrypoints.cli.help import (
     HELP_SCHEMA_VERSION,
     catalog_json,
@@ -37,11 +46,18 @@ from app.entrypoints.cli.render import RENDERERS
 from app.kernel.errors import AppError, InvocationError, new_error_id
 from app.kernel.events import Event, ItemCounts
 from app.kernel.exit_codes import ExitCode, ExitStatus
+from app.kernel.requester import TERMINAL
+from app.modules.jobs import CONTINUING, JobState, QueuedJob
 from app.modules.system import CheckResult, HealthReport
+from app.platform.audit import Way
+from app.platform.files import parse_json
 from app.platform.i18n import Translator
 from app.platform.log import as_fields, console_level
 
 logger = logging.getLogger(__name__)
+# How often the CLI looks at the job it waits for, and when it says that the job still waits.
+_WAIT_SECONDS = 0.5
+_WAITING_NOTE_SECONDS = 2.0
 # Global options a session such as `serve` or `manage` cannot honour.
 _NOT_FOR_SESSIONS = (("--dry-run", "dry_run"), ("--json", "json"), ("--yes", "yes"))
 
@@ -77,8 +93,14 @@ def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None
         prepare_data=not peek and (command is None or command.prepares_data),
         check_volume=not peek and (command is None or command.checks_volume),
     )
+    if service and not peek:
+        # `serve` is PID 1, for which the kernel ignores SIGTERM without a handler; from here on
+        # `docker stop` ends it at once, also during the migrations of the start (CTR-15).
+        signal.signal(signal.SIGTERM, _stop_service)
     try:
         app = starter.start(start)
+    except KeyboardInterrupt:  # SIGTERM or Ctrl+C during the start; a migration rolled back
+        return ExitCode.ABORTED
     except AppError as error:
         return _start_failed(argv, options, starter, terminal, error)
     except Exception as error:  # ARC-10: anything unexpected still gets an ID and a message
@@ -223,21 +245,142 @@ def _call(
         if arg.kind is not Kind.SECRET
     }
     arguments |= _secrets(command, output, terminal)
+    if command.requester:
+        arguments["requester"] = TERMINAL  # the terminal counts as an administrator
     if command.dry_run:
         arguments["dry_run"] = options.dry_run
-    if command.confirm and not options.dry_run and not options.yes:
+    if asks_first(command, arguments, app.commands) and not options.dry_run and not options.yes:
         refused = _confirm(command, action, arguments, output, terminal)
         if refused is not None:
             return refused, None
-    outcome = action(**arguments)
-    if command.dry_run and options.dry_run:
+    queue = app.queue
+    dry_run = command.dry_run and options.dry_run
+    if command.queued and not dry_run and queue is not None and queue.usable(command):
+        level = _console_level(options) or logging.WARNING
+        return _queued(app, command, arguments, output, as_json=options.json, level=level)
+    outcome = perform(
+        app, command, lambda: action(**arguments), way=Way.CLI, actor=None, arguments=arguments
+    )
+    if dry_run:
         output.message("cli.dry_run")
     if options.json:
         output.json(to_json(outcome, command.schema_version))
     else:
         output.lines(RENDERERS[command.key](outcome, output.translator))
+        following = getattr(outcome, "next", None) if command.paged else None
+        if following:
+            output.message("cli.next_page", after=following)
     code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
     return code, outcome
+
+
+def _queued(  # noqa: PLR0913 - what the wait needs of the call
+    app: Application,
+    command: Command,
+    arguments: Mapping[str, object],
+    output: Output,
+    *,
+    as_json: bool,
+    level: int,
+) -> tuple[ExitCode, object]:
+    """Queues a long-running command, waits for its job and shows its result.
+
+    The worker process of `serve` runs the job; without `serve` this process starts the job
+    process itself. Ctrl+C stops the job, a second Ctrl+C stops waiting.
+
+    Returns:
+        The job's exit code and the command's result, `None` without one.
+    """
+    queue = app.queue
+    assert queue is not None  # noqa: S101 - checked by the caller
+    if command.key in CONTINUING:  # the job keeps its account; the audit names who continued it
+        job = perform(
+            app,
+            command,
+            lambda: queue.submit(command, arguments, requester=TERMINAL, way=Way.CLI),
+            way=Way.CLI,
+            actor=None,
+            arguments=arguments,
+        )
+    else:
+        job = queue.submit(command, arguments, requester=TERMINAL, way=Way.CLI)
+    with queue.interruption.watch() as interrupted:
+        ran = not queue.worker_runs() and queue.executor(level).run_one(job, interrupted)
+        ended = queue.store.get(job) if ran else _wait(app, job, interrupted, output)
+    if command.replaces_data and ended is not None and ended.command != command.key:
+        ended = None  # the restored job table has another job of that number
+    return _job_outcome(app, command, job, ended, output, as_json=as_json)
+
+
+def _wait(
+    app: Application, job: int, interrupted: Callable[[], bool], output: Output
+) -> QueuedJob | None:
+    """Waits until the worker process of `serve` has run the job."""
+    queue = app.queue
+    assert queue is not None  # noqa: S101 - checked by the caller
+    started = time.monotonic()
+    asked = noted = False
+    attempt = 1
+    while True:
+        found = queue.store.get(job)
+        if found is None or found.ended:
+            return found
+        if found.attempt > attempt:  # it failed and waits for its next attempt
+            attempt = found.attempt
+            output.message("cli.job_retry", job=job, attempt=attempt)
+        if interrupted() and not asked:
+            asked = True
+            queue.request_stop(job)
+            queue.store.cancel(job)  # a waiting job ends at once
+        waiting = found.state is JobState.QUEUED
+        if not noted and waiting and time.monotonic() - started >= _WAITING_NOTE_SECONDS:
+            noted = True
+            output.message("cli.job_waiting", job=job)
+        time.sleep(_WAIT_SECONDS)
+
+
+def _job_outcome(  # noqa: PLR0913 - what showing the job needs
+    app: Application,
+    command: Command,
+    job: int,
+    ended: QueuedJob | None,
+    output: Output,
+    *,
+    as_json: bool,
+) -> tuple[ExitCode, object]:
+    """Shows the result and the error of a job that ended, like a command run at once."""
+    t = output.translator
+    if ended is None:
+        output.error(t.text("error.job_not_found", job=job))
+        return ExitCode.UNEXPECTED, None
+    outcome: object = None
+    if ended.result is not None and command.result is not None:
+        outcome = from_json(command.result, parse_json(ended.result))
+        if as_json:
+            output.json(to_json(outcome, command.schema_version))
+        else:
+            output.lines(RENDERERS[command.key](outcome, t))
+    error = ended.error
+    if error is not None:
+        text = t.text(f"error.{error.key}", **error.params)
+        if error.error_id is not None:
+            text = f"{text} {_log_hint(app, t)}"
+        code = _exit_code(error.exit_code)
+        _report(output, text, code, error.error_id, as_json=as_json and outcome is None)
+    elif outcome is None:
+        output.message(f"cli.job_{ended.state.value}", job=job)
+    if ended.exit_code is not None:
+        return _exit_code(ended.exit_code), outcome
+    if error is not None:
+        return _exit_code(error.exit_code), outcome
+    return ExitCode.ABORTED if ended.state is JobState.STOPPED else ExitCode.UNEXPECTED, outcome
+
+
+def _exit_code(code: int) -> ExitCode:
+    try:
+        return ExitCode(code)
+    except ValueError:
+        return ExitCode.UNEXPECTED
 
 
 def _secrets(command: Command, output: Output, terminal: Terminal) -> dict[str, str]:
@@ -341,6 +484,20 @@ def _app_error(app: Application, error: AppError, output: Output, *, as_json: bo
         as_json=as_json,
     )
     return error.exit_code
+
+
+def report_failure(app: Application, error: Exception, output: Output) -> ExitCode:
+    """Reports an error of work outside a command line as a command's error (ARC-10).
+
+    Call it in the `except` block, so that an unexpected error keeps its traceback for the log.
+    """
+    if isinstance(error, AppError):
+        return _app_error(app, error, output, as_json=False)
+    return _unexpected_error(app, output, as_json=False)
+
+
+def _stop_service(_number: int, _frame: FrameType | None) -> None:
+    raise KeyboardInterrupt
 
 
 def _unexpected_error(app: Application, output: Output, *, as_json: bool) -> ExitCode:

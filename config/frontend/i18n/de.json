@@ -17,7 +17,14 @@
     "confirm_yes": "j,ja,y,yes",
     "dry_run": "Probelauf: nichts wurde geändert.",
     "secret": "{name}:",
-    "secret_again": "{name} (wiederholen):"
+    "secret_again": "{name} (wiederholen):",
+    "next_page": "Weiter auf der nächsten Seite: --after {after}",
+    "job_waiting": "Job {job} wartet in der Warteschlange auf andere Jobs; Strg+C nimmt ihn heraus.",
+    "job_retry": "Job {job} ist gescheitert und wird gleich erneut versucht (Versuch {attempt}); Strg+C nimmt ihn heraus.",
+    "job_stopped": "Job {job} wurde angehalten.",
+    "job_interrupted": "Job {job} wurde unterbrochen; resume job {job} setzt ihn fort.",
+    "job_failed": "Job {job} ist fehlgeschlagen; type job {job} zeigt den Grund.",
+    "job_finished": "Job {job} ist fertig."
   },
   "option": {
     "help": "Hilfe zum Programm oder zum Befehl anzeigen",
@@ -65,17 +72,18 @@
     },
     "dir_file": {
       "summary": "die Dateien eines Ordners auflisten",
-      "description": "Listet die Dateien und Ordner direkt in einem Ordner unter /data, /backups oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "description": "Listet die Dateien und Ordner direkt in einem Ordner unter /data, /backups, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
       "arguments": {
         "path": "der Ordner",
         "sort": "nach Name, Datum oder Größe sortieren; Datum und Größe zeigen das Neueste und Größte zuerst",
         "reverse": "die Reihenfolge umkehren",
-        "limit": "nur so viele Einträge zeigen"
+        "limit": "nur so viele Einträge zeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
     },
     "type_file": {
       "summary": "eine Datei anzeigen",
-      "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data, /backups oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data, /backups, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
       "arguments": {
         "path": "die Datei oder der Ordner"
       }
@@ -92,8 +100,10 @@
       "description": "Listet die Jobs auf, die neuesten zuerst, mit ihrem Zustand und wie viele Elemente erledigt, übersprungen, fehlgeschlagen und offen sind. Ein unterbrochener Job ist einer, dessen Prozess endete, ohne ihn abzuschließen, etwa nach einem Absturz; resume job setzt ihn fort.",
       "arguments": {
         "status": "nur Jobs in diesem Zustand",
+        "schedule": "nur die Läufe dieses Zeitplans",
         "reverse": "die ältesten zuerst",
-        "limit": "nur so viele Jobs anzeigen"
+        "limit": "nur so viele Jobs anzeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
     },
     "type_job": {
@@ -135,7 +145,7 @@
       "summary": "für jede Datei in einem Ordner eine Prüfsummendatei schreiben",
       "description": "Schreibt <datei>.sha256 neben jede Datei unter dem Ordner, im Format von sha256sum, sodass sha256sum -c die Dateien später prüfen kann. Läuft als Job: Strg+C oder docker stop speichert den Fortschritt, resume job setzt fort. Eine aktuelle Prüfsummendatei wird übersprungen; eine veraltete wird vor dem Ersetzen aufbewahrt, sodass undo job sie zurückholt.",
       "arguments": {
-        "folder": "der Ordner, unter /data oder einem eingerichteten Ordner"
+        "folder": "der Ordner, unter /storage oder einem beschreibbaren externen Ordner"
       }
     },
     "backup": {
@@ -147,7 +157,8 @@
       "description": "Listet die Sicherungen in /backups auf, die neuesten zuerst, mit Zeit und Größe. Warnt, wenn /backups auf derselben Platte liegt wie /data.",
       "arguments": {
         "reverse": "die ältesten zuerst",
-        "limit": "nur so viele Sicherungen anzeigen"
+        "limit": "nur so viele Sicherungen anzeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
     },
     "verify": {
@@ -170,9 +181,102 @@
     },
     "manage": {
       "summary": "einen Django-Verwaltungsbefehl ausführen",
-      "description": "Führt einen Befehl von Djangos manage.py aus, zum Beispiel createsuperuser oder changepassword <name>. Alles nach manage geht unverändert an Django; die eigenen Optionen des Programms stehen davor. Die Datenbank der Weboberfläche wird zuerst auf den neuesten Stand gebracht.",
+      "description": "Führt einen der Wartungsbefehle von Django für seine Datenbank web.sqlite aus: migrate, showmigrations, check oder clearsessions. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Konten werden mit new user, edit password und del user verwaltet.",
       "arguments": {
         "arguments": "der Django-Befehl und seine Argumente"
+      }
+    },
+    "dir_user": {
+      "summary": "die Konten auflisten",
+      "description": "Listet jedes Konto mit seiner letzten Anmeldung und markiert Administratoren und Konten mit zweitem Faktor.",
+      "arguments": {
+        "limit": "nur so viele Konten zeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
+      }
+    },
+    "new_user": {
+      "summary": "ein Konto anlegen",
+      "description": "Legt ein Konto an, das sich an der Weboberfläche anmeldet. Das Passwort wird zweimal ohne Anzeige abgefragt oder aus einer Zeile der Standardeingabe gelesen; es muss die Passwortregeln erfüllen. Mit --admin ist das Konto Administrator. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "der Name, mit dem sich das Konto anmeldet: Buchstaben, Ziffern und @ . + - _",
+        "password": "das Passwort des Kontos, abgefragt, nie auf der Befehlszeile",
+        "admin": "das Konto zum Administrator machen"
+      }
+    },
+    "edit_password": {
+      "summary": "ein Passwort ändern",
+      "description": "Setzt ein neues Passwort. In der Weboberfläche ändert jedes Konto sein eigenes, nachdem es das jetzige bestätigt hat; Administratoren und das Terminal nennen ein anderes Konto. Alle anderen Sitzungen des Kontos werden abgemeldet.",
+      "arguments": {
+        "user": "das Konto; in der Weboberfläche ohne Angabe Ihr eigenes",
+        "password": "das neue Passwort, abgefragt, nie auf der Befehlszeile"
+      }
+    },
+    "del_user": {
+      "summary": "ein Konto löschen",
+      "description": "Löscht ein Konto und meldet es überall ab. Der letzte Administrator wird nie gelöscht. Fragt vorher nach; --dry-run zeigt, was geschähe.",
+      "arguments": {
+        "name": "das Konto"
+      }
+    },
+    "new_two-factor": {
+      "summary": "Zwei-Faktor-Anmeldung einrichten",
+      "description": "Erzeugt ein Geheimnis für Ihr eigenes Konto und zeigt es als QR-Code für eine Authenticator-App. Eingeschaltet wird es erst mit edit two-factor und dem ersten Code. Nur in der Weboberfläche, die Ihr Konto kennt.",
+      "arguments": {}
+    },
+    "edit_two-factor": {
+      "summary": "Zwei-Faktor-Anmeldung einschalten",
+      "description": "Prüft den ersten Code der Authenticator-App und schaltet den zweiten Faktor ein. Zeigt einmalig zehn Wiederherstellungscodes; jeder meldet einmal an, wenn das Gerät verloren ist.",
+      "arguments": {
+        "code": "die sechs Ziffern, die die Authenticator-App zeigt"
+      }
+    },
+    "del_two-factor": {
+      "summary": "Zwei-Faktor-Anmeldung ausschalten",
+      "description": "Vergisst das Geheimnis und die Wiederherstellungscodes; das Konto meldet sich wieder mit seinem Passwort an. Administratoren und das Terminal tun das für ein anderes Konto, dessen Gerät verloren ist.",
+      "arguments": {
+        "user": "das Konto; in der Weboberfläche ohne Angabe Ihr eigenes"
+      }
+    },
+    "dir_schedule": {
+      "summary": "die Zeitpläne auflisten",
+      "description": "Listet jeden Zeitplan nach Namen mit seiner Zeit, seiner Befehlszeile, seinem nächsten Termin und seinem letzten Lauf. dir job --schedule <name> zeigt alle seine Läufe.",
+      "arguments": {
+        "limit": "nur so viele Zeitpläne zeigen",
+        "after": "nach diesem Cursor weitermachen: next der Seite davor"
+      }
+    },
+    "new_schedule": {
+      "summary": "einen Befehl zu festen Zeiten ausführen",
+      "description": "Legt einen Zeitplan an: Der Befehl läuft als Job zu den Zeiten, angegeben als Cron-String in Ortszeit (TZ) oder als @hourly, @daily, @weekly, @monthly, every 15m oder every 6h. Die Befehlszeile ist eine, die die CLI annimmt, ohne Optionen des Programms; nur Befehle, die eingeplant werden können. Ein Konto plant ein, was es selbst ausführen darf. Ein Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Ein Zeitplan überschneidet sich nie mit sich selbst; verpasste Termine laufen einmal nach.",
+      "arguments": {
+        "name": "der Name des Zeitplans: Kleinbuchstaben, Ziffern, - und _",
+        "when": "wann er läuft: ein Cron-String wie \"30 2 * * *\" oder @daily, every 15m und ähnliches",
+        "command": "die Befehlszeile, die er ausführt, zum Beispiel \"run checksum /storage/photos\"",
+        "disabled": "ihn ausgeschaltet anlegen"
+      }
+    },
+    "edit_schedule": {
+      "summary": "einen Zeitplan ändern",
+      "description": "Ändert die Zeit, die Befehlszeile oder ob ein Zeitplan läuft. Ein Konto ändert seine eigenen Zeitpläne, ein Administrator jeden. Ein neuer Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Über die API braucht es die gelesene Version als If-Match.",
+      "arguments": {
+        "name": "der Zeitplan",
+        "when": "die neue Zeit",
+        "command": "die neue Befehlszeile",
+        "enabled": "yes schaltet ihn ein, no aus"
+      }
+    },
+    "del_schedule": {
+      "summary": "einen Zeitplan löschen",
+      "description": "Löscht einen Zeitplan; die Jobs seiner Läufe bleiben. Fragt vorher; --dry-run zeigt, was passieren würde.",
+      "arguments": {
+        "name": "der Zeitplan"
+      }
+    },
+    "run_schedule": {
+      "summary": "einen Zeitplan jetzt ausführen",
+      "description": "Stellt einen Lauf des Befehls des Zeitplans jetzt in die Warteschlange, für das fragende Konto; seine Termine bleiben, wie sie sind.",
+      "arguments": {
+        "name": "der Zeitplan"
       }
     }
   },
@@ -193,7 +297,8 @@
       },
       "web": {
         "allowed_hosts": "Weitere Hostnamen der Oberfläche",
-        "backup_key": "Den Schlüssel der Anmeldungen mitsichern"
+        "backup_key": "Den Schlüssel der Anmeldungen mitsichern",
+        "two_factor_admins": "Administratoren melden sich mit zweitem Faktor an"
       }
     }
   },
@@ -209,7 +314,15 @@
     "volume": "Volume {name} unter {path}: {free} frei, {state}",
     "writable": "beschreibbar",
     "not_writable": "NICHT beschreibbar",
-    "same_device": "Warnung: /backups liegt auf derselben Platte wie /data; eine ausfallende Platte nimmt die Sicherungen mit."
+    "same_device": "Warnung: /backups liegt auf derselben Platte wie /data; eine ausfallende Platte nimmt die Sicherungen mit.",
+    "data": "/data belegt {total}: {parts}",
+    "cores": "Kerne: {cores} (CPU-Quote: {quota})",
+    "no_quota": "keine",
+    "web": "Web: {workers} von {by_cores} Workern, je bis {limit} Threads, jetzt {threads} Threads",
+    "web_stopped": "Web: serve läuft nicht ({by_cores} Worker nach den Kernen)",
+    "memory": "Speicher: {used} von {limit} belegt, Druck {pressure} %",
+    "stage_normal": "Notbetrieb bei Speicherknappheit: aus",
+    "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}"
   },
   "example": {
     "folder_empty": "Der Ordner {path} ist leer.",
@@ -229,6 +342,7 @@
   "jobs": {
     "none": "Es gibt keine Jobs.",
     "state": {
+      "queued": "wartend",
       "running": "läuft",
       "interrupted": "unterbrochen",
       "stopped": "angehalten",
@@ -243,6 +357,9 @@
     "arguments": "Argumente:",
     "failures": "Fehlgeschlagene Elemente:",
     "failure": "{item}: {message}",
+    "error": "Fehler: {message}",
+    "attempts": "Gescheiterte Versuche davor:",
+    "attempt": "Versuch {attempt}, {time}: {message}",
     "report": "Job {job} ({task}): {state}",
     "preview": "Die Aufgabe {task} würde diese Elemente ändern:",
     "more": "… und {count} weitere",
@@ -251,7 +368,8 @@
     "hint_interrupted": "Job {job} dieser Aufgabe wurde unterbrochen; resume job {job} setzt ihn fort.",
     "stop": {
       "running": "Job {job} hält nach den Elementen an, an denen er gerade arbeitet.",
-      "interrupted": "Job {job} ist als angehalten markiert."
+      "interrupted": "Job {job} ist als angehalten markiert.",
+      "queued": "Job {job} wird aus der Warteschlange genommen."
     }
   },
   "undo": {
@@ -306,7 +424,27 @@
     "session": "{command} funktioniert nicht innerhalb der Shell."
   },
   "error": {
+    "account_exists": "Ein Konto namens {user} gibt es schon.",
+    "account_last_admin": "{user} ist der letzte Administrator und kann nicht gelöscht werden; machen Sie zuerst ein anderes Konto zum Administrator.",
+    "account_name_invalid": "{user} ist kein gültiger Kontoname: bis zu 150 Buchstaben, Ziffern und @ . + - _.",
+    "account_needed": "Das Terminal hat kein eigenes Konto; nennen Sie eines: {command}",
+    "account_unknown": "Es gibt kein Konto {user}.",
+    "api_administrators_only": "Nur Admins dürfen diesen Befehl aufrufen.",
+    "api_argument_choice": "Das Argument {name} muss einer dieser Werte sein: {choices}.",
+    "api_argument_invalid": "Das Argument {name} hat den falschen Typ oder steht doppelt da.",
+    "api_argument_missing": "Das Argument {name} fehlt.",
+    "api_argument_unknown": "Der Befehl hat kein Argument {name}.",
+    "api_body_invalid": "Der Body muss ein JSON-Objekt sein.",
+    "api_body_not_json": "Der Body muss JSON sein (Content-Type: application/json).",
+    "api_confirmation_needed": "Dieser Befehl braucht eine Bestätigung: erst mit dry_run aufrufen, dann mit confirm.",
+    "api_limit_too_large": "Das Limit darf höchstens {maximum} sein; weiter geht es mit dem Cursor next.",
+    "api_password_wrong": "Das Passwort ist falsch.",
+    "api_throttled": "Zu viele Aufrufe dieses Befehls; versuchen Sie es in {seconds} Sekunden erneut.",
+    "api_version_invalid": "If-Match nennt keine Version dieses Programms.",
+    "api_version_needed": "Diese Änderung braucht If-Match mit der Version, die der Datensatz beim Lesen hatte.",
+    "api_wait": "Zu viele falsche Passwörter; versuchen Sie es in {seconds} Sekunden erneut.",
     "backup_damaged": "Die Sicherung ist beschädigt: {detail}",
+    "backup_database_damaged": "{path} ist beschädigt ({detail}); es wurde keine Sicherung angelegt. Stellen Sie die letzte gute Sicherung wieder her.",
     "backup_exists": "Eine Sicherung namens {name} gibt es schon; sie wird nie ersetzt.",
     "backup_not_found": "Es gibt keine Sicherung {name} in /backups.",
     "backup_other_program": "Die Sicherung gehört zu einem anderen Programm ({program}).",
@@ -315,11 +453,13 @@
     "backup_too_new": "Die Sicherung stammt von einer neueren Programmversion ({file} hat Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie zuerst das Programm.",
     "backup_unreadable": "{path} kann für die Sicherung nicht gelesen werden.",
     "backup_unwritable": "Die Sicherung kann nicht nach {folder} geschrieben werden. Prüfen Sie den freien Platz und ob die Nutzer-ID des Containers dort schreiben darf.",
+    "changed_meanwhile": "Der Datensatz wurde inzwischen geändert (Version {current}, nicht {version}); lesen Sie ihn neu.",
     "command_unknown": "Unbekannter Befehl: {command}",
     "config_invalid": "Die Konfigurationsdatei {file} ist ungültig: {detail}",
     "config_key_invalid": "In {file}: {key} {detail}.",
     "config_missing": "Die Konfigurationsdatei {file} fehlt oder ist nicht lesbar.",
     "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
+    "cursor_invalid": "Dieser Cursor gehört nicht zu dieser Liste; geben Sie next der vorigen Seite als --after an.",
     "data_volume_fuse": "Der Datenordner {folder} liegt auf einem FUSE-Dateisystem ({type}), etwa Unraids /mnt/user; dort sind die Dateisperren der Datenbanken nicht zuverlässig. Legen Sie /data direkt auf den Pfad der Platte oder des Pools, auf Unraid zum Beispiel /mnt/cache/appdata/<programm> statt /mnt/user/appdata/<programm>.",
     "data_volume_network": "Der Datenordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /data auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/backups, /storage).",
     "data_volume_not_writable": "Das Programm kann im Datenordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
@@ -339,17 +479,28 @@
     "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
     "job_not_found": "Es gibt keinen Job {job}.",
     "job_not_running": "Job {job} läuft nicht; er ist {state}.",
+    "job_queued": "Job {job} wartet bereits in der Warteschlange.",
+    "job_restored": "Durch eine Wiederherstellung angehalten: Der Job kam mit den Daten der Sicherung zurück und läuft nicht von selbst.",
     "job_running": "Job {job} läuft. Halten Sie ihn mit stop job {job} an oder warten Sie, bis er endet.",
     "job_task_unknown": "Job {job} gehört zur Aufgabe {task}, die diese Programmversion nicht hat.",
+    "job_time_limit": "Der Job wurde angehalten: Er lief länger als sein Zeitlimit von {minutes} Minuten.",
+    "job_unexpected": "Im Job ist ein unerwarteter Fehler aufgetreten.",
     "language_unknown": "Es gibt keine Texte in der Sprache {language}. Vorhanden: {available}",
     "lock_failed": "Die Sperrdatei {file} kann nicht verwendet werden: {detail}",
     "log_hint_container": "Die Einzelheiten stehen im Container-Log (docker logs <container>).",
     "log_hint_files": "Die Einzelheiten stehen in {folder}/error.log und im Container-Log.",
+    "manage_instead": "manage {command} gibt es nicht: Konten werden mit den Befehlen des Programms verwaltet, die jede Änderung prüfen und protokollieren. Verwenden Sie: {instead}",
+    "manage_refused": "manage {command} gibt es nicht. manage führt nur die Wartungsbefehle {allowed} aus.",
     "manage_server": "manage {command} würde Djangos eigenen Server starten, den das Programm nicht verwendet; starten Sie die Weboberfläche mit serve.",
     "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
+    "not_allowed": "Nur Administratoren dürfen das für ein anderes Konto tun.",
+    "task_failed": "Der Task {task} ist mit {exception} gescheitert.",
+    "task_unknown": "{task} ist kein Task der Warteschlange des Programms.",
     "original_not_kept": "{path} konnte vor der Änderung nicht nach {folder} kopiert werden und wurde deshalb nicht geändert.",
     "original_not_restored": "{path} konnte nicht aus {original} wiederhergestellt werden.",
-    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /backups oder einem konfigurierten externen Ordner liegen.",
+    "password_invalid": "Das Passwort wird nicht angenommen: {detail}",
+    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /backups, /storage oder einem konfigurierten externen Ordner liegen; Arbeitsdaten werden nur unter /storage oder einem beschreibbaren externen Ordner geschrieben.",
+    "reauthentication_needed": "Bestätigen Sie zuerst Ihr Passwort; eine Bestätigung gilt fünf Minuten.",
     "restore_failed": "Die Wiederherstellung ist fehlgeschlagen; die Daten auf /data sind wie vorher: {detail}",
     "restore_interrupted": "Die Wiederherstellung ist mittendrin fehlgeschlagen und konnte noch nicht zurückgenommen werden: {detail}. Der nächste Start des Programms bringt die Daten zurück.",
     "restore_jobs_running": "Eine Wiederherstellung kann nicht laufen, solange Jobs laufen ({jobs}). Halten Sie sie mit stop job an oder warten Sie, bis sie enden.",
@@ -371,9 +522,24 @@
     "tool_not_found": "Das Programm {tool} fehlt im Image.",
     "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
     "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds} Sekunden fertig und wurde beendet.",
+    "two_factor_code_wrong": "Der Code ist falsch oder abgelaufen. Prüfen Sie die Uhrzeit des Geräts und versuchen Sie den nächsten Code.",
+    "two_factor_enabled": "Die Zwei-Faktor-Anmeldung ist für {user} schon eingeschaltet; schalten Sie sie zuerst aus.",
+    "two_factor_not_started": "Beginnen Sie mit new two-factor für {user}; dann mit dem ersten Code einschalten.",
+    "two_factor_off": "Die Zwei-Faktor-Anmeldung ist für {user} ausgeschaltet.",
+    "two_factor_own_account": "Die Zwei-Faktor-Anmeldung wird in der Weboberfläche eingerichtet, die Ihr Konto kennt.",
     "unexpected": "Ein unerwarteter Fehler ist aufgetreten. {log_hint}",
     "usage": "Falscher Aufruf: {detail}",
-    "web_database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her."
+    "web_database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
+    "schedule_not_found": "Es gibt keinen Zeitplan {schedule}.",
+    "schedule_exists": "Einen Zeitplan {schedule} gibt es schon.",
+    "schedule_name_invalid": "{name} ist kein Name für einen Zeitplan: Kleinbuchstaben, Ziffern, - und _, höchstens 64.",
+    "schedule_when_invalid": "{when} ist keine Zeit für einen Zeitplan: ein Cron-String mit fünf Feldern, @hourly, @daily, @weekly, @monthly, every <n>m oder every <n>h.",
+    "schedule_interval_uneven": "{when} teilt die Stunde oder den Tag nicht gleichmäßig; als Cron-String: {cron}",
+    "schedule_command_invalid": "{command} ist keine Befehlszeile dieses Programms. {detail}",
+    "schedule_command_options": "{command}: Die Befehlszeile eines Zeitplans nimmt keine Optionen des Programms wie --json, --yes oder --dry-run.",
+    "schedule_not_schedulable": "{command} kann nicht eingeplant werden.",
+    "schedule_admin_command": "Nur Administratoren dürfen {command} einplanen.",
+    "schedule_owner_missing": "Das Konto, das den Zeitplan angelegt hat, gibt es nicht mehr."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -451,7 +617,7 @@
       "system": "System",
       "version": "Version {version}",
       "events": "Letzte Ereignisse",
-      "no_events": "Keine Warnungen oder Fehler seit dem Start.",
+      "no_events": "Keine Warnungen, Fehler oder Job-Ereignisse gespeichert.",
       "time": "Zeit",
       "level": "Stufe",
       "event": "Ereignis",
@@ -466,10 +632,9 @@
       "interrupted": "Unterbrochene Jobs",
       "question": "Diese Jobs endeten, ohne fertig zu werden, zum Beispiel weil der Container stoppte. Fortsetzen?",
       "resume": "Fortsetzen",
-      "starting": "wird fortgesetzt …",
-      "resumed": "Job {job} läuft im Hintergrund weiter.",
-      "busy": "Job {job} wird bereits fortgesetzt.",
-      "not_interrupted": "Job {job} ist nicht unterbrochen; nur unterbrochene Jobs lassen sich fortsetzen."
+      "resumed": "Job {job} steht wieder in der Warteschlange.",
+      "not_interrupted": "Job {job} ist nicht unterbrochen; nur unterbrochene Jobs lassen sich fortsetzen.",
+      "waiting": "wartet in der Warteschlange"
     },
     "backup": {
       "title": "Sicherung",
@@ -505,10 +670,12 @@
       "unexpected": "Etwas ist unerwartet schiefgegangen. Die Statusseite führt den Fehler mit seiner ID.",
       "other": "Die Anfrage ist fehlgeschlagen.",
       "400": "Die Anfrage wurde abgelehnt.",
+      "401": "Bitte zuerst anmelden.",
       "403": "Diese Seite dürfen Sie nicht öffnen.",
       "404": "Diese Seite gibt es nicht.",
       "405": "Diese Aktion ist hier nicht möglich.",
-      "413": "Die Anfrage ist zu groß."
+      "413": "Die Anfrage ist zu groß.",
+      "503": "Eine Wiederherstellung läuft; versuchen Sie es in ein paar Sekunden erneut."
     },
     "styleguide": {
       "title": "Styleguide",
@@ -592,6 +759,49 @@
       "count": "{level}: {count}",
       "newest": "Neuestes Ereignis",
       "reload": "Neu laden"
+    },
+    "api": {
+      "nav": "API",
+      "title": "API-Referenz",
+      "note": "Die API ist Code: Ihre Referenz ist englisch, wie die Namen der Befehle.",
+      "loading": "Die API-Referenz wird geladen …",
+      "failed": "Die API-Referenz konnte nicht geladen werden. Laden Sie die Seite neu; ist Ihre Sitzung abgelaufen, melden Sie sich erneut an."
     }
+  },
+  "secret": {
+    "password": "Passwort"
+  },
+  "accounts": {
+    "none": "Es gibt keine Konten.",
+    "admin": "Administrator",
+    "two_factor": "Zwei-Faktor",
+    "never": "nie",
+    "last_login": "zuletzt angemeldet {time}",
+    "created": "Das Konto {user} wurde angelegt.",
+    "would_created": "Das Konto {user} würde angelegt.",
+    "password": "Das Passwort von {user} wurde geändert.",
+    "would_password": "Das Passwort von {user} würde geändert.",
+    "deleted": "Das Konto {user} wurde gelöscht.",
+    "would_deleted": "Das Konto {user} würde gelöscht.",
+    "signed_out": "{count} andere Sitzung(en) abgemeldet.",
+    "two_factor_setup": "Tragen Sie dieses Geheimnis für {user} in die Authenticator-App ein:",
+    "two_factor_next": "Dann einschalten mit: edit two-factor --code <die sechs Ziffern>",
+    "two_factor_on": "Die Zwei-Faktor-Anmeldung ist für {user} eingeschaltet.",
+    "two_factor_off": "Die Zwei-Faktor-Anmeldung ist für {user} ausgeschaltet.",
+    "recovery_codes": "Wiederherstellungscodes, jeder gilt einmal; bewahren Sie sie sicher auf, sie werden nur jetzt gezeigt:"
+  },
+  "schedules": {
+    "none": "Es gibt keine Zeitpläne.",
+    "off": "aus",
+    "next": "nächster Termin {time}",
+    "last": "letzter Job {job}: {state}",
+    "created": "Der Zeitplan {schedule} wurde angelegt.",
+    "would_created": "Der Zeitplan {schedule} würde angelegt.",
+    "changed": "Der Zeitplan {schedule} wurde geändert.",
+    "would_changed": "Der Zeitplan {schedule} würde geändert.",
+    "deleted": "Der Zeitplan {schedule} wurde gelöscht.",
+    "would_deleted": "Der Zeitplan {schedule} würde gelöscht.",
+    "queued": "Der Zeitplan {schedule} läuft jetzt als Job {job}.",
+    "preview": "Sein Befehl würde jetzt Folgendes tun:"
   }
 }

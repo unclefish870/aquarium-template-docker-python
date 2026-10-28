@@ -4,7 +4,7 @@ Runs only inside the `fetch` stage of the Dockerfile, with the bundled Python an
 library alone. Files with `from = "release"` are taken from the local toolchain (the named build
 context `toolchain`, filled by scripts/update_toolchain fetch); files with `from = "source"` are
 downloaded from their recorded source (REL-03), with retries for server errors and lost
-connections (E112). Every file is checked against the size and SHA-256 in
+connections. Every file is checked against the size and SHA-256 in
 `config/build/targets.toml` and copied to the output folder in the toolchain layout. Any missing
 or mismatching file stops the build, with every problem named.
 

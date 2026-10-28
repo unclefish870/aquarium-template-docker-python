@@ -8,6 +8,8 @@
       "**/*.ts",
       "!**/static/vendor",
       "!**/package-lock.json",
+      "!docs/openapi.json",
+      "!frontend/src/api/generated.ts",
       "!playground"
     ]
   },

@@ -1,16 +1,17 @@
-"""Logging: logfmt (LOG-03), error IDs (LOG-05), secret masking (LOG-11), ring buffer (LOG-09).
+"""Logging: logfmt (LOG-03), error IDs (LOG-05), secret masking (LOG-11).
 
 The configuration comes from config/backend/logging.yaml (`dictConfig`); `configure` adds what only
 the running program knows: console level, log files, the secret values.
 """
 
+import fcntl
 import logging
 import logging.config
-import threading
-from collections import deque
-from collections.abc import Iterable, Iterator, Mapping
+import logging.handlers
+import os
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -124,6 +125,69 @@ class SecretFilter(logging.Filter):
         return True
 
 
+class SharedFileHandler(logging.handlers.RotatingFileHandler):
+    """A rotating log file that several processes write at the same time (LOG-08, UI-02).
+
+    The web workers, the worker process and the job processes all write /data/logs. The standard
+    handler decides on its own when to rotate: each process renames the file when its own count
+    says so, and the others keep writing into the renamed file, so lines land in old files or get
+    lost. Here a lock file next to the log makes "rotate if needed, then write" one step for every
+    process, and a process whose file another one rotated opens the new file first.
+    """
+
+    def __init__(  # noqa: PLR0913, PLR0917 - the arguments of RotatingFileHandler
+        self,
+        filename: str,
+        mode: str = "a",
+        maxBytes: int = 0,  # noqa: N803 - the name dictConfig passes
+        backupCount: int = 0,  # noqa: N803
+        encoding: str | None = None,
+        delay: bool = False,
+        errors: str | None = None,
+    ) -> None:
+        super().__init__(filename, mode, maxBytes, backupCount, encoding, delay, errors)
+        path = Path(self.baseFilename)
+        self._lock_path = path.with_name(f".{path.name}.lock")
+        self._lock_file: int | None = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Writes the line under the lock, after a rotation if the file is full."""
+        try:
+            with self._shared():
+                super().emit(record)
+        except Exception:
+            self.handleError(record)
+
+    def close(self) -> None:
+        """Closes the file and the lock file."""
+        if self._lock_file is not None:
+            os.close(self._lock_file)
+            self._lock_file = None
+        super().close()
+
+    @contextmanager
+    def _shared(self) -> Iterator[None]:
+        if self._lock_file is None:
+            self._lock_file = os.open(self._lock_path, os.O_RDWR | os.O_CREAT, 0o660)
+        fcntl.flock(self._lock_file, fcntl.LOCK_EX)
+        try:
+            if self.stream is not None and self._rotated_elsewhere():
+                self.stream.close()
+                self.stream = None  # FileHandler opens it again
+            if self.stream is not None:
+                self.stream.seek(0, os.SEEK_END)  # what the others wrote counts for the size
+            yield
+        finally:
+            fcntl.flock(self._lock_file, fcntl.LOCK_UN)
+
+    def _rotated_elsewhere(self) -> bool:
+        try:
+            current = Path(self.baseFilename).stat().st_ino
+        except FileNotFoundError:
+            return True
+        return self.stream is None or current != os.fstat(self.stream.fileno()).st_ino
+
+
 class LogfmtFormatter(logging.Formatter):
     """Formats a record as one logfmt line (LOG-03).
 
@@ -162,61 +226,6 @@ class LogfmtFormatter(logging.Formatter):
         if record.exc_info and not record.exc_text:
             record.exc_text = self.formatException(record.exc_info)
         return record.exc_text or ""
-
-
-@dataclass(frozen=True, slots=True)
-class LogEntry:
-    """One event kept for the status page (LOG-09)."""
-
-    ts: datetime
-    level: str
-    event: str
-    error_id: str | None
-    fields: Mapping[str, object]
-
-
-class RingBufferHandler(logging.Handler):
-    """Keeps the latest warnings, errors and the given events in memory, never on disk (LOG-09).
-
-    Errors are kept apart from the rest, so that a flood of warnings, such as refused requests
-    anyone can cause, never pushes an error out.
-
-    Args:
-        capacity: How many errors, and how many other entries, are kept.
-        events: Events kept at any level, for example the job events.
-    """
-
-    def __init__(self, capacity: int, events: Iterable[Event] = ()) -> None:
-        super().__init__()
-        self._entries: deque[tuple[int, LogEntry]] = deque(maxlen=capacity)
-        self._errors: deque[tuple[int, LogEntry]] = deque(maxlen=capacity)
-        self._count = 0
-        self._events = frozenset(events)
-        self._lock_entries = threading.Lock()
-
-    def emit(self, record: logging.LogRecord) -> None:
-        """Stores the record if it is a warning or above, or one of the kept events."""
-        if record.levelno < logging.WARNING and not (
-            isinstance(record.msg, Event) and record.msg in self._events
-        ):
-            return
-        fields = context_fields(record)
-        entry = LogEntry(
-            ts=datetime.fromtimestamp(record.created).astimezone(),
-            level=record.levelname.lower(),
-            event=event_name(record),
-            error_id=str(fields.pop("error_id")) if "error_id" in fields else None,
-            fields=fields,
-        )
-        with self._lock_entries:
-            self._count += 1
-            kept = self._errors if record.levelno >= logging.ERROR else self._entries
-            kept.append((self._count, entry))
-
-    def entries(self) -> list[LogEntry]:
-        """Returns the kept entries, newest last."""
-        with self._lock_entries:
-            return [entry for _, entry in sorted([*self._entries, *self._errors])]
 
 
 def configure(

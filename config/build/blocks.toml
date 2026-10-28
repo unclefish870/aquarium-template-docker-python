@@ -20,13 +20,15 @@ files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
     ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "data/README.md",
-    "docs/build.md", "docs/cli.md", "docs/configuration.md", "docs/data.md", "docs/operations.md", "docs/security.md",
+    "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
+    "docs/operations.md", "docs/security.md",
     "pyproject.toml", "requirements.txt", "requirements-dev.txt", "scripts/dev", "scripts/gates", "scripts/hooks/**",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_base_image",
     "scripts/generate_docs.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
     "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/secrets.py",
-    "src/app/platform/system.py", "src/app/platform/user_settings.py", "src/app/platform/capacity.py",
+    "src/app/platform/system.py", "src/app/platform/user_settings.py",
+    "src/app/platform/live_settings.py", "src/app/platform/capacity.py",
     "src/app/platform/volumes.py", "src/app/processes.py", "src/app/catalog/**",
     "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
     "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py", "src/app/entrypoints/cli/parser.py",
@@ -38,12 +40,13 @@ files = [
     "src/app/modules/system/application/use_cases/check_health.py",
     "src/app/modules/system/application/use_cases/manage_settings.py",
     "src/app/modules/system/application/use_cases/show_status.py", "src/app/modules/system/adapters/machine.py",
-    "src/app/modules/system/adapters/xml_settings.py", "tests/conftest.py", "tests/fakes/__init__.py",
+    "src/app/modules/system/adapters/xml_settings.py", "tests/conftest.py", "tests/documents.py", "tests/fakes/__init__.py",
     "tests/fakes/system.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
     "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
     "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_volumes.py",
-    "tests/unit/platform/test_user_settings.py", "tests/unit/catalog/**", "tests/unit/entrypoints/**",
+    "tests/unit/platform/test_user_settings.py", "tests/unit/platform/test_live_settings.py",
+    "tests/unit/catalog/**", "tests/unit/entrypoints/**",
     "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
     "tests/unit/modules/system/test_serve_probe.py",
     "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py",
@@ -53,15 +56,42 @@ files = [
     "src/app/modules/system/application/use_cases/dump_data.py", "src/app/modules/system/adapters/sqlite_dump.py",
     "src/app/entrypoints/cli/render_data.py", "tests/unit/platform/test_database.py",
     "tests/unit/modules/system/test_dump.py", "tests/integration/test_data_program.py", "src/app/modules/jobs/**",
-    "data/migrations/user/0001_jobs.sql", "src/app/entrypoints/cli/render_jobs.py", "tests/fakes/jobs.py",
-    "tests/unit/modules/jobs/**", "tests/contract/test_job_store_contract.py",
+    "data/migrations/program/0001_jobs.sql", "data/migrations/program/0003_shipped.sql",
+    "data/migrations/program/0004_event.sql", "data/migrations/program/0005_audit.sql",
+    "data/migrations/program/0006_call_limit.sql", "data/migrations/program/0007_queue.sql",
+    "data/migrations/program/0008_fair_queue.sql", "data/migrations/program/0009_schedules.sql",
+    "data/migrations/program/0010_metrics.sql", "data/migrations/program/0011_job_process.sql",
+    "src/app/platform/meter.py", "src/app/platform/metrics.py",
+    "src/app/platform/serve_state.py", "src/app/entrypoints/web/metrics.py", "tests/serving.py",
+    "src/app/platform/housekeeping.py", "tests/unit/platform/test_housekeeping.py",
+    "scripts/load_test.py", "tests/unit/platform/test_metrics.py", "tests/integration/test_web_workers.py",
+    "src/app/modules/schedules/**", "src/app/platform/cron.py", "src/app/entrypoints/schedules.py",
+    "src/app/entrypoints/cli/render_schedules.py", "tests/unit/modules/schedules/**", "tests/fakes/schedules.py",
+    "tests/contract/test_schedule_store_contract.py", "tests/unit/platform/test_cron.py",
+    "tests/integration/test_schedules_program.py", "tests/structure/test_memory_state.py",
+    "src/app/platform/shipped.py", "src/app/platform/event_table.py", "src/app/platform/audit.py",
+    "src/app/platform/call_limit.py",
+    "tests/unit/platform/test_event_table.py", "tests/integration/test_internal_data_program.py",
+    "tests/integration/test_api_program.py", "tests/unit/platform/test_call_limit.py", "tests/web_client.py",
+    "src/app/modules/accounts/__init__.py", "src/app/modules/accounts/*/__init__.py",
+    "src/app/modules/accounts/application/ports/__init__.py",
+    "src/app/modules/accounts/application/use_cases/__init__.py", "src/app/modules/accounts/domain/account.py",
+    "src/app/modules/accounts/application/ports/account_store.py",
+    "src/app/modules/accounts/application/use_cases/manage_accounts.py",
+    "src/app/modules/accounts/adapters/django_accounts.py", "src/app/entrypoints/cli/render_accounts.py",
+    "src/app/entrypoints/web/accounts.py", "src/app/entrypoints/web/throttle_store.py",
+    "tests/unit/modules/accounts/test_accounts.py", "tests/fakes/accounts.py", "tests/contract/test_account_store_contract.py",
+    "tests/integration/test_accounts_program.py",
+    "src/app/entrypoints/cli/render_jobs.py", "src/app/entrypoints/jobs.py", "tests/fakes/jobs.py",
+    "tests/unit/modules/jobs/**", "tests/contract/test_job_store_contract.py", "tests/integration/test_queue_program.py",
+    "tests/fakes/tasks.py", "tests/integration/test_django_tasks_program.py",
     "src/app/modules/backup/**", "src/app/entrypoints/cli/render_backup.py",
     "docs/backup.md", "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
     "src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
     "tests/integration/test_django_program.py",
     "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
     "scripts/vue.py", "tests/integration/test_vue_script.py", "frontend/src/app/**", "frontend/tests/app/**",
-    "tests/browser/**"
+    "tests/browser/**", "frontend/src/api/**", "frontend/tests/api/**", "scripts/client_code.py",
 ]
 requirements = [
     "annotated-types", "anyio", "asgiref", "attrs", "cffi", "click", "croniter", "cryptography", "defusedxml",
@@ -123,25 +153,44 @@ files = [
 ]
 requirements = ["tinydb"]
 texts = ["error.documents_damaged", "error.documents_read_only", "error.documents_unwritable"]
-identifiers = ["app.platform.documents", "user_documents", "reference_documents"]
+identifiers = ["app.platform.documents", "program_documents", "reference_documents"]
 
 [block.parallel]
-# parallel workers and the benchmark script (DAT-11)
+# parallel workers, tuned by adaptive-concurrency, and the benchmark script (DAT-11)
 files = [
     "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py", "tests/unit/platform/test_parallel.py",
 ]
+requirements = ["adaptive-concurrency"]
 identifiers = ["app.platform.parallel", "PoolWorkers"]
 
 [block.data-protection]
 # originals kept before a change, the undo log, `undo job` (DAT-12)
 files = [
-    "src/app/modules/protection/**", "data/migrations/user/0002_undo_log.sql",
+    "src/app/modules/protection/**", "data/migrations/program/0002_undo_log.sql",
     "src/app/entrypoints/cli/render_protection.py", "tests/unit/modules/protection/**",
 ]
 texts = [
     "undo", "command.undo_job", "error.original_not_kept", "error.original_not_restored",
 ]
 identifiers = ["app.modules.protection", "UndoJob", "undo_job", "render_undo"]
+
+[block.two-factor]
+# two-factor sign-in: TOTP after RFC 6238, recovery codes, the QR code with segno (SEC-09)
+files = [
+    "src/app/modules/accounts/domain/two_factor.py", "src/app/modules/accounts/application/ports/two_factor_store.py",
+    "src/app/modules/accounts/application/use_cases/two_factor.py",
+    "src/app/modules/accounts/adapters/django_two_factor.py", "src/app/modules/accounts/two_factor.py",
+    "src/app/platform/qr.py", "src/app/entrypoints/cli/render_two_factor.py",
+    "tests/unit/modules/accounts/test_two_factor.py", "tests/integration/test_two_factor_program.py",
+]
+requirements = ["segno"]
+texts = [
+    "command.new_two-factor", "command.edit_two-factor", "command.del_two-factor", "accounts.two_factor_setup",
+    "accounts.two_factor_next", "accounts.two_factor_on", "accounts.two_factor_off", "accounts.recovery_codes",
+    "error.two_factor_enabled", "error.two_factor_not_started", "error.two_factor_code_wrong", "error.two_factor_off",
+    "error.two_factor_own_account", "settings.label.web.two_factor_admins",
+]
+identifiers = ["TwoFactor", "app.platform.qr", "two_factor_admins", "RECOVERY_CODE_USED", "modules.accounts.two_factor"]
 
 [block.tool-adapter]
 # calling external programs through subprocess (SEC-02)
@@ -158,6 +207,13 @@ files = [
 requirements = ["cffi", "cryptography", "pycparser"]
 texts = ["error.backup_password_wrong"]
 identifiers = ["app.platform.encryption", "AesGcmCipher"]
+
+[block.api-docs]
+# the administration page "API" with Swagger UI in one wrapper, on the tokens of ui.json (UI-18)
+files = ["frontend/src/api-docs/**", "frontend/tests/api-docs/**"]
+npm = ["swagger-ui-dist"]
+texts = ["vue.api"]
+identifiers = ["ApiView", "vue.api"]
 
 [block.notifications]
 # notifications through Apprise for chosen log events (UI-16)

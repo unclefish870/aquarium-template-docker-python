@@ -3,7 +3,9 @@
 import io
 import json
 import logging
+import os
 import re
+import signal
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -59,7 +61,9 @@ TEXTS = {
 CORE = tuple(
     command for command in COMMANDS if command.verb in {"set", "health", "status", "shell"}
 )
-VIEW = SettingsView((SettingEntry("log.level", "debug", "info", Source.USER),), changed=False)
+VIEW = SettingsView(
+    (SettingEntry("log.level", "debug", "info", Source.USER),), changed=False, version=0
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,7 +151,7 @@ def _app(
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=settings_with(LogSettings("info", False, 1, 1), UiSettings("en")),
+        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), UiSettings("en")),
         translator=Translator(TEXTS, language),
         commands=(*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE),
         actions={
@@ -242,6 +246,7 @@ def test_without_a_command_the_help_goes_to_stderr(calls: Calls) -> None:
         ["dir", "note"],
         ["dir", "note", "/data", "--sort", "colour"],
         ["dir", "note", "/data", "--limit", "-1"],
+        ["dir", "note", "/data", "--limit", str(2**63)],  # too large for the database
         ["dir", "note", "/data", "--force"],
         ["Set"],
         ["status", "--version"],
@@ -285,6 +290,7 @@ def test_json_output_has_the_schema_version(calls: Calls) -> None:
         "schema_version": 1,
         "entries": [{"key": "log.level", "value": "debug", "default": "info", "source": "user"}],
         "changed": False,
+        "version": 0,
     }
 
 
@@ -385,7 +391,12 @@ def test_errors_are_also_json_with_json(calls: Calls) -> None:
     )
     assert json.loads(outcome.out) == {
         "schema_version": 1,
-        "error": {"message": "There is no setting x.", "exit_code": 3, "error_id": None},
+        "error": {
+            "message": "There is no setting x.",
+            "exit_code": 3,
+            "error_id": None,
+            "argument": None,
+        },
     }
 
 
@@ -480,6 +491,28 @@ def test_main_starts_the_program_with_the_global_options(
     assert starter.options == StartOptions(language, level, peek_settings=False)
 
 
+class StoppedWhileStarting(Starter):
+    """`docker stop` while the start migrates the database."""
+
+    def start(self, options: StartOptions) -> Application:
+        os.kill(os.getpid(), signal.SIGTERM)
+        return super().start(options)
+
+
+def test_sigterm_during_the_start_of_serve_ends_it_at_once(calls: Calls) -> None:
+    """PID 1 needs its own handler, or the kernel ignores SIGTERM until the kill (CTR-15)."""
+    previous = signal.getsignal(signal.SIGTERM)
+    try:
+        code = main(
+            ["serve"],
+            StoppedWhileStarting(_app(calls)),
+            Terminal(io.StringIO(), io.StringIO(), io.StringIO()),
+        )
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert code == ExitCode.ABORTED
+
+
 def test_a_failed_start_is_reported(calls: Calls) -> None:
     stderr = io.StringIO()
     starter = Starter(
@@ -570,7 +603,7 @@ def test_help_for_a_verb_lists_its_commands(calls: Calls) -> None:
 def test_help_json_names_the_error_schema(calls: Calls) -> None:
     catalog = json.loads(_run(_app(calls), "--help", "--json").out)
     error = catalog["error_output_schema"]["properties"]["error"]
-    assert error["required"] == ["message", "exit_code", "error_id"]
+    assert error["required"] == ["message", "exit_code", "error_id", "argument"]
 
 
 # A command with a secret argument (Kind.SECRET): asked, never typed (SEC-09).

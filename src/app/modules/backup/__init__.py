@@ -1,4 +1,6 @@
-"""The backup module: backup, verify, list, restore, clean-up and schedule (BAK).
+"""The backup module: backup, verify, list, restore and clean-up (BAK).
+
+Its schedule is a preset entry of the schedules (DAT-16, BAK-06), not a part of this module.
 
 Building block `backup`, kept unless the user refuses it (BLK-04). The backup before a migration
 (DAT-04) and the safety backup before a restore use the same `CreateBackup`. The names below are
@@ -12,7 +14,6 @@ from app.modules.backup.application.ports.backup_ports import (
     RunningJobs,
     Snapshot,
 )
-from app.modules.backup.application.scheduler import BackupScheduler
 from app.modules.backup.application.use_cases.create_backup import CreateBackup
 from app.modules.backup.application.use_cases.restore_backup import RestoreBackup
 from app.modules.backup.application.use_cases.show_backups import ListBackups, VerifyBackup
@@ -29,7 +30,6 @@ from app.modules.backup.domain.archive import (
     VerifyReport,
 )
 from app.modules.backup.domain.retention import Keep
-from app.modules.backup.domain.schedule import next_run, parse_time
 
 __all__ = [
     "ArchiveStore",
@@ -39,7 +39,6 @@ __all__ = [
     "BackupName",
     "BackupNotFoundError",
     "BackupReport",
-    "BackupScheduler",
     "CreateBackup",
     "DataSource",
     "Keep",
@@ -53,6 +52,4 @@ __all__ = [
     "Snapshot",
     "VerifyBackup",
     "VerifyReport",
-    "next_run",
-    "parse_time",
 ]

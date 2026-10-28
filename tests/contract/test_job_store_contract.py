@@ -1,45 +1,251 @@
-"""The fake and the SQLite job store behave the same (QUA-09, jobs module)."""
+"""The fake and the SQLite job store behave the same, as job table and as queue (QUA-09, DAT-10)."""
 
-from collections.abc import Iterator
+import itertools
+import os
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 
-from app.modules.jobs import JobState, JobStore
+from app.modules.jobs import JobFailure, JobState, JobStore, QueueStore, Taken, Usage
 from app.modules.jobs.adapters.sqlite_jobs import SqliteJobStore
-from app.modules.jobs.domain.job import ItemResult, ItemState
+from app.modules.jobs.domain.job import ItemResult, ItemState, JobRunningError
 from app.platform.database import Database
 from conftest import ROOT
 from fakes.jobs import InMemoryJobStore
 
 
+class Store(JobStore, QueueStore, Protocol):
+    """One table, both ports."""
+
+
 @pytest.fixture(params=["fake", "real"])
-def store(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[JobStore]:
-    if request.param == "fake":
-        yield InMemoryJobStore()
-        return
-    database = Database(tmp_path / "user.sqlite", ROOT / "data" / "migrations" / "user", tmp_path)
-    database.migrate()
-    yield SqliteJobStore(database, tmp_path / "locks", lambda: datetime(2026, 10, 22, tzinfo=UTC))
+def make_store(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[[], Store]:
+    """Makes empty job tables of one kind, for example the one a restore brings back."""
+    made = itertools.count()
+
+    def make() -> Store:
+        if request.param == "fake":
+            return InMemoryJobStore()
+        folder = tmp_path / f"store-{next(made)}"
+        database = Database(
+            folder / "program.sqlite", ROOT / "data" / "migrations" / "program", folder
+        )
+        database.migrate()
+        return SqliteJobStore(
+            database, tmp_path / "locks", lambda: datetime(2026, 10, 22, tzinfo=UTC)
+        )
+
+    return make
 
 
-def test_a_new_job_runs_without_items(store: JobStore) -> None:
-    job = store.create("checksum", {"folder": "/data", "count": 2, "flag": True, "none": None})
+@pytest.fixture
+def store(make_store: Callable[[], Store]) -> Store:
+    return make_store()
+
+
+_SEQ = itertools.count(1)
+
+
+def _new(store: Store, task: str | None = "scan", **arguments: str | int | bool | None) -> int:
+    """A new job; without arguments it gets one of its own, so that it is never merged."""
+    command = f"run_{task}" if task else "backup"
+    arguments = arguments or {"seq": next(_SEQ)}
+    return store.enqueue(command, arguments, task=task, actor="anna", way="api", time_limit=60).job
+
+
+def _taken(store: Store, job: int | None = None) -> Taken:
+    taken = store.take(job)
+    assert taken is not None
+    return taken
+
+
+def _release(store: Store, taken: Taken) -> None:
+    """The job process ends: its lock is free."""
+    if isinstance(store, InMemoryJobStore):
+        store.release(taken.job.id)
+    else:
+        os.close(taken.lock)
+
+
+def test_a_new_job_waits_in_the_queue(store: Store) -> None:
+    job = _new(store, folder="/data", count=2, flag=True, none=None)
     assert store.arguments(job) == {"folder": "/data", "count": 2, "flag": True, "none": None}
     summary = store.summary(job)
     assert summary is not None
-    assert (summary.task, summary.counts.total, store.listed(job)) == ("checksum", 0, False)
-    assert summary.state is JobState.INTERRUPTED  # nobody holds it
-    with store.hold(job) as held:
+    assert (summary.command, summary.task, summary.counts.total) == ("run_scan", "scan", 0)
+    assert (summary.state, summary.exit_code, store.listed(job)) == (JobState.QUEUED, None, False)
+    queued = store.get(job)
+    assert queued is not None
+    assert (queued.actor, queued.way, queued.time_limit, queued.state) == (
+        "anna",
+        "api",
+        60,
+        JobState.QUEUED,
+    )
+    assert (store.summary(9), store.get(9)) == (None, None)
+
+
+def test_a_taken_job_runs_as_long_as_its_lock_is_held(store: Store) -> None:
+    job = _new(store)
+    taken = _taken(store)
+    assert (taken.job.id, taken.job.state) == (job, JobState.RUNNING)
+    assert store.summary(job).state is JobState.RUNNING  # type: ignore[union-attr]
+    assert store.running() == (job,)
+    assert store.interrupted() == ()
+    _release(store, taken)
+    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+    assert [found.id for found in store.interrupted()] == [job]
+    assert store.running() == ()
+
+
+def test_the_oldest_waiting_job_is_taken_first_and_only_once(store: Store) -> None:
+    first, second = _new(store), _new(store)
+    assert store.take(99) is None
+    taken = _taken(store, second)
+    assert taken.job.id == second
+    assert store.take(second) is None
+    again = _taken(store)
+    assert again.job.id == first
+    assert store.take() is None
+    _release(store, taken)
+    _release(store, again)
+
+
+def test_a_held_job_is_left_for_the_next_round(store: Store) -> None:
+    first, second = _new(store), _new(store)
+    with store.hold(first) as held:  # for example during `undo job`
         assert held
-        assert store.summary(job).state is JobState.RUNNING  # type: ignore[union-attr]
-        assert store.running() == (job,)
-    assert store.summary(9) is None
+        taken = _taken(store)
+        assert taken.job.id == second
+    _release(store, taken)
+    _release(store, _taken(store, first))
 
 
-def test_items_are_added_once_and_come_in_order(store: JobStore) -> None:
-    job = store.create("t", {})
+def test_a_job_that_ended_keeps_its_result_or_error(store: Store) -> None:
+    good, bad = _new(store, None), _new(store, None)
+    _release(store, _taken(store, good))
+    _release(store, _taken(store, bad))
+    store.complete(good, status="finished", exit_code=0, result='{"name":"x"}')
+    failure = JobFailure("backup_failed", {"detail": "disk full"}, 4, "E-1")
+    store.complete(bad, status="finished", exit_code=4, error=failure)
+    done, failed = store.get(good), store.get(bad)
+    assert done is not None
+    assert failed is not None
+    assert (done.state, done.exit_code, done.result, done.error) == (
+        JobState.FINISHED,
+        0,
+        '{"name":"x"}',
+        None,
+    )
+    assert (failed.state, failed.result, failed.error) == (JobState.FAILED, None, failure)
+    assert store.summary(bad).exit_code == 4  # type: ignore[union-attr]
+
+
+def test_a_job_that_ended_is_queued_again_without_its_result(store: Store) -> None:
+    job = _new(store)
+    store.add_items(job, ["a", "b"], batch=10)
+    (a, _), (b, _) = store.pending(job, 10)
+    store.record(job, [ItemResult(a, "a", ItemState.DONE), ItemResult(b, "b", ItemState.FAILED)])
+    _release(store, _taken(store))
+    store.complete(job, status="finished", exit_code=1, result="{}")
+    assert store.requeue(job, retry=False) == 0
+    assert store.summary(job).counts.failed == 1  # type: ignore[union-attr]
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.exit_code, found.result) == (JobState.QUEUED, None, None)
+    _release(store, _taken(store))
+    store.complete(job, status="finished", exit_code=1, result="{}")
+    assert store.requeue(job, retry=True) == 1
+    assert [item for _, item in store.pending(job, 10)] == ["b"]
+
+
+def test_a_running_job_keeps_its_process_for_a_later_worker_process(store: Store) -> None:
+    job = _new(store)
+    assert store.left_behind() == ()
+    taken = _taken(store)
+    store.started(job, 4321, 1234)
+    ((found, pid, parent),) = store.left_behind()
+    assert (found.id, found.state, pid, parent) == (job, JobState.RUNNING, 4321, 1234)
+    _release(store, taken)  # its process ended: nothing is left behind
+    assert store.left_behind() == ()
+
+
+def test_a_job_that_waits_or_runs_is_not_queued_again(store: Store) -> None:
+    """A second resume, checked under the write lock, never queues a running job again."""
+    job = _new(store)
+    with pytest.raises(JobRunningError):
+        store.requeue(job, retry=False)
+    taken = _taken(store)
+    with pytest.raises(JobRunningError):
+        store.requeue(job, retry=False)
+    _release(store, taken)  # its process is gone: interrupted, and it may go back
+    assert store.requeue(job, retry=False) == 0
+
+
+def test_only_a_waiting_job_is_cancelled(store: Store) -> None:
+    waiting, running = _new(store), _new(store)
+    taken = _taken(store, running)
+    assert store.cancel(waiting)
+    assert not store.cancel(running)
+    assert store.summary(waiting).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.summary(running).state is JobState.RUNNING  # type: ignore[union-attr]
+    _release(store, taken)
+
+
+def test_what_the_executor_marks_never_undoes_a_finished_job(store: Store) -> None:
+    finished, stopped, interrupted = _new(store), _new(store), _new(store)
+    for job in (finished, stopped, interrupted):
+        _release(store, _taken(store, job))
+    store.complete(finished, status="finished", exit_code=0, result="{}")
+    limit = JobFailure("job_time_limit", {"minutes": 1}, 130)
+    for job in (finished, stopped):
+        store.stopped(job, limit)
+    store.complete(interrupted, status="stopped", exit_code=130, result="{}")
+    store.interrupt(interrupted)
+    store.interrupt(finished)
+    assert [store.summary(job).state for job in (finished, stopped, interrupted)] == [  # type: ignore[union-attr]
+        JobState.FINISHED,
+        JobState.STOPPED,
+        JobState.INTERRUPTED,
+    ]
+    found = store.get(stopped)
+    assert found is not None
+    assert (found.error, found.exit_code) == (limit, 130)
+
+
+def test_a_restored_job_table_gets_the_restore_back(make_store: Callable[[], Store]) -> None:
+    now, backup = make_store(), make_store()
+    _new(now)
+    restore = _new(now, None)
+    taken = _taken(now, restore)
+    waiting = _new(backup)  # the job table of the backup's time, without the restore
+    number = backup.restored(taken.job, exit_code=0, result='{"name":"b"}')
+    assert number == restore
+    found = backup.get(restore)
+    assert found is not None
+    assert (found.state, found.result) == (JobState.FINISHED, '{"name":"b"}')
+    before = backup.get(waiting)
+    assert before is not None
+    assert before.state is JobState.STOPPED
+    assert before.error == JobFailure("job_restored", {}, 130)
+    _release(now, taken)
+
+
+def test_a_restore_whose_number_is_taken_gets_a_new_one(store: Store) -> None:
+    job = _new(store, None)
+    taken = _taken(store, job)
+    number = store.restored(taken.job, exit_code=0, result="{}")  # the backup had the number
+    assert number != job
+    assert store.get(number).state is JobState.FINISHED  # type: ignore[union-attr]
+    _release(store, taken)
+
+
+def test_items_are_added_once_and_come_in_order(store: Store) -> None:
+    job = _new(store, "t")
     assert store.add_items(job, ["b", "a", "c"], batch=2) == 3
     assert store.add_items(job, ["a", "d"], batch=2) == 1
     store.mark_listed(job)
@@ -49,8 +255,8 @@ def test_items_are_added_once_and_come_in_order(store: JobStore) -> None:
     assert [item for _, item in store.pending(job, 2, after=pending[1][0])] == ["c", "d"]
 
 
-def test_results_are_recorded_and_failures_kept(store: JobStore) -> None:
-    job = store.create("t", {})
+def test_results_are_recorded_and_failures_kept(store: Store) -> None:
+    job = _new(store, "t")
     store.add_items(job, ["a", "b", "c", "d"], batch=10)
     (a, _), (b, _), (c, _), (d, _) = store.pending(job, 10)
     store.record(
@@ -74,8 +280,8 @@ def test_results_are_recorded_and_failures_kept(store: JobStore) -> None:
     assert store.failure_codes(job) == ()
 
 
-def test_status_and_stop_requests(store: JobStore) -> None:
-    job = store.create("t", {})
+def test_status_and_stop_requests(store: Store) -> None:
+    job = _new(store, "t")
     store.request_stop(job)
     assert store.stop_requested(job)
     store.set_status(job, "stopped")
@@ -85,15 +291,144 @@ def test_status_and_stop_requests(store: JobStore) -> None:
     assert store.summary(job).state is JobState.FINISHED  # type: ignore[union-attr]
 
 
-def test_jobs_are_listed_newest_first(store: JobStore) -> None:
-    first, second, third = (store.create("t", {}) for _ in range(3))
+def test_jobs_are_listed_newest_first(store: Store) -> None:
+    first, second, third = (_new(store, "t") for _ in range(3))
     store.set_status(second, "finished")
     assert [job.id for job in store.jobs(None, None)] == [third, second, first]
-    assert [job.id for job in store.jobs(JobState.INTERRUPTED, 1)] == [third]
+    assert [job.id for job in store.jobs(JobState.QUEUED, 1)] == [third]
     assert [job.id for job in store.jobs(JobState.FINISHED, None)] == [second]
 
 
-def test_a_held_job_cannot_be_held_twice(store: JobStore) -> None:
-    job = store.create("t", {})
+def test_jobs_are_listed_after_a_number_in_either_order(store: Store) -> None:
+    first, second, third = (_new(store, "t") for _ in range(3))
+    store.set_status(first, "stopped")
+    assert [job.id for job in store.jobs(None, 1, after=third)] == [second]
+    assert [job.id for job in store.jobs(None, None, oldest_first=True)] == [first, second, third]
+    assert [job.id for job in store.jobs(None, None, after=first, oldest_first=True)] == [
+        second,
+        third,
+    ]
+    assert [job.id for job in store.jobs(JobState.STOPPED, None, after=second)] == [first]
+    assert store.jobs(JobState.STOPPED, None, after=first) == ()
+
+
+def test_a_held_job_cannot_be_held_twice(store: Store) -> None:
+    job = _new(store, "t")
     with store.hold(job) as first, store.hold(job) as second:
         assert (first, second) == (True, False)
+
+
+def test_two_executors_never_take_the_same_job(tmp_path: Path) -> None:
+    database = Database(
+        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
+    )
+    database.migrate()
+    store = SqliteJobStore(database, tmp_path / "locks", lambda: datetime(2026, 10, 22, tzinfo=UTC))
+    jobs = {store.enqueue("backup", {"n": n}, task=None, actor=None, way="cli", time_limit=None).job
+            for n in range(40)}  # fmt: skip
+    taken: list[list[Taken]] = [[], [], [], []]
+
+    def executor(mine: list[Taken]) -> None:
+        while (found := store.take()) is not None:
+            mine.append(found)
+
+    threads = [threading.Thread(target=executor, args=(mine,)) for mine in taken]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    numbers = [found.job.id for mine in taken for found in mine]
+    assert sorted(numbers) == sorted(jobs)
+    for found in (found for mine in taken for found in mine):
+        os.close(found.lock)
+
+
+PAST = datetime(2000, 1, 1, tzinfo=UTC)
+FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
+
+
+def _queue(store: Store, command: str, actor: str | None, way: str, **arguments: int) -> int:
+    return store.enqueue(command, arguments, task=None, actor=actor, way=way, time_limit=None).job
+
+
+def test_an_identical_waiting_job_of_the_same_share_takes_the_call(store: Store) -> None:
+    first = store.enqueue("backup", {"n": 1}, task=None, actor="anna", way="web", time_limit=None)
+    again = store.enqueue("backup", {"n": 1}, task=None, actor="anna", way="api", time_limit=None)
+    assert (first.merged, again.merged, again.job) == (False, True, first.job)
+    others = [
+        _queue(store, "backup", "ben", "web", n=1),
+        _queue(store, "backup", None, "cli", n=1),
+        _queue(store, "backup", None, "schedule", n=1),
+        _queue(store, "backup", "anna", "web", n=2),
+        _queue(store, "dump", "anna", "web", n=1),
+    ]
+    assert len({first.job, *others}) == 6
+    _taken(store, first.job)
+    assert _queue(store, "backup", "anna", "web", n=1) not in {first.job, *others}
+
+
+def test_the_heads_are_the_first_waiting_job_of_each_share(store: Store) -> None:
+    old = _queue(store, "backup", "anna", "web", n=1)
+    urgent = store.enqueue(
+        "dump", {}, task=None, actor="anna", way="web", time_limit=None, priority=50
+    ).job
+    ben = _queue(store, "backup", "ben", "web", n=1)
+    started = _queue(store, "backup", "ben", "web", n=2)
+    terminal = _queue(store, "backup", None, "cli", n=1)
+    later = store.enqueue(
+        "backup", {}, task=None, actor="carl", way="web", time_limit=None, due=FUTURE
+    ).job
+    assert started and later
+    _release(store, _taken(store, ben))
+    heads = {head.job.id: head for head in store.heads(PAST.replace(year=2050))}
+    assert set(heads) == {urgent, started, terminal}
+    assert heads[urgent].job.priority == 50
+    assert heads[urgent].last_start is None
+    assert heads[started].last_start is not None
+    assert old not in heads
+
+
+def test_a_retried_job_keeps_its_failed_attempt_and_waits_until_it_is_due(store: Store) -> None:
+    job = _new(store, task=None)
+    _release(store, _taken(store, job))
+    store.retry(job, JobFailure("tool_failed", {"tool": "rsync"}, 4, "E-1"), FUTURE)
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.attempt, found.error) == (JobState.QUEUED, 2, None)
+    assert store.take(job) is None
+    assert store.heads(datetime(2050, 1, 1, tzinfo=UTC)) == ()
+    (attempt,) = store.attempts(job)
+    assert (attempt.attempt, attempt.failure) == (
+        1,
+        JobFailure("tool_failed", {"tool": "rsync"}, 4, "E-1"),
+    )
+    with pytest.raises(JobRunningError):  # it waits for its next attempt
+        store.requeue(job, retry=False)
+    store.complete(job, status="finished", exit_code=4)  # its last attempt failed too
+    store.requeue(job, retry=False)
+    assert store.get(job).attempt == 1  # type: ignore[union-attr]
+    assert store.take(job) is not None
+    assert len(store.attempts(job)) == 1
+
+
+def test_a_stop_asked_before_the_retry_stops_the_job_with_its_failure(store: Store) -> None:
+    job = _new(store, task=None)
+    taken = _taken(store, job)
+    store.request_stop(job)
+    failure = JobFailure("tool_failed", {"tool": "rsync"}, 4, "E-1")
+    assert store.retry(job, failure, FUTURE) is False
+    _release(store, taken)
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.error, found.attempt) == (JobState.STOPPED, failure, 1)
+    assert store.attempts(job) == ()
+
+
+def test_the_demand_of_a_command_comes_from_its_recent_runs(store: Store) -> None:
+    assert store.demands(["backup"]) == {}
+    for cpu in (2.0, 4.0, 6.0):
+        job = _queue(store, "backup", None, "cli", n=int(cpu))
+        store.record_usage(job, Usage(cpu_seconds=cpu, max_rss=int(cpu) * 1024, seconds=2.0))
+    demand = store.demands(["backup", "dump"])
+    assert list(demand) == ["backup"]
+    assert (demand["backup"].cores, demand["backup"].memory) == (2.0, 6144)

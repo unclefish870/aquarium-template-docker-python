@@ -22,12 +22,59 @@ class VolumeStatus:
 
 
 @dataclass(frozen=True, slots=True)
+class DataPart:
+    """One top-level entry of `/data` and the bytes it takes (DAT-17).
+
+    Attributes:
+        name: For example `program.sqlite` (with its `-wal` and `-shm`) or `logs`.
+        size: Bytes, everything below a folder included.
+    """
+
+    name: str
+    size: int
+
+
+@dataclass(frozen=True, slots=True)
+class ServerStatus:
+    """What the web server and the container have, as `serve` measured it (UI-02, CTR-16).
+
+    Attributes:
+        running: `serve` runs; without it the cores and the memory are measured now and the
+            workers, threads and the stage are unknown.
+        cores: The usable cores (affinity and cgroup quota).
+        quota: The cgroup CPU quota as `cpu.max` writes it, `None` without one.
+        workers: The web workers now, `None` without `serve`.
+        workers_by_cores: The web workers the cores allow, before the emergency mode.
+        threads_limit: The most threads per web worker.
+        threads: The threads of all web workers now, `None` until measured.
+        stage: The stage of the memory emergency mode, 0 for normal, `None` without `serve`.
+        memory_used: Bytes in use, `None` when they cannot be read.
+        memory_limit: The container's limit, or the machine's memory.
+        memory_pressure: Percent of the last minute in which tasks waited for memory.
+    """
+
+    running: bool
+    cores: int
+    quota: str | None
+    workers: int | None
+    workers_by_cores: int
+    threads_limit: int
+    threads: int | None
+    stage: int | None
+    memory_used: int | None
+    memory_limit: int | None
+    memory_pressure: float | None
+
+
+@dataclass(frozen=True, slots=True)
 class StatusReport:
     """The program's state.
 
     Attributes:
         same_device: `/backups` is on the same disk as `/data`, so a failing disk takes the
             backups with it (BAK-05).
+        server: Cores, workers, threads and the memory emergency mode.
+        data: What `/data` holds, largest first, so that growth shows (DAT-17).
     """
 
     program: str
@@ -38,3 +85,5 @@ class StatusReport:
     log_files: bool
     volumes: tuple[VolumeStatus, ...]
     same_device: bool
+    server: ServerStatus
+    data: tuple[DataPart, ...]

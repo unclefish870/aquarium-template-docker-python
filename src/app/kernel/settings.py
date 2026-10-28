@@ -38,12 +38,19 @@ class Source(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class LogSettings:
-    """Logging (LOG-04, LOG-08)."""
+    """Logging (LOG-04, LOG-08), the event table (LOG-09) and the audit log (LOG-14).
+
+    Attributes:
+        events_keep_days: How long the event table keeps an entry.
+        audit_keep_days: How long the audit log keeps an entry.
+    """
 
     level: LogLevel
     files: bool
     file_max_bytes: Positive
     file_count: Count
+    events_keep_days: Positive
+    audit_keep_days: Positive
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,30 +80,32 @@ class BackupKeep:
 
 
 @dataclass(frozen=True, slots=True)
-class BackupSchedule:
-    """The built-in scheduler of web containers (BAK-06)."""
-
-    enabled: bool
-    time: str
-
-
-@dataclass(frozen=True, slots=True)
 class BackupSettings:
     """Backups (BAK)."""
 
     keep: BackupKeep
     exclude: tuple[str, ...]
-    schedule: BackupSchedule
     encrypt: bool  # aquarium:block backup-encryption
 
 
 @dataclass(frozen=True, slots=True)
 class JobSettings:
-    """Batch jobs (DAT-10, DAT-11)."""
+    """The queue and batch jobs (DAT-10, DAT-11, CTR-15).
 
-    batch_size: Positive
-    workers: Count  # aquarium:block parallel
+    How many jobs run at a time, how many items of a job and how many per transaction is not
+    set here: the slots and the workers decide it from what the container offers.
+    """
+
+    shutdown_grace: Positive
+    keep_days: Positive
     executor: Literal["thread", "process"]  # aquarium:block parallel
+
+
+@dataclass(frozen=True, slots=True)
+class DumpSettings:
+    """Dumps of the databases (DAT-06); the clean-up keeps the newest `keep` (DAT-17)."""
+
+    keep: Positive
 
 
 # aquarium:begin block data-protection
@@ -137,8 +146,6 @@ class WebSettings:
             the first visitor.
         allowed_hosts: Host names the interface answers to besides `localhost` and IP addresses,
             comma-separated (DNS rebinding, SEC-08).
-        recent_events: How many errors, and how many other events, the status page keeps
-            in memory (LOG-09).
         max_request_bytes: The largest request body the server accepts (SEC-08).
         backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
             PLN-05); whoever can read such a backup could forge a login.
@@ -146,9 +153,9 @@ class WebSettings:
 
     password_setup: Literal["code", "terminal", "first_visit"]
     allowed_hosts: str
-    recent_events: Positive
     max_request_bytes: Positive
     backup_key: bool
+    two_factor_admins: bool  # aquarium:block two-factor
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +167,7 @@ class Settings:
     external_paths: Mapping[str, ExternalPath] = field(hash=False)
     backup: BackupSettings
     jobs: JobSettings
+    dump: DumpSettings
     protection: ProtectionSettings  # aquarium:block data-protection
     tools: ToolSettings  # aquarium:block tool-adapter
     notifications: NotificationSettings  # aquarium:block notifications

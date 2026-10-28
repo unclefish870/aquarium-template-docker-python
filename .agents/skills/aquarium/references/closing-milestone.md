@@ -17,7 +17,7 @@ The checklist runs in this order:
 
 1. Full gates on every architecture (FIN-02).
 2. Every acceptance criterion proven (FIN-03).
-3. Consistency audit (FIN-04) and bilingual completeness (FIN-05).
+3. Consistency audit (FIN-04) and completeness in every documentation language (FIN-05).
 4. Clean-up (FIN-06).
 5. Inbox (FIN-07) and secrets (FIN-08).
 6. Independent review of the whole project (FIN-11).
@@ -80,10 +80,10 @@ inconsistency, contradiction and outdated statement is fixed, not listed.
 
 ---
 
-## FIN-05 Bilingual completeness
+## FIN-05 Completeness in every documentation language
 
-**Rule.** If the working language is German, every human-readable document is complete in both languages, with the
-same structure (DOC-06). The agent reads both parts side by side, beyond the automatic bilingual test, and checks
+**Rule.** If English and German are documentation languages, every human-readable document is complete in both, with
+the same structure (DOC-06). The agent reads both parts side by side, beyond the automatic test, and checks
 terms against `docs/glossary.md`. `CHANGELOG.md` has every version in both parts.
 
 **Why.** The automatic test checks the structure; only reading shows a German part that says less than the English
@@ -91,7 +91,7 @@ one.
 
 **Rejected alternatives.** "The test is enough": a translation can match the headings and still be incomplete.
 
-**Applies when.** Closing milestone, working language German.
+**Applies when.** Closing milestone, English and German as documentation languages.
 
 ---
 
@@ -241,7 +241,7 @@ between milestones.
 **Rule.** Before the done message:
 
 - the final report in `records/reports/`, in the order of REV-04 (deviation log first),
-- `CHANGELOG.md` complete, in both languages if the working language is German,
+- `CHANGELOG.md` complete, in every documentation language (DOC-06),
 - `AGENTS.md` updated: project decisions, deviations, project rules, current state,
 - the collected questions from autonomous mode asked (AUT-10).
 

@@ -1,4 +1,4 @@
-"""`dump` against a fake dumper (system module, building block `user-db`)."""
+"""`dump` against a fake dumper (system module, building block `program-db`)."""
 
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from app.kernel.events import Event
 from app.modules.system import DumpData, DumpedTable, DumpReport
 from conftest import logged
 
-TABLES = (DumpedTable("user", "job", 3, Path("/data/dumps/x/user/job.csv")),)
+TABLES = (DumpedTable("program", "job", 3, Path("/data/dumps/x/program/job.csv")),)
 
 
 class FakeDumper:

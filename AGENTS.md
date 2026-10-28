@@ -44,7 +44,8 @@ round of the skill (§4).
 9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
 10. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
-    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. (GIT-02–GIT-08)
+    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. A refactoring is a step of its
+    own that changes no behaviour. (GIT-02–GIT-08, QUA-15)
 11. Push, release, registry and repository settings only with permission. (GIT-10)
 12. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
     questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
@@ -65,14 +66,15 @@ round of the skill (§4).
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/data` volume, working data outside (`/storage` or an external database); backup is
-    always part of the program. (DAT-01, DAT-02, DAT-05, BAK-01)
+    always part of the program; everything internal has a stated retention and the upkeep removes what is old.
+    (DAT-01, DAT-02, DAT-05, DAT-17, BAK-01)
 21. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
     never in Git, image, records or logs. (SEC-05, SEC-06)
 22. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.
     (QUA-10, QUA-14, AUT-08)
 23. Report "done" only with green gates; name everything that was not run. (REV-03)
-24. Documentation is part of every step, in English, plus German in the same file if the working language is German;
-    the project records only in the working language. (DOC-06, DOC-09)
+24. Documentation is part of every step, in the documentation languages the user chose (English by default); the
+    project records only in the working language. (DOC-06, DOC-09)
 25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
     (LIC-02, PRI-08)
 26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,

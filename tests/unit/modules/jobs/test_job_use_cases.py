@@ -1,25 +1,38 @@
-"""The job commands against fakes (jobs module, DAT-10)."""
+"""The job commands against fakes (jobs module, DAT-10).
 
+A run goes as in the program: `SubmitJob` queues it, the executor takes it, `RunItems` processes
+the items in the job process.
+"""
+
+import time
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
-from app.kernel.errors import DomainError, ToolExecutionError
+from app.kernel.errors import DomainError, NotAllowedError, ToolExecutionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
+from app.kernel.requester import TERMINAL, Requester
 from app.modules.jobs import (
     JobNotFoundError,
     JobNotRunningError,
+    JobReport,
     JobRunner,
     JobRunningError,
     JobState,
     ListJobs,
     ResumeJob,
+    RunItems,
     RunJob,
     SequentialWorkers,
     ShowJob,
     StopJob,
+    SubmitJob,
 )
+from app.modules.jobs.application import runner as runner_module
+from app.modules.jobs.application.use_cases.submit_job import ON_A_JOB
+from app.modules.jobs.domain.job import ItemResult
 from conftest import logged
 from fakes.jobs import FakeInterruption, FakeTask, InMemoryJobStore
 
@@ -27,12 +40,49 @@ ITEMS = [f"/data/{name}" for name in "abcdefg"]
 
 
 def _runner(store: InMemoryJobStore, interruption: FakeInterruption | None = None) -> JobRunner:
-    return JobRunner(store, SequentialWorkers(), interruption or FakeInterruption(), batch=3)
+    return JobRunner(store, SequentialWorkers(), interruption or FakeInterruption())
+
+
+def _submit(store: InMemoryJobStore, task: FakeTask, *call: str, **arguments: object) -> int:
+    """Queues `run_fake`, or the command named, as `SubmitJob` does."""
+    command = call[0] if call else "run_fake"
+    submit = SubmitJob(store, store, {"run_fake": task})
+    return submit(command, arguments, actor=None, way="cli", time_limit=None, requester=TERMINAL)
+
+
+def _process(
+    store: InMemoryJobStore,
+    task: FakeTask,
+    job: int,
+    interruption: FakeInterruption | None = None,
+) -> JobReport:
+    """What the job process does with an item job the executor took."""
+    assert store.take(job) is not None
+    try:
+        return RunItems({task.name: task}, store, _runner(store, interruption))(job)
+    finally:
+        store.release(job)
+
+
+def _run(
+    store: InMemoryJobStore,
+    task: FakeTask,
+    interruption: FakeInterruption | None = None,
+    **arguments: object,
+) -> JobReport:
+    return _process(store, task, _submit(store, task, **arguments), interruption)
+
+
+def _resume(
+    store: InMemoryJobStore, task: FakeTask, job: int = 1, *, retry: bool = False
+) -> JobReport:
+    _submit(store, task, "retry_job" if retry else "resume_job", job=job)
+    return _process(store, task, job)
 
 
 def test_a_job_processes_every_item_and_is_finished(events: pytest.LogCaptureFixture) -> None:
     store, task = InMemoryJobStore(), FakeTask(ITEMS, skip=["/data/b"])
-    report = RunJob(task, store, _runner(store))(folder="/data")
+    report = _run(store, task, folder="/data")
     assert (report.job, report.state) == (1, JobState.FINISHED)
     assert (report.counts.done, report.counts.skipped, report.counts.pending) == (6, 1, 0)
     assert report.exit_status() == ExitCode.SUCCESS
@@ -41,6 +91,42 @@ def test_a_job_processes_every_item_and_is_finished(events: pytest.LogCaptureFix
     assert store.arguments(1) == {"folder": "/data"}
     finished = next(r for r in events.records if r.msg is Event.JOB_FINISHED)
     assert (vars(finished)["done"], vars(finished)["skipped"]) == (6, 1)
+
+
+def test_a_new_job_waits_in_the_queue_until_its_process_takes_it(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    store, task = InMemoryJobStore(), FakeTask(ITEMS)
+    job = _submit(store, task, folder="/data")
+    summary = store.summary(job)
+    assert summary is not None
+    assert (summary.state, summary.command, summary.task) == (JobState.QUEUED, "run_fake", "fake")
+    assert task.seen == []
+    assert logged(events, Event.JOB_QUEUED) == {"job": 1, "command": "run_fake", "way": "cli"}
+
+
+def test_other_commands_are_queued_without_a_task() -> None:
+    store = InMemoryJobStore()
+    submit = SubmitJob(store, store, {})
+    job = submit("backup", {"reason": "manual"}, actor="anna", way="api", time_limit=360)
+    found = store.get(job)
+    assert found is not None
+    assert (found.command, found.task, found.actor, found.way, found.time_limit) == (
+        "backup",
+        None,
+        "anna",
+        "api",
+        360,
+    )
+    assert found.arguments == {"reason": "manual"}
+
+
+def test_the_items_run_while_the_data_is_shared() -> None:
+    store = InMemoryJobStore()
+    seen: list[int] = []
+    task = FakeTask(ITEMS[:1], during=lambda _item: seen.append(store.shared))
+    _run(store, task, folder="/data")
+    assert (seen, store.shared) == ([1], 0)
 
 
 def test_failed_items_do_not_stop_the_job(events: pytest.LogCaptureFixture) -> None:
@@ -52,7 +138,7 @@ def test_failed_items_do_not_stop_the_job(events: pytest.LogCaptureFixture) -> N
             "/data/d": RuntimeError("bug"),
         },
     )
-    report = RunJob(task, store, _runner(store))(folder="/data")
+    report = _run(store, task, folder="/data")
     assert report.state is JobState.FAILED
     assert (report.counts.done, report.counts.failed) == (5, 2)
     assert report.exit_status() == ExitCode.UNEXPECTED
@@ -67,10 +153,10 @@ def test_failed_items_do_not_stop_the_job(events: pytest.LogCaptureFixture) -> N
     assert failed[1].exc_info is not None
 
 
-def test_wrong_arguments_create_no_job() -> None:
+def test_wrong_arguments_queue_no_job() -> None:
     store = InMemoryJobStore()
     with pytest.raises(DomainError):
-        RunJob(FakeTask(ITEMS), store, _runner(store))(refuse=True)
+        _submit(store, FakeTask(ITEMS), refuse=True)
     assert store.jobs(None, None) == ()
 
 
@@ -84,10 +170,18 @@ def test_a_dry_run_creates_no_job_and_changes_nothing() -> None:
     assert store.jobs(None, None) == ()
 
 
+def test_a_run_and_a_resume_go_through_the_queue_only() -> None:
+    store = InMemoryJobStore()
+    with pytest.raises(TypeError, match="queue"):
+        RunJob(FakeTask(ITEMS), store, _runner(store))(folder="/data")
+    with pytest.raises(TypeError, match="queue"):
+        ResumeJob({}, store)(1)
+
+
 def test_a_signal_stops_the_job_after_the_current_item() -> None:
     store, interruption = InMemoryJobStore(), FakeInterruption()
     task = FakeTask(ITEMS, during=lambda item: interruption.fire() if item == "/data/c" else None)
-    report = RunJob(task, store, _runner(store, interruption))(folder="/data")
+    report = _run(store, task, interruption, folder="/data")
     assert report.state is JobState.STOPPED
     assert report.signal
     assert report.exit_status() == ExitCode.ABORTED
@@ -97,66 +191,144 @@ def test_a_signal_stops_the_job_after_the_current_item() -> None:
 def test_resume_continues_with_the_pending_items_only() -> None:
     store, interruption = InMemoryJobStore(), FakeInterruption()
     task = FakeTask(ITEMS, during=lambda item: interruption.fire() if item == "/data/b" else None)
-    RunJob(task, store, _runner(store, interruption))(folder="/data")
+    _run(store, task, interruption, folder="/data")
     task.seen.clear()
-    report = ResumeJob({"fake": task}, store, _runner(store))(1)
+    report = _resume(store, FakeTask(ITEMS))
     assert report.state is JobState.FINISHED
-    assert [item for item, _ in task.seen] == ITEMS[2:]
-    assert {context.arguments["folder"] for _, context in task.seen} == {"/data"}
+    assert report.counts.done == len(ITEMS)
+    assert task.seen == []
+
+
+def test_resume_hands_the_stored_arguments_to_the_task() -> None:
+    store, interruption = InMemoryJobStore(), FakeInterruption()
+    task = FakeTask(ITEMS, during=lambda item: interruption.fire() if item == "/data/b" else None)
+    _run(store, task, interruption, folder="/data")
+    again = FakeTask(ITEMS)
+    _resume(store, again)
+    assert [item for item, _ in again.seen] == ITEMS[2:]
+    assert {context.arguments["folder"] for _, context in again.seen} == {"/data"}
 
 
 def test_retry_repeats_only_the_failed_items() -> None:
     store = InMemoryJobStore()
     failing = FakeTask(ITEMS, fail={"/data/c": DomainError("file_missing", path="/data/c")})
-    first = RunJob(failing, store, _runner(store))(folder="/data")
+    first = _run(store, failing, folder="/data")
     assert first.exit_status() == ExitCode.INPUT
     fixed = FakeTask(ITEMS)
-    report = ResumeJob({"fake": fixed}, store, _runner(store), retry=True)(1)
+    report = _resume(store, fixed, retry=True)
     assert [item for item, _ in fixed.seen] == ["/data/c"]
     assert (report.state, report.counts.failed) == (JobState.FINISHED, 0)
 
 
-def test_a_job_another_process_runs_cannot_be_resumed() -> None:
-    store = InMemoryJobStore()
-    RunJob(FakeTask(ITEMS), store, _runner(store))(folder="/data")
-    store.alive.add(1)
-    with pytest.raises(JobRunningError):
-        ResumeJob({"fake": FakeTask(ITEMS)}, store, _runner(store))(1)
+def test_a_running_or_waiting_job_cannot_be_resumed() -> None:
+    store, task = InMemoryJobStore(), FakeTask(ITEMS)
+    running_job = _submit(store, task, folder="/data")
+    assert store.take(running_job) is not None
+    with pytest.raises(JobRunningError) as running:
+        _submit(store, task, "resume_job", job=running_job)
+    assert (running.value.message_key, running.value.params) == ("job_running", {"job": 1})
+    waiting = _submit(store, task, folder="/data")
+    with pytest.raises(JobRunningError) as queued:
+        _submit(store, task, "retry_job", job=waiting)
+    assert queued.value.message_key == "job_queued"
     with pytest.raises(JobNotFoundError):
-        ResumeJob({"fake": FakeTask(ITEMS)}, store, _runner(store))(9)
+        _submit(store, task, "resume_job", job=9)
+
+
+@pytest.mark.parametrize("command", sorted(ON_A_JOB))
+def test_an_account_continues_or_undoes_only_its_own_jobs_of_commands_it_may_run(
+    command: str,
+) -> None:
+    store = InMemoryJobStore()
+    submit = SubmitJob(store, store, {}, admin_commands=frozenset({"dump"}))
+    jobs = {
+        (actor, key): submit(key, {}, actor=actor, way="api", time_limit=None)
+        for actor in ("anna", "ben")
+        for key in ("backup", "dump")
+    }
+    for job in jobs.values():  # ended, so that each could be continued
+        assert store.take(job) is not None
+        store.complete(job, status="finished", exit_code=0)
+    ben = Requester("ben", admin=False)
+
+    def call(job: int, requester: Requester) -> int:
+        return submit(
+            command, {"job": job}, actor=None, way="api", time_limit=None, requester=requester
+        )
+
+    for refused in (jobs["anna", "backup"], jobs["ben", "dump"]):
+        with pytest.raises(NotAllowedError):
+            call(refused, ben)
+        assert store.summary(refused).state is JobState.FINISHED  # type: ignore[union-attr]
+    assert call(jobs["ben", "backup"], ben) > 0
+    assert call(jobs["anna", "dump"], Requester("cleo", admin=True)) > 0
+    assert call(jobs["ben", "dump"], TERMINAL) > 0
+    with pytest.raises(TypeError):
+        submit(command, {"job": 1}, actor=None, way="api", time_limit=None)
 
 
 def test_a_job_of_a_removed_task_cannot_be_resumed() -> None:
     store = InMemoryJobStore()
-    RunJob(FakeTask(ITEMS), store, _runner(store))(folder="/data")
+    _run(store, FakeTask(ITEMS), folder="/data")
     with pytest.raises(DomainError) as raised:
-        ResumeJob({}, store, _runner(store))(1)
-    assert raised.value.message_key == "job_task_unknown"
+        SubmitJob(store, store, {})(
+            "resume_job", {"job": 1}, actor=None, way="cli", time_limit=None, requester=TERMINAL
+        )
+    assert (raised.value.message_key, raised.value.params) == (
+        "job_task_unknown",
+        {"job": 1, "task": "fake"},
+    )
+    with pytest.raises(DomainError):
+        ResumeJob({}, store)(1, dry_run=True)
+    with pytest.raises(DomainError):
+        RunItems({}, store, _runner(store))(1)
 
 
 def test_a_resume_dry_run_processes_nothing() -> None:
     store, task = InMemoryJobStore(), FakeTask(ITEMS)
-    RunJob(task, store, _runner(store))(folder="/data")
+    _run(store, task, folder="/data")
     task.seen.clear()
-    report = ResumeJob({"fake": task}, store, _runner(store))(1, dry_run=True)
+    report = ResumeJob({"fake": task}, store)(1, dry_run=True)
     assert (report.job, report.state, task.seen) == (1, JobState.FINISHED, [])
 
 
 def test_stop_asks_a_running_job_and_marks_an_interrupted_one() -> None:
-    store = InMemoryJobStore()
-    first = store.create("fake", {})
-    store.alive.add(first)
-    assert StopJob(store)(first, dry_run=True).state is JobState.RUNNING
+    store, task = InMemoryJobStore(), FakeTask(ITEMS)
+    first = _submit(store, task)
+    assert store.take(first) is not None
+    assert StopJob(store, store)(first, requester=TERMINAL, dry_run=True).state is JobState.RUNNING
     assert not store.stop_requested(first)
-    StopJob(store)(first)
+    StopJob(store, store)(first, requester=TERMINAL)
     assert store.stop_requested(first)
-    second = store.create("fake", {})  # running, but no process holds it
-    assert StopJob(store)(second).state is JobState.INTERRUPTED
+    second = _submit(store, task)
+    assert store.take(second) is not None
+    store.release(second)  # its process died
+    assert StopJob(store, store)(second, requester=TERMINAL).state is JobState.INTERRUPTED
     assert store.summary(second).state is JobState.STOPPED  # type: ignore[union-attr]
     with pytest.raises(JobNotRunningError):
-        StopJob(store)(second)
+        StopJob(store, store)(second, requester=TERMINAL)
     with pytest.raises(JobNotFoundError):
-        StopJob(store)(9)
+        StopJob(store, store)(9, requester=TERMINAL)
+
+
+def test_an_account_stops_only_its_own_jobs_an_administrator_every_job() -> None:
+    store = InMemoryJobStore()
+    anna = store.enqueue("backup", {}, task=None, actor="anna", way="web", time_limit=None).job
+    terminal = store.enqueue("dump", {}, task=None, actor=None, way="cli", time_limit=None).job
+    stop = StopJob(store, store)
+    for job in (anna, terminal):
+        with pytest.raises(NotAllowedError):
+            stop(job, requester=Requester("ben", admin=False))
+    assert stop(anna, requester=Requester("anna", admin=False)).state is JobState.QUEUED
+    assert stop(terminal, requester=Requester("root", admin=True)).state is JobState.QUEUED
+
+
+def test_stop_takes_a_waiting_job_out_of_the_queue() -> None:
+    store = InMemoryJobStore()
+    job = _submit(store, FakeTask(ITEMS))
+    assert StopJob(store, store)(job, requester=TERMINAL).state is JobState.QUEUED
+    assert store.summary(job).state is JobState.STOPPED  # type: ignore[union-attr]
+    assert store.take() is None
 
 
 def test_a_stop_from_another_process_is_seen_while_the_job_runs(
@@ -165,41 +337,45 @@ def test_a_stop_from_another_process_is_seen_while_the_job_runs(
     monkeypatch.setattr("app.modules.jobs.application.runner._STOP_POLL_SECONDS", 0)
     store = InMemoryJobStore()
     task = FakeTask(ITEMS, during=lambda item: store.request_stop(1) if item == "/data/a" else None)
-    report = RunJob(task, store, _runner(store))(folder="/data")
+    report = _run(store, task, folder="/data")
     assert (report.state, report.counts.done, report.signal) == (JobState.STOPPED, 1, False)
     assert not store.stop_requested(1)
 
 
-def test_a_new_run_names_interrupted_jobs_of_the_same_task() -> None:
+def test_a_run_names_interrupted_jobs_of_the_same_task() -> None:
     store = InMemoryJobStore()
-    store.create("fake", {})
-    store.create("other", {})
-    report = RunJob(FakeTask(ITEMS), store, _runner(store))(folder="/data")
+    for task in ("fake", "other"):
+        job = store.new(task)
+        assert store.take(job) is not None
+        store.release(job)  # interrupted
+    report = RunJob(FakeTask(ITEMS), store, _runner(store))(dry_run=True, folder="/data")
     assert report.interrupted == (1,)
+    assert _run(store, FakeTask(ITEMS), folder="/data").interrupted == (1,)
 
 
 def test_jobs_are_listed_newest_first_and_filtered() -> None:
     store = InMemoryJobStore()
     for _ in range(3):
-        RunJob(FakeTask(ITEMS), store, _runner(store))(folder="/data")
-    store.create("fake", {})
+        _run(store, FakeTask(ITEMS), folder="/data")
+    store.new()
     assert [job.id for job in ListJobs(store)().jobs] == [4, 3, 2, 1]
     assert [job.id for job in ListJobs(store)(reverse=True, limit=2).jobs] == [1, 2]
-    assert [job.id for job in ListJobs(store)("interrupted").jobs] == [4]
+    assert [job.id for job in ListJobs(store)("queued").jobs] == [4]
     assert [job.id for job in ListJobs(store)(limit=1).jobs] == [4]
 
 
-def test_type_job_shows_arguments_and_failures() -> None:
+def test_type_job_shows_arguments_failures_and_error() -> None:
     store = InMemoryJobStore()
     task = FakeTask(ITEMS, fail={"/data/a": DomainError("file_missing", path="/data/a")})
-    RunJob(task, store, _runner(store))(folder="/data")
-    details = ShowJob(store)(1)
+    _run(store, task, folder="/data")
+    details = ShowJob(store, store)(1)
     assert details.arguments == {"folder": "/data"}
     assert [(f.item, f.error, dict(f.params)) for f in details.failures] == [
         ("/data/a", "file_missing", {"path": "/data/a"})
     ]
+    assert details.error is None
     with pytest.raises(JobNotFoundError):
-        ShowJob(store)(9)
+        ShowJob(store, store)(9)
 
 
 def test_the_job_events_carry_their_fields(events: pytest.LogCaptureFixture) -> None:
@@ -209,7 +385,7 @@ def test_the_job_events_carry_their_fields(events: pytest.LogCaptureFixture) -> 
         fail={"/data/a": DomainError("file_missing", path="/data/a"), "/data/b": KeyError("x")},
         skip=["/data/c"],
     )
-    RunJob(task, store, _runner(store))(folder="/data")
+    _run(store, task, folder="/data")
     assert logged(events, Event.JOB_STARTED) == {"job": 1, "task": "fake"}
     finished = logged(events, Event.JOB_FINISHED)
     assert int(str(finished.pop("ms"))) < 60_000
@@ -237,12 +413,12 @@ def test_the_job_events_carry_their_fields(events: pytest.LogCaptureFixture) -> 
 def test_a_resume_is_logged_with_what_it_retried(events: pytest.LogCaptureFixture) -> None:
     store = InMemoryJobStore()
     task = FakeTask(ITEMS[:2], fail={"/data/a": DomainError("file_missing", path="/data/a")})
-    RunJob(task, store, _runner(store))(folder="/data")
+    _run(store, task, folder="/data")
     events.clear()
-    ResumeJob({"fake": FakeTask(ITEMS[:2])}, store, _runner(store), retry=True)(1)
-    assert logged(events, Event.JOB_STARTED) == {
+    _submit(store, task, "retry_job", job=1)
+    assert logged(events, Event.JOB_QUEUED) == {
         "job": 1,
-        "task": "fake",
+        "command": "run_fake",
         "resumed": True,
         "retried": 1,
     }
@@ -251,18 +427,18 @@ def test_a_resume_is_logged_with_what_it_retried(events: pytest.LogCaptureFixtur
 def test_a_plain_resume_leaves_failed_items_failed() -> None:
     store = InMemoryJobStore()
     task = FakeTask(ITEMS[:2], fail={"/data/a": DomainError("file_missing", path="/data/a")})
-    RunJob(task, store, _runner(store))(folder="/data")
+    _run(store, task, folder="/data")
     again = FakeTask(ITEMS[:2])
-    report = ResumeJob({"fake": again}, store, _runner(store))(1)
+    report = _resume(store, again)
     assert (again.seen, report.counts.failed) == ([], 1)
 
 
 def test_a_job_interrupted_while_listing_lists_again_on_resume() -> None:
     store = InMemoryJobStore()
-    job = store.create("fake", {"folder": "/data"})
+    job = store.new("fake", {"folder": "/data"})
     store.add_items(job, ITEMS[:2], batch=10)  # the process died before all items were listed
     task = FakeTask(ITEMS)
-    report = ResumeJob({"fake": task}, store, _runner(store))(job)
+    report = _process(store, task, job)
     assert [item for item, _ in task.seen] == ITEMS
     assert store.listed(job)
     assert (report.counts.done, store.status(job)) == (len(ITEMS), "finished")
@@ -271,39 +447,32 @@ def test_a_job_interrupted_while_listing_lists_again_on_resume() -> None:
 def test_a_stopped_job_is_stored_as_stopped() -> None:
     store, interruption = InMemoryJobStore(), FakeInterruption()
     task = FakeTask(ITEMS, during=interruption.fire)
-    RunJob(task, store, _runner(store, interruption))(folder="/data")
+    _run(store, task, interruption, folder="/data")
     assert store.status(1) == "stopped"
 
 
 def test_errors_name_the_job(events: pytest.LogCaptureFixture) -> None:
     store = InMemoryJobStore()
     for call in (
-        lambda: ResumeJob({}, store, _runner(store))(9),
-        lambda: StopJob(store)(9),
-        lambda: ShowJob(store)(9),
+        lambda: ResumeJob({}, store)(9, dry_run=True),
+        lambda: StopJob(store, store)(9, requester=TERMINAL),
+        lambda: ShowJob(store, store)(9),
+        lambda: RunItems({}, store, _runner(store))(9),
     ):
         with pytest.raises(JobNotFoundError) as raised:
             call()
         assert (raised.value.message_key, raised.value.params) == ("job_not_found", {"job": 9})
-    RunJob(FakeTask(ITEMS[:1]), store, _runner(store))(folder="/data")
-    with pytest.raises(DomainError) as unknown:
-        ResumeJob({}, store, _runner(store))(1)
-    assert unknown.value.params == {"job": 1, "task": "fake"}
+    _run(store, FakeTask(ITEMS[:1]), folder="/data")
     with pytest.raises(JobNotRunningError) as not_running:
-        StopJob(store)(1)
+        StopJob(store, store)(1, requester=TERMINAL)
     assert (not_running.value.message_key, not_running.value.params) == (
         "job_not_running",
         {"job": 1, "state": "finished"},
     )
-    store.alive.add(1)
-    with pytest.raises(JobRunningError) as running:
-        ResumeJob({"fake": FakeTask(ITEMS)}, store, _runner(store))(1)
-    assert (running.value.message_key, running.value.params) == ("job_running", {"job": 1})
-    store.alive.discard(1)
     events.clear()
-    second = store.create("fake", {})
-    store.alive.add(second)
-    StopJob(store)(second)
+    second = store.new()
+    assert store.take(second) is not None
+    StopJob(store, store)(second, requester=TERMINAL)
     assert logged(events, Event.JOB_STOP_REQUESTED) == {"job": 2, "state": JobState.RUNNING}
 
 
@@ -320,16 +489,57 @@ def test_a_dry_run_counts_and_names_the_failing_items() -> None:
 
 def test_a_type_job_report_has_the_task_and_counts() -> None:
     store = InMemoryJobStore()
-    RunJob(FakeTask(ITEMS[:2]), store, _runner(store))(folder="/data")
-    report = ResumeJob({"fake": FakeTask(ITEMS)}, store, _runner(store))(1, dry_run=True)
+    _run(store, FakeTask(ITEMS[:2]), folder="/data")
+    report = ResumeJob({"fake": FakeTask(ITEMS)}, store)(1, dry_run=True)
     assert (report.task, report.counts.done) == ("fake", 2)
-    details = ShowJob(store)(1)
+    details = ShowJob(store, store)(1)
     assert (details.job.id, details.job.task, details.failures) == (1, "fake", ())
 
 
 def test_arguments_are_stored_as_plain_values() -> None:
     store = InMemoryJobStore()
-    RunJob(FakeTask(ITEMS[:1]), store, _runner(store))(
-        folder=Path("/data/x"), count=3, flag=True, none=None
-    )
+    _submit(store, FakeTask(ITEMS[:1]), folder=Path("/data/x"), count=3, flag=True, none=None)
     assert store.arguments(1) == {"folder": "/data/x", "count": 3, "flag": True, "none": None}
+
+
+def test_a_finished_item_is_stored_while_the_next_one_still_runs() -> None:
+    """The batch is stored every few seconds, not only when the next result comes (DAT-10)."""
+    store = InMemoryJobStore()
+    stored_meanwhile: list[int] = []
+
+    def done() -> int:
+        summary = store.summary(1)
+        assert summary is not None
+        return summary.counts.done
+
+    def slow(item: str) -> None:
+        if item == ITEMS[1]:  # the second item runs long; the first one's result is stored
+            deadline = time.monotonic() + 5
+            while done() < 1 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            stored_meanwhile.append(done())
+
+    runner = JobRunner(store, SequentialWorkers(), FakeInterruption(), batch_seconds=0.05)
+    job = store.new()
+    assert store.take(job) is not None
+    runner.run(job, FakeTask(ITEMS[:2], during=slow), {})
+    assert stored_meanwhile == [1]
+    assert done() == 2
+
+
+def test_many_fast_items_share_a_transaction(monkeypatch: pytest.MonkeyPatch) -> None:
+    store, task = InMemoryJobStore(), FakeTask(ITEMS)
+    sizes: list[int] = []
+    record = store.record
+
+    def counted(job: int, results: Sequence[ItemResult]) -> None:
+        sizes.append(len(results))
+        record(job, results)
+
+    store.record = counted  # type: ignore[method-assign]
+    monkeypatch.setattr(runner_module, "MAX_BATCH", 2)
+    job = store.new()
+    assert store.take(job) is not None
+    JobRunner(store, SequentialWorkers(), FakeInterruption(), batch_seconds=60).run(job, task, {})
+    assert sum(sizes) == len(ITEMS)
+    assert max(sizes) == 2

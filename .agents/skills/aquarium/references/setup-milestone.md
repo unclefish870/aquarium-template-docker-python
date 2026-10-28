@@ -224,10 +224,12 @@ canonical patterns no longer match the code.
 
 ## SET-11 Create the documentation skeleton in the chosen languages
 
-**Rule.** The setup step turns the documentation skeletons (DOC-03) into the project's documents: in English, or in
-English and German in the bilingual format (DOC-06) if the working language is German. Documents of pruned blocks are
-already gone (SET-03). The agent also fills the project-owned sections of `AGENTS.md` that the approved plan already
-answers (DOC-11).
+**Rule.** The setup step turns the documentation skeletons (DOC-03) into the project's documents, in the
+documentation languages the user chose (DOC-06): English only, English and German in one file, or German only;
+`[tool.app.docs] languages` in `pyproject.toml` records the choice. Without German as an interface language
+(`ui_languages`, UI-15), the step removes `config/frontend/i18n/de.json` and adapts the tests that switch to German.
+Documents of pruned blocks are already gone (SET-03). The agent also fills the project-owned sections of `AGENTS.md`
+that the approved plan already answers (DOC-11).
 
 **Why.** Documentation is part of every step (DOC-09). With the skeleton in place from the start, every step only
 fills in its own section.

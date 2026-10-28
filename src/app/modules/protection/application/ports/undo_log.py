@@ -8,7 +8,7 @@ from app.modules.protection.domain.change import Change
 
 
 class UndoLog(Protocol):
-    """The recorded changes, in the user database."""
+    """The recorded changes, in the program database."""
 
     def record(self, job: int, path: Path, original: Path | None) -> None:
         """Records a change before it happens."""

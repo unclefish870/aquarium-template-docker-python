@@ -1,5 +1,7 @@
 """The shape of a catalog entry (CLI-02): what parser, shell, MCP server and docs need."""
 
+import shlex
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -12,6 +14,10 @@ class Level(StrEnum):
     READ = "read"
     OPERATE = "operate"
     ADMIN = "admin"
+
+
+# The largest whole number an argument takes: SQLite stores 64 bits; a larger one is a wrong call.
+MAX_INTEGER = 2**63 - 1
 
 
 class Kind(StrEnum):
@@ -88,6 +94,34 @@ class Command:
             `log.level`, not only warnings like a single command (LOG-04).
         checks_volume: The program checks the data volume before the command (CTR-13). Off only
             for `health`, which Docker calls every half minute and which checks the folder itself.
+        requester: The use case gets who asks as `requester` (a `Requester`): the signed-in
+            account, or the terminal, which counts as an administrator.
+        reauthenticate: In the web interface and the API the account confirms its own password
+            first, valid for a few minutes (SEC-09); never an MCP tool (MCP-02).
+        versioned: The command changes a record that carries a version: the use case gets
+            the version the caller read as `version` and refuses a change if the record moved on
+            (`ChangedMeanwhileError`); the API needs it as `If-Match` and answers 412.
+        reads_without: Without these arguments the command only reads, as `set` and `set <key>`
+            do; the API offers that form as `GET` as well.
+        calls_per_minute: How often one account may call the command per minute through the API
+            (UI-18); `None` for no limit. Only for commands that are expensive to answer.
+        queued: The command can run longer than a request may take: it is a job in the queue,
+            run by a job process (DAT-10). The CLI waits for it, the API answers
+            `202` with the job; a dry run still runs at once.
+        time_limit: Minutes a queued job may run before it is stopped like `stop job` (DAT-10);
+            `None` for no limit.
+        repeatable: Running the command again after an interruption does no harm, so that an
+            interrupted job is queued again at the next start (DAT-10).
+        replaces_data: The command replaces the program's data, the queue included (`restore`);
+            its job is entered again afterwards.
+        retries: Attempts after the first when a queued job fails with exit code 4, an outside
+            tool or target that failed, usually for a while; 0 for none.
+        exclusive: A queued job of the command runs alone: it starts when nothing else runs, and
+            nothing starts while it runs.
+        schedulable: A schedule may run the command (DAT-16); never `serve`, `shell`, `manage`,
+            commands with secret arguments or commands that act for the one who asks.
+        confirm_target: The argument that holds a command line, as `new schedule` has: the
+            command asks first, with a dry run, when the command of that line deletes data.
     """
 
     verb: str
@@ -106,6 +140,19 @@ class Command:
     prepares_data: bool = True
     service: bool = False
     checks_volume: bool = True
+    requester: bool = False
+    reauthenticate: bool = False
+    versioned: bool = False
+    reads_without: tuple[str, ...] = ()
+    calls_per_minute: int | None = None
+    queued: bool = False
+    time_limit: int | None = None
+    repeatable: bool = False
+    replaces_data: bool = False
+    retries: int = 0
+    exclusive: bool = False
+    schedulable: bool = False
+    confirm_target: str | None = None
 
     @property
     def name(self) -> str:
@@ -122,6 +169,38 @@ class Command:
         """Whether the command takes `--dry-run`: every command that changes data (CLI-07)."""
         return self.changes_data
 
+    @property
+    def paged(self) -> bool:
+        """Whether the command lists in pages, with `--after` and `--limit`: every `dir`."""
+        return self.verb == "dir"
+
+
+def named(line: str, commands: Sequence[Command]) -> Command | None:
+    """The command a command line names, by its words alone; `None` if it names none."""
+    try:
+        words = [word for word in shlex.split(line) if not word.startswith("-")]
+    except ValueError:
+        return None
+    if not words:
+        return None
+    with_object = [c for c in commands if c.verb == words[0] and c.object is not None]
+    if with_object:
+        return next((c for c in with_object if len(words) > 1 and c.object == words[1]), None)
+    return next((c for c in commands if c.verb == words[0] and c.object is None), None)
+
+
+def asks_first(
+    command: Command, arguments: Mapping[str, object], commands: Sequence[Command]
+) -> bool:
+    """Whether the command needs a confirmation for these arguments (CLI-07)."""
+    if command.confirm:
+        return True
+    if command.confirm_target is None:
+        return False
+    line = arguments.get(command.confirm_target)
+    target = named(line, commands) if isinstance(line, str) else None
+    return target is not None and target.deletes_data
+
 
 @dataclass(frozen=True, slots=True)
 class ErrorReport:
@@ -131,11 +210,14 @@ class ErrorReport:
         message: The translated message.
         exit_code: The exit code (ARC-11).
         error_id: The error ID (LOG-05); `None` for a rejected input.
+        argument: The argument the error is about, so that a form marks its field (UI-08);
+            `None` when it concerns the call as a whole.
     """
 
     message: str
     exit_code: int
     error_id: str | None
+    argument: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

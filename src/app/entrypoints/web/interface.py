@@ -15,6 +15,17 @@ from app.entrypoints.web.protection import secret_key
 from app.entrypoints.web.site import Site
 from app.kernel.exit_codes import ExitCode
 
+# The only Django commands `manage` hands on (UI-04): maintenance of web.sqlite. Accounts
+# are managed with the user commands, which check, log and audit (LOG-14).
+MAINTENANCE = frozenset({"migrate", "showmigrations", "check", "clearsessions"})
+# What to use instead of the Django commands people know.
+_INSTEAD = {
+    "createsuperuser": "new user <name> --admin",
+    "changepassword": "edit password <user>",
+}
+# Django's own servers, which the program never uses; `serve` starts its web interface.
+_SERVERS = frozenset({"runserver", "testserver"})
+
 
 class DjangoInterface:
     """The Django interface of `serve`.
@@ -45,6 +56,20 @@ class DjangoInterface:
         """Migrates a restored Django database in `serve`; elsewhere the next start does."""
         restore.after_restore()
 
+    def ready(self, app: Application) -> None:
+        """Sets Django up for the user commands, once per process."""
+        from app.entrypoints.web import startup  # noqa: PLC0415 - Django only when it is used
+
+        key = secret_key(app.secrets.read("web_secret_key"), app.paths.web / "secret_key")
+        startup.ready(app, key.decode(), self._before_migration)
+
+    def forget_sessions(self, app: Application) -> int:
+        """Removes the sessions that ended, for the clean-up of the worker process (DAT-17)."""
+        self.ready(app)
+        from app.entrypoints.web import startup  # noqa: PLC0415 - Django only when it is used
+
+        return startup.clear_expired_sessions()
+
     def needs_setup(self) -> bool:
         """Tells whether no account exists yet; the first one is the administrator."""
         from app.entrypoints.web import startup  # noqa: PLC0415 - Django only for serve
@@ -56,15 +81,17 @@ class DjangoInterface:
 
         Args:
             app: The wired program.
-            terminal: Where Django reads and writes, for example `createsuperuser`.
-            arguments: The Django command and its arguments, unchanged.
+            terminal: Where Django reads and writes.
+            arguments: The Django command and its arguments, unchanged; only the commands in
+                `MAINTENANCE` run, every other one is refused with exit code 2.
 
         Returns:
             Django's exit code; 1 when it ends with an error of its own.
         """
         output = Output(terminal.stdout, terminal.stderr, app.translator, no_color=True)
-        if arguments and arguments[0] in {"runserver", "testserver"}:
-            output.error(app.translator.text("error.manage_server", command=arguments[0]))
+        command = arguments[0] if arguments else ""
+        if command not in MAINTENANCE:
+            output.error(_refusal(app, command))
             return ExitCode.USAGE
         from app.entrypoints.web import startup  # noqa: PLC0415 - Django only for manage
 
@@ -73,3 +100,16 @@ class DjangoInterface:
         if newer is not None:  # Django's own commands may be what repairs it
             output.error(app.translator.text(f"error.{newer.message_key}", **newer.params))
         return startup.manage(app.program.name, arguments, terminal)
+
+
+def _refusal(app: Application, command: str) -> str:
+    """The message for a Django command `manage` does not hand on, with what to use instead."""
+    if command in _SERVERS:
+        return app.translator.text("error.manage_server", command=command)
+    allowed = ", ".join(sorted(MAINTENANCE))
+    instead = _INSTEAD.get(command)
+    if instead is not None:
+        return app.translator.text(
+            "error.manage_instead", command=command, instead=f"{app.program.name} {instead}"
+        )
+    return app.translator.text("error.manage_refused", command=command or "-", allowed=allowed)

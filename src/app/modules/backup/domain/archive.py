@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import Any, Literal
 
-from app.kernel.errors import DomainError, UnsupportedVersionError
+from app.kernel.errors import DomainError, NotFoundError, UnsupportedVersionError
 from app.kernel.exit_codes import ExitCode
 
 MANIFEST_FORMAT = 1
@@ -209,11 +209,13 @@ class BackupList:
         folder: The backup folder.
         backups: The archives.
         same_device: `/backups` is on the same disk as `/data` (BAK-05).
+        next: The cursor of the next page (`--after`), `None` on the last.
     """
 
     folder: str
     backups: tuple[BackupInfo, ...]
     same_device: bool
+    next: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,7 +279,7 @@ class RestoreReport:
     restored: bool
 
 
-class BackupNotFoundError(DomainError):
+class BackupNotFoundError(NotFoundError):
     """There is no archive of this name in /backups."""
 
 

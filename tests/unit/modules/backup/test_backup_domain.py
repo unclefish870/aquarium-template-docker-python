@@ -1,8 +1,7 @@
 """Archive names, the manifest, retention and schedule (backup module, BAK-01, BAK-03, BAK-06)."""
 
 import contextlib
-from datetime import UTC, datetime, time, timedelta
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from hypothesis import given
@@ -15,8 +14,6 @@ from app.modules.backup import (
     Keep,
     Manifest,
     ManifestFile,
-    next_run,
-    parse_time,
 )
 from app.modules.backup.domain.archive import check_restorable, safe_path
 from app.modules.backup.domain.retention import kept
@@ -131,13 +128,13 @@ def test_paths_must_stay_inside_the_folder() -> None:
 
 
 def test_a_newer_schema_or_another_program_is_refused() -> None:
-    manifest = Manifest("myprog", "2.0.0", MOMENT, "manual", {"user.sqlite": 3, "other": 9}, ())
-    check_restorable(manifest, "myprog", {"user.sqlite": 3})
+    manifest = Manifest("myprog", "2.0.0", MOMENT, "manual", {"program.sqlite": 3, "other": 9}, ())
+    check_restorable(manifest, "myprog", {"program.sqlite": 3})
     with pytest.raises(UnsupportedVersionError) as newer:
-        check_restorable(manifest, "myprog", {"user.sqlite": 2})
+        check_restorable(manifest, "myprog", {"program.sqlite": 2})
     assert (newer.value.message_key, newer.value.params) == (
         "backup_too_new",
-        {"file": "user.sqlite", "version": 3, "supported": 2},
+        {"file": "program.sqlite", "version": 3, "supported": 2},
     )
     with pytest.raises(DomainError) as other:
         check_restorable(manifest, "other", {})
@@ -185,40 +182,6 @@ def test_retention_keeps_the_newest_and_at_most_the_sum(times: list[datetime], k
     assert len(stays) <= max(keep.last, 1) + keep.daily + keep.weekly + keep.monthly
     assert kept(backups, keep) == stays
     assert stays <= {name for name, _ in backups}
-
-
-def test_the_schedule_time_is_read_and_checked() -> None:
-    assert parse_time("03:00") == time(3, 0)
-    for text in ("3:00", "25:00", "03:60", "noon", "03:00:00"):
-        with pytest.raises(ValueError):
-            parse_time(text)
-
-
-def test_the_next_run_is_today_or_tomorrow_in_local_time() -> None:
-    berlin = ZoneInfo("Europe/Berlin")
-    before = datetime(2026, 10, 24, 2, 0, tzinfo=berlin)
-    assert next_run(before, time(3, 0)) == datetime(2026, 10, 24, 3, 0, tzinfo=berlin)
-    after = datetime(2026, 10, 24, 3, 0, tzinfo=berlin)
-    assert next_run(after, time(3, 0)) == datetime(2026, 10, 25, 3, 0, tzinfo=berlin)
-
-
-@given(st.integers(0, 23), st.integers(0, 59))
-def test_every_time_of_day_is_read(hour: int, minute: int) -> None:
-    assert parse_time(f"{hour:02d}:{minute:02d}") == time(hour, minute)
-
-
-@given(st.text(max_size=8))
-def test_any_other_text_is_a_value_error_or_a_valid_time(text: str) -> None:
-    try:
-        parsed = parse_time(text)
-    except ValueError:
-        return
-    assert text == parsed.strftime("%H:%M")
-
-
-def test_the_next_run_starts_at_the_full_minute() -> None:
-    now = datetime(2026, 10, 24, 2, 0, 30, 500, tzinfo=UTC)
-    assert next_run(now, time(3, 15)) == datetime(2026, 10, 24, 3, 15, tzinfo=UTC)
 
 
 json_values = st.recursive(

@@ -18,7 +18,7 @@ type Cli = Callable[..., Run]
 
 @pytest.fixture
 def photos(paths: AppPaths) -> Path:
-    folder = paths.data / "photos"
+    folder = paths.storage / "photos"
     (folder / "2026").mkdir(parents=True)
     (folder / "a.jpg").write_bytes(b"a")
     (folder / "2026" / "b.jpg").write_bytes(b"b")
@@ -85,7 +85,7 @@ def test_an_outdated_checksum_file_comes_back_with_undo(cli: Cli, photos: Path) 
 
 def test_an_interrupted_job_is_resumed(cli: Cli, photos: Path, paths: AppPaths) -> None:
     assert cli("run", "checksum", str(photos), "--yes").code == ExitCode.SUCCESS
-    connection = sqlite3.connect(paths.user_db)
+    connection = sqlite3.connect(paths.program_db)
     with connection:  # as if the process had died after the first item
         connection.execute("UPDATE job SET status = 'running'")
         connection.execute("UPDATE job_item SET state = 'pending' WHERE id = 2")

@@ -4,7 +4,7 @@ Public interface (ARC-04): other modules, the catalog and the entry points use o
 """
 
 from app.modules.system.application.ports.data_dump import DataDumper
-from app.modules.system.application.ports.probes import HealthProbe, VolumeProbe
+from app.modules.system.application.ports.probes import HealthProbe, ServerProbe, VolumeProbe
 from app.modules.system.application.ports.settings_repository import SettingsRepository
 from app.modules.system.application.use_cases.check_health import CheckHealth
 from app.modules.system.application.use_cases.dump_data import DumpData
@@ -13,18 +13,26 @@ from app.modules.system.application.use_cases.show_status import ShowStatus
 from app.modules.system.domain.dump import DumpedTable, DumpReport
 from app.modules.system.domain.health import CheckResult, HealthReport
 from app.modules.system.domain.setting import SettingEntry, SettingsView
-from app.modules.system.domain.status import StatusReport, VolumeStatus
+from app.modules.system.domain.status import (
+    DataPart,
+    ServerStatus,
+    StatusReport,
+    VolumeStatus,
+)
 
 __all__ = [
     "CheckHealth",
     "CheckResult",
     "DataDumper",
+    "DataPart",
     "DumpData",
     "DumpReport",
     "DumpedTable",
     "HealthProbe",
     "HealthReport",
     "ManageSettings",
+    "ServerProbe",
+    "ServerStatus",
     "SettingEntry",
     "SettingsRepository",
     "SettingsView",

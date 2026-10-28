@@ -1,0 +1,83 @@
+"""Who is signed in, and the confirmation with one's own password (SEC-09).
+
+The web interface and the API run a command marked `reauthenticate` only within a few minutes
+after the account typed its own password again. The confirmation lives in the session, and wrong
+passwords count in the same sign-in throttle as failed sign-ins.
+"""
+
+import logging
+import time
+from dataclasses import dataclass
+
+from django.contrib.auth import authenticate
+from django.http import HttpRequest
+
+from app.entrypoints.web.site import Site
+from app.kernel.events import Event
+from app.kernel.requester import Requester
+
+logger = logging.getLogger(__name__)
+
+# How long a confirmation counts.
+CONFIRMATION_SECONDS = 300
+_CONFIRMED_AT = "aquarium_confirmed_at"
+
+
+@dataclass(frozen=True, slots=True)
+class Confirmation:
+    """The outcome of a password confirmation.
+
+    Attributes:
+        confirmed: The password was right.
+        wait: Seconds the throttle makes the address wait before it may try again; 0 if none.
+    """
+
+    confirmed: bool
+    wait: int = 0
+
+
+def requester(request: HttpRequest) -> Requester:
+    """The signed-in account as the use cases see it, with its session."""
+    user = request.user
+    name = getattr(user, "username", "") if user.is_authenticated else ""
+    return Requester(
+        account=name or None,
+        admin=bool(getattr(user, "is_staff", False)),
+        session=request.session.session_key,
+    )
+
+
+def client(request: HttpRequest) -> str:
+    """The client's address, for the sign-in throttle and the log."""
+    return str(request.META.get("REMOTE_ADDR") or "unknown")
+
+
+def confirm_password(request: HttpRequest, web: Site, password: str) -> Confirmation:
+    """Checks the signed-in account's own password and remembers the confirmation in the session.
+
+    Args:
+        request: The request of a signed-in account.
+        web: The site, for its throttle.
+        password: What the account typed.
+
+    Returns:
+        Whether it was right, or how long to wait.
+    """
+    address = client(request)
+    wait = web.throttle.wait(address)
+    if wait:
+        return Confirmation(confirmed=False, wait=wait)
+    name = getattr(request.user, "username", "")
+    if not name or authenticate(request, username=name, password=password) is None:
+        web.throttle.failed(address)
+        logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "confirmation"})
+        return Confirmation(confirmed=False)
+    web.throttle.succeeded(address)
+    request.session[_CONFIRMED_AT] = time.time()
+    return Confirmation(confirmed=True)
+
+
+def confirmed(request: HttpRequest) -> bool:
+    """Whether the account confirmed its password within `CONFIRMATION_SECONDS`."""
+    at = request.session.get(_CONFIRMED_AT)
+    return isinstance(at, float) and 0 <= time.time() - at <= CONFIRMATION_SECONDS

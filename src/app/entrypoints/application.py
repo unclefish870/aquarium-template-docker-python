@@ -1,17 +1,28 @@
 """What bootstrap.py hands to the entry points: the wired program and the terminal it talks to."""
 
+import logging
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
 
-from app.catalog.model import Command
-from app.kernel.exit_codes import ExitCode
+from app.catalog.model import Command, Kind
+from app.kernel.errors import AppError
+from app.kernel.events import Event
+from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import Settings
+from app.platform.audit import AuditLog, Way
+from app.platform.database import DatabaseError
 from app.platform.i18n import Translator
+from app.platform.log import MASK
 from app.platform.secrets import SecretsReader
+
+if TYPE_CHECKING:
+    from app.entrypoints.jobs import JobQueue
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +55,10 @@ class StartOptions:
             settings without changing them.
         check_volume: Check the data volume (CTR-13). Off for `--help`, `--version`, `health`
             and the children of `serve`, which checked it before it started them.
+        job: The job this process runs, in a job process (DAT-10); its own lock does not count
+            as a running job, so that a restore can run as one.
+        web_worker: The process is one of Granian's web workers: `health` leaves out the request
+            to the web, which would ask this very process (CTR-10).
     """
 
     language: str | None
@@ -51,6 +66,8 @@ class StartOptions:
     peek_settings: bool = False
     prepare_data: bool = True
     check_volume: bool = True
+    job: int | None = None
+    web_worker: bool = False
 
 
 type Session = Callable[["Application", Terminal, Sequence[str]], ExitCode]
@@ -72,6 +89,9 @@ class Application:
         sessions: The runner of every session command, by command key.
         config_sources: The files and variables the settings came from, for the `run_started` event.
         secrets: The secrets reader; values it reads are masked in every log (SEC-05, LOG-11).
+        audit: The audit log (LOG-14); `None` while the program database is not prepared, for
+            `--help` and `--version`.
+        queue: The queue (DAT-10); `None` while the program database is not prepared.
     """
 
     program: ProgramInfo
@@ -83,7 +103,97 @@ class Application:
     sessions: Mapping[str, Session] = field(hash=False)
     config_sources: tuple[str, ...]
     secrets: SecretsReader
+    audit: AuditLog | None = field(default=None, hash=False)
+    queue: JobQueue | None = field(default=None, hash=False)
 
     def command(self, verb: str, obj: str | None) -> Command | None:
         """Returns the command with this verb and object, if it exists."""
         return next((c for c in self.commands if c.verb == verb and c.object == obj), None)
+
+    def command_by_key(self, key: str) -> Command:
+        """Returns the command with this key, for example `dir_job`.
+
+        Raises:
+            KeyError: No command has the key; the catalog and the caller disagree.
+        """
+        found = next((c for c in self.commands if c.key == key), None)
+        if found is None:
+            raise KeyError(key)
+        return found
+
+
+def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
+    app: Application,
+    command: Command,
+    call: Callable[[], T],
+    *,
+    way: Way,
+    actor: str | None,
+    arguments: Mapping[str, object],
+) -> T:
+    """Runs a command's use case; one that changes or deletes data goes to the audit log (LOG-14).
+
+    Every entry point calls its use cases through this function, so that no way is missing from
+    the audit log. A dry run changes nothing and is not recorded. If the entry cannot be written,
+    the command's own result still counts, and the failure is logged.
+
+    Args:
+        app: The wired program.
+        command: The catalog entry.
+        call: Runs the use case.
+        way: How the command reached the program.
+        actor: The account; `None` in a terminal.
+        arguments: The arguments as the use case gets them; secret ones are masked here.
+
+    Returns:
+        The use case's result.
+    """
+    if app.audit is None or not (command.changes_data or command.deletes_data):
+        return call()
+    if arguments.get("dry_run") is True:
+        return call()
+    code, error = ExitCode.UNEXPECTED, None
+    try:
+        outcome = call()
+    except AppError as failure:
+        code, error = failure.exit_code, failure.message_key
+        raise
+    else:
+        code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
+        return outcome
+    finally:
+        _audit(
+            app.audit, command, way=way, actor=actor, arguments=arguments, code=code, error=error
+        )
+
+
+def _audit(  # noqa: PLR0913 - one value per column
+    audit: AuditLog,
+    command: Command,
+    *,
+    way: Way,
+    actor: str | None,
+    arguments: Mapping[str, object],
+    code: ExitCode,
+    error: str | None,
+) -> None:
+    secret = {a.parameter for a in command.arguments if a.kind is Kind.SECRET}
+    shown = {
+        name: MASK if name in secret else value
+        for name, value in arguments.items()
+        if name not in {"dry_run", "requester"}  # the actor has a column of its own
+    }
+    try:
+        audit.record(
+            actor=actor,
+            way=way,
+            command=command.key,
+            arguments=shown,
+            exit_code=int(code),
+            error=error,
+        )
+    except DatabaseError as failure:
+        logger.warning(
+            Event.AUDIT_FAILED,
+            extra={"command": command.key, "detail": failure.params.get("detail", "")},
+        )

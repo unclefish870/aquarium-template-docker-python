@@ -136,13 +136,16 @@ test. Mandatory events:
 **Rule.** By default the program logs only to stderr, which `docker logs` and the log views of Unraid, TrueNAS and
 Portainer show. Error messages name the error ID and `docker logs`. Log files are optional, switched on by a setting:
 `app.log` (every event from the set level, one logfmt line each) and `error.log` (WARNING and above, with the full
-traceback as a readable block), both with size-based rotation (size and count from YAML) on `/data/logs`.
+traceback as a readable block), both with size-based rotation (size and count from YAML) on `/data/logs`. Every
+process of `serve` writes the same files; a lock file next to each makes rotating and writing one step for all of
+them.
 
 **Why.** Containers are expected to log to stderr; the platform collects and rotates. Files help when the platform's
 log view is too short-lived, so they are available but not forced.
 
 **Rejected alternatives.** "Always write files": duplicates the platform's log and fills the data volume. "Never
-files": some NAS log views keep only a few hundred lines.
+files": some NAS log views keep only a few hundred lines. "The standard rotating handler": each process rotates on its
+own count, and the others keep writing into the renamed file.
 
 **Applies when.** Always.
 
@@ -150,7 +153,7 @@ files": some NAS log views keep only a few hundred lines.
 
 ## LOG-09 Event table for the status page
 
-**Rule.** Events of level WARNING and above, and job events, are also written to the event table in `user.sqlite`
+**Rule.** Events of level WARNING and above, and job events, are also written to the event table in `program.sqlite`
 with a running ID; the status page and the Vue app read them through the API by polling (`after=<id>`, UI-02).
 Retention is set in YAML. Events pass through the same secret filter as the log (LOG-11) before they are stored. The
 log itself stays the log (LOG-08); an in-memory ring buffer is not used for the interface.
@@ -205,15 +208,20 @@ site.
 
 ## LOG-13 Metrics at `/metrics`
 
-**Rule.** `/metrics` (behind the login, administrators only) returns plain text: requests and duration per endpoint,
-length of the queue, run times of jobs, SQLite waiting times, measured cores and quota, workers and threads, the stage
-of the memory emergency mode (CTR-16). It is own code, without a metrics library. The load test (QUA-14) reads it.
+**Rule.** `/metrics` (behind the login, administrators only) returns plain text in the format Prometheus reads:
+requests and duration per URL pattern, method and status, length of the queue, run times of jobs, SQLite waiting
+times, measured cores and quota, workers and threads, the stage of the memory emergency mode (CTR-16). Each process
+counts in its memory and adds its counts to a table of the program database every few seconds, so that the numbers
+are the sum over all processes (ARC-01); the last seconds of a killed process may be lost. What `serve` measured comes
+from its state file (CTR-15). It is own code, without a metrics library. The load test (QUA-14) reads it and checks that
+it counted every request.
 
 **Why.** Limits and constants are backed by measurements, not guesses; the same numbers help users when the program
 feels slow.
 
-**Rejected alternatives.** "A Prometheus client library": a dependency for a few counters. "No metrics": tuning and
-the emergency mode would rest on assumptions.
+**Rejected alternatives.** "A Prometheus client library": a dependency for a few counters, and its multi-process
+mode needs a shared folder of files. "No metrics": tuning and the emergency mode would rest on assumptions. "A write
+per request": every request would wait for SQLite's write lock.
 
 **Applies when.** Always.
 
@@ -221,7 +229,7 @@ the emergency mode would rest on assumptions.
 
 ## LOG-14 Audit log
 
-**Rule.** Every command with `changes_data` or `deletes_data` is recorded in the audit table in `user.sqlite`: who,
+**Rule.** Every command with `changes_data` or `deletes_data` is recorded in the audit table in `program.sqlite`: who,
 when, which command with which arguments (secret arguments masked), through which way (CLI, Vue app, API, MCP,
 schedule) and with which result. Administrators see it in the administration area of the Vue app; retention is set in
 YAML.

@@ -10,6 +10,6 @@ if (element !== null) {
   const props = JSON.parse(element.dataset.props ?? "{}") as AppProps;
   createApp(App, { ...props })
     .use(createPinia())
-    .use(createAppRouter(props.base))
+    .use(createAppRouter(props.base, props.admin))
     .mount(element);
 }

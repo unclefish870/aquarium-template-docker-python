@@ -1,4 +1,4 @@
-"""The databases through the wired program: migrations at start, `dump` (block `user-db`)."""
+"""The databases through the wired program: migrations at start, `dump` (block `program-db`)."""
 
 import io
 import json
@@ -42,12 +42,12 @@ def _run(paths: AppPaths, *argv: str) -> Run:
 def test_the_start_migrates_the_user_database(
     program: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
-    (program.migrations / "user").mkdir(parents=True, exist_ok=True)
-    (program.migrations / "user" / "0099_note.sql").write_text(
+    (program.migrations / "program").mkdir(parents=True, exist_ok=True)
+    (program.migrations / "program" / "0099_note.sql").write_text(
         "CREATE TABLE note (text TEXT);\n", encoding="utf-8"
     )
     assert _run(program, "status").code == ExitCode.SUCCESS
-    connection = sqlite3.connect(program.user_db)
+    connection = sqlite3.connect(program.program_db)
     try:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
     finally:
@@ -61,11 +61,11 @@ def test_help_version_and_health_leave_the_database_alone(
     cli: Cli, paths: AppPaths, argv: tuple[str, ...]
 ) -> None:
     assert cli(*argv).code == ExitCode.SUCCESS
-    assert not paths.user_db.exists()
+    assert not paths.program_db.exists()
 
 
 def test_a_database_from_a_newer_version_stops_the_start(cli: Cli, paths: AppPaths) -> None:
-    connection = sqlite3.connect(paths.user_db)
+    connection = sqlite3.connect(paths.program_db)
     connection.execute("PRAGMA user_version = 999")
     connection.close()
     run = cli("status")
@@ -74,7 +74,7 @@ def test_a_database_from_a_newer_version_stops_the_start(cli: Cli, paths: AppPat
 
 
 def test_dump_writes_the_user_tables_to_a_new_folder(program: AppPaths) -> None:
-    (program.migrations / "user" / "0099_note.sql").write_text(
+    (program.migrations / "program" / "0099_note.sql").write_text(
         "CREATE TABLE note (text TEXT);\nINSERT INTO note VALUES ('Grüße');\n", encoding="utf-8"
     )
     planned = json.loads(_run(program, "dump", "--dry-run", "--json").stdout)
@@ -84,7 +84,7 @@ def test_dump_writes_the_user_tables_to_a_new_folder(program: AppPaths) -> None:
     assert run.code == ExitCode.SUCCESS, run.stderr
     folder = Path(json.loads(run.stdout)["folder"])
     assert folder.parent == program.dumps
-    note = (folder / "user" / "note.csv").read_text(encoding="utf-8-sig")
+    note = (folder / "program" / "note.csv").read_text(encoding="utf-8-sig")
     assert note == "text\nGrüße\n"
     second = Path(json.loads(_run(program, "dump", "--json").stdout)["folder"])
     assert second != folder  # two dumps never share a folder, also in the same second

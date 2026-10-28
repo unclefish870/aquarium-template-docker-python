@@ -1,0 +1,129 @@
+"""`perform`: every way records its changing commands in the audit log (LOG-14)."""
+
+import logging
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from app.catalog.model import Argument, Command, Kind, Level
+from app.entrypoints.application import Application, perform
+from app.kernel.errors import DomainError
+from app.kernel.events import Event
+from app.kernel.exit_codes import ExitCode
+from app.kernel.paths import AppPaths
+from app.kernel.program import ProgramInfo
+from app.kernel.settings import LogSettings, UiSettings
+from app.platform.audit import AuditEntry, AuditLog, Way
+from app.platform.database import Database
+from app.platform.i18n import Translator
+from app.platform.log import MASK
+from app.platform.secrets import SecretRegistry, SecretsReader
+from app.platform.shipped import CommandRow, mirror_catalog
+from conftest import ROOT, logged, settings_with
+
+NOW = datetime(2026, 10, 26, 12, tzinfo=UTC)
+EDIT = Command(
+    verb="edit",
+    object="password",
+    arguments=(Argument("user", Kind.TEXT, positional=True), Argument("password", Kind.SECRET)),
+    examples=("edit password anna",),
+    result=None,
+    exit_codes=(ExitCode.SUCCESS, ExitCode.INPUT),
+    level=Level.ADMIN,
+    changes_data=True,
+)
+LIST = replace(EDIT, verb="dir", object="user", arguments=(), changes_data=False)
+
+
+@dataclass(frozen=True)
+class Partial:
+    """A result with an exit status of its own, like a job with failed items (exit code 5)."""
+
+    def exit_status(self) -> ExitCode:
+        return ExitCode.INPUT
+
+
+@pytest.fixture
+def audit(tmp_path: Path) -> AuditLog:
+    database = Database(
+        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
+    )
+    database.migrate()
+    rows = [CommandRow(c.key, c.name, "admin", c.changes_data, False, ()) for c in (EDIT, LIST)]
+    mirror_catalog(database, rows, NOW)
+    return AuditLog(database, lambda: NOW)
+
+
+def _app(audit: AuditLog | None) -> Application:
+    return Application(
+        program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
+        paths=AppPaths.container(),
+        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), UiSettings("en")),
+        translator=Translator({"en": {}}, "en"),
+        commands=(EDIT, LIST),
+        actions={},
+        sessions={},
+        config_sources=(),
+        secrets=SecretsReader(Path("/run/secrets"), {}, SecretRegistry()),
+        audit=audit,
+    )
+
+
+def _entries(audit: AuditLog) -> list[tuple[object, ...]]:
+    return [_row(e) for e in reversed(audit.latest(10))]
+
+
+def _row(entry: AuditEntry) -> tuple[object, ...]:
+    return (entry.actor, entry.way, entry.command, entry.arguments, entry.exit_code, entry.error)
+
+
+def test_secret_arguments_are_masked_and_the_way_is_kept(audit: AuditLog) -> None:
+    arguments = {"user": "anna", "password": "hunter2"}
+    assert (
+        perform(_app(audit), EDIT, lambda: "done", way=Way.API, actor="ben", arguments=arguments)
+        == "done"
+    )
+    assert _entries(audit) == [
+        ("ben", Way.API, "edit_password", {"user": "anna", "password": MASK}, 0, None)
+    ]
+
+
+def test_a_failed_command_is_recorded_with_its_exit_code_and_error(audit: AuditLog) -> None:
+    def refuse() -> None:
+        raise DomainError("account_unknown", user="cara")
+
+    with pytest.raises(DomainError):
+        perform(_app(audit), EDIT, refuse, way=Way.WEB, actor="ben", arguments={"user": "cara"})
+    assert _entries(audit) == [
+        ("ben", Way.WEB, "edit_password", {"user": "cara"}, int(ExitCode.INPUT), "account_unknown")
+    ]
+
+
+def test_an_unexpected_failure_and_a_partial_result_keep_their_codes(audit: AuditLog) -> None:
+    with pytest.raises(ZeroDivisionError):
+        perform(_app(audit), EDIT, lambda: 1 / 0, way=Way.MCP, actor=None, arguments={})
+    perform(_app(audit), EDIT, Partial, way=Way.SCHEDULE, actor=None, arguments={})
+    assert [(e[1], e[4]) for e in _entries(audit)] == [
+        (Way.MCP, int(ExitCode.UNEXPECTED)),
+        (Way.SCHEDULE, int(ExitCode.INPUT)),
+    ]
+
+
+def test_reading_commands_and_dry_runs_are_not_recorded(audit: AuditLog) -> None:
+    perform(_app(audit), LIST, lambda: [], way=Way.CLI, actor=None, arguments={})
+    perform(_app(audit), EDIT, lambda: None, way=Way.CLI, actor=None, arguments={"dry_run": True})
+    assert _entries(audit) == []
+    assert perform(_app(None), EDIT, lambda: 7, way=Way.CLI, actor=None, arguments={}) == 7
+
+
+def test_an_unwritable_audit_log_never_fails_the_command(
+    tmp_path: Path, events: pytest.LogCaptureFixture
+) -> None:
+    broken = AuditLog(Database(tmp_path / "empty.sqlite", tmp_path / "none", tmp_path), lambda: NOW)
+    assert (
+        perform(_app(broken), EDIT, lambda: "done", way=Way.CLI, actor=None, arguments={}) == "done"
+    )
+    assert logged(events, Event.AUDIT_FAILED)["command"] == "edit_password"
+    assert events.records[-1].levelno == logging.WARNING

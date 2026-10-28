@@ -5,11 +5,12 @@
   <p>{% t "web.jobs.none_running" %}</p>
   {% endif %}
   {% for job in jobs.running %}
-  {% t "jobs.title" job=job.id task=job.task as title %}
+  {% t "jobs.title" job=job.id task=job.task|default:job.command as title %}
   <div class="job">
     <p>
       {{ title }}:
-      {% t "web.jobs.progress" handled=job.counts.handled total=job.counts.total %}
+      {% if job.state == "queued" %}{% t "web.jobs.waiting" %}{% else %}
+      {% t "web.jobs.progress" handled=job.counts.handled total=job.counts.total %}{% endif %}
       ({% t "jobs.counts" done=job.counts.done skipped=job.counts.skipped failed=job.counts.failed pending=job.counts.pending %})
     </p>
     <progress max="{{ job.counts.total|default:1 }}" value="{{ job.counts.handled }}" aria-label="{{ title }}"></progress>
@@ -27,11 +28,9 @@
   <ul>
     {% for job in jobs.interrupted %}
     <li>
-      {% t "jobs.title" job=job.id task=job.task %},
+      {% t "jobs.title" job=job.id task=job.task|default:job.command %},
       {% t "jobs.counts" done=job.counts.done skipped=job.counts.skipped failed=job.counts.failed pending=job.counts.pending %}
-      {% if job.id in jobs.starting %}
-      <span>{% t "web.jobs.starting" %}</span>
-      {% elif staff %}
+      {% if staff %}
       <form method="post" action="{% url 'resume_job' job.id %}" class="in-line">
         {% csrf_token %}
         <button type="submit">{% t "web.jobs.resume" %}</button>

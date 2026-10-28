@@ -1,49 +1,99 @@
-"""The two child processes of `serve` (CTR-15): the web factory for Granian and the worker process.
+"""The child processes of `serve` (CTR-15) and of the job executor (DAT-10).
 
-Both build the program like the CLI does, with the paths `serve` hands over in the environment, so
-that they belong to the composition root like `__main__.py` (ARC-01).
+They build the program like the CLI does, with the paths their parent hands over in the
+environment (`AQUARIUM_PATHS`, read only here), so that they belong to the composition root like
+`__main__.py` (ARC-01).
 
+- `python -m app.processes prepare`: the first child of `serve`; it brings Django's database up to
+  date and makes the one-time setup code, then it ends, so that `serve` itself never loads Django.
 - `web()`: Granian calls it once per web worker; it returns Django's WSGI application behind the
   limit of the request body (SEC-08).
-- `python -m app.processes`: the worker process; until M6 B4 and B5 it runs the daily backup.
+- `python -m app.processes`: the worker process; it runs the job executor, the clock loop of the
+  schedules (DAT-16), and at intervals the upkeep of the databases (DAT-14).
+- `python -m app.processes job <id> [--console-level <n>]`: the process of one job; the executor
+  starts it with the job's lock. It runs with a lower priority (`nice`), so that the web workers
+  stay quick while jobs keep the cores busy.
 """
 
 import atexit
 import logging
 import os
 import signal
+import sys
 import threading
+from collections.abc import Sequence
 from types import FrameType
 from typing import cast
 from wsgiref.types import WSGIApplication
 
-from app.bootstrap import Bootstrap
+from app.bootstrap import Bootstrap, paths_from
 from app.entrypoints.application import Application, StartOptions
+from app.entrypoints.cli.output import Output
+from app.entrypoints.cli.run import report_failure
+from app.entrypoints.jobs import run_job
 from app.entrypoints.web.limits import BodyLimit
-from app.entrypoints.web.serve import WORKER_STOP_SECONDS, WebServer, read_setup_code
+from app.entrypoints.web.serve import WebServer, read_setup_code
+from app.kernel.exit_codes import ExitCode
 
 logger = logging.getLogger(__name__)
 
+# How often the worker process removes the program's old data and checkpoints the databases.
+UPKEEP_SECONDS = 600
+# How much lower a job process's priority is than the web's; raising it needs no privilege.
+JOB_NICENESS = 10
 
-def _program() -> tuple[Application, WebServer]:
+
+def _program(
+    console_level: int | None = None, job: int | None = None, *, web: bool = False
+) -> Application:
     os.umask(0o007)  # as __main__.py (CTR-13)
-    # `serve` checked the data volume before it started its children.
-    app = Bootstrap().start(StartOptions(None, None, check_volume=False))
-    return app, cast("WebServer", app.sessions["serve"])
+    # The parent checked the data volume before it started its children.
+    options = StartOptions(None, console_level, check_volume=False, job=job, web_worker=web)
+    return Bootstrap(paths_from(os.environ)).start(options)
+
+
+def _serve(app: Application) -> WebServer:
+    return cast("WebServer", app.sessions["serve"])
+
+
+def prepare() -> int:
+    """`serve`'s first child: Django's database up to date and the setup code (CTR-15).
+
+    An error is reported here, as a command reports it, and ends `serve` with its exit code.
+    """
+    signal.signal(signal.SIGTERM, _interrupted)  # a migration rolls back, the backup cleans up
+    try:
+        app = _program()
+        try:
+            _serve(app).prepare(app)
+        except Exception as error:
+            return report_failure(
+                app, error, Output(sys.stdout, sys.stderr, app.translator, no_color=False)
+            )
+    except KeyboardInterrupt:
+        return ExitCode.ABORTED
+    return ExitCode.SUCCESS
+
+
+def _interrupted(_number: int, _frame: FrameType | None) -> None:
+    raise KeyboardInterrupt
 
 
 def web() -> WSGIApplication:
     """Granian's factory: one web worker's application."""
-    app, serve = _program()
-    site = serve.site(app, serve.recent(app), read_setup_code(app))
+    app = _program(web=True)
+    serve = _serve(app)
+    site = serve.site(app, read_setup_code(app))
     application = serve.interface.application(site)
-    atexit.register(site.background.stop, WORKER_STOP_SECONDS)
+    serve.parts.metrics.start()
+    atexit.register(serve.parts.metrics.flush)  # a killed worker loses its last seconds (LOG-13)
     return BodyLimit(application, app.settings.web.max_request_bytes)
 
 
 def work() -> None:
-    """The worker process: runs until SIGTERM or SIGINT."""
-    app, serve = _program()
+    """The worker process: runs until SIGTERM or SIGINT, then gives the jobs time to end."""
+    app = _program()
+    serve = _serve(app)
     stop = threading.Event()
 
     def stopped(_number: int, _frame: FrameType | None) -> None:
@@ -51,13 +101,41 @@ def work() -> None:
 
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, stopped)
-    schedule = serve.parts.backup_schedule
-    if schedule is None:
-        stop.wait()
-    else:
-        schedule.run(stop)
-    del app
+    threads = []
+    if app.queue is not None:
+        executor = app.queue.executor(None)
+        threads.append(threading.Thread(target=executor.run, args=(stop,), name="jobs"))
+    clock = serve.parts.clock
+    if clock is not None:
+        threads.append(threading.Thread(target=clock.run, args=(stop,), name="schedules"))
+    for thread in threads:
+        thread.start()
+    serve.parts.metrics.start()
+    serve.parts.housekeeping()
+    serve.parts.upkeep()
+    while not stop.wait(UPKEEP_SECONDS):
+        serve.parts.housekeeping()
+        serve.parts.upkeep()
+    for thread in threads:
+        thread.join()
+    serve.parts.metrics.stop()
+
+
+def job(arguments: Sequence[str]) -> int:
+    """The process of one job: `job <id> [--console-level <n>]`."""
+    number = int(arguments[0])
+    level = int(arguments[2]) if arguments[1:2] == ["--console-level"] else None
+    os.nice(JOB_NICENESS)
+    app = _program(level, number)
+    try:
+        return run_job(app, number)
+    finally:
+        _serve(app).parts.metrics.flush()  # the job's waits for SQLite (LOG-13)
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["job"]:
+        sys.exit(job(sys.argv[2:]))
+    if sys.argv[1:2] == ["prepare"]:
+        sys.exit(prepare())
     work()

@@ -24,6 +24,7 @@ services:
     volumes:
       - data:/data
       - backups:/backups
+      - storage:/storage
     # On `docker stop` a job finishes its current items and saves its state (DAT-10), and the web interface lets its
     # operations end; serve.py counts on these 60 seconds.
     stop_grace_period: 60s
@@ -35,3 +36,4 @@ services:
 volumes:
   data:
   backups:
+  storage:

@@ -14,6 +14,7 @@ from app.entrypoints.web import supervisor as supervision
 from app.entrypoints.web.supervisor import Child, Supervisor
 from app.kernel.events import Event
 from app.platform.capacity import CHANGE_SECONDS, HOLD_SECONDS, EmergencyMode, Memory
+from app.platform.serve_state import ServeState
 from conftest import logged
 
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]
@@ -57,7 +58,9 @@ def _supervisor(  # noqa: PLR0913 - every part a test may set
         emergency=EmergencyMode(workers),
         environ={},
         state_file=tmp_path / "serve.json",
+        facts=ServeState(port=8080, cores=4, workers_by_cores=workers, threads_limit=32),
         memory=lambda: readings.pop(0) if readings else None,
+        threads=lambda _pid: 7,
         clock=clock,
         sleep=sleep,
         stop_seconds=5.0,
@@ -86,6 +89,14 @@ def test_the_children_run_until_stopped_and_end_with_it(tmp_path: Path) -> None:
     assert supervisor.run()
     assert commands == [4]
     assert set(states[-1]["pids"]) == {"web", "worker"}
+    # What `status`, `/metrics` and `health` read: the facts of the start and the measurements.
+    assert {k: states[-1][k] for k in ("port", "cores", "workers", "threads", "stage")} == {
+        "port": 8080,
+        "cores": 4,
+        "workers": 4,
+        "threads": 7,
+        "stage": 0,
+    }
     assert all(child.process is None for child in supervisor.children)
     assert not (tmp_path / "serve.json").exists()
 

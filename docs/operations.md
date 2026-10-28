@@ -1,20 +1,15 @@
-# Operations · Betrieb
-
-> **English:** This document is bilingual. The English version comes first, the German version follows below. The English version is authoritative.
-> **Deutsch:** Dieses Dokument ist zweisprachig. Zuerst kommt die englische Fassung, darunter die deutsche. Maßgeblich ist die englische Fassung.
->
-> [English](#english) · [Deutsch](#deutsch)
-
-## English
+# Operations
 
 How to see what the program does, what its exit codes mean and how to check its health.
 
-### Logs
+## Logs
 
 The program logs to stderr. `docker logs <container>` and the log views of Unraid, TrueNAS and Portainer show it.
 With `set log.files true`, it also writes two files to `/data/logs`: `app.log` with every event from the level in
 `log.level`, and `error.log` with warnings and errors including the full traceback. Both rotate by size
-(`log.file_max_bytes`, `log.file_count`).
+(`log.file_max_bytes`, `log.file_count`). Every process of `serve` writes the same two files, the web workers, the
+worker process and the jobs; a lock file next to each (`.app.log.lock`, `.error.log.lock`) makes them rotate together,
+so no line is lost or lands in an old file.
 
 Every event is one line in logfmt, readable and filterable with `grep`:
 
@@ -27,13 +22,13 @@ operations, `critical` when the program aborts. Commands show warnings and above
 adds `debug`, `-q` shows errors only. Services such as `serve` and `mcp` log at `log.level`. Secret values never
 appear in the log.
 
-### Error IDs
+## Error IDs
 
 Every error and every unexpected failure gets a short ID such as `E-3F9A`. The message names it; search for it in
 `docker logs` or in `/data/logs/error.log` to find the full record. A rejected input, such as a path outside the
 allowed folders, is no program error: its message explains what to change, without an ID.
 
-### Exit codes
+## Exit codes
 
 | Code | Meaning |
 | --- | --- |
@@ -47,7 +42,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `7` | the operation cannot run now |
 | `130` | aborted by the user |
 
-### Log events
+## Log events
 
 | Event | Level | When |
 | --- | --- | --- |
@@ -64,59 +59,157 @@ allowed folders, is no program error: its message explains what to change, witho
 | `log_files_unavailable` | warning | the log files could not be opened; the program logs to stderr only (`reason`) |
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
 | `migration_applied` | info | a database migration was applied: `database`, `version` | |
+| `account_deleted` | info | an account was deleted with `del user`: `user`, `signed_out` | |
+| `two_factor_enabled` | info | an account switched its second factor on: `user` | <!-- aquarium:block two-factor --> |
+| `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
+| `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the account sets it up again: `user` | <!-- aquarium:block two-factor --> |
+| `recovery_code_used` | info | an account signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
+| `shipped_loaded` | info | the catalog or the texts changed and were loaded into the program database: `loaded` | |
+| `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `jobs`, `dumps`, `leftovers` (temporary files of killed processes) and `sessions` | |
+| `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
+| `upkeep_failed` | warning | the regular upkeep of the databases failed; the worker process tries again later: `detail` | |
+| `executor_failed` | error | a round of the job executor failed, for example on a database that stayed locked; the next round tries again, with the traceback under the error ID | |
+| `metrics_failed` | warning | a process could not write its counters for `/metrics`; the counts of those seconds are lost: `detail` | |
 | `dump_written` | info | `dump` wrote CSV files: `folder`, `tables`, `rows` | |
 | `reference_built` | info | the reference database was built from its seeds: `rows` | <!-- aquarium:block reference-db --> |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `dump --reference` saves the changes | <!-- aquarium:block reference-db --> |
-| `job_started` | info | a job started, or was resumed or retried: `job`, `task` | |
+| `job_queued` | info | a long-running command became a job in the queue, or `resume job`/`retry job` put one back: `job`, `command`, `way` or `resumed`, `retried` | |
+| `job_merged` | info | an identical job of the same account, the terminal or the schedules was still waiting; the call got that job instead of a new one: `job`, `command`, `way` | |
+| `job_requeued` | info | the worker process put an interrupted job of a repeatable command back into the queue at its start: `job`, `command` | |
+| `job_started` | info | the job process of an item job started on its items: `job`, `task` | |
 | `job_finished` | info | a job ended: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | |
 | `job_item_failed` | warning | an item of a job failed and the job went on: `item`, `error`; unexpected errors at level error with `error_id` | |
 | `job_stop_requested` | info | `stop job` asked a job to stop | |
+| `job_time_limit` | warning | a job ran longer than the time limit of its command and is stopped: `job`, `seconds` | |
+| `job_retry` | warning | a job failed with exit code 4 and is tried again after a pause: `job`, `command`, `attempt`, `seconds`, `error`, `error_id` | |
+| `schedule_changed` | info | a schedule was made, changed or deleted (`new`, `edit`, `del`): `schedule`, `change` | |
+| `schedule_queued` | info | the clock queued a run of a due schedule, or `run schedule` one now: `schedule`, `job`, `manual` | |
+| `schedule_skipped` | warning | a schedule was due while its last run still waited or ran; this time is skipped: `schedule`, `job` | |
+| `schedule_refused` | error | a due schedule did not run: its command line no longer fits the catalog, or its owner no longer exists or may not run it; notifies by default: `schedule`, `reason` | |
+| `schedule_failed` | error | a run of a schedule ended failed, stopped by its time limit, or interrupted; notifies by default: `schedule`, `job`, `state`, `exit_code`, `error_id` | |
+| `job_interrupted` | info | the shutdown ended a job, or a worker process that started after a crash ended one its predecessor left (`exit_code` empty); it counts as interrupted: `job`, `exit_code` | |
+| `job_process_failed` | error | a job process ended without finishing or stopping its job, for example after a crash: `job`, `exit_code`, `reason` | |
 | `job_undone` | info | `undo job` brought back the files of a job: `restored`, `removed` | <!-- aquarium:block data-protection --> |
 | `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
 | `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed` | |
 | `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | |
 | `backup_restored` | info | a backup was restored: `backup`, `files`, `safety_backup` | |
 | `notification_failed` | warning | a notification could not be sent: `title` | <!-- aquarium:block notifications --> |
-| `password_changed` | info | a password of the web interface was set: with Flask the one password (`replaced` tells whether one existed), with Django any account's, wherever it was set (`user`) | |
-| `web_started` | info | `serve` answers on `port`; `cores` and `quota` as measured, `workers` started (`workers_by_cores` by the rule 2 to 4), `threads` per worker | |
+| `password_changed` | info | the password of the account `user` was set, wherever it was set; `signed_out` other sessions of the account ended | |
+| `web_started` | info | `serve` answers on `port`; `cores` and `quota` as measured, `workers` started by the rule 2 to 4, `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
 | `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
 | `process_restarted` | warning | a child of `serve` (`child`: `web` or `worker`) ended with `exit_code` and starts again after `pause` seconds | |
 | `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
 | `memory_stage` | warning | the memory emergency mode changed to `stage` with `workers` web workers (`reason`, `used`, `limit`, `pressure`) | |
 | `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | |
-| `web_setup_code` | warning | no password is set yet (Flask), or no account exists yet (Django): `code` is the one-time code for the first setup in the browser, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows | |
+| `web_setup_code` | warning | no account exists yet: `code` is the one-time code for the first setup in the browser, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows; only in the container log, never in the event table or a backup | |
 | `login_succeeded` | info | a browser signed in: `client`, with Django `user` | |
 | `login_failed` | warning | a wrong password, user name or one-time code: `client`, `form` (`login`, `setup`, `password`); every failure doubles the wait before the next attempt | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
-| `account_created` | info | an account was created, on the setup page, in the admin or with `manage`: `user`, `staff` | |
+| `account_created` | info | an account was created, on the setup page or with `new user`: `user`, `staff` | |
 | `web_migration_applied` | info | a migration of Django's database `/data/web.sqlite` was applied: `migration` | |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
-### Jobs
+## Jobs
 
-Batch work runs as a job, started with `run <task>`. A job saves its progress after every
-`jobs.batch_size` items. Ctrl+C, `docker stop` or `stop job <id>` let it finish the items it is working on and save
-its state; `resume job <id>` continues later, `retry job <id>` repeats the failed items. A job whose process ended
-without that, for example after a crash, shows as `interrupted`; `run` of the same task names it. `dir job` lists the
-jobs, `type job <id>` shows one with its failed items. A job with failed items ends with the exit code of its worst
-failure (`1` before `4` before `5`), a stopped one with `130`. `compose.yaml` gives a stopping container 60 seconds.
+Every long-running command is a job in one queue in the program database: `backup`, `verify`, `restore`, `dump`,
+`undo job` and batch work started with `run <task>`. The worker process of `serve` runs each job in a process of its
+own; a job that runs longer than the time limit of its command is stopped and says so. How many run at a time is no
+setting: a job starts when the cores, the memory and the CPU and I/O pressure of the container leave room for what
+earlier runs of its command needed; with nothing running the next job always starts. `restore` and `dump` run alone.
+The slots are shared fairly: interactive work before schedules, then the account with the fewest running jobs, taking
+turns; one account alone gets every slot. In the memory emergency mode new jobs start one at a time, at its last stage
+not at all. An identical job of the same account that still waits takes a second call instead of a new job. `backup`
+and `verify` that fail with exit code `4` (an outside tool or target) are tried twice more, after 1 and 5 minutes;
+`type job` lists the failed attempts. An account stops only its own jobs; administrators and the terminal stop every
+job. The CLI queues the command and waits for its job: it shows the result and ends
+with the exit code as if the command ran at once, and Ctrl+C stops the job. Without `serve`, the CLI starts the job
+process itself. Before the program database is at the program's version, `backup`, `verify` and `restore` run at once,
+so that a roll-back after a failed update always works. Through the API, a long-running command answers `202` with its
+job (docs/api.md).
 
-### Health check
+Batch work saves its progress about every two seconds; how many items it works on at a time follows the measured
+throughput. `stop job <id>` lets it finish the items it is
+working on and save its state, and takes a waiting job out of the queue; `resume job <id>` puts it back,
+`retry job <id>` also repeats the failed items. At `docker stop` every running job gets `jobs.shutdown_grace` seconds
+to end, then it is killed; it counts as `interrupted`, and a job of a command that may run again (`backup`, `verify`,
+`dump`, `undo job`, `run <task>`) is queued again at the next start. A job whose process ended otherwise, for example
+after a crash, also shows as `interrupted`; `run` of the same task names it. `dir job` lists the jobs, `type job <id>`
+shows one with its failed items or its error. A job with failed items ends with the exit code of its worst failure
+(`1` before `4` before `5`), a stopped one with `130`. `compose.yaml` gives a stopping container 60 seconds.
 
-`health` checks that `/data` is writable and the settings can be read. It prints `healthy`, or `unhealthy` with the
-failed checks, and exits with `0` or `1`; if the program cannot even start, the failed check is `start`. Web
-containers run it as their Docker `HEALTHCHECK`.
+A restore brings back the job list of the backup's time: the restore is entered again as finished, and the jobs that
+were waiting or running then are marked stopped, so that none of them runs by itself.
 
-### Status
+## Schedules
+
+A schedule runs a command line at set times: `new schedule nightly "30 2 * * *" --command "verify <name>"`. The time is
+a cron string in local time (`TZ`), or `@hourly`, `@daily`, `@weekly`, `@monthly`, `every 15m`, `every 6h`. The worker
+process of `serve` looks every 30 seconds and queues each due run as a job; a schedule never runs twice at once, and
+times missed while the program was down run once. On the night the clocks go back, a daily time runs once. An account
+schedules what it may run itself and changes its own schedules; administrators every one. A command that deletes data
+shows its dry run and asks before the schedule is made. `dir schedule` shows the next time and the last run,
+`dir job --schedule <name>` every run, `run schedule <name>` runs one now. The backup is the preset schedule `backup`,
+off at first (docs/backup.md). A failed run logs `schedule_failed` and notifies.
+
+## Health check
+
+`health` checks that `/data` is writable, the settings can be read, both processes of `serve` run (`processes`) and
+the web answers its own `/health` over HTTP within two seconds (`web`), so that a web that runs but hangs counts as
+unhealthy too. It prints `healthy`, or `unhealthy` with the failed checks, and exits with `0` or `1`; if the program
+cannot even start, the failed check is `start`. While `serve` starts it is unhealthy; Docker's start period covers that.
+The container runs it as its Docker `HEALTHCHECK`. `/health` in the web runs the same checks without `web`.
+
+## Status
 
 `status` shows version, platform, language, whether log files are on, and the free space of `/data` and `/backups`.
-It warns when `/backups` is on the same disk as `/data`. `status --json` gives the same for scripts.
+It warns when `/backups` is on the same disk as `/data`, and shows what `/data` holds, largest first. Then the web server: the usable cores and the CPU quota,
+the web workers now and by the cores (2 to 4), the threads per worker at most and of all workers now, the memory in
+use against the limit with its pressure, and the stage of the memory emergency mode. Without `serve` it shows what
+the cores allow. `status --json` and `GET /api/v1/status` give the same, with the web server under `server`.
 
-### Web interface
+## Measurements
+
+`/metrics` shows the program's measurements as plain text, in the format Prometheus reads, for administrators only:
+
+- requests per URL pattern, method and status: count, seconds together and the longest (`<program>_requests_*`),
+- write transactions of the program database and their wait for SQLite's write lock (`<program>_sqlite_waits_*`),
+- jobs waiting and running, and the finished runs per command with their time (`<program>_jobs`,
+  `<program>_job_run*`),
+- cores, CPU quota, web workers, threads, memory and the stage of the emergency mode, as `serve` measured them,
+- what each entry of `/data` takes (`<program>_data_bytes`).
+
+Every process counts its own requests and waits and adds them to the table `metric` in the program database every five
+seconds, so the numbers are the sum over all web workers, the worker process and the jobs, and survive a restart. A
+process that is killed loses the counts of its last seconds. `/metrics` needs a signed-in administrator like every
+page; a monitoring tool that cannot sign in reads `status --json` instead.
+
+The load test of the full gate (`scripts/load_test.py`) runs against the image: 16 users for 30 seconds, each polling
+the events with `after` and ETag, reading the status and the job list, changing a setting with the version it read and
+now and then starting a backup. It fails on any 5xx, on any answer other than the expected ones (412 when another
+user changed the setting first), on a job that ran twice or failed, on a lost event and when `/metrics` did not count
+every request. Measured with two web workers (`--cpus 2`):
+
+| Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
+| --- | --- | --- | --- |
+| x86-64 | 200 | 0.30 s (job list) | 1 s |
+| ARM64 | 208 | 0.25 s (job list) | 1 s |
+
+## Web interface
 
 `serve` starts the web interface on port 8080 of the container. The image runs it when the container gets no command;
-`compose.yaml` publishes the port on `127.0.0.1` only. `docker stop` ends it cleanly: it stops taking requests, jobs it
-continued save their state, the daily backup ends. It logs at `log.level`.
+`compose.yaml` publishes the port on `127.0.0.1` only. First a short-lived process brings Django's database up to date;
+then Granian runs 2 to 4 web workers by the usable cores, each with up to 32 threads, next to the worker process for
+jobs and schedules. `docker stop` ends it cleanly, also during the migrations of the start: it stops taking requests,
+running jobs get the signal and save their state, and the ones that can be repeated run again after the next start. It
+logs at `log.level`.
+
+Granian restarts a web worker whose memory stays above 1 GB. Requests waiting at that worker may then be reset, unless
+the kernel hands them over to the other workers: `net.ipv4.tcp_migrate_req=1`, from Linux 5.14. The image does not set
+it, because a container with this setting does not start on older kernels (some NAS devices). Where the kernel is newer
+(Unraid 6.10 and later, current Linux), add it: in `compose.yaml` under the service `sysctls: [net.ipv4.tcp_migrate_req=1]`,
+on Unraid under "Extra Parameters" `--sysctl net.ipv4.tcp_migrate_req=1`. The event `web_started` tells whether it is on
+(`tcp_migrate_req`).
 
 Every page needs a login; `/health` (for proxies) and `/llms.txt` (for AI agents) do not. Wrong passwords make the next
 attempt wait longer each time, up to a minute; nobody is locked out. The first login is set up as `web.password_setup`
@@ -131,166 +224,30 @@ the last backup and the recent warnings and errors with their error IDs. During 
 page.
 
 The interface has accounts. The first one is an administrator; administrators change the settings, make and restore
-backups, continue and stop jobs, see the recent events and manage the accounts in the admin under `/admin/`. Everyone
-else sees the status page without the events, which name client addresses and accounts, and changes their own password
-on the settings page. With `terminal`, `docker exec -it <container> myprog manage
-createsuperuser` creates the first account; `myprog manage changepassword <name>` replaces a forgotten password.
-Everything after `manage` goes to Django unchanged; Django's own server (`runserver`, `testserver`) is refused, and so
-are `--dry-run`, `--json` and `--yes` before `manage`. `createsuperuser` lets you skip Django's password rules (its
-question "Bypass", or `DJANGO_SUPERUSER_PASSWORD` with `--noinput`); choose a long password anyway. Accounts and
-sessions are kept in `/data/web.sqlite`, whose migrations run at the start of `serve` and `manage`, after a backup.
+backups, continue and stop jobs, see the recent events and manage the accounts. Everyone else sees the status page
+without the events, which name client addresses and accounts, and changes their own password on the settings page,
+after typing the current one. Accounts are managed with the program's commands, in the terminal as an administrator:
+`docker exec -i <container> myprog new user <name> --admin` creates an account (the password is asked twice, or read
+from one line of standard input), `dir user` lists them, `edit password <name>` replaces a forgotten password and signs
+the account out everywhere, `del user <name>` deletes one, never the last administrator. With `terminal` this is how
+the first account is created. In the web interface and the API these commands need the account's own password again,
+which counts for five minutes; wrong attempts wait like failed sign-ins, and the waits are kept in the database,
+across restarts and for every process. `manage` runs only Django's maintenance commands `migrate`, `showmigrations`,
+`check` and `clearsessions`; every other one, `createsuperuser` and `changepassword` too, is refused with the command to
+use instead. Accounts, sessions and the sign-in throttle are kept in `/data/web.sqlite`, whose migrations run at the
+start of `serve` and `manage`, after a backup.
+<!-- aquarium:begin block two-factor -->
+
+With two-factor sign-in, an account sets up its second factor in the web interface: `new two-factor` shows a QR code
+for an authenticator app, `edit two-factor --code <code>` switches it on with the first code and shows ten recovery
+codes once. If a device is lost, `docker exec <container> myprog del two-factor <name> --yes` switches the account's
+second factor off. `web.two_factor_admins` makes it mandatory for administrators. The secret is encrypted with the key
+that signs the logins: after a restore without that key (`web.backup_key` off) on a new computer, the second factors
+are off (`two_factor_unreadable`) and the accounts set them up again.
+<!-- aquarium:end block two-factor -->
 
 On the status page, a filter above the recent events narrows them by text and level as you type; the counts and the
 table follow at once.
 
 The page **App** (`/app/`) shows the events by level and the newest one, and the events with the same filter. It
 switches between its views without loading a new page; a link to a view, or a reload, opens that view.
-
-
----
-
-## Deutsch
-
-Wie Sie sehen, was das Programm tut, was seine Exit-Codes bedeuten und wie Sie seine Gesundheit prüfen.
-
-### Logs
-
-Das Programm loggt auf stderr. `docker logs <container>` und die Log-Ansichten von Unraid, TrueNAS und Portainer zeigen
-es. Mit `set log.files true` schreibt es zusätzlich zwei Dateien nach `/data/logs`: `app.log` mit jedem Ereignis ab der
-Stufe in `log.level` und `error.log` mit Warnungen und Fehlern samt vollständigem Traceback. Beide rotieren nach Größe
-(`log.file_max_bytes`, `log.file_count`).
-
-Jedes Ereignis ist eine Zeile im logfmt-Format, lesbar und mit `grep` filterbar:
-
-```text
-ts=2026-10-22T09:30:05.123+02:00 level=error event=command_failed error=file_unreadable path=/data/x error_id=E-3F9A
-```
-
-Stufen: `debug` für Einzelheiten, `info` für Läufe, Phasen und Änderungen, `warning` für übersprungene Elemente,
-`error` für fehlgeschlagene Vorgänge, `critical`, wenn das Programm abbricht. Befehle zeigen auf stderr Warnungen und
-darüber, `-v` ergänzt `info`, `-vv` ergänzt `debug`, `-q` zeigt nur Fehler. Dienste wie `serve` und `mcp` loggen auf
-der Stufe `log.level`. Geheime Werte erscheinen nie im Log.
-
-### Fehler-IDs
-
-Jeder Fehler und jeder unerwartete Ausfall bekommt eine kurze ID wie `E-3F9A`. Die Meldung nennt sie; suchen Sie sie in
-`docker logs` oder in `/data/logs/error.log`, um den vollständigen Eintrag zu finden. Eine abgewiesene Eingabe, etwa
-ein Pfad außerhalb der erlaubten Ordner, ist kein Programmfehler: Ihre Meldung erklärt, was zu ändern ist, ohne ID.
-
-### Exit-Codes
-
-| Code | Bedeutung |
-| --- | --- |
-| `0` | Erfolg |
-| `1` | unerwarteter Fehler; bei `health`: nicht gesund |
-| `2` | falscher Aufruf, oder eine Bestätigung war nötig, ohne Terminal und ohne `--yes` |
-| `3` | Fehler in Konfiguration oder Einstellungen |
-| `4` | Fehler eines externen Werkzeugs oder einer anderen Systemgrenze, etwa des Dateisystems |
-| `5` | ungültige Eingabedaten |
-| `6` | Daten einer neueren Programmversion |
-| `7` | der Vorgang kann gerade nicht laufen |
-| `130` | vom Nutzer abgebrochen |
-
-### Log-Ereignisse
-
-| Ereignis | Stufe | Wann |
-| --- | --- | --- |
-| `run_started` | info | ein Befehl beginnt: Version, Architektur, Python, Befehl, Argumente, Konfigurationsquellen |
-| `run_finished` | info | ein Befehl endet: Exit-Code, Dauer in `ms`, Elemente `done`, `skipped` und `failed` |
-| `command_rejected` | info | ein Befehl wurde wegen seiner Eingabe abgewiesen, etwa wegen eines ungültigen Werts |
-| `command_failed` | error | ein Befehl ist mit einem bekannten Fehler gescheitert, mit `error_id` |
-| `unexpected_error` | critical | ein unerwarteter Fehler, mit `error_id` und Traceback |
-| `settings_created` | info | die Einstellungsdatei wurde aus ihrer Vorlage angelegt |
-| `settings_migrated` | info | eine ältere Einstellungsdatei wurde migriert; `backup` nennt die Kopie der alten |
-| `settings_changed` | info | `set` hat einen Wert gespeichert oder zurückgesetzt |
-| `settings_key_ignored` | warning | eine gespeicherte Einstellung wurde übergangen, weil sie unbekannt, nicht änderbar oder ungültig ist |
-| `settings_damaged` | warning | die Einstellungsdatei war nicht lesbar; sie wurde als `kept_as` aufbewahrt und neu angelegt |
-| `log_files_unavailable` | warning | die Log-Dateien ließen sich nicht öffnen; das Programm loggt nur auf stderr (`reason`) |
-| `secret_from_environment` | warning | ein Secret wurde aus einer einfachen Umgebungsvariablen statt aus einer Datei gelesen |
-| `migration_applied` | info | eine Datenbankmigration wurde angewendet: `database`, `version` | |
-| `dump_written` | info | `dump` hat CSV-Dateien geschrieben: `folder`, `tables`, `rows` | |
-| `reference_built` | info | die Referenzdatenbank wurde aus ihren Seeds gebaut: `rows` | <!-- aquarium:block reference-db --> |
-| `reference_kept` | warning | der Dev-Container hat eine seit ihrem letzten Bau geänderte Referenzdatenbank behalten, obwohl ein Seed neuer ist; `dump --reference` sichert die Änderungen | <!-- aquarium:block reference-db --> |
-| `job_started` | info | ein Job wurde gestartet, fortgesetzt oder wiederholt: `job`, `task` | |
-| `job_finished` | info | ein Job endete: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | |
-| `job_item_failed` | warning | ein Element eines Jobs ist fehlgeschlagen, der Job lief weiter: `item`, `error`; unerwartete Fehler auf Stufe error mit `error_id` | |
-| `job_stop_requested` | info | `stop job` hat einen Job gebeten anzuhalten | |
-| `job_undone` | info | `undo job` hat die Dateien eines Jobs zurückgeholt: `restored`, `removed` | <!-- aquarium:block data-protection --> |
-| `tool_failed` | warning | ein externes Programm ist fehlgeschlagen: `tool`, `returncode`, gekürzter `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
-| `backup_created` | info | eine Sicherung wurde angelegt: `backup`, `reason`, `files`, `size`, `removed` | |
-| `backup_failed` | error | eine Sicherung ist fehlgeschlagen: `backup`, `reason`, `error` | |
-| `backup_restored` | info | eine Sicherung wurde wiederhergestellt: `backup`, `files`, `safety_backup` | |
-| `notification_failed` | warning | eine Benachrichtigung konnte nicht gesendet werden: `title` | <!-- aquarium:block notifications --> |
-| `password_changed` | info | ein Passwort der Weboberfläche wurde gesetzt: bei Flask das eine Passwort (`replaced` sagt, ob es schon eines gab), bei Django das eines beliebigen Kontos, wo immer es gesetzt wurde (`user`) | |
-| `web_started` | info | `serve` antwortet auf `port`; `cores` und `quota` wie gemessen, `workers` gestartet (`workers_by_cores` nach der Regel 2 bis 4), `threads` je Worker | |
-| `web_stopped` | info | `serve` endete nach `docker stop` oder Strg+C | |
-| `process_restarted` | warning | ein Kindprozess von `serve` (`child`: `web` oder `worker`) endete mit `exit_code` und startet nach `pause` Sekunden neu | |
-| `process_failed` | error | ein Kindprozess endete binnen zehn Minuten zu oft; `serve` hält an, Dockers Neustart-Regel übernimmt | |
-| `memory_stage` | warning | der Notbetrieb bei Speicherknappheit wechselte auf `stage` mit `workers` Web-Workern (`reason`, `used`, `limit`, `pressure`) | |
-| `web_request` | info | eine Anfrage an die Weboberfläche: `method`, `path` ohne Query-String, `status`, `ms`; `/health` wird nicht protokolliert | |
-| `web_setup_code` | warning | es ist noch kein Passwort gesetzt (Flask) oder es gibt noch kein Konto (Django): `code` ist der Einmal-Code für die erste Einrichtung im Browser; gültig, bis sie erledigt ist oder das Programm neu startet; ein Fehler, wenn `log.level` Warnungen ausblendet, damit er immer erscheint | |
-| `login_succeeded` | info | ein Browser hat sich angemeldet: `client`, bei Django `user` | |
-| `login_failed` | warning | ein falsches Passwort, ein falscher Benutzername oder Einmal-Code: `client`, `form` (`login`, `setup`, `password`); jeder Fehlversuch verdoppelt die Wartezeit bis zum nächsten | |
-| `request_rejected` | warning | eine Anfrage wurde abgelehnt: `reason` (`host`: ein Hostname, der nicht in `web.allowed_hosts` steht; `csrf`: ein fehlendes oder falsches CSRF-Token), `path` | |
-| `account_created` | info | ein Konto wurde angelegt, auf der Einrichtungsseite, im Admin oder mit `manage`: `user`, `staff` | |
-| `web_migration_applied` | info | eine Migration von Djangos Datenbank `/data/web.sqlite` wurde angewendet: `migration` | |
-| `external_message` | jede | eine Meldung einer Bibliothek, mit `logger` und `msg` |
-
-### Jobs
-
-Stapelarbeit läuft als Job, gestartet mit `run <aufgabe>`. Ein Job speichert seinen Fortschritt nach je
-`jobs.batch_size` Elementen. Strg+C, `docker stop` oder `stop job <id>` lassen ihn die Elemente beenden, an denen er
-arbeitet, und seinen Zustand speichern; `resume job <id>` setzt später fort, `retry job <id>` wiederholt die
-fehlgeschlagenen Elemente. Ein Job, dessen Prozess ohne das endete, etwa nach einem Absturz, gilt als `interrupted`;
-`run` derselben Aufgabe nennt ihn. `dir job` listet die Jobs auf, `type job <id>` zeigt einen mit seinen
-fehlgeschlagenen Elementen. Ein Job mit fehlgeschlagenen Elementen endet mit dem Exit-Code seines schwersten Fehlers
-(`1` vor `4` vor `5`), ein angehaltener mit `130`. `compose.yaml` gibt einem anhaltenden Container 60 Sekunden.
-
-### Health-Check
-
-`health` prüft, dass `/data` beschreibbar ist und die Einstellungen lesbar sind. Der Befehl gibt `healthy` aus oder
-`unhealthy` mit den gescheiterten Prüfungen und endet mit `0` oder `1`; startet das Programm gar nicht, heißt die
-gescheiterte Prüfung `start`. Web-Container nutzen ihn als Docker-`HEALTHCHECK`.
-
-### Status
-
-`status` zeigt Version, Plattform, Sprache, ob Log-Dateien an sind, und den freien Platz von `/data` und `/backups`.
-Er warnt, wenn `/backups` auf derselben Platte liegt wie `/data`. `status --json` liefert dasselbe für Skripte.
-
-### Weboberfläche
-
-`serve` startet die Weboberfläche auf Port 8080 des Containers. Das Image führt es aus, wenn der Container keinen
-Befehl bekommt; `compose.yaml` veröffentlicht den Port nur auf `127.0.0.1`. `docker stop` beendet es sauber: Es nimmt
-keine Anfragen mehr an, fortgesetzte Jobs sichern ihren Stand, die tägliche Sicherung endet. Es protokolliert in der
-Stufe `log.level`.
-
-Jede Seite braucht eine Anmeldung; `/health` (für Proxys) und `/llms.txt` (für KI-Agenten) nicht. Nach falschen
-Passwörtern wartet der nächste Versuch jedes Mal länger, bis zu einer Minute; ausgesperrt wird niemand. Die erste
-Anmeldung wird eingerichtet, wie `web.password_setup` es festlegt: Bei `code` fragt die Seite nach dem Einmal-Code, den
-das Ereignis `web_setup_code` bei jedem Start ins Container-Log schreibt, solange die Einrichtung offen ist; bei
-`terminal` geht es nur mit einem Befehl im Container (unten); bei `first_visit` richtet sie der erste Besucher ein.
-
-Die Oberfläche antwortet auf `localhost` und auf IP-Adressen. Andere Hostnamen, zum Beispiel `nas.local`, gehören in
-`web.allowed_hosts` (`set web.allowed_hosts nas.local` oder `WEB_ALLOWED_HOSTS`, wirksam nach einem Neustart); eine
-Anfrage mit unbekanntem Namen wird abgelehnt (`request_rejected`). Die Statusseite zeigt das System, laufende und
-unterbrochene Jobs, die letzte Sicherung und die letzten Warnungen und Fehler mit ihren Fehler-IDs. Während einer
-Wiederherstellung zeigt jede Seite eine Wartungsseite.
-
-Die Oberfläche hat Konten. Das erste ist ein Administrator; Administratoren ändern die Einstellungen, legen Sicherungen
-an und stellen sie wieder her, setzen Jobs fort und halten sie an und sehen die letzten Ereignisse und verwalten die
-Konten im Admin unter `/admin/`. Alle anderen sehen die Statusseite ohne die Ereignisse, die Client-Adressen und Konten
-nennen, und ändern ihr eigenes Passwort auf der Einstellungsseite. Bei `terminal` legt `docker exec -it <container>
-myprog manage createsuperuser` das erste Konto an; `myprog manage changepassword <name>` ersetzt ein vergessenes
-Passwort. Alles nach `manage` geht unverändert an Django; Djangos eigener Server (`runserver`, `testserver`) wird
-abgelehnt, ebenso `--dry-run`, `--json` und `--yes` vor `manage`. `createsuperuser` lässt Djangos Passwortregeln
-überspringen (seine Frage „Bypass“ oder `DJANGO_SUPERUSER_PASSWORD` mit `--noinput`); wählen Sie trotzdem ein langes
-Passwort. Konten und Sitzungen liegen in `/data/web.sqlite`, deren Migrationen beim Start von `serve` und `manage`
-laufen, nach einer Sicherung.
-
-Auf der Statusseite engt ein Filter über den letzten Ereignissen diese beim Tippen nach Text und Stufe ein; Zähler
-und Tabelle folgen sofort.
-
-Die Seite **App** (`/app/`) zeigt die Ereignisse nach Stufe und das neueste, und die Ereignisse mit demselben Filter.
-Sie wechselt zwischen ihren Ansichten, ohne eine neue Seite zu laden; ein Link auf eine Ansicht oder ein Neuladen
-öffnet diese Ansicht.
-

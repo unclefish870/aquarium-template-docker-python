@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from app.catalog.model import Command, Kind
+from app.catalog.model import MAX_INTEGER, Command, Kind
 
 # The global options with their text keys below `option.`, in the order the help lists them.
 GLOBAL_OPTIONS: tuple[tuple[str, str], ...] = (
@@ -238,7 +238,7 @@ def _add_arguments(parser: argparse.ArgumentParser, command: Command) -> None:
 
 
 def _count(text: str) -> int:
-    if not (text.isascii() and text.isdecimal()):
+    if not (text.isascii() and text.isdecimal()) or int(text) > MAX_INTEGER:
         raise argparse.ArgumentTypeError(f"not a whole number of 0 or more: {text!r}")
     return int(text)
 

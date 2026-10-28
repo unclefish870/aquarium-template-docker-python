@@ -1,4 +1,4 @@
-"""Cores for the web workers and the memory emergency mode (UI-02, CTR-16, E189, E206)."""
+"""Cores, memory and pressure of the container, web workers, emergency mode (CTR-16)."""
 
 import itertools
 from pathlib import Path
@@ -14,8 +14,11 @@ from app.platform.capacity import (
     RELIEF_SECONDS,
     EmergencyMode,
     Memory,
+    measured_cores,
     read_memory,
+    read_pressure,
     usable_cores,
+    web_threads,
     web_workers,
 )
 
@@ -73,6 +76,41 @@ def test_without_a_limit_the_machine_memory_counts(tmp_path: Path) -> None:
     assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(600, 4096, 0.0)
     assert read_memory(tmp_path / "none", tmp_path / "meminfo") == Memory(3072, 4096)
     assert read_memory(tmp_path / "none", tmp_path / "none") is None
+
+
+def test_cgroup_v1_quota_and_memory_count_on_older_hosts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("os.process_cpu_count", lambda: 12)
+    cpu = tmp_path / "cpu,cpuacct"
+    cpu.mkdir()
+    (cpu / "cpu.cfs_quota_us").write_text("250000\n")
+    (cpu / "cpu.cfs_period_us").write_text("100000\n")
+    assert measured_cores(tmp_path) == (3, "250000 100000")
+    (cpu / "cpu.cfs_quota_us").write_text("-1\n")
+    assert measured_cores(tmp_path) == (12, "max 100000")
+    assert measured_cores(tmp_path / "none") == (12, None)
+    memory = tmp_path / "memory"
+    memory.mkdir()
+    (memory / "memory.usage_in_bytes").write_text("700\n")
+    (memory / "memory.limit_in_bytes").write_text("1000\n")
+    (memory / "memory.stat").write_text("cache 300\ntotal_inactive_file 200\n")
+    (tmp_path / "meminfo").write_text("MemTotal: 8 kB\nMemAvailable: 4 kB\n")
+    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(500, 1000)
+    (memory / "memory.limit_in_bytes").write_text("9223372036854771712\n")
+    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(500, 8192)
+
+
+def test_the_pressure_comes_from_the_container_else_from_the_machine(tmp_path: Path) -> None:
+    machine = tmp_path / "proc"
+    machine.mkdir()
+    (machine / "io").write_text("some avg10=7.50 avg60=1.00 avg300=0.00 total=1\n")
+    (tmp_path / "cpu.pressure").write_text("some avg10=31.25 avg60=2.00 avg300=0.00 total=9\n")
+    assert read_pressure("cpu", tmp_path, machine) == 31.25
+    assert read_pressure("io", tmp_path, machine) == 7.5
+    assert read_pressure("memory", tmp_path, machine) == 0.0
+    (tmp_path / "io.pressure").write_text("garbage\n")
+    assert read_pressure("io", tmp_path, machine) == 7.5
 
 
 SHORT = Memory(90, 100)
@@ -134,3 +172,23 @@ def test_the_mode_never_goes_below_two_workers_and_changes_at_most_every_ten_min
         if decision.reason:
             changes.append(now)
     assert all(b - a >= CHANGE_SECONDS for a, b in itertools.pairwise(changes))
+
+
+def _process(proc: Path, pid: int, parent: int, threads: int) -> None:
+    folder = proc / str(pid)
+    folder.mkdir()
+    (folder / "status").write_text(
+        f"Name:\tpython3\nPid:\t{pid}\nPPid:\t{parent}\nThreads:\t{threads}\n", encoding="ascii"
+    )
+
+
+def test_the_threads_of_the_web_are_those_of_granians_workers(tmp_path: Path) -> None:
+    _process(tmp_path, 10, 1, 3)  # Granian itself
+    _process(tmp_path, 11, 10, 33)
+    _process(tmp_path, 12, 10, 5)
+    _process(tmp_path, 13, 1, 99)  # the worker process
+    (tmp_path / "self").mkdir()
+    (tmp_path / "14").mkdir()  # ended meanwhile: no status
+    assert web_threads(10, tmp_path) == 38
+    assert web_threads(77, tmp_path) is None
+    assert web_threads(10, tmp_path / "missing") is None

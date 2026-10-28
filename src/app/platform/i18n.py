@@ -54,6 +54,10 @@ class Translator:
         """Tells whether a key exists."""
         return key in self._texts[self.language]
 
+    def all_texts(self) -> dict[str, str]:
+        """Returns every text of the current language with its placeholders (UI-15)."""
+        return dict(self._texts[self.language])
+
     def templates(self, *prefixes: str) -> dict[str, str]:
         """Returns the texts below the prefixes with their placeholders, for Vue (UI-15)."""
         texts = self._texts[self.language]

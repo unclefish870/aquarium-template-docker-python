@@ -1,4 +1,4 @@
-"""The pages: `/health`, `/llms.txt`, login and first account, settings, status (UI-04, UI-13).
+"""The pages: `/health`, `/metrics`, `/llms.txt`, login, first account, settings, status (UI-13).
 
 Every page calls the use cases of the wired program, the same ones the CLI calls (CLI-01); what the
 settings and status pages show is in web/pages.py. Administrators (`is_staff`)
@@ -20,7 +20,10 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from app.entrypoints.web import pages as shared
+from app.entrypoints.web.accounts import client, confirm_password, requester
 from app.entrypoints.web.llms import llms_txt
+from app.entrypoints.web.metrics import CONTENT_TYPE as METRICS_TYPE
+from app.entrypoints.web.metrics import metrics_text
 from app.entrypoints.web.middleware import (
     error_page,
     rejected,
@@ -35,6 +38,7 @@ from app.entrypoints.web.texts import is_staff
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError
 from app.kernel.events import Event
+from app.modules.accounts import AccountReport
 from app.modules.system import HealthReport
 
 logger = logging.getLogger(__name__)
@@ -46,6 +50,13 @@ def health(request: HttpRequest) -> HttpResponse:
     healthy = site(request).call(HealthReport, "health").healthy
     text, code = ("healthy\n", 200) if healthy else ("unhealthy\n", 503)
     return HttpResponse(text, status=code, content_type="text/plain")
+
+
+@staff_only
+@require_safe
+def metrics(request: HttpRequest) -> HttpResponse:
+    """The measurements for administrators, as plain text (LOG-13)."""
+    return HttpResponse(metrics_text(site(request)), content_type=METRICS_TYPE)
 
 
 @require_safe
@@ -88,7 +99,7 @@ def login(request: HttpRequest) -> HttpResponseBase:
     if request.method != "POST":  # HEAD too
         signed_in = request.user.is_authenticated
         return redirect("status") if signed_in else render(request, "pages/login.html")
-    address = _client(request)
+    address = client(request)
     refused = _throttled(request, web, address, "pages/login.html")
     if refused:
         return refused
@@ -115,7 +126,7 @@ def setup(request: HttpRequest) -> HttpResponseBase:
     values = {"mode": mode, "minimum": PASSWORD_MINIMUM}
     if request.method != "POST" or mode == "terminal":
         return render(request, "pages/setup.html", values)
-    address = _client(request)
+    address = client(request)
     refused = _throttled(request, web, address, "pages/setup.html", values)
     if refused:
         return refused
@@ -169,7 +180,9 @@ def _change_setting(request: HttpRequest, web: Site) -> HttpResponseBase:
     key = request.POST.get("key", "")
     value = None if "reset" in request.POST else request.POST.get("value", "")
     try:
-        messages.success(request, shared.change_setting(web, key, value))
+        messages.success(
+            request, shared.change_setting(web, key, value, requester=requester(request))
+        )
     except AppError as error:
         messages.error(request, web.report(error))
     return redirect("settings")
@@ -177,29 +190,32 @@ def _change_setting(request: HttpRequest, web: Site) -> HttpResponseBase:
 
 @require_POST
 def change_password(request: HttpRequest) -> HttpResponseBase:
-    """Replaces the account's password; the current one is asked first, with the login's waits.
+    """Replaces the account's own password with `edit password`, after its current one.
 
     Other browsers signed in to the account are signed out; this one stays signed in.
     """
     web = site(request)
-    account = request.user
-    address = _client(request)
-    wait = web.throttle.wait(address)
-    if wait:
-        messages.error(request, web.translator.text("web.login.wait", seconds=wait))
-    elif not isinstance(account, Account) or not account.check_password(
-        request.POST.get("current", "")
-    ):
-        web.throttle.failed(address)
-        logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "password"})
+    outcome = confirm_password(request, web, request.POST.get("current", ""))
+    if outcome.wait:
+        messages.error(request, web.translator.text("web.login.wait", seconds=outcome.wait))
+        return redirect("settings")
+    if not outcome.confirmed:
         messages.error(request, web.translator.text("web.password.wrong_current"))
-    else:
-        web.throttle.succeeded(address)  # the current password was right
-        if not _new_password(request, web, account):
-            return redirect("settings")
-        account.save()
-        update_session_auth_hash(request, account)
-        messages.success(request, web.translator.text("web.django.password.saved"))
+        return redirect("settings")
+    new = request.POST.get("password", "")
+    if new != request.POST.get("repeat", ""):
+        messages.error(request, web.translator.text("web.password.mismatch"))
+        return redirect("settings")
+    try:
+        web.call(AccountReport, "edit_password", new, requester=requester(request), confirmed=True)
+    except AppError as error:
+        messages.error(request, web.report(error))
+        return redirect("settings")
+    account = request.user
+    if isinstance(account, Account):
+        account.refresh_from_db()  # the use case changed the password on another instance
+        update_session_auth_hash(request, account)  # this browser stays signed in
+    messages.success(request, web.translator.text("web.django.password.saved"))
     return redirect("settings")
 
 
@@ -219,10 +235,10 @@ def jobs_part(request: HttpRequest) -> HttpResponse:
 @staff_only
 @require_POST
 def resume_job(request: HttpRequest, job: int) -> HttpResponseBase:
-    """Continues an interrupted job in the background, like `resume job` (DAT-10)."""
+    """Puts an interrupted job back into the queue, like `resume job` (DAT-10)."""
     web = site(request)
     try:
-        message, started = shared.resume_job(web, job)
+        message, started = shared.resume_job(web, job, requester=requester(request))
         (messages.success if started else messages.error)(request, message)
     except AppError as error:
         messages.error(request, web.report(error))
@@ -235,7 +251,7 @@ def stop_job(request: HttpRequest, job: int) -> HttpResponseBase:
     """Asks a running job to stop, like `stop job` (DAT-10)."""
     web = site(request)
     try:
-        messages.success(request, shared.stop_job(web, job))
+        messages.success(request, shared.stop_job(web, job, requester=requester(request)))
     except AppError as error:
         messages.error(request, web.report(error))
     return redirect("status")
@@ -300,8 +316,3 @@ def _throttled(
         return None
     messages.error(request, web.translator.text("web.login.wait", seconds=wait))
     return render(request, template, values, status=429)
-
-
-def _client(request: HttpRequest) -> str:
-    """The client's address, for the login throttle and the log."""
-    return str(request.META.get("REMOTE_ADDR") or "unknown")

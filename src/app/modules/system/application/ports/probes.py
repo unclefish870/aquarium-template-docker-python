@@ -3,6 +3,8 @@
 from pathlib import Path
 from typing import Protocol
 
+from app.modules.system.domain.status import ServerStatus
+
 
 class HealthProbe(Protocol):
     """One check of the health check (CTR-10); blocks add their own, for example the web server."""
@@ -30,4 +32,16 @@ class VolumeProbe(Protocol):
 
     def same_device(self, first: Path, second: Path) -> bool:
         """Tells whether two folders are on the same file system; `False` if one is missing."""
+        ...
+
+    def part_sizes(self, folder: Path) -> dict[str, int]:
+        """Returns the bytes of each top-level entry of the folder, largest first."""
+        ...
+
+
+class ServerProbe(Protocol):
+    """What the web server and the container have now."""
+
+    def server(self) -> ServerStatus:
+        """Reads the state of `serve`, or measures the container when `serve` does not run."""
         ...

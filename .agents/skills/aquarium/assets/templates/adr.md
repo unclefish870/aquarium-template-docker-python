@@ -1,5 +1,5 @@
-<!-- Template for docs/adr/<NNNN>-<slug>.md. ADRs are program documentation: English, plus German in the same file if
-the working language is German (DOC-06). Rule form: PRI-10. -->
+<!-- Template for docs/adr/<NNNN>-<slug>.md. ADRs are program documentation, in the documentation languages (DOC-06).
+Rule form: PRI-10. -->
 # ADR <NNNN>: <title>
 
 Status: <proposed / accepted / superseded by ADR NNNN> · Date: <YYYY-MM-DD> · Decided by: <user / owner / agent under

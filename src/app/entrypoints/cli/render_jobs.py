@@ -19,8 +19,9 @@ def render_job_list(jobs: JobList, t: Translator) -> list[str]:
         return [t.text("jobs.none")]
     width = max(len(str(job.id)) for job in jobs.jobs)
     return [
-        f"{str(job.id).rjust(width)}  {time_text(job.created)}  {job.task}  "
-        f"{t.text(f'jobs.state.{job.state}')}  {_counts(job.counts, t)}"
+        f"{str(job.id).rjust(width)}  {time_text(job.created)}  {_what(job)}  "
+        f"{t.text(f'jobs.state.{job.state}')}"
+        + (f"  {_counts(job.counts, t)}" if job.task is not None else "")
         for job in jobs.jobs
     ]
 
@@ -37,18 +38,41 @@ def render_job(details: JobDetails, t: Translator) -> list[str]:
     """
     job = details.job
     lines = [
-        t.text("jobs.title", job=job.id, task=job.task),
+        t.text("jobs.title", job=job.id, task=_what(job)),
         t.text("jobs.state_line", state=t.text(f"jobs.state.{job.state}")),
         t.text("jobs.created", time=time_text(job.created)),
         t.text("jobs.updated", time=time_text(job.updated)),
-        _counts(job.counts, t),
     ]
+    if job.task is not None:
+        lines.append(_counts(job.counts, t))
     if details.arguments:
         lines.append(t.text("jobs.arguments"))
         lines += [f"  {name}: {value}" for name, value in sorted(details.arguments.items())]
     if details.failures:
         lines.append(t.text("jobs.failures"))
         lines += [f"  {line}" for line in _failure_lines(details.failures, t)]
+    if details.error is not None:
+        error = details.error
+        message = t.text(f"error.{error.key}", **error.params)
+        if error.error_id is not None:
+            message += f" ({t.text('error.id', error_id=error.error_id)})"
+        lines.append(t.text("jobs.error", message=message))
+    if details.attempts:
+        lines.append(t.text("jobs.attempts"))
+        for attempt in details.attempts:
+            failure = attempt.failure
+            message = t.text(f"error.{failure.key}", **failure.params)
+            if failure.error_id is not None:
+                message += f" ({t.text('error.id', error_id=failure.error_id)})"
+            lines.append(
+                "  "
+                + t.text(
+                    "jobs.attempt",
+                    attempt=attempt.attempt,
+                    time=time_text(attempt.ended),
+                    message=message,
+                )
+            )
     return lines
 
 
@@ -92,6 +116,11 @@ def render_job_report(report: JobReport, t: Translator) -> list[str]:
         lines.append(t.text("jobs.hint_retry", job=report.job))
     lines += [t.text("jobs.hint_interrupted", job=job) for job in report.interrupted]
     return lines
+
+
+def _what(job: JobSummary) -> str:
+    """The task of an item job, else the command, for example `backup` or `dir job`."""
+    return job.task or job.command.replace("_", " ", 1)
 
 
 def _counts(counts: Counts, t: Translator) -> str:

@@ -54,7 +54,7 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
         # cannot express; GuardMiddleware makes it (SEC-08).
         "ALLOWED_HOSTS": ["*"],
         # Behind a reverse proxy with HTTPS the browser's Origin says https, while the program sees
-        # http; Django's CSRF check trusts the listed names with both (E140). The proxy's own
+        # http; Django's CSRF check trusts the listed names with both. The proxy's own
         # headers follow with SEC-07.
         "CSRF_TRUSTED_ORIGINS": [
             f"{scheme}://{host}"
@@ -62,6 +62,8 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
             for scheme in ("https", "http")
             if ":" not in host
         ],
+        # Django Tasks run as jobs of the program's queue.
+        "TASKS": {"default": {"BACKEND": f"{_PACKAGE}.tasks.QueueBackend", "QUEUES": []}},
         "INSTALLED_APPS": [
             f"{_PACKAGE}.apps.WebConfig",
             "django.contrib.auth",
@@ -146,16 +148,18 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
 
 
 def databases(app: Application) -> dict[str, dict[str, object]]:
-    """Django's database (E130): its own file, for accounts, sessions and sign-in protection."""
+    """Django's database: its own file, for accounts, sessions and sign-in protection."""
     found: dict[str, dict[str, object]] = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": str(app.paths.web_db),
-            # One writer at a time waits instead of failing (DAT-11).
+            # One writer at a time waits instead of failing (DAT-11); SQLite at its best (DAT-14).
             "OPTIONS": {
                 "timeout": 30,
                 "transaction_mode": "IMMEDIATE",
-                "init_command": "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL",
+                "init_command": (
+                    "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON"
+                ),
             },
         },
     }

@@ -1,5 +1,6 @@
 """TinyDB with atomic writes; the shipped documents are read-only (DAT-03, DAT-07)."""
 
+import ast
 import multiprocessing
 import tempfile
 from pathlib import Path
@@ -23,12 +24,12 @@ json_values = st.recursive(
 
 
 def test_documents_are_stored_and_read_back(tmp_path: Path) -> None:
-    path = tmp_path / "user.tinydb"
+    path = tmp_path / "program.tinydb"
     with opened(path, LOCKS) as database:
         database.table("tool_output").insert({"tool": "exiftool", "raw": {"Make": "Ä"}})
     with opened(path, LOCKS) as database:
         assert database.table("tool_output").all() == [{"tool": "exiftool", "raw": {"Make": "Ä"}}]
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["user.tinydb"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["program.tinydb"]
 
 
 @given(st.dictionaries(st.text(min_size=1, max_size=5), json_values, max_size=4))
@@ -61,7 +62,7 @@ def test_the_shipped_documents_cannot_be_changed(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("content", ["{", "[1, 2]", "\udcff"])
 def test_a_damaged_file_is_reported(tmp_path: Path, content: str) -> None:
-    path = tmp_path / "user.tinydb"
+    path = tmp_path / "program.tinydb"
     path.write_bytes(content.encode("utf-8", "surrogateescape"))
     with pytest.raises(DocumentsError) as raised, opened(path, LOCKS) as database:
         database.all()
@@ -84,7 +85,7 @@ def test_an_unwritable_folder_is_reported(tmp_path: Path) -> None:
 
 
 def test_writers_in_two_processes_lose_no_update(tmp_path: Path) -> None:
-    path = tmp_path / "user.tinydb"
+    path = tmp_path / "program.tinydb"
     context = multiprocessing.get_context("forkserver")
     writers = [context.Process(target=add, args=(str(path), str(tmp_path), 30)) for _ in range(2)]
     for writer in writers:
@@ -96,5 +97,33 @@ def test_writers_in_two_processes_lose_no_update(tmp_path: Path) -> None:
 
 
 def test_a_writer_needs_its_lock_folder(tmp_path: Path) -> None:
-    with pytest.raises(ValueError), opened(tmp_path / "user.tinydb"):
+    with pytest.raises(ValueError), opened(tmp_path / "program.tinydb"):
         pass
+
+
+# The modules that may write the program's documents (DAT-07): only one way, the start, a migration
+# or an administrator's command through the queue. A project adds that one module here.
+WRITERS: frozenset[str] = frozenset()
+
+
+def test_only_the_one_writer_opens_the_documents_for_writing() -> None:
+    root = Path(__file__).resolve().parents[3] / "src"
+    writers = set()
+    for path in root.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for call in ast.walk(tree):
+            if not (isinstance(call, ast.Call) and _name(call.func) == "opened"):
+                continue
+            read_only = any(
+                k.arg == "read_only" and isinstance(k.value, ast.Constant) and k.value.value is True
+                for k in call.keywords
+            )
+            if not read_only:
+                writers.add(path.relative_to(root).as_posix())
+    assert writers <= WRITERS
+
+
+def _name(node: ast.expr) -> str:
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return node.id if isinstance(node, ast.Name) else ""

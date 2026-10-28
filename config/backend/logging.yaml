@@ -27,12 +27,12 @@ handlers:
     formatter: logfmt
     filters: [error_id, secrets]
   app_file:                # /data/logs/app.log, every event from log.level
-    class: logging.handlers.RotatingFileHandler
+    class: app.platform.log.SharedFileHandler
     formatter: logfmt
     filters: [error_id, secrets]
     encoding: utf-8
   error_file:              # /data/logs/error.log, warnings and errors with traceback
-    class: logging.handlers.RotatingFileHandler
+    class: app.platform.log.SharedFileHandler
     level: WARNING
     formatter: logfmt_traceback
     filters: [error_id, secrets]

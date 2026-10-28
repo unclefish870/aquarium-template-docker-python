@@ -29,10 +29,27 @@ class SettingsRepository(Protocol):
         """
         ...
 
-    def store(self, key: str, value: str) -> None:
-        """Stores a validated value."""
+    def version(self) -> int:
+        """Returns the version of the stored settings; every change raises it."""
         ...
 
-    def remove(self, key: str) -> None:
-        """Removes a stored value; the default applies again."""
+    def store(self, key: str, value: str, *, version: int | None = None) -> None:
+        """Stores a validated value.
+
+        Args:
+            key: The key.
+            value: The value, in canonical text form.
+            version: The version the caller read; `None` stores whatever came before.
+
+        Raises:
+            ChangedMeanwhileError: The settings are no longer at `version`.
+        """
+        ...
+
+    def remove(self, key: str, *, version: int | None = None) -> None:
+        """Removes a stored value; the default applies again.
+
+        Raises:
+            ChangedMeanwhileError: The settings are no longer at `version`.
+        """
         ...

@@ -16,8 +16,8 @@ def test_a_script_is_linked_only_once_it_is_built(tmp_path: Path) -> None:
 
 
 def test_props_are_json_that_keeps_every_character() -> None:
-    text = props(source="/api/events", texts={"a": 'Größe "<b>"'})
-    assert json.loads(text) == {"source": "/api/events", "texts": {"a": 'Größe "<b>"'}}
+    text = props(source="/api/v1/events", texts={"a": 'Größe "<b>"'})
+    assert json.loads(text) == {"source": "/api/v1/events", "texts": {"a": 'Größe "<b>"'}}
     assert "Größe" in text
 
 

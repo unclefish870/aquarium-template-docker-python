@@ -9,122 +9,30 @@ import json
 import logging
 import re
 import sqlite3
-import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from django.test import Client
 
 from app.bootstrap import Bootstrap
-from app.entrypoints.application import Application, StartOptions
+from app.entrypoints.application import StartOptions
+from app.entrypoints.jobs import store_events
 from app.entrypoints.web import startup
 from app.entrypoints.web.interface import DjangoInterface
-from app.entrypoints.web.serve import WebServer
-from app.entrypoints.web.site import Site
-from app.entrypoints.web.wsgi import SITE
-from app.kernel.errors import UnsupportedVersionError
+from app.kernel.errors import NotAllowedError, UnsupportedVersionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.platform.log import RingBufferHandler
+from app.kernel.requester import Requester
+from app.modules.accounts import AccountReport
 from conftest import Run, logged
+from web_client import CODE, PASSWORD, WebFactory, account_model
 
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as Response
-
-    from app.entrypoints.web.models import Account
-
-PASSWORD = "correct horse battery"
-CODE = "ABCD-EFGH"
-
-
-def _accounts() -> type[Account]:
-    from app.entrypoints.web.models import Account  # noqa: PLC0415 - after setup
-
-    return Account
-
-
-@dataclass
-class Web:
-    """One web interface and a browser for it."""
-
-    site: Site
-    client: Client
-
-    def token(self) -> str:
-        """The browser's CSRF token, from its cookie; a page with a form sets it first."""
-        name = f"{self.site.app.program.name}_csrf"
-        if name not in self.client.cookies:
-            self.client.get("/login", follow=True)
-        return self.client.cookies[name].value
-
-    def post(self, path: str, data: Mapping[str, str] | None = None, **kwargs: Any) -> Response:
-        """A form as a browser sends it, with the CSRF token."""
-        return self.client.post(
-            path, {"csrfmiddlewaretoken": self.token(), **(data or {})}, **kwargs
-        )
-
-    def sign_in(self, name: str = "anna", password: str = PASSWORD) -> Response:
-        return self.post("/login", {"username": name, "password": password})
-
-    def text(self, path: str) -> str:
-        response = self.client.get(path)
-        assert response.status_code == 200, response.status_code
-        return response.content.decode()
-
-    def browser(self) -> Web:
-        """Another browser of the same interface."""
-        return Web(self.site, _client(self.site))
-
-    def wait(self, slot: str) -> None:
-        deadline = time.monotonic() + 10
-        while self.site.background.running(slot) is not None:
-            assert time.monotonic() < deadline, f"{slot} still runs"
-            time.sleep(0.02)
-
-
-type WebFactory = Callable[..., Web]
-
-
-def _client(site: Site) -> Client:
-    environ: dict[str, Any] = {SITE: site, "HTTP_HOST": "localhost"}
-    return Client(enforce_csrf_checks=True, **environ)
-
-
-def _program(paths: AppPaths, environ: Mapping[str, str], **settings: Any) -> Application:
-    app = Bootstrap(paths, dict(environ)).start(StartOptions(None, logging.WARNING))
-    return replace(app, settings=replace(app.settings, web=replace(app.settings.web, **settings)))
-
-
-@pytest.fixture
-def web(paths: AppPaths) -> WebFactory:
-    """Builds the Django interface of the wired program; settings of `web` can be replaced."""
-
-    def build(
-        environ: Mapping[str, str] | None = None,
-        *,
-        accounts: tuple[str, ...] = ("anna",),
-        **settings: Any,
-    ) -> Web:
-        app = _program(paths, environ or {}, **settings)
-        session = app.sessions["serve"]
-        assert isinstance(session, WebServer)
-        interface = DjangoInterface(lambda: app.actions["backup"](reason="migration"))
-        code = CODE if app.settings.web.password_setup == "code" else None
-        site = WebServer(session.parts, interface).site(app, RingBufferHandler(50), code)
-        interface.application(site)
-        for name in accounts:
-            staff = name == "anna"  # an administrator, as the first account always is
-            _accounts().objects.create_user(
-                name, password=PASSWORD, is_staff=staff, is_superuser=staff
-            )
-        return Web(site, _client(site))
-
-    return build
 
 
 def _messages(response: Response) -> list[str]:
@@ -140,14 +48,19 @@ def test_health_answers_without_login_and_any_host_and_is_not_logged(
     assert not [record for record in events.records if record.msg is Event.WEB_REQUEST]
 
 
-def test_health_reports_an_unwritable_data_volume(web: WebFactory, paths: AppPaths) -> None:
+def test_health_reports_an_unwritable_data_volume(
+    web: WebFactory, paths: AppPaths, capfd: pytest.CaptureFixture[str]
+) -> None:
     browser = web()
     paths.data.chmod(0o500)
     try:
         response = browser.client.get("/health")
+        store_events()
     finally:
         paths.data.chmod(0o700)
     assert (response.status_code, response.content) == (503, b"unhealthy\n")
+    # The event of the failed check cannot be stored either; that goes to stderr, never an error.
+    assert "event=event_table_failed" in capfd.readouterr().err
 
 
 def test_llms_txt_needs_no_login(web: WebFactory) -> None:
@@ -368,7 +281,7 @@ def test_the_first_account_needs_the_code_from_the_log(
     assert browser.client.get("/status").status_code == 200
     assert browser.site.setup_code is None
     assert browser.client.get("/setup")["Location"] == "/login"
-    account = _accounts().objects.get()
+    account = account_model().objects.get()
     assert (account.username, account.is_staff, account.is_superuser) == ("anna", True, True)
     assert logged(events, Event.ACCOUNT_CREATED) == {"user": "anna", "staff": True}
 
@@ -376,11 +289,11 @@ def test_the_first_account_needs_the_code_from_the_log(
 def test_in_terminal_mode_only_the_command_creates_the_first_account(web: WebFactory) -> None:
     browser = web(accounts=(), password_setup="terminal")
     page = browser.text("/setup")
-    assert "aquarium manage createsuperuser" in page
+    assert "aquarium new user &lt;name&gt; --admin" in page
     assert "<form" not in page.split("</header>")[1]
     form = {"username": "anna", "password": PASSWORD, "repeat": PASSWORD}
     assert browser.post("/setup", form).status_code == 200
-    assert not _accounts().objects.exists()
+    assert not account_model().objects.exists()
 
 
 def test_in_first_visit_mode_no_code_is_asked(web: WebFactory) -> None:
@@ -397,7 +310,7 @@ def test_a_second_setup_finds_the_first_account_and_goes_to_the_login(web: WebFa
     form = {"username": "anna", "password": PASSWORD, "repeat": PASSWORD}
     assert other.post("/setup", {**form, "username": "ben"})["Location"] == "/status"
     assert browser.post("/setup", form)["Location"] == "/login"
-    assert [account.username for account in _accounts().objects.all()] == ["ben"]
+    assert [account.username for account in account_model().objects.all()] == ["ben"]
 
 
 def test_administrators_change_settings_and_the_language_applies_at_once(
@@ -454,7 +367,7 @@ def test_changing_the_password_signs_out_the_other_browsers_only(
     assert _messages(done) == [
         "Password saved. Other browsers signed in to this account are signed out."
     ]
-    assert logged(events, Event.PASSWORD_CHANGED) == {"user": "anna"}
+    assert logged(events, Event.PASSWORD_CHANGED) == {"user": "anna", "signed_out": 1}
     assert browser.client.get("/status").status_code == 200
     assert other.client.get("/status").status_code == 302
     assert other.sign_in(password="a new long phrase").status_code == 302
@@ -464,11 +377,31 @@ def test_an_administrator_without_superuser_manages_the_accounts(
     web: WebFactory, events: pytest.LogCaptureFixture
 ) -> None:
     browser = web()
-    staff = _accounts().objects.create_user("cara", password=PASSWORD, is_staff=True)
-    browser.sign_in("cara")
-    staff.set_password("another long phrase")
-    staff.save()  # `manage changepassword` and the settings page save it this way
-    assert logged(events, Event.PASSWORD_CHANGED) == {"user": "cara"}
+    account_model().objects.create_user("cara", password=PASSWORD, is_staff=True)
+    cara = Requester("cara", admin=True)
+    report = browser.site.call(
+        AccountReport,
+        "edit_password",
+        "another long phrase",
+        "anna",
+        requester=cara,
+        confirmed=True,
+    )
+    assert (report.name, report.changed) == ("anna", True)
+    assert logged(events, Event.PASSWORD_CHANGED) == {"user": "anna", "signed_out": 0}
+
+
+def test_an_account_command_needs_a_fresh_confirmation(web: WebFactory) -> None:
+    """SEC-09: in the web interface the account confirms its own password first."""
+    browser = web()
+    anna = Requester("anna", admin=True)
+    with pytest.raises(NotAllowedError) as refused:
+        browser.site.call(AccountReport, "edit_password", "another long phrase", requester=anna)
+    assert refused.value.message_key == "reauthentication_needed"
+    preview = browser.site.call(
+        AccountReport, "edit_password", "another long phrase", requester=anna, dry_run=True
+    )
+    assert not preview.changed
 
 
 def test_the_status_page_shows_jobs_and_asks_for_the_interrupted_ones(web: WebFactory) -> None:
@@ -476,7 +409,7 @@ def test_the_status_page_shows_jobs_and_asks_for_the_interrupted_ones(web: WebFa
     browser.sign_in()
     status = browser.text("/status")
     assert "No job is running." in status
-    assert "No warnings or errors since the start." in status
+    assert "<code>account_created</code>" in status  # kept in the event table (LOG-09)
     part = browser.text("/status/jobs")
     assert part.lstrip().startswith('<section id="jobs"')
     missing = browser.post("/jobs/99/stop", follow=True)
@@ -490,27 +423,27 @@ def test_a_backup_is_made_verified_and_restored_after_the_confirmation(web: WebF
     browser.sign_in()
     assert "Back up now" in browser.text("/backup")
     browser.post("/backup")
-    browser.wait("backup")
+    browser.wait()
     page = browser.text("/backup")
     (name,) = re.findall(r"<td>(aquarium-[^<]+)</td>", page)
     assert f"Created {name}" in browser.text("/backup/state")
-    _accounts().objects.create_user("later", password=PASSWORD)  # not in the backup
+    account_model().objects.create_user("later", password=PASSWORD)  # not in the backup
     browser.post("/backup/verify", {"name": name})
-    browser.wait("backup")
+    browser.wait()
     assert "is sound" in browser.text("/backup")
     preview = browser.text(f"/backup/restore?name={name}")
     assert 'name="confirm"' in preview
     unconfirmed = browser.post("/backup/restore", {"name": name}, follow=True)
     assert _messages(unconfirmed) == ["Confirm the restore first."]
     browser.post("/backup/restore", {"name": name, "confirm": "yes"})
-    browser.wait("backup")
+    browser.wait()
     assert "Sign in with an account the backup holds." in browser.text("/backup")
     # Django closes its connection after each request of the server; the next one opens the
     # restored file. Django's test client keeps it open, so the test closes it.
     from django.db import connections  # noqa: PLC0415 - after setup
 
     connections.close_all()
-    assert not _accounts().objects.filter(username="later").exists()
+    assert not account_model().objects.filter(username="later").exists()
     unknown = browser.client.get("/backup/restore?name=none.tar.gz", follow=True)
     assert _messages(unknown)
 
@@ -548,8 +481,8 @@ def test_a_browser_that_was_too_slow_for_the_first_account_goes_to_the_login(
     web()  # with its account
     from app.entrypoints.web import views  # noqa: PLC0415 - after setup
 
-    assert views._save_first(_accounts()(username="second")) is False
-    assert not _accounts().objects.filter(username="second").exists()
+    assert views._save_first(account_model()(username="second")) is False
+    assert not account_model().objects.filter(username="second").exists()
 
 
 def test_manage_refuses_djangos_own_server(cli: Callable[..., Run]) -> None:
@@ -590,27 +523,23 @@ def test_the_tables_of_djangos_former_admin_are_removed(web: WebFactory, paths: 
 
 
 def test_manage_runs_djangos_commands_with_the_words_after_it(
-    cli: Callable[..., Run], paths: AppPaths, monkeypatch: pytest.MonkeyPatch
+    cli: Callable[..., Run], paths: AppPaths
 ) -> None:
-    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", PASSWORD)
-    created = cli(
-        "-q", "manage", "createsuperuser", "--noinput", "--username", "anna", "--email", "a@b.org"
-    )
-    assert created.code == 0, created.stderr
+    shown = cli("manage", "showmigrations", "web")
+    assert shown.code == 0, shown.stderr
+    assert "[X] 0002_sign_in_protection" in shown.stdout
     assert paths.web_db.exists()
-    assert _accounts().objects.get().is_superuser
-    helped = cli("manage", "createsuperuser", "--help")
+    helped = cli("manage", "migrate", "--help")
     assert (helped.code, "--noinput" in helped.stdout) == (0, True)
-    unknown = cli("manage", "no-such-command")
-    assert unknown.code == 1
-    assert "Unknown command" in unknown.stderr
+    for refused in ("createsuperuser", "changepassword", "no-such-command"):
+        assert cli("manage", refused).code == ExitCode.USAGE
 
 
 def test_the_setup_is_open_until_an_account_exists(web: WebFactory) -> None:
     web(accounts=())
     interface = DjangoInterface()
     assert interface.needs_setup()
-    _accounts().objects.create_user("anna", password=PASSWORD)
+    account_model().objects.create_user("anna", password=PASSWORD)
     assert not interface.needs_setup()
 
 
@@ -657,21 +586,26 @@ def _backup_failed() -> logging.LogRecord:
 
 def test_the_app_reads_the_events_as_json_behind_the_login(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
-    assert browser.client.get("/api/events").status_code == 302
+    assert browser.client.get("/api/v1/events").status_code == 401
     browser.sign_in("ben")
-    assert browser.client.get("/api/events").status_code == 403  # administrators only
+    assert browser.client.get("/api/v1/events").status_code == 403  # administrators only
     browser.sign_in()
-    browser.site.recent.handle(_backup_failed())
-    response = browser.client.get("/api/events")
+    root = logging.getLogger()
+    root.handle(_backup_failed())
+    for handler in root.handlers:
+        handler.flush()  # the event table writes in a thread of its own
+    response = browser.client.get("/api/v1/events")
     assert response.headers["Cache-Control"] == "no-store"
-    (event,) = response.json()["events"]
+    event = response.json()["events"][-1]  # oldest first; the accounts' events come before
     assert event == {
-        "time": event["time"],
+        "id": event["id"],
+        "at": event["at"],
         "level": "error",
         "event": "backup_failed",
         "error_id": "E-1A2B",
-        "details": ["reason=scheduled"],
+        "fields": {"reason": "scheduled"},
     }
+    assert response.json()["last"] == event["id"]
     assert "<code>backup_failed</code>" in browser.text("/status")
 
 
@@ -682,6 +616,19 @@ def test_every_address_of_the_app_answers_with_its_page_behind_the_login(web: We
     for path in ("/app/", "/app/events", "/app/no/such/view"):
         page = browser.text(path)
         props = _props(page, "data-vue-app")
-        assert (props["base"], props["source"]) == ("/app/", "/api/events")
+        assert (props["base"], props["source"]) == ("/app/", "/api/v1/events")
+        assert (props["admin"], props["development"]) == (True, True)  # a Git checkout
         assert props["texts"]["vue.app.overview"] == "Overview"
         assert 'aria-current="page">App</a>' in page
+
+
+def test_a_made_up_method_counts_as_other_in_the_metrics(web: WebFactory) -> None:
+    """DAT-17: a client inventing methods must not add rows to the table `metric`."""
+    browser = web()
+    browser.site.parts.metrics.meter.take()
+    for method in ("FOO1", "FOO2", "GET"):
+        browser.client.generic(method, "/login")
+    taken = browser.site.parts.metrics.meter.take()
+    requests = [labels for name, labels in taken if name == "request"]
+    methods = {re.findall(r'method="([^"]*)"', labels)[0] for labels in requests}
+    assert methods == {"other", "GET"}

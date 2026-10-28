@@ -40,7 +40,10 @@ class SettingsView:
     Attributes:
         entries: The settings, sorted by key.
         changed: Whether the call changed the stored settings; `False` for a dry run.
+        version: The version of the stored settings after the call; a change through the API
+            names the version it read.
     """
 
     entries: tuple[SettingEntry, ...]
     changed: bool
+    version: int

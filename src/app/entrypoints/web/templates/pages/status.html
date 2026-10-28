@@ -45,7 +45,7 @@
     <tbody>
       {% for entry in events %}
       <tr class="{{ entry.level }}">
-        <td>{{ entry.ts|time }}</td>
+        <td>{{ entry.at|time }}</td>
         <td>{{ entry.level }}</td>
         <td><code>{{ entry.event }}</code></td>
         <td>{{ entry.error_id|default:"" }}</td>

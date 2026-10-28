@@ -61,7 +61,8 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
 10. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
-    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. (GIT-02–GIT-08)
+    documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. A refactoring is a step of its
+    own that changes no behaviour. (GIT-02–GIT-08, QUA-15)
 11. Push, release, registry and repository settings only with permission. (GIT-10)
 12. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
     questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
@@ -82,14 +83,15 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/data` volume, working data outside (`/storage` or an external database); backup is
-    always part of the program. (DAT-01, DAT-02, DAT-05, BAK-01)
+    always part of the program; everything internal has a stated retention and the upkeep removes what is old.
+    (DAT-01, DAT-02, DAT-05, DAT-17, BAK-01)
 21. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
     never in Git, image, records or logs. (SEC-05, SEC-06)
 22. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.
     (QUA-10, QUA-14, AUT-08)
 23. Report "done" only with green gates; name everything that was not run. (REV-03)
-24. Documentation is part of every step, in English, plus German in the same file if the working language is German;
-    the project records only in the working language. (DOC-06, DOC-09)
+24. Documentation is part of every step, in the documentation languages the user chose (English by default); the
+    project records only in the working language. (DOC-06, DOC-09)
 25. Licenses follow the matrix; weak copyleft, AGPL, proprietary and unlicensed components are the user's decision.
     (LIC-02, PRI-08)
 26. Every step and every milestone ends in a resumable state: `AGENTS.md` "Current state" in the step's commit,
@@ -124,6 +126,7 @@ Ask five fixed questions, in this order, skipping what the first message already
 limit does not apply here.
 
 1. **Working language**: English or German. Ask this one in both languages. From then on speak the chosen language.
+   It decides only the conversation and the records; documents and interface languages are asked later (PLN-05).
 2. **Kind of start**: build a new program, convert an existing one, or extend an existing one. Extending always
    converts first (PLN-17); a program without a web interface gets one (UI-01) — say so.
 3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
@@ -216,7 +219,7 @@ and reason.
 ## 10. Closing
 
 The closing milestone (FIN-01) runs its checklist in order: full gates on every architecture, every acceptance
-criterion proven, consistency audit, bilingual completeness, clean-up (unused building blocks, an empty
+criterion proven, consistency audit, completeness in every documentation language, clean-up (unused building blocks, an empty
 `playground/`, what stays and what goes, FIN-06), inbox deleted after one question,
 secrets, independent review of the whole project, final report (deviation log first), changelog, `AGENTS.md`, then
 records out of Git and upload depending on the variant. Then report done (REV-03), then ask the feedback question
@@ -239,7 +242,7 @@ Scripts start on the host and run their Python parts in the dev container (CTR-1
 
 ## 12. Where to find the rules
 
-[references/index.md](references/index.md) lists all 285 rules by file and ID. Templates are in `assets/templates/`:
+[references/index.md](references/index.md) lists all 287 rules by file and ID. Templates are in `assets/templates/`:
 
 | Template | Becomes |
 | --- | --- |

@@ -4,7 +4,7 @@
 #   scripts/gates fast   every commit: the pre-commit hooks on all files, uncommitted ones included
 #   scripts/gates full   milestone, release, closing: fast gates, all tests with coverage and Hypothesis at full
 #                        strength, mutation testing, the security gate (SEC-13), the image build, the ldd gate
-#                        (CTR-10) and the end-to-end tests of the image
+#                        (CTR-10), the end-to-end tests of the image and the load test against it
 #
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
 # the dev container has no Docker socket; inside it, `full` runs the code gates and then names the host command.
@@ -87,6 +87,8 @@ image_gates() {
   ldd_gate "$(docker compose -f compose.dev.yaml config --images dev)" /opt /usr/bin/git /usr/lib/git-core
   echo "== end-to-end tests of the image"
   tests/e2e/run "$image"
+  echo "== end-to-end tests of serve: health over HTTP, load test, memory emergency mode"
+  tests/e2e/serve "$image"
 }
 
 case ${1:-} in

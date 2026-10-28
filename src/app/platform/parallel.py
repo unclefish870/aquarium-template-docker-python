@@ -1,98 +1,165 @@
 """Parallel workers for jobs (DAT-11), building block `parallel`.
 
-Threads for I/O-bound work and external tools, processes for CPU-bound Python code; which one, and
-how many, comes from `jobs.executor` and `jobs.workers`, measured with scripts/benchmark. At most
-twice as many items as workers are in flight, so that a large job is streamed (DAT-08). The job's
-thread stores the workers' results per batch; a worker writes to SQLite only for a change it must
-record first, in one short transaction (DAT-11, DAT-12).
+Threads for I/O-bound work and external tools, processes for CPU-bound Python code; which one comes
+from `jobs.executor`, measured with scripts/benchmark. How many items run at a time is not a
+setting: the `Controller` of adaptive-concurrency tunes it from the measured time of each item, and
+adds a worker only while that raises the throughput. It runs between 1 and the cores of the
+container for processes, up to four times as many, at most 32, for threads. The job's thread
+stores the workers' results per batch; a worker writes to SQLite only for a change it must record
+first, in one short transaction (DAT-11, DAT-12).
+
+The package does one thing here, the decision; `WorkerTuner` is the only code that knows it, so that
+it can be replaced in one place. The pool, the order of the results, the stop and the progress
+remain this module's and the runner's.
 """
 
 import logging
 import logging.handlers
-import math
 import multiprocessing
-import os
 import signal
+import threading
+import time
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Literal, cast
+
+from adaptive_concurrency import AdaptiveConfig, Controller, Observation, Setting
 
 from app.kernel.events import Event
 
 type Kind = Literal["thread", "process"]
 
-_CPU_MAX = Path("/sys/fs/cgroup/cpu.max")
+logger = logging.getLogger(__name__)
+
+# Threads mostly wait for files and tools; they may outnumber the cores, within these limits.
+THREADS_PER_CORE = 4
+MAX_THREADS = 32
 
 
-def worker_count(configured: int, quota: Path = _CPU_MAX) -> int:
-    """Returns the number of workers: the configured one, or the CPU cores available for 0.
+def ceiling(kind: Kind, cores: int) -> int:
+    """The most workers a job may use: the container's cores for processes, more for threads."""
+    cores = max(1, cores)
+    return cores if kind == "process" else min(MAX_THREADS, THREADS_PER_CORE * cores)
 
-    The cores available are the fewer of those the process may run on (`--cpuset-cpus`) and the
-    container's CPU quota (`--cpus`, the cgroup's `cpu.max`).
+
+class WorkerTuner:
+    """How many items run at a time, decided by adaptive-concurrency's `Controller`.
+
+    Each finished item is one observation: the setting it was started under and how long it took.
+    The controller compares the throughput of the settings it tried and keeps a worker only while
+    it pays; the batch size of the package stays 1, because the runner cuts its transactions
+    itself.
 
     Args:
-        configured: `jobs.workers`.
-        quota: The cgroup file of the CPU quota.
-
-    Returns:
-        At least 1.
+        start: The workers to start with.
+        maximum: The most workers.
     """
-    if configured:
-        return configured
-    cores = os.process_cpu_count() or 1
-    try:
-        limit, period = quota.read_text(encoding="ascii").split()
-    except OSError, ValueError:
-        return cores
-    if limit == "max" or not limit.isdecimal() or not period.isdecimal() or int(period) == 0:
-        return cores
-    return max(1, min(cores, math.ceil(int(limit) / int(period))))
+
+    def __init__(self, start: int, maximum: int) -> None:
+        maximum = max(1, maximum)
+        config = AdaptiveConfig(
+            label="items",
+            workers=max(1, min(start, maximum)),
+            max_workers=maximum,
+            min_workers=1,
+            batch_size=1,
+            max_batch_size=1,
+        )
+        self._controller = Controller(config)
+
+    @property
+    def workers(self) -> int:
+        """Items to keep in flight now."""
+        return int(self._controller.setting.workers)
+
+    @property
+    def setting(self) -> Setting:
+        """The setting an item starts under, handed back with its time."""
+        return self._controller.setting
+
+    def finished(self, setting: Setting, seconds: float) -> None:
+        """Takes the time of one item; the controller may change the workers."""
+        change = self._controller.observe(
+            Observation(setting, 1, seconds, ok=True, size_fault=False)
+        )
+        if change:
+            logger.debug("workers %s: %s", self.workers, change)
 
 
 class PoolWorkers:
     """Runs items in a pool of threads or processes, results in the items' order.
 
-    A job hands all its items to one `map` call, so that the pool starts once per job.
+    A job hands all its items to one `map` call, so that the pool starts once per job. The pool
+    has room for the ceiling; how many items are in flight, the tuner decides.
 
     Args:
-        count: The number of workers.
         kind: `thread` or `process`.
+        cores: The cores of the container (`platform.capacity`).
     """
 
-    def __init__(self, count: int, kind: Kind) -> None:
-        self._count = count
+    def __init__(self, kind: Kind, cores: int) -> None:
         self._kind = kind
+        self._cores = max(1, cores)
 
     def map[T, R](
         self, function: Callable[[T], R], items: Iterable[T], stop: Callable[[], bool]
     ) -> Iterator[R]:
         """Applies the function to the items until `stop` is true; running items are finished."""
-        with _pool(self._count, self._kind, function) as (executor, call):
+        maximum = ceiling(self._kind, self._cores)
+        tuner = WorkerTuner(min(self._cores, maximum), maximum)
+        timings: deque[tuple[Setting, float]] = deque()
+        lock = threading.Lock()
+        with _pool(maximum, self._kind, function) as (executor, call):
             source = iter(items)
             running: deque[Future[R]] = deque()
             while True:
-                self._start(executor, call, source, running, stop)
+                _start(
+                    executor, call, source, running, stop=stop, tuner=tuner, timings=(timings, lock)
+                )
                 if not running:
                     return
-                yield running.popleft().result()
+                result = running.popleft().result()
+                with lock:
+                    finished = list(timings)
+                    timings.clear()
+                for setting, seconds in finished:
+                    tuner.finished(setting, seconds)
+                yield result
 
-    def _start[T, R](
-        self,
-        executor: Executor,
-        call: Callable[[T], R],
-        source: Iterator[T],
-        running: deque[Future[R]],
-        stop: Callable[[], bool],
-    ) -> None:
-        """Starts items until twice as many as workers are in flight, the items end or a stop."""
-        while len(running) < 2 * self._count and not stop():
-            item = next(source, _END)
-            if item is _END:
-                return
-            running.append(executor.submit(call, item))  # type: ignore[arg-type]
+
+def _start[T, R](  # noqa: PLR0913 - one dispatch step
+    executor: Executor,
+    call: Callable[[T], R],
+    source: Iterator[T],
+    running: deque[Future[R]],
+    *,
+    stop: Callable[[], bool],
+    tuner: WorkerTuner,
+    timings: tuple[deque[tuple[Setting, float]], threading.Lock],
+) -> None:
+    """Starts items until the tuner's workers are in flight, the items end or a stop."""
+    while len(running) < tuner.workers and not stop():
+        item = next(source, _END)
+        if item is _END:
+            return
+        future = executor.submit(call, item)  # type: ignore[arg-type]
+        future.add_done_callback(_timer(tuner.setting, time.monotonic(), timings))
+        running.append(future)
+
+
+def _timer[R](
+    setting: Setting, started: float, timings: tuple[deque[tuple[Setting, float]], threading.Lock]
+) -> Callable[[Future[R]], None]:
+    """Records how long an item took, when its future is done (in the pool's thread)."""
+    found, lock = timings
+
+    def done(_future: Future[R]) -> None:
+        with lock:
+            found.append((setting, time.monotonic() - started))
+
+    return done
 
 
 _END = object()

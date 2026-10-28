@@ -43,11 +43,11 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
         "ui.language",
         "web.allowed_hosts",
         "web.backup_key",
+        "web.two_factor_admins",  # aquarium:block two-factor
     }
     assert shipped.environment == {
         "log.level": "LOG_LEVEL",
         "web.allowed_hosts": "WEB_ALLOWED_HOSTS",
-        "jobs.workers": "JOBS_WORKERS",  # aquarium:block parallel
         "jobs.executor": "JOBS_EXECUTOR",  # aquarium:block parallel
     }
 
@@ -58,25 +58,26 @@ def test_every_single_value_key_is_known() -> None:
         "log.files",
         "log.file_max_bytes",
         "log.file_count",
+        "log.events_keep_days",
+        "log.audit_keep_days",
         "ui.language",
         "backup.keep.last",
         "backup.keep.daily",
         "backup.keep.weekly",
         "backup.keep.monthly",
-        "backup.schedule.enabled",
-        "backup.schedule.time",
         "backup.encrypt",  # aquarium:block backup-encryption
-        "jobs.batch_size",
-        "jobs.workers",  # aquarium:block parallel
+        "jobs.shutdown_grace",
+        "jobs.keep_days",
         "jobs.executor",  # aquarium:block parallel
+        "dump.keep",
         "protection.originals",  # aquarium:block data-protection
         "tools.timeout_seconds",  # aquarium:block tool-adapter
         "notifications.timeout_seconds",  # aquarium:block notifications
         "web.password_setup",
         "web.allowed_hosts",
-        "web.recent_events",
         "web.max_request_bytes",
         "web.backup_key",
+        "web.two_factor_admins",  # aquarium:block two-factor
     }
 
 
@@ -90,7 +91,7 @@ def test_every_single_value_key_is_known() -> None:
         (lambda c: c["log"].update(file_count=True), "log.file_count must be of type int"),
         (lambda c: c["log"].update(file_max_bytes=0), "log.file_max_bytes must be at least 1"),
         (lambda c: c["log"].update(file_count=-1), "log.file_count must be at least 0"),
-        (lambda c: c["jobs"].update(batch_size=0), "jobs.batch_size must be at least 1"),
+        (lambda c: c["jobs"].update(shutdown_grace=0), "jobs.shutdown_grace must be at least 1"),
         (lambda c: c["backup"]["keep"].update(last=-2), "backup.keep.last must be at least 0"),
         (lambda c: c["backup"].update(exclude="logs"), "backup.exclude must be a list"),
         (lambda c: c.update(ui="en"), "ui must be a mapping"),
@@ -161,6 +162,7 @@ def test_later_sources_win(shipped: AppConfig) -> None:
         "log.files": Source.USER,
         "web.allowed_hosts": Source.DEFAULT,
         "web.backup_key": Source.DEFAULT,
+        "web.two_factor_admins": Source.DEFAULT,  # aquarium:block two-factor
     }
 
 
