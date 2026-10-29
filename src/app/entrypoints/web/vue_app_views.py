@@ -1,19 +1,53 @@
-"""The page of the Vue app (UI-05): /app/ and every address below it."""
+"""The page of the Vue app (UI-05): /app/ and every address below it, and its service worker.
 
-from django.http import HttpRequest, HttpResponse
+scripts/vue.py builds frontend/ into static/build/vue/; its `index.html` is the page, the same for
+every address, so that a reload or a link to a view of the app works and the router shows it. The
+app reads everything else from the API: the account, the texts, the program (UI-18). Before the
+first build, a page says how to build it.
+
+With the block `installable-app` the build holds the service worker `sw.js`, served as /app/sw.js,
+so that its scope is the app. Without the block this address answers with a service worker that
+removes itself, its caches and its hold on the pages, so that a browser that installed the app
+before the block was pruned gets every page from the server again.
+"""
+
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import render
-from django.urls import reverse
 from django.views.decorators.http import require_safe
 
-from app.entrypoints.web.texts import is_staff
-from app.entrypoints.web.vue_app import app_mount
+from app.entrypoints.web.public_files import cached_file
 from app.entrypoints.web.wsgi import site
+
+JAVASCRIPT = "text/javascript; charset=utf-8"
+# vite-plugin-pwa's `selfDestroying`, which needs no build: it goes when it comes.
+REMOVAL = b"""// No service worker for this program: this one removes itself (UI-05).
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      await caches.delete(name);
+    }
+    await self.registration.unregister();
+    for (const client of await self.clients.matchAll({ type: "window" })) {
+      client.navigate(client.url);
+    }
+  })());
+});
+"""
 
 
 @require_safe
 def page(request: HttpRequest, view: str = "") -> HttpResponse:
     """The same page for every view; the router shows the one in the address."""
     del view  # the router reads it from the address
-    admin = is_staff(request.user)
-    mount = app_mount(site(request), reverse("vue_app"), reverse("api_events"), admin=admin)
-    return render(request, "pages/vue_app.html", {"mount": mount})
+    app = site(request).assets.links().app
+    if app is None:
+        return render(request, "pages/vue_app.html")
+    return HttpResponse(app, content_type="text/html; charset=utf-8")
+
+
+@require_safe
+def service_worker(request: HttpRequest) -> HttpResponseBase:
+    """The built service worker; without one the service worker that removes itself."""
+    script = site(request).assets.service_worker()
+    return cached_file(request, REMOVAL if script is None else script, JAVASCRIPT)

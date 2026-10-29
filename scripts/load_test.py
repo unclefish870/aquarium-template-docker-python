@@ -133,7 +133,7 @@ class Browser:
         self.request("GET", "/setup")
         form = {"code": code, "username": name, "password": PASSWORD, "repeat": PASSWORD}
         answer = self.request("POST", "/setup", form={"csrfmiddlewaretoken": self.csrf(), **form})
-        if answer.status != 302:  # noqa: PLR2004 - to the status page
+        if answer.status != 302:  # noqa: PLR2004 - into the app
             raise SystemExit(f"setup failed: {answer.status} {answer.body[:200]!r}")
 
     def sign_in(self, name: str = "admin") -> None:
@@ -141,7 +141,7 @@ class Browser:
         self.request("GET", "/login")
         form = {"csrfmiddlewaretoken": self.csrf(), "username": name, "password": PASSWORD}
         answer = self.request("POST", "/login", form=form)
-        if answer.status != 302:  # noqa: PLR2004 - to the status page
+        if answer.status != 302:  # noqa: PLR2004 - into the app
             raise SystemExit(f"sign-in failed: {answer.status}")
 
 

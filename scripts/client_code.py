@@ -1,10 +1,11 @@
 """Writes the browser's side of the API from the OpenAPI document (UI-18, UI-08).
 
 One TypeScript file, frontend/src/api/generated.ts: the result types, a Zod schema of every call's
-input (the forms check what the server checks), one function per endpoint over api/http.ts, and
-the query keys of Pinia Colada for the reading calls. The document itself comes from the catalog
-(app.entrypoints.web.openapi), so the browser and the server cannot drift apart; generate_docs.py
-writes the file and checks it in the fast gate.
+input (the forms check what the server checks), one function per endpoint over api/http.ts, the
+query keys of Pinia Colada for the reading calls, and what the catalog says of each command that
+the interface must know before calling it (confirmation, password, version). The document itself
+comes from the catalog (app.entrypoints.web.openapi), so the browser and the server cannot drift
+apart; generate_docs.py writes the file and checks it in the fast gate.
 """
 
 import re
@@ -78,7 +79,30 @@ def render(document: Schema, program: str) -> str:
     for operation in operations:
         if operation.method == "get":
             lines += _key(operation)
-    lines += ["} as const;", ""]
+    lines += [
+        "} as const;",
+        "",
+        "// --- What the catalog says of each command, for the interface -----------------------",
+        "",
+        "export interface CommandInfo {",
+        "  /** The command's name, as the CLI writes it. */",
+        "  command: string;",
+        '  level: "read" | "operate" | "admin";',
+        "  /** Changing or deleting: the interface shows the dry run first (UI-07). */",
+        "  confirm: boolean;",
+        "  /** Runs only after a fresh confirmation of the own password (SEC-09). */",
+        "  reauthenticate: boolean;",
+        "  /** Sends `If-Match` with the version of the record (UI-08). */",
+        "  versioned: boolean;",
+        "  /** Runs as a job; the answer is `202` with its number. */",
+        "  queued: boolean;",
+        "}",
+        "",
+        "export const commands = {",
+    ]
+    for operation in operations:
+        lines += _command(operation)
+    lines += ["} as const satisfies Record<string, CommandInfo>;", ""]
     return "\n".join(lines)
 
 
@@ -186,6 +210,25 @@ def _key(operation: _Operation) -> list[str]:
     return [
         f"  {operation.function}: (input: {operation.input_name}{default}) =>",
         f'    ["api", {_text(operation.id)}, input] as const,',
+    ]
+
+
+def _command(operation: _Operation) -> list[str]:
+    info = operation.spec.get("x-aquarium")
+    if info is None:
+        return []  # no command: events, texts, the session
+    fields = {
+        "command": _text(info["command"]),
+        "level": _text(info["level"]),
+        "confirm": _literal(bool(info["confirm"])),
+        "reauthenticate": _literal(bool(info["reauthenticate"])),
+        "versioned": _literal(bool(info["versioned"])),
+        "queued": _literal(bool(info["queued"])),
+    }
+    return [
+        f"  {operation.function}: {{",
+        *(f"    {name}: {value}," for name, value in fields.items()),
+        "  },",
     ]
 
 

@@ -13,13 +13,21 @@ from collections.abc import Callable
 from http import HTTPStatus
 
 from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBase,
+    HttpResponseRedirect,
+)
 from django.shortcuts import render, resolve_url
 from django.urls import Resolver404, resolve
 from django.utils import translation
+from django.utils.http import urlencode
 
 from app.entrypoints.web.api_answers import error_json, http_error, is_api
-from app.entrypoints.web.protection import host_allowed
+from app.entrypoints.web.assets import through_dev_server
+from app.entrypoints.web.protection import DEV_SERVER_POLICY, host_allowed
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
@@ -28,10 +36,22 @@ from app.platform.meter import labels
 
 logger = logging.getLogger(__name__)
 
-# Pages anyone may open: the login itself, and what proxies and agents read (UI-02, UI-17).
-PUBLIC = frozenset({"health", "llms", "login", "setup", "theme"})
+# Pages anyone may open: the login itself, what proxies and agents read (UI-02, UI-17), and what
+# browsers fetch without the session: the icon, the service worker, the manifest (UI-05).
+PUBLIC = frozenset(
+    {
+        "health",
+        "llms",
+        "login",
+        "setup",
+        "setup_check",
+        "icon",
+        "service_worker",
+        "app_manifest",  # aquarium:block installable-app
+        "app_icon",  # aquarium:block installable-app
+    }
+)
 STATIC = "/static/"
-THEME = "/theme.css"
 # How long a page waits before it asks again during a restore.
 MAINTENANCE_RETRY_SECONDS = 5
 
@@ -67,6 +87,9 @@ class GuardMiddleware:
         web = site(request)
         with translation.override(web.translator.language):
             response = self._guarded(request, web)
+        if through_dev_server(web.app.paths.development, request.headers):
+            # The attribute Django's csp_override sets; its middleware comes after this one.
+            response._csp_config = DEV_SERVER_POLICY  # type: ignore[attr-defined]
         if not _asset(request):
             response.headers.setdefault("Cache-Control", "no-store")
             ms = (time.monotonic() - started) * 1000
@@ -97,11 +120,14 @@ class GuardMiddleware:
             if is_api(request):
                 page = http_error(503, web.translator.text("web.error.503"))
             else:
-                page = render(
+                page = whole_page(
                     request,
-                    "pages/maintenance.html",
-                    {"seconds": MAINTENANCE_RETRY_SECONDS},
-                    status=503,
+                    render(
+                        request,
+                        "pages/maintenance.html",
+                        {"seconds": MAINTENANCE_RETRY_SECONDS},
+                        status=503,
+                    ),
                 )
             page.headers["Retry-After"] = str(MAINTENANCE_RETRY_SECONDS)
             return page
@@ -119,10 +145,10 @@ class GuardMiddleware:
         """
         if isinstance(exception, _DJANGO_ANSWERS):
             return None
+        text, error_id = site(request).failure(exception)
         if is_api(request):
-            text, error_id = site(request).failure(exception)
             return error_json(500, text, ExitCode.UNEXPECTED, error_id)
-        return error_page(request, 500, site(request).report(exception))
+        return error_page(request, 500, text, error_id)
 
 
 class AccessMiddleware:
@@ -163,25 +189,33 @@ class AccessMiddleware:
 
 
 def _to_login(request: HttpRequest) -> HttpResponse:
-    """To the login, or to the first setup while no account exists; the API answers 401."""
+    """To the login, or to the first setup while no account exists; the API answers 401.
+
+    A page the browser opened comes back after the login: its address goes along as `next`.
+    """
     if is_api(request):
         return http_error(401, site(request).translator.text("web.error.401"))
     from app.entrypoints.web.models import Account  # noqa: PLC0415 - after setup
 
-    return redirect(request, "login" if Account.objects.exists() else "setup")
+    if not Account.objects.exists():
+        return redirect(request, "setup")
+    target = resolve_url("login")
+    if request.method in {"GET", "HEAD"} and not request.headers.get("HX-Request"):
+        target += "?" + urlencode({"next": request.get_full_path()})
+    return redirect(request, target)
 
 
 def _asset(request: HttpRequest) -> bool:
     """The look: served during a restore too, cached by the browser."""
-    return request.path_info == THEME or request.path_info.startswith(STATIC)
+    return request.path_info.startswith(STATIC)
 
 
 def redirect(request: HttpRequest, name: str) -> HttpResponse:
-    """A redirect; for htmx `HX-Redirect`, so that the whole page changes, not a part of it."""
+    """A redirect to a page's name or an address; for htmx `HX-Redirect`, the whole page changes."""
     target = resolve_url(name)
     if request.headers.get("HX-Request"):
         return HttpResponse(status=204, headers={"HX-Redirect": target})
-    return HttpResponse(status=302, headers={"Location": target})
+    return HttpResponseRedirect(target)
 
 
 def rejected(request: HttpRequest, reason: str, **fields: object) -> None:
@@ -189,15 +223,33 @@ def rejected(request: HttpRequest, reason: str, **fields: object) -> None:
     logger.warning(Event.REQUEST_REJECTED, extra={"reason": reason, "path": request.path, **fields})
 
 
-def error_page(request: HttpRequest, code: int, message: str | None = None) -> HttpResponse:
-    """The error page with the text of the status code, or the given message; JSON for the API."""
+def error_page(
+    request: HttpRequest, code: int, message: str | None = None, error_id: str | None = None
+) -> HttpResponse:
+    """The error page with the text of the status code, or the given message; JSON for the API.
+
+    An unexpected error shows its error ID apart, to be copied (UI-03).
+    """
     t = site(request).translator
     if message is None:
         key = f"web.error.{code}" if t.has(f"web.error.{code}") else "web.error.other"
         message = t.text(key)
     if is_api(request):
         return http_error(code, message)
-    return render(request, "pages/error.html", {"message": message}, status=code)
+    values = {"message": message, "code": code, "error_id": error_id}
+    return whole_page(request, render(request, "pages/error.html", values, status=code))
+
+
+def whole_page(request: HttpRequest, response: HttpResponse) -> HttpResponse:
+    """A page that replaces the whole page, also when htmx asked for a part of it.
+
+    The pages swap every answer, errors too (base.html); these headers point htmx at the frame
+    of the page instead of the form that sent the request.
+    """
+    if request.headers.get("HX-Request"):
+        response.headers["HX-Retarget"] = response.headers["HX-Reselect"] = "#page"
+        response.headers["HX-Reswap"] = "outerHTML"
+    return response
 
 
 # The methods /metrics counts by name; any other a client sends counts as `other`, so that made-up

@@ -32,6 +32,8 @@ def test_debug_is_off_and_the_protections_are_set(paths: AppPaths) -> None:
         "form-action": ["'self'"],
         "frame-ancestors": ["'none'"],
         "object-src": ["'none'"],
+        "worker-src": ["'self'"],
+        "manifest-src": ["'self'"],
     }
     assert values["PASSWORD_HASHERS"] == [
         "django.contrib.auth.hashers.ScryptPasswordHasher",

@@ -1,11 +1,7 @@
-{% extends "pages/base.html" %}
-{% block head %}
-{% if mount.script %}<script type="module" src="{% static mount.script %}"></script>{% endif %}
-{% endblock %}
+{% extends "pages/panel.html" %}
+{# Instead of the Vue app's page before frontend/ is built (vue_app_views.py). #}
 {% block title %}{% t "vue.app.title" %}{% endblock %}
 {% block content %}
-<h1>{% t "vue.app.title" %}</h1>
-<div data-vue-app data-props="{{ mount.props }}">
-  {% if not mount.script %}<p>{% t "vue.app.not_built" %}</p>{% endif %}
-</div>
+<h1 class="h5">{% t "vue.app.title" %}</h1>
+<p class="mb-0">{% t "vue.app.not_built" %}</p>
 {% endblock %}

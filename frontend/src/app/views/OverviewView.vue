@@ -1,37 +1,22 @@
 <script setup lang="ts">
-// The events by level and the newest one, from the shared store.
-import { computed, inject } from "vue";
-import { text } from "../../texts";
-import { TEXTS } from "../context";
-import { useEventsStore } from "../store";
+// The first view: who is signed in, the program's version, and for administrators the polled events by level and
+// the newest one. The status page replaces it (UI-13).
+import { useQuery } from "@pinia/colada";
+import { computed } from "vue";
+import EventSummary from "../../components/EventSummary.vue";
+import { sessionQuery, useTexts } from "../session";
 
-const texts = inject(TEXTS, {});
-const store = useEventsStore();
-const newest = computed(() => store.events[0]);
-
-function t(key: string, params?: Record<string, string | number>): string {
-  return text(texts, key, params);
-}
+const { t } = useTexts();
+const session = useQuery(sessionQuery);
+const admin = computed(() => session.data.value?.account.admin === true);
 </script>
 
 <template>
-  <h2>{{ t("vue.app.overview") }}</h2>
-  <p v-if="newest === undefined">
-    {{ t("web.status.no_events") }}
+  <h1 class="h3">
+    {{ t("vue.app.overview") }}
+  </h1>
+  <p v-if="session.data.value">
+    {{ t("web.status.version", { version: session.data.value.program.version }) }}
   </p>
-  <template v-else>
-    <h3>{{ t("vue.app.by_level") }}</h3>
-    <ul>
-      <li v-for="[level, count] in store.counts" :key="level">
-        {{ t("vue.app.count", { level, count }) }}
-      </li>
-    </ul>
-    <h3>{{ t("vue.app.newest") }}</h3>
-    <p>
-      {{ newest.time }}, {{ newest.level }}: <code>{{ newest.event }}</code>
-    </p>
-  </template>
-  <button type="button" class="quiet" @click="store.load()">
-    {{ t("vue.app.reload") }}
-  </button>
+  <EventSummary v-if="admin" />
 </template>

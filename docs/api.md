@@ -106,13 +106,18 @@ the job's state (`queued`, `running`, then `finished`, `failed`, `stopped` or `i
 command's `result` as `--json` writes it, or its `error`; poll it with `If-None-Match`. A dry run answers at once with
 `200`. `POST /api/v1/stop/job` stops a job.
 
-## Texts
+## Texts and session
 
 `GET /api/v1/texts` returns every text of the interface's language with its placeholders, for the Vue app.
+`GET /api/v1/session` tells who is signed in (`account.name`, `account.admin`, `account.theme`), the program's name
+and version, and
+whether it runs in development mode; the Vue app reads it first.
 
 ## In the browser
 
 The Vue app calls the API only through its client, generated from the OpenAPI document: types of every result,
-Zod schemas that check every input as the server does, one function per endpoint and the query keys of Pinia
-Colada (`frontend/src/api/generated.ts`, written by `scripts/generate_docs.py`; a test compares it).
+Zod schemas that check every input as the server does, one function per endpoint, the query keys of Pinia
+Colada, and per command whether it asks for a confirmation, the own password or a version
+(`frontend/src/api/generated.ts`, written by `scripts/generate_docs.py`; a test compares it). A reading call sends
+the `ETag` of its last answer, so polling an unchanged address costs a `304`.
 Administrators find the reference on the page "API" of the app, read-only; in development mode they can try the calls there. <!-- aquarium:block api-docs -->

@@ -82,11 +82,12 @@ tests.
 | Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on Django pages | the only icon set | base |
 | Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
-| Keyboard navigation | command palette (Ctrl+K) from the catalog and the routes, filtered by permission; shortcuts registered in one place, help with `?` | – | base |
-| Theme | light, dark or system per user (stored on the server), `data-bs-theme` | – | base |
+| Keyboard navigation | command palette (Ctrl+K) from the views of the router, the catalog's commands they offer and the frame's actions, filtered by permission; shortcuts registered in one place, help with `?` | a command with arguments opens its view, the palette never runs it | base |
+| Theme | light, dark or system per account, stored on the server (`edit preference`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
+| Connection and new versions | the notice "no connection, reconnecting" while `/health` does not answer, and "new version, reload" when the session reports another version | never an automatic reload | base |
 | Loading state | skeletons (Bootstrap placeholders) | no spinners for page content | base |
 | Avatars | initials from the tokens | – | base |
-| Installable app | web app manifest, no service worker | – | base |
+| Installable app | web app manifest with icons and shortcuts; service worker from vite-plugin-pwa (Workbox) | only the app's shell, never API, sign-in or error pages; a new version on the user's reload; no Web Push; no second service worker | building block `installable-app` |
 | Date, time, colour, range input | native `<input>` elements | no picker library | base |
 | Contrast | measured in the browser over the workbench; start check of `ui.json` (UI-14) | – | base |
 | Workbench | the style guide `/app/styleguide`, development mode only (UI-12) | – | base |
@@ -145,7 +146,8 @@ secured and updated.
   wrapper of `api-docs` lets Swagger UI (built with React) render the API reference (UI-18). No other library and no
   other place gets such an exception.
 - **State has fixed places:** server state in Pinia Colada, interface state in Pinia, device comfort in `useStorage`,
-  user preferences on the server. No program data is kept in the browser.
+  user preferences on the server. No program data is kept in the browser; the service worker of `installable-app`
+  keeps only the app's shell.
 - **Motion** respects `prefers-reduced-motion`.
 - **TypeScript is the language of the interface:** all logic in `<script setup lang="ts">` and composables.
 - Every tool works under the strict CSP of SEC-08 without loosening it.

@@ -1,0 +1,7 @@
+// Where notify() shows its toasts (UI-07): fixed at the end of the page, above the content, in Bootstrap's toast
+// container.
+.feedback-toasts {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+}

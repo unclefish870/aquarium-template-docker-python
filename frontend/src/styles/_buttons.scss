@@ -1,0 +1,43 @@
+// Buttons on the accent and on the error colour, with the text colour ui.json sets for them, in light and dark
+// (UI-11, UI-14); Bootstrap derives the hover and pressed shades. The focus ring is the one of every control.
+@use "aquarium:tokens" as t;
+@use "bootstrap" as bs;
+
+@mixin filled($background, $text) {
+  @include bs.button-variant(
+    $background,
+    $background,
+    $color: $text,
+    $hover-color: $text,
+    $active-color: $text,
+    $disabled-color: $text
+  );
+}
+
+@mixin variants($accent, $accent-text, $error) {
+  .btn-primary {
+    @include filled($accent, $accent-text);
+  }
+
+  .btn-danger {
+    @include filled($error, $accent-text);
+  }
+
+  .btn-outline-primary {
+    @include bs.button-outline-variant($accent, $color-hover: $accent-text, $active-color: $accent-text);
+  }
+
+  .btn-outline-danger {
+    @include bs.button-outline-variant($error, $color-hover: $accent-text, $active-color: $accent-text);
+  }
+}
+
+@include variants(t.$color-accent, t.$color-accent-text, t.$color-error);
+
+@include bs.color-mode(dark) {
+  @include variants(t.$dark-color-accent, t.$dark-color-accent-text, t.$dark-color-error);
+}
+
+.btn {
+  --bs-btn-focus-box-shadow: 0 0 0 #{t.$outline} var(--color-focus);
+}

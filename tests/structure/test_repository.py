@@ -20,33 +20,15 @@ from app.catalog.commands import COMMANDS
 from app.entrypoints.application import StartOptions
 from app.kernel.paths import AppPaths
 from app.platform.i18n import load_texts
+from blocks import BLOCKS, MARKER, ROOT, files, pruned, text, with_dependents
 
-ROOT = Path(__file__).resolve().parents[2]
-BLOCKS = tomllib.loads((ROOT / "config" / "build" / "blocks.toml").read_text(encoding="utf-8"))
 SKILL = ROOT / ".agents" / "skills" / "aquarium"
-MARKER = re.compile(r"aquarium:(begin|end) block ([\w-]+)|aquarium:block ([\w-]+)")
 POINTER = (
     "# Project instructions\n\n"
     "This project follows AGENTS.md in the repository root. "
     "Read and follow it before doing anything else.\n"
     "Do not add rules here.\n"
 )
-
-
-def _files() -> list[str]:
-    """Every file Git would commit, uncommitted ones included."""
-    listing = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],  # noqa: S607
-        cwd=ROOT,
-        capture_output=True,
-        check=True,
-    )
-    names = listing.stdout.decode().split("\0")
-    return sorted(
-        name
-        for name in names
-        if name and (ROOT / name).exists() and not name.startswith("playground/")
-    )
 
 
 def _owners() -> dict[str, list[str]]:
@@ -59,7 +41,7 @@ def _owners() -> dict[str, list[str]]:
 
 def test_every_file_has_exactly_one_owner() -> None:
     owners = _owners()
-    for name in _files():
+    for name in files():
         path = PurePosixPath(name)
         matches = [
             owner for owner, globs in owners.items() for glob in globs if path.full_match(glob)
@@ -68,25 +50,17 @@ def test_every_file_has_exactly_one_owner() -> None:
 
 
 def test_every_glob_matches_a_file() -> None:
-    files = [PurePosixPath(name) for name in _files()]
+    paths = [PurePosixPath(name) for name in files()]
     for owner, globs in _owners().items():
         for glob in globs:
-            assert any(path.full_match(glob) for path in files), f"{owner}: {glob} matches nothing"
-
-
-def _text(name: str) -> str | None:
-    """The content of a text file, `None` for binary files."""
-    try:
-        return (ROOT / name).read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        return None
+            assert any(path.full_match(glob) for path in paths), f"{owner}: {glob} matches nothing"
 
 
 def test_block_markers_are_balanced_and_name_real_blocks() -> None:
-    for name in _files():
-        text = _text(name)
-        if text is not None:
-            _check_markers(name, text)
+    for name in files():
+        content = text(name)
+        if content is not None:
+            _check_markers(name, content)
 
 
 def test_core_files_name_blocks_only_on_marked_lines() -> None:
@@ -109,23 +83,22 @@ def test_core_files_name_blocks_only_on_marked_lines() -> None:
         for name, block in BLOCKS["block"].items()
         for identifier in block.get("identifiers", [])
     ]
-    for name in _files():
+    for name in files():
         path = PurePosixPath(name)
-        text = _text(name)
+        content = text(name)
         if (
-            text is None
+            content is None
             or name in skipped
             or name.startswith(("config/frontend/i18n/", ".agents/skills/aquarium/"))
         ):
             continue
         if not any(path.full_match(glob) for glob in core):
             continue
-        for number, line, marker in _lines_with_markers(text):
+        for number, line, marker in _lines_with_markers(content):
             wrong = [
                 f"{identifier} ({owner})"
                 for identifier, owner in owners
-                if identifier in line
-                and (marker is None or marker not in _with_dependents({owner}))
+                if identifier in line and (marker is None or marker not in with_dependents({owner}))
             ]
             assert not wrong, f"{name}:{number}: {wrong}, marked {marker}"
 
@@ -160,63 +133,14 @@ def _check_markers(name: str, text: str) -> None:
     assert open_block is None, f"{name}: block {open_block} not closed"
 
 
-def _without_blocks(text: str, blocks: set[str]) -> str:
-    """The text as scripts/prune leaves it: the blocks' marked lines and regions removed."""
-    kept, inside = [], None
-    for line in text.splitlines(keepends=True):
-        found = {kind or "line": region or single for kind, region, single in MARKER.findall(line)}
-        if inside is None and found.get("begin") in blocks:
-            inside = found["begin"]
-        elif inside is not None:
-            if found.get("end") == inside:
-                inside = None
-        elif found.get("line") not in blocks or "line" not in found:
-            kept.append(line)
-    return "".join(kept)
-
-
-def _with_dependents(pruned: set[str]) -> set[str]:
-    """The blocks that go with these: every block that requires one of them (BLK-03)."""
-    pruned = set(pruned)
-    while True:
-        more = {
-            name
-            for name, block in BLOCKS["block"].items()
-            if name not in pruned
-            and any(
-                all(alternative.strip() in pruned for alternative in requirement.split("|"))
-                for requirement in block.get("requires", [])
-            )
-        }
-        if not more:
-            return pruned
-        pruned |= more
-
-
-def _pruned(tmp_path: Path, blocks: set[str]) -> Path:
-    """A copy of the repository without the blocks' files and marked lines."""
-    globs = [glob for name in blocks for glob in BLOCKS["block"][name].get("files", [])]
-    for name in _files():
-        if any(PurePosixPath(name).full_match(glob) for glob in globs):
-            continue
-        target = tmp_path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        text = _text(name)
-        if text is None:
-            target.write_bytes((ROOT / name).read_bytes())
-        else:
-            target.write_text(_without_blocks(text, blocks), encoding="utf-8")
-    return tmp_path
-
-
-PRUNINGS = sorted({tuple(sorted(_with_dependents({name, "example"}))) for name in BLOCKS["block"]})
+PRUNINGS = sorted({tuple(sorted(with_dependents({name, "example"}))) for name in BLOCKS["block"]})
 
 
 @pytest.mark.parametrize("blocks", PRUNINGS, ids="+".join)
 def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]) -> None:
     """BLK-05 ahead of scripts/prune: removing blocks, `example` as every project does, leaves
     valid files, no unused import and only known events (QUA-13)."""
-    root = _pruned(tmp_path, set(blocks))
+    root = pruned(tmp_path, set(blocks))
     checks: dict[str, Callable[[str], object]] = {
         ".py": ast.parse,
         ".yaml": lambda text: list(yaml.compose_all(text)),  # Compose has tags of its own
@@ -277,7 +201,7 @@ def test_block_text_prefixes_exist() -> None:
 
 
 def test_no_code_imports_the_playground() -> None:
-    for name in _files():
+    for name in files():
         if not name.endswith(".py"):
             continue
         for node in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))):
@@ -367,7 +291,7 @@ _LINT_CODE = re.compile(r"noqa: [A-Z0-9, ]*\bE\d{3}\b|\"E\d{3}\"")
 def test_no_file_names_a_decision_of_the_templates_makers() -> None:
     """Decision numbers (an E and digits) belong to the template's own records, not to a project."""
     found = []
-    for name in _files():
+    for name in files():
         if name.startswith(
             ("toolchain/", "frontend/package-lock.json", "config/build/targets.toml")
         ):
@@ -387,7 +311,7 @@ def test_no_file_names_a_decision_of_the_templates_makers() -> None:
 def test_no_two_paths_differ_only_in_case() -> None:
     paths = {
         str(parent)
-        for name in _files()
+        for name in files()
         for parent in (PurePosixPath(name), *PurePosixPath(name).parents)
     }
     counts = Counter(path.casefold() for path in paths)

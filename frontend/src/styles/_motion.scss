@@ -1,0 +1,19 @@
+// Motion of single elements (STK-02): Vue's <Transition name="appear"> fades a notice in and out, as long as the
+// token `duration`. Lists move with AutoAnimate, which stays still by itself with reduced motion; here the same for
+// the transitions (UI-14).
+.appear-enter-active,
+.appear-leave-active {
+  transition: opacity var(--duration) ease;
+}
+
+.appear-enter-from,
+.appear-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appear-enter-active,
+  .appear-leave-active {
+    transition: none;
+  }
+}

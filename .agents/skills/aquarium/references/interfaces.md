@@ -54,7 +54,9 @@ Polling with ETag costs almost nothing when idle and needs no long-lived connect
 
 **Rejected alternatives.** "Waitress": one process only, so one slow request or a crash affects everyone. "Gunicorn
 or Uvicorn": a second server type for no gain. "WebSockets or Server-Sent Events": with several processes they need a
-shared channel layer (Redis, STK-07), and progress every few seconds does not need them.
+shared channel layer (Redis, STK-07), and progress every few seconds does not need them. "A SharedWorker that polls once
+for all tabs": hidden tabs pause anyway, so mostly one tab asks; it needs a fallback where browsers lack it (Chrome on
+Android until 2026), a second data path next to Pinia Colada and exceptions in the CSP.
 
 **Applies when.** Always.
 
@@ -68,14 +70,17 @@ shared channel layer (Redis, STK-07), and progress every few seconds does not ne
 | Page | htmx is used for |
 | --- | --- |
 | Setup (first account, one-time code from the container log) | checking the code without reload, password rules live, step by step |
-| Sign-in (with the two-factor step when `two-factor` is kept) | errors without reload, the countdown of the sign-in throttle; then on to `/app/` or `next` |
+| Sign-in (with the two-factor step when `two-factor` is kept) | errors without reload, the wait of the sign-in throttle; then on to `/app/` or `next` (an address of the program only) |
 | Sign-out | `POST /logout`, started from the Vue app |
-| Maintenance (503) | polling `/health` and returning to the app when it is back |
-| Errors 403, 404, 500 | "back to the app", copying the error ID on 500 |
+| Maintenance (503) | polling `/health`, whose answer to htmx reloads the page once the restore is over |
+| Errors 400, 403, 404, 500 | "back to the app"; the error ID of a 500 with a copy button |
 
 Everything else is the Vue app (UI-05). htmx stays on these pages even where a plain form would do, and is never
-removed. htmx is vendored (version, license and checksum in `targets.toml`) and runs with `allowEval = false`. One base
-template carries the stylesheet, htmx and `icons.svg` (Lucide icons through `{% icon "name" %}`).
+removed. htmx is vendored (version, license and checksum in `targets.toml`) and runs with `allowEval = false`. Each
+form sends itself with htmx and gets back only the part that changes; an error page replaces the whole page. One base
+template carries the stylesheet, htmx, `icons.svg` (Lucide icons through `{% icon "name" %}`) and the pages' own small
+script from the build (`frontend/src/pages/`), which does only what htmx cannot: copying to the clipboard and counting
+down a wait.
 
 **Why.** Sign-in and error pages must work before the Vue app is loaded and when it cannot load; passwords never pass
 through the app's code. One fixed technique for these pages keeps them alike in every program.
@@ -118,9 +123,15 @@ and `changepassword` would manage accounts past the use cases and the audit (LOG
 **Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, settings,
 administration, the user's own account, "About" and, in development mode, the workbench (UI-12). It talks to the
 server only through the HTTP API (UI-18). Django serves the same `index.html` for every address below `/app/`; Vue
-Router with typed routes takes over. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call
+Router with typed routes takes over. The page carries no data: the app reads the account, the program and the mode
+first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders until both are there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call
 sends the CSRF token as a header; `401` leads to the sign-in page with `next`, `412` shows "changed in the meantime,
-reload", `429` shows the waiting time. The base and the building blocks of the interface are in STK-02.
+reload", `429` shows the waiting time. While a call cannot reach the program, the app says "no connection,
+reconnecting", asks `/health` until it answers and then loads its data again, without reloading the page; when the
+polled session reports another program version, it offers "new version, reload" and never reloads by itself. The
+icon (`config/frontend/icon.svg`), and with the block `installable-app` the manifest, its icons and the service worker
+at `/app/sw.js`, are public like `/health`: they hold nothing but the program's name and look. The base and the
+building blocks of the interface are in STK-02.
 
 **Why.** One interface technique for the whole program: every screen is built the same way, with the same state
 rules, the same components and the same tests.
@@ -185,7 +196,7 @@ well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
   merging identical requests, refreshing after a change, and polling (UI-02). No hand-written `fetch`.
 - **Interface state** (open panels, selections) lives in Pinia stores; **device comfort** (a folded sidebar) in
   `useStorage`; **user preferences** that should follow the user (theme, language, table columns, dashboard layout)
-  are stored on the server through the API.
+  are stored on the server through the API: fields of the account, changed with `edit preference`.
 - **Forms** use the own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod schemas the
   generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their fields. The
   server stays authoritative.
@@ -236,8 +247,10 @@ toolchain release. They are installed offline from the lock file with integrity 
 running package scripts. The build is its own Dockerfile stage; only the built static files go into the final image.
 
 - Built files have a content hash in their names and are listed in Vite's manifest; Django reads the manifest for
-  `index.html`, the stylesheet and `icons.svg`. WhiteNoise serves hashed files with
-  `Cache-Control: max-age=31536000, immutable`, `index.html` with `no-cache`.
+  the app's page, the stylesheet and `icons.svg`. WhiteNoise serves hashed files with
+  `Cache-Control: max-age=315360000, public, immutable`; the browser's cache never keeps the app's page (`no-store`,
+  SEC-08), only the service worker of the block `installable-app` keeps it as the app's shell (UI-05).
+- No `data:` address in a built stylesheet: the build writes every image of one into a file of its own (SEC-08).
 - In development, `scripts/vue.py dev` starts Vite's dev server with hot reload and a proxy to Django, so cookie, CSRF
   and paths work as in production on one origin; ports only on `127.0.0.1`. The CSP is loosened for the dev server
   only in development mode. To see the result exactly as in the image, `scripts/vue.py build`.
@@ -260,8 +273,10 @@ the dev server": slow, and a second way to develop the interface.
 **Rule.** Colours, fonts, spacing, radius, shadow, durations and blur live only in `config/frontend/ui.json`. The build
 translates them into Bootstrap's Sass variables before Bootstrap is compiled; Bootstrap derives hover, subtle and
 emphasis shades and picks text colours with its contrast function. The dark scheme is part of `ui.json` and becomes
-Bootstrap's dark colour mode. At start the program still checks `ui.json` (names, values, the contrast of the base
-pairs) and refuses to start on an invalid file.
+Bootstrap's dark colour mode, which follows the account's theme (`data-bs-theme` on `<html>`, set by the pages and the
+app) and, without a choice, the device's setting. The program's icon is `config/frontend/icon.svg`, from the same
+design. At start the program still checks `ui.json` (names, values, the contrast of the base pairs) and refuses to
+start on an invalid file.
 
 **Why.** One source for the look (PRI-13). Bootstrap needs the colours at build to derive its shades; the start check
 catches a broken file before a user sees it.
@@ -340,8 +355,11 @@ every private tool needs.
 **Rule.** Every text a user sees (CLI messages, Django pages, the Vue app, notifications, error messages) comes from
 the i18n JSON files in `config/frontend/i18n/`. The Vue app loads them once at start through `GET /api/v1/texts` and
 uses its own small `t()` with the same placeholder syntax (`{name}`); numbers, dates and plurals are formatted with the
-browser's `Intl`. A structural test checks that every key used in `frontend/src` exists in every UI language. The only
-exception are Swagger UI's own labels on the API page (UI-18). The UI
+browser's `Intl` (a text with plural forms has one key per category of `Intl.PluralRules`, `<key>.one`,
+`<key>.other`, chosen by `count`). The texts under `offline` go into the build instead, in every UI language: the app
+says with them that the program cannot be reached, when the API cannot deliver texts either; it takes the language of
+the texts it loaded last. A structural test checks that every key used in `frontend/src` exists in every UI language.
+The only exception are Swagger UI's own labels on the API page (UI-18). The UI
 languages (`ui_languages`) are a mandatory item that only the user answers (PLN-05): English always, German as a
 second language if the user wants it; without German the setup step removes `config/frontend/i18n/de.json` and the
 tests that switch to German (SET-11). Command
@@ -423,12 +441,14 @@ Expensive commands have a per-account limit (`calls_per_minute` in the catalog, 
 `429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
 (`Location: /api/v1/jobs/<id>`), which tells the job's state and, once it ended, the command's result or error; a dry
 run answers at once. Endpoints that are no command (the confirmation,
-polling for events, the texts, the OpenAPI document) get an additional schema in the same generator; a structural
-test checks that no JSON endpoint is without a schema.
+polling for events, the texts, the session the Vue app reads first, the OpenAPI document) get an additional schema in
+the same generator; a structural test checks that no JSON endpoint is without a schema.
 
 The own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and
 `docs/openapi.json` with a drift test), with `x-aquarium` for what the catalog knows beyond OpenAPI (level,
-confirmation, version, pages), the TypeScript types, the client, the Zod schemas and the query keys of Pinia Colada.
+confirmation, version, pages), the TypeScript types, the client, the Zod schemas, the query keys of Pinia Colada,
+and per command what the interface must know before calling it (confirmation, password, version, job), which
+`confirm()` (UI-07) reads.
 `docs/api.md` describes the API in both languages.
 
 **API reference (block `api-docs`).** The administration area of the Vue app has a page "API" that embeds Swagger UI

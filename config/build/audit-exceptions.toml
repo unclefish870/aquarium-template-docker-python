@@ -1,0 +1,14 @@
+# Advisories of npm packages the audit accepts (SEC-13): scripts/vue.py audit, part of the full gates.
+#
+# Only a low one, with no fixed version, for a package that the program never runs on input from outside, and
+# each with the reason and the date by which it is checked again. The audit fails on every other advisory, on one
+# listed here that rose above low, after its review date, and on an entry npm no longer reports. Every entry is
+# also a row in docs/security.md.
+
+[[exception]]
+id = "GHSA-gcqx-w48m-w2h4"
+package = "deepmerge"
+reason = """Prototype poisoning in mergeObject(), no fixed version. Only in the build: vite-plugin-pwa →
+workbox-build → @rollup/plugin-node-resolve, which merges the build's own Rollup options; nothing of it is in the
+image or the browser."""
+review = 2027-01-29

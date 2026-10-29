@@ -1,0 +1,66 @@
+{# The steps of the sign-in (UI-03, SEC-09). Each form sends itself with htmx and gets this part back with the message or the next step; the page around it stays. #}
+<div id="sign-in">
+{% if step == "password" %}
+<h1 class="h5 mb-3">{% t "web.login.title" %}</h1>
+<form method="post" action="{% url 'login' %}" hx-post="{% url 'login' %}" hx-target="#sign-in" hx-swap="outerHTML" hx-disabled-elt="find button" class="vstack gap-3">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% include "pages/parts/form_messages.html" %}
+  <div>
+    <label class="form-label" for="username">{% t "web.django.login.username" %}</label>
+    <input class="form-control" id="username" name="username" value="{{ username|default:'' }}" autocomplete="username" autocapitalize="none" required>
+  </div>
+  <div>
+    <label class="form-label" for="password">{% t "web.login.password" %}</label>
+    <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+  </div>
+  <button type="submit" class="btn btn-primary">{% icon "log-in" %} {% t "web.login.submit" %}</button>
+</form>
+{# aquarium:begin block two-factor #}
+{% elif step == "code" %}
+<h1 class="h5 mb-3">{% t "web.two_factor.title" %}</h1>
+<form method="post" action="{% url 'login' %}" hx-post="{% url 'login' %}" hx-target="#sign-in" hx-swap="outerHTML" hx-disabled-elt="find button" class="vstack gap-3">
+  {% csrf_token %}
+  <input type="hidden" name="step" value="code">
+  {% include "pages/parts/form_messages.html" %}
+  <div>
+    <label class="form-label" for="code">{% t "web.two_factor.code" %}</label>
+    <input class="form-control" id="code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required autofocus aria-describedby="code-hint">
+    <p id="code-hint" class="form-text mb-0">{% t "web.two_factor.code_hint" %}</p>
+  </div>
+  <button type="submit" class="btn btn-primary">{% icon "shield-check" %} {% t "web.two_factor.submit" %}</button>
+  <a href="{% url 'login' %}">{% t "web.two_factor.restart" %}</a>
+</form>
+{% elif step == "enroll" %}
+<h1 class="h5 mb-3">{% t "web.two_factor.required_title" %}</h1>
+{% if qr %}
+<p>{% t "web.two_factor.required" %}</p>
+{# Drawn here from the modules' path, so that no markup reaches the page unescaped (SEC-08); dark on light in either scheme. #}
+<p class="text-center">
+  <svg viewBox="0 0 {{ qr.side }} {{ qr.side }}" width="{{ qr.pixels }}" height="{{ qr.pixels }}" shape-rendering="crispEdges" role="img" aria-label="{% t 'web.two_factor.qr' %}"><rect width="{{ qr.side }}" height="{{ qr.side }}" fill="#fff"/><path d="{{ qr.path }}" fill="#000"/></svg>
+</p>
+<p class="mb-1">{% t "web.two_factor.secret" %}</p>
+<p><code>{{ secret }}</code></p>
+{% endif %}
+{# htmx swaps only this form, so that the QR code stays while a wrong code is typed again. #}
+<form id="enroll-code" method="post" action="{% url 'login' %}" hx-post="{% url 'login' %}" hx-target="#enroll-code" hx-select="#enroll-code" hx-swap="outerHTML" hx-disabled-elt="find button" class="vstack gap-3">
+  {% csrf_token %}
+  <input type="hidden" name="step" value="enroll">
+  {% include "pages/parts/form_messages.html" %}
+  <div>
+    <label class="form-label" for="code">{% t "web.two_factor.first_code" %}</label>
+    <input class="form-control" id="code" name="code" autocomplete="one-time-code" inputmode="numeric" required autofocus>
+  </div>
+  <button type="submit" class="btn btn-primary">{% icon "shield-check" %} {% t "web.two_factor.enroll" %}</button>
+  <a href="{% url 'login' %}">{% t "web.two_factor.restart" %}</a>
+</form>
+{% elif step == "recovery" %}
+<h1 class="h5 mb-3">{% t "web.two_factor.recovery_title" %}</h1>
+<p>{% t "web.two_factor.recovery" %}</p>
+<ul class="list-unstyled mb-3">
+  {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+</ul>
+<a class="btn btn-primary" href="{{ next }}">{% t "web.two_factor.continue" %}</a>
+{# aquarium:end block two-factor #}
+{% endif %}
+</div>

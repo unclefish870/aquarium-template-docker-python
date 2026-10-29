@@ -4,7 +4,6 @@ Each test drives the application as a browser would: Django's test client, with 
 on, against temporary volumes and a Django database of its own.
 """
 
-import html
 import json
 import logging
 import re
@@ -13,7 +12,8 @@ from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 import pytest
 
@@ -21,6 +21,7 @@ from app.bootstrap import Bootstrap
 from app.entrypoints.application import StartOptions
 from app.entrypoints.jobs import store_events
 from app.entrypoints.web import startup
+from app.entrypoints.web.assets import DEV_SERVER_HEADER, Assets
 from app.entrypoints.web.interface import DjangoInterface
 from app.kernel.errors import NotAllowedError, UnsupportedVersionError
 from app.kernel.events import Event
@@ -37,6 +38,13 @@ if TYPE_CHECKING:
 
 def _messages(response: Response) -> list[str]:
     return re.findall(r'<p class="message \w+">(.*?)</p>', response.content.decode())
+
+
+def _errors(response: Response) -> list[str]:
+    """The errors a sign-in form shows (form_messages.html)."""
+    return re.findall(
+        r'<div class="alert alert-danger mb-0" role="alert">(.*?)</div>', response.text
+    )
 
 
 def test_health_answers_without_login_and_any_host_and_is_not_logged(
@@ -75,10 +83,10 @@ def test_every_page_needs_the_login(web: WebFactory) -> None:
     for path in ("/", "/status", "/settings", "/backup", "/status/jobs"):
         response = browser.client.get(path)
         assert response.status_code == 302, path
-        assert response["Location"] in {"/login", "/status"}, path
+        assert response["Location"] == "/login?next=" + quote(path, safe=""), path
     htmx = browser.client.get("/status/jobs", HTTP_HX_REQUEST="true")
     assert (htmx.status_code, htmx["HX-Redirect"]) == (204, "/login")
-    assert browser.client.get("/no-such-page")["Location"] == "/login"
+    assert browser.client.get("/no-such-page")["Location"] == "/login?next=%2Fno-such-page"
     assert browser.client.head("/health").status_code == 200
     assert browser.client.head("/llms.txt").status_code == 200
 
@@ -88,13 +96,16 @@ def test_signing_in_opens_the_pages_and_signing_out_closes_them(
 ) -> None:
     browser = web()
     response = browser.sign_in()
-    assert (response.status_code, response["Location"]) == (302, "/status")
+    assert (response.status_code, response["Location"]) == (302, "/app/")
     assert logged(events, Event.LOGIN_SUCCEEDED) == {"client": "127.0.0.1", "user": "anna"}
+    assert browser.client.get("/login")["Location"] == "/app/"
+    assert browser.client.get("/")["Location"] == "/app/"
     status = browser.text("/status")
     assert "<h1>Status</h1>" in status
     assert "Version 1.0.0" in status
     assert "Signed in as anna" in status
     assert browser.post("/logout")["Location"] == "/login"
+    assert "You are signed out." in browser.text("/login")
     assert browser.client.get("/status").status_code == 302
 
 
@@ -104,13 +115,56 @@ def test_a_wrong_password_is_refused_and_the_next_attempt_waits(
     browser = web()
     wrong = browser.sign_in(password="wrong password")
     assert wrong.status_code == 401
-    assert _messages(wrong) == ["Wrong user name or password."]
+    assert _errors(wrong) == ["Wrong user name or password."]
+    assert 'value="anna"' in wrong.text  # the name stays, the password not
     assert logged(events, Event.LOGIN_FAILED) == {"client": "127.0.0.1", "form": "login"}
     waiting = browser.sign_in()
     assert waiting.status_code == 429
-    assert _messages(waiting) == ["Too many failed attempts. Try again in 1 s."]
+    assert 'value="anna"' in waiting.text
+    assert 'data-countdown="1"' in waiting.text
+    assert "Too many failed attempts. Try again in 1 s." in waiting.text
+    assert 'data-text="Too many failed attempts. Try again in {seconds} s."' in waiting.text
     browser.site.throttle.succeeded("127.0.0.1")
     assert browser.sign_in().status_code == 302
+
+
+def test_the_login_leads_back_to_the_page_that_asked_for_it(web: WebFactory) -> None:
+    """UI-03: `next` only to an address of this program, never back to the sign-in."""
+    browser = web()
+    asked = browser.client.get("/settings")
+    assert 'name="next" value="/settings"' in browser.client.get(asked["Location"]).text
+    form = {"username": "anna", "password": PASSWORD}
+    assert browser.post("/login", {**form, "next": "/settings"})["Location"] == "/settings"
+    for unsafe in ("//evil.example/x", "https://evil.example/", "/login", "/logout", "settings"):
+        other = browser.browser()
+        assert other.post("/login", {**form, "next": unsafe})["Location"] == "/app/", unsafe
+
+
+def test_with_htmx_the_sign_in_answers_with_its_part_or_the_way_into_the_app(
+    web: WebFactory,
+) -> None:
+    browser = web()
+    htmx = {"HTTP_HX_REQUEST": "true"}
+    wrong = browser.post("/login", {"username": "anna", "password": "wrong"}, **htmx)
+    assert wrong.status_code == 401
+    assert '<div id="sign-in">' in wrong.text
+    assert "<html" not in wrong.text
+    assert _errors(wrong) == ["Wrong user name or password."]
+    browser.site.throttle.succeeded("127.0.0.1")
+    right = browser.post("/login", {"username": "anna", "password": PASSWORD}, **htmx)
+    assert (right.status_code, right["HX-Redirect"]) == (204, "/app/")
+
+
+def test_an_error_page_replaces_the_whole_page_also_for_htmx(web: WebFactory) -> None:
+    browser = web()
+    browser.sign_in()
+    refused = browser.client.post(
+        "/logout", {"csrfmiddlewaretoken": "forged"}, HTTP_HX_REQUEST="true"
+    )
+    assert refused.status_code == 400
+    headers = (refused["HX-Retarget"], refused["HX-Reselect"], refused["HX-Reswap"])
+    assert headers == ("#page", "#page", "outerHTML")
+    assert '<div id="page">' in refused.text
 
 
 def test_a_state_changing_request_without_the_token_is_refused(
@@ -178,7 +232,7 @@ def test_every_page_carries_the_security_headers(web: WebFactory) -> None:
         assert "frame-ancestors 'none'" in policy
         assert "unsafe" not in policy
         assert response["Cache-Control"] == "no-store"
-    static = browser.client.get("/static/app.css")
+    static = browser.client.get("/static/vendor/htmx.min.js")
     assert static.status_code == 200
     assert static["X-Content-Type-Options"] == "nosniff"
     assert "no-store" not in static.get("Cache-Control", "")
@@ -214,7 +268,9 @@ def test_errors_show_only_their_id(web: WebFactory, events: pytest.LogCaptureFix
     assert "secret detail" not in page
     assert "Traceback" not in page
     error_id = str(logged(events, Event.UNEXPECTED_ERROR)["error_id"])
-    assert f"error ID {error_id}" in page
+    assert f'<code id="error-id">{error_id}</code>' in page
+    assert 'data-copy="#error-id"' in page
+    assert 'href="/app/"' in page  # back to the app
 
 
 def test_unknown_pages_and_wrong_methods_have_their_answer(web: WebFactory) -> None:
@@ -253,9 +309,24 @@ def test_during_a_restore_every_page_is_the_maintenance_page(web: WebFactory) ->
     assert response.status_code == 503
     assert response["Retry-After"] == "5"
     assert "A backup is being restored." in response.content.decode()
-    static = browser.client.get("/static/app.css")
+    static = browser.client.get("/static/vendor/htmx.min.js")
     assert static.status_code == 200
     static.close()
+
+
+def test_the_maintenance_page_asks_health_until_the_restore_is_done(web: WebFactory) -> None:
+    """UI-03: htmx polls `/health`; its answer reloads the page once the restore is over."""
+    browser = web()
+    restoring = [True]
+    browser.site.parts = replace(browser.site.parts, maintenance=lambda: restoring[0])
+    page = browser.client.get("/settings")
+    assert 'hx-get="/health" hx-trigger="every 5s" hx-swap="none"' in page.text
+    part = browser.client.get("/status/jobs", HTTP_HX_REQUEST="true")
+    assert (part.status_code, part["HX-Retarget"]) == (503, "#page")
+    assert "HX-Refresh" not in browser.client.get("/health", HTTP_HX_REQUEST="true")
+    restoring[0] = False
+    assert browser.client.get("/health", HTTP_HX_REQUEST="true")["HX-Refresh"] == "true"
+    assert "HX-Refresh" not in browser.client.get("/health")  # proxies get plain text
 
 
 def test_the_first_account_needs_the_code_from_the_log(
@@ -270,14 +341,14 @@ def test_the_first_account_needs_the_code_from_the_log(
     assert browser.post("/setup", form).status_code == 401
     browser.site.throttle.succeeded("127.0.0.1")
     mismatch = browser.post("/setup", {**form, "code": CODE, "repeat": "other"})
-    assert (mismatch.status_code, _messages(mismatch)) == (400, ["The two new passwords differ."])
+    assert (mismatch.status_code, _errors(mismatch)) == (400, ["The two new passwords differ."])
     weak = browser.post("/setup", {**form, "code": CODE, "password": "123", "repeat": "123"})
     assert weak.status_code == 400
-    assert len(_messages(weak)) == 3  # too short, too common, only digits: Django's own texts
+    assert len(_errors(weak)) == 3  # too short, too common, only digits: Django's own texts
     nameless = browser.post("/setup", {**form, "code": CODE, "username": " "})
     assert nameless.status_code == 400
     done = browser.post("/setup", {**form, "code": "abcd efgh"})
-    assert done["Location"] == "/status"
+    assert done["Location"] == "/app/"
     assert browser.client.get("/status").status_code == 200
     assert browser.site.setup_code is None
     assert browser.client.get("/setup")["Location"] == "/login"
@@ -286,11 +357,54 @@ def test_the_first_account_needs_the_code_from_the_log(
     assert logged(events, Event.ACCOUNT_CREATED) == {"user": "anna", "staff": True}
 
 
+def test_with_htmx_the_setup_asks_for_the_code_first(web: WebFactory) -> None:
+    browser = web(accounts=())
+    htmx = {"HTTP_HX_REQUEST": "true"}
+    wrong = browser.post("/setup", {"step": "code", "code": "WRONG-CODE"}, **htmx)
+    assert wrong.status_code == 401
+    assert ('<div id="setup">' in wrong.text, "<html" in wrong.text) == (True, False)
+    assert _errors(wrong) == [
+        "Wrong one-time code. It is in the container log and changes with every start."
+    ]
+    browser.site.throttle.succeeded("127.0.0.1")
+    right = browser.post("/setup", {"step": "code", "code": CODE}, **htmx)
+    assert right.status_code == 200
+    assert f'<input type="hidden" name="code" value="{CODE}">' in right.text
+    assert 'name="password"' in right.text
+    form = {"code": CODE, "username": "anna", "password": PASSWORD, "repeat": PASSWORD}
+    done = browser.post("/setup", {"step": "account", **form}, **htmx)
+    assert (done.status_code, done["HX-Redirect"]) == (204, "/app/")
+
+
+def test_the_password_rules_show_while_the_password_is_typed(web: WebFactory) -> None:
+    browser = web(accounts=())
+
+    def check(password: str, repeat: str = "") -> Response:
+        form = {"username": "anna", "password": password, "repeat": repeat}
+        return browser.post("/setup/check", form, HTTP_HX_REQUEST="true")
+
+    empty = check("")
+    assert (empty.status_code, "<li>" in empty.text) == (200, False)
+    assert "At least 8 characters" in empty.text
+    assert check("123").text.count("<li>") == 3  # Django's own texts
+    good = check(PASSWORD, "other")
+    assert "The password meets the rules." in good.text
+    assert "The two new passwords differ." in good.text
+    account_model().objects.create_user("anna", password=PASSWORD)
+    assert check(PASSWORD).status_code == 404
+
+
+def test_in_terminal_mode_nothing_checks_passwords_in_the_browser(web: WebFactory) -> None:
+    browser = web(accounts=(), password_setup="terminal")
+    form = {"username": "anna", "password": PASSWORD}
+    assert browser.post("/setup/check", form).status_code == 404
+
+
 def test_in_terminal_mode_only_the_command_creates_the_first_account(web: WebFactory) -> None:
     browser = web(accounts=(), password_setup="terminal")
     page = browser.text("/setup")
     assert "aquarium new user &lt;name&gt; --admin" in page
-    assert "<form" not in page.split("</header>")[1]
+    assert "<form" not in page
     form = {"username": "anna", "password": PASSWORD, "repeat": PASSWORD}
     assert browser.post("/setup", form).status_code == 200
     assert not account_model().objects.exists()
@@ -300,7 +414,7 @@ def test_in_first_visit_mode_no_code_is_asked(web: WebFactory) -> None:
     browser = web(accounts=(), password_setup="first_visit")
     assert 'name="code"' not in browser.text("/setup")
     form = {"username": "anna", "password": PASSWORD, "repeat": PASSWORD}
-    assert browser.post("/setup", form)["Location"] == "/status"
+    assert browser.post("/setup", form)["Location"] == "/app/"
 
 
 def test_a_second_setup_finds_the_first_account_and_goes_to_the_login(web: WebFactory) -> None:
@@ -308,7 +422,7 @@ def test_a_second_setup_finds_the_first_account_and_goes_to_the_login(web: WebFa
     other = browser.browser()
     browser.text("/setup")
     form = {"username": "anna", "password": PASSWORD, "repeat": PASSWORD}
-    assert other.post("/setup", {**form, "username": "ben"})["Location"] == "/status"
+    assert other.post("/setup", {**form, "username": "ben"})["Location"] == "/app/"
     assert browser.post("/setup", form)["Location"] == "/login"
     assert [account.username for account in account_model().objects.all()] == ["ben"]
 
@@ -479,9 +593,9 @@ def test_a_browser_that_was_too_slow_for_the_first_account_goes_to_the_login(
     web: WebFactory,
 ) -> None:
     web()  # with its account
-    from app.entrypoints.web import views  # noqa: PLC0415 - after setup
+    from app.entrypoints.web import sign_in  # noqa: PLC0415 - after setup
 
-    assert views._save_first(account_model()(username="second")) is False
+    assert sign_in._save_first(account_model()(username="second")) is False
     assert not account_model().objects.filter(username="second").exists()
 
 
@@ -543,15 +657,61 @@ def test_the_setup_is_open_until_an_account_exists(web: WebFactory) -> None:
     assert not interface.needs_setup()
 
 
-def test_the_theme_is_served_without_login_and_cached(web: WebFactory) -> None:
+def test_the_pages_link_the_hashed_files_of_vites_manifest(web: WebFactory, tmp_path: Path) -> None:
+    """UI-10: the stylesheet on every page; the app's page is the built index.html, never kept."""
+    build = tmp_path / "build" / "vue"
+    (build / ".vite").mkdir(parents=True)
+    (build / ".vite" / "manifest.json").write_text(
+        json.dumps(
+            {
+                "index.html": {"file": "app-AAAAAAAA.js", "imports": ["_vendor-BBBBBBBB.js"]},
+                "_vendor-BBBBBBBB.js": {"file": "vendor-BBBBBBBB.js"},
+                "src/styles/site.scss": {"file": "site-CCCCCCCC.css"},
+                "icons.svg": {"file": "icons-DDDDDDDD.svg"},
+                "src/pages/main.ts": {"file": "pages-EEEEEEEE.js"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    app = '<!doctype html><script type="module" src="/static/build/vue/app-AAAAAAAA.js"></script>'
+    (build / "index.html").write_text(app, encoding="utf-8")
     browser = web()
-    response = browser.client.get("/theme.css")
-    assert response.status_code == 200
-    assert response["Content-Type"].startswith("text/css")
-    assert response["Cache-Control"] == "max-age=3600"
-    assert "--color-text: #1b1f24;" in response.content.decode()
-    browser.site.parts = replace(browser.site.parts, maintenance=lambda: True)
-    assert browser.client.get("/theme.css").status_code == 200
+    browser.site.assets = Assets(tmp_path)
+    login = browser.text("/login")
+    assert '<link rel="stylesheet" href="/static/build/vue/site-CCCCCCCC.css">' in login
+    assert '<script type="module" src="/static/build/vue/pages-EEEEEEEE.js"></script>' in login
+    assert "app-AAAAAAAA.js" not in login
+    browser.sign_in()
+    page = browser.client.get("/app/events")
+    assert page.content.decode() == app
+    assert page["Content-Type"] == "text/html; charset=utf-8"
+    assert page["Cache-Control"] == "no-store"
+    assert '<use href="/static/build/vue/icons-DDDDDDDD.svg#circle-check">' in browser.text(
+        "/styleguide"
+    )
+    assert browser.client.get("/theme.css").status_code == 404
+
+
+def test_only_in_development_mode_the_dev_server_gets_its_sources_and_a_looser_csp(
+    web: WebFactory, tmp_path: Path
+) -> None:
+    """UI-10: through Vite's dev server the pages link its client and sources (hot reload)."""
+    browser = web()
+    through = {DEV_SERVER_HEADER: "1"}
+    page = browser.client.get("/login", headers=through)
+    assert '<script type="module" src="/static/build/vue/@vite/client"></script>' in page.text
+    assert 'href="/static/build/vue/src/styles/site.scss"' in page.text
+    policy = page["Content-Security-Policy"]
+    assert "style-src 'self' 'unsafe-inline'" in policy
+    assert "img-src 'self' data:" in policy
+    assert "unsafe-eval" not in policy
+    assert "unsafe" not in browser.client.get("/login")["Content-Security-Policy"]
+    paths = browser.site.app.paths
+    image = AppPaths(tmp_path / "app", paths.data, paths.backups, paths.secrets)
+    browser.site.app = replace(browser.site.app, paths=image)
+    refused = browser.client.get("/login", headers=through)
+    assert "unsafe" not in refused["Content-Security-Policy"]
+    assert "@vite/client" not in refused.text
 
 
 def test_the_style_guide_exists_only_in_development_mode(web: WebFactory, tmp_path: Path) -> None:
@@ -562,14 +722,6 @@ def test_the_style_guide_exists_only_in_development_mode(web: WebFactory, tmp_pa
     image = AppPaths(tmp_path / "app", paths.data, paths.backups, paths.secrets)
     browser.site.app = replace(browser.site.app, paths=image)
     assert browser.client.get("/styleguide").status_code == 404
-
-
-def _props(page: str, attribute: str) -> dict[str, Any]:
-    """The props a page hands to a Vue component, from `data-props` after the attribute."""
-    found = re.search(attribute + r' data-props="([^"]*)"', page)
-    assert found, attribute
-    props: dict[str, Any] = json.loads(html.unescape(found[1]))
-    return props
 
 
 def _backup_failed() -> logging.LogRecord:
@@ -609,17 +761,37 @@ def test_the_app_reads_the_events_as_json_behind_the_login(web: WebFactory) -> N
     assert "<code>backup_failed</code>" in browser.text("/status")
 
 
-def test_every_address_of_the_app_answers_with_its_page_behind_the_login(web: WebFactory) -> None:
+def test_every_address_of_the_app_answers_with_its_page_behind_the_login(
+    web: WebFactory, tmp_path: Path
+) -> None:
     browser = web()
+    browser.site.assets = Assets(tmp_path)
     assert browser.client.get("/app/").status_code == 302
     browser.sign_in()
+    # before the first build, a page says how to build it
+    assert "scripts/vue.py build" in browser.text("/app/")
+    build = tmp_path / "build" / "vue"
+    (build / ".vite").mkdir(parents=True)
+    (build / ".vite" / "manifest.json").write_text("{}", encoding="utf-8")
+    (build / "index.html").write_text('<div id="app"></div>', encoding="utf-8")
     for path in ("/app/", "/app/events", "/app/no/such/view"):
-        page = browser.text(path)
-        props = _props(page, "data-vue-app")
-        assert (props["base"], props["source"]) == ("/app/", "/api/v1/events")
-        assert (props["admin"], props["development"]) == (True, True)  # a Git checkout
-        assert props["texts"]["vue.app.overview"] == "Overview"
-        assert 'aria-current="page">App</a>' in page
+        assert browser.text(path) == '<div id="app"></div>'
+
+
+def test_the_session_tells_the_app_who_is_signed_in(web: WebFactory) -> None:
+    """UI-05: the app reads the account, the program and the mode first."""
+    browser = web()
+    browser.sign_in()
+    session = browser.client.get("/api/v1/session")
+    program = browser.site.app.program
+    assert session.json() == {
+        "schema_version": 1,
+        "account": {"name": "anna", "admin": True, "theme": "system"},
+        "program": {"name": program.name, "version": program.version},
+        "development": True,  # a Git checkout
+    }
+    unchanged = browser.client.get("/api/v1/session", headers={"If-None-Match": session["ETag"]})
+    assert unchanged.status_code == 304
 
 
 def test_a_made_up_method_counts_as_other_in_the_metrics(web: WebFactory) -> None:

@@ -27,6 +27,7 @@ from app.entrypoints.web.api_calls import (
 )
 from app.kernel.exit_codes import ExitCode
 from app.kernel.program import ProgramInfo
+from app.modules.accounts import Theme
 from app.modules.jobs import JobSummary
 from app.platform.i18n import ENGLISH, Translator
 
@@ -35,9 +36,17 @@ DOCUMENT_PATH = "/api/openapi.json"
 CONFIRMATION_PATH = "/api/v1/confirmation"
 EVENTS_PATH = "/api/v1/events"
 TEXTS_PATH = "/api/v1/texts"
+SESSION_PATH = "/api/v1/session"
 JOBS_PATH = "/api/v1/jobs/{job}"
 # The endpoints that are no command; no command may take their addresses.
-EXTRA_PATHS = (DOCUMENT_PATH, CONFIRMATION_PATH, EVENTS_PATH, TEXTS_PATH, JOBS_PATH)
+EXTRA_PATHS = (
+    DOCUMENT_PATH,
+    CONFIRMATION_PATH,
+    EVENTS_PATH,
+    TEXTS_PATH,
+    SESSION_PATH,
+    JOBS_PATH,
+)
 
 _ERROR = {"$ref": "#/components/schemas/ErrorOutput"}
 _JSON = "application/json"
@@ -347,6 +356,31 @@ def _extra_schemas() -> dict[str, JsonSchema]:
             "required": ["schema_version", "language", "texts"],
             "additionalProperties": False,
         },
+        "Session": {
+            "type": "object",
+            "properties": {
+                "schema_version": {"type": "integer"},
+                "account": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "admin": {"type": "boolean"},
+                        "theme": {"type": "string", "enum": [theme.value for theme in Theme]},
+                    },
+                    "required": ["name", "admin", "theme"],
+                    "additionalProperties": False,
+                },
+                "program": {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"}, "version": {"type": "string"}},
+                    "required": ["name", "version"],
+                    "additionalProperties": False,
+                },
+                "development": {"type": "boolean"},
+            },
+            "required": ["schema_version", "account", "program", "development"],
+            "additionalProperties": False,
+        },
     }
 
 
@@ -474,6 +508,17 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "(UI-15).",
                 "tags": ["session"],
                 "responses": {"200": _ok("Texts", "The texts."), "304": unchanged, **common},
+            }
+        },
+        SESSION_PATH: {
+            "get": {
+                "operationId": "session",
+                "summary": "the signed-in account and the program",
+                "description": "Who is signed in and with which role, the program's name and "
+                "version, and whether it runs in development mode; the Vue app reads it at its "
+                "start (UI-05).",
+                "tags": ["session"],
+                "responses": {"200": _ok("Session", "The session."), "304": unchanged, **common},
             }
         },
         DOCUMENT_PATH: {

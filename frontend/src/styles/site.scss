@@ -1,0 +1,16 @@
+// The one stylesheet of the Django pages and the Vue app (UI-06): Bootstrap on the tokens of ui.json, the few rules
+// of BootstrapVueNext's components (transitions, avatars, tables) that build on Bootstrap's, then the program's own
+// partials, one per component, with tokens only (UI-11). Django links it from Vite's manifest, the app's index.html
+// links it too.
+@use "bootstrap";
+@use "../../node_modules/bootstrap-vue-next/dist/bootstrap-vue-next";
+@use "dark";
+@use "properties";
+@use "buttons";
+@use "forms";
+@use "backdrops";
+@use "icons";
+@use "feedback";
+@use "motion";
+@use "palette";
+@use "pages";

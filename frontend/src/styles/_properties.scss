@@ -1,0 +1,26 @@
+// The tokens of ui.json as custom properties for the program's own partials (UI-11): the light values on :root, the
+// dark colours in the dark colour mode. A swatch class per colour lets the style guide show it without an inline
+// style (SEC-08).
+@use "sass:string";
+@use "aquarium:tokens" as t;
+@use "bootstrap" as bs;
+
+:root {
+  @each $name, $value in t.$light {
+    --#{$name}: #{$value};
+  }
+}
+
+@include bs.color-mode(dark, true) {
+  @each $name, $value in t.$dark {
+    --#{$name}: #{$value};
+  }
+}
+
+@each $name, $value in t.$light {
+  @if string.index($name, "color-") == 1 {
+    .swatch-#{$name} {
+      background: var(--#{$name});
+    }
+  }
+}

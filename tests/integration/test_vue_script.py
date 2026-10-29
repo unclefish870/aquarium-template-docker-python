@@ -1,5 +1,7 @@
 """scripts/vue.py installs from the toolchain only when needed and passes npm's result on."""
 
+import signal
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -55,7 +57,7 @@ def test_the_packages_are_installed_once_per_lock_file(
     assert [call[0] for call in npm_calls] == ["cache", "ci", "run"]
 
 
-def test_only_build_and_watch_get_the_output_folder(
+def test_only_build_gets_the_output_folder(
     frontend: Path, npm_calls: list[tuple[str, ...]], tmp_path: Path
 ) -> None:
     out = tmp_path / "out"
@@ -78,3 +80,53 @@ def test_a_failing_npm_ends_with_its_exit_code(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as ended:
         vue.npm(tmp_path, "--no-such-option-for-npm-or-a-missing-npm")
     assert ended.value.code != 0
+
+
+class _Serve:
+    """A `serve` that records the signal it gets."""
+
+    def __init__(self, command: list[str], **_options: object) -> None:
+        self.command = command
+        self.signals: list[int] = []
+        self.waited = False
+
+    def poll(self) -> int | None:
+        return None
+
+    def send_signal(self, number: int) -> None:
+        self.signals.append(number)
+
+    def wait(self, _timeout: float) -> int:
+        self.waited = True
+        return 0
+
+
+@pytest.mark.parametrize(("ended", "code"), [(3, 3), (KeyboardInterrupt(), 130)])
+def test_dev_runs_serve_behind_the_dev_server_and_stops_it_when_that_ends(
+    frontend: Path,
+    npm_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+    ended: int | KeyboardInterrupt,
+    code: int,
+) -> None:
+    started: list[_Serve] = []
+    runs: list[list[str]] = []
+
+    def popen(command: list[str], **options: object) -> _Serve:
+        started.append(_Serve(command, **options))
+        return started[-1]
+
+    def run(command: list[str], **_options: object) -> subprocess.CompletedProcess[bytes]:
+        runs.append(command)
+        if isinstance(ended, KeyboardInterrupt):
+            raise ended
+        return subprocess.CompletedProcess(command, ended)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(subprocess, "run", run)
+    assert _main(frontend, "dev") == code
+    assert [call[0] for call in npm_calls] == ["cache", "ci"]  # installed first
+    assert started[0].command[1:] == ["-m", "app", "serve"]
+    assert runs == [["npm", "run", "dev"]]
+    assert started[0].signals == [signal.SIGTERM]
+    assert started[0].waited

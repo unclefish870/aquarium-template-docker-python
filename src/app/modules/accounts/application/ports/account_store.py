@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from app.modules.accounts.domain.account import AccountSummary
+from app.modules.accounts.domain.account import AccountSummary, Preferences
 
 
 class AccountStore(Protocol):
@@ -50,6 +50,14 @@ class AccountStore(Protocol):
         Returns:
             How many sessions were ended.
         """
+        ...
+
+    def preferences(self, name: str) -> Preferences:
+        """Returns what an existing account chose for itself."""
+        ...
+
+    def set_preferences(self, name: str, preferences: Preferences) -> None:
+        """Replaces what an existing account chose for itself."""
         ...
 
     def delete(self, name: str) -> None:

@@ -1,47 +1,23 @@
 <!doctype html>
-<html lang="{{ language }}">
+<html lang="{{ language }}"{% if theme == "light" or theme == "dark" %} data-bs-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {# htmx without eval and without inline styles, so that the CSP stays 'self' (UI-03, SEC-08) #}
-  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true}'>
-  {% block head %}{% endblock %}
+  {# htmx without eval and without inline styles, so that the CSP stays 'self' (UI-03, SEC-08). Every answer is swapped, errors too: a form shows its message; an error page replaces the whole page (middleware.whole_page). #}
+  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true, "responseHandling": [{"code": "204", "swap": false}, {"code": "[2-5]..", "swap": true}]}'>
   <title>{% block title %}{% endblock %} · {{ program.name }}</title>
-  <link rel="stylesheet" href="{% url 'theme' %}">
-  <link rel="stylesheet" href="{% static 'app.css' %}">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  {# The one stylesheet from the build (UI-06, UI-10); through the dev server its sources, with hot reload #}
+  {% if assets.client %}<script type="module" src="{{ assets.client }}"></script>{% endif %}
+  {% if assets.stylesheet %}<link rel="stylesheet" href="{{ assets.stylesheet }}">{% endif %}
+  {% block head %}{% endblock %}
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  {% if assets.pages %}<script type="module" src="{{ assets.pages }}"></script>{% endif %}
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <a class="skip" href="#main">{% t "web.skip" %}</a>
-  <header class="bar">
-    <span class="name">{{ program.name }}</span>
-    {% if signed_in %}
-    {% with current=request.resolver_match.view_name %}
-    <nav aria-label="{% t 'web.nav.label' %}">
-      <a href="{% url 'status' %}"{% if current == "status" %} aria-current="page"{% endif %}>{% t "web.nav.status" %}</a>
-      <a href="{% url 'settings' %}"{% if current == "settings" %} aria-current="page"{% endif %}>{% t "web.nav.settings" %}</a>
-      <a href="{% url 'vue_app' %}"{% if current == "vue_app" or current == "vue_app_view" %} aria-current="page"{% endif %}>{% t "web.nav.app" %}</a>
-      {% if staff %}
-      <a href="{% url 'backup' %}"{% if current == "backup" or current == "restore" %} aria-current="page"{% endif %}>{% t "web.nav.backup" %}</a>
-      {% endif %}
-    </nav>
-    {% endwith %}
-    <span class="account">{% t "web.django.account" user=user.get_username %}</span>
-    <form method="post" action="{% url 'logout' %}">
-      {% csrf_token %}
-      <button type="submit" class="quiet">{% t "web.logout" %}</button>
-    </form>
-    {% endif %}
-  </header>
-  <main id="main">
-    {% if messages %}
-    <div class="messages" role="status" aria-live="polite">
-      {% for message in messages %}
-      <p class="message {{ message.tags }}">{{ message }}</p>
-      {% endfor %}
-    </div>
-    {% endif %}
-    {% block content %}{% endblock %}
-  </main>
+  <div id="page">
+    <a class="skip" href="#main">{% t "web.skip" %}</a>
+    {% block body %}{% endblock %}
+  </div>
 </body>
 </html>

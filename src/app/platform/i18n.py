@@ -58,15 +58,6 @@ class Translator:
         """Returns every text of the current language with its placeholders (UI-15)."""
         return dict(self._texts[self.language])
 
-    def templates(self, *prefixes: str) -> dict[str, str]:
-        """Returns the texts below the prefixes with their placeholders, for Vue (UI-15)."""
-        texts = self._texts[self.language]
-        return {
-            key: text
-            for key, text in texts.items()
-            if any(key.startswith(f"{prefix}.") for prefix in prefixes)
-        }
-
 
 def load_texts(folder: Path) -> dict[str, dict[str, str]]:
     """Reads every `<language>.json` in the folder into texts by dotted key.

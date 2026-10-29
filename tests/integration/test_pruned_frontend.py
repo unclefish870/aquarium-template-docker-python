@@ -1,0 +1,72 @@
+"""A frontend without one of its building blocks still checks, lints, tests and builds (QUA-13).
+
+The structural test prunes the Python side; this one the frontend of every block that has a part
+of it: the copy as scripts/prune leaves it, the block's npm packages gone from package.json and no
+import of them left, then vue-tsc, ESLint, Vitest and the build, which then holds nothing of the
+block. The installed packages are the repository's: a leftover import would still resolve there,
+which is why the imports are searched first.
+"""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from blocks import BLOCKS, ROOT, pruned, with_dependents
+
+FRONTEND_BLOCKS = sorted(
+    name
+    for name, block in BLOCKS["block"].items()
+    if block.get("npm") or any(glob.startswith("frontend/") for glob in block.get("files", []))
+)
+SOURCES = ("*.ts", "*.vue")
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("npx") is None or not (ROOT / "frontend" / "node_modules").is_dir(),
+    reason="needs Node.js and the installed npm packages of the dev container",
+)
+
+
+def _npx(frontend: Path, *command: str) -> None:
+    done = subprocess.run(  # noqa: S603 - the dev container's npx, a list without shell
+        [shutil.which("npx") or "npx", "--no-install", *command],
+        cwd=frontend,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, f"{' '.join(command)}:\n{done.stdout}\n{done.stderr}"
+
+
+@pytest.mark.parametrize("block", FRONTEND_BLOCKS)
+def test_a_frontend_without_the_block_builds(tmp_path: Path, block: str) -> None:
+    gone = with_dependents({block})
+    root = pruned(tmp_path, gone)
+    frontend = root / "frontend"
+    packages = {name for name in gone for name in BLOCKS["block"][name].get("npm", [])}
+    manifest = json.loads((frontend / "package.json").read_text(encoding="utf-8"))
+    for group in ("dependencies", "devDependencies"):
+        manifest[group] = {k: v for k, v in manifest[group].items() if k not in packages}
+    (frontend / "package.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    imports = re.compile(r"""(?:from|import\(?)\s*["']([^"']+)["']""")
+    for pattern in SOURCES:
+        for source in frontend.rglob(pattern):
+            for found in imports.findall(source.read_text(encoding="utf-8")):
+                name = found if found.startswith("@") else found.split("/")[0]
+                scoped = "/".join(found.split("/")[:2]) if found.startswith("@") else name
+                assert scoped not in packages, f"{source.relative_to(root)} imports {found}"
+    (frontend / "node_modules").symlink_to(ROOT / "frontend" / "node_modules")
+    _npx(frontend, "vue-tsc", "--noEmit")
+    _npx(frontend, "eslint", "--max-warnings", "0", ".")
+    _npx(frontend, "vitest", "run")
+    _npx(frontend, "vite", "build")
+    built = root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue"
+    page = (built / "index.html").read_text(encoding="utf-8")
+    if "installable-app" in gone:
+        assert not (built / "sw.js").exists()
+        assert "manifest" not in page
+    if "api-docs" in gone:
+        assert not list(built.glob("swagger-*"))

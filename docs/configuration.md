@@ -11,7 +11,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `config/backend/app_config.yaml` | every setting with its default; the keys users may change | the developer | replaced |
 | `config/backend/logging.yaml` | log format and handlers | the developer | replaced |
 | `config/frontend/i18n/<language>.json` | every text users see | the developer, translators | replaced |
-| `config/frontend/ui.json` | the look of the web interface: colors (light and dark), spacing, fonts as design tokens, served as `/theme.css`; the dev container shows all of them on `/styleguide` | the developer | replaced | |
+| `config/frontend/ui.json` | the look of the web interface: colors (light and dark), spacing, radius, shadow, durations, blur and fonts as design tokens, built into the stylesheet (a change needs `scripts/vue.py build` or a new image) and checked at start; the dev container shows all of them on `/styleguide` | the developer | replaced | |
 | `config/settings/user_settings.default.xml` | template of the user settings | the developer | replaced |
 | `/data/settings/user_settings.xml` | your settings | the program, through `set` | never touched |
 | `pyproject.toml`, `config/build/*.toml` | name, version, build | the developer | replaced |

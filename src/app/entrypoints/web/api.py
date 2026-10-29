@@ -1,4 +1,4 @@
-"""The HTTP API (UI-18): catalog commands, confirmation, events, texts, the OpenAPI document.
+"""The HTTP API (UI-18): catalog commands, confirmation, events, texts, session, OpenAPI document.
 
 Every endpoint is behind the same login as the Vue app, answers JSON only, and has a schema in
 the OpenAPI document (openapi.py); a structural test keeps it so. Commands run through the same
@@ -41,7 +41,7 @@ from app.entrypoints.web.api_calls import (
 from app.entrypoints.web.middleware import staff_only
 from app.entrypoints.web.models import Account
 from app.entrypoints.web.site import Site
-from app.entrypoints.web.texts import is_staff
+from app.entrypoints.web.texts import is_staff, theme
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError
 from app.kernel.events import Event
@@ -53,7 +53,7 @@ from app.platform.files import parse_json, parse_received_json
 
 logger = logging.getLogger(__name__)
 
-# The schema version of the endpoints that are no command (events, texts).
+# The schema version of the endpoints that are no command (events, texts, session).
 SCHEMA_VERSION = 1
 
 
@@ -217,6 +217,24 @@ def texts(request: HttpRequest) -> HttpResponseBase:
     """Every text of the interface's language, with its placeholders (UI-15)."""
     t = site(request).translator
     body = {"schema_version": SCHEMA_VERSION, "language": t.language, "texts": t.all_texts()}
+    return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
+
+
+@require_safe
+def session(request: HttpRequest) -> HttpResponseBase:
+    """The signed-in account, the program and its mode, which the Vue app needs first (UI-05)."""
+    web = site(request)
+    account = request.user
+    body = {
+        "schema_version": SCHEMA_VERSION,
+        "account": {
+            "name": account.get_username(),
+            "admin": is_staff(account),
+            "theme": theme(account),
+        },
+        "program": {"name": web.app.program.name, "version": web.app.program.version},
+        "development": web.app.paths.development,
+    }
     return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
 
 

@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.kernel.errors import DomainError
-from app.modules.accounts import AccountSummary
+from app.modules.accounts import AccountSummary, Preferences
 
 JOINED = datetime(2026, 10, 26, 12, tzinfo=UTC)
 
@@ -16,6 +16,7 @@ class InMemoryAccountStore:
     passwords: dict[str, str] = field(default_factory=dict)
     admins: set[str] = field(default_factory=set)
     sessions: dict[str, set[str]] = field(default_factory=dict)
+    chosen: dict[str, Preferences] = field(default_factory=dict)
 
     def accounts(
         self, *, after: str | None = None, limit: int | None = None
@@ -46,7 +47,14 @@ class InMemoryAccountStore:
         self.sessions[name] = self.sessions.get(name, set()) & {keep}
         return len(ended)
 
+    def preferences(self, name: str) -> Preferences:
+        return self.chosen.get(name, Preferences())
+
+    def set_preferences(self, name: str, preferences: Preferences) -> None:
+        self.chosen[name] = preferences
+
     def delete(self, name: str) -> None:
+        self.chosen.pop(name, None)
         self.passwords.pop(name, None)
         self.admins.discard(name)
         self.sessions.pop(name, None)

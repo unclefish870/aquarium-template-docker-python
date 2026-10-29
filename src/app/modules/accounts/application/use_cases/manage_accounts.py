@@ -115,8 +115,7 @@ class ChangePassword:
             NotAllowedError: Someone who is no administrator names another account.
             DomainError: The account does not exist, or the password breaks the rules.
         """
-        target = _target(user, requester, "edit password")
-        account = _existing(self._store, target)
+        account = existing(self._store, target(user, requester, "edit password"))
         self._store.check_password(account.name, password)
         if dry_run:
             return AccountReport(account.name, account.admin, changed=False)
@@ -145,7 +144,7 @@ class DeleteAccount:
             DomainError: The account does not exist, or it is the last administrator.
         """
         _admin_only(requester)
-        account = _existing(self._store, name)
+        account = existing(self._store, name)
         check_removable(account, self._store.accounts())
         if dry_run:
             return AccountReport(account.name, account.admin, changed=False)
@@ -160,8 +159,13 @@ def _admin_only(requester: Requester) -> None:
         raise NotAllowedError("not_allowed")
 
 
-def _target(user: str | None, requester: Requester, command: str) -> str:
-    """The account a command changes: the named one, or the requester's own."""
+def target(user: str | None, requester: Requester, command: str) -> str:
+    """The account a command changes: the named one, or the requester's own.
+
+    Raises:
+        InvocationError: The terminal names no account; it has none of its own.
+        NotAllowedError: Someone who is no administrator names another account.
+    """
     if user is None:
         if requester.account is None:
             raise InvocationError("account_needed", command=f"{command} <user>")
@@ -171,7 +175,12 @@ def _target(user: str | None, requester: Requester, command: str) -> str:
     return user
 
 
-def _existing(store: AccountStore, name: str) -> AccountSummary:
+def existing(store: AccountStore, name: str) -> AccountSummary:
+    """The account of this name.
+
+    Raises:
+        NotFoundError: It does not exist.
+    """
     account = store.get(name)
     if account is None:
         raise NotFoundError("account_unknown", user=name)

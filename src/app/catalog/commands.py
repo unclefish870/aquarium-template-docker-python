@@ -6,7 +6,7 @@ command follows CLI-10; its texts go to config/frontend/i18n/ under `command.<ke
 
 from app.catalog.model import Argument, Command, Kind, Level
 from app.kernel.exit_codes import ExitCode
-from app.modules.accounts import AccountList, AccountReport
+from app.modules.accounts import AccountList, AccountReport, PreferencesReport, Theme
 
 # aquarium:begin block two-factor
 from app.modules.accounts.two_factor import TwoFactorReport, TwoFactorSetup
@@ -400,6 +400,24 @@ DEL_USER = Command(
     reauthenticate=True,
 )
 
+# Preferences (UI-08): what an account chose for itself, kept on the server so that it follows the
+# account to every browser; every account changes its own, administrators and the terminal name
+# another.
+EDIT_PREFERENCE = Command(
+    verb="edit",
+    object="preference",
+    arguments=(
+        Argument("user", Kind.TEXT, positional=True),
+        Argument("theme", Kind.CHOICE, choices=tuple(theme.value for theme in Theme)),
+    ),
+    examples=("edit preference --theme dark", "edit preference anna --theme system"),
+    result=PreferencesReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    changes_data=True,
+    requester=True,
+)
+
 # aquarium:begin block two-factor
 # Two-factor sign-in (SEC-09): an account sets up its own in the web interface; the terminal
 # and administrators only switch off another account's, for a lost device.
@@ -581,6 +599,7 @@ COMMANDS: tuple[Command, ...] = (
     NEW_USER,
     EDIT_PASSWORD,
     DEL_USER,
+    EDIT_PREFERENCE,
     NEW_TWO_FACTOR,  # aquarium:block two-factor
     EDIT_TWO_FACTOR,  # aquarium:block two-factor
     DEL_TWO_FACTOR,  # aquarium:block two-factor

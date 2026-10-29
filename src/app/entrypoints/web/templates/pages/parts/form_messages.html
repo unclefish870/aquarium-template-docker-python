@@ -1,0 +1,11 @@
+{# What a sign-in form says after it was sent: its errors, or how long the sign-in throttle waits (SEC-09). The page's script counts the wait down; only the end is announced. #}
+{% for error in errors %}
+<div class="alert alert-danger mb-0" role="alert">{{ error }}</div>
+{% endfor %}
+{% if wait %}
+{% t "web.login.wait" seconds="{seconds}" as later %}
+<div class="alert alert-warning mb-0" role="alert" data-countdown="{{ wait }}" data-done="{% t 'web.login.ready' %}">
+  <span data-countdown-text data-text="{{ later }}" aria-hidden="true">{% t "web.login.wait" seconds=wait %}</span>
+  <span class="visually-hidden">{% t "web.login.wait" seconds=wait %}</span>
+</div>
+{% endif %}

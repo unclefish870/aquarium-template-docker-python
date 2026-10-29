@@ -1,93 +1,117 @@
-import { flushPromises, mount } from "@vue/test-utils";
-import { createPinia, setActivePinia } from "pinia";
+// The frame of the app (UI-05): session and texts first, the navigation by role, the title and language, the
+// sign-out, the polled events.
+import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryHistory } from "vue-router";
-import App from "../../src/app/App.vue";
-import { createAppRouter } from "../../src/app/router";
-import { useEventsStore } from "../../src/app/store";
-import { answerWith, EVENTS, TEXTS } from "../fixtures";
+import type { EventList } from "../../src/api/generated";
+import { onSignedOut } from "../../src/api/http";
+import { signInAddress } from "../../src/app/session";
+import { answers, EVENTS, MEMBER, server, TEXTS } from "../server";
+import { mountApp, unmountAll } from "./mount";
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  unmountAll();
+  vi.useRealTimers();
+  onSignedOut(() => undefined);
 });
 
-async function app(path: string, admin = true) {
-  const pinia = createPinia();
-  setActivePinia(pinia);
-  const router = createAppRouter("/app/", admin, createMemoryHistory("/app/"));
-  await router.push(path);
-  const wrapper = mount(App, {
-    props: { base: "/app/", source: "/api/v1/events", texts: TEXTS, admin, development: false },
-    global: { plugins: [pinia, router] },
-  });
-  await flushPromises();
-  return { wrapper, router };
-}
-
 describe("the app", () => {
-  it("shows the overview from the shared store", async () => {
-    vi.stubGlobal("fetch", answerWith(EVENTS));
-    const { wrapper } = await app("/");
-    expect(wrapper.find("h2").text()).toBe("Overview");
-    expect(wrapper.findAll("li").map((item) => item.text())).toEqual(["error: 1", "warning: 2"]);
-    expect(wrapper.text()).toContain("command_failed");
+  it("shows placeholders until the session and the texts are there", async () => {
+    server.use(http.get("/api/v1/texts", () => new Promise<never>(() => undefined)));
+    const { wrapper } = await mountApp("/");
+    expect(wrapper.find("[aria-busy=true] .placeholder").exists()).toBe(true);
+    expect(wrapper.find("nav").exists()).toBe(false);
   });
 
-  it("switches to the events without loading them again", async () => {
-    const fetch = vi.fn(answerWith(EVENTS));
-    vi.stubGlobal("fetch", fetch);
-    const { wrapper, router } = await app("/");
-    await wrapper.findAll("nav a")[1]?.trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.name).toBe("events");
-    expect(wrapper.find("h2").text()).toBe("Events");
-    expect(wrapper.findAll("tbody tr")).toHaveLength(3);
-    expect(fetch).toHaveBeenCalledTimes(1);
+  it("shows the account, the program and the administrator's navigation", async () => {
+    const { wrapper } = await mountApp("/");
+    expect(wrapper.find(".navbar-brand").text()).toBe("aquarium");
+    expect(wrapper.text()).toContain("Signed in as ada");
+    expect(wrapper.find("h1").text()).toBe("Overview");
+    expect(wrapper.text()).toContain("Version 1.2.3");
+    const links = wrapper.findAll(".navbar-nav a").map((link) => link.text());
+    const expected = ["Overview", "Events"];
+    expected.push("API"); // aquarium:block api-docs
+    expect(links).toEqual([...expected, "Status", "Settings", "Backup"]);
   });
 
-  it("marks the current view in its navigation", async () => {
-    vi.stubGlobal("fetch", answerWith(EVENTS));
-    const { wrapper } = await app("/events");
-    expect(wrapper.find("nav a[aria-current=page]").text()).toBe("Events");
+  it("names the tab after the view and the program, in the texts' language", async () => {
+    server.use(answers.texts({ ...TEXTS, language: "de" }));
+    await mountApp("/events");
+    expect(document.title).toBe("Events · aquarium");
+    expect(document.documentElement.lang).toBe("de");
+  });
+
+  it("keeps administration views from other accounts", async () => {
+    server.use(answers.session(MEMBER));
+    const { wrapper, router } = await mountApp("/events");
+    expect(router.currentRoute.value.name).toBe("overview");
+    const links = wrapper.findAll(".navbar-nav a").map((link) => link.text());
+    expect(links).toEqual(["Overview", "Status", "Settings"]);
+    expect(wrapper.text()).not.toContain("Events by level");
   });
 
   it("sends an unknown address to the overview", async () => {
-    vi.stubGlobal("fetch", answerWith(EVENTS));
-    const { router } = await app("/no/such/view");
+    const { router } = await mountApp("/no/such/view");
     expect(router.currentRoute.value.name).toBe("overview");
   });
 
-  it("says when the events cannot be loaded, and loads them again on request", async () => {
-    vi.stubGlobal("fetch", answerWith("redirect"));
-    const { wrapper } = await app("/");
-    expect(wrapper.find("[role=alert]").exists()).toBe(true);
-    vi.stubGlobal("fetch", answerWith(EVENTS));
-    await wrapper.find("[role=alert] button").trigger("click");
-    await flushPromises();
-    expect(wrapper.find("[role=alert]").exists()).toBe(false);
-    expect(wrapper.find("h2").text()).toBe("Overview");
+  it("signs out with a form to the server, with the CSRF token it has when the form leaves", async () => {
+    document.cookie = "aquarium_csrf=token";
+    const { wrapper } = await mountApp("/");
+    const form = wrapper.find("form[action='/logout']");
+    expect(form.attributes("method")).toBe("post");
+    // Signing in again in another tab gives a new token.
+    document.cookie = "aquarium_csrf=newer";
+    form.element.addEventListener("submit", (event) => event.preventDefault());
+    await form.trigger("submit");
+    expect(form.find("input[name=csrfmiddlewaretoken]").element).toHaveProperty("value", "newer");
+    document.cookie = "aquarium_csrf=; max-age=0";
   });
 
-  it("keeps the view while it loads again, so that the focus stays", async () => {
-    vi.stubGlobal("fetch", answerWith(EVENTS));
-    const { wrapper } = await app("/");
-    vi.stubGlobal("fetch", () => new Promise(() => undefined));
-    void useEventsStore().load();
-    await flushPromises();
-    expect(wrapper.find("h2").text()).toBe("Overview");
-    expect(wrapper.find("[aria-busy=true]").exists()).toBe(true);
+  it("goes to the sign-in when the session ended, and comes back afterwards", async () => {
+    const signedOut = vi.fn();
+    onSignedOut(signedOut);
+    server.use(http.get("/api/v1/session", () => HttpResponse.json({}, { status: 401 })));
+    await mountApp("/");
+    expect(signedOut).toHaveBeenCalled();
+    expect(signInAddress({ pathname: "/app/events", search: "?a=1", hash: "" })).toBe(
+      "/login?next=%2Fapp%2Fevents%3Fa%3D1",
+    );
   });
 
-  it("reloads the events with its button", async () => {
-    const fetch = vi.fn(answerWith([]));
-    vi.stubGlobal("fetch", fetch);
-    const { wrapper } = await app("/");
-    expect(wrapper.text()).toContain("No warnings or errors since the start.");
-    fetch.mockImplementation(answerWith(EVENTS));
-    await wrapper.find("button").trigger("click");
-    await flushPromises();
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch).toHaveBeenLastCalledWith("/api/v1/events", expect.anything());
-    expect(wrapper.text()).toContain("command_failed");
+  it("shows a new event without a reload, asking only for what came after", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const asked: (string | null)[] = [];
+    const newer: EventList = {
+      schema_version: 1,
+      events: [
+        {
+          id: 4,
+          at: "2026-10-23T10:03:00+00:00",
+          level: "error",
+          event: "job_failed",
+          error_id: null,
+          fields: {},
+        },
+      ],
+      last: 4,
+    };
+    server.use(
+      http.get("/api/v1/events", ({ request }) => {
+        const after = new URL(request.url).searchParams.get("after");
+        asked.push(after);
+        return HttpResponse.json(after === null ? EVENTS : newer);
+      }),
+    );
+    const { wrapper } = await mountApp("/events");
+    // MSW answers on timers of its own, which run on the fake clock too.
+    for (let step = 0; step < 20 && wrapper.findAll("tbody tr").length === 0; step++) {
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    expect(wrapper.findAll("tbody tr")).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(asked.at(-1)).toBe("3");
+    expect(wrapper.findAll("tbody tr")).toHaveLength(4);
+    expect(wrapper.find("tbody tr code").text()).toBe("job_failed");
   });
 });

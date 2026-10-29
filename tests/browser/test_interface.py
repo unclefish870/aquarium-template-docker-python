@@ -1,12 +1,14 @@
-"""The interface in a real browser (UI-12, UI-14, SEC-08): Playwright against `serve`.
+"""The interface in a real browser (UI-10, UI-12, UI-14, SEC-08): Playwright against `serve`.
 
 `serve` runs as its own process, with Granian and the worker process, on a free port; the first
-account is set up through its page with the one-time code `serve` wrote.
+account is set up through its page with the one-time code `serve` wrote. Vite's dev server runs in
+front of it for the tests of `scripts/vue.py dev`.
 Every page must load without a console error, which includes every violation of the CSP.
 """
 
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -108,14 +110,25 @@ def browser(server: Running) -> Iterator[Browser]:  # noqa: ARG001 - the server 
 
 
 def _set_up(page: Page, server: Running) -> None:
-    """Creates the first administrator account on the setup page, with the one-time code."""
+    """Creates the first administrator account on the setup page, the one-time code first.
+
+    htmx swaps the steps in without a page load, and shows the password rules while typing (UI-03).
+    """
     page.goto("/setup")
     page.locator("#code").fill((server.data / "web" / "setup_code").read_text(encoding="ascii"))
+    page.get_by_role("button", name="Check the code").click()
+    # htmx focuses the new step's `autofocus` field once it settled, when it removes `htmx-added`;
+    # typing before that could end up in that field.
+    expect(page.locator("#setup.htmx-added, #setup .htmx-added")).to_have_count(0)
+    expect(page.locator("#username")).to_be_focused()
     page.get_by_label("User name").fill("admin")
+    page.locator("#password").fill("123")
+    expect(page.locator("#rules li")).to_have_count(3)
     page.locator("#password").fill(PASSWORD)
     page.locator("#repeat").fill(PASSWORD)
+    expect(page.locator("#rules")).to_contain_text("The password meets the rules.")
     page.locator("main button[type=submit]").click()
-    page.wait_for_url("**/status")
+    page.wait_for_url("**/app/")
 
 
 @pytest.fixture(scope="module")
@@ -128,7 +141,10 @@ def signed_in(browser: Browser, server: Running) -> Any:
     return state
 
 
-def _page(browser: Browser, server: Running, **options: Any) -> Iterator[Page]:
+def _page(
+    browser: Browser, server: Running, expected: str | None = None, **options: Any
+) -> Iterator[Page]:
+    """A page whose console errors fail the test, except those matching `expected`."""
     context = browser.new_context(base_url=server.base, **options)
     page = context.new_page()
     errors: list[str] = []
@@ -138,7 +154,7 @@ def _page(browser: Browser, server: Running, **options: Any) -> Iterator[Page]:
     page.on("pageerror", lambda error: errors.append(str(error)))
     yield page
     context.close()
-    assert errors == []
+    assert [error for error in errors if expected is None or not re.search(expected, error)] == []
 
 
 @pytest.fixture
@@ -168,13 +184,34 @@ def test_every_page_loads_without_a_console_error_or_csp_violation(
         response = page.goto(path)
         assert response is not None
         assert response.ok, path
-        assert page.locator("h1").count() >= 1, path
+        expect(page.locator("h1").first).to_be_visible()  # the app's after its first calls
 
 
-def test_the_pages_link_the_theme_and_then_app_css(page: Page) -> None:
+def test_every_page_links_the_one_hashed_stylesheet_which_browsers_keep(page: Page) -> None:
+    """UI-06, UI-10: one stylesheet from the build; its name changes with its content."""
     page.goto("/status")
     links = page.locator("link[rel=stylesheet]").evaluate_all("links => links.map(l => l.href)")
-    assert [link.rsplit("/", 1)[1] for link in links] == ["theme.css", "app.css"]
+    assert len(links) == 1
+    assert re.search(r"/static/build/vue/site-[\w-]{8}\.css$", links[0])
+    assert "immutable" in page.request.get(links[0]).headers["cache-control"]
+    htmx = page.request.get("/static/vendor/htmx.min.js")
+    assert "immutable" not in htmx.headers.get("cache-control", "")
+
+
+def test_the_icons_of_the_pages_come_from_icons_svg(page: Page) -> None:
+    """UI-03, UI-14: a Lucide icon from the build's icons.svg, hidden from screen readers."""
+    page.goto("/styleguide")
+    icon = page.locator("svg.icon").first
+    expect(icon).to_have_attribute("aria-hidden", "true")
+    href = icon.locator("use").get_attribute("href")
+    assert href is not None
+    assert href.endswith("#circle-check")
+    sprite = page.request.get(href.split("#")[0])
+    assert '<symbol id="circle-check"' in sprite.text()
+    assert "immutable" in sprite.headers["cache-control"]
+    box = icon.bounding_box()
+    assert box is not None
+    assert box["width"] > 0
 
 
 def test_htmx_runs_under_the_csp(page: Page) -> None:
@@ -206,11 +243,47 @@ def test_signing_in_works_with_the_keyboard_alone(visitor: Page) -> None:
     assert visitor.evaluate("document.activeElement.id") == "password"
     visitor.keyboard.type(PASSWORD)
     visitor.keyboard.press("Enter")
-    visitor.wait_for_url("**/status")
+    visitor.wait_for_url("**/app/")
 
 
-@pytest.mark.parametrize("path", ["/settings", "/styleguide"])
-def test_every_field_has_a_label(page: Page, path: str) -> None:
+def test_a_wrong_password_shows_its_error_and_the_wait_without_a_page_load(
+    browser: Browser,
+    server: Running,
+    signed_in: Any,  # noqa: ARG001 - the account exists
+) -> None:
+    """UI-03, SEC-09: htmx swaps the message in; the page's script counts the wait down."""
+    context = browser.new_context(base_url=server.base)
+    page = context.new_page()
+    problems: list[str] = []
+    page.on(
+        "console",
+        lambda message: (
+            problems.append(message.text) if "Content Security Policy" in message.text else None
+        ),
+    )
+    page.goto("/login?next=/settings")
+    loads = page.evaluate("performance.getEntriesByType('navigation').length")
+    page.get_by_label("User name").fill("admin")
+    page.locator("#password").fill("wrong")
+    page.locator("#password").press("Enter")
+    expect(page.locator(".alert-danger")).to_have_text("Wrong user name or password.")
+    page.locator("#password").fill(PASSWORD)
+    page.locator("#password").press("Enter")  # within the wait: refused unchecked
+    expect(page.locator("[data-countdown]")).to_be_visible()
+    expect(page.locator("button[type=submit]")).to_be_disabled()
+    expect(page.locator("[data-countdown]")).to_have_text("You can try again now.", timeout=5000)
+    expect(page.locator("button[type=submit]")).to_be_enabled()
+    assert page.evaluate("performance.getEntriesByType('navigation').length") == loads
+    page.locator("#password").fill(PASSWORD)
+    page.locator("#password").press("Enter")
+    page.wait_for_url("**/settings")
+    context.close()
+    assert problems == []  # no CSP violation
+
+
+@pytest.mark.parametrize("path", ["/settings", "/styleguide", "/login"])
+def test_every_field_has_a_label(page: Page, visitor: Page, path: str) -> None:
+    page = visitor if path == "/login" else page
     page.goto(path)
     unlabelled = page.evaluate(
         """[...document.querySelectorAll('input:not([type=hidden]), select, textarea')]
@@ -271,17 +344,110 @@ def test_the_style_guide_shows_every_token_and_only_sufficient_contrasts(
 
 def test_the_app_switches_views_without_a_page_load_and_keeps_them_on_reload(page: Page) -> None:
     page.goto("/app/")
-    heading = page.locator("[data-vue-app] h2")
+    heading = page.locator("main h1")
     expect(heading).to_have_text("Overview")
+    expect(page).to_have_title(re.compile(r"^Overview · "))
+    assert page.evaluate("document.documentElement.lang") == "en"
     page.evaluate("window.loaded = true")
-    page.locator("[data-vue-app]").get_by_role("link", name="Events").click()
+    navigation = page.get_by_role("navigation")
+    navigation.get_by_role("link", name="Events").click()
     page.wait_for_url("**/app/events")
     expect(heading).to_have_text("Events")
     assert page.evaluate("window.loaded") is True  # the router, not a new page
     page.reload()
     expect(heading).to_have_text("Events")
-    current = page.locator("[data-vue-app] a[aria-current=page]")
-    expect(current).to_have_text("Events")
+    expect(navigation.locator("a[aria-current=page]")).to_have_text("Events")
+    expect(page.locator("tbody tr").first).to_be_visible()
+
+
+@pytest.fixture
+def leaving(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:  # noqa: ARG001
+    """A browser that is not signed in and signs out again.
+
+    Once signed out, the app's page may come from the browser, which keeps it for an installed
+    app; the app then finds the session gone (`401`, which Chromium reports on the console) and
+    goes to the sign-in itself (UI-05).
+    """
+    yield from _page(browser, server, expected=r"status of 401 \(Unauthorized\)")
+
+
+def test_the_app_signs_out_through_the_server_and_comes_back_after_the_sign_in(
+    leaving: Page,
+) -> None:
+    """UI-05: a session of its own, so that the other tests stay signed in."""
+    leaving.goto("/app/events")
+    leaving.wait_for_url(re.compile(r"/login\?next=%2Fapp%2Fevents$"))
+    leaving.get_by_label("User name").fill("admin")
+    leaving.locator("#password").fill(PASSWORD)
+    leaving.locator("main button[type=submit]").click()
+    leaving.wait_for_url("**/app/events")
+    leaving.get_by_role("button", name="Sign out").click()
+    leaving.wait_for_url(re.compile(r"/login$"))
+    leaving.goto("/app/")
+    leaving.wait_for_url(re.compile(r"/login\?next=%2Fapp%2F$"))
+
+
+@pytest.fixture(scope="module")
+def dev_server(server: Running) -> Iterator[Running]:
+    """`scripts/vue.py dev` on a free port: Vite's dev server in front of the test's `serve`."""
+    port = _free_port()
+    environ = {**os.environ, "AQUARIUM_DEV_PORT": str(port), "AQUARIUM_DEV_TARGET": server.base}
+    command = ["npm", "run", "dev"]
+    serving = subprocess.Popen(  # noqa: S603 - the project's own dev server
+        command, cwd=ROOT / "frontend", env=environ, start_new_session=True
+    )
+    base = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            with urllib.request.urlopen(f"{base}/static/build/vue/@vite/client", timeout=2):  # noqa: S310
+                break
+        except OSError:
+            if serving.poll() is not None or time.monotonic() > deadline:
+                raise
+            time.sleep(0.2)
+    yield Running(base, server.data, server.theme)
+    os.killpg(serving.pid, signal.SIGTERM)
+    serving.wait(30)
+
+
+def test_through_the_dev_server_one_signs_in_as_in_production(
+    browser: Browser,
+    dev_server: Running,
+    signed_in: Any,  # noqa: ARG001 - the account exists
+) -> None:
+    """UI-10: cookie, CSRF and addresses on the dev server's one origin, without a CSP error."""
+    pages = _page(browser, dev_server)
+    page = next(pages)
+    page.goto("/login")
+    page.get_by_label("User name").fill("admin")
+    page.locator("#password").fill(PASSWORD)
+    page.locator("main button[type=submit]").click()
+    page.wait_for_url(f"{dev_server.base}/app/")
+    expect(page.locator("h1")).to_be_visible()
+    next(pages, None)
+
+
+def test_through_the_dev_server_the_app_runs_from_its_sources_with_hot_reload(
+    browser: Browser, dev_server: Running, signed_in: Any
+) -> None:
+    """UI-10: Vite's client, the sources and the Vue DevTools, under the dev server's CSP."""
+    pages = _page(browser, dev_server, storage_state=signed_in)
+    page = next(pages)
+    messages: list[str] = []
+    page.on("console", lambda message: messages.append(message.text))
+    page.goto("/app/")
+    expect(page.locator("main h1")).to_have_text("Overview")
+    scripts = page.locator("script[type=module]").evaluate_all("s => s.map(e => e.src)")
+    assert f"{dev_server.base}/static/build/vue/src/app/main.ts" in scripts
+    background = page.evaluate("getComputedStyle(document.body).backgroundColor")
+    assert background == _rgb(dev_server.theme.tokens["color-background"])
+    page.wait_for_function("() => document.querySelector('#__vue-devtools-container__') !== null")
+    deadline = time.monotonic() + 10
+    while not any("[vite] connected" in text for text in messages):
+        assert time.monotonic() < deadline, messages
+        page.wait_for_timeout(100)
+    next(pages, None)
 
 
 # aquarium:begin block api-docs
@@ -294,9 +460,9 @@ def test_the_api_reference_renders_under_the_csp_on_the_tokens(
     pages = _page(browser, server, storage_state=signed_in, color_scheme=scheme)
     page = next(pages)
     page.goto("/app/")
-    page.locator("[data-vue-app]").get_by_role("link", name="API").click()
+    page.get_by_role("navigation").get_by_role("link", name="API").click()
     page.wait_for_url("**/app/admin/api")
-    expect(page.locator("[data-vue-app] h2")).to_have_text("API reference")
+    expect(page.locator("main h1")).to_have_text("API reference")
     reference = page.locator(".api-reference")
     expect(reference).to_have_attribute("lang", "en")
     expect(reference.locator(".opblock").first).to_be_visible(timeout=15_000)
@@ -311,3 +477,42 @@ def test_the_api_reference_renders_under_the_csp_on_the_tokens(
 
 
 # aquarium:end block api-docs
+
+
+def test_the_theme_follows_the_account_across_pages_and_reloads(page: Page) -> None:
+    """UI-11: the choice is stored on the server; the app and the Django pages show it."""
+    page.emulate_media(color_scheme="light")
+    page.goto("/app/")
+    root = page.locator("html")
+    expect(root).not_to_have_attribute("data-bs-theme", re.compile(".*"))
+    try:
+        page.get_by_role("button", name=re.compile("^Theme")).click()
+        page.get_by_role("menuitemradio", name="Dark").click()
+        expect(root).to_have_attribute("data-bs-theme", "dark")
+        background = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        assert background != _rgb("#ffffff")
+        page.reload()
+        expect(root).to_have_attribute("data-bs-theme", "dark")
+        page.goto("/status")
+        expect(root).to_have_attribute("data-bs-theme", "dark")
+    finally:
+        page.goto("/app/")
+        page.get_by_role("button", name=re.compile("^Theme")).click()
+        page.get_by_role("menuitemradio", name="As the device is set").click()
+        expect(root).not_to_have_attribute("data-bs-theme", re.compile(".*"))
+
+
+def test_the_command_palette_opens_a_view_with_the_keyboard_alone(page: Page) -> None:
+    page.goto("/app/")
+    expect(page.locator("main h1")).to_have_text("Overview")
+    page.keyboard.press("Control+k")
+    search = page.get_by_role("combobox", name="Search commands and views")
+    expect(search).to_be_focused()
+    search.fill("event")
+    expect(page.get_by_role("option").first).to_contain_text("Events")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/app/events")
+    expect(page.locator("main h1")).to_have_text("Events")
+    expect(page.get_by_role("dialog", name="Commands and views")).to_be_hidden()
+    page.keyboard.press("?")
+    expect(page.get_by_role("dialog", name="Keyboard shortcuts")).to_be_visible()

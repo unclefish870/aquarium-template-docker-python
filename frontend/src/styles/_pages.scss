@@ -1,19 +1,8 @@
-/* The look of the web interface on level 1: plain CSS with custom properties (UI-06). Every value
-   comes from config/frontend/ui.json through theme.css (UI-11); this file has no values of its own. */
+// The look of the server's pages and of the Vue app's first views, from before Bootstrap (UI-03): kept until the
+// pages are built on Bootstrap's components. Bare elements are styled only where they carry no class, so that
+// Bootstrap's components stay untouched. Every value is a token of ui.json (UI-11).
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  font-family: var(--font);
-  line-height: var(--line-height);
-  color: var(--color-text);
-  background: var(--color-background);
-}
-
-main {
+main:not([class]) {
   max-width: var(--width-content);
   margin: 0 auto;
   padding: var(--space);
@@ -30,11 +19,7 @@ pre {
   background: var(--color-surface);
 }
 
-a {
-  color: var(--color-accent);
-}
-
-/* Visible focus for keyboard use (UI-14). */
+// Visible focus for keyboard use (UI-14).
 :focus-visible {
   outline: var(--outline) solid var(--color-focus);
   outline-offset: calc(var(--line) * 2);
@@ -89,20 +74,14 @@ nav a[aria-current="page"] {
   text-decoration: none;
 }
 
-label {
+label:not([class]) {
   display: block;
   margin-top: var(--space);
   font-weight: bold;
 }
 
-input,
-select,
-button {
-  font: inherit;
-}
-
-input:not([type="checkbox"]),
-select {
+input:not([class]):not([type="checkbox"]),
+select:not([class]) {
   width: 100%;
   max-width: var(--width-field);
   padding: calc(var(--space) * 0.4);
@@ -112,30 +91,34 @@ select {
   border-radius: var(--radius);
 }
 
-input[type="checkbox"] + label {
+input[type="checkbox"]:not([class]) + label {
   display: inline;
   font-weight: normal;
 }
 
-fieldset {
+fieldset:not([class]) {
   margin: var(--space) 0 0;
   padding: calc(var(--space) / 2) var(--space) var(--space);
   border: var(--line) solid var(--color-border);
   border-radius: var(--radius);
 }
 
-legend {
+legend:not([class]) {
+  float: none;
+  width: auto;
+  margin: 0;
+  font-size: inherit;
   font-weight: bold;
 }
 
-/* Choices side by side, such as the levels of a filter. */
+// Choices side by side, such as the levels of a filter.
 .choices {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--space) / 2) var(--space);
 }
 
-button {
+button:not(.btn) {
   margin-top: var(--space);
   padding: calc(var(--space) * 0.4) var(--space);
   color: var(--color-accent-text);
@@ -155,7 +138,7 @@ button.danger {
   border-color: var(--color-error);
 }
 
-button:disabled {
+button:not(.btn):disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -189,7 +172,7 @@ form.in-line button {
   color: var(--color-muted);
 }
 
-/* Messages carry their meaning in words; the color only underlines it (UI-14). */
+// Messages carry their meaning in words; the colour only underlines it (UI-14).
 .message {
   padding: calc(var(--space) / 2) var(--space);
   border-left: calc(var(--line) * 4) solid var(--color-accent);
@@ -209,13 +192,13 @@ progress {
   max-width: var(--width-field);
 }
 
-table {
+table:not([class]) {
   width: 100%;
   border-collapse: collapse;
 }
 
-th,
-td {
+table:not([class]) th,
+table:not([class]) td {
   padding: calc(var(--space) / 4) calc(var(--space) / 2);
   text-align: left;
   vertical-align: top;
@@ -227,7 +210,7 @@ tr.critical td {
   color: var(--color-error);
 }
 
-/* The style guide (UI-12): a box per color, filled by its swatch class from theme.css. */
+// The style guide (UI-12): a box per colour, filled by its swatch class (_properties.scss).
 .swatch {
   display: inline-block;
   width: calc(var(--space) * 2);

@@ -146,6 +146,25 @@ def test_a_parallel_attempt_waits_while_one_is_checked() -> None:
     assert throttle.wait("a") == 0
 
 
+def test_a_passed_first_step_ends_the_attempt_and_keeps_the_failures() -> None:
+    """The right password before the second factor: the next code may be tried at once, but
+    a wrong one waits as long as if the password had not been typed again (SEC-09)."""
+    clock = Clock()
+    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock)
+    assert throttle.wait("a") == 0
+    throttle.passed("a")
+    assert throttle.wait("a") == 0  # no failure, nothing kept
+    throttle.failed("a")
+    clock.now += 1
+    assert throttle.wait("a") == 0
+    throttle.passed("a")
+    assert throttle.wait("a") == 0  # not held by the attempt just passed
+    throttle.failed("a")
+    assert throttle.wait("a") == 2
+    throttle.passed("b")  # an address never seen
+    assert throttle.wait("b") == 0
+
+
 def test_code_and_token_comparisons_refuse_other_characters_without_an_error() -> None:
     assert not protection.code_matches("K7QM-2XPA", "ÄBCD-EFGH")
     assert protection.code_matches("K7QM-2XPA", "k7qm 2xpa")

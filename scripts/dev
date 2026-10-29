@@ -3,6 +3,7 @@
 #
 #   scripts/dev                          shell
 #   scripts/dev pytest tests/unit        any command
+#   scripts/dev scripts/vue.py dev       the interface with hot reload on http://localhost:5173/ (UI-10)
 #   scripts/dev --no-build <command>     in the existing dev image, without rebuilding it first
 #   scripts/dev --prepare                only load the toolchain, activate the hooks and build the dev image (editor
 #                                        dev containers, .devcontainer/compose.yaml)
@@ -64,6 +65,10 @@ fi
 
 options=(--rm)
 [[ -t 0 && -t 1 ]] || options+=(-T)
+# The dev server of the interface is the one command with a port, on the host's loopback only (UI-10).
+if [[ ${1:-} == scripts/vue.py && ${2:-} == dev ]]; then
+  options+=(-p 127.0.0.1:5173:5173)
+fi
 root=$(pwd -P)
 # A Git worktree keeps its Git data in the main repository's Git folder, outside the source.
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)

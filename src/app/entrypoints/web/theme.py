@@ -1,9 +1,9 @@
-"""The theme from `config/frontend/ui.json` (UI-11, UI-12, UI-14).
+"""The start check of `config/frontend/ui.json` (UI-11, UI-12, UI-14).
 
-The design tokens are the only source of the look: `serve` renders them once into `theme.css` as
-CSS custom properties, which app.css uses; the light values hold by default, the dark ones when the
-browser prefers a dark scheme. The colors the interface puts on top of each other are checked for
-sufficient contrast.
+The design tokens are the only source of the look. The build turns them into the stylesheet
+(frontend/build/tokens.ts checks them the same way); the program checks the file again at start and
+refuses an invalid one, before a user sees a broken page. The colors the interface puts on top of
+each other are checked for sufficient contrast; the style guide shows the result.
 """
 
 import re
@@ -16,11 +16,9 @@ from app.platform.files import read_json
 
 SCHEMA_VERSION = 1
 _NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
-# A value cannot end its declaration, the rule or the style element (CSS injection).
+# A value cannot end its declaration or the rule (CSS injection).
 _UNSAFE = re.compile(r"[;{}<>\\\n\r]")
 _COLOR = re.compile(r"#[0-9a-f]{6}", re.IGNORECASE)
-# htmx and the styles of the Django pages.
-STATIC = Path(__file__).parent / "static"
 
 # The colors the interface puts on top of each other, with their least contrast: 4.5:1 for text,
 # 3:1 for the borders of controls, message bars and the focus ring (WCAG 2.2, 1.4.3 and 1.4.11).
@@ -127,30 +125,6 @@ def _tokens(path: Path, value: object, section: str) -> dict[str, str]:
 
 def _invalid(path: Path, detail: str) -> ConfigError:
     return ConfigError("config_invalid", file=str(path), detail=detail)
-
-
-def theme_css(theme: Theme) -> str:
-    """Returns `theme.css`: the tokens as custom properties, and a swatch class per color.
-
-    The swatches let the style guide show each color without inline styles (CSP, SEC-08).
-    """
-    lines = [
-        "/* Generated from config/frontend/ui.json at the start of serve (UI-11). */",
-        ":root {",
-        f"  color-scheme: {'light dark' if theme.dark else 'light'};",
-        *(f"  --{name}: {value};" for name, value in theme.tokens.items()),
-        "}",
-    ]
-    if theme.dark:
-        lines += [
-            "@media (prefers-color-scheme: dark) {",
-            "  :root {",
-            *(f"    --{name}: {value};" for name, value in theme.dark.items()),
-            "  }",
-            "}",
-        ]
-    lines += [f".swatch-{name} {{ background: var(--{name}); }}" for name in theme.colors]
-    return "\n".join(lines) + "\n"
 
 
 def contrasts(theme: Theme) -> list[Contrast]:

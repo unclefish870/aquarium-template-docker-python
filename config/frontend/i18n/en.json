@@ -218,6 +218,14 @@
         "name": "the account"
       }
     },
+    "edit_preference": {
+      "summary": "change preferences",
+      "description": "Changes what an account chose for itself, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Every account changes its own; administrators and the terminal name another account.",
+      "arguments": {
+        "user": "the account; in the web interface without it, your own",
+        "theme": "light, dark, or system to follow the device"
+      }
+    },
     "new_two-factor": {
       "summary": "set up two-factor sign-in",
       "description": "Creates a secret for your own account and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows your account.",
@@ -587,11 +595,14 @@
       "title": "Sign in",
       "password": "Password",
       "submit": "Sign in",
-      "wait": "Too many failed attempts. Try again in {seconds} s."
+      "wait": "Too many failed attempts. Try again in {seconds} s.",
+      "ready": "You can try again now."
     },
     "setup": {
       "code": "One-time code",
-      "wrong_code": "Wrong one-time code. It is in the container log and changes with every start."
+      "wrong_code": "Wrong one-time code. It is in the container log and changes with every start.",
+      "check_code": "Check the code",
+      "code_right": "The code is right. Choose the name and the password of the administrator account."
     },
     "password": {
       "title": "Password",
@@ -600,7 +611,8 @@
       "repeat": "Repeat the new password",
       "mismatch": "The two new passwords differ.",
       "wrong_current": "The current password is wrong.",
-      "submit": "Change the password"
+      "submit": "Change the password",
+      "rules_met": "The password meets the rules."
     },
     "settings": {
       "title": "Settings",
@@ -662,11 +674,11 @@
     },
     "maintenance": {
       "title": "Maintenance",
-      "text": "A backup is being restored. This page reloads in {seconds} seconds."
+      "text": "A backup is being restored. The page comes back by itself once the restore is done."
     },
     "error": {
       "title": "Error",
-      "back": "Back to the status page",
+      "back": "Back to the app",
       "unexpected": "Something went wrong unexpectedly. The status page lists the error with its ID.",
       "other": "The request failed.",
       "400": "The request was refused.",
@@ -675,7 +687,11 @@
       "404": "This page does not exist.",
       "405": "This action is not possible here.",
       "413": "The request is too large.",
-      "503": "A restore runs; try again in a few seconds."
+      "503": "A restore runs; try again in a few seconds.",
+      "id": "Error ID",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "selected": "The ID is selected; copy it with the keyboard."
     },
     "styleguide": {
       "title": "Style guide",
@@ -713,7 +729,8 @@
       "name": "Name",
       "state": "State",
       "row_ok": "a normal row",
-      "row_error": "a row with an error"
+      "row_error": "a row with an error",
+      "icon": "An icon from icons.svg"
     },
     "django": {
       "login": {
@@ -738,7 +755,26 @@
         "restart": "Restart the container, so that restored settings take effect. Sign in with an account the backup holds."
       },
       "account": "Signed in as {user}"
-    }
+    },
+    "two_factor": {
+      "title": "Second factor",
+      "code": "Code",
+      "code_hint": "The six digits your authenticator app shows, or one of your recovery codes.",
+      "submit": "Confirm",
+      "restart": "Start again with the password",
+      "wrong": "This code is not right.",
+      "expired": "The sign-in took too long. Start again with your password.",
+      "required_title": "Set up two-factor sign-in",
+      "required": "Administrators of this program sign in with a second factor. Scan the QR code with an authenticator app.",
+      "qr": "QR code for the authenticator app",
+      "secret": "Or type in this key:",
+      "first_code": "The code the app shows now",
+      "enroll": "Switch on",
+      "recovery_title": "Recovery codes",
+      "recovery": "Two-factor sign-in is on. Keep these recovery codes somewhere safe: each one signs you in once if your device is lost. They are shown only now.",
+      "continue": "Saved – continue"
+    },
+    "signed_out": "You are signed out."
   },
   "vue": {
     "events": {
@@ -746,8 +782,7 @@
       "levels": "Levels",
       "shown": "{shown} of {total} events shown",
       "none_match": "No event matches the filter.",
-      "loading": "Loading the events …",
-      "failed": "The events could not be loaded. Reload the page; if your session ended, sign in again."
+      "failed": "The events could not be loaded."
     },
     "app": {
       "title": "App",
@@ -758,14 +793,61 @@
       "by_level": "Events by level",
       "count": "{level}: {count}",
       "newest": "Newest event",
-      "reload": "Reload"
+      "reload": "Reload",
+      "menu": "Menu",
+      "account": "Signed in as {name}",
+      "loading": "Loading …"
     },
     "api": {
       "nav": "API",
       "title": "API reference",
       "note": "The API is code: its reference is in English, like the names of the commands.",
       "loading": "Loading the API reference …",
-      "failed": "The API reference could not be loaded. Reload the page; if your session ended, sign in again."
+      "failed": "The API reference could not be loaded."
+    },
+    "feedback": {
+      "close": "Close",
+      "cancel": "Cancel",
+      "preview": "What will happen",
+      "nothing": "Nothing would change.",
+      "password": "Your password",
+      "password_hint": "Confirm with your own password; the confirmation then holds for five minutes."
+    },
+    "form": {
+      "required": "Please fill this in.",
+      "too_short": "At least {minimum} characters.",
+      "too_long": "At most {maximum} characters.",
+      "too_small": "At least {minimum}.",
+      "too_big": "At most {maximum}.",
+      "invalid": "This value is not valid.",
+      "changed": "Someone changed this in the meantime. Reload to see the current state; your input stays until then."
+    },
+    "error": {
+      "network": "The server cannot be reached.",
+      "unexpected": "The call failed (HTTP {status})."
+    },
+    "palette": {
+      "open": "Commands",
+      "title": "Commands and views",
+      "search": "Search commands and views",
+      "hits": "Hits",
+      "none": "Nothing matches.",
+      "view": "view"
+    },
+    "keys": {
+      "title": "Keyboard shortcuts",
+      "palette": "Open the commands and views",
+      "help": "Show this help"
+    },
+    "theme": {
+      "title": "Theme",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "As the device is set"
+    },
+    "update": {
+      "available": "A new version of the program is running.",
+      "reload": "Reload"
     }
   },
   "secret": {
@@ -788,7 +870,13 @@
     "two_factor_next": "Then switch it on with: edit two-factor --code <the six digits>",
     "two_factor_on": "Two-factor sign-in is on for {user}.",
     "two_factor_off": "Two-factor sign-in is off for {user}.",
-    "recovery_codes": "Recovery codes, each works once; keep them somewhere safe, they are shown only now:"
+    "recovery_codes": "Recovery codes, each works once; keep them somewhere safe, they are shown only now:",
+    "theme": "Theme of {user}: {theme}.",
+    "themes": {
+      "light": "light",
+      "dark": "dark",
+      "system": "as the device is set"
+    }
   },
   "schedules": {
     "none": "There are no schedules.",
@@ -803,5 +891,9 @@
     "would_deleted": "The schedule {schedule} would be deleted.",
     "queued": "The schedule {schedule} runs now as job {job}.",
     "preview": "Its command would now do this:"
+  },
+  "offline": {
+    "lost": "No connection to the program – reconnecting …",
+    "maintenance": "A backup is being restored – the app comes back by itself …"
   }
 }

@@ -1,13 +1,5 @@
-{% extends "pages/base.html" %}
+{% extends "pages/panel.html" %}
 {% block title %}{% t "web.login.title" %}{% endblock %}
 {% block content %}
-<h1>{% t "web.login.title" %}</h1>
-<form method="post" class="narrow">
-  {% csrf_token %}
-  <label for="username">{% t "web.django.login.username" %}</label>
-  <input id="username" name="username" autocomplete="username" required>
-  <label for="password">{% t "web.login.password" %}</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required>
-  <button type="submit">{% t "web.login.submit" %}</button>
-</form>
+{% include "pages/parts/sign_in.html" %}
 {% endblock %}

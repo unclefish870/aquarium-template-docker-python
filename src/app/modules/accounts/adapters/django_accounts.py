@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.kernel.errors import DomainError
-from app.modules.accounts.domain.account import AccountSummary
+from app.modules.accounts.domain.account import AccountSummary, Preferences, Theme
 
 # Django is imported inside the methods, once `ready` set it up: importing its models earlier
 # fails, and every other command would load it for nothing.
@@ -114,6 +114,17 @@ class DjangoAccountStore:
                 session.delete()
                 ended += 1
         return ended
+
+    def preferences(self, name: str) -> Preferences:
+        """Returns the account's preferences; an unknown stored theme counts as `system`."""
+        self._ready()
+        stored = _accounts().objects.values_list("theme", flat=True).get(username=name)
+        return Preferences(theme=Theme(stored) if stored in set(Theme) else Theme.SYSTEM)
+
+    def set_preferences(self, name: str, preferences: Preferences) -> None:
+        """Replaces the account's preferences."""
+        self._ready()
+        _accounts().objects.filter(username=name).update(theme=preferences.theme.value)
 
     def delete(self, name: str) -> None:
         """Deletes the account; its second factor goes with it."""

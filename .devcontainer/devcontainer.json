@@ -5,6 +5,7 @@
   "initializeCommand": "scripts/dev --prepare",
   "workspaceFolder": "/app",
   "remoteUser": "dev",
+  "forwardPorts": [5173],
   "updateRemoteUserUID": true,
   "customizations": {
     "vscode": {

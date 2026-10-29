@@ -4,6 +4,7 @@ import base64
 from dataclasses import replace
 
 import pytest
+import segno
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -17,6 +18,7 @@ from app.modules.accounts.two_factor import (
     RemoveTwoFactor,
     SecondFactor,
 )
+from app.platform import qr
 from fakes.accounts import InMemoryAccountStore
 
 # RFC 6238, appendix B: the SHA-1 secret and its eight-digit codes; six digits are their end.
@@ -194,3 +196,17 @@ def test_the_terminal_sets_up_nothing_of_its_own(accounts: InMemoryAccountStore)
     with pytest.raises(InvocationError) as refused:
         BeginTwoFactor(accounts, Factors(), "myprog", str)(requester=TERMINAL)
     assert refused.value.message_key == "two_factor_own_account"
+
+
+def test_the_qr_code_reaches_a_template_as_numbers_only() -> None:
+    """The sign-in page draws the code itself, so that no markup is marked safe (SEC-08)."""
+    side, dark = qr.path("otpauth://totp/aquarium:anna?secret=ABC")
+    modules = [
+        list(row)
+        for row in segno.make("otpauth://totp/aquarium:anna?secret=ABC", error="m").matrix_iter(
+            border=qr.BORDER
+        )
+    ]
+    assert side == len(modules) == len(modules[0])
+    assert dark.count("M") == sum(map(sum, modules))
+    assert set(dark) <= set("0123456789 Mhvz-")

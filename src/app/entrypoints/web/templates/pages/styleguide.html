@@ -1,4 +1,4 @@
-{% extends "pages/base.html" %}
+{% extends "pages/interim.html" %}
 {% block title %}{% t "web.styleguide.title" %}{% endblock %}
 {% block content %}
 <h1>{% t "web.styleguide.title" %}</h1>
@@ -53,6 +53,7 @@
 
 <h2>{% t "web.styleguide.components" %}</h2>
 <p>{% t "web.styleguide.text" %} <span class="hint">{% t "web.styleguide.hint" %}</span> <code>serve</code>, <a href="#main">{% t "web.styleguide.link" %}</a></p>
+<p>{% icon "circle-check" %} {% t "web.styleguide.icon" %}</p>
 <pre><code>docker exec -it &lt;container&gt; {{ program.name }} status</code></pre>
 <div class="actions">
   <button type="button">{% t "web.styleguide.button" %}</button>

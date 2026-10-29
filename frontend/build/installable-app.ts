@@ -1,0 +1,86 @@
+// The installable app (block installable-app, UI-05): the service worker that vite-plugin-pwa writes with Workbox,
+// and the tags of the app's page that let a browser install it.
+//
+// The service worker keeps only the app's shell: the hashed files of the build and the page itself. Every address
+// below /app/ that the browser opens gets that page from it, also without a connection, and the app then says that
+// the program cannot be reached; the API, the sign-in, the error pages, /health and /llms.txt are never kept and
+// always go to the network. A new build is a new service worker, which waits until the user reloads through the
+// app's notice (`registerType: "prompt"`). It is registered as /app/sw.js with the scope /app/; Django serves the
+// built file there (vue_app_views.py), the manifest and the icons on addresses of their own (installable_app.py).
+import type { Plugin } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
+import { readTokens } from "./tokens.ts";
+
+// Addresses Django serves for the block (src/app/entrypoints/web/urls.py).
+export const MANIFEST = "/manifest.webmanifest";
+export const TOUCH_ICON = "/app-icons/apple-touch-icon.png";
+
+/**
+ * base: where the build is served (Vite's `base`); app: the app's address, the service worker's scope; uiJson: the
+ * tokens, for the colour of the browser's frame in light and dark.
+ */
+export function installableApp(base: string, app: string, uiJson: string): Plugin[] {
+  return [...VitePWA(serviceWorker(base, app)), pageTags(uiJson)];
+}
+
+export function serviceWorker(base: string, app: string): Parameters<typeof VitePWA>[0] {
+  return {
+    strategies: "generateSW",
+    registerType: "prompt",
+    // Registered by the app itself (src/installable-app/service-worker.ts), only in a secure context.
+    injectRegister: false,
+    // Django writes the manifest: the program's name, its texts in the program's language, its colours.
+    manifest: false,
+    includeManifestIcons: false,
+    filename: "sw.js",
+    buildBase: app,
+    scope: app,
+    // The dev server runs without a service worker: its files change with every save.
+    devOptions: { enabled: false },
+    workbox: {
+      globPatterns: ["**/*.{js,css,html,svg}"],
+      globIgnores: [
+        // The Django pages' script: those pages always come from the server.
+        "pages-*.js",
+        // Swagger UI, 1.5 MB that only the API page loads, with the images of its stylesheet (data-urls.ts names
+        // them after it); it comes from the network then.
+        "swagger-*", // aquarium:block api-docs
+      ],
+      // The build lies below `base`, the service worker at /app/sw.js: the addresses are absolute.
+      modifyURLPrefix: { "": base },
+      navigateFallback: `${base}index.html`,
+      navigateFallbackAllowlist: [new RegExp(`^${app}`)],
+      runtimeCaching: [],
+      cleanupOutdatedCaches: true,
+      clientsClaim: true,
+      skipWaiting: false,
+      inlineWorkboxRuntime: true,
+      sourcemap: false,
+    },
+  };
+}
+
+/** The manifest, the icon for Apple's home screen and the frame's colour in light and dark, in the app's page. */
+export function pageTags(uiJson: string): Plugin {
+  return {
+    name: "aquarium-installable-app",
+    transformIndexHtml() {
+      const tokens = readTokens(uiJson);
+      const color = (scheme: "light" | "dark") => ({
+        tag: "meta",
+        attrs: {
+          name: "theme-color",
+          content: tokens[scheme]["color-background"] ?? tokens.light["color-background"],
+          media: `(prefers-color-scheme: ${scheme})`,
+        },
+        injectTo: "head" as const,
+      });
+      return [
+        { tag: "link", attrs: { rel: "manifest", href: MANIFEST }, injectTo: "head" },
+        { tag: "link", attrs: { rel: "apple-touch-icon", href: TOUCH_ICON }, injectTo: "head" },
+        color("light"),
+        color("dark"),
+      ];
+    },
+  };
+}

@@ -1,6 +1,6 @@
-// Swagger UI on the tokens of ui.json (block api-docs, UI-18): its own classes, mapped to the custom properties of
-// theme.css, so that the reference looks like the rest of the interface in light and dark. Only this stylesheet
-// may name Swagger UI's classes; findings of the contrast measurement are fixed here.
+// Swagger UI on the tokens of ui.json (block api-docs, UI-18): its own classes, mapped to the tokens' custom
+// properties (src/styles/_properties.scss), so that the reference looks like the rest of the interface in light and
+// dark. Only this stylesheet may name Swagger UI's classes; findings of the contrast measurement are fixed here.
 
 .api-reference .swagger-ui {
   font-family: var(--font);

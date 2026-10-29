@@ -50,18 +50,29 @@ mutation() {
   # mutmut exits non-zero when mutants survive; the score below decides. A crash leaves no stats.
   mutmut run >mutants.log 2>&1 || true
   mutmut export-cicd-stats >/dev/null 2>&1 || { tail -20 mutants.log >&2; return 1; }
-  rm -f mutants.log
-  python3 - "$MUTATION_MINIMUM" <<'EOF' || { mutmut results; return 1; }
+  local status=0
+  python3 - "$MUTATION_MINIMUM" <<'EOF' || status=$?
 import json, sys
 stats = json.load(open("mutants/mutmut-cicd-stats.json"))
 total = stats["total"] - stats["skipped"]
 caught = stats["killed"] + stats["timeout"] + stats["segfault"]
 if total == 0:
     sys.exit("no mutants: check only_mutate in pyproject.toml")
+if caught + stats["survived"] + stats["suspicious"] + stats["no_tests"] == 0:
+    # mutmut first runs the tests unmutated in mutants/; a file they read is missing there (also_copy).
+    print("no mutant was checked: the unmutated test run in mutants/ failed", file=sys.stderr)
+    print("".join(open("mutants.log").readlines()[-20:]), file=sys.stderr)
+    sys.exit(2)
 score = 100 * caught / total
 print(f"{caught} of {total} mutants killed ({score:.1f} %)")
 sys.exit(0 if score >= float(sys.argv[1]) else 1)
 EOF
+  rm -f mutants.log
+  case $status in
+    0) ;;
+    2) return 1 ;;
+    *) mutmut results; return 1 ;;
+  esac
 }
 
 # Prints every bundled ELF file in the given folders whose libraries the base image lacks.

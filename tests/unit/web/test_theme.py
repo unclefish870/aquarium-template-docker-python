@@ -1,4 +1,4 @@
-"""The theme from ui.json: checked tokens, theme.css, contrasts (UI-11, UI-12, UI-14)."""
+"""The start check of ui.json, the contrasts, and the own styles on its tokens (UI-11, UI-14)."""
 
 import json
 import re
@@ -11,13 +11,14 @@ from app.entrypoints.web.theme import (
     contrast,
     contrasts,
     load_theme,
-    theme_css,
 )
 from app.kernel.errors import ConfigError
 
 ROOT = Path(__file__).resolve().parents[3]
 UI_JSON = ROOT / "config" / "frontend" / "ui.json"
-APP_CSS = ROOT / "src" / "app" / "entrypoints" / "web" / "static" / "app.css"
+STYLES = ROOT / "frontend" / "src" / "styles"
+# Maps the tokens to Bootstrap's variables; #fff and #000 are Bootstrap's own tint and shade.
+MAPPING = "_bootstrap.scss"
 
 
 def _write(tmp_path: Path, content: object) -> Path:
@@ -40,33 +41,29 @@ def test_every_checked_pair_of_the_shipped_theme_has_enough_contrast() -> None:
     assert [pair for pair in pairs if not pair.sufficient] == []
 
 
-def test_app_css_has_no_values_of_its_own_and_uses_only_tokens_of_ui_json() -> None:
-    """UI-11: ui.json is the only source of the look."""
-    css = APP_CSS.read_text(encoding="utf-8")
-    code = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|\b(rgb|hsl)a?\(", code)
-    assert not re.search(r"font-family:(?!\s*var\()", code)
-    used = set(re.findall(r"var\(--([a-z0-9-]+)\)", code))
-    assert used <= set(load_theme(UI_JSON).tokens)
+def _code(path: Path) -> str:
+    text = path.read_text(encoding="utf-8")
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.DOTALL)
 
 
-def test_theme_css_sets_every_token_the_dark_colors_and_a_swatch_per_color() -> None:
-    theme = Theme(
-        {"color-text": "#000000", "color-background": "#ffffff", "space": "1rem"},
-        {"color-text": "#eeeeee"},
-    )
-    css = theme_css(theme)
-    assert "  color-scheme: light dark;\n  --color-text: #000000;\n" in css
-    assert "  --space: 1rem;\n" in css
-    assert "@media (prefers-color-scheme: dark) {\n  :root {\n    --color-text: #eeeeee;\n" in css
-    assert ".swatch-color-background { background: var(--color-background); }" in css
-    assert ".swatch-space" not in css
+def test_the_own_styles_have_no_values_of_their_own_and_use_only_tokens_of_ui_json() -> None:
+    """UI-11: ui.json is the only source of the look; the partials name its tokens."""
+    theme = load_theme(UI_JSON)
+    partials = sorted(STYLES.glob("_*.scss"))
+    assert len(partials) > 1
+    for path in partials:
+        code = _code(path)
+        if path.name != MAPPING:
+            assert not re.search(r"#[0-9a-fA-F]{3,8}\b|(?<![\w-])(rgb|hsl)a?\(", code), path.name
+        assert not re.search(r"font-family:(?!\s*var\()", code), path.name
+        properties = set(re.findall(r"var\(--([a-z0-9-]+)\)", code))
+        assert {p for p in properties if not p.startswith("bs-")} <= set(theme.tokens), path.name
+        variables = set(re.findall(r"\bt\.\$([a-z0-9-]+)", code))
+        known = {*theme.tokens, *(f"dark-{name}" for name in theme.colors), "light", "dark"}
+        assert variables <= known, path.name
 
 
-def test_without_dark_colors_the_scheme_is_light_only() -> None:
-    css = theme_css(Theme({"color-text": "#000000"}, {}))
-    assert "color-scheme: light;" in css
-    assert "@media" not in css
+def test_without_dark_colors_no_pair_is_checked_for_a_missing_token() -> None:
     assert contrasts(Theme({"color-text": "#000000"}, {})) == []
 
 

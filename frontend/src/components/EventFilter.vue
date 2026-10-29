@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // Filters the events by text and level without a server round trip; the counts, the summary and the table
-// follow every keystroke (V1).
+// follow every keystroke, the rows move with AutoAnimate (still with reduced motion).
+import { vAutoAnimate } from "@formkit/auto-animate/vue";
+import { BFormCheckbox, BFormGroup, BFormInput } from "bootstrap-vue-next";
 import { computed, ref, useId } from "vue";
-import { countLevels, type EventEntry } from "../events";
-import { type Texts, text } from "../texts";
+import { countLevels, type EventEntry } from "../app/events";
+import { useTexts } from "../app/session";
 
-const props = defineProps<{ events: readonly EventEntry[]; texts: Texts }>();
+const props = defineProps<{ events: readonly EventEntry[] }>();
 
+const { t, format } = useTexts();
 const id = useId();
 const query = ref("");
 const hidden = ref(new Set<string>());
@@ -28,10 +31,6 @@ function toggle(level: string): void {
   }
   hidden.value = next;
 }
-
-function t(key: string, params?: Record<string, string | number>): string {
-  return text(props.texts, key, params);
-}
 </script>
 
 <template>
@@ -40,27 +39,29 @@ function t(key: string, params?: Record<string, string | number>): string {
   </p>
   <template v-else>
     <form role="search" @submit.prevent>
-      <label :for="`${id}-search`">{{ t("vue.events.search") }}</label>
-      <input :id="`${id}-search`" v-model="query" type="search">
-      <fieldset>
-        <legend>{{ t("vue.events.levels") }}</legend>
-        <div class="choices">
-          <span v-for="[level, count] in levels" :key="level">
-            <input
-              :id="`${id}-${level}`"
-              type="checkbox"
-              :checked="!hidden.has(level)"
-              @change="toggle(level)"
-            >
-            <label :for="`${id}-${level}`">{{ level }} ({{ count }})</label>
-          </span>
-        </div>
+      <BFormGroup :label="t('vue.events.search')" :label-for="`${id}-search`">
+        <BFormInput :id="`${id}-search`" v-model="query" type="search" />
+      </BFormGroup>
+      <fieldset class="mb-3">
+        <legend class="form-label">
+          {{ t("vue.events.levels") }}
+        </legend>
+        <BFormCheckbox
+          v-for="[level, count] in levels"
+          :id="`${id}-${level}`"
+          :key="level"
+          :model-value="!hidden.has(level)"
+          inline
+          @update:model-value="toggle(level)"
+        >
+          {{ level }} ({{ count }})
+        </BFormCheckbox>
       </fieldset>
     </form>
     <p role="status">
       {{ t("vue.events.shown", { shown: shown.length, total: events.length }) }}
     </p>
-    <table v-if="shown.length > 0">
+    <table v-if="shown.length > 0" class="table">
       <thead>
         <tr>
           <th scope="col">
@@ -80,9 +81,9 @@ function t(key: string, params?: Record<string, string | number>): string {
           </th>
         </tr>
       </thead>
-      <tbody>
-        <tr v-for="(entry, index) in shown" :key="index" :class="entry.level">
-          <td>{{ entry.time }}</td>
+      <tbody v-auto-animate>
+        <tr v-for="entry in shown" :key="entry.id" :class="entry.level">
+          <td>{{ format(entry.at) }}</td>
           <td>{{ entry.level }}</td>
           <td><code>{{ entry.event }}</code></td>
           <td>{{ entry.error_id ?? "" }}</td>

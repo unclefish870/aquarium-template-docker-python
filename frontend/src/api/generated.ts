@@ -264,6 +264,13 @@ export type JobSummary = {
   schedule: string | null;
 };
 
+export type PreferencesReport = {
+  schema_version: number;
+  name: string;
+  theme: "light" | "dark" | "system";
+  changed: boolean;
+};
+
 export type RestoreReport = {
   schema_version: number;
   name: string;
@@ -320,6 +327,20 @@ export type ScheduleReport = {
   removed: boolean;
   job: number | null;
   preview: string[];
+};
+
+export type Session = {
+  schema_version: number;
+  account: {
+    name: string;
+    admin: boolean;
+    theme: "light" | "dark" | "system";
+  };
+  program: {
+    name: string;
+    version: string;
+  };
+  development: boolean;
 };
 
 export type SettingsView = {
@@ -487,6 +508,13 @@ export const editPasswordInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type EditPasswordInput = z.infer<typeof editPasswordInput>;
+
+export const editPreferenceInput = z.object({
+  user: z.string().optional(),
+  theme: z.enum(["light", "dark", "system"]).optional(),
+  dry_run: z.boolean().optional(),
+});
+export type EditPreferenceInput = z.infer<typeof editPreferenceInput>;
 
 export const editScheduleInput = z.object({
   name: z.string(),
@@ -714,6 +742,14 @@ export function editPassword(
   return api.call("POST", "/api/v1/edit/password", input, options);
 }
 
+/** change preferences (`edit preference`) */
+export function editPreference(
+  input: EditPreferenceInput = {},
+  options?: CallOptions,
+): Promise<PreferencesReport> {
+  return api.call("POST", "/api/v1/edit/preference", input, options);
+}
+
 /** change a schedule (`edit schedule`) */
 export function editSchedule(
   input: EditScheduleInput,
@@ -816,6 +852,11 @@ export function runSchedule(
   return api.call("POST", "/api/v1/run/schedule", input, options);
 }
 
+/** the signed-in account and the program (`session`) */
+export function session(options?: CallOptions): Promise<Session> {
+  return api.call("GET", "/api/v1/session", {}, options);
+}
+
 /** show and change settings (`set`) */
 export function setRead(
   input: SetReadInput = {},
@@ -901,6 +942,7 @@ export const keys = {
   health: () => ["api", "health"] as const,
   job: (input: JobInput) =>
     ["api", "job", input] as const,
+  session: () => ["api", "session"] as const,
   setRead: (input: SetReadInput = {}) =>
     ["api", "set_read", input] as const,
   status: () => ["api", "status"] as const,
@@ -910,3 +952,270 @@ export const keys = {
   typeJob: (input: TypeJobInput) =>
     ["api", "type_job", input] as const,
 } as const;
+
+// --- What the catalog says of each command, for the interface -----------------------
+
+export interface CommandInfo {
+  /** The command's name, as the CLI writes it. */
+  command: string;
+  level: "read" | "operate" | "admin";
+  /** Changing or deleting: the interface shows the dry run first (UI-07). */
+  confirm: boolean;
+  /** Runs only after a fresh confirmation of the own password (SEC-09). */
+  reauthenticate: boolean;
+  /** Sends `If-Match` with the version of the record (UI-08). */
+  versioned: boolean;
+  /** Runs as a job; the answer is `202` with its number. */
+  queued: boolean;
+}
+
+export const commands = {
+  backup: {
+    command: "backup",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+  delSchedule: {
+    command: "del schedule",
+    level: "operate",
+    confirm: true,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
+  },
+  delTwoFactor: {
+    command: "del two-factor",
+    level: "read",
+    confirm: true,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+  },
+  delUser: {
+    command: "del user",
+    level: "admin",
+    confirm: true,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+  },
+  dirBackup: {
+    command: "dir backup",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  dirFile: {
+    command: "dir file",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  dirJob: {
+    command: "dir job",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  dirSchedule: {
+    command: "dir schedule",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  dirUser: {
+    command: "dir user",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  dump: {
+    command: "dump",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+  editPassword: {
+    command: "edit password",
+    level: "read",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+  },
+  editPreference: {
+    command: "edit preference",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  editSchedule: {
+    command: "edit schedule",
+    level: "operate",
+    confirm: false,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
+  },
+  editTwoFactor: {
+    command: "edit two-factor",
+    level: "read",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+  },
+  health: {
+    command: "health",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  newSchedule: {
+    command: "new schedule",
+    level: "operate",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  newTwoFactor: {
+    command: "new two-factor",
+    level: "read",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+  },
+  newUser: {
+    command: "new user",
+    level: "admin",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+  },
+  restore: {
+    command: "restore",
+    level: "admin",
+    confirm: true,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+  resumeJob: {
+    command: "resume job",
+    level: "operate",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+  retryJob: {
+    command: "retry job",
+    level: "operate",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+  runChecksum: {
+    command: "run checksum",
+    level: "operate",
+    confirm: true,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+  runSchedule: {
+    command: "run schedule",
+    level: "operate",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  setRead: {
+    command: "set",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
+  },
+  set: {
+    command: "set",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
+  },
+  status: {
+    command: "status",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  stopJob: {
+    command: "stop job",
+    level: "operate",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  typeFile: {
+    command: "type file",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  typeJob: {
+    command: "type job",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+  },
+  undoJob: {
+    command: "undo job",
+    level: "operate",
+    confirm: true,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+  verify: {
+    command: "verify",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+  },
+} as const satisfies Record<string, CommandInfo>;

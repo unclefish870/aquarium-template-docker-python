@@ -59,6 +59,7 @@ stay; the agent recommends from the confirmed requirements.
 | `dashboard` | an arrangeable dashboard with GridStack in one wrapper component, layout per user | the user arranges tiles |
 | `panes` | resizable panes with splitpanes | screens with list and detail or log and controls side by side |
 | `logview` | log and output view with ansi_up inside TanStack Virtual | the program shows tool or job output |
+| `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colours of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | the user wants the program as an app (`installable_app`) |
 | `api-docs` | the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18) | administrators want the API reference in the browser |
 | `tour` | guided tour with driver.js after setup | the program has a first-run tour |
 | `confetti` | canvas-confetti at the end of long actions the user started | the program has such moments |

@@ -1,7 +1,9 @@
-{% extends "pages/base.html" %}
-{% block head %}<meta http-equiv="refresh" content="{{ seconds }}">{% endblock %}
+{% extends "pages/panel.html" %}
+{% block head %}<noscript><meta http-equiv="refresh" content="{{ seconds }}"></noscript>{% endblock %}
 {% block title %}{% t "web.maintenance.title" %}{% endblock %}
 {% block content %}
-<h1>{% t "web.maintenance.title" %}</h1>
-<p role="status">{% t "web.maintenance.text" seconds=seconds %}</p>
+<h1 class="h5 mb-3">{% icon "wrench" %} {% t "web.maintenance.title" %}</h1>
+<p role="status" class="mb-0">{% t "web.maintenance.text" %}</p>
+{# htmx asks /health; once the restore is done, its answer loads this address again (views.health). #}
+<div hx-get="{% url 'health' %}" hx-trigger="every {{ seconds }}s" hx-swap="none"></div>
 {% endblock %}

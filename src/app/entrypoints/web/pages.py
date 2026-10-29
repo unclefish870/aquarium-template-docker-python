@@ -71,10 +71,6 @@ def _field(entry: SettingEntry) -> SettingField:
     )
 
 
-# How long browsers keep theme.css; it changes only with ui.json, which needs a restart.
-THEME_MAX_AGE = 3600
-
-
 def styleguide_page(web: Site) -> dict[str, object]:
     """The values of the style guide (UI-12): every token, and the contrast of the checked pairs."""
     theme = web.theme

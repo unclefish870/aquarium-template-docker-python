@@ -2,10 +2,18 @@
 
 import pytest
 
-from app.kernel.errors import DomainError, InvocationError, NotAllowedError
+from app.kernel.errors import DomainError, InvocationError, NotAllowedError, NotFoundError
 from app.kernel.events import Event
 from app.kernel.requester import TERMINAL, Requester
-from app.modules.accounts import ChangePassword, CreateAccount, DeleteAccount, ListAccounts
+from app.modules.accounts import (
+    ChangePassword,
+    CreateAccount,
+    DeleteAccount,
+    EditPreferences,
+    ListAccounts,
+    Preferences,
+    Theme,
+)
 from app.modules.accounts.domain.account import checked_name
 from conftest import logged
 from fakes.accounts import InMemoryAccountStore
@@ -116,3 +124,36 @@ def test_the_last_administrator_is_never_deleted(
 @pytest.mark.parametrize("name", ["a" * 150, "anna.b+c@d-e_f", "ÄÖü"])
 def test_names_follow_djangos_rules(name: str) -> None:
     assert checked_name(name) == name
+
+
+def test_an_account_changes_its_own_theme(store: InMemoryAccountStore) -> None:
+    edit = EditPreferences(store)
+    preview = edit(theme="dark", requester=BEN, dry_run=True)
+    assert (preview.name, preview.theme, preview.changed) == ("ben", Theme.DARK, False)
+    assert store.preferences("ben") == Preferences(Theme.SYSTEM)
+    report = edit(theme="dark", requester=BEN)
+    assert (report.theme, report.changed) == (Theme.DARK, True)
+    assert store.preferences("ben") == Preferences(Theme.DARK)
+    assert not edit(theme="dark", requester=BEN).changed
+
+
+def test_without_a_preference_the_command_shows_the_current_ones(
+    store: InMemoryAccountStore,
+) -> None:
+    store.set_preferences("ben", Preferences(Theme.LIGHT))
+    report = EditPreferences(store)(requester=BEN)
+    assert (report.theme, report.changed) == (Theme.LIGHT, False)
+
+
+def test_only_administrators_and_the_terminal_change_another_accounts_preferences(
+    store: InMemoryAccountStore,
+) -> None:
+    edit = EditPreferences(store)
+    with pytest.raises(NotAllowedError):
+        edit("anna", theme="dark", requester=BEN)
+    assert edit("ben", theme="light", requester=ANNA).changed
+    assert edit("ben", theme="dark", requester=TERMINAL).changed
+    with pytest.raises(InvocationError):
+        edit(theme="dark", requester=TERMINAL)
+    with pytest.raises(NotFoundError):
+        edit("cara", theme="dark", requester=TERMINAL)

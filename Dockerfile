@@ -77,10 +77,15 @@ python3 -I -m pip install --no-compile -r /build/requirements.txt
 EOF
 
 # --- frontend: the Vue build in a stage of its own (UI-10) ------------------------------------------------------------
-# Node.js and the npm packages of the toolchain build the app; only the result goes on to `build`, so
-# Node.js and node_modules never reach the image, and a change of the Python sources does not build it again.
+# Node.js and the npm packages of the toolchain build the app, the stylesheet from the tokens of ui.json and icons.svg
+# from the icons the page templates name; the app takes the `offline` texts of the i18n files along. Only the result
+# goes on to `build`, so Node.js and node_modules never reach the image, and a change of the Python sources does not
+# build it again.
 FROM deps AS frontend
 COPY frontend/ /app/frontend/
+COPY config/frontend/ui.json /app/config/frontend/ui.json
+COPY config/frontend/i18n/ /app/config/frontend/i18n/
+COPY src/app/entrypoints/web/templates/ /app/src/app/entrypoints/web/templates/
 RUN --network=none \
     --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
     --mount=type=bind,source=scripts/vue.py,target=/build/vue.py <<'EOF'

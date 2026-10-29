@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.entrypoints.application import Application, perform
+from app.entrypoints.web.assets import STATIC, Assets
 from app.entrypoints.web.protection import LoginThrottle, allowed_hosts
-from app.entrypoints.web.theme import Theme, load_theme, theme_css
+from app.entrypoints.web.theme import Theme, load_theme
 from app.entrypoints.web.throttle_store import DatabaseThrottleStore
 from app.kernel.errors import AppError, NotAllowedError, new_error_id
 from app.kernel.events import Event
@@ -34,6 +35,18 @@ logger = logging.getLogger(__name__)
 LIVE_SETTINGS = frozenset({"ui.language"})
 # How many of the newest events the status page and the Vue app show (LOG-09).
 SHOWN_EVENTS = 200
+
+
+class SecondFactorCheck(Protocol):
+    """The second step of the sign-in (SEC-09); without two-factor sign-in there is none."""
+
+    def required(self, name: str) -> bool:
+        """Tells whether the account signs in with a second factor."""
+        ...
+
+    def __call__(self, name: str, code: str) -> bool:
+        """Checks a current code or a recovery code; returns whether the account may sign in."""
+        ...
 
 
 class Scheduler(Protocol):
@@ -63,6 +76,7 @@ class WebParts:
         housekeeping: Removes the program's old data (DAT-17); the worker process calls it at
             intervals.
         live: The settings as the file says now, for those that apply at once (`LIVE_SETTINGS`).
+        second_factor: The sign-in's second step; `None` without two-factor sign-in.
     """
 
     registry: SecretRegistry
@@ -75,6 +89,7 @@ class WebParts:
     queue_figures: Callable[[], QueueFigures]
     housekeeping: Callable[[], None]
     live: LiveSettings
+    second_factor: SecondFactorCheck | None = None
 
 
 class Site:
@@ -104,8 +119,9 @@ class Site:
         self.setup_code = setup_code
         self.allowed_hosts = allowed_hosts(app.settings.web.allowed_hosts)
         self.throttle = LoginThrottle(DatabaseThrottleStore())
+        # The start check of ui.json (UI-11); the build made the stylesheet from it.
         self.theme: Theme = load_theme(app.paths.config / "frontend" / "ui.json")
-        self.theme_css = theme_css(self.theme)
+        self.assets = Assets(STATIC)
         self._translator = app.translator
 
     @property

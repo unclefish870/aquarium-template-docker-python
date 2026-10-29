@@ -40,7 +40,7 @@ files = [
     "src/app/modules/system/application/use_cases/check_health.py",
     "src/app/modules/system/application/use_cases/manage_settings.py",
     "src/app/modules/system/application/use_cases/show_status.py", "src/app/modules/system/adapters/machine.py",
-    "src/app/modules/system/adapters/xml_settings.py", "tests/conftest.py", "tests/documents.py", "tests/fakes/__init__.py",
+    "src/app/modules/system/adapters/xml_settings.py", "tests/conftest.py", "tests/blocks.py", "tests/documents.py", "tests/fakes/__init__.py",
     "tests/fakes/system.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
     "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
@@ -78,6 +78,7 @@ files = [
     "src/app/modules/accounts/application/use_cases/__init__.py", "src/app/modules/accounts/domain/account.py",
     "src/app/modules/accounts/application/ports/account_store.py",
     "src/app/modules/accounts/application/use_cases/manage_accounts.py",
+    "src/app/modules/accounts/application/use_cases/preferences.py",
     "src/app/modules/accounts/adapters/django_accounts.py", "src/app/entrypoints/cli/render_accounts.py",
     "src/app/entrypoints/web/accounts.py", "src/app/entrypoints/web/throttle_store.py",
     "tests/unit/modules/accounts/test_accounts.py", "tests/fakes/accounts.py", "tests/contract/test_account_store_contract.py",
@@ -88,10 +89,14 @@ files = [
     "src/app/modules/backup/**", "src/app/entrypoints/cli/render_backup.py",
     "docs/backup.md", "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
     "src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
-    "tests/integration/test_django_program.py",
+    "tests/integration/test_django_program.py", "tests/integration/test_public_files_program.py",
+    "tests/integration/test_pruned_frontend.py",
     "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
     "scripts/vue.py", "tests/integration/test_vue_script.py", "frontend/src/app/**", "frontend/tests/app/**",
     "tests/browser/**", "frontend/src/api/**", "frontend/tests/api/**", "scripts/client_code.py",
+    "frontend/build/data-urls.ts", "frontend/build/icons.ts", "frontend/build/styles.ts", "frontend/build/tokens.ts",
+    "config/frontend/icon.svg", "frontend/src/styles/**", "frontend/tests/build/**", "frontend/src/pages/**",
+    "frontend/tests/pages/**",
 ]
 requirements = [
     "annotated-types", "anyio", "asgiref", "attrs", "cffi", "click", "croniter", "cryptography", "defusedxml",
@@ -188,7 +193,7 @@ texts = [
     "command.new_two-factor", "command.edit_two-factor", "command.del_two-factor", "accounts.two_factor_setup",
     "accounts.two_factor_next", "accounts.two_factor_on", "accounts.two_factor_off", "accounts.recovery_codes",
     "error.two_factor_enabled", "error.two_factor_not_started", "error.two_factor_code_wrong", "error.two_factor_off",
-    "error.two_factor_own_account", "settings.label.web.two_factor_admins",
+    "error.two_factor_own_account", "settings.label.web.two_factor_admins", "web.two_factor",
 ]
 identifiers = ["TwoFactor", "app.platform.qr", "two_factor_admins", "RECOVERY_CODE_USED", "modules.accounts.two_factor"]
 
@@ -214,6 +219,18 @@ files = ["frontend/src/api-docs/**", "frontend/tests/api-docs/**"]
 npm = ["swagger-ui-dist"]
 texts = ["vue.api"]
 identifiers = ["ApiView", "vue.api"]
+
+[block.installable-app]
+# the Vue app as an installable app: manifest, icons, the service worker from vite-plugin-pwa (UI-05)
+files = [
+    "frontend/build/installable-app.ts", "frontend/src/installable-app/**", "frontend/tests/installable-app/**",
+    "config/frontend/app-icons/**", "scripts/app_icons.py",
+]
+npm = ["vite-plugin-pwa", "workbox-build", "workbox-window"]
+identifiers = [
+    "installableApp", "installable-app.ts", "registerServiceWorker", "app_manifest", "app_icon", "MANIFEST_ICONS",
+    "app-icons",
+]
 
 [block.notifications]
 # notifications through Apprise for chosen log events (UI-16)

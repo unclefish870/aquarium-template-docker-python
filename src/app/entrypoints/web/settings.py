@@ -16,8 +16,8 @@ from django.contrib.messages import constants as messages
 from django.db import connections
 
 from app.entrypoints.application import Application
+from app.entrypoints.web.assets import STATIC, immutable
 from app.entrypoints.web.protection import CONTENT_SECURITY_POLICY, allowed_hosts
-from app.entrypoints.web.theme import STATIC
 from app.kernel.settings import Language
 
 # Django's password rules (SEC-09).
@@ -140,8 +140,10 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
         "STATICFILES_DIRS": [STATIC],
         # WhiteNoise serves the files where they are; the image needs no collectstatic step.
         "WHITENOISE_USE_FINDERS": True,
-        # In the dev container a changed style sheet or a new Vue build is served at once.
+        # In the dev container a new build is served at once.
         "WHITENOISE_AUTOREFRESH": app.paths.development,
+        # Hashed files of the build never change under their name: browsers keep them (UI-10).
+        "WHITENOISE_IMMUTABLE_FILE_TEST": immutable,
         # The program's logging stays as logging.yaml sets it (LOG-02).
         "LOGGING_CONFIG": None,
     }

@@ -26,6 +26,17 @@ CONTENT_SECURITY_POLICY: dict[str, tuple[str, ...]] = {
     "form-action": ("'self'",),
     "frame-ancestors": ("'none'",),
     "object-src": ("'none'",),
+    # As default-src, named so that they stay when default-src ever gets stricter: the app's service
+    # worker and the manifest (UI-05).
+    "worker-src": ("'self'",),
+    "manifest-src": ("'self'",),
+}
+# Through Vite's dev server, in development mode only (UI-10): its client puts the styles into style
+# elements, and Bootstrap's images stay data: addresses, which the build writes into files.
+DEV_SERVER_POLICY: dict[str, tuple[str, ...]] = {
+    **CONTENT_SECURITY_POLICY,
+    "style-src": ("'self'", "'unsafe-inline'"),
+    "img-src": ("'self'", "data:"),
 }
 # The shortest key the Docker secret `web_secret_key` may hold; a generated one has 64.
 MIN_SECRET_KEY = 32
@@ -280,3 +291,17 @@ class LoginThrottle:
     def succeeded(self, address: str) -> None:
         """Forgets the address's failures."""
         self._store.change(address, lambda _entry: (None, None))
+
+    def passed(self, address: str) -> None:
+        """Ends the attempt without forgetting the failures: a first step passed, a second follows.
+
+        The right password before the second factor must not reset the count, or every wrong
+        code could start again at the shortest wait.
+        """
+
+        def change(entry: Failures | None) -> tuple[Failures | None, None]:
+            if entry is None or entry.count == 0:
+                return None, None
+            return replace(entry, checking=0.0), None
+
+        self._store.change(address, change)

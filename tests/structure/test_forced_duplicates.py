@@ -1,10 +1,13 @@
-"""Forced duplicates stay equal to their source in config/build/targets.toml (PRI-13)."""
+"""Forced duplicates stay equal to their source (PRI-13): targets.toml, Vite, ui.json."""
 
 import hashlib
 import re
 import tomllib
 from pathlib import Path
 from typing import Any
+
+from app.entrypoints.web.assets import DEV_SERVER_HEADER
+from app.entrypoints.web.theme import load_theme
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -37,3 +40,26 @@ def test_vendored_files_are_the_ones_targets_names() -> None:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"], name
         assert entry["version"] in entry["source"], name
         assert entry["license"], name
+
+
+def test_the_dev_servers_header_is_the_one_its_proxy_sets() -> None:
+    config = (ROOT / "frontend" / "vite.config.ts").read_text(encoding="utf-8")
+    assert f'const DEV_SERVER_HEADER = "{DEV_SERVER_HEADER}";' in config
+
+
+def test_the_dev_server_serves_the_app_at_the_address_django_does() -> None:
+    config = (ROOT / "frontend" / "vite.config.ts").read_text(encoding="utf-8")
+    assert 'const APP = "/app/";' in config
+    assert 'path("app/", vue_app_views.page' in (
+        ROOT / "src" / "app" / "entrypoints" / "web" / "urls.py"
+    ).read_text(encoding="utf-8")
+
+
+def test_the_program_icon_has_only_colours_of_ui_json() -> None:
+    """UI-11: an icon cannot read the tokens, so it repeats them."""
+    theme = load_theme(ROOT / "config" / "frontend" / "ui.json")
+    colours = {value.lower() for value in theme.tokens.values() if value.startswith("#")}
+    icon = (ROOT / "config" / "frontend" / "icon.svg").read_text(encoding="utf-8")
+    used = {found.lower() for found in re.findall(r"#[0-9a-fA-F]{3,8}\b", icon)}
+    assert used
+    assert used <= colours, used - colours

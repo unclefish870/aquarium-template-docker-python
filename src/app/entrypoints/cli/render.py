@@ -8,7 +8,11 @@ from collections.abc import Callable
 from typing import Any
 
 from app.entrypoints.cli import units
-from app.entrypoints.cli.render_accounts import render_account, render_account_list
+from app.entrypoints.cli.render_accounts import (
+    render_account,
+    render_account_list,
+    render_preferences,
+)
 from app.entrypoints.cli.render_backup import (
     render_backup,
     render_backup_list,
@@ -197,6 +201,7 @@ RENDERERS: dict[str, Renderer] = {
     "new_user": lambda report, t: render_account(report, t, "created"),
     "edit_password": lambda report, t: render_account(report, t, "password"),
     "del_user": lambda report, t: render_account(report, t, "deleted"),
+    "edit_preference": render_preferences,
     "new_two-factor": render_two_factor_setup,  # aquarium:block two-factor
     "edit_two-factor": render_two_factor,  # aquarium:block two-factor
     "del_two-factor": render_two_factor,  # aquarium:block two-factor

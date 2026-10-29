@@ -1,16 +1,30 @@
 // The browser's API client (UI-08, UI-18): the generated calls over api/http.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { delUser, dirJob, dirJobInput, keys, set, setRead, status } from "../../src/api/generated";
-import { ApiError, csrfToken, withQuery } from "../../src/api/http";
+import {
+  ApiError,
+  csrfToken,
+  onReached,
+  onSignedOut,
+  type Reach,
+  withQuery,
+} from "../../src/api/http";
 
 type Recorded = { address: string; init: RequestInit };
 
-function answer(status: number, body: unknown): { calls: Recorded[] } {
+function answer(
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): { calls: Recorded[] } {
   const calls: Recorded[] = [];
   vi.stubGlobal("fetch", async (address: string, init: RequestInit) => {
     calls.push({ address, init });
-    const text = body === undefined ? null : JSON.stringify(body);
-    return new Response(text, { status, headers: { "Content-Type": "application/json" } });
+    const text = body === undefined || status === 304 ? null : JSON.stringify(body);
+    return new Response(text, {
+      status,
+      headers: { "Content-Type": "application/json", ...headers },
+    });
   });
   return { calls };
 }
@@ -22,6 +36,8 @@ function header(call: Recorded | undefined, name: string): string | undefined {
 afterEach(() => {
   vi.unstubAllGlobals();
   document.cookie = "aquarium_csrf=; max-age=0";
+  onSignedOut(() => undefined);
+  onReached(() => undefined);
 });
 
 describe("http", () => {
@@ -84,5 +100,72 @@ describe("generated calls", () => {
     const { calls } = answer(200, { schema_version: 1, entries: [], changed: false, version: 0 });
     await setRead({ key: "log.level" });
     expect(calls[0]?.address).toBe("/api/v1/set?key=log.level");
+  });
+});
+
+describe("answers", () => {
+  it("of a reading address come again from memory on 304, the same object", async () => {
+    const list = { schema_version: 1, jobs: [], next: null };
+    const { calls } = answer(200, list, { ETag: 'W/"1"' });
+    const first = await dirJob();
+    answer(304, undefined, { ETag: 'W/"1"' });
+    const again = await dirJob();
+    expect(again).toBe(first);
+    expect(header(calls[0], "If-None-Match")).toBeUndefined();
+  });
+
+  it("send the ETag of the last answer of the same address only", async () => {
+    answer(200, { schema_version: 1, jobs: [], next: null }, { ETag: 'W/"1"' });
+    await dirJob();
+    const { calls } = answer(200, { schema_version: 1, jobs: [], next: null });
+    await dirJob();
+    await dirJob({ limit: 5 });
+    expect(header(calls[0], "If-None-Match")).toBe('W/"1"');
+    expect(header(calls[1], "If-None-Match")).toBeUndefined();
+  });
+
+  it("401 ends the session: the handler goes to the sign-in, the call still fails", async () => {
+    const signedOut = vi.fn();
+    onSignedOut(signedOut);
+    answer(401, {
+      schema_version: 1,
+      error: { message: "no", exit_code: 2, error_id: null, argument: null },
+    });
+    await expect(status()).rejects.toBeInstanceOf(ApiError);
+    expect(signedOut).toHaveBeenCalledOnce();
+  });
+
+  it("a redirect from a proxy in front goes to the sign-in; the program was reached", async () => {
+    const signedOut = vi.fn();
+    const reached: Reach[] = [];
+    onSignedOut(signedOut);
+    onReached((how) => reached.push(how));
+    const { calls } = answer(302, undefined, { Location: "https://proxy.example/sign-in" });
+    await expect(status()).rejects.toBeInstanceOf(ApiError);
+    expect(calls[0]?.init.redirect).toBe("manual");
+    expect(signedOut).toHaveBeenCalledOnce();
+    expect(reached).toEqual(["reached"]);
+  });
+
+  it("tell whether they reached the program, found it restoring a backup, or not got there", async () => {
+    const reached: Reach[] = [];
+    onReached((how) => reached.push(how));
+    const report = { message: "restore", exit_code: 7, error_id: null, argument: null };
+    for (const code of [200, 503, 502, 504]) {
+      answer(code, code === 200 ? {} : { schema_version: 1, error: report });
+      await status().catch(() => undefined);
+    }
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("network");
+    });
+    await status().catch(() => undefined);
+    expect(reached).toEqual(["reached", "maintenance", "unreached", "unreached", "unreached"]);
+  });
+
+  it("429 says when to try again", async () => {
+    const report = { message: "later", exit_code: 2, error_id: null, argument: null };
+    answer(429, { schema_version: 1, error: report }, { "Retry-After": "30" });
+    const failure = (await status().catch((error: unknown) => error)) as ApiError;
+    expect(failure.retryAfter).toBe(30);
   });
 });

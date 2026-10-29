@@ -1,22 +1,90 @@
-// Builds the Vue app into the web interface's static folder (UI-05, UI-10). The files keep fixed names until
-// M6 C1 (hashed names and a manifest); the folder is never committed. Vitest runs the component tests with the same
-// configuration.
+// Builds the Vue app, the stylesheet and icons.svg into the web interface's static folder (UI-06, UI-10): every file
+// with a content hash in its name, listed in .vite/manifest.json, from which Django links them, and the app's page
+// index.html, which Django serves for every address below /app/. The folder is never committed. `vite` alone is the
+// dev server of scripts/vue.py dev. Vitest runs the tests with the same configuration.
+import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
+import type { Plugin } from "vite";
+import vueDevTools from "vite-plugin-vue-devtools";
 import { defineConfig } from "vitest/config";
+import { dataUrlsToFiles } from "./build/data-urls.ts";
+import { iconSprite } from "./build/icons.ts";
+import { installableApp } from "./build/installable-app.ts"; // aquarium:block installable-app
+import { sassOptions } from "./build/styles.ts";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const UI_JSON = resolve(ROOT, "config/frontend/ui.json");
+// Where Django serves the build, and where the dev server serves the sources.
+const BASE = "/static/build/vue/";
+// Django in the dev container: serve on the container's port (CTR-10), started by scripts/vue.py dev.
+const DJANGO = process.env.AQUARIUM_DEV_TARGET ?? "http://127.0.0.1:8080";
+// Tells Django that a page goes through the dev server; only in development mode it then links the dev server's
+// sources and loosens the CSP for them (web/assets.py, DEV_SERVER_HEADER).
+const DEV_SERVER_HEADER = "X-Aquarium-Dev-Server";
+// The app's addresses, as Django's urls.py has them.
+const APP = "/app/";
+
+/** On the dev server, every address of the app gets the app's page with hot reload, as Django serves the built one. */
+function appPage(): Plugin {
+  return {
+    name: "aquarium-app-page",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        if (request.url?.startsWith(APP)) {
+          request.url = `${BASE}index.html`;
+        }
+        next();
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    // Only on the dev server (not in Vitest), into the app's entry, so that the Django pages do not get it.
+    process.env.VITEST ? [] : vueDevTools({ appendTo: "src/app/main.ts" }),
+    appPage(),
+    iconSprite(resolve(ROOT, "src/app/entrypoints/web/templates")),
+    dataUrlsToFiles(),
+    // aquarium:begin block installable-app
+    installableApp(BASE, APP, UI_JSON),
+    // aquarium:end block installable-app
+  ],
   define: {
     // Composition API only (UI-09), no devtools hooks in the build.
     __VUE_OPTIONS_API__: "false",
     __VUE_PROD_DEVTOOLS__: "false",
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false",
   },
-  // Where Django serves the build; chunks the app loads later (the API page) are found from here.
-  base: "/static/build/vue/",
+  base: BASE,
+  css: {
+    preprocessorOptions: {
+      scss: sassOptions(UI_JSON, resolve(import.meta.dirname, "node_modules/bootstrap/scss")),
+    },
+  },
+  server: {
+    // All addresses in the container; scripts/dev publishes the port on the host's 127.0.0.1 only (UI-10).
+    host: "0.0.0.0",
+    port: Number(process.env.AQUARIUM_DEV_PORT ?? 5173),
+    strictPort: true,
+    // The frontend, and the i18n files, whose `offline` texts the app takes along (src/app/connection.ts).
+    fs: { allow: [import.meta.dirname, resolve(ROOT, "config/frontend/i18n")] },
+    // Everything but the dev server's own files and the app's page goes to Django: pages, API, login, htmx, so that
+    // cookie, CSRF and addresses are those of production, on one origin. A signed-out browser gets the app's page
+    // too; its first call answers 401, and the app goes to the login (UI-05).
+    proxy: {
+      [`^/(?!${BASE.slice(1)}|${APP.slice(1)})`]: {
+        target: DJANGO,
+        headers: { [DEV_SERVER_HEADER]: "1" },
+      },
+    },
+  },
   build: {
     outDir: "../src/app/entrypoints/web/static/build/vue",
     emptyOutDir: true,
+    manifest: true,
     // Swagger UI is one package of 1.5 MB that only its page loads (block api-docs); every other chunk stays far
     // below this.
     chunkSizeWarningLimit: 1600,
@@ -26,12 +94,14 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     rolldownOptions: {
       input: {
-        app: "src/app/main.ts",
+        app: "index.html",
+        pages: "src/pages/main.ts",
+        site: "src/styles/site.scss",
       },
       output: {
-        entryFileNames: "[name].js",
-        chunkFileNames: "[name].js",
-        assetFileNames: "[name][extname]",
+        entryFileNames: "[name]-[hash].js",
+        chunkFileNames: "[name]-[hash].js",
+        assetFileNames: "[name]-[hash][extname]",
         // Vue and the other packages in one file of their own, shared by every entry. Swagger UI (block api-docs)
         // stays apart: only its page loads it.
         codeSplitting: {
@@ -46,5 +116,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.ts"],
+    setupFiles: ["tests/setup.ts"],
   },
 });

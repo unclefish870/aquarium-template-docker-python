@@ -174,5 +174,6 @@ modules = [
 [tool.mutmut]
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
-also_copy = ["config/", "data/", "scripts/"]
+# Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json.
+also_copy = ["config/", "data/", "scripts/", "frontend/src/styles/"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]

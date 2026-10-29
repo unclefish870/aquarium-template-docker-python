@@ -1,36 +1,32 @@
 <script setup lang="ts">
 // The administration page "API" (block api-docs, UI-18): the reference of the program's API, read from the
 // OpenAPI document, with a note in the interface's language that the reference itself is English.
-import { inject, onMounted, ref } from "vue";
-import { openapi } from "../api/generated";
-import { DEVELOPMENT, TEXTS } from "../app/context";
-import { text } from "../texts";
+import { useQuery } from "@pinia/colada";
+import { BAlert, BPlaceholder } from "bootstrap-vue-next";
+import { computed } from "vue";
+import { keys, openapi } from "../api/generated";
+import { problem } from "../app/feedback";
+import { sessionQuery, useTexts } from "../app/session";
 import ApiReference from "./ApiReference.vue";
 
-const texts = inject(TEXTS, {});
-const development = inject(DEVELOPMENT, false);
-const spec = ref<Record<string, unknown> | null>(null);
-const failed = ref(false);
-
-onMounted(async () => {
-  try {
-    spec.value = await openapi();
-  } catch {
-    failed.value = true;
-  }
-});
+const { t } = useTexts();
+const session = useQuery(sessionQuery);
+const spec = useQuery({ key: keys.openapi(), query: () => openapi() });
+const development = computed(() => session.data.value?.development === true);
 </script>
 
 <template>
-  <h2>{{ text(texts, "vue.api.title") }}</h2>
-  <p class="note">
-    {{ text(texts, "vue.api.note") }}
+  <h1 class="h3">
+    {{ t("vue.api.title") }}
+  </h1>
+  <p>{{ t("vue.api.note") }}</p>
+  <BAlert v-if="spec.error.value !== null" :model-value="true" variant="danger">
+    {{ t("vue.api.failed") }} {{ problem(spec.error.value, t) }}
+  </BAlert>
+  <p v-else-if="spec.data.value === undefined" class="placeholder-glow" aria-busy="true">
+    <span class="visually-hidden">{{ t("vue.api.loading") }}</span>
+    <BPlaceholder cols="8" />
+    <BPlaceholder cols="5" />
   </p>
-  <p v-if="failed" class="message error" role="alert">
-    {{ text(texts, "vue.api.failed") }}
-  </p>
-  <p v-else-if="spec === null">
-    {{ text(texts, "vue.api.loading") }}
-  </p>
-  <ApiReference v-else :spec="spec" :development="development" />
+  <ApiReference v-else :spec="spec.data.value" :development="development" />
 </template>

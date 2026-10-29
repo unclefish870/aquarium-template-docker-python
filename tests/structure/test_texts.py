@@ -1,6 +1,7 @@
 """Every text the program shows exists in every UI language (UI-15)."""
 
 import ast
+import re
 import typing
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,6 +14,7 @@ from app.entrypoints.cli.parser import GLOBAL_OPTIONS
 from app.kernel import errors
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import Language, Source
+from app.modules.accounts.domain.account import Theme
 from app.platform.config import load_app_config
 from app.platform.i18n import load_texts
 
@@ -24,6 +26,9 @@ ERRORS = {
     if isinstance(value, type) and issubclass(value, Exception)
 }
 TEXT_CALLS = {"text": 0, "message": 0, "ask": 1, "text_in": 1}
+# A text key written in the interface's code: `t("vue.app.overview")`, a route's title, a bundled
+# `offline.*` text.
+_FRONTEND_KEY = re.compile(r"""["'`]((?:vue|web|accounts|offline)(?:\.[a-z0-9_]+)+)["'`]""")
 
 
 def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
@@ -49,6 +54,7 @@ def _literal_keys() -> Iterator[tuple[str, str, set[str] | None]]:
 
 
 def _catalog_keys() -> Iterator[str]:
+    # The command palette names a command by `command.<key>.summary` as well (palette.ts).
     for command in COMMANDS:
         yield f"command.{command.key}.summary"
         yield f"command.{command.key}.description"
@@ -90,6 +96,32 @@ def test_every_literal_key_exists_with_its_placeholders(
     assert key in TEXTS["en"], place
     if given is not None:
         assert _placeholders(TEXTS["en"][key]) <= given, place
+
+
+def _frontend_keys() -> Iterator[tuple[str, str]]:
+    for path in sorted((ROOT / "frontend" / "src").rglob("*")):
+        if path.suffix not in {".ts", ".vue"} or path.name == "generated.ts":
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for found in _FRONTEND_KEY.finditer(line):
+                yield f"{path.relative_to(ROOT)}:{number}", found[1]
+
+
+@pytest.mark.parametrize(("place", "key"), list(_frontend_keys()))
+def test_every_key_of_the_vue_app_exists(place: str, key: str) -> None:
+    """UI-15: a key, or its forms per plural category (`key.one`, `key.other`)."""
+    assert key in TEXTS["en"] or f"{key}.other" in TEXTS["en"], place
+
+
+def test_the_vue_app_uses_text_keys() -> None:
+    assert len(list(_frontend_keys())) > 20
+
+
+@pytest.mark.parametrize("theme", [theme.value for theme in Theme])
+def test_every_theme_has_its_texts_in_the_vue_app(theme: str) -> None:
+    """The keys the theme switch builds from the theme's name (ThemeSwitch.vue, palette.ts)."""
+    assert f"vue.theme.{theme}" in TEXTS["en"]
+    assert f"accounts.themes.{theme}" in TEXTS["en"]
 
 
 @pytest.mark.parametrize("key", list(_catalog_keys()))

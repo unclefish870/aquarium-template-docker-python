@@ -218,6 +218,14 @@
         "name": "das Konto"
       }
     },
+    "edit_preference": {
+      "summary": "Vorlieben ändern",
+      "description": "Ändert, was ein Konto für sich gewählt hat; es liegt auf dem Server und folgt dem Konto in jeden Browser. Ohne Option zeigt der Befehl die jetzige Wahl. Jedes Konto ändert seine eigene; Administratoren und das Terminal nennen ein anderes Konto.",
+      "arguments": {
+        "user": "das Konto; in der Weboberfläche ohne Angabe Ihr eigenes",
+        "theme": "light (hell), dark (dunkel) oder system (wie das Gerät eingestellt ist)"
+      }
+    },
     "new_two-factor": {
       "summary": "Zwei-Faktor-Anmeldung einrichten",
       "description": "Erzeugt ein Geheimnis für Ihr eigenes Konto und zeigt es als QR-Code für eine Authenticator-App. Eingeschaltet wird es erst mit edit two-factor und dem ersten Code. Nur in der Weboberfläche, die Ihr Konto kennt.",
@@ -587,11 +595,14 @@
       "title": "Anmelden",
       "password": "Passwort",
       "submit": "Anmelden",
-      "wait": "Zu viele Fehlversuche. Versuchen Sie es in {seconds} s erneut."
+      "wait": "Zu viele Fehlversuche. Versuchen Sie es in {seconds} s erneut.",
+      "ready": "Sie können es jetzt erneut versuchen."
     },
     "setup": {
       "code": "Einmal-Code",
-      "wrong_code": "Falscher Einmal-Code. Er steht im Container-Log und ändert sich bei jedem Start."
+      "wrong_code": "Falscher Einmal-Code. Er steht im Container-Log und ändert sich bei jedem Start.",
+      "check_code": "Code prüfen",
+      "code_right": "Der Code stimmt. Wählen Sie Namen und Passwort des Administratorkontos."
     },
     "password": {
       "title": "Passwort",
@@ -600,7 +611,8 @@
       "repeat": "Neues Passwort wiederholen",
       "mismatch": "Die beiden neuen Passwörter unterscheiden sich.",
       "wrong_current": "Das aktuelle Passwort ist falsch.",
-      "submit": "Passwort ändern"
+      "submit": "Passwort ändern",
+      "rules_met": "Das Passwort erfüllt die Regeln."
     },
     "settings": {
       "title": "Einstellungen",
@@ -662,11 +674,11 @@
     },
     "maintenance": {
       "title": "Wartung",
-      "text": "Eine Sicherung wird wiederhergestellt. Diese Seite lädt in {seconds} Sekunden neu."
+      "text": "Eine Sicherung wird wiederhergestellt. Die Seite kommt von selbst zurück, sobald die Wiederherstellung fertig ist."
     },
     "error": {
       "title": "Fehler",
-      "back": "Zurück zur Statusseite",
+      "back": "Zurück zur App",
       "unexpected": "Etwas ist unerwartet schiefgegangen. Die Statusseite führt den Fehler mit seiner ID.",
       "other": "Die Anfrage ist fehlgeschlagen.",
       "400": "Die Anfrage wurde abgelehnt.",
@@ -675,7 +687,11 @@
       "404": "Diese Seite gibt es nicht.",
       "405": "Diese Aktion ist hier nicht möglich.",
       "413": "Die Anfrage ist zu groß.",
-      "503": "Eine Wiederherstellung läuft; versuchen Sie es in ein paar Sekunden erneut."
+      "503": "Eine Wiederherstellung läuft; versuchen Sie es in ein paar Sekunden erneut.",
+      "id": "Fehler-ID",
+      "copy": "Kopieren",
+      "copied": "Kopiert.",
+      "selected": "Die ID ist markiert; kopieren Sie sie mit der Tastatur."
     },
     "styleguide": {
       "title": "Styleguide",
@@ -713,7 +729,8 @@
       "name": "Name",
       "state": "Zustand",
       "row_ok": "eine normale Zeile",
-      "row_error": "eine Zeile mit einem Fehler"
+      "row_error": "eine Zeile mit einem Fehler",
+      "icon": "Ein Symbol aus icons.svg"
     },
     "django": {
       "login": {
@@ -738,7 +755,26 @@
         "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich mit einem Konto an, das die Sicherung enthält."
       },
       "account": "Angemeldet als {user}"
-    }
+    },
+    "two_factor": {
+      "title": "Zweiter Faktor",
+      "code": "Code",
+      "code_hint": "Die sechs Ziffern Ihrer Authenticator-App oder einer Ihrer Wiederherstellungscodes.",
+      "submit": "Bestätigen",
+      "restart": "Neu beginnen mit dem Passwort",
+      "wrong": "Dieser Code stimmt nicht.",
+      "expired": "Die Anmeldung hat zu lange gedauert. Beginnen Sie neu mit Ihrem Passwort.",
+      "required_title": "Zwei-Faktor-Anmeldung einrichten",
+      "required": "Administratoren dieses Programms melden sich mit einem zweiten Faktor an. Scannen Sie den QR-Code mit einer Authenticator-App.",
+      "qr": "QR-Code für die Authenticator-App",
+      "secret": "Oder tippen Sie diesen Schlüssel ein:",
+      "first_code": "Der Code, den die App jetzt zeigt",
+      "enroll": "Einschalten",
+      "recovery_title": "Wiederherstellungscodes",
+      "recovery": "Die Zwei-Faktor-Anmeldung ist an. Bewahren Sie diese Wiederherstellungscodes sicher auf: Jeder meldet Sie einmal an, falls Ihr Gerät verloren geht. Sie werden nur jetzt angezeigt.",
+      "continue": "Gespeichert – weiter"
+    },
+    "signed_out": "Sie sind abgemeldet."
   },
   "vue": {
     "events": {
@@ -746,8 +782,7 @@
       "levels": "Stufen",
       "shown": "{shown} von {total} Ereignissen angezeigt",
       "none_match": "Kein Ereignis passt zum Filter.",
-      "loading": "Die Ereignisse werden geladen …",
-      "failed": "Die Ereignisse konnten nicht geladen werden. Laden Sie die Seite neu; ist Ihre Sitzung abgelaufen, melden Sie sich erneut an."
+      "failed": "Die Ereignisse konnten nicht geladen werden."
     },
     "app": {
       "title": "App",
@@ -758,14 +793,61 @@
       "by_level": "Ereignisse nach Stufe",
       "count": "{level}: {count}",
       "newest": "Neuestes Ereignis",
-      "reload": "Neu laden"
+      "reload": "Neu laden",
+      "menu": "Menü",
+      "account": "Angemeldet als {name}",
+      "loading": "Wird geladen …"
     },
     "api": {
       "nav": "API",
       "title": "API-Referenz",
       "note": "Die API ist Code: Ihre Referenz ist englisch, wie die Namen der Befehle.",
       "loading": "Die API-Referenz wird geladen …",
-      "failed": "Die API-Referenz konnte nicht geladen werden. Laden Sie die Seite neu; ist Ihre Sitzung abgelaufen, melden Sie sich erneut an."
+      "failed": "Die API-Referenz konnte nicht geladen werden."
+    },
+    "feedback": {
+      "close": "Schließen",
+      "cancel": "Abbrechen",
+      "preview": "Was passieren wird",
+      "nothing": "Es würde sich nichts ändern.",
+      "password": "Ihr Passwort",
+      "password_hint": "Bestätigen Sie mit Ihrem eigenen Passwort; die Bestätigung gilt dann fünf Minuten."
+    },
+    "form": {
+      "required": "Bitte füllen Sie das aus.",
+      "too_short": "Mindestens {minimum} Zeichen.",
+      "too_long": "Höchstens {maximum} Zeichen.",
+      "too_small": "Mindestens {minimum}.",
+      "too_big": "Höchstens {maximum}.",
+      "invalid": "Dieser Wert ist ungültig.",
+      "changed": "Jemand hat das inzwischen geändert. Laden Sie neu, um den aktuellen Stand zu sehen; Ihre Eingabe bleibt bis dahin stehen."
+    },
+    "error": {
+      "network": "Der Server ist nicht erreichbar.",
+      "unexpected": "Der Aufruf ist fehlgeschlagen (HTTP {status})."
+    },
+    "palette": {
+      "open": "Befehle",
+      "title": "Befehle und Ansichten",
+      "search": "Befehle und Ansichten suchen",
+      "hits": "Treffer",
+      "none": "Nichts passt.",
+      "view": "Ansicht"
+    },
+    "keys": {
+      "title": "Tastenkürzel",
+      "palette": "Befehle und Ansichten öffnen",
+      "help": "Diese Hilfe zeigen"
+    },
+    "theme": {
+      "title": "Darstellung",
+      "light": "Hell",
+      "dark": "Dunkel",
+      "system": "Wie das Gerät eingestellt ist"
+    },
+    "update": {
+      "available": "Eine neue Version des Programms läuft.",
+      "reload": "Neu laden"
     }
   },
   "secret": {
@@ -788,7 +870,13 @@
     "two_factor_next": "Dann einschalten mit: edit two-factor --code <die sechs Ziffern>",
     "two_factor_on": "Die Zwei-Faktor-Anmeldung ist für {user} eingeschaltet.",
     "two_factor_off": "Die Zwei-Faktor-Anmeldung ist für {user} ausgeschaltet.",
-    "recovery_codes": "Wiederherstellungscodes, jeder gilt einmal; bewahren Sie sie sicher auf, sie werden nur jetzt gezeigt:"
+    "recovery_codes": "Wiederherstellungscodes, jeder gilt einmal; bewahren Sie sie sicher auf, sie werden nur jetzt gezeigt:",
+    "theme": "Darstellung von {user}: {theme}.",
+    "themes": {
+      "light": "hell",
+      "dark": "dunkel",
+      "system": "wie das Gerät eingestellt ist"
+    }
   },
   "schedules": {
     "none": "Es gibt keine Zeitpläne.",
@@ -803,5 +891,9 @@
     "would_deleted": "Der Zeitplan {schedule} würde gelöscht.",
     "queued": "Der Zeitplan {schedule} läuft jetzt als Job {job}.",
     "preview": "Sein Befehl würde jetzt Folgendes tun:"
+  },
+  "offline": {
+    "lost": "Keine Verbindung zum Programm – verbinde neu …",
+    "maintenance": "Eine Sicherung wird wiederhergestellt – die App kommt von selbst zurück …"
   }
 }

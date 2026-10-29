@@ -625,6 +625,34 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium del user --help --json` shows the schema.
 
+### `edit preference`
+
+Change preferences.
+
+Changes what an account chose for itself, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Every account changes its own; administrators and the terminal name another account.
+
+```text
+aquarium edit preference [<user>] [--theme light|dark|system]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<user>` | the account; in the web interface without it, your own |
+| `--theme` | light, dark, or system to follow the device |
+
+Examples:
+
+```text
+aquarium edit preference --theme dark
+aquarium edit preference anna --theme system
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit preference --help --json` shows the schema.
+
 ### `new two-factor`
 
 Set up two-factor sign-in.

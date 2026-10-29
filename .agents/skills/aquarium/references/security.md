@@ -147,14 +147,15 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 | Debug mode | hard off outside development mode, checked by a test |
 | Reachable on the network | authentication always on in the container (UI-02) |
 | DNS rebinding | host header whitelist |
-| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only, no inline scripts or styles, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files |
+| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only (`worker-src` and `manifest-src` named too, for the service worker and the manifest of `installable-app`), no inline scripts or styles, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files |
 | CSRF | a token for every state-changing request; the Vue app sends it as a header |
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
 | Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/data`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
 | Large and slow uploads | an own WSGI middleware refuses a request body above the limit from YAML with `413` before Django reads it; Django's limits on top; large uploads go straight to `/storage`; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
 | Server information | no response header names a version (Granian's own error responses say `server: granian`, without version) |
-| Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10) |
+| Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10; the icon, the service worker and the manifest: `no-cache` with `ETag`) |
+| Offline copies | the service worker of `installable-app` keeps only the app's shell; API answers, the sign-in and the error pages never go into a cache, so signing out leaves no data in the browser (UI-05) |
 | API documentation | Swagger UI only inside the Vue app's administration page, read-only in operation (UI-18) |
 
 The shared protections live in one tested module (host check, content security policy, secret key, sign-in
@@ -191,8 +192,9 @@ django-cors-headers": Django's own policy covers the first, and the second opens
 - **Two-factor sign-in** (`two_factor`, PLN-05; block `two-factor`): if the user chooses it, TOTP after RFC 6238,
   implemented with the standard library (`hmac`), recovery codes, the setup QR code as SVG rendered on the server with
   `segno`; a code counts one step early or late and never twice; switched on per account in the Vue app, enforceable
-  for administrators by `web.two_factor_admins` (off by default); the second step is on the Django sign-in page
-  (UI-03). The secret lives only in `web.sqlite`, encrypted with a key derived from the secret key, never in the log;
+  for administrators by `web.two_factor_admins` (off by default), in which case an administrator without one sets it
+  up on the sign-in page before any session exists; the second step is on the Django sign-in page (UI-03), and the
+  right password does not reset the throttle's count of wrong codes. The secret lives only in `web.sqlite`, encrypted with a key derived from the secret key, never in the log;
   after a restore without that key it cannot be decrypted, the second factor counts as off and the account sets it up
   again. Recovery codes are stored only as their SHA-256; each works once. The terminal and administrators switch off
   another account's second factor when its device is lost.
@@ -259,10 +261,15 @@ locally.
 **Rule.** The security gate is part of the full gates: ruff `S` rules, pip-audit (and the npm audit for frontend
 blocks), gitleaks over the history, `git check-ignore .secrets/`, and the agent walks through the threat model
 (SEC-01) row by row and proves every countermeasure with the code location. The evidence is in `docs/security.md`.
+An advisory the npm audit reports passes only as an exception in `config/build/audit-exceptions.toml`: low, without a
+fixed version, in a package that never runs on input from outside, with its reason and a review date, and as a row in
+`docs/security.md`; above low, after the review date or once no longer reported, it stops the gate.
 
 **Why.** Tools find known patterns; walking the threat model finds the gaps between them. Evidence with code locations
 makes the result checkable.
 
-**Rejected alternatives.** "Tools only": they cannot know the program's own threat model.
+**Rejected alternatives.** "Tools only": they cannot know the program's own threat model. A lower `--audit-level`
+or `npm audit fix --force` against an advisory without a fix: the first hides every new advisory of that level, the
+second downgrades packages to old major versions.
 
 **Applies when.** Full gates: milestones, releases, the closing milestone.

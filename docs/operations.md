@@ -104,7 +104,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | |
 | `web_setup_code` | warning | no account exists yet: `code` is the one-time code for the first setup in the browser, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows; only in the container log, never in the event table or a backup | |
 | `login_succeeded` | info | a browser signed in: `client`, with Django `user` | |
-| `login_failed` | warning | a wrong password, user name or one-time code: `client`, `form` (`login`, `setup`, `password`); every failure doubles the wait before the next attempt | |
+| `login_failed` | warning | a wrong password, user name, one-time code or second factor: `client`, `form` (`login`, `setup`, `confirmation`, `second_factor`, `two_factor_setup`); every failure doubles the wait before the next attempt | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
 | `account_created` | info | an account was created, on the setup page or with `new user`: `user`, `staff` | |
 | `web_migration_applied` | info | a migration of Django's database `/data/web.sqlite` was applied: `migration` | |
@@ -211,17 +211,22 @@ it, because a container with this setting does not start on older kernels (some 
 on Unraid under "Extra Parameters" `--sysctl net.ipv4.tcp_migrate_req=1`. The event `web_started` tells whether it is on
 (`tcp_migrate_req`).
 
-Every page needs a login; `/health` (for proxies) and `/llms.txt` (for AI agents) do not. Wrong passwords make the next
-attempt wait longer each time, up to a minute; nobody is locked out. The first login is set up as `web.password_setup`
-says: with `code`, the page asks for the one-time code that the event `web_setup_code` writes to the container log at
-every start while the setup is open; with `terminal`, only a command in the container does it (below); with
-`first_visit`, the first visitor does it.
+Every page needs a login; `/health` (for proxies), `/llms.txt` (for AI agents), the program's icon `/icon.svg` and
+the app's service worker `/app/sw.js` do not, nor, with an installable app, its manifest and icons: they hold nothing
+but the program's name and look. After the sign-in the
+browser goes back to the page it asked for, otherwise into the app. Wrong passwords make the next attempt wait longer
+each time, up to a minute, and the page counts the wait down; nobody is locked out. The first login is set up as
+`web.password_setup` says: with `code`, the page asks for the one-time code that the event `web_setup_code` writes to
+the container log at every start while the setup is open, then for the name and the password, whose rules it checks
+while they are typed; with `terminal`, only a command in the container does it (below); with `first_visit`, the first
+visitor does it.
 
 The interface answers to `localhost` and to IP addresses. Other host names, for example `nas.local`, go into
 `web.allowed_hosts` (`set web.allowed_hosts nas.local` or `WEB_ALLOWED_HOSTS`, in effect after a restart); a request
 with an unknown name is refused (`request_rejected`). The status page shows the system, running and interrupted jobs,
 the last backup and the recent warnings and errors with their error IDs. During a restore every page shows a maintenance
-page.
+page, which returns to where it was by itself once the restore is done. An unexpected error shows its error ID with a
+button that copies it; over plain HTTP, where browsers allow no copying, the button selects it.
 
 The interface has accounts. The first one is an administrator; administrators change the settings, make and restore
 backups, continue and stop jobs, see the recent events and manage the accounts. Everyone else sees the status page
@@ -241,9 +246,12 @@ start of `serve` and `manage`, after a backup.
 With two-factor sign-in, an account sets up its second factor in the web interface: `new two-factor` shows a QR code
 for an authenticator app, `edit two-factor --code <code>` switches it on with the first code and shows ten recovery
 codes once. If a device is lost, `docker exec <container> myprog del two-factor <name> --yes` switches the account's
-second factor off. `web.two_factor_admins` makes it mandatory for administrators. The secret is encrypted with the key
-that signs the logins: after a restore without that key (`web.backup_key` off) on a new computer, the second factors
-are off (`two_factor_unreadable`) and the accounts set them up again.
+second factor off. On the sign-in page, such an account types the code of its app, or one of the recovery codes, after
+the password; wrong codes wait like wrong passwords, and the right password does not start their count again.
+`web.two_factor_admins` makes it mandatory for administrators: one without a second factor sets it up on the sign-in
+page right after the password, before the first session (QR code, first code, recovery codes). The secret is encrypted
+with the key that signs the logins: after a restore without that key (`web.backup_key` off) on a new computer, the
+second factors are off (`two_factor_unreadable`) and the accounts set them up again.
 <!-- aquarium:end block two-factor -->
 
 On the status page, a filter above the recent events narrows them by text and level as you type; the counts and the
@@ -251,3 +259,36 @@ table follow at once.
 
 The page **App** (`/app/`) shows the events by level and the newest one, and the events with the same filter. It
 switches between its views without loading a new page; a link to a view, or a reload, opens that view.
+
+**Commands** in the app's bar, or Ctrl+K (⌘K on a Mac), open a search over the app's views and the commands they offer;
+the arrow keys choose, Enter opens. `?` shows every keyboard shortcut. The sun, moon or screen icon chooses the
+theme: light, dark, or as the device is set. The choice belongs to the account and follows it to every browser and
+every page after signing in; the sign-in pages follow the device. In the terminal `edit preference <name> --theme dark`
+sets it.
+
+When the program cannot be reached, for example during a restart, the app says "No connection to the program –
+reconnecting …" and asks again, first every two seconds, then less often; once the program answers, the app loads its
+data again, without reloading the page, so nothing typed is lost. While a backup is being restored, the app says so
+and comes back by itself once the restore is done. When the program runs a new version, the app says so and loads it
+only when you click **Reload**.
+<!-- aquarium:begin block installable-app -->
+
+### Installing the app
+
+The program can be installed as an app with its own window and icon. How far a browser goes depends on HTTPS
+(`docs/security.md`, reverse proxy):
+
+| Browser | Over HTTPS, or on `localhost` | Over plain HTTP |
+| --- | --- | --- |
+| Chrome, Edge (Windows, macOS, Linux, ChromeOS) | the install icon in the address bar, or menu → "Install …"; the app opens in its own window, its shortcuts are in the icon's menu | menu → "Cast, save and share" → "Create shortcut", with "Open as window" |
+| Chrome on Android | menu → "Install app" or "Add to home screen" | menu → "Add to home screen", a bookmark that opens in the browser |
+| Safari on macOS | File → "Add to Dock" | the same |
+| Safari on iPhone and iPad | Share → "Add to Home Screen" | the same |
+| Firefox | on Android menu → "Add to home screen"; on the desktop not every version installs apps | on Android the same, as a bookmark |
+
+Over HTTPS, or on `localhost`, the app registers a service worker at every visit, installed or not: it keeps the
+app's own files, so the app opens without a connection and says that the program cannot be reached; it never keeps data, the sign-in or the error pages, so signing out
+leaves nothing behind. A new version waits until you click **Reload** in the app. The app never sends push messages;
+for messages to the phone use the notifications (`docs/configuration.md`). If the block is removed later, a browser
+that installed the app removes its service worker by itself at its next visit.
+<!-- aquarium:end block installable-app -->

@@ -27,7 +27,7 @@ from app.entrypoints.web.serve import (
     WebServer,
     paths_variable,
 )
-from app.entrypoints.web.site import Scheduler, WebParts
+from app.entrypoints.web.site import Scheduler, SecondFactorCheck, WebParts
 from app.kernel.errors import AppError, ConfigError, InvocationError, SettingsError
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
@@ -36,12 +36,23 @@ from app.kernel.settings import (
     LogSettings,
     Settings,
 )
-from app.modules.accounts import ChangePassword, CreateAccount, DeleteAccount, ListAccounts
+from app.modules.accounts import (
+    ChangePassword,
+    CreateAccount,
+    DeleteAccount,
+    EditPreferences,
+    ListAccounts,
+)
 from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
 
 # aquarium:begin block two-factor
 from app.modules.accounts.adapters.django_two_factor import DjangoTwoFactorStore
-from app.modules.accounts.two_factor import BeginTwoFactor, ConfirmTwoFactor, RemoveTwoFactor
+from app.modules.accounts.two_factor import (
+    BeginTwoFactor,
+    CheckSecondFactor,
+    ConfirmTwoFactor,
+    RemoveTwoFactor,
+)
 
 # aquarium:end block two-factor
 from app.modules.backup import (
@@ -811,12 +822,14 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
             django.ready(app)
 
     two_factor: Callable[[str], bool] = _never_two_factor
+    second_factor: SecondFactorCheck | None = None
     # aquarium:begin block two-factor
     paths, secrets = parts.paths, parts.secrets
     factors = DjangoTwoFactorStore(
         ready, lambda: secret_key(secrets.read("web_secret_key"), paths.web / "secret_key")
     )
     two_factor = factors.enabled
+    second_factor = CheckSecondFactor(factors, time.time)
     # aquarium:end block two-factor
     accounts = DjangoAccountStore(ready, two_factor)
     web = WebParts(
@@ -830,6 +843,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         figures,
         _housekeeping(clean, lambda: django.forget_sessions(_app(parts))),
         parts.live,
+        second_factor,
     )
     sessions["manage"] = django.manage
     sessions["serve"] = WebServer(web, django, port=parts.port)
@@ -838,6 +852,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         "new_user": CreateAccount(accounts),
         "edit_password": ChangePassword(accounts),
         "del_user": DeleteAccount(accounts),
+        "edit_preference": EditPreferences(accounts),
     }
     # aquarium:begin block two-factor
     actions |= {

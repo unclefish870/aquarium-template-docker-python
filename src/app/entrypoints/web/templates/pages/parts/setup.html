@@ -1,0 +1,50 @@
+{# The first account, an administrator (UI-03, PLN-05): with the one-time code step by step, the code first. Each form sends itself with htmx and gets this part back. A page opened anew starts at its skip link, so only a later step takes the focus. #}
+<div id="setup">
+<h1 class="h5 mb-3">{% t "web.django.setup.title" %}</h1>
+{% if step == "terminal" %}
+<p>{% t "web.django.setup.terminal" %}</p>
+<pre class="mb-0"><code>docker exec -it &lt;container&gt; {{ program.name }} new user &lt;name&gt; --admin</code></pre>
+{% elif step == "code" %}
+<form method="post" action="{% url 'setup' %}" hx-post="{% url 'setup' %}" hx-target="#setup" hx-swap="outerHTML" hx-disabled-elt="find button" class="vstack gap-3">
+  {% csrf_token %}
+  <input type="hidden" name="step" value="code">
+  <p class="mb-0">{% t "web.django.setup.intro_code" %}</p>
+  {% include "pages/parts/form_messages.html" %}
+  <div>
+    <label class="form-label" for="code">{% t "web.setup.code" %}</label>
+    <input class="form-control" id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required>
+  </div>
+  <button type="submit" class="btn btn-primary">{% icon "key-round" %} {% t "web.setup.check_code" %}</button>
+</form>
+{% else %}
+{# hx-disinherit: the rules below send their own request, with their own target. #}
+<form method="post" action="{% url 'setup' %}" hx-post="{% url 'setup' %}" hx-target="#setup" hx-swap="outerHTML" hx-disabled-elt="find button" hx-disinherit="*" class="vstack gap-3">
+  {% csrf_token %}
+  <input type="hidden" name="step" value="account">
+  {% if mode == "code" %}
+  <input type="hidden" name="code" value="{{ code }}">
+  <p class="mb-0">{% t "web.setup.code_right" %}</p>
+  {% else %}
+  <p class="mb-0">{% t "web.django.setup.intro_first_visit" %}</p>
+  {% endif %}
+  {% include "pages/parts/form_messages.html" %}
+  <div>
+    <label class="form-label" for="username">{% t "web.django.login.username" %}</label>
+    <input class="form-control" id="username" name="username" value="{{ username|default:'' }}" autocomplete="username" autocapitalize="none" required{% if mode == "code" %} autofocus{% endif %}>
+  </div>
+  <div>
+    <label class="form-label" for="password">{% t "web.password.new" %}</label>
+    <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" required aria-describedby="rules">
+  </div>
+  <div>
+    <label class="form-label" for="repeat">{% t "web.password.repeat" %}</label>
+    <input class="form-control" id="repeat" name="repeat" type="password" autocomplete="new-password" required aria-describedby="rules">
+  </div>
+  {# The rules while typing: htmx sends the form a moment after each keystroke (sign_in.setup_check). #}
+  <div id="rules" class="form-text mt-0" aria-live="polite" hx-post="{% url 'setup_check' %}" hx-trigger="input delay:400ms from:closest form" hx-swap="innerHTML">
+    {% include "pages/parts/password_rules.html" %}
+  </div>
+  <button type="submit" class="btn btn-primary">{% icon "user-plus" %} {% t "web.django.setup.submit" %}</button>
+</form>
+{% endif %}
+</div>

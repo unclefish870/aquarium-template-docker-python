@@ -37,7 +37,14 @@ def _document() -> dict[str, Any]:
                 "get": {
                     "operationId": "dir_thing",
                     "summary": "list the things",
-                    "x-aquarium": {"command": "dir thing"},
+                    "x-aquarium": {
+                        "command": "dir thing",
+                        "level": "read",
+                        "confirm": False,
+                        "reauthenticate": False,
+                        "versioned": False,
+                        "queued": False,
+                    },
                     "parameters": [
                         {
                             "name": "limit",
@@ -54,6 +61,14 @@ def _document() -> dict[str, Any]:
                 "post": {
                     "operationId": "new_thing-kind",
                     "summary": "make a thing",
+                    "x-aquarium": {
+                        "command": "new thing-kind",
+                        "level": "admin",
+                        "confirm": True,
+                        "reauthenticate": True,
+                        "versioned": True,
+                        "queued": False,
+                    },
                     "requestBody": {
                         "content": {
                             "application/json": {
@@ -107,7 +122,7 @@ def test_each_endpoint_is_a_function_and_reading_ones_have_a_query_key() -> None
     assert "export function newThingKind(\n  input: NewThingKindInput,\n" in code
     assert "): Promise<void> {" in code
     assert "/** list the things (`dir thing`) */" in code
-    keys = code.split("export const keys = {")[1]
+    keys = code.split("export const keys = {")[1].split("export const commands")[0]
     assert (
         '  dirThing: (input: DirThingInput = {}) =>\n    ["api", "dir_thing", input] as const,'
         in keys
@@ -118,3 +133,20 @@ def test_each_endpoint_is_a_function_and_reading_ones_have_a_query_key() -> None
 def test_a_reserved_word_gets_a_suffix() -> None:
     code = client_code.render(_document(), "myprog")
     assert "export function importCall(options?: CallOptions): Promise<Thing> {" in code
+
+
+def test_each_command_carries_what_the_catalog_says_before_a_call() -> None:
+    code = client_code.render(_document(), "myprog")
+    commands = code[code.index("export const commands = {") :]
+    assert (
+        "  newThingKind: {\n"
+        '    command: "new thing-kind",\n'
+        '    level: "admin",\n'
+        "    confirm: true,\n"
+        "    reauthenticate: true,\n"
+        "    versioned: true,\n"
+        "    queued: false,\n"
+        "  },"
+    ) in commands
+    assert "importCall:" not in commands  # no command: not in the catalog
+    assert commands.rstrip().endswith("} as const satisfies Record<string, CommandInfo>;")

@@ -8212,6 +8212,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "ajv-8.20.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "b2f0b3a893bbb8cc5efb6814f08b1499e19e31d5dd73683f5893382f48f6e7b3"
+size = 217611
+source = "https://registry.npmjs.org/ajv/-/ajv-8.20.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "alien-signals-3.2.1.tgz"
 kind = "npm"
 arch = "any"
@@ -8252,12 +8262,42 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "apideck-better-ajv-errors-0.3.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "85007839e00158cb05ed92d762d19baed1430b4605355ab73a5888eb7547b902"
+size = 14538
+source = "https://registry.npmjs.org/@apideck/better-ajv-errors/-/better-ajv-errors-0.3.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "aria-hidden-1.2.6.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "bb3ff0d0a5b0c4a5ab5e579d79e91fbd41cd1700028ddf91ebd3154b3c13749e"
 size = 5360
 source = "https://registry.npmjs.org/aria-hidden/-/aria-hidden-1.2.6.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "array-buffer-byte-length-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "57852a03833607fcc71ed3ccf0d1f1f638e09a6aacb16fa1f038945d27adf44e"
+size = 4891
+source = "https://registry.npmjs.org/array-buffer-byte-length/-/array-buffer-byte-length-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "arraybuffer.prototype.slice-1.0.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6fbb55c0292fa73ae484f5c276c4fe8319bfad89c51b35951ba7b118373789b2"
+size = 7207
+source = "https://registry.npmjs.org/arraybuffer.prototype.slice/-/arraybuffer.prototype.slice-1.0.4.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8318,6 +8358,46 @@ arch = "any"
 sha256 = "4051f9d4914e3617131266360c7ef4f62aca581ac45b8a124b2e004712ba105a"
 size = 4591
 source = "https://registry.npmjs.org/ast-walker-scope/-/ast-walker-scope-0.10.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "async-3.2.6.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6bb45cfba08cd2eea39eb3ce6eaa94113070fe137ec0bd4a9f122be9a0250e6f"
+size = 150393
+source = "https://registry.npmjs.org/async/-/async-3.2.6.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "async-function-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c196bf959c5478704aa39c11d2d87ce5e05d9cc6d20c3f04fccef74102cc6fdc"
+size = 4380
+source = "https://registry.npmjs.org/async-function/-/async-function-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "at-least-node-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "72ed27683dd2b68c48a7ee39e96a892f8621956b17c3b560da682b99405883fa"
+size = 1558
+source = "https://registry.npmjs.org/at-least-node/-/at-least-node-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "available-typed-arrays-1.0.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8b140e0fa3fede3d81d1dffcc400c9755d7388e8a4add228487f5e20c9cf7863"
+size = 7360
+source = "https://registry.npmjs.org/available-typed-arrays/-/available-typed-arrays-1.0.7.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8392,6 +8472,26 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "babel-helper-create-regexp-features-plugin-7.29.10.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d87a33d298634706f33f46aebc5fca2e8ce802d4be89feef78a738dc7fd33871"
+size = 7893
+source = "https://registry.npmjs.org/@babel/helper-create-regexp-features-plugin/-/helper-create-regexp-features-plugin-7.29.10.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-helper-define-polyfill-provider-0.6.8.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d81861b44743a10c6653bf2d12aaf27d3af7eaff21cb76439ee0abe47055eae8"
+size = 71695
+source = "https://registry.npmjs.org/@babel/helper-define-polyfill-provider/-/helper-define-polyfill-provider-0.6.8.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "babel-helper-globals-7.29.7.tgz"
 kind = "npm"
 arch = "any"
@@ -8448,6 +8548,16 @@ arch = "any"
 sha256 = "00824ca9e3a146e73a071849b085668ae2012b7fff58056442ab9d33d1e357e8"
 size = 4424
 source = "https://registry.npmjs.org/@babel/helper-plugin-utils/-/helper-plugin-utils-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-helper-remap-async-to-generator-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "31977b5049876dc9725fab95c488e53f16fb41c4a061f944b7d8c9e33829229d"
+size = 3723
+source = "https://registry.npmjs.org/@babel/helper-remap-async-to-generator/-/helper-remap-async-to-generator-7.29.7.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8522,6 +8632,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "babel-helper-wrap-function-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c7b9bc1e648932ab4536367dc67ea96db932f2416165abed56db6a8423977a74"
+size = 5955
+source = "https://registry.npmjs.org/@babel/helper-wrap-function/-/helper-wrap-function-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "babel-helpers-7.29.10.tgz"
 kind = "npm"
 arch = "any"
@@ -8552,6 +8672,96 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "babel-plugin-bugfix-firefox-class-in-computed-class-key-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "685cce4ccdf16fe05962d7674d42fee71413181cda0db11e80eafb34eccdebca"
+size = 4307
+source = "https://registry.npmjs.org/@babel/plugin-bugfix-firefox-class-in-computed-class-key/-/plugin-bugfix-firefox-class-in-computed-class-key-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-bugfix-safari-class-field-initializer-scope-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d367a0b8328122b857076d1fe0c9ee04be83027fcd384470f86842830ed73455"
+size = 3563
+source = "https://registry.npmjs.org/@babel/plugin-bugfix-safari-class-field-initializer-scope/-/plugin-bugfix-safari-class-field-initializer-scope-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-bugfix-safari-id-destructuring-collision-in-function-expression-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3037a071d866ad899c6c1087ea1f0ffd2acd9e0d28857b7fdb9d34840de2557c"
+size = 3137
+source = "https://registry.npmjs.org/@babel/plugin-bugfix-safari-id-destructuring-collision-in-function-expression/-/plugin-bugfix-safari-id-destructuring-collision-in-function-expression-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-bugfix-safari-rest-destructuring-rhs-array-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "ddbb998b6ad5853fc0b5a9cd3724420d5fd7c4fb5e41ec01897072a00c48cdd7"
+size = 3843
+source = "https://registry.npmjs.org/@babel/plugin-bugfix-safari-rest-destructuring-rhs-array/-/plugin-bugfix-safari-rest-destructuring-rhs-array-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-bugfix-v8-spread-parameters-in-optional-chaining-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "deeaacd289f95c4facd1e4ee16846bb3de04d70710f692674424ee37bd7194d7"
+size = 3751
+source = "https://registry.npmjs.org/@babel/plugin-bugfix-v8-spread-parameters-in-optional-chaining/-/plugin-bugfix-v8-spread-parameters-in-optional-chaining-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-bugfix-v8-static-class-fields-redefine-readonly-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "41d704e46925a729afba8e3e398165ba91f87ec40d9590da9e70b9be200c9d6d"
+size = 7879
+source = "https://registry.npmjs.org/@babel/plugin-bugfix-v8-static-class-fields-redefine-readonly/-/plugin-bugfix-v8-static-class-fields-redefine-readonly-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-polyfill-corejs2-0.4.17.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a01a2c97e3773f8eb184ca7b28ee8afd753fd35981f0baa06c6109dfdab12d47"
+size = 20303
+source = "https://registry.npmjs.org/babel-plugin-polyfill-corejs2/-/babel-plugin-polyfill-corejs2-0.4.17.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-polyfill-corejs3-0.14.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1eb2973a5b4e3504e4328bb2c37b03329d3146ef46d34d6e866fc7b7a9d8503a"
+size = 50379
+source = "https://registry.npmjs.org/babel-plugin-polyfill-corejs3/-/babel-plugin-polyfill-corejs3-0.14.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-polyfill-regenerator-0.6.8.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "60d167124337b411d8ec8aa8ee7b39f338548b221ed3e9179dd12cab8f5eee99"
+size = 3579
+source = "https://registry.npmjs.org/babel-plugin-polyfill-regenerator/-/babel-plugin-polyfill-regenerator-0.6.8.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "babel-plugin-proposal-decorators-7.29.7.tgz"
 kind = "npm"
 arch = "any"
@@ -8562,12 +8772,32 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "babel-plugin-proposal-private-property-in-object-7.21.0-placeholder-for-preset-env.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "cb847421fe71337532e3344a68ad5ebf330c6b5c93233dc0e74c0389fdb82faf"
+size = 5818
+source = "https://registry.npmjs.org/@babel/plugin-proposal-private-property-in-object/-/plugin-proposal-private-property-in-object-7.21.0-placeholder-for-preset-env.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "babel-plugin-syntax-decorators-7.29.7.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "f0368ab6eae519a0c53295a24177750d1c763e1533e0819b2b0a719d95b1ad07"
 size = 3814
 source = "https://registry.npmjs.org/@babel/plugin-syntax-decorators/-/plugin-syntax-decorators-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-syntax-import-assertions-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "cd5072b6634bacc8d41b4e4f151868fd0bf1feabb0177721cf4809bf0d0e86b7"
+size = 2590
+source = "https://registry.npmjs.org/@babel/plugin-syntax-import-assertions/-/plugin-syntax-import-assertions-7.29.7.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8612,12 +8842,562 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "babel-plugin-syntax-unicode-sets-regex-7.18.6.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a0cd85926914c4ed7b218824eb3d4c7d5b9035dbae3873412745e512e9e65d92"
+size = 1713
+source = "https://registry.npmjs.org/@babel/plugin-syntax-unicode-sets-regex/-/plugin-syntax-unicode-sets-regex-7.18.6.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-arrow-functions-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4677744809acdd847b875f788a1917e9390aa2da0856968df5d7c4fa63dc3aea"
+size = 2611
+source = "https://registry.npmjs.org/@babel/plugin-transform-arrow-functions/-/plugin-transform-arrow-functions-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-async-generator-functions-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1a4e568ee8d906fd39528fe5290fc3ac67e653421039d347ba3307f92bac6398"
+size = 6398
+source = "https://registry.npmjs.org/@babel/plugin-transform-async-generator-functions/-/plugin-transform-async-generator-functions-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-async-to-generator-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "81b3d9977866a03c7aa8f4e10206001fe40f52d2e392ea3e240c8ae68c130a64"
+size = 3102
+source = "https://registry.npmjs.org/@babel/plugin-transform-async-to-generator/-/plugin-transform-async-to-generator-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-block-scoped-functions-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9623f60288930b21e1a4bfb28e4980eea180211fedc9f630d4880faec169c588"
+size = 3055
+source = "https://registry.npmjs.org/@babel/plugin-transform-block-scoped-functions/-/plugin-transform-block-scoped-functions-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-block-scoping-7.29.11.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8c9132b1ac974151d43966f770a95af5e70aef2269330c79a1c6707e5368bdd6"
+size = 23885
+source = "https://registry.npmjs.org/@babel/plugin-transform-block-scoping/-/plugin-transform-block-scoping-7.29.11.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-class-properties-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "97b788c04b4b6fa0925cdabd45aedd4a7926e7d1a1c7496f4aaa59d17d86edbf"
+size = 2422
+source = "https://registry.npmjs.org/@babel/plugin-transform-class-properties/-/plugin-transform-class-properties-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-class-static-block-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "de6b34528de901bd743727c9d062a7621e5ee382e407dfffcfecda73a0bbc31f"
+size = 7631
+source = "https://registry.npmjs.org/@babel/plugin-transform-class-static-block/-/plugin-transform-class-static-block-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-classes-7.29.11.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f96f39e5cbdbc28c1136ccfd8917f02b7e4b4d58b217bff220334258db7adae7"
+size = 23218
+source = "https://registry.npmjs.org/@babel/plugin-transform-classes/-/plugin-transform-classes-7.29.11.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-computed-properties-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4982a6366ddc550cb0035d9766dd24efc62998cb89dd3b8936e2f37af4b9c53a"
+size = 6743
+source = "https://registry.npmjs.org/@babel/plugin-transform-computed-properties/-/plugin-transform-computed-properties-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-destructuring-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "61a8face10224394f3c91e53435a317d9c3a48163bdb31ba78edef32b715d043"
+size = 20090
+source = "https://registry.npmjs.org/@babel/plugin-transform-destructuring/-/plugin-transform-destructuring-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-dotall-regex-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "55b0ac0a1ba97a485a7f4647c43d2e37dd805257dad71ed5ba441b681803a7eb"
+size = 2096
+source = "https://registry.npmjs.org/@babel/plugin-transform-dotall-regex/-/plugin-transform-dotall-regex-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-duplicate-keys-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "67852359d5494889f7cef483d0a89f69076020d203f6f7ddde918082d8fe08b9"
+size = 3289
+source = "https://registry.npmjs.org/@babel/plugin-transform-duplicate-keys/-/plugin-transform-duplicate-keys-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-duplicate-named-capturing-groups-regex-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "05d6574db9d47c5b2f67dc98f32f6b0daca673e066dc7df86909c1634d9b120b"
+size = 2450
+source = "https://registry.npmjs.org/@babel/plugin-transform-duplicate-named-capturing-groups-regex/-/plugin-transform-duplicate-named-capturing-groups-regex-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-dynamic-import-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f560e5272be13edcd7307b579c9ed3be74bcc4a876120cbea51a241af0455b49"
+size = 2711
+source = "https://registry.npmjs.org/@babel/plugin-transform-dynamic-import/-/plugin-transform-dynamic-import-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-explicit-resource-management-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4d3882cf3d842eb7b3dc42ef05f046ca46c4c2c6bdd92dd3ff9b9281ecc7ebf9"
+size = 7592
+source = "https://registry.npmjs.org/@babel/plugin-transform-explicit-resource-management/-/plugin-transform-explicit-resource-management-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-exponentiation-operator-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2f5b1f6976230b289ddfb3600c54d4428c25d4f4c31543943d9529068d46fc8a"
+size = 4143
+source = "https://registry.npmjs.org/@babel/plugin-transform-exponentiation-operator/-/plugin-transform-exponentiation-operator-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-export-namespace-from-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "87e0d85155cec08b6cfc32a6051490e43d24215f1218d17f85ebdf704d7794c7"
+size = 3133
+source = "https://registry.npmjs.org/@babel/plugin-transform-export-namespace-from/-/plugin-transform-export-namespace-from-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-for-of-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f776fc9fc219e86ed3ed3b6550171a32ca18cb7105705a98d2e2e9e6b5e103ab"
+size = 11369
+source = "https://registry.npmjs.org/@babel/plugin-transform-for-of/-/plugin-transform-for-of-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-function-name-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "74a23ee39064d10e29eb048de7d889f9b74672042ddf38c8905cbc6349763cea"
+size = 2856
+source = "https://registry.npmjs.org/@babel/plugin-transform-function-name/-/plugin-transform-function-name-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-json-strings-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1b0ceba6be30d60932ed3651a8ca1c93bc08e226ed9ccf2da18b524d0e1f264c"
+size = 2784
+source = "https://registry.npmjs.org/@babel/plugin-transform-json-strings/-/plugin-transform-json-strings-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-literals-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "7ab6b8769ad18234f553a4a260bf171980fc288688cbf807fb7d7eb2b3d8532f"
+size = 2209
+source = "https://registry.npmjs.org/@babel/plugin-transform-literals/-/plugin-transform-literals-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-logical-assignment-operators-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4d65323a31457308bbadb1b26de883b067da3b4d83098b28dd6fec5eb3fa6abb"
+size = 3313
+source = "https://registry.npmjs.org/@babel/plugin-transform-logical-assignment-operators/-/plugin-transform-logical-assignment-operators-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-member-expression-literals-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "11a21ee319021babd22b2f83c0d79f295d5eef5ebe1e510e402bdce6af83b7f7"
+size = 2339
+source = "https://registry.npmjs.org/@babel/plugin-transform-member-expression-literals/-/plugin-transform-member-expression-literals-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-modules-amd-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "19d3b53e400b2dc012e7e7a404edb87ff4e0be2005bd8067ab007e3979ce5d13"
+size = 6339
+source = "https://registry.npmjs.org/@babel/plugin-transform-modules-amd/-/plugin-transform-modules-amd-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-modules-commonjs-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "caaac4fe7cf2b3f66a6c8ae5c1dba89b9ac61bfc15134b68ab951e16f8398919"
+size = 11410
+source = "https://registry.npmjs.org/@babel/plugin-transform-modules-commonjs/-/plugin-transform-modules-commonjs-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-modules-systemjs-7.29.8.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "04bcb8b3079496b0ae9e033e33739cc81a930be529f0b651c2a196a525e1e0f2"
+size = 15087
+source = "https://registry.npmjs.org/@babel/plugin-transform-modules-systemjs/-/plugin-transform-modules-systemjs-7.29.8.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-modules-umd-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c37477de912567141e33b45e727d4e2ef7dbe68018c460b096fe67accf71a84d"
+size = 7188
+source = "https://registry.npmjs.org/@babel/plugin-transform-modules-umd/-/plugin-transform-modules-umd-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-named-capturing-groups-regex-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5dd45c7c43d9f5dd4bb87881dfc087ae39a37ba123da812e7da7ddca528ffdbc"
+size = 2290
+source = "https://registry.npmjs.org/@babel/plugin-transform-named-capturing-groups-regex/-/plugin-transform-named-capturing-groups-regex-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-new-target-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6ea541f4c0cce866947363f89f84879820a735075488ed33a06cac8f2d003b5b"
+size = 3681
+source = "https://registry.npmjs.org/@babel/plugin-transform-new-target/-/plugin-transform-new-target-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-nullish-coalescing-operator-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2c46ba55d487ee57277611375b3c424d3bfbba3ad33a7005f3f1a8a03f6a5604"
+size = 3906
+source = "https://registry.npmjs.org/@babel/plugin-transform-nullish-coalescing-operator/-/plugin-transform-nullish-coalescing-operator-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-numeric-separator-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "bae9ec7ce9f7f1f0d196dc998ef0c14350733b63fb96414ed67fbee81cdc004d"
+size = 2615
+source = "https://registry.npmjs.org/@babel/plugin-transform-numeric-separator/-/plugin-transform-numeric-separator-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-object-rest-spread-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6aa0fd89c84558d47d23507d693a977a84785357f042d216ada403ca3a0dd7d9"
+size = 22014
+source = "https://registry.npmjs.org/@babel/plugin-transform-object-rest-spread/-/plugin-transform-object-rest-spread-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-object-super-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9b947720ea70f84afc1fe45e18a640bc15ee2892e532183bf3abcdec5c43a971"
+size = 3569
+source = "https://registry.npmjs.org/@babel/plugin-transform-object-super/-/plugin-transform-object-super-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-optional-catch-binding-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "66287fd2e21c3993e7d3ecc7e17a108817d172bf4b438f1fb51f405eb0d98a68"
+size = 2350
+source = "https://registry.npmjs.org/@babel/plugin-transform-optional-catch-binding/-/plugin-transform-optional-catch-binding-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-optional-chaining-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c931701dff28a6b39230cc8dc068daa3b1c47a6e6feba95211b1179285e987ba"
+size = 10457
+source = "https://registry.npmjs.org/@babel/plugin-transform-optional-chaining/-/plugin-transform-optional-chaining-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-parameters-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "22b07e51ddb06e841ead2e398b60684760e752fe1ea59f3934acc43b63a53d7d"
+size = 17365
+source = "https://registry.npmjs.org/@babel/plugin-transform-parameters/-/plugin-transform-parameters-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-private-methods-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "db4fd3ee49696c9b539d5823fdb6564e69c60f0d3abcbdf57989db3fccce0dbb"
+size = 2384
+source = "https://registry.npmjs.org/@babel/plugin-transform-private-methods/-/plugin-transform-private-methods-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-private-property-in-object-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "e26c43ca590e44b1763c4377ca0185275d01c34093c7eba76b330dfb9be90c78"
+size = 6317
+source = "https://registry.npmjs.org/@babel/plugin-transform-private-property-in-object/-/plugin-transform-private-property-in-object-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-property-literals-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "eae9a8b4c4a65ddee6b94a58aa2b6a4166457459aa902255e7c47302013e1838"
+size = 2294
+source = "https://registry.npmjs.org/@babel/plugin-transform-property-literals/-/plugin-transform-property-literals-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-regenerator-7.29.8.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c4a13c5efa3a1fc10a60c9558924df3ec0729dff7f8d18b551f77c6ee2077dab"
+size = 46143
+source = "https://registry.npmjs.org/@babel/plugin-transform-regenerator/-/plugin-transform-regenerator-7.29.8.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-regexp-modifiers-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d6fe02d689b25989d31b6e5ea17c2fe82f932e2b9c333f4dd2edcd9e4265b181"
+size = 2092
+source = "https://registry.npmjs.org/@babel/plugin-transform-regexp-modifiers/-/plugin-transform-regexp-modifiers-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-reserved-words-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "ec93270aeccbb66d2f4672c7e1c97247135ba3dca776d278ed0684c0bee87374"
+size = 2144
+source = "https://registry.npmjs.org/@babel/plugin-transform-reserved-words/-/plugin-transform-reserved-words-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-shorthand-properties-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "538092e1262867abfb564d57ebc4f6bb272f325fb41ccd4a9c56db4f5bb79b46"
+size = 2738
+source = "https://registry.npmjs.org/@babel/plugin-transform-shorthand-properties/-/plugin-transform-shorthand-properties-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-spread-7.29.11.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "489e6a47573a55cd87de21fdc60a107d6e86cb48e8a157b9b838be2fc5d04e83"
+size = 6688
+source = "https://registry.npmjs.org/@babel/plugin-transform-spread/-/plugin-transform-spread-7.29.11.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-sticky-regex-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2ce0e76721c0bb2a0d54487d6f0295371b02c8f981d131a1f0484290ba53c5d6"
+size = 2298
+source = "https://registry.npmjs.org/@babel/plugin-transform-sticky-regex/-/plugin-transform-sticky-regex-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-template-literals-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d1d913c1b685efa64bab22bf8b69287391bfbc90a8961f08748cc7a40ef679a4"
+size = 5420
+source = "https://registry.npmjs.org/@babel/plugin-transform-template-literals/-/plugin-transform-template-literals-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-typeof-symbol-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "7c88216d354d1f62acad2a3c9e650f0e5b3b52953bc91071e0401c358ea4d6b5"
+size = 3895
+source = "https://registry.npmjs.org/@babel/plugin-transform-typeof-symbol/-/plugin-transform-typeof-symbol-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "babel-plugin-transform-typescript-7.29.9.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "44c2a20c5b8fd999b645527f5f41d36c4d9fd0eca0abe71661901d63a59a8ab2"
 size = 34069
 source = "https://registry.npmjs.org/@babel/plugin-transform-typescript/-/plugin-transform-typescript-7.29.9.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-unicode-escapes-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "0f68a170526185ea1e9b7e0ba52c7bb481ea7127c6465635fedd5e885d6086bb"
+size = 4722
+source = "https://registry.npmjs.org/@babel/plugin-transform-unicode-escapes/-/plugin-transform-unicode-escapes-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-unicode-property-regex-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "b47c7eebada6bb53483c1fbd2116f1781058017d9b7e5450a89481f5c28a9973"
+size = 2376
+source = "https://registry.npmjs.org/@babel/plugin-transform-unicode-property-regex/-/plugin-transform-unicode-property-regex-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-unicode-regex-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "51edc7c7a32b5b5c10c7a6351426ab99463240cf009aa4ceda5f84ec4270c896"
+size = 2012
+source = "https://registry.npmjs.org/@babel/plugin-transform-unicode-regex/-/plugin-transform-unicode-regex-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-plugin-transform-unicode-sets-regex-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3a90c875f4f410020772a8432d2d02188ad18cf0294c2269cf97251a82a7e7e6"
+size = 2354
+source = "https://registry.npmjs.org/@babel/plugin-transform-unicode-sets-regex/-/plugin-transform-unicode-sets-regex-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-preset-env-7.29.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "37f5b5d4d7574c30c18a81b6a492cef4d88984b6725c7ea2f9778375eb8b03a6"
+size = 35516
+source = "https://registry.npmjs.org/@babel/preset-env/-/preset-env-7.29.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-preset-modules-0.1.6-no-external-plugins.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9ce251831dd069cd7803515c1b705034749e1f1a776c9253e4971e1be1618f89"
+size = 10008
+source = "https://registry.npmjs.org/@babel/preset-modules/-/preset-modules-0.1.6-no-external-plugins.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "babel-runtime-7.29.10.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "178671999a0973c5165e5cec57f49ff4d9dd055523962763a771af6bc7e439b1"
+size = 55269
+source = "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.10.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8658,6 +9438,16 @@ arch = "any"
 sha256 = "f9520efb5fdaeec5d1ada1dfa1372166bc4682d5f157096a24fbe6a3ca31677e"
 size = 124960
 source = "https://registry.npmjs.org/@babel/types/-/types-8.0.6.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "balanced-match-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d854f7abdd0c7a8120cf381e0ad5f972cbd0255f5d987424bd672c8c4fcebcc1"
+size = 2668
+source = "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8742,6 +9532,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "brace-expansion-2.1.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6f4d64fdab4cdc5096d48537f35a6bbb2b8b918abaa4bdb0833e92486f66befc"
+size = 7371
+source = "https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.1.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "brace-expansion-5.0.12.tgz"
 kind = "npm"
 arch = "any"
@@ -8768,6 +9568,16 @@ arch = "any"
 sha256 = "9336d0f09dde62450e27b68a2d421ebd212453b576f14fe855fbbc95828ab5d0"
 size = 18779
 source = "https://registry.npmjs.org/browserslist/-/browserslist-4.29.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "buffer-from-1.1.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9c2b03d59eca8f463a1927e07273ddaa87785fe3f61626c42b005540e962e343"
+size = 2313
+source = "https://registry.npmjs.org/buffer-from/-/buffer-from-1.1.2.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8808,6 +9618,36 @@ arch = "any"
 sha256 = "243841e7a895205b7984be00bfd162aab703423d878a4837367e617033689a02"
 size = 53414
 source = "https://registry.npmjs.org/@cacheable/utils/-/utils-2.5.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "call-bind-1.0.9.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "05d8d0c559ee3207fb9bd6de835633bfac5339c31b50968ed976d78251823f75"
+size = 8050
+source = "https://registry.npmjs.org/call-bind/-/call-bind-1.0.9.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "call-bind-apply-helpers-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "073e9ff9dbabedf5c128020a677381e9f92c90188d118830b30a7656a7c37d2c"
+size = 6067
+source = "https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "call-bound-1.0.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "32086f492fedf1b9b34811f2ee50ca2cca53da5c783f7cd5f939d3f1e86bbd32"
+size = 6382
+source = "https://registry.npmjs.org/call-bound/-/call-bound-1.0.4.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -8872,6 +9712,26 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "commander-2.20.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3c02903de017a98d4dc3fe2bed4900beb0d04cf7b679dca0915fd8c759652b55"
+size = 18702
+source = "https://registry.npmjs.org/commander/-/commander-2.20.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "common-tags-1.8.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9ac08e6889027d60b21092c429f69ed3dfa8acfe6d8ac79a0317efd432afe277"
+size = 48428
+source = "https://registry.npmjs.org/common-tags/-/common-tags-1.8.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "confbox-0.1.8.tgz"
 kind = "npm"
 arch = "any"
@@ -8922,12 +9782,32 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "core-js-compat-3.51.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1da2aefefff3c6c0744866db48d1b794e9a637a1cb07cd185a1d32d46230ac22"
+size = 72040
+source = "https://registry.npmjs.org/core-js-compat/-/core-js-compat-3.51.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "cross-spawn-7.0.6.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "188c320cdc413adfec03098fda72af7a9b02152ba13d3a8f87f172d93ced38ea"
 size = 6255
 source = "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "crypto-random-string-2.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5568339dadf0c073bb4380c1f59a1c537045c2edaac445858d1127d6f9efcfaa"
+size = 1902
+source = "https://registry.npmjs.org/crypto-random-string/-/crypto-random-string-2.0.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9032,6 +9912,36 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "data-view-buffer-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "28ad2e951d40c48e52fd58caf873d721cd8735cbad0b2b5641e7298cac5677c8"
+size = 4903
+source = "https://registry.npmjs.org/data-view-buffer/-/data-view-buffer-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "data-view-byte-length-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "bed046edc7cf71ff00ceb68f950f1fbcf1099a151285468a37846617b0186e12"
+size = 4863
+source = "https://registry.npmjs.org/data-view-byte-length/-/data-view-byte-length-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "data-view-byte-offset-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c3604d4e7f1a72926d315ae9056a174cebb71b20011daa861e505d7d5ba36441"
+size = 4779
+source = "https://registry.npmjs.org/data-view-byte-offset/-/data-view-byte-offset-1.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "debug-4.4.3.tgz"
 kind = "npm"
 arch = "any"
@@ -9062,6 +9972,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "deepmerge-4.3.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4003a0a348276a95543fa969f561f6b5968629acbbb59d66018dd23e7b8f1d5c"
+size = 8452
+source = "https://registry.npmjs.org/deepmerge/-/deepmerge-4.3.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "default-browser-5.5.1.tgz"
 kind = "npm"
 arch = "any"
@@ -9082,12 +10002,32 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "define-data-property-1.1.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "16304ad73df1364ca8623c28a8969de01cd7189b4f9b05668fadb598f110e4d2"
+size = 8913
+source = "https://registry.npmjs.org/define-data-property/-/define-data-property-1.1.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "define-lazy-prop-3.0.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "bbe9fe67a229c64ff9b8c77ace12278e2d44048a2a5af96e5fc95abbc94c49b5"
 size = 2063
 source = "https://registry.npmjs.org/define-lazy-prop/-/define-lazy-prop-3.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "define-properties-1.2.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5de7e3804fadee9d773cd494b695e6efedfee8837e751fd9b9b77c3e9c6b40f4"
+size = 5203
+source = "https://registry.npmjs.org/define-properties/-/define-properties-1.2.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9112,12 +10052,32 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "dunder-proto-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "ed1342228c82c10df9921c59d684df516a0cd6ed25b61e5f9d6330895326cfdb"
+size = 5049
+source = "https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "editorconfig-3.0.2.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "f7df2a485de4c64d4ce676270fb9eff6d007ac2f865974a278e4e87b483e0cde"
 size = 12907
 source = "https://registry.npmjs.org/editorconfig/-/editorconfig-3.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "ejs-3.1.10.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "990ad60970b439f79eba9cad9e58f039471ec003f57f4e06e6a9a3fdc9e4bb95"
+size = 42688
+source = "https://registry.npmjs.org/ejs/-/ejs-3.1.10.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9172,12 +10132,82 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "es-abstract-1.24.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2af4b50ad83ec8f6b17d45ac66b72ad5dccc160866c119d4cbae5698fc35ac1c"
+size = 235599
+source = "https://registry.npmjs.org/es-abstract/-/es-abstract-1.24.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "es-abstract-get-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "629e2aa8ac539f0b0cbd3a276df6243b6fb49be6feede0636a084c499ac430b1"
+size = 6103
+source = "https://registry.npmjs.org/es-abstract-get/-/es-abstract-get-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "es-define-property-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5986b8b13121340a8b0d5c7d8f0f961aa80ef3a74515ca9cb7a78d86ed0385f7"
+size = 4431
+source = "https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "es-errors-1.3.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d14dd1c35b4bd3b8aca3219fd3627eb7f3eb49cf6b4c8a7ca58b91fd7a190993"
+size = 5338
+source = "https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "es-module-lexer-2.3.2.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "99b4da5f3bd7cc4483f3d892ee9037b10a1da26ac5bec374038cf0bd4a52e1a7"
 size = 59919
 source = "https://registry.npmjs.org/es-module-lexer/-/es-module-lexer-2.3.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "es-object-atoms-1.1.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f295c5df6751c65b4b9492b03c88fab5e13419de28a51ecdf17e693b4a421af0"
+size = 4820
+source = "https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "es-set-tostringtag-2.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5675f51a5c33ee402bff8a2a341a0390f85e82d3c199859244d2f67091b0b93d"
+size = 5583
+source = "https://registry.npmjs.org/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "es-to-primitive-1.3.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8b265f8b4c58a5b25d2a9a10a9256acca9b49ddb89a34ae49cce9c32888ae112"
+size = 10812
+source = "https://registry.npmjs.org/es-to-primitive/-/es-to-primitive-1.3.4.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9392,6 +10422,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "eta-4.6.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "323cbc46707186a5ff3b914bdf6bacc6c55e6245d59780dd9e53b8967efea0ac"
+size = 55555
+source = "https://registry.npmjs.org/eta/-/eta-4.6.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "exodus-bytes-1.16.0.tgz"
 kind = "npm"
 arch = "any"
@@ -9472,6 +10512,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "fast-uri-3.1.9.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4f5a67f7b61110aae7b3ad38e806627f5712f4c150bd38eb804a562e69a9ee5e"
+size = 50086
+source = "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "fast-wrap-ansi-0.2.2.tgz"
 kind = "npm"
 arch = "any"
@@ -9498,6 +10548,16 @@ arch = "any"
 sha256 = "941235c20a7060285e2d85777a03864d194b2f4bbe54b9730c8b026a62e2ace9"
 size = 20125
 source = "https://registry.npmjs.org/file-entry-cache/-/file-entry-cache-11.1.5.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "filelist-1.0.6.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "126370275e0de6aa67815545aabded7b540454f293e6462d541410954874f003"
+size = 6677
+source = "https://registry.npmjs.org/filelist/-/filelist-1.0.6.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9582,6 +10642,26 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "for-each-0.3.5.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4bd2cfc8e674c93cf7abb3bd3d6fd8e388fa10324bec011223a8fa4f287185d1"
+size = 8133
+source = "https://registry.npmjs.org/for-each/-/for-each-0.3.5.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "foreground-child-3.3.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "af9cca5bb050049cadc01bf4a01af51bf0bc09aa209aa6c4458b45cb55c1673e"
+size = 12526
+source = "https://registry.npmjs.org/foreground-child/-/foreground-child-3.3.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "formkit-auto-animate-0.10.0.tgz"
 kind = "npm"
 arch = "any"
@@ -9592,12 +10672,62 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "fs-extra-9.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3d70f8a1d1eca124c6180c8d7483cd7080c8586ff73939f9ca3086c9885fd13a"
+size = 33668
+source = "https://registry.npmjs.org/fs-extra/-/fs-extra-9.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "function-bind-1.1.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "704402651b02a1454f17d445fc7dd716efc282d059407126d58ef30a47e807aa"
+size = 9799
+source = "https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "function.prototype.name-1.2.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2215d1ae82eea71988cbec916db366d2485dfd89d70888698d6fa34c267b8a90"
+size = 10226
+source = "https://registry.npmjs.org/function.prototype.name/-/function.prototype.name-1.2.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "functions-have-names-1.2.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3be0c99c006f7c53093e3f6a56a1128f1a72fec3b041ec585a4175b809fab1dc"
+size = 6003
+source = "https://registry.npmjs.org/functions-have-names/-/functions-have-names-1.2.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "fuse.js-7.5.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "076e7375510cd2f40b86108cd7d87534cf3b32682e80df23cd2ba6f25737f168"
 size = 113150
 source = "https://registry.npmjs.org/fuse.js/-/fuse.js-7.5.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "generator-function-2.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "817d539f17b5c53295c82f50380c4c79608a15d70f753d26496cdf1a194acb66"
+size = 4441
+source = "https://registry.npmjs.org/generator-function/-/generator-function-2.0.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9632,6 +10762,56 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "get-intrinsic-1.3.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "662e27e54e00fe46fbb08f9f4aacb054e3695dbe72cc14b436613fbcfb780544"
+size = 13800
+source = "https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "get-own-enumerable-property-symbols-3.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "bbe13b183477c86de82cefe8eea81424ac2efd7486c008c9e6f1653667262054"
+size = 2273
+source = "https://registry.npmjs.org/get-own-enumerable-property-symbols/-/get-own-enumerable-property-symbols-3.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "get-proto-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "eb2cc52afb1f1fd82c5fc2a58c2380f0f16fdcdb5631538f3c66887435d70681"
+size = 4474
+source = "https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "get-symbol-description-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c91174bcb11cfbd59deb0ccf06d08c470909a5600d3ebe9c1d971828d12cd8ce"
+size = 6452
+source = "https://registry.npmjs.org/get-symbol-description/-/get-symbol-description-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "glob-11.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8816e244d245d86a1b8adf9ed0bf61c9665dbb1ee7b00dd6b3283f3ac0393bfb"
+size = 74669
+source = "https://registry.npmjs.org/glob/-/glob-11.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "glob-13.0.6.tgz"
 kind = "npm"
 arch = "any"
@@ -9652,12 +10832,102 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "globalthis-1.0.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "de98da383c6f5c2ae39c847cedd2a2e4fd4ba344312c4309d8cee6a3a07076eb"
+size = 8504
+source = "https://registry.npmjs.org/globalthis/-/globalthis-1.0.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "gopd-1.2.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d536d0de4dd285dc1468fbb7f39334a47ee0eec9c27f9b626a6e71466c9fda82"
+size = 4584
+source = "https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "graceful-fs-4.2.11.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3961374aa161e6fed80d6f4b6aaf2fb7eafd2c9e5be34e865b375f0114dd099c"
+size = 9804
+source = "https://registry.npmjs.org/graceful-fs/-/graceful-fs-4.2.11.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "has-bigints-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4312b2ec05bff4cf50d8086bd79e429a9e2a81c660dd732e6dcda0cbd0b9d49b"
+size = 5837
+source = "https://registry.npmjs.org/has-bigints/-/has-bigints-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "has-property-descriptors-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "0219bbd8f32e268eeb6efff55a2c6ff2d502098f49c583ff023b2d9d5a8bfa87"
+size = 4429
+source = "https://registry.npmjs.org/has-property-descriptors/-/has-property-descriptors-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "has-proto-1.2.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "fade2c30ade4f39fb2293538e6f827ce08accf0f40cdc942a9c382cd2484a9df"
+size = 5434
+source = "https://registry.npmjs.org/has-proto/-/has-proto-1.2.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "has-symbols-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "4460c7532f28b8df2ddc9a1ec17816d43c24d4b9591dc6c5936b82f7f86ae7c5"
+size = 8059
+source = "https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "has-tostringtag-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "dc1c74e3f1179a6271f84747d72c89f258aa46ad3e6464fae0e41737a7f0ef7b"
+size = 6465
+source = "https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "hashery-1.5.1.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "9a174c770b98d20b26e16a6563b37f79d53d3bcef6dadcf08507dd4993158d0f"
 size = 67625
 source = "https://registry.npmjs.org/hashery/-/hashery-1.5.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "hasown-2.0.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "e9d2b03f95573600e1c13124ce618e3142ed2c538d164595bedcd4408b8a4e4c"
+size = 4608
+source = "https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9762,6 +11032,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "idb-7.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6a0bf2d53fc943a1241735d6f1e40f70c7d968636b80ad58f90d00877e0a7131"
+size = 17511
+source = "https://registry.npmjs.org/idb/-/idb-7.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "ignore-5.3.2.tgz"
 kind = "npm"
 arch = "any"
@@ -9862,6 +11142,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "internal-slot-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1849bc0bc00b8049bfccd7d42c3a1f86221a966d4cab35c029319d65b38a388c"
+size = 7836
+source = "https://registry.npmjs.org/internal-slot/-/internal-slot-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "internationalized-date-3.12.4.tgz"
 kind = "npm"
 arch = "any"
@@ -9882,6 +11172,86 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "is-array-buffer-3.0.5.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "e199725bf272b3088568b3309e918ce623e616f005b43e23b132182b58d791ef"
+size = 6323
+source = "https://registry.npmjs.org/is-array-buffer/-/is-array-buffer-3.0.5.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-async-function-2.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6cf446960f88f71ecd10d2810336f1c4e51102f7af4bf19dd5c4f6fea7105707"
+size = 8157
+source = "https://registry.npmjs.org/is-async-function/-/is-async-function-2.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-bigint-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3380f7a296bcd1d9da6db3087f77a2553061e5d93a1ebe3758db3fe03072691e"
+size = 6689
+source = "https://registry.npmjs.org/is-bigint/-/is-bigint-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-boolean-object-1.2.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8e0e688c1073d55353616f99ba5a09796e16cc4b0f08840066cea8a79cff612e"
+size = 9108
+source = "https://registry.npmjs.org/is-boolean-object/-/is-boolean-object-1.2.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-callable-1.2.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1b5c6e4e8ab142a6857fca2fb79d880ba64f2c4ad87907b583934d04b503c3a1"
+size = 9896
+source = "https://registry.npmjs.org/is-callable/-/is-callable-1.2.7.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-core-module-2.17.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "cd58136125b52514f55031b7e8529a68f357b633e90f99b4804b733a89dfe271"
+size = 10253
+source = "https://registry.npmjs.org/is-core-module/-/is-core-module-2.17.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-data-view-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "da85f7e762877cd22d3c7da2c86371c9826cfcec2af57435b0924a36442fb080"
+size = 5343
+source = "https://registry.npmjs.org/is-data-view/-/is-data-view-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-date-object-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "7f5706a6c60e16ac23bba98ce6f30b05128dfbe07b2bcfd8235a9995fe030256"
+size = 8567
+source = "https://registry.npmjs.org/is-date-object/-/is-date-object-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "is-docker-3.0.0.tgz"
 kind = "npm"
 arch = "any"
@@ -9892,12 +11262,42 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "is-document.all-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2ed4d2257b7d3f4d8c15599d74035ccbe736d0ed501c61f20c7ef0af3bd02e58"
+size = 4217
+source = "https://registry.npmjs.org/is-document.all/-/is-document.all-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "is-extglob-2.1.1.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "8c5d4286146ad62fc1096981700ce1c22a167708926fca01f9ca74f9bb50bc19"
 size = 2663
 source = "https://registry.npmjs.org/is-extglob/-/is-extglob-2.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-finalizationregistry-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3287c872bfa85c997e9018a1258fb6b954eea9b5db584dd716cc6741f760cae8"
+size = 6315
+source = "https://registry.npmjs.org/is-finalizationregistry/-/is-finalizationregistry-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-generator-function-1.1.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "11b6db078092427ac985003432e9ae1fad56d1df398ad87a02b8ce1b81d803d0"
+size = 11594
+source = "https://registry.npmjs.org/is-generator-function/-/is-generator-function-1.1.2.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9932,12 +11332,62 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "is-map-2.0.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9b981d8ca28db4343aa5b285d20342a175ef34ae25840a302c1e39d3fcb6e98f"
+size = 7928
+source = "https://registry.npmjs.org/is-map/-/is-map-2.0.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-module-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "22bf997e4deeb4a29682d4235c9abfea0b183810bbc9baab1edc858afbc2512c"
+size = 1736
+source = "https://registry.npmjs.org/is-module/-/is-module-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-negative-zero-2.0.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f9d424a84182460185f4e4a8ca11630148ed48e47e4c539e40686311625c1a3a"
+size = 9383
+source = "https://registry.npmjs.org/is-negative-zero/-/is-negative-zero-2.0.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "is-node-process-1.2.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "810d5c86ac247ffbfab3dcdee3cef95fb830e1f5eea9674858e8dcd6de4accba"
 size = 2199
 source = "https://registry.npmjs.org/is-node-process/-/is-node-process-1.2.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-number-object-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5801fb3fd5d48e12fbf5cd76226ac18033c76a0fb35cb97026a9e5053ecadc4e"
+size = 8796
+source = "https://registry.npmjs.org/is-number-object/-/is-number-object-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-obj-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3339a6cef2426d08f1e12d6268292c7ecbe8389f79559fd758e1da7f16846e8f"
+size = 1518
+source = "https://registry.npmjs.org/is-obj/-/is-obj-1.0.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9952,6 +11402,116 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "is-regex-1.2.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a73e499153621af82d1f0f1ba77f21a01f95612b09d50d57253fc9e123a98b0d"
+size = 12196
+source = "https://registry.npmjs.org/is-regex/-/is-regex-1.2.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-regexp-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6280cc2ce40aa266a936851739853fc37853a56b8c3f7feff08911e3f07a78ed"
+size = 748
+source = "https://registry.npmjs.org/is-regexp/-/is-regexp-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-set-2.0.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3ee20ceea3b279a42646c98df116e4534bc1bb4a5e6b9a395092e7029e9221d7"
+size = 7653
+source = "https://registry.npmjs.org/is-set/-/is-set-2.0.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-shared-array-buffer-1.0.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "25a1adc92d64dcd3a153f336b452e7ea8e200aa9e9e8ce8cb8d05674f8b6878d"
+size = 6324
+source = "https://registry.npmjs.org/is-shared-array-buffer/-/is-shared-array-buffer-1.0.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-stream-2.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3501ff72a20b78f1a2170a4982d82d9a71d16b99a935bec9787f1c486d61b6d7"
+size = 2222
+source = "https://registry.npmjs.org/is-stream/-/is-stream-2.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-string-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3e36bf072a5561d2440fe7cea5bc79754c3c8110650e94c960842f08d328023e"
+size = 8542
+source = "https://registry.npmjs.org/is-string/-/is-string-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-symbol-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "0f008bf151bb061999f6bf3324b37d5859695865b34773cc34e6f7669999c8a5"
+size = 9572
+source = "https://registry.npmjs.org/is-symbol/-/is-symbol-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-typed-array-1.1.15.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d1ef6229208ce395c816f88637e45b970f6d742d616d3c980fb0dbb679cb7690"
+size = 7454
+source = "https://registry.npmjs.org/is-typed-array/-/is-typed-array-1.1.15.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-weakmap-2.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f18a4e9f7f9f15c07aae52b9d0e98ed3c0f0d937a970ae29417ee313eb55a997"
+size = 7794
+source = "https://registry.npmjs.org/is-weakmap/-/is-weakmap-2.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-weakref-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "86c24711a2424e7d5e9842d881ddb7b8cd1fab5a13a4a6eeb46869788d78678f"
+size = 6265
+source = "https://registry.npmjs.org/is-weakref/-/is-weakref-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "is-weakset-2.0.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "eccb40f9397738297c0d0af831f668f860f91ec2ac7107783382fde91ac5e745"
+size = 7471
+source = "https://registry.npmjs.org/is-weakset/-/is-weakset-2.0.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "is-wsl-3.1.1.tgz"
 kind = "npm"
 arch = "any"
@@ -9962,12 +11522,52 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "isaacs-cliui-9.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5b73422eadcd1784bad03303830ee818c22deb64d21b925f767b5161e514ed77"
+size = 109508
+source = "https://registry.npmjs.org/@isaacs/cliui/-/cliui-9.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "isarray-2.0.5.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "72bae463b81a604b4a118c00012c76ee9b8d155b9da62d1f362876c9f8b5f793"
+size = 1859
+source = "https://registry.npmjs.org/isarray/-/isarray-2.0.5.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "isexe-2.0.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "47cfe872e088e28c53b736fef305324b57cc1cfc9f72a9b0f769f92731cb8359"
 size = 3756
 source = "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "jackspeak-4.2.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f4154fec0865809b835720573c90bf4f5bdb37e974457eac89acb0f978068c6f"
+size = 156182
+source = "https://registry.npmjs.org/jackspeak/-/jackspeak-4.2.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "jake-10.9.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a64270f370130e80782ce3911a74d6729c8e346a4c84dfb21596b233156efad7"
+size = 40521
+source = "https://registry.npmjs.org/jake/-/jake-10.9.4.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -9998,6 +11598,16 @@ arch = "any"
 sha256 = "db52f9f62558baab13353dd39e3200750fc33e6a129a575b46226f493776e230"
 size = 9622
 source = "https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "jridgewell-source-map-0.3.11.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "002115a6e70a202b154333b911f30575aa0164e865a83fb1c766047a579d3ce5"
+size = 7371
+source = "https://registry.npmjs.org/@jridgewell/source-map/-/source-map-0.3.11.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10082,6 +11692,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "json-schema-traverse-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "023222622df29fc274bde5d3590e47aa1d4a8e3c1d6e2aba029948ed79799b21"
+size = 6074
+source = "https://registry.npmjs.org/json-schema-traverse/-/json-schema-traverse-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "json-stable-stringify-without-jsonify-1.0.1.tgz"
 kind = "npm"
 arch = "any"
@@ -10098,6 +11718,26 @@ arch = "any"
 sha256 = "08afb33db600d11fc89b98fac4054f19d5d3e0fe527063116150e1ecc2d2377b"
 size = 50318
 source = "https://registry.npmjs.org/json5/-/json5-2.2.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "jsonfile-6.2.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6c1ae1dbfc6c518b10858d2e37c31d31e1fb39eaf32d77c10f1d84c573540d36"
+size = 3519
+source = "https://registry.npmjs.org/jsonfile/-/jsonfile-6.2.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "jsonpointer-5.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "72c2fe2b1034905ed19b2477ccea0167a8490f1ff4e306f3a63a74c7a2ef1e10"
+size = 2771
+source = "https://registry.npmjs.org/jsonpointer/-/jsonpointer-5.0.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10138,6 +11778,16 @@ arch = "any"
 sha256 = "22aed52913a114f4d2d32ca746fc8af03ab682b1e24236247d374984dc3c9eb2"
 size = 8955
 source = "https://registry.npmjs.org/kolorist/-/kolorist-1.8.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "leven-3.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "7883560bc4f2c96d054ab98603a0b56ddee55f99b9945569e27919b7013f6ecd"
+size = 2496
+source = "https://registry.npmjs.org/leven/-/leven-3.1.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10202,6 +11852,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "lodash.debounce-4.0.8.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a518384c6f5694f12c752ff708869ce5790c32dbf01a47acdd53546be0980ba0"
+size = 5209
+source = "https://registry.npmjs.org/lodash.debounce/-/lodash.debounce-4.0.8.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "lru-cache-11.5.3.tgz"
 kind = "npm"
 arch = "any"
@@ -10262,6 +11922,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "math-intrinsics-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "b8c2c35575493dc086df88cfc468a9e2651b6617336480ab3f00fcf853f443a7"
+size = 6355
+source = "https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "mdn-data-2.27.1.tgz"
 kind = "npm"
 arch = "any"
@@ -10278,6 +11948,16 @@ arch = "any"
 sha256 = "5a3d2c8074a28229665727e47b8a1090941856a7962905efe05d20d3760355f8"
 size = 117068
 source = "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "minimatch-5.1.9.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "67e7dacfba9fcabb6ac661620b67e6c22600b4aa56ffa14431cbdfdeebbd4cfe"
+size = 14405
+source = "https://registry.npmjs.org/minimatch/-/minimatch-5.1.9.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10382,6 +12062,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "napi-rs-lzma-linux-x64-gnu-1.5.1.tgz"
+kind = "npm"
+arch = "x86_64"
+sha256 = "e69ca2a96510be330953f5b04b1d74617e7ce5d4487db4876c4b02b8364ef7e7"
+size = 637261
+source = "https://registry.npmjs.org/@napi-rs/lzma-linux-x64-gnu/-/lzma-linux-x64-gnu-1.5.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "natural-compare-1.4.0.tgz"
 kind = "npm"
 arch = "any"
@@ -10438,6 +12128,36 @@ arch = "any"
 sha256 = "45dc0a2bc34205656c0fbe8374c725c04b71b40e739b74c9fc763480c8063642"
 size = 8576
 source = "https://registry.npmjs.org/nth-check/-/nth-check-2.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "object-inspect-1.13.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8324967a3afd8a45b0401e3554aebc1843f493bec46a89a7ce8cf072e62e90bf"
+size = 28026
+source = "https://registry.npmjs.org/object-inspect/-/object-inspect-1.13.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "object-keys-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9678d9055619767c8a134033709e88a6e0a19600f3d3f2cda40acdfd75e7f212"
+size = 7677
+source = "https://registry.npmjs.org/object-keys/-/object-keys-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "object.assign-4.1.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "08e4dcd218f7ac619100ac3d3bb76b54c66257cabf0b2409dbfbb6dff01bfcf3"
+size = 20235
+source = "https://registry.npmjs.org/object.assign/-/object.assign-4.1.7.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10522,6 +12242,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "own-keys-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "93536936dfcadc28eb1c301c8808fe92d3d0c216a6b855a702340a3587bd5219"
+size = 5606
+source = "https://registry.npmjs.org/own-keys/-/own-keys-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "oxc-project-types-0.154.0.tgz"
 kind = "npm"
 arch = "any"
@@ -10548,6 +12278,16 @@ arch = "any"
 sha256 = "2ec11480a90965a753b141be5432d24f4ca98860b844fd1b10cab0a1023423fc"
 size = 3151
 source = "https://registry.npmjs.org/p-locate/-/p-locate-5.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "package-json-from-dist-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "135c483e43689d0e17b1c56dd5e2dfea63a4d4afc749dc7ed6b66b97f7bc4e20"
+size = 5750
+source = "https://registry.npmjs.org/package-json-from-dist/-/package-json-from-dist-1.0.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10618,6 +12358,16 @@ arch = "any"
 sha256 = "4b8999acb914830edcd3c5b8fec632b32c6bc759ac3edc86336f5a9e08ba7b92"
 size = 2258
 source = "https://registry.npmjs.org/path-key/-/path-key-3.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "path-parse-1.0.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a07a198ca727816296616928237bfab6571f211750d798030b3b7a3f4a5473a3"
+size = 2067
+source = "https://registry.npmjs.org/path-parse/-/path-parse-1.0.7.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10722,6 +12472,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "possible-typed-array-names-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c29791211b8e2f181c049247214843292380e4134c140c5105376b7c6ae3e3c7"
+size = 4178
+source = "https://registry.npmjs.org/possible-typed-array-names/-/possible-typed-array-names-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "postcss-8.5.31.tgz"
 kind = "npm"
 arch = "any"
@@ -10758,6 +12518,26 @@ arch = "any"
 sha256 = "14e8fc397f1f852ffda5bed29d012605add8866feff1790b388ad8f7abb8d291"
 size = 9408
 source = "https://registry.npmjs.org/prelude-ls/-/prelude-ls-1.2.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "pretty-bytes-5.6.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "58e836bac85f07177bed7ccc5c085acd8965b5a11215f8a6a21281e3593a01f3"
+size = 3815
+source = "https://registry.npmjs.org/pretty-bytes/-/pretty-bytes-5.6.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "pretty-bytes-6.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "60130b603601c10ec72b9e6f4486703ef9ab18afc7628316c7c53052e9a540e5"
+size = 3617
+source = "https://registry.npmjs.org/pretty-bytes/-/pretty-bytes-6.1.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10812,6 +12592,76 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "reflect.getprototypeof-1.0.10.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3fe0e7744865534beed96452a1e36c0ea522bf96c3463dccdbed5171ced09e1b"
+size = 7601
+source = "https://registry.npmjs.org/reflect.getprototypeof/-/reflect.getprototypeof-1.0.10.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "regenerate-1.5.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "b504a5383bd7163168f6398937bf91b194cf2a4fd7817f4f65b15d825c68c9d3"
+size = 13620
+source = "https://registry.npmjs.org/regenerate/-/regenerate-1.5.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "regenerate-unicode-properties-10.3.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d91fde60e833bd3e091a35a60e8c0774a978df0c9bb91545cb0caaa04b7ab028"
+size = 112382
+source = "https://registry.npmjs.org/regenerate-unicode-properties/-/regenerate-unicode-properties-10.3.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "regexp.prototype.flags-1.5.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "e3336e954c29414c532721aa3f6e1e7f15c26a67a63dd77072d273f8431a0c9f"
+size = 13056
+source = "https://registry.npmjs.org/regexp.prototype.flags/-/regexp.prototype.flags-1.5.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "regexpu-core-6.5.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "bed0a96ffcb40286180ad00c9b863e739737592cacb5dc34080e86e1ccb77272"
+size = 36007
+source = "https://registry.npmjs.org/regexpu-core/-/regexpu-core-6.5.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "regjsgen-0.8.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3c309c8cd138de9b789a342af75fab7f8a2db86b0f32d0f9a862dab9aa8e6de1"
+size = 4693
+source = "https://registry.npmjs.org/regjsgen/-/regjsgen-0.8.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "regjsparser-0.13.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "874aed11eeffe29bee8f70bdd3802015245a765c85bdd916b135e14511aaf093"
+size = 21445
+source = "https://registry.npmjs.org/regjsparser/-/regjsparser-0.13.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "reka-ui-2.11.0.tgz"
 kind = "npm"
 arch = "any"
@@ -10828,6 +12678,16 @@ arch = "any"
 sha256 = "cb694a4965908f7775a0c757f00cf4e624d193cd71d77988fbcca0f597b88d82"
 size = 1816
 source = "https://registry.npmjs.org/require-from-string/-/require-from-string-2.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "resolve-1.22.13.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "06e23bca048b4502161be79dbc3e4403a3bb7ab6dc8e56555db92cbfc6a0e885"
+size = 32777
+source = "https://registry.npmjs.org/resolve/-/resolve-1.22.13.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10882,12 +12742,122 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "rollup-4.66.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5cd474679b204554d73758814d0f75cb292c7270bd6b106b312c372ecaff74a3"
+size = 598059
+source = "https://registry.npmjs.org/rollup/-/rollup-4.66.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "rollup-plugin-babel-6.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "418355adcab87b88a847aa90cb0131ea6ba53ccc9d6408e145f9bc129bb653d0"
+size = 13069
+source = "https://registry.npmjs.org/@rollup/plugin-babel/-/plugin-babel-6.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "rollup-plugin-node-resolve-16.0.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "7d25e2b297ecf73542673e8ce4ca150443c3caf40269406371b94d883e0a7ced"
+size = 39973
+source = "https://registry.npmjs.org/@rollup/plugin-node-resolve/-/plugin-node-resolve-16.0.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "rollup-plugin-replace-6.0.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9ba61b98fd34bf8f392aa51c2a3a56b5429a7c790911aedef36a76d7172f0c3b"
+size = 6378
+source = "https://registry.npmjs.org/@rollup/plugin-replace/-/plugin-replace-6.0.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "rollup-plugin-terser-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "391719f87851851ee3bc582302b352fd67ec44f8ee65d5d67ac11ea7b4cde167"
+size = 6848
+source = "https://registry.npmjs.org/@rollup/plugin-terser/-/plugin-terser-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "rollup-pluginutils-5.5.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d824ded84fd09582654f477653341387c7234c574ac723e1686b548e35730cbe"
+size = 10755
+source = "https://registry.npmjs.org/@rollup/pluginutils/-/pluginutils-5.5.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "rollup-rollup-linux-arm64-gnu-4.66.0.tgz"
+kind = "npm"
+arch = "aarch64"
+sha256 = "b93fc5a0211808e6cfdf7c2a9467c85cebd8aeabe231fc913f4fc112eca277c4"
+size = 889833
+source = "https://registry.npmjs.org/@rollup/rollup-linux-arm64-gnu/-/rollup-linux-arm64-gnu-4.66.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "rollup-rollup-linux-x64-gnu-4.66.0.tgz"
+kind = "npm"
+arch = "x86_64"
+sha256 = "c423d384afa90bfa4028718e0e4c669f60fc2f9db223fc94128f674c90597e4b"
+size = 959381
+source = "https://registry.npmjs.org/@rollup/rollup-linux-x64-gnu/-/rollup-linux-x64-gnu-4.66.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "run-applescript-7.1.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "d29ace7117aaa0d6b119027e9a157c238e6899bbb35d03f508ae8d4fa9ca8c9d"
 size = 2193
 source = "https://registry.npmjs.org/run-applescript/-/run-applescript-7.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "safe-array-concat-1.1.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "54d728bd1e33becd8da7f998b01b589b49a2529ccad24be64be930a884da14f9"
+size = 6842
+source = "https://registry.npmjs.org/safe-array-concat/-/safe-array-concat-1.1.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "safe-push-apply-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "53f5165c3816909c74218dcc0f47999523cf0c64069fb893b89ab9a088deec25"
+size = 4053
+source = "https://registry.npmjs.org/safe-push-apply/-/safe-push-apply-1.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "safe-regex-test-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "e92ad20e8549ef06adab664f8a6e9c0a349e38f34c9548ebb526f24f7d8cf12e"
+size = 5064
+source = "https://registry.npmjs.org/safe-regex-test/-/safe-regex-test-1.1.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10952,12 +12922,52 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "serialize-javascript-7.1.4.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3f0d20c26204656ae5804e37ebf0ae931c2e7a078321fbae1abb405f3db67276"
+size = 9812
+source = "https://registry.npmjs.org/serialize-javascript/-/serialize-javascript-7.1.4.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "set-cookie-parser-3.2.1.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "c2bc4662bb665be0532843fa7c14f1fd1854fef3f7c5ce5adf6a1629052a10cc"
 size = 8043
 source = "https://registry.npmjs.org/set-cookie-parser/-/set-cookie-parser-3.2.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "set-function-length-1.2.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a339df70dfa3507a3fe2137464915212d69a9585d201c253b90f0c13fd952b4a"
+size = 5784
+source = "https://registry.npmjs.org/set-function-length/-/set-function-length-1.2.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "set-function-name-2.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9240e77a97e0532e6eeee5a46df853cf4aa858e2c98c22dd1ffdac8177033ef3"
+size = 6437
+source = "https://registry.npmjs.org/set-function-name/-/set-function-name-2.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "set-proto-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "0e78ebcf75963063993ea6691459133fe8a3f6082904817597c188fb47f70bc7"
+size = 4194
+source = "https://registry.npmjs.org/set-proto/-/set-proto-1.0.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -10982,6 +12992,46 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "side-channel-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "e6edbc8f203901612a3cd938f940ed520333923986d5427b95c87aa1882e7bd5"
+size = 8083
+source = "https://registry.npmjs.org/side-channel/-/side-channel-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "side-channel-list-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "793c94ac215be772757045f8804406578b8cbc1bda7e1cde23011f9145af74f7"
+size = 6135
+source = "https://registry.npmjs.org/side-channel-list/-/side-channel-list-1.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "side-channel-map-1.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3b256b6421300bcc962d891b1588fd4b64e84e339b9c29f78c61b72f2a7116d6"
+size = 5280
+source = "https://registry.npmjs.org/side-channel-map/-/side-channel-map-1.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "side-channel-weakmap-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3b2a54f0c5e7ad898c8f0ffda2a6805fb2cc5d68f53addf0b4a9ec0db9d0d06e"
+size = 5442
+source = "https://registry.npmjs.org/side-channel-weakmap/-/side-channel-weakmap-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "signal-exit-4.1.0.tgz"
 kind = "npm"
 arch = "any"
@@ -11002,6 +13052,36 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "smob-1.6.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "cb895404ec7974707e719e34899f6dabbaea807982a0f6751dfab508fecd807c"
+size = 11090
+source = "https://registry.npmjs.org/smob/-/smob-1.6.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "source-map-0.6.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "bdbca10d17ff5a5802d5acfc7b2f22f9f9bf587632a95650d3c5f513c7092b86"
+size = 199644
+source = "https://registry.npmjs.org/source-map/-/source-map-0.6.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "source-map-0.8.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a4c6ad3393004545f55638f13e1c33a202310002dbd4b806c04743f924e3d882"
+size = 51991
+source = "https://registry.npmjs.org/source-map/-/source-map-0.8.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "source-map-js-1.2.2.tgz"
 kind = "npm"
 arch = "any"
@@ -11012,12 +13092,32 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "source-map-support-0.5.21.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5d9b04ef3e6824fdcf91cfcc03ab427fae486bc6859735805593f51b3554f636"
+size = 26650
+source = "https://registry.npmjs.org/source-map-support/-/source-map-support-0.5.21.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "std-env-4.3.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "472694210ae3770970a33826b283db03ecec5a0fcf3f6df76eccb48695459bf5"
 size = 6608
 source = "https://registry.npmjs.org/std-env/-/std-env-4.3.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "stop-iteration-iterator-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "c30017f9d125d9d2fec5915a600184e727491ed7c278a7cea6f5342c47f32ac8"
+size = 4949
+source = "https://registry.npmjs.org/stop-iteration-iterator/-/stop-iteration-iterator-1.1.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -11042,12 +13142,82 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "string.prototype.matchall-4.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a31229dd36c6727e5f56382c91e5818eccede9768f8dd146a159ab4b1d729765"
+size = 15534
+source = "https://registry.npmjs.org/string.prototype.matchall/-/string.prototype.matchall-4.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "string.prototype.trim-1.2.11.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6d3e41be32beca52452bda7cde32875c4a8bfa292c66a2e1a7d970eb47cf9517"
+size = 11522
+source = "https://registry.npmjs.org/string.prototype.trim/-/string.prototype.trim-1.2.11.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "string.prototype.trimend-1.0.10.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5d5ce027f6360238fe6f5136ea293fdc557ffddd1761bec31cf83c1db704e875"
+size = 8627
+source = "https://registry.npmjs.org/string.prototype.trimend/-/string.prototype.trimend-1.0.10.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "string.prototype.trimstart-1.0.8.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "bcc9cb52ebf0175ee1c79904516ea8a287e1e3de6dc3d3a77e92f8d76b82fb0e"
+size = 7820
+source = "https://registry.npmjs.org/string.prototype.trimstart/-/string.prototype.trimstart-1.0.8.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "stringify-object-3.3.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "f6d24fe8a127756544ff4131f48b88bee3c2edc7dbe7eccc2b08d8ba8e4e731d"
+size = 3351
+source = "https://registry.npmjs.org/stringify-object/-/stringify-object-3.3.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "strip-ansi-7.2.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "2fa01de86a5022ef32773abbc4e84a53a1c5d31f5a5cbf03ed2575f10408543f"
 size = 2156
 source = "https://registry.npmjs.org/strip-ansi/-/strip-ansi-7.2.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "strip-comments-2.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "829d9c9be62ea298d1811c2bd9a4897f03b9b2bc413cdd924390b90c0f41ad17"
+size = 7896
+source = "https://registry.npmjs.org/strip-comments/-/strip-comments-2.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "supports-preserve-symlinks-flag-1.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "97da1160af5344534182e72502978374d20875d32c6071cd2dae997be604f7f9"
+size = 3810
+source = "https://registry.npmjs.org/supports-preserve-symlinks-flag/-/supports-preserve-symlinks-flag-1.0.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -11142,6 +13312,36 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "temp-dir-2.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "5e77bfdc0934ec9fa7caae608a6b238e3aab4e186a76c162f71053de527fc8c2"
+size = 1776
+source = "https://registry.npmjs.org/temp-dir/-/temp-dir-2.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "tempy-0.6.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2a9a04fdde42c1a473f8fd779b5a4fb680b8dd681334d35c925ca3443c11524a"
+size = 3186
+source = "https://registry.npmjs.org/tempy/-/tempy-0.6.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "terser-5.51.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "e861b3a42eef7477ba7df38483fd0b802b4954637d396ca04316f26e30996d89"
+size = 469320
+source = "https://registry.npmjs.org/terser/-/terser-5.51.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "tinybench-6.2.2.tgz"
 kind = "npm"
 arch = "any"
@@ -11222,6 +13422,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "trickfilm400-rollup-plugin-off-main-thread-3.0.0-pre1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1d945436c55200c1317d1c793e3171b4b6a8b2d7f681cc4fa0807520bc147265"
+size = 23319
+source = "https://registry.npmjs.org/@trickfilm400/rollup-plugin-off-main-thread/-/rollup-plugin-off-main-thread-3.0.0-pre1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "ts-api-utils-2.5.0.tgz"
 kind = "npm"
 arch = "any"
@@ -11252,12 +13462,62 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "type-fest-0.16.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a7561e625da87b378c5568073724f1980270c8835c07d84a3118a928636040d6"
+size = 31636
+source = "https://registry.npmjs.org/type-fest/-/type-fest-0.16.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "type-fest-5.10.0.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "fa6130ea2af09b313a1d1636ed1bbfb62af88177a315d12043c2f728b4242acb"
 size = 151734
 source = "https://registry.npmjs.org/type-fest/-/type-fest-5.10.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "typed-array-buffer-1.0.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "0feb415846d1ae52a89710494bfbabdef311988d9a239a29fa917d6663e561ad"
+size = 5117
+source = "https://registry.npmjs.org/typed-array-buffer/-/typed-array-buffer-1.0.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "typed-array-byte-length-1.0.3.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "87d365ce179ad49d093c33a3ddb7c52b371a1bc27f11428e01e46f7f5bafc3d4"
+size = 6319
+source = "https://registry.npmjs.org/typed-array-byte-length/-/typed-array-byte-length-1.0.3.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "typed-array-byte-offset-1.0.5.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "31e56fd601874c5399e8d6398bf4fb9534bb69eb76943aa9c7dabb0cc7566909"
+size = 7136
+source = "https://registry.npmjs.org/typed-array-byte-offset/-/typed-array-byte-offset-1.0.5.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "typed-array-length-1.0.8.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "6db20cc452d860aafc6d7a7a6fb571b807fd35fa869df3840b18680472d79d6d"
+size = 8528
+source = "https://registry.npmjs.org/typed-array-length/-/typed-array-length-1.0.8.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -11342,12 +13602,32 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "types-resolve-1.20.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d7ef981d611d08b7c7b3e203fab19d71168a27c6b8ce869a3ad49464f6de6a12"
+size = 3297
+source = "https://registry.npmjs.org/@types/resolve/-/resolve-1.20.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "types-set-cookie-parser-2.4.10.tgz"
 kind = "npm"
 arch = "any"
 sha256 = "b4150122f4c36a2aaf9b808a1a6ab2fdb5917ec053a50210756736e420284e5d"
 size = 2902
 source = "https://registry.npmjs.org/@types/set-cookie-parser/-/set-cookie-parser-2.4.10.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "types-trusted-types-2.0.7.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "28521d6d9bcb45f9527cf45b9346e9e2142e81b17c6518229973df04044941d3"
+size = 2997
+source = "https://registry.npmjs.org/@types/trusted-types/-/trusted-types-2.0.7.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -11492,6 +13772,16 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "unbox-primitive-1.1.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1dd44be9e68f90af5e1ec67dd7dea1a5fc5c604a4b5cd53842e6dece53d51aa7"
+size = 7004
+source = "https://registry.npmjs.org/unbox-primitive/-/unbox-primitive-1.1.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "undici-8.12.3.tgz"
 kind = "npm"
 arch = "any"
@@ -11508,6 +13798,66 @@ arch = "any"
 sha256 = "3a587851ccbf1021b20eac8a38eb819d7e2a1ab77aa477cb24cae5473a3e78c6"
 size = 29764
 source = "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "unicode-canonical-property-names-ecmascript-2.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "be390626c92e22e82ddfdee983132cbff514a17fb4713bf9f4705884b7d98cee"
+size = 2282
+source = "https://registry.npmjs.org/unicode-canonical-property-names-ecmascript/-/unicode-canonical-property-names-ecmascript-2.0.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "unicode-match-property-ecmascript-2.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "2a19f2078ed75f6d63cfaf17b09b35ab09063ddaae56babb88c6b8ae6eec7f8d"
+size = 2267
+source = "https://registry.npmjs.org/unicode-match-property-ecmascript/-/unicode-match-property-ecmascript-2.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "unicode-match-property-value-ecmascript-2.2.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "1b6dc0be9197ddb41e5ce5287eb0489f5dcdba480d1952ee061ff20d8674d888"
+size = 5597
+source = "https://registry.npmjs.org/unicode-match-property-value-ecmascript/-/unicode-match-property-value-ecmascript-2.2.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "unicode-property-aliases-ecmascript-2.2.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "675a49284edfcc6ed2bcd81e35f6a52d236d3ef5779980f43363b909b5d766e5"
+size = 2702
+source = "https://registry.npmjs.org/unicode-property-aliases-ecmascript/-/unicode-property-aliases-ecmascript-2.2.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "unique-string-2.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8ebeaee7eb50d932e6654a18ff25d12a4631c8aa9129322510b6cd7dcbde87b5"
+size = 1581
+source = "https://registry.npmjs.org/unique-string/-/unique-string-2.0.0.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "universalify-2.0.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "7d07313bb61836a12f0ba5485e67673334a3ee955e7aefb3c4b3fc5a1b7b7865"
+size = 2068
+source = "https://registry.npmjs.org/universalify/-/universalify-2.0.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -11538,6 +13888,16 @@ arch = "any"
 sha256 = "9b81c47a9e4256a4a02ad79086011969e481fd19885c4d5561edaa0614e40819"
 size = 3678
 source = "https://registry.npmjs.org/until-async/-/until-async-3.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "upath-1.2.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "73ed9ceee7c677bf1dd2aca6c2dce843975a6d267ff9afe754e6e3af69a11d10"
+size = 7985
+source = "https://registry.npmjs.org/upath/-/upath-1.2.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -11608,6 +13968,16 @@ arch = "any"
 sha256 = "e40d28aa7477e532ddad530874960bdfdc40765859b2937d6eee90d2146b8530"
 size = 888987
 source = "https://registry.npmjs.org/vite-plugin-inspect/-/vite-plugin-inspect-11.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "vite-plugin-pwa-2.0.0.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "eb565ec5b3653ad55667e1cedcf9c7cf9dc45a05d72e8b339b1d577a4bd3a65d"
+size = 54820
+source = "https://registry.npmjs.org/vite-plugin-pwa/-/vite-plugin-pwa-2.0.0.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 
@@ -12052,6 +14422,46 @@ from = "release"
 release = "toolchain-2026-10-21"
 
 [[file]]
+name = "which-boxed-primitive-1.1.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "ce9a5c3b02e59b8d016a2ee39d26d088720142e62870731cf988af18e2696751"
+size = 6732
+source = "https://registry.npmjs.org/which-boxed-primitive/-/which-boxed-primitive-1.1.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "which-builtin-type-1.2.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "fbd210f350082bf46b765b06f0d52bff687f54003987a04e2903c4096abf9c1e"
+size = 9377
+source = "https://registry.npmjs.org/which-builtin-type/-/which-builtin-type-1.2.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "which-collection-1.0.2.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "79a4a124b0c8ce71bb1bf1572c1c4ade2af6c21a08db59109b545f7570724554"
+size = 7277
+source = "https://registry.npmjs.org/which-collection/-/which-collection-1.0.2.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "which-typed-array-1.1.24.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3e402092eb6a3415a2744c2da78fdbfaec7cbbe8159aaf16b2d743daf516c4f7"
+size = 17005
+source = "https://registry.npmjs.org/which-typed-array/-/which-typed-array-1.1.24.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
 name = "why-is-node-running-3.2.1.tgz"
 kind = "npm"
 arch = "any"
@@ -12068,6 +14478,166 @@ arch = "any"
 sha256 = "d0d7cc3b19863faa09d3822d1386b6b62ccc4551f7190ffaa25c792bbaf59dec"
 size = 4409
 source = "https://registry.npmjs.org/word-wrap/-/word-wrap-1.2.5.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-background-sync-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "b12719194ae652d86c9420a42276f0b29af955f3a2144354c22eacaa823b1ccc"
+size = 74477
+source = "https://registry.npmjs.org/workbox-background-sync/-/workbox-background-sync-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-broadcast-update-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "d209b4a85e34c02fc5b97fced4887d8966af4b734d6341a9aca18d1c6f8dc82f"
+size = 28178
+source = "https://registry.npmjs.org/workbox-broadcast-update/-/workbox-broadcast-update-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-build-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a64b6ee3be205e8cd1d082d4580d01e1b30d369eefad98a8bd1eb028de060799"
+size = 103357
+source = "https://registry.npmjs.org/workbox-build/-/workbox-build-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-cacheable-response-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "ce9bbd72d38f27eeda0989227e00b239f16c468af39bc550c4dddbb9298dd818"
+size = 22433
+source = "https://registry.npmjs.org/workbox-cacheable-response/-/workbox-cacheable-response-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-core-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "19f37bead638ef44747b32893ec4f73e1cac1db940f3083917c3ad91525e750d"
+size = 78616
+source = "https://registry.npmjs.org/workbox-core/-/workbox-core-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-expiration-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a849d9a28ed57722afedc8c7ecce63c655a71ca9f6835a23d7e5475686bb8a7b"
+size = 64590
+source = "https://registry.npmjs.org/workbox-expiration/-/workbox-expiration-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-google-analytics-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "8e98e995dc0f4a21446aa0f051009d69cbd51f1bde126b45059f3c3cc7241912"
+size = 25882
+source = "https://registry.npmjs.org/workbox-google-analytics/-/workbox-google-analytics-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-navigation-preload-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9aa79adad8745883075bfc9f54d5fcb2e3b6b4cf293855a1054030ea3e251f79"
+size = 19318
+source = "https://registry.npmjs.org/workbox-navigation-preload/-/workbox-navigation-preload-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-precaching-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "a14f087522ce14d4b887e38fec78be9dcd2934f9744d3a77e26f3ebe1330763f"
+size = 86589
+source = "https://registry.npmjs.org/workbox-precaching/-/workbox-precaching-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-range-requests-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9293ee5ecf501a835317b01ba4836ae2431407b9598e952e50f3d3eb64da1b36"
+size = 25807
+source = "https://registry.npmjs.org/workbox-range-requests/-/workbox-range-requests-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-recipes-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "36f3ae1fc39e39c070dcdd65135680bfbf512aa84d20e91698484534f2ad0cfd"
+size = 27859
+source = "https://registry.npmjs.org/workbox-recipes/-/workbox-recipes-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-routing-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "0ed2d18a95cd05beae8fd9cd87974b9c67c2ab74ad417d624710c847a6a9fbd1"
+size = 63168
+source = "https://registry.npmjs.org/workbox-routing/-/workbox-routing-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-strategies-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "0cd8c08f989cdabda11f713302a7d35cfa236087994540a17866c6d66cfa6adc"
+size = 79065
+source = "https://registry.npmjs.org/workbox-strategies/-/workbox-strategies-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-streams-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "9c1a705779bdf874b338327b1fbc2b04f496078edfaf01dd50a5b5aecd2d573b"
+size = 28523
+source = "https://registry.npmjs.org/workbox-streams/-/workbox-streams-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-sw-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "51af0a083e27e8fba3177f4767d92c12b00e02c921481d0ec6cc0c54937ee519"
+size = 5729
+source = "https://registry.npmjs.org/workbox-sw/-/workbox-sw-7.4.1.tgz"
+from = "release"
+release = "toolchain-2026-10-21"
+
+[[file]]
+name = "workbox-window-7.4.1.tgz"
+kind = "npm"
+arch = "any"
+sha256 = "3ec1a1bf3043e4e462ad847110b5bc46cc17da2d99979b6babc3cd38e3f5e751"
+size = 137207
+source = "https://registry.npmjs.org/workbox-window/-/workbox-window-7.4.1.tgz"
 from = "release"
 release = "toolchain-2026-10-21"
 

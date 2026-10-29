@@ -1,6 +1,9 @@
 // The one place that talks to the server (UI-08): the generated client (generated.ts) calls it for every
 // endpoint of the API (UI-18). Changing calls carry the CSRF token, a versioned change its `If-Match`; an
-// error answer becomes an `ApiError` with the server's `ErrorReport`.
+// error answer becomes an `ApiError` with the server's `ErrorReport`. A reading call sends the `ETag` of its
+// last answer, so that polling an unchanged address costs a `304` and gives the same object again (UI-02). Every
+// call tells whether it reached the program, found it in maintenance or failed on the way, so that the app can say
+// so (UI-05).
 
 /** An error as the API reports it, the same as `--json` of the CLI. */
 export interface ErrorReport {
@@ -14,13 +17,57 @@ export interface ErrorReport {
 export class ApiError extends Error {
   readonly status: number;
   readonly report: ErrorReport | null;
+  /** The seconds until the call may come again, from `Retry-After` (429, 503). */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, report: ErrorReport | null) {
+  constructor(status: number, report: ErrorReport | null, retryAfter: number | null = null) {
     super(report?.message ?? `HTTP ${status}`);
     this.name = "ApiError";
     this.status = status;
     this.report = report;
+    this.retryAfter = retryAfter;
   }
+}
+
+// The last answers of reading addresses with their ETag, at most this many, the oldest dropped first. The
+// server's answers are `no-store`, so the browser keeps none itself.
+const REMEMBERED = 50;
+const remembered = new Map<string, { etag: string; body: unknown }>();
+
+/** How a call ended: it reached the program, the program restores a backup (`503`), or it never got there. */
+export type Reach = "reached" | "maintenance" | "unreached";
+
+let signedOut: () => void = () => undefined;
+let reached: (how: Reach) => void = () => undefined;
+
+// What a proxy in front answers while the program is not there (SEC-07): no answer of the program itself.
+const UNREACHED = new Set([502, 504]);
+// The program's answer to every call while it restores a backup (UI-03); no command answers it.
+const MAINTENANCE = 503;
+
+/** What happens when the server answers `401`: the session ended (UI-05). Every call still fails. */
+export function onSignedOut(handler: () => void): void {
+  signedOut = handler;
+}
+
+/** What happens after every call: how it ended. */
+export function onReached(handler: (how: Reach) => void): void {
+  reached = handler;
+}
+
+/** Whether the program answers `/health` with "healthy" (UI-02); `false` when it cannot be reached. */
+export async function healthy(): Promise<boolean> {
+  try {
+    const response = await fetch("/health", { cache: "no-store", credentials: "same-origin" });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets every remembered answer, for example at the end of a test. */
+export function forgetAnswers(): void {
+  remembered.clear();
 }
 
 /** What a single call may add. */
@@ -76,20 +123,79 @@ export function client(csrfCookie: string) {
     if (options.ifMatch !== undefined) {
       headers["If-Match"] = `"${options.ifMatch}"`;
     }
-    const response = await fetch(post ? path : withQuery(path, input), {
-      method,
-      headers,
-      body: post ? JSON.stringify(input) : undefined,
-      credentials: "same-origin",
-      redirect: "error",
-      signal: options.signal,
-    });
-    if (!response.ok) {
-      throw new ApiError(response.status, await errorReport(response));
+    const address = post ? path : withQuery(path, input);
+    const known = method === "GET" ? remembered.get(address) : undefined;
+    if (known !== undefined) {
+      headers["If-None-Match"] = known.etag;
     }
-    return (response.status === 204 ? undefined : await response.json()) as T;
+    let response: Response;
+    try {
+      response = await fetch(address, {
+        method,
+        headers,
+        body: post ? JSON.stringify(input) : undefined,
+        credentials: "same-origin",
+        // The API never redirects; a redirect comes from a proxy in front that wants its own sign-in.
+        redirect: "manual",
+        signal: options.signal,
+      });
+    } catch (error) {
+      if (!options.signal?.aborted) {
+        reached("unreached");
+      }
+      throw error;
+    }
+    if (redirected(response)) {
+      reached("reached");
+      signedOut();
+      throw new ApiError(401, null);
+    }
+    reached(
+      UNREACHED.has(response.status)
+        ? "unreached"
+        : response.status === MAINTENANCE
+          ? "maintenance"
+          : "reached",
+    );
+    if (response.status === 304 && known !== undefined) {
+      return known.body as T;
+    }
+    if (!response.ok) {
+      if (response.status === 401) {
+        signedOut();
+      }
+      throw new ApiError(response.status, await errorReport(response), retryAfter(response));
+    }
+    const body = response.status === 204 ? undefined : await response.json();
+    const etag = response.headers.get("ETag");
+    if (method === "GET" && etag !== null) {
+      remember(address, etag, body);
+    }
+    return body as T;
   }
   return { call };
+}
+
+/** A redirect the call did not follow: browsers hide it (`opaqueredirect`), other runtimes give the 3xx itself. */
+function redirected(response: Response): boolean {
+  const status = response.status;
+  return response.type === "opaqueredirect" || (status >= 300 && status < 400 && status !== 304);
+}
+
+function remember(address: string, etag: string, body: unknown): void {
+  remembered.delete(address);
+  remembered.set(address, { etag, body });
+  if (remembered.size > REMEMBERED) {
+    const oldest = remembered.keys().next().value;
+    if (oldest !== undefined) {
+      remembered.delete(oldest);
+    }
+  }
+}
+
+function retryAfter(response: Response): number | null {
+  const seconds = Number(response.headers.get("Retry-After") ?? Number.NaN);
+  return Number.isFinite(seconds) ? seconds : null;
 }
 
 async function errorReport(response: Response): Promise<ErrorReport | null> {

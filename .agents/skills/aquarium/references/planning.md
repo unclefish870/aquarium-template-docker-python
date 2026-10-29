@@ -146,6 +146,7 @@ and each part follows its own kind.
 | `program_name` | name of image, repository and command; the internal package stays `app` | preference |
 | `two_factor` | whether the program offers two-factor sign-in (SEC-09); the template can do both; the block `two-factor` follows the answer | preference |
 | `license` | the program's license (LIC-01); the agent recommends MIT and explains the consequences of the alternatives; Aquarium stays visible as a third-party component | expert question |
+| `installable_app` | whether the program can be installed as an app of its own (UI-05); the agent says plainly what the browsers allow: over plain HTTP at most a shortcut in a window of its own; over HTTPS (or on `localhost`) the installed app with its service worker, which opens the app without a connection and says that the program cannot be reached; never push messages; the block `installable-app` follows the answer | preference |
 | `mcp_schedule_changes` | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
 | `doc_languages` | languages of the program's documents (DOC-06): English only, English and German, or German only; the agent recommends English and German to a German-speaking user and advises against German only | preference |
 | `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |

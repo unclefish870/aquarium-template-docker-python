@@ -164,8 +164,8 @@ like to tell me more first?" (PLN-04). Start the questions only when the user ag
 - Review depth (PLN-08): level 2 "senior architect" by default; mention levels 1 and 3 once.
 - Recommend actively on these expert questions: where working data lives (DAT-02), reverse proxy and HTTPS beyond
   "this machine" (SEC-07), backup schedule, location and encryption (BAK), the building blocks (BLK-04), the license
-  (LIC-01). Two-factor sign-in and agents changing schedules (`two_factor`, `mcp_schedule_changes`) are the user's
-  preference.
+  (LIC-01). Two-factor sign-in, the installable app and agents changing schedules (`two_factor`, `installable_app`,
+  `mcp_schedule_changes`) are the user's preference.
 - Before naming any tool, check the purpose table (STK-02): what the package covers comes from the package.
 - Brainstorm only open project questions, never fixed rules (PLN-12).
 

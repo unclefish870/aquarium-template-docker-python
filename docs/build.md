@@ -185,18 +185,53 @@ without install scripts), then runs the command:
 
 | Command | What it does |
 | --- | --- |
-| `scripts/dev scripts/vue.py build` | builds the app into `src/app/entrypoints/web/static/build/vue/` |
-| `scripts/dev scripts/vue.py watch` | rebuilds on every change |
+| `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them |
+| `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
 | `scripts/dev scripts/vue.py check` | ESLint and `vue-tsc`; part of the fast gates, and of a commit that changes `frontend/` |
 | `scripts/dev scripts/vue.py test` | Vitest; part of the full gates |
-| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package; part of the full gates (SEC-13), the one command that asks the registry |
+| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit-exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13), the one command that asks the registry |
+
+The build writes every file with a content hash in its name and lists them in `.vite/manifest.json`; Django links
+the stylesheet, `icons.svg` and the pages' script from there, serves the app's page `index.html` (built from
+`frontend/index.html`, which links the app's files itself) for every address below `/app/`, and serves the hashed
+files with
+`Cache-Control: max-age=315360000, public, immutable`, so browsers keep them until a new build changes the name.
+The stylesheet is Bootstrap 5.3 built from Sass (`frontend/src/styles/`): `frontend/build/tokens.ts` turns the tokens
+of `config/frontend/ui.json` into Bootstrap's Sass variables before Bootstrap is compiled, and checks them as the
+program's start check does; `frontend/build/styles.ts` lists the Bootstrap parts and utilities that are used.
+Bootstrap's images in the stylesheet become files of their own (`frontend/build/data-urls.ts`), because the content
+security policy refuses `data:` addresses. `icons.svg` holds the Lucide icons that the page templates name with
+`{% icon "name" %}` (`frontend/build/icons.ts`). The app takes the texts under `offline` of every i18n file into its
+build (`frontend/src/app/connection.ts`): it needs them to say that the program cannot be reached, when the API
+cannot deliver texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page.
+<!-- aquarium:begin block installable-app -->
+
+With the installable app, `frontend/build/installable-app.ts` adds the service worker, which vite-plugin-pwa writes with
+Workbox as `sw.js` into the build: it lists the hashed files of the app and its page, which it keeps, and nothing
+else; Django serves it as `/app/sw.js`, so that its scope is the app. The same plugin puts the links to the manifest
+and the home screen icon and the frame's colour in light and dark into the app's page. Django writes the manifest
+itself (`/manifest.webmanifest`) from the program's name, its texts and `ui.json`. The PNG icons in
+`config/frontend/app-icons/` are drawn from `icon.svg` by `scripts/dev python scripts/app_icons.py`, with the dev
+container's Chromium; run it after every change of the icon and commit the PNGs. `dev` runs without a service worker,
+because its files change with every save; to try the service worker, run `build` and open the program over
+`localhost`.
+<!-- aquarium:end block installable-app -->
+
+`dev` is the one way to work on the interface: Vite answers its own files under `/static/build/vue/` and the app's
+page under `/app/`, and passes every other address to `serve`, so pages, API, cookie and CSRF work as in production,
+on one origin. `scripts/dev`
+publishes the port on the host's `127.0.0.1` only; an editor's dev container forwards it. Only in development mode,
+and only for pages that come through the dev server, Django links its sources and allows inline styles and `data:`
+images, which the dev server needs. The data of this `serve` lives in the dev container and is gone with it; set up
+the first account with the code from its log. To see the result exactly as in the image, run `build` and open the
+program without the dev server.
 
 The Dockerfile runs the same build in a stage of its own, `frontend`, with Node.js and the npm packages from `fetch`;
 only the built files go on to `build`, so Node.js, `node_modules` and the sources never reach the image, and a change of
 the Python sources does not build the frontend again. The build is never committed; without it the pages show what the
 server renders.
 The app lives under `/app/`: the server answers every address below it with the same page, and Vue Router shows the
-view.
+view. The page holds no data; the app reads the session and the texts from the API (`docs/api.md`).
 A new npm package goes into `package.json` with an exact version and into the `npm` list of its block in
 `config/build/blocks.toml`; then `scripts/update_toolchain update` brings the lock file up to date and loads the
 packages (PRI-07, with license check). If a download or check fails, the old lock file is put back. A package under a

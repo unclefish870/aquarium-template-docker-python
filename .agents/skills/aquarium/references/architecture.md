@@ -255,7 +255,7 @@ config/
 data/
   migrations/               reference/, user/
   seed/                     reference data as CSV
-frontend/                   the Vue app: sources, Sass, generated client and schemas (UI-05)
+frontend/                   the Vue app: sources, Sass, generated client and schemas, build helpers (UI-05, UI-10)
 deploy/                     deployment target templates
 docs/                       program documentation (DOC-03), adr/
 records/                    project records (DOC-02), never in the image

@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 from app.kernel.errors import DomainError
 
@@ -57,6 +58,40 @@ class AccountReport:
     admin: bool
     changed: bool
     signed_out: int = 0
+
+
+class Theme(StrEnum):
+    """How the interface looks for an account (UI-11)."""
+
+    LIGHT = "light"
+    DARK = "dark"
+    SYSTEM = "system"  # as the device is set
+
+
+@dataclass(frozen=True, slots=True)
+class Preferences:
+    """What an account chose for itself; kept on the server, so it follows the account (UI-08).
+
+    Attributes:
+        theme: Light, dark, or as the device is set.
+    """
+
+    theme: Theme = Theme.SYSTEM
+
+
+@dataclass(frozen=True, slots=True)
+class PreferencesReport:
+    """The result of `edit preference`.
+
+    Attributes:
+        name: The account.
+        theme: Its theme after the command; after `--dry-run` the one it would have.
+        changed: Whether something was changed; `False` after `--dry-run` or without a change.
+    """
+
+    name: str
+    theme: Theme
+    changed: bool
 
 
 def checked_name(name: str) -> str:

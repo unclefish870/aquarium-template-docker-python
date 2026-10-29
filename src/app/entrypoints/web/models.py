@@ -15,8 +15,11 @@ class Account(AbstractUser):
 
     Administrators change the settings, make and restore backups, continue and stop jobs and
     manage the accounts with the user commands; there is no Django admin (UI-04). Everyone
-    else sees the status page and changes their own password.
+    else sees the status page and changes their own password and preferences (UI-08).
     """
+
+    # light, dark or system (Theme in the accounts module); the app and the pages follow it
+    theme: models.CharField[str, str] = models.CharField(max_length=16, default="system")
 
 
 class SignInThrottle(models.Model):

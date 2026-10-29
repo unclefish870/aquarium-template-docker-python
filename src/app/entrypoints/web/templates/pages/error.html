@@ -1,7 +1,15 @@
-{% extends "pages/base.html" %}
+{% extends "pages/panel.html" %}
 {% block title %}{% t "web.error.title" %}{% endblock %}
 {% block content %}
-<h1>{% t "web.error.title" %}</h1>
-<p class="message error" role="alert">{{ message }}</p>
-<p><a href="{% url 'status' %}">{% t "web.error.back" %}</a></p>
+<h1 class="h5 mb-3">{% icon "triangle-alert" %} {% t "web.error.title" %}</h1>
+<p role="alert">{{ message }}</p>
+{% if error_id %}
+{# The ID finds the error in the log and the event list (LOG-05); the page's script copies it. #}
+<p class="d-flex flex-wrap align-items-center gap-2">
+  <span>{% t "web.error.id" %}</span> <code id="error-id">{{ error_id }}</code>
+  <button type="button" class="btn btn-outline-secondary btn-sm" data-copy="#error-id" data-copied="{% t 'web.error.copied' %}" data-selected="{% t 'web.error.selected' %}">{% icon "copy" %} {% t "web.error.copy" %}</button>
+  <span data-copy-status role="status"></span>
+</p>
+{% endif %}
+<a class="btn btn-primary" href="{% url 'vue_app' %}">{% icon "arrow-left" %} {% t "web.error.back" %}</a>
 {% endblock %}

@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- The page of the Vue app (UI-05): Django serves it for every address below /app/, never kept by the browser's
+     cache; the service worker of the block installable-app keeps it as the app's shell. Language, title and texts
+     come from the API once the app runs; without JavaScript the page stays empty. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>App</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/styles/site.scss">
+  <script type="module" src="/src/app/main.ts"></script>
+</head>
+<body>
+  <div id="app"></div>
+</body>
+</html>

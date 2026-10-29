@@ -1,0 +1,5 @@
+// What lies behind a dialog or a side panel is blurred by the blur token (UI-11).
+.modal-backdrop,
+.offcanvas-backdrop {
+  backdrop-filter: blur(var(--blur));
+}
