@@ -3,7 +3,8 @@
 scripts/vue.py builds frontend/ into static/build/vue/; its `index.html` is the page, the same for
 every address, so that a reload or a link to a view of the app works and the router shows it. The
 app reads everything else from the API: the account, the texts, the program (UI-18). Before the
-first build, a page says how to build it.
+first build, a page says how to build it. Each answer names a nonce of its own in its content
+security policy and in a <meta> of the page, which CodeMirror puts on its style element (SEC-08).
 
 With the block `installable-app` the build holds the service worker `sw.js`, served as /app/sw.js,
 so that its scope is the app. Without the block this address answers with a service worker that
@@ -12,7 +13,9 @@ before the block was pruned gets every page from the server again.
 """
 
 from django.http import HttpRequest, HttpResponse, HttpResponseBase
+from django.middleware.csp import get_nonce
 from django.shortcuts import render
+from django.utils.html import escape
 from django.views.decorators.http import require_safe
 
 from app.entrypoints.web.public_files import cached_file
@@ -43,7 +46,8 @@ def page(request: HttpRequest, view: str = "") -> HttpResponse:
     app = site(request).assets.links().app
     if app is None:
         return render(request, "pages/vue_app.html")
-    return HttpResponse(app, content_type="text/html; charset=utf-8")
+    nonce = f'<meta name="csp-nonce" content="{escape(str(get_nonce(request)))}">\n</head>'
+    return HttpResponse(app.replace("</head>", nonce, 1), content_type="text/html; charset=utf-8")
 
 
 @require_safe

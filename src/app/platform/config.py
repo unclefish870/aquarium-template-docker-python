@@ -1,11 +1,11 @@
-"""Builds `Settings` from YAML defaults and the overrides in their precedence (FMT-09, FMT-11).
+"""Builds `Settings` from the defaults and the overrides in their precedence (FMT-09, FMT-11).
 
-The `Settings` dataclasses are the schema: their fields and types decide which keys app_config.yaml
-must contain and which values a dotted key accepts.
+The `Settings` dataclasses are the schema: their fields and types decide which keys must have a
+default. Each key has it in exactly one place: app_config.yaml, or the settings definition for the
+settings users change (FMT-07), whose types, limits and choices must match the dataclasses.
 """
 
 import dataclasses
-import logging
 import typing
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -13,33 +13,28 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, TypeAliasType, cast
 
 from app.kernel.errors import ConfigError, SettingsError
-from app.kernel.events import Event
-from app.kernel.settings import AtLeast, Settings, Source
+from app.kernel.settings import AtLeast, Scope, Settings, Source
 from app.platform.files import read_yaml
-
-logger = logging.getLogger(__name__)
+from app.platform.settings_definition import Definition, SettingDefinition
 
 # Any (QUA-02): type hints are any typing construct (a class, `Literal[...]`, an alias), which the
 # functions below inspect at runtime.
 
 SCHEMA_VERSION = 1
-_META_KEYS = frozenset({"schema_version", "user_overridable", "environment"})
-_BOOLEANS = {"true": True, "false": False}
+_META_KEYS = frozenset({"schema_version"})
 
 
 @dataclass(frozen=True, slots=True)
 class AppConfig:
-    """config/backend/app_config.yaml after validation.
+    """config/backend/app_config.yaml and the settings definition after validation.
 
     Attributes:
         defaults: Every setting with its default value.
-        user_overridable: The keys users may change with `set` (FMT-07).
-        environment: Environment variable per key that may override it (FMT-11).
+        definition: The settings users change (FMT-07).
     """
 
     defaults: Settings
-    user_overridable: tuple[str, ...]
-    environment: Mapping[str, str] = dataclasses.field(hash=False)
+    definition: Definition
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,18 +66,19 @@ def yaml_only_keys() -> tuple[str, ...]:
     return tuple(_collection_keys(Settings, ""))
 
 
-def load_app_config(path: Path) -> AppConfig:
-    """Reads and validates app_config.yaml.
+def load_app_config(path: Path, definition: Definition) -> AppConfig:
+    """Reads and validates app_config.yaml together with the settings definition.
 
     Args:
         path: The file, config/backend/app_config.yaml.
+        definition: The settings definition, which holds the defaults of the settings users change.
 
     Returns:
-        The defaults, the changeable keys and the environment variables.
+        The defaults and the definition.
 
     Raises:
-        ConfigError: A key is missing, unknown or has a value of the wrong type, or a listed key
-            does not exist.
+        ConfigError: A key is missing, unknown, in both files, or has a value of the wrong type,
+            or a defined setting does not match its field in `Settings`.
     """
     raw = read_yaml(path)
     if raw["schema_version"] != SCHEMA_VERSION:
@@ -90,104 +86,54 @@ def load_app_config(path: Path) -> AppConfig:
             "config_invalid", file=str(path), detail=f"schema_version {raw['schema_version']}"
         )
     values = {key: value for key, value in raw.items() if key not in _META_KEYS}
-    defaults = cast("Settings", _convert(values, Settings, "", path))
     keys = setting_keys()
-    overridable = raw.get("user_overridable")
-    environment = raw.get("environment")
-    if not isinstance(overridable, list) or not all(
-        isinstance(key, str) and key in keys for key in overridable
-    ):
-        raise ConfigError(
-            "config_invalid", file=str(path), detail="user_overridable must list known keys"
-        )
-    if not isinstance(environment, dict) or not all(
-        key in keys and isinstance(name, str) for key, name in environment.items()
-    ):
-        raise ConfigError(
-            "config_invalid", file=str(path), detail="environment must map known keys to names"
-        )
-    return AppConfig(defaults, tuple(overridable), environment)
+    for setting in definition.settings.values():
+        _check_field(setting, keys)
+        _put_default(values, setting, path)
+    defaults = cast("Settings", _convert(values, Settings, "", path))
+    return AppConfig(defaults, definition)
 
 
 def resolve(
     config: AppConfig,
     *,
-    user: Mapping[str, str],
+    stored: Mapping[str, str],
     environ: Mapping[str, str],
     arguments: Mapping[str, str],
 ) -> ResolvedSettings:
     """Applies the overrides to the defaults, later ones winning (FMT-11).
 
     Args:
-        config: The validated app_config.yaml.
-        user: Values from the user settings; only keys in `user_overridable` are applied.
-        environ: The process environment; read for the keys listed in `environment`.
+        config: The validated configuration.
+        stored: The values stored in scope `system`, already checked with `usable_values`.
+        environ: The process environment; read for the settings that name a variable.
         arguments: Values from CLI arguments, for example `ui.language` from `--lang`.
 
     Returns:
-        The settings in effect and the source of every changeable value.
+        The settings in effect and the source of every defined setting.
 
     Raises:
-        SettingsError: A value does not fit its key.
+        SettingsError: A value from the environment or an argument does not fit its key.
     """
+    definition = config.definition
     settings = config.defaults
-    sources = dict.fromkeys(config.user_overridable, Source.DEFAULT)
+    sources = dict.fromkeys(definition.settings, Source.DEFAULT)
+    variables = definition.environment()
+    from_environment = {k: environ[name] for k, name in variables.items() if name in environ}
     layers = (
-        (
-            Source.USER,
-            {key: value for key, value in user.items() if key in config.user_overridable},
-        ),
-        (
-            Source.ENVIRONMENT,
-            {key: environ[name] for key, name in config.environment.items() if name in environ},
-        ),
+        (Source.SYSTEM, stored),
+        (Source.ENVIRONMENT, from_environment),
         (Source.ARGUMENT, arguments),
     )
     for source, values in layers:
         for key, text in values.items():
-            settings = with_value(settings, key, parse_value(key, text))
+            settings = with_value(settings, key, definition.get(key).parse(text))
             sources[key] = source
     return ResolvedSettings(settings, sources)
 
 
-def parse_value(key: str, text: str) -> object:
-    """Converts a value's text form, from `set`, XML or the environment, to the key's type.
-
-    Args:
-        key: The dotted key.
-        text: The value as text.
-
-    Returns:
-        The value in the key's type.
-
-    Raises:
-        SettingsError: The key is unknown or the text is no valid value for it.
-    """
-    keys = setting_keys()
-    if key not in keys:
-        raise SettingsError("setting_unknown", key=key)
-    hint = keys[key]
-    if typing.get_origin(hint) is Literal:
-        if text in typing.get_args(hint):
-            return text
-        raise SettingsError(
-            "setting_invalid", key=key, value=text, allowed=", ".join(typing.get_args(hint))
-        )
-    if hint is bool:
-        if text in _BOOLEANS:
-            return _BOOLEANS[text]
-        raise SettingsError("setting_invalid", key=key, value=text, allowed="true, false")
-    if _base(hint) is int:
-        minimum = _minimum(hint)
-        if text.isascii() and text.isdecimal() and int(text) >= minimum:
-            return int(text)
-        allowed = ", ".join(str(n) for n in range(minimum, minimum + 3)) + ", …"
-        raise SettingsError("setting_invalid", key=key, value=text, allowed=allowed)
-    return text
-
-
 def format_value(value: object) -> str:
-    """Returns the text form of a value, the inverse of `parse_value`.
+    """Returns the text form of a value, the inverse of `SettingDefinition.parse`.
 
     Args:
         value: A value of a setting.
@@ -332,34 +278,78 @@ def _invalid(path: Path, key: str, detail: str) -> ConfigError:
     return ConfigError("config_key_invalid", file=str(path), key=key, detail=detail)
 
 
-def valid_user_values(config: AppConfig, stored: Mapping[str, str]) -> dict[str, str]:
-    """Returns the stored values that may apply; every other one is logged and ignored (FMT-09).
+def usable_values(
+    definition: Definition, scope: Scope, stored: Mapping[str, str]
+) -> dict[str, str]:
+    """Returns the stored values that may apply; every other one is ignored (FMT-09).
 
-    A damaged or outdated settings file must not make the program unusable, so unknown keys, keys
-    that are not changeable and invalid values are skipped with a warning.
+    Stored values of another version or a damaged database must not make the program unusable,
+    so unknown keys, keys that may not be stored in the scope and invalid values are skipped; the
+    start check reports them once (`SqliteSettingsRepository.reconcile`).
 
     Args:
-        config: The validated app_config.yaml.
-        stored: The values from the user settings file.
+        definition: The settings definition.
+        scope: The scope the values are stored in.
+        stored: The stored values of one subject.
 
     Returns:
         The values that may be applied.
     """
-    valid: dict[str, str] = {}
-    for key, text in stored.items():
-        reason = _rejection(config, key, text)
-        if reason is None:
-            valid[key] = text
-        else:
-            logger.warning(Event.SETTINGS_KEY_IGNORED, extra={"key": key, "reason": reason})
-    return valid
+    return {k: v for k, v in stored.items() if rejection(definition, scope, k, v) is None}
 
 
-def _rejection(config: AppConfig, key: str, text: str) -> str | None:
-    if key not in config.user_overridable:
-        return "setting_not_changeable"
+def rejection(definition: Definition, scope: str, key: str, text: str) -> str | None:
+    """Why a stored value does not apply, as a message key; `None` if it does.
+
+    Args:
+        definition: The settings definition.
+        scope: The scope it is stored in.
+        key: Its key.
+        text: Its value.
+    """
     try:
-        parse_value(key, text)
+        setting = definition.get(key)
+        if scope not in setting.scopes:  # also an unknown scope
+            return "setting_not_changeable"
+        setting.parse(text)
     except SettingsError as error:
         return error.message_key
     return None
+
+
+def _check_field(setting: SettingDefinition, keys: Mapping[str, Any]) -> None:
+    """The defined setting matches its field in `Settings`: type, limits and choices."""
+    key = setting.key
+    if key not in keys:
+        raise _defined(key, "has no field in Settings")
+    hint = _unalias(keys[key])
+    if typing.get_origin(hint) is Literal:
+        if setting.type != "enum" or set(setting.choices) != set(typing.get_args(hint)):
+            raise _defined(key, f"must be an enum of {', '.join(typing.get_args(hint))}")
+    elif hint is bool:
+        if setting.type != "bool":
+            raise _defined(key, "must be a bool")
+    elif _base(hint) is int:
+        minimum = _minimum(hint)
+        if setting.type != "int" or (setting.minimum or 0) < minimum:
+            raise _defined(key, f"must be an int of at least {minimum}")
+    elif hint is not str or setting.type != "string":
+        raise _defined(key, "must be a string")
+
+
+def _put_default(values: dict[str, Any], setting: SettingDefinition, path: Path) -> None:
+    """Puts a defined default into the YAML values, where it must not be already."""
+    *parents, name = setting.key.split(".")
+    level = values
+    for part in parents:
+        level = level.setdefault(part, {})
+        if not isinstance(level, dict):
+            raise _invalid(path, setting.key, "must be a mapping")
+    if name in level:
+        raise _invalid(path, setting.key, "is in the settings definition; its default is there")
+    level[name] = setting.parse(setting.default)
+
+
+def _defined(key: str, detail: str) -> ConfigError:
+    file = "config/settings/settings.xml"
+    return ConfigError("config_key_invalid", file=file, key=key, detail=detail)

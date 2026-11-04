@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Generates docs/cli.md, docs/openapi.json and the browser's API client from the command catalog.
+"""Generates the reference documents from the command catalog and the settings definition.
+
+docs/cli.md, docs/openapi.json and the browser's API client come from the catalog, the table of
+the settings users change in docs/configuration.md from config/settings/settings.xml.
 
     scripts/dev scripts/generate_docs.py           write the files
     scripts/dev scripts/generate_docs.py --check   exit 1 if a file is out of date
@@ -11,6 +14,7 @@ structural tests run the check in the fast gate: a catalog change without regene
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,12 +26,17 @@ from app.entrypoints.cli.parser import GLOBAL_OPTIONS
 from app.entrypoints.web.openapi import document
 from app.kernel.exit_codes import ExitCode
 from app.platform.i18n import Translator, load_texts
+from app.platform.settings_definition import SettingDefinition, load_definition, load_schema
 from app.platform.system import read_program_info
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "docs" / "cli.md"
 OPENAPI = ROOT / "docs" / "openapi.json"
 CLIENT = ROOT / client_code.TARGET
+CONFIGURATION = ROOT / "docs" / "configuration.md"
+SETTINGS = ROOT / "config" / "settings"
+_REGION = re.compile(r"(<!-- generated: settings -->\n).*?(<!-- end generated -->)", re.DOTALL)
+_BLOCK = re.compile(r"aquarium:(begin|end) block ([\w-]+)")
 
 ERROR_EXAMPLE = (
     '{"schema_version": 1, "error": {"message": "...", "exit_code": 4, "error_id": "E-3F9A", '
@@ -68,6 +77,58 @@ def render() -> str:
     program = read_program_info(ROOT / "pyproject.toml").name
     texts = load_texts(ROOT / "config" / "frontend" / "i18n")
     return "# Command reference\n\n" + _part(program, Translator(texts, "en")) + "\n"
+
+
+def render_settings() -> str:
+    """Returns docs/configuration.md with the table of the settings users change (FMT-10)."""
+    definition = load_definition(SETTINGS / "settings.xml", load_schema(SETTINGS / "settings.xsd"))
+    texts = Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), "en")
+    blocks = _blocks(SETTINGS / "settings.xml")
+    lines = [
+        "Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do not edit.",
+        "",
+        "| Key | Values | Default | Stored for | Environment variable | Takes effect | Meaning | |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for setting in definition.settings.values():
+        block = blocks.get(setting.key)
+        marker = f"<!-- aquarium:block {block} -->" if block else ""
+        cells = (
+            f"`{setting.key}`",
+            _values(setting),
+            f"`{setting.default}`" if setting.default else "empty",
+            ", ".join(setting.scopes) or "only the environment",
+            f"`{setting.environment}`" if setting.environment else "\N{EN DASH}",
+            "at the next start" if setting.restart else "at once",
+            texts.text(setting.help),
+            marker,
+        )
+        lines.append(("| " + " | ".join(cells) + " |").replace("|  |", "| |"))
+    current = CONFIGURATION.read_text(encoding="utf-8")
+    table = "\n".join(lines) + "\n"
+    return _REGION.sub(lambda found: found[1] + table + found[2], current, count=1)
+
+
+def _values(setting: SettingDefinition) -> str:
+    if setting.type == "bool":
+        return "`true`, `false`"
+    if setting.type == "enum":
+        return ", ".join(f"`{choice}`" for choice in setting.choices)
+    if setting.type == "int":
+        return f"whole number, {setting.allowed()}"
+    return "text" if setting.pattern is None else f"text matching `{setting.pattern}`"
+
+
+def _blocks(path: Path) -> dict[str, str]:
+    """The building block of every setting inside a block's region of the definition."""
+    found, inside = {}, None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        marker = _BLOCK.search(line)
+        if marker is not None:
+            inside = marker[2] if marker[1] == "begin" else None
+        elif inside is not None and (key := re.search(r'key="([^"]+)"', line)):
+            found[key[1]] = inside
+    return found
 
 
 def render_openapi() -> str:
@@ -172,7 +233,12 @@ def main() -> int:
     """Writes docs/cli.md and docs/openapi.json, or with --check compares them."""
     parser = argparse.ArgumentParser(description="Generate the reference docs from the catalog.")
     parser.add_argument("--check", action="store_true", help="exit 1 if a file is out of date")
-    files = {TARGET: render(), OPENAPI: render_openapi(), CLIENT: render_client()}
+    files = {
+        TARGET: render(),
+        OPENAPI: render_openapi(),
+        CLIENT: render_client(),
+        CONFIGURATION: render_settings(),
+    }
     if parser.parse_args().check:
         stale = [
             path.relative_to(ROOT).as_posix()

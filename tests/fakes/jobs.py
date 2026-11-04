@@ -17,18 +17,24 @@ from app.modules.jobs import (
     ItemFailure,
     JobAttempt,
     JobFailure,
+    JobNotFoundError,
+    JobOutput,
     JobState,
     JobSummary,
+    OutputLine,
     QueuedJob,
     Supply,
     Taken,
     Usage,
 )
+from app.modules.jobs.application.ports.output_store import Stream
 from app.modules.jobs.application.slots import Head, learned
 from app.modules.jobs.domain.job import (
+    OUTPUT_KEPT_LINES,
     ItemResult,
     ItemState,
     JobRunningError,
+    average_cpu,
     share_of,
     state_of,
 )
@@ -65,7 +71,9 @@ class _Job:
     due: datetime | None = None
     created: datetime = MOMENT
     started: datetime | None = None
+    ended: datetime | None = None
     usage: Usage | None = None
+    load: tuple[float, int] | None = None
     attempts: list[JobAttempt] = field(default_factory=list)
     schedule: str | None = None
     pid: int | None = None
@@ -156,7 +164,10 @@ class InMemoryJobStore:
         return len(failed)
 
     def set_status(self, job: int, status: str) -> None:
-        self._jobs[job].status, self._jobs[job].stop = status, False
+        found = self._jobs[job]
+        found.status, found.stop = status, False
+        if status in {"finished", "stopped"}:  # the real table falls back to `updated`
+            found.ended = found.ended or self.now
 
     def request_stop(self, job: int) -> None:
         self._jobs[job].stop = True
@@ -176,9 +187,13 @@ class InMemoryJobStore:
         )
         alive = job in self._held or job in self.alive
         state = state_of(found.status, alive=alive, failed=counts.failed, exit_code=found.exit_code)
+        used = found.usage
+        cpu, memory = found.load or (None, None)
+        if used is not None:
+            cpu, memory = average_cpu(used.cpu_seconds, used.seconds), used.max_rss
         return JobSummary(
             job, found.command, found.task, state, MOMENT, MOMENT, counts, found.exit_code,
-            found.actor, found.attempt, found.schedule,
+            found.actor, found.attempt, found.schedule, cpu, memory, found.started, found.ended,
         )  # fmt: skip
 
     def arguments(self, job: int) -> Mapping[str, ArgumentValue]:
@@ -210,7 +225,7 @@ class InMemoryJobStore:
             )
         )
 
-    def jobs(
+    def jobs(  # noqa: PLR0913 - the options of `dir job`
         self,
         state: JobState | None,
         limit: int | None,
@@ -218,10 +233,20 @@ class InMemoryJobStore:
         after: int | None = None,
         oldest_first: bool = False,
         schedule: str | None = None,
+        ended: tuple[datetime | None, datetime | None] = (None, None),
     ) -> tuple[JobSummary, ...]:
         numbers = sorted(self._jobs, reverse=not oldest_first)
         if schedule is not None:
             numbers = [n for n in numbers if self._jobs[n].schedule == schedule]
+        since, before = ended
+        if since is not None or before is not None:
+            numbers = [
+                n
+                for n in numbers
+                if (at := self._jobs[n].ended) is not None
+                and (since is None or at >= since)
+                and (before is None or at < before)
+            ]
         if after is not None:
             numbers = [n for n in numbers if (n > after if oldest_first else n < after)]
         summaries = [self.summary(job) for job in numbers]
@@ -303,6 +328,10 @@ class InMemoryJobStore:
     def record_usage(self, job: int, usage: Usage) -> None:
         self._jobs[job].usage = usage
 
+    def record_load(self, job: int, cpu_percent: float, rss: int) -> None:
+        if self._jobs[job].status == "running":
+            self._jobs[job].load = (cpu_percent, rss)
+
     def retry(self, job: int, failure: JobFailure, due: datetime) -> bool:
         found = self._jobs[job]
         if found.stop:
@@ -352,7 +381,7 @@ class InMemoryJobStore:
         error: JobFailure | None = None,
     ) -> None:
         found = self._jobs[job]
-        found.status, found.stop = status, False
+        found.status, found.stop, found.ended = status, False, self.now
         found.exit_code, found.result, found.error = exit_code, result, error
 
     def cancel(self, job: int) -> bool:
@@ -360,13 +389,14 @@ class InMemoryJobStore:
         if found.status != "queued":
             return False
         found.status, found.stop, found.exit_code = "stopped", False, 130
+        found.ended = self.now
         return True
 
     def stopped(self, job: int, error: JobFailure | None = None) -> None:
         found = self._jobs[job]
         if found.status == "finished":
             return
-        found.status, found.stop = "stopped", False
+        found.status, found.stop, found.ended = "stopped", False, self.now
         found.exit_code = error.exit_code if error else (found.exit_code or 130)
         found.error = error or found.error
 
@@ -404,6 +434,51 @@ class InMemoryJobStore:
             job.time_limit, exit_code=exit_code, result=result,
         )  # fmt: skip
         return number
+
+
+class InMemoryJobOutput:
+    """The output of the job processes in memory, beside an `InMemoryJobStore`.
+
+    `prune` removes the output of ended jobs whatever their age; the contract tests cover the
+    time on the real store only, since the fake keeps no end times.
+    """
+
+    def __init__(self, store: InMemoryJobStore, kept: int = OUTPUT_KEPT_LINES) -> None:
+        self._store = store
+        self._kept = kept
+        self._lines: dict[int, list[OutputLine]] = {}
+        self._dropped: dict[int, int] = {}
+        self._removed: set[int] = set()
+        self._seq = itertools.count(1)
+
+    def append(self, job: int, lines: Sequence[tuple[Stream, str]]) -> None:
+        if self._store.get(job) is None:
+            return
+        kept = self._lines.setdefault(job, [])
+        kept += [OutputLine(next(self._seq), stream, text) for stream, text in lines]
+        excess = len(kept) - self._kept
+        if excess > 0:
+            del kept[:excess]
+            self._dropped[job] = self._dropped.get(job, 0) + excess
+
+    def output(self, job: int, after: int = 0, limit: int | None = None) -> JobOutput:
+        if self._store.get(job) is None:
+            raise JobNotFoundError("job_not_found", job=job)
+        lines = tuple(line for line in self._lines.get(job, []) if line.id > after)[:limit]
+        last = lines[-1].id if lines else after
+        return JobOutput(lines, last, self._dropped.get(job, 0), job in self._removed)
+
+    def prune(self, before: datetime) -> int:  # noqa: ARG002 - see the class
+        ended = {JobState.FINISHED, JobState.FAILED, JobState.STOPPED}
+        gone = [
+            job
+            for job, lines in self._lines.items()
+            if lines and (found := self._store.get(job)) is not None and found.state in ended
+        ]
+        for job in gone:
+            del self._lines[job]
+            self._removed.add(job)
+        return len(gone)
 
 
 class FakeTask:
@@ -463,6 +538,7 @@ class FakeProcess:
         self.signals: list[str] = []
         self._ends_on_term = ends_on_term
         self.used: tuple[float, int] | None = None
+        self.using: tuple[float, int] | None = None
         self.pid = 1000 + job
         self.parent = 7  # the worker process that started it
 
@@ -480,6 +556,10 @@ class FakeProcess:
 
     def usage(self) -> tuple[float, int] | None:
         return self.used if self.code is not None else None
+
+    def load(self) -> tuple[float, int] | None:
+        """What the test set as `using`, while the process runs."""
+        return self.using if self.code is None else None
 
     def end(self, code: int = 0) -> None:
         """The process exits; its lock is free."""

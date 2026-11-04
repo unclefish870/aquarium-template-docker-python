@@ -3,13 +3,15 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.modules.system.domain.activity import LastDay
+
 
 @dataclass(frozen=True, slots=True)
 class VolumeStatus:
     """One volume of the container.
 
     Attributes:
-        name: `data` or `backups`.
+        name: `data` or `storage`.
         path: Where it is mounted.
         free_bytes: Free space, `None` if the folder is missing.
         writable: Whether the program can write there.
@@ -71,10 +73,12 @@ class StatusReport:
     """The program's state.
 
     Attributes:
-        same_device: `/backups` is on the same disk as `/data`, so a failing disk takes the
-            backups with it (BAK-05).
+        same_device: `/storage`, which holds the backups, is on the same disk as `/data`, so a
+            failing disk takes the backups with it (BAK-05).
         server: Cores, workers, threads and the memory emergency mode.
         data: What `/data` holds, largest first, so that growth shows (DAT-17).
+        last_day: The last 24 hours: memory, emergency mode, requests and the jobs that ended
+            per hour (UI-13).
     """
 
     program: str
@@ -87,3 +91,4 @@ class StatusReport:
     same_device: bool
     server: ServerStatus
     data: tuple[DataPart, ...]
+    last_day: LastDay

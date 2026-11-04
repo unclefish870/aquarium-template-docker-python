@@ -18,7 +18,7 @@ const icon = computed(() => ICONS[props.current]);
 </script>
 
 <template>
-  <BNavItemDropdown :aria-label="t('vue.theme.title')" end>
+  <BNavItemDropdown :aria-label="t('vue.theme.title')" end class="theme-switch">
     <template #button-content>
       <component :is="icon" class="icon" aria-hidden="true" />
       <span class="visually-hidden">{{ t("vue.theme.title") }}: {{ t(`accounts.themes.${current}`) }}</span>

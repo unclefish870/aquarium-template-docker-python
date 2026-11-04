@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from app.kernel.changes import Change
 from app.kernel.errors import DomainError
+from app.kernel.settings import Language
 
 # Django's rules for a user name: letters, digits and @ . + - _, at most 150 characters.
 _NAME = re.compile(r"[\w.@+-]{1,150}")
@@ -68,15 +70,31 @@ class Theme(StrEnum):
     SYSTEM = "system"  # as the device is set
 
 
+class SignOut(StrEnum):
+    """Why an account's sessions ended while its browsers were away; they tell it (UI-03)."""
+
+    PASSWORD = "password"  # noqa: S105 - the password changed elsewhere
+    REMOVED = "removed"  # the account was deleted
+
+
+# Where an ended session keeps its reason, in its data, until it expires (adapters, web).
+SIGN_OUT_KEY = "aquarium_signed_out"
+
+
 @dataclass(frozen=True, slots=True)
 class Preferences:
     """What an account chose for itself; kept on the server, so it follows the account (UI-08).
 
+    They are the account's settings of scope `user` (FMT-07): without its own choice an account has
+    what its role or the program sets.
+
     Attributes:
         theme: Light, dark, or as the device is set.
+        language: The language of its pages and messages (UI-15).
     """
 
     theme: Theme = Theme.SYSTEM
+    language: Language = "en"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,12 +104,31 @@ class PreferencesReport:
     Attributes:
         name: The account.
         theme: Its theme after the command; after `--dry-run` the one it would have.
+        language: Its language, likewise.
+        own: The preferences it chose itself, `theme` and `language`; the others it inherits
+            from its role or the program.
         changed: Whether something was changed; `False` after `--dry-run` or without a change.
+        before: Its preferences before a change; `None` when nothing changed.
     """
 
     name: str
     theme: Theme
+    language: Language
+    own: tuple[str, ...]
     changed: bool
+    before: Preferences | None = None
+
+    def audit_changes(self) -> tuple[Change, ...]:
+        """The preferences in effect before and after, as the settings they are (LOG-14)."""
+        if self.before is None:
+            return ()
+        pairs = (
+            ("ui.theme", self.before.theme.value, self.theme.value),
+            ("ui.language", self.before.language, self.language),
+        )
+        return tuple(
+            Change(f"user {self.name} {key}", old, new) for key, old, new in pairs if old != new
+        )
 
 
 def checked_name(name: str) -> str:

@@ -1,26 +1,41 @@
 """`health`, `status` and `set` against fakes (system module)."""
 
 import logging
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from app.kernel.changes import Change
 from app.kernel.errors import ChangedMeanwhileError, SettingsError
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import (
+    ActivityList,
     CheckHealth,
     CheckResult,
     DataPart,
+    JobHour,
     ManageSettings,
+    Measurement,
+    RecordActivity,
     SettingEntry,
+    ShowActivity,
     ShowStatus,
     VolumeStatus,
 )
 from conftest import settings_with
-from fakes.system import FakeProbe, FakeServer, FakeSettingsRepository, FakeVolumes
+from fakes.system import (
+    FakeProbe,
+    FakeServer,
+    FakeSettingsRepository,
+    FakeVolumes,
+    InMemoryActivity,
+)
 
 
 def test_check_health_runs_every_probe_in_order() -> None:
@@ -37,8 +52,8 @@ SERVER = FakeServer()
 
 
 def test_show_status_collects_program_settings_and_volumes() -> None:
-    paths = AppPaths(Path("/app"), Path("/data"), Path("/backups"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("de"))
+    paths = AppPaths(Path("/app"), Path("/data"), Path("/storage"), Path("/run/secrets"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("de", "system"))
     volumes = FakeVolumes({Path("/data"): 1234}, writable={Path("/data")})
     report = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
@@ -46,6 +61,7 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
         paths,
         volumes,
         SERVER,
+        **_history(InMemoryActivity()),
     )()
     assert (report.program, report.version, report.python, report.architecture) == (
         "myprog",
@@ -57,20 +73,75 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
     assert report.log_files is True
     assert report.volumes == (
         VolumeStatus("data", Path("/data"), 1234, writable=True),
-        VolumeStatus("backups", Path("/backups"), None, writable=False),
+        VolumeStatus("storage", Path("/storage"), None, writable=False),
     )
     assert report.same_device is False
     assert report.server == SERVER.server()
     assert report.data == (DataPart("program.sqlite", 3000), DataPart("logs", 1000))
     shared = FakeVolumes({}, writable=set(), same_device=True)
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
-    assert ShowStatus(program, lambda: settings, paths, shared, SERVER)().same_device is True
+    shown = ShowStatus(program, lambda: settings, paths, shared, SERVER, **_history())
+    assert shown().same_device is True
+
+
+NOW = datetime(2026, 10, 29, 12, 30, tzinfo=UTC)
+
+
+def _history(
+    activity: InMemoryActivity | None = None, ended: Sequence[JobHour] = ()
+) -> dict[str, Any]:
+    """The last day's parts of `ShowStatus`: the measured minutes and the ended jobs."""
+    return {
+        "activity": activity or InMemoryActivity(),
+        "ended_jobs": lambda _since: ended,
+        "now": lambda: NOW,
+    }
+
+
+def test_the_status_sums_up_the_last_day() -> None:
+    activity = InMemoryActivity()
+    record = RecordActivity(SERVER, lambda: (3, 4), iter([10, 25]).__next__, activity, lambda: NOW)
+    record()
+    activity.record(NOW - timedelta(minutes=1), Measurement(900, 1000, None, 2, 1, 0, 0))
+    record()  # the same minute again: replaced
+    asked: list[datetime] = []
+    eleven = datetime(2026, 10, 29, 11, tzinfo=UTC)
+
+    def ended(since: datetime) -> Sequence[JobHour]:
+        asked.append(since)
+        return (JobHour(eleven, finished=4, failed=1),)
+
+    paths = AppPaths(Path("/app"), Path("/data"), Path("/storage"), Path("/run/secrets"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("en", "system"))
+    day = ShowStatus(
+        ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
+        lambda: settings,
+        paths,
+        FakeVolumes({}, writable=set()),
+        SERVER,
+        activity=activity,
+        ended_jobs=ended,
+        now=lambda: NOW,
+    )().last_day
+    # 24 hours with the current one, oldest first; hours without a job are zero.
+    assert asked == [datetime(2026, 10, 28, 13, tzinfo=UTC)]
+    assert [hour.hour for hour in day.jobs] == [
+        datetime(2026, 10, 28, 13, tzinfo=UTC) + timedelta(hours=n) for n in range(24)
+    ]
+    assert day.jobs[-2] == JobHour(eleven, finished=4, failed=1)
+    assert day.jobs[-1] == JobHour(datetime(2026, 10, 29, 12, tzinfo=UTC))
+    assert (day.minutes, day.memory_peak, day.stage_peak, day.jobs_peak) == (2, 90.0, 2, 3)
+    assert day.requests == 25  # the minute before had 0, the first measurement none
+    minutes = ShowActivity(activity)()
+    assert [sample.jobs_waiting for sample in minutes.samples] == [0, 4]
+    assert minutes.last == datetime(2026, 10, 29, 12, 30, tzinfo=UTC)
+    assert ShowActivity(activity)(minutes.last) == ActivityList((), minutes.last)
 
 
 @pytest.fixture
 def repository() -> FakeSettingsRepository:
     return FakeSettingsRepository(
-        {"log.level": "info", "ui.language": "en"},
+        {"log.level": "info", "ui.language": "en", "ui.theme": "system"},
         allowed={"log.level": {"debug", "info"}},
         overrides={},
     )
@@ -78,7 +149,7 @@ def repository() -> FakeSettingsRepository:
 
 def test_set_without_key_shows_every_setting(repository: FakeSettingsRepository) -> None:
     view = ManageSettings(repository)()
-    assert [entry.key for entry in view.entries] == ["log.level", "ui.language"]
+    assert [entry.key for entry in view.entries] == ["log.level", "ui.language", "ui.theme"]
     assert view.changed is False
 
 
@@ -93,7 +164,7 @@ def test_set_with_value_stores_it(
 ) -> None:
     view = ManageSettings(repository)("log.level", "debug")
     assert repository.stored == {"log.level": "debug"}
-    assert view.entries == (SettingEntry("log.level", "debug", "info", Source.USER),)
+    assert view.entries == (SettingEntry("log.level", "debug", "info", Source.SYSTEM),)
     assert view.changed is True
     record = next(r for r in events.records if r.msg is Event.SETTINGS_CHANGED)
     assert (record.levelno, vars(record)["key"], vars(record)["value"], vars(record)["reset"]) == (
@@ -112,10 +183,24 @@ def test_set_with_reset_removes_the_stored_value(repository: FakeSettingsReposit
     assert view.changed is True
 
 
+def test_a_change_names_the_value_before_for_the_audit_log(
+    repository: FakeSettingsRepository,
+) -> None:
+    view = ManageSettings(repository)("log.level", "debug")
+    assert view.before == (SettingEntry("log.level", "info", "info", Source.DEFAULT),)
+    assert view.audit_changes() == (Change("log.level", "info", "debug"),)
+    again = ManageSettings(repository)("log.level", "debug")
+    assert again.changed is True
+    assert again.audit_changes() == ()  # stored again, but the value in effect stayed
+    shown = ManageSettings(repository)("log.level")
+    preview = ManageSettings(repository)("log.level", "info", dry_run=True)
+    assert shown.audit_changes() == preview.audit_changes() == ()
+
+
 def test_dry_run_shows_the_outcome_and_stores_nothing(repository: FakeSettingsRepository) -> None:
     view = ManageSettings(repository)("log.level", "debug", dry_run=True)
     assert repository.stored == {}
-    assert view.entries == (SettingEntry("log.level", "debug", "info", Source.USER),)
+    assert view.entries == (SettingEntry("log.level", "debug", "info", Source.SYSTEM),)
     assert view.changed is False
 
 
@@ -192,3 +277,18 @@ def test_a_change_from_an_old_version_is_refused(repository: FakeSettingsReposit
     with pytest.raises(ChangedMeanwhileError):
         manage("log.level", reset=True, version=0)
     assert repository.stored == {"log.level": "debug"}
+
+
+def test_set_for_a_role_or_an_account_stores_it_there(repository: FakeSettingsRepository) -> None:
+    ManageSettings(repository)("ui.theme", "dark", role="user")
+    view = ManageSettings(repository)("ui.theme", user="anna")
+    assert view.entries == (SettingEntry("ui.theme", "dark", "system", Source.ROLE),)
+    ManageSettings(repository)("ui.theme", "light", user="anna")
+    assert repository.values[("user", "anna")] == {"ui.theme": "light"}
+    assert repository.stored == {}
+
+
+def test_set_takes_either_a_role_or_an_account(repository: FakeSettingsRepository) -> None:
+    with pytest.raises(SettingsError) as raised:
+        ManageSettings(repository)("ui.theme", user="anna", role="user")
+    assert raised.value.message_key == "setting_user_and_role"

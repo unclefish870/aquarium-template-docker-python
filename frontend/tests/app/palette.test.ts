@@ -14,7 +14,7 @@ function router() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: "/", name: "overview", component: View, meta: { title: "vue.app.overview" } },
+      { path: "/", name: "status", component: View, meta: { title: "vue.status.title" } },
       {
         path: "/jobs",
         name: "events",
@@ -45,7 +45,7 @@ describe("the command palette's entries", () => {
   it("lists the views and their commands an account may use", () => {
     const member = routeEntries(router(), false, t).map((entry) => [entry.label, entry.detail]);
     expect(member).toEqual([
-      ["<vue.app.overview>", "<vue.palette.view>"],
+      ["<vue.status.title>", "<vue.palette.view>"],
       ["<vue.app.events>", "<vue.palette.view>"],
       ["<command.dir_job.summary>", "dir job"],
       ["<command.stop_job.summary>", "stop job"],
@@ -72,7 +72,7 @@ describe("the command palette's entries", () => {
     const entries = routeEntries(
       router(),
       true,
-      (key) => ({ "vue.app.events": "Events", "vue.app.overview": "Overview" })[key] ?? key,
+      (key) => ({ "vue.app.events": "Events", "vue.status.title": "Status" })[key] ?? key,
     );
     expect(search(entries, "")).toHaveLength(entries.length);
     expect(search(entries, "stop")[0]?.detail).toBe("stop job");

@@ -129,20 +129,20 @@ class Browser:
         return next((v for k, v in self._cookies.items() if k.endswith("_csrf")), "")
 
     def set_up(self, code: str, name: str = "admin") -> None:
-        """Creates the first account with the one-time code and stays signed in."""
-        self.request("GET", "/setup")
-        form = {"code": code, "username": name, "password": PASSWORD, "repeat": PASSWORD}
-        answer = self.request("POST", "/setup", form={"csrfmiddlewaretoken": self.csrf(), **form})
-        if answer.status != 302:  # noqa: PLR2004 - into the app
+        """Creates the first account with the one-time code, as the setup page does, signed in."""
+        self.request("GET", "/setup")  # sets the CSRF cookie
+        body = {"code": code, "username": name, "password": PASSWORD}
+        answer = self.request("POST", "/api/v1/setup", body=body)
+        if answer.status != 200:  # noqa: PLR2004 - signed in
             raise SystemExit(f"setup failed: {answer.status} {answer.body[:200]!r}")
 
-    def sign_in(self, name: str = "admin") -> None:
-        """Signs in with the test's password."""
-        self.request("GET", "/login")
-        form = {"csrfmiddlewaretoken": self.csrf(), "username": name, "password": PASSWORD}
-        answer = self.request("POST", "/login", form=form)
-        if answer.status != 302:  # noqa: PLR2004 - into the app
-            raise SystemExit(f"sign-in failed: {answer.status}")
+    def sign_in(self, name: str = "admin", password: str = PASSWORD) -> Answer:
+        """Signs in as the sign-in page does; returns the answer of its first step."""
+        if not self.csrf():
+            self.request("GET", "/login")
+        return self.request(
+            "POST", "/api/v1/sign-in", body={"username": name, "password": password}
+        )
 
 
 @dataclass
@@ -245,7 +245,9 @@ def check(base: str, code: str, users: int, seconds: float) -> tuple[Results, di
     admin.set_up(code)
     browsers = [Browser(base, results.count) for _ in range(users)]
     for browser in browsers:
-        browser.sign_in()
+        answer = browser.sign_in()
+        if answer.status != 200:  # noqa: PLR2004 - signed in
+            raise SystemExit(f"sign-in failed: {answer.status}")
     deadline = time.monotonic() + seconds
     threads = [
         threading.Thread(target=_user, args=(browser, results, deadline, number))

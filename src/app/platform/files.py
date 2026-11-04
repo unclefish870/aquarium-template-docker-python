@@ -13,7 +13,7 @@ from collections.abc import (
 )
 from contextlib import contextmanager
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, Literal
 
 import yaml
 
@@ -255,6 +255,24 @@ def parse_received_json(content: bytes) -> Any:  # Any (QUA-02): whatever a clie
         ValueError: The bytes are no valid JSON.
     """
     return json.loads(content, parse_constant=_no_constant)
+
+
+def unreadable(text: str, language: Literal["json", "yaml", "toml"]) -> str | None:
+    """Why a text in JSON, YAML or TOML cannot be read, `None` if it can (FMT-12).
+
+    For a setting that holds such a text (FMT-07); YAML with `safe_load`, JSON without `NaN`.
+    """
+    try:
+        match language:
+            case "json":
+                json.loads(text, parse_constant=_no_constant)
+            case "yaml":
+                yaml.safe_load(text)
+            case "toml":
+                tomllib.loads(text)
+    except (ValueError, yaml.YAMLError) as error:  # JSON's and TOML's errors are ValueErrors
+        return " ".join(str(error).split())
+    return None
 
 
 def _no_constant(name: str) -> object:

@@ -12,10 +12,12 @@ from app.kernel.events import Event
 from app.kernel.paging import cut, position
 from app.kernel.requester import Requester
 from app.modules.accounts.application.ports.account_store import AccountStore
+from app.modules.accounts.application.ports.preference_store import PreferenceStore
 from app.modules.accounts.domain.account import (
     AccountList,
     AccountReport,
     AccountSummary,
+    SignOut,
     check_removable,
     checked_name,
 )
@@ -121,7 +123,9 @@ class ChangePassword:
             return AccountReport(account.name, account.admin, changed=False)
         self._store.set_password(account.name, password)
         own = account.name == requester.account
-        ended = self._store.end_sessions(account.name, keep=requester.session if own else None)
+        ended = self._store.end_sessions(
+            account.name, keep=requester.session if own else None, reason=SignOut.PASSWORD
+        )
         logger.info(Event.PASSWORD_CHANGED, extra={"user": account.name, "signed_out": ended})
         return AccountReport(account.name, account.admin, changed=True, signed_out=ended)
 
@@ -131,10 +135,12 @@ class DeleteAccount:
 
     Args:
         store: The accounts.
+        preferences: What the accounts chose; a deleted account's choices go with it.
     """
 
-    def __init__(self, store: AccountStore) -> None:
+    def __init__(self, store: AccountStore, preferences: PreferenceStore) -> None:
         self._store = store
+        self._preferences = preferences
 
     def __call__(self, name: str, *, requester: Requester, dry_run: bool = False) -> AccountReport:
         """Deletes the account and ends its sessions.
@@ -148,8 +154,9 @@ class DeleteAccount:
         check_removable(account, self._store.accounts())
         if dry_run:
             return AccountReport(account.name, account.admin, changed=False)
-        ended = self._store.end_sessions(account.name)
+        ended = self._store.end_sessions(account.name, reason=SignOut.REMOVED)
         self._store.delete(account.name)
+        self._preferences.forget(account.name)
         logger.info(Event.ACCOUNT_DELETED, extra={"user": account.name, "signed_out": ended})
         return AccountReport(account.name, account.admin, changed=True, signed_out=ended)
 

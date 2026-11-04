@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.kernel.errors import ChangedMeanwhileError
 from app.modules.schedules.domain.schedule import (
@@ -145,11 +145,16 @@ class SqliteScheduleStore:
 
     @staticmethod
     def _iso(moment: datetime) -> str:
-        return moment.isoformat(timespec="seconds")
+        return _iso(moment)
+
+
+def _iso(moment: datetime) -> str:
+    """A moment as the table keeps it: in UTC, so that the text compares as the time does."""
+    return moment.astimezone(UTC).isoformat(timespec="seconds")
 
 
 def _values(schedule: Schedule) -> tuple[object, ...]:
-    due = None if schedule.due is None else schedule.due.isoformat(timespec="seconds")
+    due = None if schedule.due is None else _iso(schedule.due)
     return (
         schedule.name, schedule.when, schedule.line, schedule.command,
         json.dumps(dict(schedule.arguments), sort_keys=True), schedule.owner,

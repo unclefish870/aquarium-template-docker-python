@@ -26,6 +26,7 @@ MANIFEST = {
     "src/styles/site.scss": {"file": "site-BFSIaW3O.css", "isEntry": True},
     "icons.svg": {"file": "icons-HLcjfWJ1.svg", "src": "icons.svg"},
     "src/pages/main.ts": {"file": "pages-Dup4adaS.js", "isEntry": True},
+    "src/islands/main.ts": {"file": "islands-Bq9xW2mE.js", "isEntry": True},
 }
 
 
@@ -49,6 +50,7 @@ def test_the_links_come_from_the_manifest_and_the_apps_page_from_the_build(
         stylesheet=f"{PREFIX}site-BFSIaW3O.css",
         icons=f"{PREFIX}icons-HLcjfWJ1.svg",
         pages=f"{PREFIX}pages-Dup4adaS.js",
+        islands=f"{PREFIX}islands-Bq9xW2mE.js",
         app=APP_PAGE,
     )
 
@@ -90,6 +92,7 @@ def test_through_the_dev_server_the_pages_link_its_sources(tmp_path: Path) -> No
         stylesheet=f"{PREFIX}src/styles/site.scss",
         icons=f"{PREFIX}icons.svg",
         pages=f"{PREFIX}src/pages/main.ts",
+        islands=f"{PREFIX}src/islands/main.ts",
         client=f"{PREFIX}@vite/client",
     )
 

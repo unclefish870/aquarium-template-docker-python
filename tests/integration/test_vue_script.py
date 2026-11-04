@@ -1,5 +1,6 @@
-"""scripts/vue.py installs from the toolchain only when needed and passes npm's result on."""
+"""scripts/vue.py installs the lock file only when needed and passes npm's result on."""
 
+import hashlib
 import signal
 import subprocess
 from pathlib import Path
@@ -28,33 +29,26 @@ def frontend(tmp_path: Path) -> Path:
     folder = tmp_path / "frontend"
     folder.mkdir()
     (folder / "package-lock.json").write_text('{"lockfileVersion": 3}', encoding="utf-8")
-    packages = tmp_path / "npm"
-    packages.mkdir()
-    (packages / "vue-3.5.44.tgz").write_bytes(b"tarball")
     return folder
 
 
 def _main(frontend: Path, *arguments: str) -> int:
-    return vue.main(
-        [*arguments, "--frontend", str(frontend), "--packages", str(frontend.parent / "npm")]
-    )
+    return vue.main([*arguments, "--frontend", str(frontend)])
 
 
 def test_the_packages_are_installed_once_per_lock_file(
     frontend: Path, npm_calls: list[tuple[str, ...]]
 ) -> None:
     assert _main(frontend, "check") == 0
-    assert [call[0] for call in npm_calls] == ["cache", "ci", "run", "run"]
-    assert str(frontend.parent / "npm" / "vue-3.5.44.tgz") in npm_calls[0]
-    assert "--offline" in npm_calls[1]
-    assert "--ignore-scripts" in npm_calls[1]
+    assert [call[0] for call in npm_calls] == ["ci", "run", "run"]
+    assert "--ignore-scripts" in npm_calls[0]
     npm_calls.clear()
     assert _main(frontend, "test") == 0
     assert npm_calls == [("run", "test")]  # node_modules matches the lock file
     (frontend / "package-lock.json").write_text('{"lockfileVersion": 3, "x": 1}', encoding="utf-8")
     npm_calls.clear()
     _main(frontend, "test")
-    assert [call[0] for call in npm_calls] == ["cache", "ci", "run"]
+    assert [call[0] for call in npm_calls] == ["ci", "run"]
 
 
 def test_only_build_gets_the_output_folder(
@@ -67,13 +61,15 @@ def test_only_build_gets_the_output_folder(
     assert npm_calls[-2:] == [("run", "lint"), ("run", "typecheck")]
 
 
-def test_without_packages_in_the_toolchain_it_stops_with_the_remedy(
+def test_node_modules_from_the_build_with_its_marker_is_not_installed_again(
     frontend: Path, npm_calls: list[tuple[str, ...]]
 ) -> None:
-    (frontend.parent / "npm" / "vue-3.5.44.tgz").unlink()
-    with pytest.raises(SystemExit, match="scripts/update_toolchain fetch"):
-        _main(frontend, "build")
-    assert npm_calls == []
+    """The fetch stage installs the lock file and writes the marker; the build only builds."""
+    lock = hashlib.sha256((frontend / "package-lock.json").read_bytes()).hexdigest()
+    (frontend / "node_modules").mkdir()
+    (frontend / "node_modules" / ".aquarium-lock").write_text(lock, encoding="utf-8")
+    _main(frontend, "build")
+    assert npm_calls == [("run", "build")]
 
 
 def test_a_failing_npm_ends_with_its_exit_code(tmp_path: Path) -> None:
@@ -125,7 +121,7 @@ def test_dev_runs_serve_behind_the_dev_server_and_stops_it_when_that_ends(
     monkeypatch.setattr(subprocess, "Popen", popen)
     monkeypatch.setattr(subprocess, "run", run)
     assert _main(frontend, "dev") == code
-    assert [call[0] for call in npm_calls] == ["cache", "ci"]  # installed first
+    assert [call[0] for call in npm_calls] == ["ci"]  # installed first
     assert started[0].command[1:] == ["-m", "app", "serve"]
     assert runs == [["npm", "run", "dev"]]
     assert started[0].signals == [signal.SIGTERM]

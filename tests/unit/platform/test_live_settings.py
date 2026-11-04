@@ -1,54 +1,60 @@
-"""Settings that apply at once in every process: read again only when the file changed (ARC-01)."""
+"""Settings that apply at once in every process: read again when their version moved (ARC-01)."""
 
-from collections.abc import Mapping
-from pathlib import Path
+from dataclasses import replace
 
 from app.kernel.settings import Settings
-from app.platform.config import load_app_config, resolve, valid_user_values
+from app.platform.database import DatabaseError
 from app.platform.live_settings import LiveSettings
-from app.platform.user_settings import UserSettingsFile
+from conftest import shipped_config
 
-ROOT = Path(__file__).resolve().parents[3]
-CONFIG = load_app_config(ROOT / "config" / "backend" / "app_config.yaml")
-
-
-def _live(
-    tmp_path: Path, arguments: Mapping[str, str]
-) -> tuple[LiveSettings, UserSettingsFile, list[int]]:
-    file = UserSettingsFile(
-        tmp_path / "user_settings.xml", ROOT / "config" / "settings" / "user_settings.default.xml"
-    )
-    reads: list[int] = []
-
-    def effective(stored: Mapping[str, str]) -> Settings:
-        reads.append(1)
-        return resolve(
-            CONFIG, user=valid_user_values(CONFIG, stored), environ={}, arguments=arguments
-        ).settings
-
-    return LiveSettings(file, effective, effective(file.read())), file, reads
+START = shipped_config().defaults
 
 
-def test_a_change_in_another_process_applies_at_the_next_look(tmp_path: Path) -> None:
-    live, file, reads = _live(tmp_path, {})
+class Stored:
+    """The stored settings as another process changes them."""
+
+    def __init__(self) -> None:
+        self.number = 0
+        self.language = "en"
+        self.reads = 0
+        self.failing = False
+
+    def version(self) -> int:
+        if self.failing:
+            raise DatabaseError("database_failed", file="program.sqlite", detail="locked")
+        return self.number
+
+    def settings(self) -> Settings:
+        self.reads += 1
+        return replace(START, ui=replace(START.ui, language=self.language))  # type: ignore[arg-type]
+
+    def change(self, language: str) -> None:
+        self.language = language
+        self.number += 1
+
+
+def test_a_change_in_another_process_applies_at_the_next_look() -> None:
+    stored = Stored()
+    live = LiveSettings(stored.version, stored.settings, START, 0)
     assert live.current().ui.language == "en"
-    assert live.current().ui.language == "en"
-    assert len(reads) == 1  # unchanged: nothing read again
-    file.update(lambda values: {**values, "ui.language": "de"})  # as `set` in another worker
+    assert stored.reads == 0  # unchanged: nothing read again
+    stored.change("de")  # as `set` in another worker
     assert live.current().ui.language == "de"
     assert live.current().ui.language == "de"
-    assert len(reads) == 2
+    assert stored.reads == 1
 
 
-def test_the_command_line_still_comes_before_the_file(tmp_path: Path) -> None:
-    live, file, _ = _live(tmp_path, {"ui.language": "en"})  # --lang en
-    file.update(lambda values: {**values, "ui.language": "de"})
-    assert live.current().ui.language == "en"
-
-
-def test_a_missing_file_keeps_the_last_settings(tmp_path: Path) -> None:
-    live, file, _ = _live(tmp_path, {})
-    file.update(lambda values: {**values, "ui.language": "de"})
+def test_settings_that_cannot_be_read_keep_the_last_ones() -> None:
+    stored = Stored()
+    live = LiveSettings(stored.version, stored.settings, START, 0)
+    stored.change("de")
     assert live.current().ui.language == "de"
-    file.path.unlink()
+    stored.failing = True
+    assert live.current().ui.language == "de"
+
+
+def test_a_start_before_the_settings_existed_reads_them_once_they_do() -> None:
+    stored = Stored()
+    stored.change("de")
+    live = LiveSettings(stored.version, stored.settings, START, -1)  # read before the migration
     assert live.current().ui.language == "de"

@@ -1,27 +1,35 @@
-// Check boxes, radio buttons and switches in the dark scheme (UI-11, UI-14). Bootstrap draws their marks as images
-// in the light scheme's text colour on the accent; on the dark accent they take the dark one. The shapes are
-// Bootstrap's own.
-@use "aquarium:tokens" as t;
-@use "bootstrap" as bs;
+// The borders of text fields, selects, check boxes, radio buttons and switches need 3:1 against their background
+// (WCAG 2.2, 1.4.11): they take color-control instead of Tabler's lighter border colour. Everything else of the
+// controls is Tabler's.
+.form-control,
+.form-select {
+  --bs-control-border-color: var(--color-control);
+}
 
-$mark: t.$dark-color-accent-text;
+.form-check-input {
+  --bs-form-check-border: var(--bs-border-width) var(--bs-border-style) var(--color-control);
+}
 
-@include bs.color-mode(dark) {
-  .form-check-input:checked {
-    &[type="checkbox"] {
-      --bs-form-check-bg-image: #{bs.escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path fill='none' stroke='#{$mark}' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/></svg>"))};
-    }
+// A field whose value is code, such as a command line or a cron string, in the code font.
+.code-input {
+  font-family: var(--font-mono);
+}
 
-    &[type="radio"] {
-      --bs-form-check-bg-image: #{bs.escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'><circle r='2' fill='#{$mark}'/></svg>"))};
-    }
-  }
+// The chips of a combobox with several values (BootstrapVueNext's autocomplete) stand in a box of their own before
+// the text field: it takes the field's border and background, and the focus outlines both as one control, instead of
+// Bootstrap's fixed focus colours.
+.b-autocomplete-selection {
+  background-color: var(--bs-btn-input-bg);
+  border-color: var(--color-control);
+}
 
-  .form-check-input[type="checkbox"]:indeterminate {
-    --bs-form-check-bg-image: #{bs.escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path fill='none' stroke='#{$mark}' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='M6 10h8'/></svg>"))};
-  }
+.b-autocomplete .input-group:has(.b-autocomplete-selection):has(.form-control:focus) {
+  outline: var(--outline) solid var(--color-focus);
+  box-shadow: none;
 
-  .form-switch .form-check-input:checked {
-    --bs-form-switch-bg: #{bs.escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'><circle r='3' fill='#{$mark}'/></svg>"))};
+  .b-autocomplete-selection,
+  .form-control {
+    border-color: var(--color-control);
+    outline: none;
   }
 }

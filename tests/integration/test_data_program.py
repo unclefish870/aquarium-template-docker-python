@@ -28,9 +28,9 @@ def program(tmp_path: Path) -> AppPaths:
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("*.sqlite"))
     shutil.copy(ROOT / "pyproject.toml", folder)
     (folder / ".git").mkdir()
-    for name in ("data", "backups", "secrets"):
+    for name in ("data", "storage", "secrets"):
         (tmp_path / name).mkdir()
-    return AppPaths(folder, tmp_path / "data", tmp_path / "backups", tmp_path / "secrets")
+    return AppPaths(folder, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
 
 
 def _run(paths: AppPaths, *argv: str) -> Run:
@@ -119,9 +119,15 @@ def test_dump_reference_writes_the_seeds_back(program: AppPaths) -> None:
     assert "Written to" in run.stdout
 
 
-def test_dump_reference_is_refused_in_the_image(program: AppPaths) -> None:
+def test_dump_reference_is_refused_in_the_image(
+    program: AppPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _run(program, "status")
     (program.program / ".git").rmdir()
+    # In the image the storage must be a mount of its own (CTR-13).
+    mounts = tmp_path / "mounts"
+    mounts.write_text(f"/dev/sdb1 {program.storage} ext4 rw 0 0\n", encoding="utf-8")
+    monkeypatch.setattr("app.platform.storage.MOUNTS", mounts)
     run = _run(program, "dump", "--reference")
     assert run.code == ExitCode.BLOCKED
     assert "only in the dev container" in run.stderr

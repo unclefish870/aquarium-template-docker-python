@@ -26,7 +26,7 @@ def test_any_file_name_is_listed_and_shown(
         (root / name).write_bytes(b"x")
     except OSError:  # longer than the file system allows
         return
-    store = LocalFileStore(AppPaths(Path("/app"), root, root / "backups", root / "secrets"))
+    store = LocalFileStore(AppPaths(Path("/app"), root, root / "storage", root / "secrets"))
     assert [entry.path.name for entry in store.children(root)] == [name]
     assert store.entry(root / name).size == 1
 
@@ -36,7 +36,7 @@ def test_any_path_is_inside_the_roots_or_refused(
     tmp_path_factory: pytest.TempPathFactory, parts: list[str]
 ) -> None:
     root = tmp_path_factory.mktemp("data")
-    store = LocalFileStore(AppPaths(Path("/app"), root, root / "backups", root / "secrets"))
+    store = LocalFileStore(AppPaths(Path("/app"), root, root / "storage", root / "secrets"))
     try:
         entry = store.entry(root.joinpath(*parts))
     except PathNotAllowedError, FileMissingError:

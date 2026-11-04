@@ -3,6 +3,7 @@
 import hashlib
 import io
 import ssl
+import subprocess
 import sys
 import urllib.error
 from email.message import Message
@@ -105,15 +106,19 @@ def test_a_missing_file_at_the_source_is_not_retried(
 
 
 def _run_main(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entries: list[dict[str, Any]]
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    entries: list[dict[str, Any]],
+    *options: str,
+    head: str = "",
 ) -> None:
-    lines = []
+    lines = [head]
     for entry in entries:
         lines.append("[[file]]")
         lines += [f"{k} = {v}" if isinstance(v, int) else f'{k} = "{v}"' for k, v in entry.items()]
     (tmp_path / "targets.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     argv = ["fetch_toolchain.py", "--arch", "x86_64", "--targets", str(tmp_path / "targets.toml")]
-    argv += ["--toolchain", str(tmp_path / "toolchain"), "--out", str(tmp_path / "out")]
+    argv += ["--toolchain", str(tmp_path / "toolchain"), "--out", str(tmp_path / "out"), *options]
     monkeypatch.setattr(sys, "argv", argv)
     fetch_toolchain.main()
 
@@ -135,21 +140,82 @@ def test_the_build_takes_verified_files_of_its_architecture_and_never_the_source
     assert [p.name for p in (tmp_path / "out").rglob("*") if p.is_file()] == ["tool.tar.gz"]
 
 
+GROUPS = '[debian_packages]\nsnapshot = "1"\nruntime = ["ca-certificates"]\ngit = ["git"]\n'
+# What apt downloads for these packages onto the base image: a dependency of git comes with it.
+BRINGS = {
+    "ca-certificates": ["ca-certificates_1_all.deb", "openssl_3_amd64.deb"],
+    "git": ["git_1%3a2.47_amd64.deb", "libcurl_8_amd64.deb"],
+}
+
+
+@pytest.fixture
+def apt(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """apt-get as the snapshot answers; every call is recorded."""
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        archives = Path(
+            next(o for o in command if o.startswith("-oDir::Cache::archives=")).split("=")[1]
+        )
+        for package in command[command.index("--yes") + 1 :]:
+            for name in BRINGS.get(package, []):
+                (archives / name).write_bytes(name.encode())
+        missing = [p for p in command[command.index("--yes") + 1 :] if p not in BRINGS]
+        return subprocess.CompletedProcess(command, 100 if missing else 0, "", "E: no candidate")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return calls
+
+
 def test_runtime_debian_packages_go_where_the_system_stage_installs_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, apt: list[list[str]]
+) -> None:
+    """CTR-05: the group `runtime` goes into the final image, the others only into the dev stage.
+
+    Each group is resolved against the untouched base image, and a later group gets only what the
+    earlier ones do not bring.
+    """
+    status = tmp_path / "status"
+    _run_main(monkeypatch, tmp_path, [], "--base-status", str(status), head=GROUPS)
+    out = tmp_path / "out" / "debs"
+    assert sorted(p.name for p in (out / "runtime").iterdir()) == [
+        "ca-certificates_1_all.deb",
+        "openssl_3_amd64.deb",
+    ]
+    assert sorted(p.name for p in out.iterdir() if p.is_file()) == [
+        "git_2.47_amd64.deb",
+        "libcurl_8_amd64.deb",
+    ]
+    assert all(f"-oDir::State::status={status}" in call for call in apt)
+    assert [call[call.index("--yes") + 1 :] for call in apt] == [
+        ["ca-certificates"],
+        ["ca-certificates", "git"],
+    ]
+
+
+def test_a_package_apt_cannot_install_stops_the_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, apt: list[list[str]]
+) -> None:
+    head = GROUPS.replace('git = ["git"]', 'git = ["gti"]')
+    with pytest.raises(SystemExit, match="apt cannot install ca-certificates gti"):
+        _run_main(monkeypatch, tmp_path, [], "--base-status", str(tmp_path / "s"), head=head)
+    assert len(apt) == 2
+
+
+def test_only_the_chosen_kinds_are_collected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """CTR-05: the group `runtime` goes into the final image, the others only into the dev stage."""
-    (tmp_path / "toolchain/debs").mkdir(parents=True)
-    for name in ("ca.deb", "git.deb"):
-        (tmp_path / "toolchain/debs" / name).write_bytes(CONTENT)
-    debs = [
-        _entry(name="ca.deb", kind="deb", tool="runtime", **{"from": "release"}),
-        _entry(name="git.deb", kind="deb", tool="git", **{"from": "release"}),
-    ]
-    _run_main(monkeypatch, tmp_path, debs)
-    out = tmp_path / "out" / "debs"
-    assert (out / "runtime" / "ca.deb").read_bytes() == CONTENT
-    assert sorted(p.name for p in out.iterdir() if p.is_file()) == ["git.deb"]
+    """The browser is for the dev stage, which collects it on its own."""
+    (tmp_path / "toolchain/browsers").mkdir(parents=True)
+    (tmp_path / "toolchain/browsers/shell.zip").write_bytes(CONTENT)
+    browser = _entry(name="shell.zip", kind="browser", **{"from": "release"})
+    _run_main(monkeypatch, tmp_path, [browser])
+    assert not (tmp_path / "out").exists()
+    _run_main(monkeypatch, tmp_path, [browser], "--kinds", "browser")
+    assert (tmp_path / "out/browsers/shell.zip").read_bytes() == CONTENT
+    with pytest.raises(SystemExit):
+        _run_main(monkeypatch, tmp_path, [browser], "--kinds", "deb")
 
 
 def test_a_damaged_local_file_stops_the_build_with_every_problem_named(

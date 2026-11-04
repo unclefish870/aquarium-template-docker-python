@@ -1,6 +1,6 @@
-"""Settings from YAML defaults and overrides (FMT-05, FMT-09, FMT-11)."""
+"""Settings from the defaults in YAML and the definition, and overrides (FMT-05, FMT-09, FMT-11)."""
 
-import logging
+import dataclasses
 import tempfile
 from pathlib import Path
 
@@ -10,13 +10,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kernel.errors import ConfigError, SettingsError
-from app.kernel.events import Event
 from app.kernel.settings import Source
 from app.platform import config
-from app.platform.config import AppConfig, load_app_config, parse_value, resolve
+from app.platform.config import AppConfig, load_app_config, resolve
+from app.platform.settings_definition import Definition
+from conftest import shipped_definition
 
 ROOT = Path(__file__).resolve().parents[3]
 SHIPPED = ROOT / "config" / "backend" / "app_config.yaml"
+DEFINITION = shipped_definition()
 
 
 def _write(tmp_path: Path, content: dict[str, object]) -> Path:
@@ -29,23 +31,23 @@ def _valid() -> dict[str, object]:
     return yaml.safe_load(SHIPPED.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
 
 
+def _changed(name: str, /, **fields: object) -> Definition:
+    """The shipped definition with one setting changed."""
+    settings = dict(DEFINITION.settings)
+    settings[name] = dataclasses.replace(settings[name], **fields)  # type: ignore[arg-type]
+    return dataclasses.replace(DEFINITION, settings=settings)
+
+
 @pytest.fixture
 def shipped() -> AppConfig:
-    return load_app_config(SHIPPED)
+    return load_app_config(SHIPPED, DEFINITION)
 
 
 def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
     assert shipped.defaults.log.level == "info"
     assert shipped.defaults.ui.language == "en"
-    assert set(shipped.user_overridable) == {
-        "log.level",
-        "log.files",
-        "ui.language",
-        "web.allowed_hosts",
-        "web.backup_key",
-        "web.two_factor_admins",  # aquarium:block two-factor
-    }
-    assert shipped.environment == {
+    assert shipped.defaults.ui.theme == "system"
+    assert shipped.definition.environment() == {
         "log.level": "LOG_LEVEL",
         "web.allowed_hosts": "WEB_ALLOWED_HOSTS",
         "jobs.executor": "JOBS_EXECUTOR",  # aquarium:block parallel
@@ -61,6 +63,7 @@ def test_every_single_value_key_is_known() -> None:
         "log.events_keep_days",
         "log.audit_keep_days",
         "ui.language",
+        "ui.theme",
         "backup.keep.last",
         "backup.keep.daily",
         "backup.keep.weekly",
@@ -68,6 +71,7 @@ def test_every_single_value_key_is_known() -> None:
         "backup.encrypt",  # aquarium:block backup-encryption
         "jobs.shutdown_grace",
         "jobs.keep_days",
+        "jobs.output_keep_days",
         "jobs.executor",  # aquarium:block parallel
         "dump.keep",
         "protection.originals",  # aquarium:block data-protection
@@ -84,17 +88,17 @@ def test_every_single_value_key_is_known() -> None:
 @pytest.mark.parametrize(
     ("change", "detail"),
     [
-        (lambda c: c["log"].pop("files"), "log.files is missing"),
+        (lambda c: c["log"].pop("file_count"), "log.file_count is missing"),
         (lambda c: c["log"].update(colour=True), "log.colour is unknown"),
-        (lambda c: c["log"].update(level="loud"), "log.level must be one of"),
-        (lambda c: c["log"].update(files="yes"), "log.files must be of type bool"),
         (lambda c: c["log"].update(file_count=True), "log.file_count must be of type int"),
         (lambda c: c["log"].update(file_max_bytes=0), "log.file_max_bytes must be at least 1"),
         (lambda c: c["log"].update(file_count=-1), "log.file_count must be at least 0"),
         (lambda c: c["jobs"].update(shutdown_grace=0), "jobs.shutdown_grace must be at least 1"),
         (lambda c: c["backup"]["keep"].update(last=-2), "backup.keep.last must be at least 0"),
         (lambda c: c["backup"].update(exclude="logs"), "backup.exclude must be a list"),
-        (lambda c: c.update(ui="en"), "ui must be a mapping"),
+        (lambda c: c.update(dump=5), "dump must be a mapping"),
+        (lambda c: c["log"].update(level="info"), "log.level is in the settings definition"),
+        (lambda c: c.update(ui="en"), "ui.language must be a mapping"),
         (lambda c: c.update(external_paths=[]), "external_paths must be a mapping"),
         (
             lambda c: c.update(
@@ -108,29 +112,37 @@ def test_wrong_keys_and_values_stop_the_start(tmp_path: Path, change: object, de
     content = _valid()
     change(content)  # type: ignore[operator]
     with pytest.raises(ConfigError) as raised:
-        load_app_config(_write(tmp_path, content))
+        load_app_config(_write(tmp_path, content), DEFINITION)
     params = raised.value.params
     assert raised.value.message_key == "config_key_invalid"
     assert f"{params['key']} {params['detail']}".startswith(detail)
 
 
+def test_another_schema_version_stops_the_start(tmp_path: Path) -> None:
+    content = _valid()
+    content["schema_version"] = 2
+    with pytest.raises(ConfigError) as raised:
+        load_app_config(_write(tmp_path, content), DEFINITION)
+    assert raised.value.message_key == "config_invalid"
+
+
 @pytest.mark.parametrize(
-    "change",
+    ("key", "fields", "detail"),
     [
-        lambda c: c.update(schema_version=2),
-        lambda c: c.update(user_overridable=["log.colour"]),
-        lambda c: c.update(user_overridable="log.level"),
-        lambda c: c.update(environment={"log.colour": "X"}),
-        lambda c: c.update(environment={"log.level": 1}),
-        lambda c: c.update(environment=[]),
+        ("log.level", {"key": "log.colour"}, "has no field in Settings"),
+        ("ui.language", {"choices": ("en", "fr")}, "must be an enum of en, de"),
+        ("log.files", {"type": "string"}, "must be a bool"),
+        ("web.allowed_hosts", {"type": "bool"}, "must be a string"),
     ],
 )
-def test_wrong_lists_stop_the_start(tmp_path: Path, change: object) -> None:
-    content = _valid()
-    change(content)  # type: ignore[operator]
+def test_a_definition_that_does_not_match_settings_stops_the_start(
+    key: str, fields: dict[str, object], detail: str
+) -> None:
+    definition = _changed(key, **fields)
     with pytest.raises(ConfigError) as raised:
-        load_app_config(_write(tmp_path, content))
-    assert raised.value.message_key == "config_invalid"
+        load_app_config(SHIPPED, definition)
+    assert raised.value.params["detail"] == detail
+    assert raised.value.params["file"] == "config/settings/settings.xml"
 
 
 def test_external_paths_are_read(tmp_path: Path) -> None:
@@ -138,7 +150,8 @@ def test_external_paths_are_read(tmp_path: Path) -> None:
     content["external_paths"] = {
         "photos": {"path": "/media/photos", "read_only": True, "purpose": "photos"}
     }
-    photos = load_app_config(_write(tmp_path, content)).defaults.external_paths["photos"]
+    loaded = load_app_config(_write(tmp_path, content), DEFINITION)
+    photos = loaded.defaults.external_paths["photos"]
     assert (photos.path, photos.read_only, photos.purpose) == (
         Path("/media/photos"),
         True,
@@ -149,99 +162,55 @@ def test_external_paths_are_read(tmp_path: Path) -> None:
 def test_later_sources_win(shipped: AppConfig) -> None:
     resolved = resolve(
         shipped,
-        user={"log.level": "debug", "ui.language": "de", "log.files": "true"},
+        stored={"log.level": "debug", "ui.language": "de", "log.files": "true"},
         environ={"LOG_LEVEL": "error"},
         arguments={"ui.language": "en"},
     )
     assert resolved.settings.log.level == "error"
     assert resolved.settings.ui.language == "en"
     assert resolved.settings.log.files is True
-    assert dict(resolved.sources) == {
+    assert {k: v for k, v in resolved.sources.items() if v is not Source.DEFAULT} == {
         "log.level": Source.ENVIRONMENT,
         "ui.language": Source.ARGUMENT,
-        "log.files": Source.USER,
-        "web.allowed_hosts": Source.DEFAULT,
-        "web.backup_key": Source.DEFAULT,
-        "web.two_factor_admins": Source.DEFAULT,  # aquarium:block two-factor
+        "log.files": Source.SYSTEM,
     }
 
 
 def test_without_overrides_the_defaults_apply(shipped: AppConfig) -> None:
-    resolved = resolve(shipped, user={}, environ={}, arguments={})
+    resolved = resolve(shipped, stored={}, environ={}, arguments={})
     assert resolved.settings == shipped.defaults
+    assert set(resolved.sources) == set(DEFINITION.settings)
     assert set(resolved.sources.values()) == {Source.DEFAULT}
-
-
-def test_user_values_of_other_keys_are_not_applied(shipped: AppConfig) -> None:
-    resolved = resolve(shipped, user={"log.file_count": "9"}, environ={}, arguments={})
-    assert resolved.settings.log.file_count == shipped.defaults.log.file_count
 
 
 def test_an_invalid_environment_value_stops_the_start(shipped: AppConfig) -> None:
     with pytest.raises(SettingsError) as raised:
-        resolve(shipped, user={}, environ={"LOG_LEVEL": "loud"}, arguments={})
+        resolve(shipped, stored={}, environ={"LOG_LEVEL": "loud"}, arguments={})
     assert raised.value.params["key"] == "log.level"
 
 
-@pytest.mark.parametrize(
-    ("key", "text", "value"),
-    [
-        ("log.level", "debug", "debug"),
-        ("log.files", "true", True),
-        ("log.files", "false", False),
-        ("log.file_count", "0", 0),
-        ("log.file_count", "12", 12),
-        ("ui.language", "de", "de"),
-    ],
-)
-def test_text_values_are_converted(key: str, text: str, value: object) -> None:
-    assert parse_value(key, text) == value
+@pytest.mark.parametrize(("value", "text"), [(True, "true"), (False, "false"), (12, "12")])
+def test_values_have_one_text_form(value: object, text: str) -> None:
     assert config.format_value(value) == text
 
 
-@pytest.mark.parametrize(
-    ("key", "text", "message"),
-    [
-        ("log.level", "DEBUG", "setting_invalid"),
-        ("log.files", "yes", "setting_invalid"),
-        ("log.file_count", "-1", "setting_invalid"),
-        ("log.file_count", "٣", "setting_invalid"),
-        ("ui.language", "fr", "setting_invalid"),
-        ("log.colour", "red", "setting_unknown"),
-    ],
-)
-def test_invalid_text_values_are_rejected(key: str, text: str, message: str) -> None:
-    with pytest.raises(SettingsError) as raised:
-        parse_value(key, text)
-    assert raised.value.message_key == message
-
-
-@given(st.text())
-def test_any_text_is_parsed_or_rejected_cleanly(text: str) -> None:
-    for key in config.setting_keys():
-        try:
-            value = parse_value(key, text)
-        except SettingsError:
-            continue
-        assert parse_value(key, config.format_value(value)) == value
-
-
-def test_invalid_stored_values_are_skipped_with_a_warning(
-    shipped: AppConfig, events: pytest.LogCaptureFixture
-) -> None:
-    stored = {"log.level": "debug", "log.files": "maybe", "log.file_count": "3", "unknown": "x"}
-    assert config.valid_user_values(shipped, stored) == {"log.level": "debug"}
-    ignored = {
-        vars(record)["key"]: vars(record)["reason"]
-        for record in events.records
-        if record.msg is Event.SETTINGS_KEY_IGNORED
+def test_only_usable_stored_values_apply() -> None:
+    stored = {
+        "log.level": "debug",
+        "log.files": "maybe",
+        "log.file_count": "3",
+        "unknown": "x",
+        "ui.theme": "dark",
     }
-    assert ignored == {
-        "log.files": "setting_invalid",
-        "log.file_count": "setting_not_changeable",
-        "unknown": "setting_not_changeable",
+    assert config.usable_values(DEFINITION, "system", stored) == {
+        "log.level": "debug",
+        "ui.theme": "dark",
     }
-    assert {record.levelno for record in events.records} == {logging.WARNING}
+    assert config.usable_values(DEFINITION, "user", stored) == {"ui.theme": "dark"}
+    assert config.rejection(DEFINITION, "system", "log.files", "maybe") == "setting_invalid"
+    assert config.rejection(DEFINITION, "user", "log.level", "debug") == "setting_not_changeable"
+    assert config.rejection(DEFINITION, "system", "unknown", "x") == "setting_unknown"
+    assert config.rejection(DEFINITION, "team", "ui.theme", "dark") == "setting_not_changeable"
 
 
 def test_values_are_read_and_replaced_by_dotted_key(shipped: AppConfig) -> None:
@@ -260,7 +229,7 @@ def test_a_yaml_list_of_texts_loads_or_is_refused(value: object) -> None:
         path = Path(folder) / "app_config.yaml"
         path.write_text(yaml.safe_dump(content), encoding="utf-8")
         try:
-            loaded = load_app_config(path)
+            loaded = load_app_config(path, DEFINITION)
         except ConfigError:
             assert not (isinstance(value, list) and all(isinstance(v, str) for v in value))
             return

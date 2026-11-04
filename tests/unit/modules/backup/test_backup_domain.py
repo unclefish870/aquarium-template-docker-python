@@ -123,7 +123,7 @@ def test_a_broken_manifest_is_damaged(change: object) -> None:
 
 
 def test_paths_must_stay_inside_the_folder() -> None:
-    assert safe_path("settings/user_settings.xml")
+    assert safe_path("settings/notes.xml")
     assert not any(safe_path(p) for p in ("", "/etc/passwd", "../x", "a/../../x"))
 
 

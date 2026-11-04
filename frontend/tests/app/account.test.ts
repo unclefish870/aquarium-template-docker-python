@@ -1,0 +1,177 @@
+// The own account (UI-08, SEC-09): a new password after the current one, with its strength; the preferences, own
+// or inherited, with the way back to the inherited one.
+import { flushPromises } from "@vue/test-utils";
+import { HttpResponse, http } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PreferencesReport } from "../../src/api/generated";
+import { strength } from "../../src/components/password";
+import { answers, MEMBER, server } from "../server";
+import { enabled, mountApp as mounted, unmountAll } from "./mount";
+
+async function mountApp(path: string) {
+  const app = await mounted(path);
+  await flushPromises();
+  await flushPromises();
+  return app;
+}
+
+afterEach(unmountAll);
+
+/** Sends the form a field belongs to. */
+async function submit(field: { element: Element } | undefined): Promise<void> {
+  field?.element.closest("form")?.dispatchEvent(new Event("submit"));
+  await flushPromises();
+}
+
+const PREFERENCES: PreferencesReport = {
+  schema_version: 1,
+  name: "ben",
+  theme: "dark",
+  language: "en",
+  own: ["theme"],
+  changed: false,
+  before: null,
+};
+
+function preferences() {
+  const sent: Record<string, unknown>[] = [];
+  server.use(
+    http.get("/api/v1/edit/preference", () => HttpResponse.json(PREFERENCES)),
+    http.post("/api/v1/edit/preference", async ({ request }) => {
+      sent.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({
+        ...PREFERENCES,
+        changed: true,
+        before: { theme: PREFERENCES.theme, language: PREFERENCES.language },
+      });
+    }),
+  );
+  return sent;
+}
+
+describe("the account page", () => {
+  it("is everyone's, reached from the account's menu", async () => {
+    server.use(answers.session(MEMBER));
+    preferences();
+    const { wrapper, router } = await mountApp("/account");
+    expect(router.currentRoute.value.name).toBe("account");
+    expect(wrapper.find("h1").text()).toBe("My account");
+    expect(wrapper.find(".page-pretitle").text()).toBe("ben");
+    const menu = wrapper.findAll(".dropdown-menu a").map((link) => link.text());
+    expect(menu).toContain("My account");
+  });
+
+  it("changes the password after confirming the current one", async () => {
+    preferences();
+    const calls: string[] = [];
+    server.use(
+      http.post("/api/v1/confirmation", async ({ request }) => {
+        calls.push(`confirm ${JSON.stringify(await request.json())}`);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("/api/v1/edit/password", async ({ request }) => {
+        calls.push(`edit ${JSON.stringify(await request.json())}`);
+        return HttpResponse.json({ schema_version: 1, name: "ada", changed: true, signed_out: 1 });
+      }),
+    );
+    const { wrapper } = await mountApp("/account");
+    const fields = wrapper.findAll("input[type=password]");
+    await fields[0]?.setValue("old phrase");
+    await fields[1]?.setValue("a much longer phrase");
+    await fields[2]?.setValue("a much longer phrase");
+    await submit(fields[0]);
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls).toEqual([
+      'confirm {"password":"old phrase"}',
+      'edit {"password":"a much longer phrase"}',
+    ]);
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Password saved."));
+    expect((fields[0]?.element as HTMLInputElement).value).toBe("");
+  });
+
+  it("says when the repetition differs or the current password is wrong, at the field", async () => {
+    preferences();
+    server.use(
+      http.post("/api/v1/confirmation", () =>
+        HttpResponse.json(
+          {
+            schema_version: 1,
+            error: {
+              message: "The password is wrong.",
+              exit_code: 2,
+              error_id: null,
+              argument: "password",
+            },
+          },
+          { status: 403 },
+        ),
+      ),
+    );
+    const { wrapper } = await mountApp("/account");
+    const fields = wrapper.findAll("input[type=password]");
+    await fields[0]?.setValue("old phrase");
+    await fields[1]?.setValue("one phrase");
+    await fields[2]?.setValue("another phrase");
+    await submit(fields[0]);
+    await flushPromises();
+    expect(wrapper.text()).toContain("The two new passwords differ.");
+    await fields[2]?.setValue("one phrase");
+    await submit(fields[0]);
+    await flushPromises();
+    await flushPromises();
+    expect(fields[0]?.classes()).toContain("is-invalid");
+    expect(wrapper.text()).toContain("The password is wrong.");
+  });
+
+  it("chooses a preference, and goes back to the inherited one", async () => {
+    const sent = preferences();
+    const { wrapper } = await mountApp("/account");
+    const [theme, language] = wrapper.findAll("select");
+    expect((theme?.element as HTMLSelectElement).value).toBe("dark");
+    expect(wrapper.text()).toContain("(chosen by the account)");
+    expect(wrapper.text()).toContain("(inherited)");
+    await language?.setValue("de");
+    await vi.waitFor(() => expect(sent).toEqual([{ language: "de" }]));
+    const back = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Back to the inherited value");
+    await back?.trigger("click");
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual({ inherit: "theme" });
+  });
+});
+
+describe("the undo of a preference", () => {
+  const undo = async () => (await enabled(".toast button", "Undo")).click();
+
+  it("sets the account's own value again, or lets it inherit again", async () => {
+    const sent = preferences();
+    const { wrapper } = await mountApp("/account");
+    const [theme, language] = wrapper.findAll("select");
+    await theme?.setValue("light");
+    await undo();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    await language?.setValue("de");
+    await undo();
+    await vi.waitFor(() => expect(sent).toHaveLength(4));
+    expect(sent).toEqual([
+      { theme: "light" },
+      { theme: "dark" },
+      { language: "de" },
+      { inherit: "language" },
+    ]);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("Your preferences are as before again."),
+    );
+  });
+});
+
+describe("the strength of a password", () => {
+  it("rises with what is hard to guess, and counts the account's name as guessable", async () => {
+    expect(await strength("password", [])).toBe(0);
+    expect(await strength("correct horse battery staple", [])).toBeGreaterThanOrEqual(3);
+    expect(await strength("Kwaltrop93Fenn", ["Kwaltrop93Fenn"])).toBeLessThan(
+      await strength("Kwaltrop93Fenn", []),
+    );
+  });
+});

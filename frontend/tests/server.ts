@@ -4,7 +4,22 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import type { EventList, Session, Texts } from "../src/api/generated";
+import type {
+  AccountList,
+  ActivityList,
+  BackupList,
+  EventList,
+  JobDetails,
+  JobList,
+  JobOutput,
+  PreferencesReport,
+  ScheduleList,
+  Session,
+  SettingsDefinition,
+  SettingsView,
+  StatusReport,
+  Texts,
+} from "../src/api/generated";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -26,7 +41,7 @@ export const TEXTS: Texts = { schema_version: 1, language: "en", texts: flatten(
 
 export const SESSION: Session = {
   schema_version: 1,
-  account: { name: "ada", admin: true, theme: "system" },
+  account: { name: "ada", admin: true, theme: "system", language: "en", two_factor: false },
   program: { name: "aquarium", version: "1.2.3" },
   development: false,
 };
@@ -65,14 +80,343 @@ export const EVENTS: EventList = {
 /** The session of an account that is no administrator. */
 export const MEMBER: Session = {
   ...SESSION,
-  account: { name: "ben", admin: false, theme: "system" },
+  account: { name: "ben", admin: false, theme: "system", language: "en", two_factor: false },
 };
+
+const HOUR = "2026-10-29T12:00:00+00:00";
+
+export const STATUS: StatusReport = {
+  schema_version: 1,
+  program: "aquarium",
+  version: "1.2.3",
+  python: "3.14.0",
+  architecture: "x86_64",
+  language: "en",
+  log_files: true,
+  volumes: [
+    { name: "data", path: "/data", free_bytes: 5_000_000_000, writable: true },
+    { name: "storage", path: "/storage", free_bytes: 9_000_000_000, writable: true },
+  ],
+  same_device: false,
+  server: {
+    running: true,
+    cores: 4,
+    quota: null,
+    workers: 4,
+    workers_by_cores: 4,
+    threads_limit: 32,
+    threads: 9,
+    stage: 0,
+    memory_used: 600_000_000,
+    memory_limit: 2_000_000_000,
+    memory_pressure: 0.5,
+  },
+  data: [],
+  last_day: {
+    minutes: 2,
+    memory_peak: 30,
+    stage_peak: 0,
+    jobs_peak: 1,
+    requests: 12,
+    jobs: Array.from({ length: 24 }, (_, index) => ({
+      hour: new Date(Date.parse(HOUR) - (23 - index) * 3_600_000).toISOString(),
+      finished: index === 23 ? 3 : 0,
+      failed: index === 23 ? 1 : 0,
+      stopped: 0,
+    })),
+  },
+};
+
+/** A job as `dir job` lists it; `changes` replaces fields. */
+export function job(changes: Partial<JobList["jobs"][number]> = {}): JobList["jobs"][number] {
+  return {
+    id: 7,
+    command: "run_scan",
+    task: "scan",
+    state: "running",
+    created: "2026-10-29T11:50:00+00:00",
+    updated: "2026-10-29T11:55:00+00:00",
+    counts: { pending: 6, done: 3, skipped: 0, failed: 1 },
+    exit_code: null,
+    actor: "ada",
+    attempt: 1,
+    schedule: null,
+    cpu: 85.5,
+    memory: 412_300_000,
+    started: "2026-10-29T11:50:05+00:00",
+    ended: null,
+    ...changes,
+  };
+}
+
+export const DETAILS: JobDetails = {
+  schema_version: 1,
+  job: job(),
+  arguments: { folder: "/storage/photos" },
+  failures: [
+    {
+      item: "/storage/photos/a.jpg",
+      error: "file_missing",
+      params: { path: "a.jpg" },
+      error_id: null,
+    },
+  ],
+  error: null,
+  attempts: [],
+  output: null,
+};
+
+export const OUTPUT: JobOutput = {
+  schema_version: 1,
+  lines: [
+    { id: 1, stream: "stderr", text: "ts=2026-10-29 level=info event=job_started" },
+    { id: 2, stream: "stdout", text: "\u001b[31mred\u001b[0m and plain" },
+  ],
+  last: 2,
+  dropped: 0,
+  removed: false,
+};
+
+export const ACTIVITY: ActivityList = {
+  schema_version: 1,
+  samples: [
+    {
+      at: "2026-10-29T12:00:00+00:00",
+      memory_used: 500,
+      memory_limit: 1000,
+      memory_pressure: 1.5,
+      stage: 0,
+      jobs_running: 1,
+      jobs_waiting: 2,
+      requests: null,
+    },
+    {
+      at: "2026-10-29T12:01:00+00:00",
+      memory_used: 600,
+      memory_limit: 1000,
+      memory_pressure: 2,
+      stage: 2,
+      jobs_running: 1,
+      jobs_waiting: 0,
+      requests: 12,
+    },
+  ],
+  last: "2026-10-29T12:01:00+00:00",
+};
+
+export const SCHEDULES: ScheduleList = {
+  schema_version: 1,
+  schedules: [
+    {
+      name: "backup",
+      when: "0 3 * * *",
+      timing: { every: "day", count: null, minute: 0, hour: 3, weekday: null, day: null },
+      line: "backup",
+      owner: null,
+      enabled: true,
+      version: 2,
+      next_run: "2026-10-30T02:00:00+00:00",
+      last_run: {
+        job: 5,
+        state: "finished",
+        started: "2026-10-29T02:00:00+00:00",
+        exit_code: 0,
+        error: null,
+        error_id: null,
+      },
+      upcoming: [
+        "2026-10-30T02:00:00+00:00",
+        "2026-10-31T02:00:00+00:00",
+        "2026-11-01T02:00:00+00:00",
+      ],
+    },
+  ],
+  next: null,
+};
+
+export const BACKUPS: BackupList = {
+  schema_version: 1,
+  folder: "/storage/backups",
+  backups: [
+    {
+      name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
+      created: "2026-10-29T02:00:00+00:00",
+      version: "1.2.3",
+      size: 2_500_000,
+      encrypted: false,
+    },
+  ],
+  same_device: false,
+  next: null,
+};
+
+type DefinedSetting = SettingsDefinition["groups"][number]["settings"][number];
+
+function setting(
+  fields: Partial<DefinedSetting> & Pick<DefinedSetting, "key" | "type" | "default">,
+): DefinedSetting {
+  const [group = ""] = fields.key.split(".");
+  return {
+    group,
+    scopes: ["system"],
+    change: "admin",
+    label: `settings.label.${fields.key}`,
+    help: `settings.help.${fields.key}`,
+    widget: { bool: "switch", int: "number", enum: "select", string: "text" }[
+      fields.type
+    ] as DefinedSetting["widget"],
+    restart: false,
+    environment: null,
+    minimum: null,
+    maximum: null,
+    pattern: null,
+    choices: [],
+    language: null,
+    ...fields,
+  };
+}
+
+/** A small definition like the shipped one: preferences of every scope, settings of the program only. */
+export const DEFINITION: SettingsDefinition = {
+  schema_version: 1,
+  scopes: ["system", "role", "user"],
+  roles: ["admin", "user"],
+  groups: [
+    {
+      name: "ui",
+      label: "settings.group.ui",
+      settings: [
+        setting({
+          key: "ui.language",
+          type: "enum",
+          default: "en",
+          scopes: ["system", "role", "user"],
+          change: "owner",
+          choices: ["en", "de"],
+        }),
+        setting({
+          key: "ui.theme",
+          type: "enum",
+          default: "system",
+          scopes: ["system", "role", "user"],
+          change: "owner",
+          choices: ["system", "light", "dark"],
+        }),
+      ],
+    },
+    {
+      name: "log",
+      label: "settings.group.log",
+      settings: [
+        setting({
+          key: "log.level",
+          type: "enum",
+          default: "info",
+          restart: true,
+          environment: "LOG_LEVEL",
+          choices: ["debug", "info", "warning", "error", "critical"],
+        }),
+        setting({ key: "log.files", type: "bool", default: "false", restart: true }),
+      ],
+    },
+    {
+      name: "web",
+      label: "settings.group.web",
+      settings: [
+        setting({
+          key: "web.allowed_hosts",
+          type: "string",
+          default: "",
+          pattern: "([A-Za-z0-9.\\-]+(, *[A-Za-z0-9.\\-]+)*)?",
+        }),
+      ],
+    },
+  ],
+};
+
+/** The program's values as `set` shows them. */
+export const SETTINGS: SettingsView = {
+  schema_version: 1,
+  entries: [
+    { key: "ui.language", value: "en", default: "en", source: "default" },
+    { key: "ui.theme", value: "dark", default: "system", source: "system" },
+    { key: "log.level", value: "debug", default: "info", source: "environment" },
+    { key: "log.files", value: "false", default: "false", source: "default" },
+    { key: "web.allowed_hosts", value: "", default: "", source: "default" },
+  ],
+  changed: false,
+  version: 7,
+  before: [],
+};
+
+/** What the signed-in account chose, as `edit preference` shows it. */
+export const PREFERENCES: PreferencesReport = {
+  schema_version: 1,
+  name: "ada",
+  theme: "system",
+  language: "en",
+  own: [],
+  changed: false,
+  before: null,
+};
+
+export const ACCOUNTS: AccountList = {
+  schema_version: 1,
+  accounts: [
+    {
+      name: "ada",
+      admin: true,
+      two_factor: false,
+      joined: "2026-10-01T10:00:00+00:00",
+      last_login: null,
+    },
+    {
+      name: "ben",
+      admin: false,
+      two_factor: false,
+      joined: "2026-10-02T10:00:00+00:00",
+      last_login: null,
+    },
+  ],
+  next: null,
+};
+
+const json = (body: object) => () => HttpResponse.json(body);
 
 export const answers = {
   session: (session: Session = SESSION) =>
     http.get("/api/v1/session", () => HttpResponse.json(session)),
   texts: (texts: Texts = TEXTS) => http.get("/api/v1/texts", () => HttpResponse.json(texts)),
   events: (list: EventList = EVENTS) => http.get("/api/v1/events", () => HttpResponse.json(list)),
+  status: (report: StatusReport = STATUS) => http.get("/api/v1/status", json(report)),
+  jobs: (jobs: JobList["jobs"] = []) =>
+    http.get("/api/v1/dir/job", json({ schema_version: 1, jobs, next: null })),
+  job: (details: JobDetails = DETAILS) => http.get("/api/v1/type/job", json(details)),
+  output: (output: JobOutput = OUTPUT) => http.get("/api/v1/jobs/:job/output", json(output)),
+  activity: (list: ActivityList = ACTIVITY) => http.get("/api/v1/activity", json(list)),
+  schedules: (list: ScheduleList = SCHEDULES) => http.get("/api/v1/dir/schedule", json(list)),
+  backups: (list: BackupList = BACKUPS) => http.get("/api/v1/dir/backup", json(list)),
+  definition: (definition: SettingsDefinition = DEFINITION) =>
+    http.get("/api/v1/settings/definition", json(definition)),
+  settings: (view: SettingsView = SETTINGS) => http.get("/api/v1/set", json(view)),
+  accounts: (list: AccountList = ACCOUNTS) => http.get("/api/v1/dir/user", json(list)),
+  preferences: (report: PreferencesReport = PREFERENCES) =>
+    http.get("/api/v1/edit/preference", json(report)),
 };
 
-export const server = setupServer(answers.session(), answers.texts(), answers.events());
+export const server = setupServer(
+  answers.session(),
+  answers.texts(),
+  answers.events(),
+  answers.status(),
+  answers.jobs(),
+  answers.job(),
+  answers.output(),
+  answers.activity(),
+  answers.schedules(),
+  answers.backups(),
+  answers.definition(),
+  answers.settings(),
+  answers.accounts(),
+  answers.preferences(),
+);

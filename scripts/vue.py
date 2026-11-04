@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Installs, builds and checks the Vue frontend (UI-09, UI-10), offline from the toolchain.
+"""Installs, builds and checks the Vue frontend (UI-09, UI-10), from package-lock.json.
 
     scripts/dev scripts/vue.py build      build app, stylesheet and icons.svg into static/build/vue/
     scripts/dev scripts/vue.py dev        serve behind Vite's dev server: http://localhost:5173/
@@ -8,14 +8,14 @@
     scripts/dev scripts/vue.py audit      known vulnerabilities of the locked packages (full gates)
 
 Every command first installs the npm packages when frontend/node_modules does not match
-package-lock.json: the tarballs in toolchain/npm/ go into an empty npm cache, then `npm ci
---offline` installs exactly the lock file, its integrity checksums checked, without install
-scripts. Nothing is installed from the registry; scripts/update_toolchain update loads new
-packages.
-The Dockerfile runs the same build with Node.js and the packages of the fetch stage.
+package-lock.json: `npm ci` installs exactly the lock file from the npm registry, its integrity
+checksums checked, without install scripts (frontend/.npmrc). A new or updated package is added
+with `npm install --save-exact`, which takes only versions at least 5 days old (REL-02).
+The Dockerfile installs the same lock file in its fetch stage and runs the same build offline.
 
-`audit` fails on every advisory npm reports, except a low one that
-config/build/audit-exceptions.toml accepts with its reason until its review date (SEC-13); an
+`audit` fails on every advisory npm reports, except one that config/build/audit-exceptions.toml
+accepts with its reason until its review date (SEC-13): a low one, or a moderate one that npm does
+not report without the devDependencies, because only development and build use the package. An
 accepted advisory that npm no longer reports fails as well, so that the list stays true.
 
 `dev` starts the program's `serve` in the dev container and Vite's dev server in front of it: Vite
@@ -35,12 +35,12 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
-PACKAGES = ROOT / "toolchain" / "npm"
 EXCEPTIONS = ROOT / "config" / "build" / "audit-exceptions.toml"
 # Marks which lock file node_modules was installed from.
 INSTALLED = ".aquarium-lock"
@@ -51,8 +51,14 @@ COMMANDS = {
     "check": [["run", "lint"], ["run", "typecheck"]],
     "test": [["run", "test"]],
 }
-# The only severity an exception may accept (SEC-13).
+# What an exception may accept (SEC-13): low in any package, moderate only in development and build.
 ACCEPTABLE = "low"
+DEVELOPMENT_ONLY = "moderate"
+# Development packages that still put code of their own into the files the browser gets: Vite's
+# preload helper, the Vue plugin's export helper, the PWA plugin's `virtual:pwa-register`, and
+# Workbox's modules in the service worker (every `workbox-*` but the build tool). `npm audit
+# --omit=dev` leaves them out; the audit counts them as shipped.
+BUNDLED = frozenset({"vite", "@vitejs/plugin-vue", "vite-plugin-pwa"})
 _ADVISORY = re.compile(r"/(GHSA(?:-[0-9a-z]{4}){3})$")
 
 
@@ -63,18 +69,14 @@ def npm(frontend: Path, *arguments: str) -> None:
         sys.exit(done.returncode)
 
 
-def install(frontend: Path, packages: Path) -> None:
-    """Installs the packages of package-lock.json from the toolchain, unless they are in place."""
+def install(frontend: Path) -> None:
+    """Installs the packages of package-lock.json from the registry, unless they are in place."""
     lock = hashlib.sha256((frontend / "package-lock.json").read_bytes()).hexdigest()
     marker = frontend / "node_modules" / INSTALLED
     if marker.is_file() and marker.read_text(encoding="utf-8") == lock:
         return
-    tarballs = sorted(str(path) for path in packages.glob("*.tgz"))
-    if not tarballs:
-        sys.exit(f"vue: no npm packages in {packages}; run scripts/update_toolchain fetch")
     with tempfile.TemporaryDirectory() as cache:
-        quiet = ["--cache", cache, "--offline", "--loglevel", "error"]
-        npm(frontend, "cache", "add", *tarballs, *quiet)
+        quiet = ["--cache", cache, "--loglevel", "error"]
         npm(frontend, "ci", *quiet, "--ignore-scripts", "--no-audit", "--no-fund")
     marker.write_text(lock, encoding="utf-8")
 
@@ -110,18 +112,34 @@ def advisories(report: dict[str, Any]) -> dict[str, tuple[str, str, str]]:
 
 
 def audit_problems(
-    report: dict[str, Any], exceptions: list[dict[str, Any]], today: datetime.date
+    report: dict[str, Any],
+    exceptions: list[dict[str, Any]],
+    today: datetime.date,
+    shipped: Collection[str],
 ) -> list[str]:
-    """What fails the audit: advisories without an exception, and exceptions that no longer hold."""
+    """What fails the audit: advisories without an exception, and exceptions that no longer hold.
+
+    Args:
+        report: `npm audit --json` over every package.
+        exceptions: The entries of config/build/audit-exceptions.toml.
+        today: The day the review dates are compared with.
+        shipped: The advisories `npm audit --omit=dev` reports: packages the program ships; the
+            packages of `BUNDLED` count as shipped too.
+    """
     accepted = {str(entry["id"]): entry for entry in exceptions}
     problems = []
     for key, (package, severity, title) in sorted(advisories(report).items()):
         entry = accepted.get(key)
         if entry is None:
             problems.append(f"{key} ({package}, {severity}): {title}")
-        elif severity != ACCEPTABLE:
+        elif severity not in {ACCEPTABLE, DEVELOPMENT_ONLY}:
             problems.append(
-                f"{key} ({package}) is {severity}; an exception covers only {ACCEPTABLE}"
+                f"{key} ({package}) is {severity}; an exception covers at most {DEVELOPMENT_ONLY}"
+            )
+        elif severity == DEVELOPMENT_ONLY and (key in shipped or bundled(package)):
+            problems.append(
+                f"{key} ({package}) is {severity} in a shipped package; an exception covers only"
+                f" {ACCEPTABLE} there"
             )
         elif entry["review"] < today:
             problems.append(f"{key} ({package}): its review date {entry['review']} has passed")
@@ -130,25 +148,40 @@ def audit_problems(
     return problems
 
 
-def audit(frontend: Path, exceptions: Path = EXCEPTIONS) -> int:
-    """The one command that asks the registry: the advisories of every locked package (SEC-13)."""
-    done = subprocess.run(
-        ["npm", "audit", "--json"],  # noqa: S607
+def bundled(package: str) -> bool:
+    """Whether a development package's own code is in the files the browser gets (`BUNDLED`)."""
+    return package in BUNDLED or (package.startswith("workbox-") and package != "workbox-build")
+
+
+def audit_report(frontend: Path, *options: str) -> dict[str, Any] | None:
+    """`npm audit --json` with the options; None, said on stderr, when npm gave no report."""
+    done = subprocess.run(  # noqa: S603 (the options come only from this script)
+        ["npm", "audit", "--json", *options],  # noqa: S607
         cwd=frontend,
         check=False,
         capture_output=True,
         text=True,
     )
     try:
-        report = json.loads(done.stdout)
+        report: dict[str, Any] = json.loads(done.stdout)
     except json.JSONDecodeError:
         sys.stderr.write(done.stdout + done.stderr)
-        return 1
+        return None
     if "error" in report:  # for example no connection to the registry
         sys.stderr.write(f"vue: npm audit failed: {report['error']}\n")
+        return None
+    return report
+
+
+def audit(frontend: Path, exceptions: Path = EXCEPTIONS) -> int:
+    """Asks the registry for the advisories of every locked package (SEC-13)."""
+    report = audit_report(frontend)
+    shipped = audit_report(frontend, "--omit=dev")
+    if report is None or shipped is None:
         return 1
     listed = tomllib.loads(exceptions.read_text(encoding="utf-8")).get("exception", [])
-    problems = audit_problems(report, listed, datetime.datetime.now(tz=datetime.UTC).date())
+    today = datetime.datetime.now(tz=datetime.UTC).date()
+    problems = audit_problems(report, listed, today, advisories(shipped).keys())
     for problem in problems:
         sys.stderr.write(f"vue: npm audit: {problem} ({exceptions.name})\n")
     found = len(advisories(report))
@@ -161,10 +194,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=[*COMMANDS, "audit", "dev", "install"])
     parser.add_argument("--frontend", type=Path, default=FRONTEND, help=f"default: {FRONTEND}")
-    parser.add_argument("--packages", type=Path, default=PACKAGES, help=f"default: {PACKAGES}")
     parser.add_argument("--out", type=Path, help="build into this folder instead (the image)")
     options = parser.parse_args(argv)
-    install(options.frontend, options.packages)
+    install(options.frontend)
     if options.command == "dev":
         return dev(options.frontend)
     if options.command == "audit":

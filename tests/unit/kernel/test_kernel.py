@@ -13,7 +13,7 @@ from app.kernel.settings import ExternalPath
 
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
-    for name in ("data", "backups", "storage", "photos", "inbox", "outside"):
+    for name in ("data", "storage", "photos", "inbox", "outside"):
         (tmp_path / name).mkdir()
     external = {
         "photos": ExternalPath(tmp_path / "photos", read_only=True, purpose="photos"),
@@ -22,24 +22,25 @@ def paths(tmp_path: Path) -> AppPaths:
     return AppPaths(
         Path("/app"),
         tmp_path / "data",
-        tmp_path / "backups",
+        tmp_path / "storage",
         Path("/run/secrets"),
         external,
-        storage=tmp_path / "storage",
     )
 
 
 def test_container_paths_are_fixed() -> None:
     paths = AppPaths.container()
-    assert (paths.program, paths.data, paths.backups, paths.secrets) == (
+    assert (paths.program, paths.data, paths.storage, paths.secrets) == (
         Path("/app"),
         Path("/data"),
-        Path("/backups"),
+        Path("/storage"),
         Path("/run/secrets"),
     )
+    assert paths.backups == Path("/storage/backups")
+    assert paths.storage_record == Path("/data/storage.id")
     assert paths.config == Path("/app/config")
-    assert paths.settings == Path("/data/settings/user_settings.xml")
-    assert paths.settings_default == Path("/app/config/settings/user_settings.default.xml")
+    assert paths.settings_definition == Path("/app/config/settings/settings.xml")
+    assert paths.settings_schema == Path("/app/config/settings/settings.xsd")
     assert paths.logs == Path("/data/logs")
     assert dict(paths.external) == {}
 
@@ -55,7 +56,6 @@ def test_allowed_roots_for_reading_include_read_only_folders(
 ) -> None:
     assert paths.allowed_roots(writable=False) == (
         tmp_path / "data",
-        tmp_path / "backups",
         tmp_path / "storage",
         tmp_path / "photos",
         tmp_path / "inbox",
@@ -63,10 +63,20 @@ def test_allowed_roots_for_reading_include_read_only_folders(
 
 
 def test_working_data_is_written_only_outside_the_program(paths: AppPaths, tmp_path: Path) -> None:
-    # Never to /data or /backups, and never to read-only folders (DAT-01, SEC-03).
+    # Never to /data or the backups, and never to read-only folders (DAT-01, SEC-03).
     assert paths.allowed_roots(writable=True) == (tmp_path / "storage", tmp_path / "inbox")
     with pytest.raises(PathNotAllowedError):
         paths.resolve_allowed(tmp_path / "data" / "note.txt", writable=True)
+
+
+def test_the_backup_folder_is_readable_but_not_writable(paths: AppPaths, tmp_path: Path) -> None:
+    backup = tmp_path / "storage" / "backups" / "x"
+    assert paths.resolve_allowed(backup, writable=False) == backup
+    with pytest.raises(PathNotAllowedError) as raised:
+        paths.resolve_allowed(backup, writable=True)
+    assert raised.value.message_key == "path_not_allowed"
+    files = tmp_path / "storage" / "files" / "x"
+    assert paths.resolve_allowed(files, writable=True) == files
 
 
 def test_a_path_below_a_root_is_resolved(paths: AppPaths, tmp_path: Path) -> None:

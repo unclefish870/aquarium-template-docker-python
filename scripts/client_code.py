@@ -96,6 +96,10 @@ def render(document: Schema, program: str) -> str:
         "  versioned: boolean;",
         "  /** Runs as a job; the answer is `202` with its number. */",
         "  queued: boolean;",
+        "  /** A schedule may run it (DAT-16). */",
+        "  schedulable: boolean;",
+        "  /** Its options as a command line writes them, with the values of a choice. */",
+        "  options: readonly { name: string; choices: readonly string[] }[];",
         "}",
         "",
         "export const commands = {",
@@ -224,12 +228,23 @@ def _command(operation: _Operation) -> list[str]:
         "reauthenticate": _literal(bool(info["reauthenticate"])),
         "versioned": _literal(bool(info["versioned"])),
         "queued": _literal(bool(info["queued"])),
+        "schedulable": _literal(bool(info["schedulable"])),
+        "options": _options(info["options"]),
     }
     return [
         f"  {operation.function}: {{",
         *(f"    {name}: {value}," for name, value in fields.items()),
         "  },",
     ]
+
+
+def _options(options: list[Schema]) -> str:
+    """The options of a command as a TypeScript array, on one line."""
+    parts = []
+    for option in options:
+        choices = ", ".join(_text(str(choice)) for choice in option["choices"])
+        parts.append(f"{{ name: {_text(str(option['name']))}, choices: [{choices}] }}")
+    return f"[{', '.join(parts)}]"
 
 
 def _result(spec: Schema) -> str:
@@ -248,8 +263,8 @@ def _type(schema: Schema, depth: int) -> str:  # noqa: PLR0911 - one return per 
         return "unknown"  # any JSON, for example a job's result
     if "$ref" in schema:
         return str(schema["$ref"]).removeprefix(_REF)
-    if "anyOf" in schema:
-        return " | ".join(_type(part, depth) for part in schema["anyOf"])
+    if "anyOf" in schema:  # int and float are both `number`: each part once
+        return " | ".join(dict.fromkeys(_type(part, depth) for part in schema["anyOf"]))
     if "enum" in schema:
         return " | ".join(_literal(value) for value in schema["enum"])
     kind = schema.get("type")
@@ -286,21 +301,48 @@ def _object(schema: Schema, depth: int) -> str:
 
 
 def _zod(schema: Schema, required: bool) -> str:
+    value = _zod_value(schema)
+    return value if required else value + ".optional()"
+
+
+def _zod_value(schema: Schema) -> str:
+    kind = schema.get("type")
     if "enum" in schema:
         value = f"z.enum([{', '.join(_literal(v) for v in schema['enum'])}])"
-    elif schema.get("type") == "integer":
-        value = "z.number().int()"
-        if "minimum" in schema:
-            value += f".min({schema['minimum']})"
-        if "maximum" in schema:
-            value += f".max({schema['maximum']})"
-    elif schema.get("type") == "boolean":
+    elif kind in {"integer", "number"}:
+        value = _zod_number(schema)
+    elif kind == "boolean":
         value = "z.boolean()"
+    elif kind == "array":  # a body of records, for example the web vitals
+        value = f"z.array({_zod_value(schema['items'])})"
+        if "maxItems" in schema:
+            value += f".max({schema['maxItems']})"
+    elif kind == "object":
+        value = _zod_object(schema)
     else:
         value = "z.string()"
         if schema.get("format") == "password":
             value += ".min(1)"  # a secret is never empty (SEC-09)
-    return value if required else value + ".optional()"
+    return value
+
+
+def _zod_number(schema: Schema) -> str:
+    value = "z.number().int()" if schema.get("type") == "integer" else "z.number()"
+    if "minimum" in schema:
+        value += f".min({schema['minimum']})"
+    if "maximum" in schema:
+        value += f".max({schema['maximum']})"
+    return value
+
+
+def _zod_object(schema: Schema) -> str:
+    required = set(schema.get("required", []))
+    fields = ", ".join(
+        f"{_key_name(name)}: {_zod(s, name in required)}"
+        for name, s in schema.get("properties", {}).items()
+    )
+    value = f"z.object({{ {fields} }})"
+    return value + ".strict()" if schema.get("additionalProperties") is False else value
 
 
 def _function_name(operation_id: str) -> str:

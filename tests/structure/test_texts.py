@@ -5,18 +5,20 @@ import re
 import typing
 from collections.abc import Iterator
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from app.catalog.commands import COMMANDS
 from app.catalog.model import Kind
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS
+from app.entrypoints.web.openapi import SIGN_OUT_REASONS
 from app.kernel import errors
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import Language, Source
 from app.modules.accounts.domain.account import Theme
-from app.platform.config import load_app_config
 from app.platform.i18n import load_texts
+from conftest import shipped_definition
 
 ROOT = Path(__file__).resolve().parents[2]
 TEXTS = load_texts(ROOT / "config" / "frontend" / "i18n")
@@ -129,11 +131,59 @@ def test_every_catalog_text_exists(key: str) -> None:
     assert key in TEXTS["en"]
 
 
-def test_every_changeable_setting_has_a_label_for_the_settings_page() -> None:
-    shipped = load_app_config(ROOT / "config" / "backend" / "app_config.yaml")
-    for key in shipped.user_overridable:
-        assert f"settings.label.{key}" in TEXTS["en"], key
+def test_every_defined_setting_has_its_texts_for_the_settings_page() -> None:
+    definition = shipped_definition()
+    keys = {label for _, label in definition.groups}
+    for setting in definition.settings.values():
+        keys |= {setting.label, setting.help}
+    for language, texts in TEXTS.items():
+        assert keys <= set(texts), (language, sorted(keys - set(texts)))
 
 
 def _placeholders(text: str) -> set[str]:
     return {part.split("}", 1)[0] for part in text.split("{")[1:]}
+
+
+# What the islands show, their own files and the app's components they use (frontend/src/islands/).
+_ISLAND_SOURCES = (
+    "frontend/src/islands",
+    "frontend/src/components/PasswordStrength.vue",
+    "frontend/src/components/StepsBar.vue",
+    "frontend/src/two-factor/QrCode.vue",  # aquarium:block two-factor
+)
+
+
+def _island_texts() -> tuple[str, ...]:
+    """`TEXTS` of web/islands.py, read without setting Django up."""
+    tree = ast.parse((ROOT / "src/app/entrypoints/web/islands.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        target = node.targets[0]
+        if isinstance(target, ast.Name) and target.id == "TEXTS":
+            return cast("tuple[str, ...]", ast.literal_eval(node.value))
+    raise AssertionError("islands.py has no TEXTS")
+
+
+def _island_keys() -> Iterator[tuple[str, str]]:
+    for source in _ISLAND_SOURCES:
+        found = ROOT / source
+        for path in sorted(found.rglob("*")) if found.is_dir() else [found]:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            yield from (
+                (f"{path.relative_to(ROOT)}:{number}", key[1])
+                for number, line in enumerate(lines, 1)
+                for key in _FRONTEND_KEY.finditer(line)
+            )
+
+
+@pytest.mark.parametrize(("place", "key"), list(_island_keys()))
+def test_every_text_of_an_island_comes_with_its_page(place: str, key: str) -> None:
+    """UI-03: Django gives an island only the texts below `islands.TEXTS`, no request asks more."""
+    assert key.startswith(_island_texts()), place
+
+
+@pytest.mark.parametrize("reason", SIGN_OUT_REASONS)
+def test_every_reason_of_a_sign_out_has_its_text(reason: str) -> None:
+    """The page signed out builds the key from the reason (SignedOutIsland.vue)."""
+    assert f"web.signed_out.reason_{reason.replace('-', '_')}" in TEXTS["en"]

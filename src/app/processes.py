@@ -21,7 +21,8 @@ import os
 import signal
 import sys
 import threading
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from types import FrameType
 from typing import cast
 from wsgiref.types import WSGIApplication
@@ -33,12 +34,15 @@ from app.entrypoints.cli.run import report_failure
 from app.entrypoints.jobs import run_job
 from app.entrypoints.web.limits import BodyLimit
 from app.entrypoints.web.serve import WebServer, read_setup_code
+from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 
 logger = logging.getLogger(__name__)
 
 # How often the worker process removes the program's old data and checkpoints the databases.
 UPKEEP_SECONDS = 600
+# The status page's chart has one measurement per minute.
+MINUTE_SECONDS = 60
 # How much lower a job process's priority is than the web's; raising it needs no privilege.
 JOB_NICENESS = 10
 
@@ -48,7 +52,9 @@ def _program(
 ) -> Application:
     os.umask(0o007)  # as __main__.py (CTR-13)
     # The parent checked the data volume before it started its children.
-    options = StartOptions(None, console_level, check_volume=False, job=job, web_worker=web)
+    options = StartOptions(
+        None, console_level, check_volume=False, job=job, web_worker=web, manage_update=False
+    )
     return Bootstrap(paths_from(os.environ)).start(options)
 
 
@@ -108,6 +114,8 @@ def work() -> None:
     clock = serve.parts.clock
     if clock is not None:
         threads.append(threading.Thread(target=clock.run, args=(stop,), name="schedules"))
+    measure = serve.parts.record_activity
+    threads.append(threading.Thread(target=every_minute, args=(measure, stop), name="activity"))
     for thread in threads:
         thread.start()
     serve.parts.metrics.start()
@@ -119,6 +127,23 @@ def work() -> None:
     for thread in threads:
         thread.join()
     serve.parts.metrics.stop()
+
+
+def every_minute(
+    step: Callable[[], None], stop: threading.Event, clock: Callable[[], float] = time.time
+) -> None:
+    """Calls `step` at the start of every minute until `stop` is set (UI-13).
+
+    A failing step is logged and the next minute tries again, so that a database locked for a
+    while leaves a gap in the status page's chart, not an end.
+    """
+    while True:
+        try:
+            step()
+        except Exception as error:  # the database too; the next minute tries again
+            logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
+        if stop.wait(MINUTE_SECONDS - clock() % MINUTE_SECONDS):
+            return
 
 
 def job(arguments: Sequence[str]) -> int:

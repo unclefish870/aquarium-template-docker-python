@@ -116,10 +116,10 @@ def accounts() -> InMemoryAccountStore:
 
 
 def _set_up(accounts: InMemoryAccountStore, factors: Factors) -> tuple[bytes, tuple[str, ...]]:
-    setup = BeginTwoFactor(accounts, factors, "myprog", lambda uri: f"<svg>{uri}</svg>")(
+    setup = BeginTwoFactor(accounts, factors, "myprog", lambda uri: (len(uri), "M0 0h1v1h-1z"))(
         requester=ANNA
     )
-    assert setup.qr_svg == f"<svg>{setup.uri}</svg>"
+    assert (setup.qr_side, setup.qr_path) == (len(setup.uri), "M0 0h1v1h-1z")
     secret = factors.stored["anna"].secret
     assert setup.secret == totp.base32(secret)
     code = totp.code_at(secret, totp.step_of(NOW))
@@ -136,7 +136,7 @@ def test_setting_up_takes_the_first_code_and_gives_recovery_codes(
     assert len(codes) == totp.RECOVERY_CODES
     assert factors.stored["anna"].recovery == frozenset(totp.recovery_hash(c) for c in codes)
     with pytest.raises(DomainError) as again:
-        BeginTwoFactor(accounts, factors, "myprog", str)(requester=ANNA)
+        BeginTwoFactor(accounts, factors, "myprog", lambda _uri: (1, ""))(requester=ANNA)
     assert again.value.message_key == "two_factor_enabled"
 
 
@@ -146,7 +146,7 @@ def test_a_wrong_first_code_switches_nothing_on(accounts: InMemoryAccountStore) 
     with pytest.raises(DomainError) as not_started:
         confirm("123456", requester=ANNA)
     assert not_started.value.message_key == "two_factor_not_started"
-    BeginTwoFactor(accounts, factors, "myprog", str)(requester=ANNA)
+    BeginTwoFactor(accounts, factors, "myprog", lambda _uri: (1, ""))(requester=ANNA)
     secret, step = factors.stored["anna"].secret, totp.step_of(NOW)
     valid = {totp.code_at(secret, step + n) for n in (-1, 0, 1)}
     wrong_code = next(c for c in ("000000", "111111", "222222", "333333") if c not in valid)
@@ -194,7 +194,7 @@ def test_the_terminal_and_administrators_switch_off_another_accounts_factor(
 
 def test_the_terminal_sets_up_nothing_of_its_own(accounts: InMemoryAccountStore) -> None:
     with pytest.raises(InvocationError) as refused:
-        BeginTwoFactor(accounts, Factors(), "myprog", str)(requester=TERMINAL)
+        BeginTwoFactor(accounts, Factors(), "myprog", lambda _uri: (1, ""))(requester=TERMINAL)
     assert refused.value.message_key == "two_factor_own_account"
 
 

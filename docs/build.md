@@ -1,13 +1,14 @@
 # Build and toolchain
 
-How the image is built, why it brings everything with it, where the files it is built from live, and how they are
-kept current.
+How the image is built, why it brings everything with it, where the build takes its files from, what is archived,
+and how it is all kept current.
 
-## Why Aquarium bundles everything
+## Why the image brings everything
 
-The image contains everything the program needs, and the build installs only from a fixed set of files with known
-checksums, the toolchain. That is unusual: most projects install from PyPI and other package indexes while they
-build. The reasons come in three levels, followed by the costs.
+The image contains everything the program needs, and the build installs only what the repository pins: Python and
+npm packages through their lock files, Debian packages from a fixed point in time of the Debian archive, Python and
+the tools with the SHA-256 of their vendor's file. New versions wait 5 days before a build may take them. The reasons
+come in three levels, followed by the costs.
 
 ### What you get: a finished image
 
@@ -18,38 +19,70 @@ build. The reasons come in three levels, followed by the costs.
 
 You never install anything for the program: no `pip install`, no system package, no setup script (PRI-15).
 
-### Why the build installs only from the toolchain
+### Where the build takes its files from
 
-- **Reproducible.** The same commit builds the same image years later, offline, because every file is archived with
-  its SHA-256 and every build stage after `fetch` runs without network (CTR-04, CTR-05).
-- **Supply chain.** Version pins do not protect against a malicious new release of a package or against a package of
-  the same name from the wrong index. The toolchain changes only through a reviewed update, never during a build.
-- **Availability.** Sources move or disappear: download pages change, projects change hands, packages are yanked. A
-  toolchain release keeps every file the build needs (REL-01).
-- **One set for the license audit.** The licenses are checked for exactly the files that are built in (LIC-02).
-- **Old versions stay buildable.** Toolchain releases are never changed or overwritten.
-- **The CI resolves nothing.** It builds from the same files as your computer.
+| What | Source | Pinned by | Checked by |
+| --- | --- | --- | --- |
+| Python packages | PyPI, the only index | `pyproject.toml` and `uv.lock` | the SHA-256 of every file in `uv.lock`; only wheels, never a build from source |
+| npm packages | the npm registry | `frontend/package.json` and `package-lock.json` | the integrity checksum of every package in the lock file |
+| Debian packages | snapshot.debian.org at the time in `[debian_packages]` | the snapshot time and the package groups in `targets.toml` | Debian's signed package index |
+| Python (python-build-standalone), Node.js, gitleaks, syft | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
+| Biome | the npm registry, as the npm package `@biomejs/biome` | `package-lock.json` | as every npm package |
+| The Playwright browser (dev stage only) | the toolchain release | `targets.toml` | the SHA-256 in `targets.toml` |
+| Base image and uv | `debian:13-slim` and `ghcr.io/astral-sh/uv`, mirrored | the digest in `targets.toml` and the Dockerfile | the digest |
+
+Everything is loaded in the `fetch` stage, the only stage with network. Every later stage builds with
+`--network=none` from what `fetch` loaded and checked, and the final stage only copies (CTR-04, CTR-05).
+
+### Why lock files, checksums and a waiting time
+
+- **Exactly what was tested.** The lock files and `targets.toml` name every file with its checksum. A file that was
+  replaced or damaged at its source stops the build; nothing is resolved anew during a build (`uv sync --frozen`,
+  `npm ci`).
+- **A waiting time against compromised releases.** A new or updated package takes only versions published at least
+  5 days earlier (`exclude-newer = "5 days"` in `[tool.uv]` of `pyproject.toml`, `min-release-age=5` in
+  `frontend/.npmrc`). Most malicious releases are found and pulled within hours or a few days, before a build can take
+  them. A security update may skip the wait for its one package (below).
+- **One index per kind.** uv knows only PyPI, npm only its registry, apt only the snapshot. A package of the same name
+  on another index cannot slip in, and there is no fallback: a source that cannot be reached stops the build.
+- **Nothing runs while installing.** npm runs no install scripts, and uv builds no package from source (`no-build`).
+- **One set for the license audit.** The licenses are checked for exactly the packages that are locked (LIC-02).
+- **The CI resolves nothing.** It builds the same lock files as your computer.
+
+### What is still archived, and why
+
+A source is dependable when it keeps every published version at a fixed address: PyPI, the npm registry,
+snapshot.debian.org, nodejs.org, a vendor's release page with checksums. What has no such source is archived in a
+toolchain release of the repository (REL-01):
+
+- **The Playwright browser** of the dev stage: its download server makes no promise to keep old builds.
+- **What a project adds without a dependable source**, such as a program from a personal server (REL-03).
+- **The sources release** with the Debian source packages and SBOMs, because distributing an image brings source
+  obligations, whichever way a package entered it (REL-04).
+
+The base image and uv are copied by digest into the project's own registry (SET-08), so that a moved tag or a
+deleted image upstream changes nothing.
+
+### What it costs
+
+- **Rebuilding an old version depends on the registries.** PyPI, npm and snapshot.debian.org keep their versions, but
+  an owner can still delete a package, and a vendor can delete a release. Then that one version can no longer be
+  built from its commit. Published images stay usable all the same: in `ghcr.io` and as the `.tar` of every release
+  (CTR-14).
+- **The first build needs the internet** to reach the registries; later builds come from Docker's cache.
+- **New versions arrive 5 days late**, unless a security update skips the wait on purpose.
+- **Very large files**, such as model weights of several gigabytes, come from their source as well; GitHub cannot
+  store files of 2 GiB or more (see the size zones below).
 
 ### Why not the usual alternatives
 
 | Alternative | Why not |
 | --- | --- |
-| A lock file with hashes | Proves that a file is genuine, not that it is still available. |
+| Archive every package in releases of the repository | A release holds at most 1000 files, so a growing project needs ever more releases, and every update needs a new release before it builds; projects would update less often. |
+| Install the newest versions during the build, without lock files | The result depends on the day of the build, and a replaced or confused package goes unnoticed. |
 | An own package mirror or proxy | One more service to run and secure. |
 | Git LFS | Not available for GitHub template repositories, and its quotas limit downloads. |
 | Everything in the repository | GitHub's file size limits, and every clone becomes slow. |
-
-### What it costs
-
-- **Storage and upkeep.** Every new version of a package means new files in a new toolchain release
-  (`scripts/update_toolchain`). Dependabot reports updates; its pull requests stay red until the toolchain is updated
-  (REL-02).
-- **A large first download.** The template's own toolchain holds about 1.2 GB for both architectures (about 0.6 GB
-  for one), plus about 0.9 GB of source packages that only the license obligations need. A developer loads only
-  their own architecture, once; the build caches it.
-- **Very large files.** For packages or model files of several gigabytes, archiving every version costs more than it
-  is worth to some users, and GitHub cannot store files of 2 GiB or more at all. Above a threshold such files may come
-  directly from their source instead (see the size zones below).
 
 ### Incidents that show the risk
 
@@ -59,51 +92,53 @@ You never install anything for the program: no `pip install`, no system package,
   build received the miner. Source: [PyPI blog](https://blog.pypi.org/posts/2024-12-11-ultralytics-attack-analysis/).
 - **PyTorch nightly, 25 to 30 December 2022.** A package named `torchtriton` on PyPI took precedence over the
   dependency of the same name on PyTorch's own index; it read SSH keys and files and sent them away. Pins on the
-  PyTorch package did not help. Source:
-  [PyTorch blog](https://pytorch.org/blog/compromised-nightly-dependency/).
+  PyTorch package did not help. It was online for about five days, which is why the waiting time is 5 days and why the
+  build knows only one index. Source: [PyTorch blog](https://pytorch.org/blog/compromised-nightly-dependency/).
 - **python-build-standalone, December 2024.** The project that supplies the Python runtime moved from its author to
-  Astral; its repository is now `astral-sh/python-build-standalone`. Nothing went wrong, but every download address
-  changed. Sources:
+  Astral; its repository is now `astral-sh/python-build-standalone`. Nothing went wrong, and GitHub forwards the old
+  addresses, but it shows that a source can move. Sources:
   [Gregory Szorc](https://gregoryszorc.com/blog/2024/12/03/transferring-python-build-standalone-stewardship-to-astral/),
   [Astral](https://astral.sh/blog/python-build-standalone).
 
 ## The toolchain
 
-### What it contains
+The toolchain is everything in `config/build/targets.toml`: Python, the tools, the Debian snapshot and the archived
+rest. Python and npm packages are not part of it; their lock files pin them.
+
+### What is archived
 
 | Kind | Content | Folder |
 | --- | --- | --- |
-| `python` | Python from python-build-standalone, per architecture (CTR-03) | `python/` |
-| `wheel` | Python packages for runtime and development, per architecture where needed | `wheels/` |
-| `tool` | bundled programs such as gitleaks, syft, Biome, Node.js | `tools/` |
-| `browser` | the Chrome Headless Shell for Playwright | `browsers/` |
-| `deb` | Debian packages the base image lacks: the group `runtime` for the final image (CA certificates), the others for the dev stage only (git, the browser's libraries) | `debs/` |
-| `npm` | the npm packages of `frontend/package-lock.json`, only those that install on Linux with glibc | `npm/` |
-| `model` | model files, if the program has any | `models/` |
+| `browser` | the Chrome Headless Shell for Playwright, per architecture | `browsers/` |
+| `tool`, `model` | programs and model files the project adds without a dependable source (`from = "release"`) | `tools/`, `models/` |
 | `source`, `sbom` | source packages and SBOMs for the licenses; never read by the build | `sources/` |
 
-Every file is stored exactly as its vendor delivers it, checked against the checksum the vendor publishes: PyPI for
-wheels, the GitHub release for tools and Python, `SHASUMS256.txt` for Node.js, the signed Debian index for packages and
-sources, the integrity values of the lock file for npm packages. Chrome for Testing publishes no checksum: the x86-64
-file is compared with Google's own copy, and the ARM64 file is recorded when it is first loaded. A file whose source
-address did not change must keep its checksum.
+Every file is stored exactly as its vendor delivers it, checked against the checksum the vendor publishes: the GitHub
+release for tools and Python, `SHASUMS256.txt` for Node.js, the signed Debian index for source packages. Chrome for
+Testing publishes no checksum: the x86-64 file is compared with Google's own copy, and the ARM64 file is recorded when
+it is first loaded. A file whose source address did not change must keep its checksum.
 
 ### Where it lives
 
-- **Toolchain releases** of the repository: `toolchain-<date>` with the files for the build, and
-  `toolchain-<date>-sources` with the source packages and SBOMs (REL-01, REL-04). A release holds at most 1000 files,
-  which is why they are separate. An update release holds only the files that changed; every entry in
-  `targets.toml` names the release of its file. Releases are never changed; a new version goes into a new release.
+- **Toolchain releases** of the repository: `toolchain-<date>` with the archived files for the build, and
+  `toolchain-<date>-sources` with the source packages and SBOMs (REL-01, REL-04). An update release holds only the
+  files that changed; every entry in `targets.toml` names the release of its file. Releases are never changed; a new
+  version goes into a new release.
 - **The local cache `toolchain/`.** Git ignores it except its `README.md` and `.dockerignore`.
   `scripts/update_toolchain fetch` fills it from the releases, with `gh` (private repositories too) or `curl`, and
-  loads a damaged file again.
+  loads a damaged file again. For the template that is the browser of this computer's architecture, about 120 MB.
 
 ### How the build uses it
 
-The Dockerfile reads `toolchain/` as the named build context `toolchain`; its `.dockerignore` keeps the source
-packages out, because the build never reads them. The `fetch` stage checks every file of the target architecture
-against `targets.toml` and stops when files are missing or damaged, naming all of them. Only `fetch` may reach the
-network, for files taken directly from their source. All later stages build without network (CTR-04).
+The `fetch` stage sets the Debian snapshot as apt's only source and stops when it cannot be reached. It loads Python
+and checks it with `sha256sum` before anything from it runs; `scripts/fetch_toolchain.py` then loads the tools from
+their vendors, checks every file against `targets.toml`, and resolves the Debian package groups with apt against the
+base image of the target architecture. uv installs `uv.lock` into two copies of the runtime, without and with the dev
+group, and `npm ci` installs `package-lock.json`. All later stages build without network.
+
+The Dockerfile reads `toolchain/` as the named build context `toolchain`; only the dev stage takes something from it
+(the browser), and its `.dockerignore` keeps the source packages out. A missing or damaged file stops the build,
+naming every such file.
 
 ```bash
 docker buildx build --build-context toolchain=toolchain --target runtime .
@@ -114,55 +149,88 @@ runs `scripts/update_toolchain fetch` before every build.
 
 ## `config/build/targets.toml`
 
-The single source for versions, checksums and sources of everything the build uses (PRI-13). Written by
-`scripts/update_toolchain`, read by the Dockerfile, the scripts and the structural tests.
+The single source for versions, checksums and sources of everything the build uses besides the lock files (PRI-13).
+Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and the structural tests.
 
 | Section | Content |
 | --- | --- |
 | `[standards]` | the Aquarium version the project is built with (REL-12) |
 | `[python]` | Python version, python-build-standalone build and flavour |
 | `[base_image]` | Debian release, codename, glibc, the digests, the mirror |
-| `[toolchain]` | the repository that holds the toolchain releases; the architectures the project builds, the only ones whose files are loaded |
-| `[tools]` | versions of the bundled programs; the browser follows the Playwright pin |
-| `[debian_packages]` | snapshot time and the package groups (`runtime` for the final image, the others per tool) |
+| `[uv]` | the uv image, its version and digest, the mirror |
+| `[toolchain]` | the repository that holds the toolchain releases; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves |
+| `[tools]` | versions of the bundled programs; the browser follows the Playwright pin of `uv.lock` |
+| `[debian_packages]` | the snapshot time and the package groups: `runtime` for the final image, the others for the dev stage |
+| `[vendored.htmx]` | the file committed under `static/vendor/` with its checksum (UI-03) |
+| `[npm_sources]` | source archives of npm packages under a weak copyleft license, for the sources release (REL-04) |
 | `[[file]]` | one entry per file: `name`, `kind`, `tool`, `arch`, `sha256`, `size`, `source`, `from`, `release` |
 
-`from` says where the build takes the file: `release` (the toolchain, through the local cache), `source` (directly
-from its source in `fetch`, large zones only) or `sources` (never; for the licenses). An entry without `release` is
-not uploaded yet. `update` keeps `from`, also for a new version of the same package or tool. A file the project adds
-itself, such as a program called through a tool adapter, gets an entry of its own tool through
-`scripts/update_toolchain add`; `update` leaves it unchanged. Other sections come before the `[[file]]` entries.
+`from` says where the build takes the file: `source` (from the vendor in `fetch`), `release` (from the toolchain,
+through the local cache) or `sources` (never; for the licenses). An entry without `release` is not uploaded yet.
+`update` keeps `from`, also for a new version of the same tool. A file the project adds itself, such as a program
+called through a tool adapter, gets an entry of its own tool through `scripts/update_toolchain add`; `update` leaves
+it unchanged. Other sections come before the `[[file]]` entries.
 
-## Size zones and files directly from their source
+## Size zones and files from their source
 
-Where a file of the project's toolchain lives depends on its size and on whether the project uses GitHub (REL-03).
-The zones apply per file and per architecture.
+Every file in `targets.toml` with a dependable source comes from it. A file without one is archived, and where depends
+on its size and on whether the project uses GitHub (REL-03). The zones apply per file and per architecture.
 
 | Zone | Size | With GitHub | Local only, and local first until the upload |
 | --- | --- | --- | --- |
-| Small | every file below 50 MiB and the whole set below 100 MiB | directly in Git | local Git |
+| Small | every archived file below 50 MiB and all of them below 100 MiB | directly in Git | local Git |
 | Medium | above the small zone, up to the threshold | the project's toolchain release | local Git |
-| Large | a file of 500 MiB or more, or more than 2 GiB of additional packages per architecture | the toolchain release or directly from the source | local Git or directly from the source |
-| Very large | a file of 2 GiB or more | only directly from the source, or a GPU vendor image that contains it | directly from the source |
+| Large | a file of 500 MiB or more, or more than 2 GiB of archived files per architecture | the toolchain release or from its source | local Git or from its source |
+| Very large | a file of 2 GiB or more | only from its source | from its source |
 
-**Directly from the source** means: only in the `fetch` stage, always with SHA-256 and source in `targets.toml`, never
-at container start. The archive guarantee is lost: if the source disappears, that version can no longer be rebuilt,
-though images already published remain. The choice is recorded as an ADR. Model files follow the same zones.
+**From its source** means: only in the `fetch` stage, always with SHA-256 and source in `targets.toml`, never at
+container start. If the source disappears, that version can no longer be rebuilt, though images already published
+remain. Taking a file from a source that is not dependable is recorded as an ADR. Model files follow the same rules.
 
-## Keeping the toolchain current
+## Keeping packages and tools current
 
-All commands run on the host; parts that need Python run in the dev container by themselves.
+All commands start on the host; what needs Python, uv or npm runs in the dev container.
+
+### Python and npm packages
 
 | Command | What it does |
 | --- | --- |
-| `scripts/update_toolchain fetch [--arch x86_64\|aarch64\|all]` | loads missing and damaged files from the releases into `toolchain/` (default: this computer's architecture) |
+| `scripts/dev uv add <name>==<version>` | adds a runtime package, pinned exactly, and updates `uv.lock`; `--dev` for a development tool |
+| `scripts/dev uv lock --upgrade-package <name>` | moves one package to the newest version older than 5 days |
+| `scripts/dev uv remove <name>` | removes a package and what only it needed |
+| `scripts/dev bash -c 'cd frontend && npm install --save-exact <name>@<version>'` | adds or updates an npm package with an exact version and updates `package-lock.json` |
+
+A new package also goes into the list of its block in `config/build/blocks.toml` (`requirements`,
+`requirements_dev` or `npm`) and needs a license check (PRI-07, LIC-02). The dev container gets it with its next
+start, because `scripts/dev` builds the image again. Dependabot proposes updates of both lock files, with a cooldown
+of 5 days; its pull requests build as they are (REL-02).
+
+**A security update that cannot wait** skips the waiting time for its one package, with the reason in
+`records/decisions.md`. For Python, an entry in `[tool.uv]` of `pyproject.toml` names the package and a point in time
+after the fixed release, then the lock is updated; the entry can go once the version is older than 5 days. For npm,
+the one install runs without the waiting time:
+
+```toml
+exclude-newer-package = { <name> = "<time in RFC 3339, for example 2026-11-02T12:00:00Z>" }
+```
+
+```bash
+scripts/dev uv lock --upgrade-package <name>
+scripts/dev bash -c 'cd frontend && npm install --save-exact --min-release-age=0 <name>@<version>'
+```
+
+### Python, the tools, the browser and the Debian snapshot
+
+| Command | What it does |
+| --- | --- |
+| `scripts/update_toolchain fetch [--arch x86_64\|aarch64\|all]` | loads missing and damaged archived files from the releases into `toolchain/` (default: this computer's architecture) |
 | `scripts/update_toolchain verify [--arch …]` | checks the SHA-256 of every file the build takes from `toolchain/` |
-| `scripts/update_toolchain update` | brings the toolchain to the pins and versions: wheels, tools, Python, the browser, npm packages, Debian packages, sources and SBOMs; rewrites `requirements*.txt`, `frontend/package-lock.json` and `targets.toml`; reports a newer Python (QUA-01) |
+| `scripts/update_toolchain update` | after a new version in `[python]` or `[tools]`, a new Playwright in `uv.lock` or a new snapshot: loads and checks the new files, rewrites their entries in `targets.toml` and the source packages and SBOMs of the sources release; reports a newer Python (QUA-01) |
 | `scripts/update_toolchain add --tool <name> --arch <arch> [--kind tool\|model] [--sha256 <hex>] [--from release\|source] <url>` | adds a file the project brings itself, one call per architecture: loads it, checks it against the vendor's SHA-256 (recorded on first download without one) and writes its entry; the stage that needs the file then copies it from `/fetch` |
 | `scripts/update_toolchain upload [--confirm]` | uploads the files that are in no release yet; without `--confirm` it only shows what it would upload; an interrupted upload continues on the next run |
-| `scripts/mirror_base_image [--confirm]` | copies the base image by digest into the project's registry (SET-08) |
+| `scripts/mirror_images [--confirm]` | copies the base image and uv by digest into the project's registry (SET-08) |
 
-After a Dependabot pull request or a new pin:
+After a new version in `targets.toml`:
 
 ```bash
 scripts/update_toolchain update
@@ -171,17 +239,16 @@ scripts/update_toolchain upload            # shows what would be published
 scripts/update_toolchain upload --confirm  # only with the owner's permission (GIT-10)
 ```
 
-`update` resolves every requirements file completely and offline before it writes anything; a missing dependency
-stops it with the package's name. `update` and the `fetch` stage repeat server errors and lost connections up to
-eight times; Debian files fall back to the security archive and then to Debian's main archives under the same path. On another computer, before the new
-files are uploaded, `scripts/dev` cannot fetch them; `update` then still runs and loads them itself.
+`update` and the `fetch` stage repeat server errors and lost connections up to eight times; Debian source files fall
+back to the security archive and then to Debian's main archives under the same path. On another computer, before new
+archived files are uploaded, `scripts/dev` cannot fetch them; `update` then still runs and loads them itself.
 
 ## The app with Vue
 
 `frontend/` holds the Vue sources: `package.json` with exact versions, `package-lock.json` with the integrity checksum
 of every package, and the configuration of Vite, TypeScript, ESLint and Vitest. `scripts/vue.py` installs the npm
-packages offline from `toolchain/npm/` whenever `node_modules` does not match the lock file (`npm ci --offline`,
-without install scripts), then runs the command:
+packages from the npm registry whenever `node_modules` does not match the lock file (`npm ci`, without install
+scripts), then runs the command:
 
 | Command | What it does |
 | --- | --- |
@@ -189,18 +256,25 @@ without install scripts), then runs the command:
 | `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
 | `scripts/dev scripts/vue.py check` | ESLint and `vue-tsc`; part of the fast gates, and of a commit that changes `frontend/` |
 | `scripts/dev scripts/vue.py test` | Vitest; part of the full gates |
-| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit-exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13), the one command that asks the registry |
+| `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit-exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13) |
 
 The build writes every file with a content hash in its name and lists them in `.vite/manifest.json`; Django links
 the stylesheet, `icons.svg` and the pages' script from there, serves the app's page `index.html` (built from
 `frontend/index.html`, which links the app's files itself) for every address below `/app/`, and serves the hashed
 files with
 `Cache-Control: max-age=315360000, public, immutable`, so browsers keep them until a new build changes the name.
-The stylesheet is Bootstrap 5.3 built from Sass (`frontend/src/styles/`): `frontend/build/tokens.ts` turns the tokens
-of `config/frontend/ui.json` into Bootstrap's Sass variables before Bootstrap is compiled, and checks them as the
-program's start check does; `frontend/build/styles.ts` lists the Bootstrap parts and utilities that are used.
-Bootstrap's images in the stylesheet become files of their own (`frontend/build/data-urls.ts`), because the content
-security policy refuses `data:` addresses. `icons.svg` holds the Lucide icons that the page templates name with
+The stylesheet is built from Sass (`frontend/src/styles/site.scss`): Tabler's Sass from the package `@tabler/core`,
+with the Bootstrap 5.3 it ships, then BootstrapVueNext's few rules and the template's own partials.
+`frontend/build/tokens.ts` turns the tokens of `config/frontend/ui.json` into a Sass module (`aquarium:tokens`) and
+checks them as the program's start check does; `frontend/src/styles/_config.scss` sets Tabler's and Bootstrap's
+variables from it before they are compiled. `frontend/src/styles/_tabler.scss` lists the parts of Tabler that are
+used, `_utilities.scss` the utilities that stay (spacing, alignment, grid). `frontend/build/styles.ts` gives every
+custom property that is not a token Bootstrap's prefix `--bs-`, repeats the dark mode for a device set to dark, and
+removes Tabler's theme switches. `frontend/tests/build/classes.test.ts` checks that every class of the Vue components
+and the Django pages exists in the stylesheet. Tabler's documentation of the loaded parts, for the version in the
+lock file, is in `docs/reference/tabler/`. Geist and Geist Mono come from `@fontsource-variable`, Latin only. Images
+in the stylesheet become files of their own (`frontend/build/data-urls.ts`), because the content security policy
+refuses `data:` addresses. `icons.svg` holds the Lucide icons that the page templates name with
 `{% icon "name" %}` (`frontend/build/icons.ts`). The app takes the texts under `offline` of every i18n file into its
 build (`frontend/src/app/connection.ts`): it needs them to say that the program cannot be reached, when the API
 cannot deliver texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page.
@@ -226,24 +300,23 @@ images, which the dev server needs. The data of this `serve` lives in the dev co
 the first account with the code from its log. To see the result exactly as in the image, run `build` and open the
 program without the dev server.
 
-The Dockerfile runs the same build in a stage of its own, `frontend`, with Node.js and the npm packages from `fetch`;
-only the built files go on to `build`, so Node.js, `node_modules` and the sources never reach the image, and a change of
-the Python sources does not build the frontend again. The build is never committed; without it the pages show what the
-server renders.
+The Dockerfile installs the same lock file in its `fetch` stage and runs the same build in a stage of its own,
+`frontend`, without network; only the built files go on to `build`, so Node.js, `node_modules` and the sources never
+reach the image, and a change of the Python sources does not build the frontend again. The build is never committed;
+without it the pages show what the server renders.
 The app lives under `/app/`: the server answers every address below it with the same page, and Vue Router shows the
 view. The page holds no data; the app reads the session and the texts from the API (`docs/api.md`).
-A new npm package goes into `package.json` with an exact version and into the `npm` list of its block in
-`config/build/blocks.toml`; then `scripts/update_toolchain update` brings the lock file up to date and loads the
-packages (PRI-07, with license check). If a download or check fails, the old lock file is put back. A package under a
-weak copyleft license whose files are in the toolchain release gets its source archive in `[npm_sources]` of
-`targets.toml` (REL-04).
+A new npm package is added with `npm install --save-exact` as shown above and goes into the `npm` list of its block in
+`config/build/blocks.toml` (PRI-07, with license check). A package under a weak copyleft license whose files the build
+uses gets its source archive in `[npm_sources]` of `targets.toml` (REL-04).
 
-## The base image, its sources and SBOM
+## The base image, uv, the sources and SBOM
 
-The base image is `debian:13-slim`, pinned by its index digest (CTR-02). A new project first uses the
-Aquarium copy and then its own, with the same digest (SET-08). Distributing an image distributes every component of
-every layer, including GPL components of the base. The sources release therefore contains the source packages of the
-exact versions in the base image and in the Debian packages of the toolchain, and an SPDX SBOM of the base image per
+The base image is `debian:13-slim`, pinned by its index digest (CTR-02); uv comes from its official image, also by
+digest. A new project first uses the Aquarium copies and then its own, with the same digests
+(`scripts/mirror_images`, SET-08). Distributing an image distributes every component of every layer, including GPL
+components of the base. The sources release therefore contains the source packages of the exact versions in the base
+image and of the Debian packages the build installs from the snapshot, and an SPDX SBOM of the base image per
 architecture (REL-04, LIC-05). This follows the usual interpretation of the license obligations and is not legal
 advice.
 
@@ -251,7 +324,7 @@ advice.
 
 A program is delivered three ways: the Dockerfile in the repository, the image in `ghcr.io`, and an image archive
 `.tar` per release for offline installation (CTR-14). Images are multi-arch for the chosen architectures (CTR-06).
-Toolchain releases and the base image mirror are separate from program releases and are marked as not latest. Every
+Toolchain releases and the image mirrors are separate from program releases and are marked as not latest. Every
 publication needs the owner's permission (GIT-10).
 
 ## Standards updates

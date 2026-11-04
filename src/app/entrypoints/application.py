@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TextIO
 
 from app.catalog.model import Command, Kind
+from app.kernel.changes import Change, ReportsChanges
 from app.kernel.errors import AppError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode, ExitStatus
@@ -18,6 +19,8 @@ from app.platform.database import DatabaseError
 from app.platform.i18n import Translator
 from app.platform.log import MASK
 from app.platform.secrets import SecretsReader
+from app.platform.settings_definition import Definition
+from app.platform.update import ProgramUpdate
 
 if TYPE_CHECKING:
     from app.entrypoints.jobs import JobQueue
@@ -49,8 +52,8 @@ class StartOptions:
             without `-v` or `-q`, which logs at `log.level`.
         peek_settings: Read the user settings without creating, repairing or migrating them, for
             `--help` and `--version`, which must work even without a writable `/data`.
-        prepare_data: Bring the program's data up to date: create or migrate the settings file,
-            apply pending database migrations (DAT-04). Off for `--help`, `--version` and the
+        prepare_data: Bring the program's data up to date: back up before an update, apply
+            pending database migrations (DAT-04). Off for `--help`, `--version` and the
             commands that work on data of any version (`Command.prepares_data`); they read the
             settings without changing them.
         check_volume: Check the data volume (CTR-13). Off for `--help`, `--version`, `health`
@@ -59,6 +62,10 @@ class StartOptions:
             as a running job, so that a restore can run as one.
         web_worker: The process is one of Granian's web workers: `health` leaves out the request
             to the web, which would ask this very process (CTR-10).
+        manage_update: Compare the version with the data's and guard the migrations of an update
+            (DAT-04); off for the children of `serve`, which started after it.
+        finish_update: Record the new version at the end of the start; off for `serve`, which
+            records it once its preparing child has migrated Django's database too.
     """
 
     language: str | None
@@ -68,6 +75,8 @@ class StartOptions:
     check_volume: bool = True
     job: int | None = None
     web_worker: bool = False
+    manage_update: bool = True
+    finish_update: bool = True
 
 
 type Session = Callable[["Application", Terminal, Sequence[str]], ExitCode]
@@ -88,10 +97,13 @@ class Application:
         actions: The use case of every command that is no session, by command key.
         sessions: The runner of every session command, by command key.
         config_sources: The files and variables the settings came from, for the `run_started` event.
+        definition: The settings users change (FMT-07), for the settings page.
         secrets: The secrets reader; values it reads are masked in every log (SEC-05, LOG-11).
         audit: The audit log (LOG-14); `None` while the program database is not prepared, for
             `--help` and `--version`.
         queue: The queue (DAT-10); `None` while the program database is not prepared.
+        update: The guard of this start's migrations (DAT-04); `serve` finishes it once Django's
+            database is migrated too. `None` while the program database is not prepared.
     """
 
     program: ProgramInfo
@@ -102,9 +114,11 @@ class Application:
     actions: Mapping[str, Callable[..., object]] = field(hash=False)
     sessions: Mapping[str, Session] = field(hash=False)
     config_sources: tuple[str, ...]
+    definition: Definition = field(hash=False)
     secrets: SecretsReader
     audit: AuditLog | None = field(default=None, hash=False)
     queue: JobQueue | None = field(default=None, hash=False)
+    update: ProgramUpdate | None = field(default=None, hash=False)
 
     def command(self, verb: str, obj: str | None) -> Command | None:
         """Returns the command with this verb and object, if it exists."""
@@ -153,6 +167,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
     if arguments.get("dry_run") is True:
         return call()
     code, error = ExitCode.UNEXPECTED, None
+    changes: tuple[Change, ...] = ()
     try:
         outcome = call()
     except AppError as failure:
@@ -160,10 +175,19 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
         raise
     else:
         code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
+        if isinstance(outcome, ReportsChanges):
+            changes = outcome.audit_changes()
         return outcome
     finally:
         _audit(
-            app.audit, command, way=way, actor=actor, arguments=arguments, code=code, error=error
+            app.audit,
+            command,
+            way=way,
+            actor=actor,
+            arguments=arguments,
+            code=code,
+            error=error,
+            changes=changes,
         )
 
 
@@ -176,6 +200,7 @@ def _audit(  # noqa: PLR0913 - one value per column
     arguments: Mapping[str, object],
     code: ExitCode,
     error: str | None,
+    changes: tuple[Change, ...],
 ) -> None:
     secret = {a.parameter for a in command.arguments if a.kind is Kind.SECRET}
     shown = {
@@ -191,6 +216,7 @@ def _audit(  # noqa: PLR0913 - one value per column
             arguments=shown,
             exit_code=int(code),
             error=error,
+            changes=changes,
         )
     except DatabaseError as failure:
         logger.warning(

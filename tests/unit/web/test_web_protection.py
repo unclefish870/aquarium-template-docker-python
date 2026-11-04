@@ -1,5 +1,6 @@
 """The protections both web interfaces share, on their own (SEC-08, SEC-09)."""
 
+import re
 import stat
 from pathlib import Path
 
@@ -47,6 +48,14 @@ def test_the_policy_allows_only_the_programs_own_files() -> None:
     assert "frame-ancestors 'none'" in header
     assert "object-src 'none'" in header
     assert "unsafe" not in header
+
+
+def test_styles_come_from_the_programs_files_and_two_inline_styles_by_their_hash() -> None:
+    styles = protection.CONTENT_SECURITY_POLICY["style-src"]
+    assert styles == ("'self'", *protection.INLINE_STYLES)
+    assert len(protection.INLINE_STYLES) == 2
+    assert all(re.fullmatch(r"'sha256-[A-Za-z0-9+/]{43}='", value) for value in styles[1:])
+    assert f"style-src {' '.join(styles)}" in protection.policy_header()
 
 
 def test_a_setup_code_has_eight_unmistakable_characters() -> None:

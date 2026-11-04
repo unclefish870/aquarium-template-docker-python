@@ -193,6 +193,32 @@ def test_the_npm_packages_of_the_blocks_are_those_of_package_json() -> None:
     assert set(listed) == direct
 
 
+def test_new_versions_wait_five_days_and_come_from_one_index() -> None:
+    """CTR-05: uv and npm take only versions 5 days old or older, each from its one registry."""
+    uv = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["uv"]
+    assert uv["exclude-newer"] == "5 days"
+    assert uv["no-build"] is True
+    assert not {"index", "index-url", "extra-index-url", "find-links"} & uv.keys()
+    assert 'exclude-newer-span = "P5D"' in (ROOT / "uv.lock").read_text(encoding="utf-8")
+    lines = (ROOT / "frontend" / ".npmrc").read_text(encoding="utf-8").splitlines()
+    npmrc = dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+    assert npmrc["min-release-age"] == "5"
+    assert npmrc["ignore-scripts"] == "true"
+    assert not [key for key in npmrc if key.endswith("registry")]
+
+
+def test_the_debian_snapshot_is_the_only_source_and_stops_the_build_when_it_fails() -> None:
+    """CTR-05: apt reads only the snapshot, and an index it cannot load ends the build."""
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    fetch = dockerfile.split("FROM ${BASE_IMAGE} AS system", 1)[0]
+    assert "rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*" in fetch
+    assert re.findall(r"URIs: (\S+)", fetch) == [
+        "http://snapshot.debian.org/archive/debian/$snapshot",
+        "http://snapshot.debian.org/archive/debian-security/$snapshot",
+    ]
+    assert "apt-get update -qq --error-on=any" in fetch
+
+
 def test_block_text_prefixes_exist() -> None:
     keys = set(load_texts(ROOT / "config" / "frontend" / "i18n")["en"])
     for name, block in BLOCKS["block"].items():
@@ -264,7 +290,10 @@ def _calls_and_imports(path: Path) -> list[str]:
         ({"src/app/entrypoints/cli/output.py"}, {"print"}),
         # FMT-12: each parser only in its loader module.
         ({"src/app/platform/files.py"}, {"yaml", "tomllib", "json.loads", "json.load"}),
-        ({"src/app/platform/user_settings.py"}, {"defusedxml", "defusedxml.ElementTree"}),
+        (
+            {"src/app/platform/settings_definition.py"},
+            {"defusedxml", "defusedxml.ElementTree", "xmlschema"},
+        ),
     ],
 )
 def test_output_and_parsers_stay_in_their_module(allowed: set[str], names: set[str]) -> None:
@@ -275,10 +304,15 @@ def test_output_and_parsers_stay_in_their_module(allowed: set[str], names: set[s
 
 
 def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> None:
-    """UI-18: no JSON endpoint without a schema. Only the API answers JSON; the integration test
-    `test_every_json_endpoint_is_in_the_openapi_document` matches its addresses and the document.
+    """UI-18: no JSON endpoint without a schema. Only the API answers JSON, its sign-in calls for
+    the islands included; the integration test `test_every_json_endpoint_is_in_the_openapi_document`
+    matches its addresses and the document.
     """
-    allowed = {"src/app/entrypoints/web/api.py", "src/app/entrypoints/web/api_answers.py"}
+    allowed = {
+        "src/app/entrypoints/web/api.py",
+        "src/app/entrypoints/web/api_answers.py",
+        "src/app/entrypoints/web/sign_in.py",
+    }
     for path in sorted((ROOT / "src").rglob("*.py")):
         relative = str(path.relative_to(ROOT))
         assert relative in allowed or "JsonResponse" not in path.read_text(encoding="utf-8")
@@ -286,6 +320,34 @@ def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> N
 
 # Lint rules (`noqa: E731`, `"E501"` in pyproject.toml) look like decision numbers.
 _LINT_CODE = re.compile(r"noqa: [A-Z0-9, ]*\bE\d{3}\b|\"E\d{3}\"")
+
+
+def test_django_renders_only_the_islands_the_error_pages_and_the_maintenance_page() -> None:
+    """UI-03: everything else is the Vue app. `vue_app.html` stands in for the app's page before
+    the first build; the style guide still has a page of its own until the workbench shows it."""
+    templates = ROOT / "src" / "app" / "entrypoints" / "web" / "templates" / "pages"
+    found = sorted(str(path.relative_to(templates)) for path in templates.rglob("*.html"))
+    assert found == [
+        "base.html",
+        "error.html",
+        "island.html",
+        "maintenance.html",
+        "panel.html",
+        "styleguide.html",
+        "vue_app.html",
+    ]
+
+
+def test_there_are_exactly_three_islands() -> None:
+    """UI-03: sign-in, setup and signed out; Django renders each, the bundle mounts each."""
+    main = (ROOT / "frontend" / "src" / "islands" / "main.ts").read_text(encoding="utf-8")
+    listed = main[main.index("export const ISLANDS") : main.index("};", main.index("ISLANDS"))]
+    mounted = re.findall(r'^\s+"?([\w-]+)"?: \w+Island,$', listed, re.MULTILINE)
+    source = (ROOT / "src" / "app" / "entrypoints" / "web" / "islands.py").read_text(
+        encoding="utf-8"
+    )
+    rendered = re.findall(r'_island\(request, "([\w-]+)"', source)
+    assert sorted(mounted) == sorted(rendered) == ["setup", "sign-in", "signed-out"]
 
 
 def test_no_file_names_a_decision_of_the_templates_makers() -> None:
@@ -378,9 +440,9 @@ def test_the_rules_block_in_agents_md_is_the_skills_summary() -> None:
 
 def test_every_command_has_its_use_case_and_every_use_case_its_command(tmp_path: Path) -> None:
     """Parity (CLI-01): the CLI reaches every use case; nothing is wired without a command."""
-    for name in ("data", "backups"):
+    for name in ("data", "storage"):
         (tmp_path / name).mkdir()
-    paths = AppPaths(ROOT, tmp_path / "data", tmp_path / "backups", tmp_path / "secrets")
+    paths = AppPaths(ROOT, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
     app = Bootstrap(paths, {}).start(StartOptions(None, 30))
     assert set(app.actions) == {command.key for command in COMMANDS if not command.session}
     assert set(app.sessions) == {command.key for command in COMMANDS if command.session}

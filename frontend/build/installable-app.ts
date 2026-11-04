@@ -1,10 +1,12 @@
 // The installable app (block installable-app, UI-05): the service worker that vite-plugin-pwa writes with Workbox,
 // and the tags of the app's page that let a browser install it.
 //
-// The service worker keeps only the app's shell: the hashed files of the build and the page itself. Every address
-// below /app/ that the browser opens gets that page from it, also without a connection, and the app then says that
-// the program cannot be reached; the API, the sign-in, the error pages, /health and /llms.txt are never kept and
-// always go to the network. A new build is a new service worker, which waits until the user reloads through the
+// The service worker keeps only the app's shell: the hashed files of the build, and the page from the server. Every
+// address below /app/ that the browser opens asks the server first, so that the page comes with this answer's
+// content security policy and the nonce it names (CodeMirror's style element needs it); without a connection the
+// service worker gives the page it kept last, whose policy and nonce still belong together, and the app then says
+// that the program cannot be reached. The API, the sign-in, the error pages, /health and /llms.txt are never kept
+// and always go to the network. A new build is a new service worker, which waits until the user reloads through the
 // app's notice (`registerType: "prompt"`). It is registered as /app/sw.js with the scope /app/; Django serves the
 // built file there (vue_app_views.py), the manifest and the icons on addresses of their own (installable_app.py).
 import type { Plugin } from "vite";
@@ -38,7 +40,8 @@ export function serviceWorker(base: string, app: string): Parameters<typeof Vite
     // The dev server runs without a service worker: its files change with every save.
     devOptions: { enabled: false },
     workbox: {
-      globPatterns: ["**/*.{js,css,html,svg}"],
+      // Not index.html: the page comes from Django, with its nonce (below).
+      globPatterns: ["**/*.{js,css,svg}"],
       globIgnores: [
         // The Django pages' script: those pages always come from the server.
         "pages-*.js",
@@ -48,9 +51,19 @@ export function serviceWorker(base: string, app: string): Parameters<typeof Vite
       ],
       // The build lies below `base`, the service worker at /app/sw.js: the addresses are absolute.
       modifyURLPrefix: { "": base },
-      navigateFallback: `${base}index.html`,
-      navigateFallbackAllowlist: [new RegExp(`^${app}`)],
-      runtimeCaching: [],
+      runtimeCaching: [
+        {
+          urlPattern: new RegExp(`^https?://[^/]+${app}`),
+          handler: "NetworkFirst",
+          options: {
+            cacheName: "app-page",
+            networkTimeoutSeconds: 5,
+            // Not a redirect to the sign-in or an error page.
+            cacheableResponse: { statuses: [200] },
+            expiration: { maxEntries: 20 },
+          },
+        },
+      ],
       cleanupOutdatedCaches: true,
       clientsClaim: true,
       skipWaiting: false,

@@ -12,6 +12,24 @@ const api = client(CSRF_COOKIE);
 
 // --- Results ------------------------------------------------------------------------
 
+export type About = {
+  schema_version: number;
+  name: string;
+  version: string;
+  python: string;
+  architecture: string;
+  description: string;
+  repository: string;
+  license: string;
+  aquarium: {
+    version: string;
+    repository: string;
+    license: string;
+    copyright: string;
+  };
+  banner: string;
+};
+
 export type AccountList = {
   schema_version: number;
   accounts: {
@@ -30,6 +48,41 @@ export type AccountReport = {
   admin: boolean;
   changed: boolean;
   signed_out: number;
+};
+
+export type ActivityList = {
+  schema_version: number;
+  samples: {
+    at: string;
+    memory_used: number | null;
+    memory_limit: number | null;
+    memory_pressure: number | null;
+    stage: number | null;
+    jobs_running: number;
+    jobs_waiting: number;
+    requests: number | null;
+  }[];
+  last: string | null;
+};
+
+export type AuditList = {
+  schema_version: number;
+  entries: {
+    id: number;
+    at: string;
+    actor: string | null;
+    way: "cli" | "web" | "api" | "mcp" | "schedule";
+    command: string;
+    arguments: Record<string, string | number | boolean | null>;
+    exit_code: number;
+    error: string | null;
+    changes: {
+      subject: string;
+      before: string | null;
+      after: string | null;
+    }[];
+  }[];
+  next: string | null;
 };
 
 export type BackupList = {
@@ -75,6 +128,11 @@ export type ErrorOutput = {
     error_id: string | null;
     argument: string | null;
   };
+};
+
+export type ErrorsLogged = {
+  schema_version: number;
+  error_ids: (string | null)[];
 };
 
 export type EventList = {
@@ -138,6 +196,10 @@ export type JobDetails = {
     actor: string | null;
     attempt: number;
     schedule: string | null;
+    cpu: number | null;
+    memory: number | null;
+    started: string | null;
+    ended: string | null;
   };
   arguments: Record<string, string | number | boolean | null>;
   failures: {
@@ -162,6 +224,16 @@ export type JobDetails = {
       error_id: string | null;
     };
   }[];
+  output: {
+    lines: {
+      id: number;
+      stream: "stdout" | "stderr";
+      text: string;
+    }[];
+    last: number;
+    dropped: number;
+    removed: boolean;
+  } | null;
 };
 
 export type JobList = {
@@ -183,8 +255,24 @@ export type JobList = {
     actor: string | null;
     attempt: number;
     schedule: string | null;
+    cpu: number | null;
+    memory: number | null;
+    started: string | null;
+    ended: string | null;
   }[];
   next: string | null;
+};
+
+export type JobOutput = {
+  schema_version: number;
+  lines: {
+    id: number;
+    stream: "stdout" | "stderr";
+    text: string;
+  }[];
+  last: number;
+  dropped: number;
+  removed: boolean;
 };
 
 export type JobQueued = {
@@ -234,6 +322,10 @@ export type JobStatus = {
     actor: string | null;
     attempt: number;
     schedule: string | null;
+    cpu: number | null;
+    memory: number | null;
+    started: string | null;
+    ended: string | null;
   };
   result: unknown;
   error: {
@@ -262,13 +354,40 @@ export type JobSummary = {
   actor: string | null;
   attempt: number;
   schedule: string | null;
+  cpu: number | null;
+  memory: number | null;
+  started: string | null;
+  ended: string | null;
+};
+
+export type MetricList = {
+  schema_version: number;
+  series: {
+    name: "request" | "sqlite_wait" | "web_vital";
+    labels: Record<string, string>;
+    count: number;
+    total: number;
+    largest: number;
+  }[];
+  next: string | null;
+};
+
+export type PasswordCheck = {
+  schema_version: number;
+  problems: string[];
 };
 
 export type PreferencesReport = {
   schema_version: number;
   name: string;
   theme: "light" | "dark" | "system";
+  language: "en" | "de";
+  own: string[];
   changed: boolean;
+  before: {
+    theme: "light" | "dark" | "system";
+    language: "en" | "de";
+  } | null;
 };
 
 export type RestoreReport = {
@@ -282,11 +401,25 @@ export type RestoreReport = {
   restored: boolean;
 };
 
+export type RestoreState = {
+  schema_version: number;
+  state: "running" | "done" | "failed";
+  error: string | null;
+};
+
 export type ScheduleList = {
   schema_version: number;
   schedules: {
     name: string;
     when: string;
+    timing: {
+      every: "minutes" | "hours" | "day" | "week" | "month" | "custom";
+      count: number | null;
+      minute: number | null;
+      hour: number | null;
+      weekday: number | null;
+      day: number | null;
+    };
     line: string;
     owner: string | null;
     enabled: boolean;
@@ -300,6 +433,7 @@ export type ScheduleList = {
       error: string | null;
       error_id: string | null;
     } | null;
+    upcoming: string[];
   }[];
   next: string | null;
 };
@@ -309,6 +443,14 @@ export type ScheduleReport = {
   schedule: {
     name: string;
     when: string;
+    timing: {
+      every: "minutes" | "hours" | "day" | "week" | "month" | "custom";
+      count: number | null;
+      minute: number | null;
+      hour: number | null;
+      weekday: number | null;
+      day: number | null;
+    };
     line: string;
     owner: string | null;
     enabled: boolean;
@@ -322,11 +464,38 @@ export type ScheduleReport = {
       error: string | null;
       error_id: string | null;
     } | null;
+    upcoming: string[];
   };
   changed: boolean;
   removed: boolean;
   job: number | null;
   preview: string[];
+  before: {
+    name: string;
+    when: string;
+    timing: {
+      every: "minutes" | "hours" | "day" | "week" | "month" | "custom";
+      count: number | null;
+      minute: number | null;
+      hour: number | null;
+      weekday: number | null;
+      day: number | null;
+    };
+    line: string;
+    owner: string | null;
+    enabled: boolean;
+    version: number;
+    next_run: string | null;
+    last_run: {
+      job: number;
+      state: string;
+      started: string;
+      exit_code: number | null;
+      error: string | null;
+      error_id: string | null;
+    } | null;
+    upcoming: string[];
+  } | null;
 };
 
 export type Session = {
@@ -335,6 +504,8 @@ export type Session = {
     name: string;
     admin: boolean;
     theme: "light" | "dark" | "system";
+    language: "en" | "de";
+    two_factor: boolean | null;
   };
   program: {
     name: string;
@@ -343,16 +514,94 @@ export type Session = {
   development: boolean;
 };
 
+export type SettingsDefinition = {
+  schema_version: number;
+  scopes: ("system" | "role" | "user")[];
+  roles: string[];
+  groups: {
+    name: string;
+    label: string;
+    settings: {
+      key: string;
+      group: string;
+      type: "bool" | "int" | "enum" | "string";
+      default: string;
+      scopes: ("system" | "role" | "user")[];
+      change: "admin" | "owner";
+      label: string;
+      help: string;
+      widget: "switch" | "number" | "select" | "text" | "code";
+      restart: boolean;
+      environment: string | null;
+      minimum: number | null;
+      maximum: number | null;
+      pattern: string | null;
+      choices: string[];
+      language: "json" | "yaml" | "toml" | "markdown" | null;
+    }[];
+  }[];
+};
+
+export type SettingsExport = {
+  schema_version: number;
+  file: string;
+  values: number;
+  written: boolean;
+};
+
+export type SettingsImport = {
+  schema_version: number;
+  file: string;
+  values: number;
+  changes: {
+    value: {
+      scope: "system" | "role" | "user";
+      subject: string;
+      key: string;
+      value: string;
+    };
+    before: string;
+  }[];
+  skipped: {
+    value: {
+      scope: "system" | "role" | "user";
+      subject: string;
+      key: string;
+      value: string;
+    };
+    reason: string;
+  }[];
+  changed: boolean;
+};
+
 export type SettingsView = {
   schema_version: number;
   entries: {
     key: string;
     value: string;
     default: string;
-    source: "default" | "user" | "environment" | "argument";
+    source: "default" | "system" | "role" | "user" | "environment" | "argument";
   }[];
   changed: boolean;
   version: number;
+  before: {
+    key: string;
+    value: string;
+    default: string;
+    source: "default" | "system" | "role" | "user" | "environment" | "argument";
+  }[];
+};
+
+export type SignInStep = {
+  schema_version: number;
+  step: "done" | "code" | "enroll" | "recovery";
+  next: string;
+  secret: string | null;
+  qr: {
+    side: number;
+    path: string;
+  } | null;
+  recovery_codes: string[];
 };
 
 export type StatusReport = {
@@ -387,6 +636,19 @@ export type StatusReport = {
     name: string;
     size: number;
   }[];
+  last_day: {
+    minutes: number;
+    memory_peak: number | null;
+    stage_peak: number | null;
+    jobs_peak: number;
+    requests: number;
+    jobs: {
+      hour: string;
+      finished: number;
+      failed: number;
+      stopped: number;
+    }[];
+  };
 };
 
 export type Texts = {
@@ -407,7 +669,8 @@ export type TwoFactorSetup = {
   name: string;
   secret: string;
   uri: string;
-  qr_svg: string;
+  qr_side: number;
+  qr_path: string;
 };
 
 export type UndoReport = {
@@ -427,6 +690,11 @@ export type VerifyReport = {
 };
 
 // --- Inputs, checked as the server checks them ----------------------------------
+
+export const activityInput = z.object({
+  after: z.string().optional(),
+});
+export type ActivityInput = z.infer<typeof activityInput>;
 
 export const backupInput = z.object({
   dry_run: z.boolean().optional(),
@@ -459,6 +727,15 @@ export const delUserInput = z.object({
 });
 export type DelUserInput = z.infer<typeof delUserInput>;
 
+export const dirAuditInput = z.object({
+  command: z.string().optional(),
+  user: z.string().optional(),
+  via: z.enum(["cli", "web", "api", "mcp", "schedule"]).optional(),
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirAuditInput = z.infer<typeof dirAuditInput>;
+
 export const dirBackupInput = z.object({
   reverse: z.boolean().optional(),
   limit: z.number().int().min(0).max(1000).optional(),
@@ -481,8 +758,17 @@ export const dirJobInput = z.object({
   reverse: z.boolean().optional(),
   limit: z.number().int().min(0).max(1000).optional(),
   after: z.string().optional(),
+  ended_after: z.string().optional(),
+  ended_before: z.string().optional(),
 });
 export type DirJobInput = z.infer<typeof dirJobInput>;
+
+export const dirMetricInput = z.object({
+  name: z.enum(["request", "sqlite_wait", "web_vital"]).optional(),
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirMetricInput = z.infer<typeof dirMetricInput>;
 
 export const dirScheduleInput = z.object({
   limit: z.number().int().min(0).max(1000).optional(),
@@ -509,9 +795,16 @@ export const editPasswordInput = z.object({
 });
 export type EditPasswordInput = z.infer<typeof editPasswordInput>;
 
+export const editPreferenceReadInput = z.object({
+  user: z.string().optional(),
+});
+export type EditPreferenceReadInput = z.infer<typeof editPreferenceReadInput>;
+
 export const editPreferenceInput = z.object({
   user: z.string().optional(),
   theme: z.enum(["light", "dark", "system"]).optional(),
+  language: z.enum(["en", "de"]).optional(),
+  inherit: z.enum(["theme", "language"]).optional(),
   dry_run: z.boolean().optional(),
 });
 export type EditPreferenceInput = z.infer<typeof editPreferenceInput>;
@@ -532,16 +825,42 @@ export const editTwoFactorInput = z.object({
 });
 export type EditTwoFactorInput = z.infer<typeof editTwoFactorInput>;
 
+export const errorsInput = z.object({
+  errors: z.array(z.object({ kind: z.enum(["vue", "error", "rejection"]), message: z.string(), stack: z.string(), page: z.string() }).strict()).max(5),
+});
+export type ErrorsInput = z.infer<typeof errorsInput>;
+
 export const eventsInput = z.object({
   after: z.number().int().min(0).optional(),
   limit: z.number().int().min(0).max(1000).optional(),
 });
 export type EventsInput = z.infer<typeof eventsInput>;
 
+export const exportSettingInput = z.object({
+  scope: z.enum(["system", "role", "user"]).optional(),
+  name: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportSettingInput = z.infer<typeof exportSettingInput>;
+
+export const importSettingInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type ImportSettingInput = z.infer<typeof importSettingInput>;
+
 export const jobInput = z.object({
   job: z.number().int().min(0),
 });
 export type JobInput = z.infer<typeof jobInput>;
+
+export const jobOutputInput = z.object({
+  job: z.number().int().min(0),
+  after: z.number().int().min(0).optional(),
+  limit: z.number().int().min(0).max(1000).optional(),
+});
+export type JobOutputInput = z.infer<typeof jobOutputInput>;
 
 export const newScheduleInput = z.object({
   name: z.string(),
@@ -600,6 +919,8 @@ export type RunScheduleInput = z.infer<typeof runScheduleInput>;
 
 export const setReadInput = z.object({
   key: z.string().optional(),
+  user: z.string().optional(),
+  role: z.string().optional(),
 });
 export type SetReadInput = z.infer<typeof setReadInput>;
 
@@ -607,9 +928,57 @@ export const setInput = z.object({
   key: z.string().optional(),
   value: z.string().optional(),
   reset: z.boolean().optional(),
+  user: z.string().optional(),
+  role: z.string().optional(),
   dry_run: z.boolean().optional(),
 });
 export type SetInput = z.infer<typeof setInput>;
+
+export const setupInput = z.object({
+  code: z.string().optional(),
+  username: z.string(),
+  password: z.string().min(1),
+});
+export type SetupInput = z.infer<typeof setupInput>;
+
+export const setupCheckInput = z.object({
+  username: z.string().optional(),
+  password: z.string().min(1).optional(),
+});
+export type SetupCheckInput = z.infer<typeof setupCheckInput>;
+
+export const setupCodeInput = z.object({
+  code: z.string(),
+});
+export type SetupCodeInput = z.infer<typeof setupCodeInput>;
+
+export const setupRestoreInput = z.object({
+  code: z.string().optional(),
+  backup: z.string(),
+});
+export type SetupRestoreInput = z.infer<typeof setupRestoreInput>;
+
+export const setupRestoredInput = z.object({
+  job: z.number().int().min(0),
+});
+export type SetupRestoredInput = z.infer<typeof setupRestoredInput>;
+
+export const signInInput = z.object({
+  username: z.string(),
+  password: z.string().min(1),
+  next: z.string().optional(),
+});
+export type SignInInput = z.infer<typeof signInInput>;
+
+export const signInCodeInput = z.object({
+  code: z.string(),
+});
+export type SignInCodeInput = z.infer<typeof signInCodeInput>;
+
+export const signInEnrollInput = z.object({
+  code: z.string(),
+});
+export type SignInEnrollInput = z.infer<typeof signInEnrollInput>;
 
 export const stopJobInput = z.object({
   job: z.number().int().min(0),
@@ -624,6 +993,7 @@ export type TypeFileInput = z.infer<typeof typeFileInput>;
 
 export const typeJobInput = z.object({
   job: z.number().int().min(0),
+  output: z.boolean().optional(),
 });
 export type TypeJobInput = z.infer<typeof typeJobInput>;
 
@@ -639,11 +1009,29 @@ export const verifyInput = z.object({
 });
 export type VerifyInput = z.infer<typeof verifyInput>;
 
+export const vitalsInput = z.object({
+  vitals: z.array(z.object({ name: z.enum(["CLS", "FCP", "INP", "LCP", "TTFB"]), value: z.number().min(0).max(3600000.0), rating: z.enum(["good", "needs-improvement", "poor"]) }).strict()).max(20),
+});
+export type VitalsInput = z.infer<typeof vitalsInput>;
+
 // --- Calls ---------------------------------------------------------------------
 
 /** this document (`openapi`) */
 export function openapi(options?: CallOptions): Promise<Record<string, unknown>> {
   return api.call("GET", "/api/openapi.json", {}, options);
+}
+
+/** the program and what it is built with (`about`) */
+export function about(options?: CallOptions): Promise<About> {
+  return api.call("GET", "/api/v1/about", {}, options);
+}
+
+/** the program's last day, minute by minute (`activity`) */
+export function activity(
+  input: ActivityInput = {},
+  options?: CallOptions,
+): Promise<ActivityList> {
+  return api.call("GET", "/api/v1/activity", input, options);
 }
 
 /** back up the program's data (`backup`) */
@@ -686,6 +1074,14 @@ export function delUser(
   return api.call("DELETE", "/api/v1/del/user", input, options);
 }
 
+/** list the audit log (`dir audit`) */
+export function dirAudit(
+  input: DirAuditInput = {},
+  options?: CallOptions,
+): Promise<AuditList> {
+  return api.call("GET", "/api/v1/dir/audit", input, options);
+}
+
 /** list the backups (`dir backup`) */
 export function dirBackup(
   input: DirBackupInput = {},
@@ -708,6 +1104,14 @@ export function dirJob(
   options?: CallOptions,
 ): Promise<JobList> {
   return api.call("GET", "/api/v1/dir/job", input, options);
+}
+
+/** list the counted metrics (`dir metric`) */
+export function dirMetric(
+  input: DirMetricInput = {},
+  options?: CallOptions,
+): Promise<MetricList> {
+  return api.call("GET", "/api/v1/dir/metric", input, options);
 }
 
 /** list the schedules (`dir schedule`) */
@@ -743,6 +1147,14 @@ export function editPassword(
 }
 
 /** change preferences (`edit preference`) */
+export function editPreferenceRead(
+  input: EditPreferenceReadInput = {},
+  options?: CallOptions,
+): Promise<PreferencesReport> {
+  return api.call("GET", "/api/v1/edit/preference", input, options);
+}
+
+/** change preferences (`edit preference`) */
 export function editPreference(
   input: EditPreferenceInput = {},
   options?: CallOptions,
@@ -766,6 +1178,14 @@ export function editTwoFactor(
   return api.call("POST", "/api/v1/edit/two-factor", input, options);
 }
 
+/** report errors of the interface (`errors`) */
+export function errors(
+  input: ErrorsInput,
+  options?: CallOptions,
+): Promise<ErrorsLogged> {
+  return api.call("POST", "/api/v1/errors", input, options);
+}
+
 /** events for polling (`events`) */
 export function events(
   input: EventsInput = {},
@@ -774,9 +1194,25 @@ export function events(
   return api.call("GET", "/api/v1/events", input, options);
 }
 
+/** write the settings as an XML document (`export setting`) */
+export function exportSetting(
+  input: ExportSettingInput = {},
+  options?: CallOptions,
+): Promise<SettingsExport> {
+  return api.call("POST", "/api/v1/export/setting", input, options);
+}
+
 /** check whether the program is healthy (`health`) */
 export function health(options?: CallOptions): Promise<HealthReport> {
   return api.call("GET", "/api/v1/health", {}, options);
+}
+
+/** take over the settings of an XML document (`import setting`) */
+export function importSetting(
+  input: ImportSettingInput,
+  options?: CallOptions,
+): Promise<SettingsImport> {
+  return api.call("POST", "/api/v1/import/setting", input, options);
 }
 
 /** a job and its result (`job`) */
@@ -786,6 +1222,15 @@ export function job(
 ): Promise<JobStatus> {
   const { job, ...query } = input;
   return api.call("GET", `/api/v1/jobs/${encodeURIComponent(String(job))}`, query, options);
+}
+
+/** what a job's process wrote (`job_output`) */
+export function jobOutput(
+  input: JobOutputInput,
+  options?: CallOptions,
+): Promise<JobOutput> {
+  const { job, ...query } = input;
+  return api.call("GET", `/api/v1/jobs/${encodeURIComponent(String(job))}/output`, query, options);
 }
 
 /** run a command at set times (`new schedule`) */
@@ -873,6 +1318,76 @@ export function set(
   return api.call("POST", "/api/v1/set", input, options);
 }
 
+/** the settings users change (`settings_definition`) */
+export function settingsDefinition(options?: CallOptions): Promise<SettingsDefinition> {
+  return api.call("GET", "/api/v1/settings/definition", {}, options);
+}
+
+/** create the first account (`setup`) */
+export function setup(
+  input: SetupInput,
+  options?: CallOptions,
+): Promise<SignInStep> {
+  return api.call("POST", "/api/v1/setup", input, options);
+}
+
+/** check the first account's password (`setup_check`) */
+export function setupCheck(
+  input: SetupCheckInput = {},
+  options?: CallOptions,
+): Promise<PasswordCheck> {
+  return api.call("POST", "/api/v1/setup/check", input, options);
+}
+
+/** check the one-time code (`setup_code`) */
+export function setupCode(
+  input: SetupCodeInput,
+  options?: CallOptions,
+): Promise<void> {
+  return api.call("POST", "/api/v1/setup/code", input, options);
+}
+
+/** restore a backup instead (`setup_restore`) */
+export function setupRestore(
+  input: SetupRestoreInput,
+  options?: CallOptions,
+): Promise<JobQueued> {
+  return api.call("POST", "/api/v1/setup/restore", input, options);
+}
+
+/** how the restore of the setup goes (`setup_restored`) */
+export function setupRestored(
+  input: SetupRestoredInput,
+  options?: CallOptions,
+): Promise<RestoreState> {
+  const { job, ...query } = input;
+  return api.call("GET", `/api/v1/setup/restore/${encodeURIComponent(String(job))}`, query, options);
+}
+
+/** sign in with name and password (`sign_in`) */
+export function signIn(
+  input: SignInInput,
+  options?: CallOptions,
+): Promise<SignInStep> {
+  return api.call("POST", "/api/v1/sign-in", input, options);
+}
+
+/** sign in with the second factor (`sign_in_code`) */
+export function signInCode(
+  input: SignInCodeInput,
+  options?: CallOptions,
+): Promise<SignInStep> {
+  return api.call("POST", "/api/v1/sign-in/code", input, options);
+}
+
+/** switch on the second factor at the sign-in (`sign_in_enroll`) */
+export function signInEnroll(
+  input: SignInEnrollInput,
+  options?: CallOptions,
+): Promise<SignInStep> {
+  return api.call("POST", "/api/v1/sign-in/enroll", input, options);
+}
+
 /** show the state of the program (`status`) */
 export function status(options?: CallOptions): Promise<StatusReport> {
   return api.call("GET", "/api/v1/status", {}, options);
@@ -923,28 +1438,50 @@ export function verify(
   return api.call("POST", "/api/v1/verify", input, options);
 }
 
+/** report the Core Web Vitals (`vitals`) */
+export function vitals(
+  input: VitalsInput,
+  options?: CallOptions,
+): Promise<void> {
+  return api.call("POST", "/api/v1/vitals", input, options);
+}
+
 // --- Query keys of Pinia Colada, for the reading calls ----------------------------
 
 export const keys = {
   openapi: () => ["api", "openapi"] as const,
+  about: () => ["api", "about"] as const,
+  activity: (input: ActivityInput = {}) =>
+    ["api", "activity", input] as const,
+  dirAudit: (input: DirAuditInput = {}) =>
+    ["api", "dir_audit", input] as const,
   dirBackup: (input: DirBackupInput = {}) =>
     ["api", "dir_backup", input] as const,
   dirFile: (input: DirFileInput) =>
     ["api", "dir_file", input] as const,
   dirJob: (input: DirJobInput = {}) =>
     ["api", "dir_job", input] as const,
+  dirMetric: (input: DirMetricInput = {}) =>
+    ["api", "dir_metric", input] as const,
   dirSchedule: (input: DirScheduleInput = {}) =>
     ["api", "dir_schedule", input] as const,
   dirUser: (input: DirUserInput = {}) =>
     ["api", "dir_user", input] as const,
+  editPreferenceRead: (input: EditPreferenceReadInput = {}) =>
+    ["api", "edit_preference_read", input] as const,
   events: (input: EventsInput = {}) =>
     ["api", "events", input] as const,
   health: () => ["api", "health"] as const,
   job: (input: JobInput) =>
     ["api", "job", input] as const,
+  jobOutput: (input: JobOutputInput) =>
+    ["api", "job_output", input] as const,
   session: () => ["api", "session"] as const,
   setRead: (input: SetReadInput = {}) =>
     ["api", "set_read", input] as const,
+  settingsDefinition: () => ["api", "settings_definition"] as const,
+  setupRestored: (input: SetupRestoredInput) =>
+    ["api", "setup_restored", input] as const,
   status: () => ["api", "status"] as const,
   texts: () => ["api", "texts"] as const,
   typeFile: (input: TypeFileInput) =>
@@ -967,6 +1504,10 @@ export interface CommandInfo {
   versioned: boolean;
   /** Runs as a job; the answer is `202` with its number. */
   queued: boolean;
+  /** A schedule may run it (DAT-16). */
+  schedulable: boolean;
+  /** Its options as a command line writes them, with the values of a choice. */
+  options: readonly { name: string; choices: readonly string[] }[];
 }
 
 export const commands = {
@@ -977,6 +1518,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: true,
+    options: [],
   },
   delSchedule: {
     command: "del schedule",
@@ -985,6 +1528,8 @@ export const commands = {
     reauthenticate: false,
     versioned: true,
     queued: false,
+    schedulable: false,
+    options: [],
   },
   delTwoFactor: {
     command: "del two-factor",
@@ -993,6 +1538,8 @@ export const commands = {
     reauthenticate: true,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
   },
   delUser: {
     command: "del user",
@@ -1001,6 +1548,18 @@ export const commands = {
     reauthenticate: true,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
+  },
+  dirAudit: {
+    command: "dir audit",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--command", choices: [] }, { name: "--user", choices: [] }, { name: "--via", choices: ["cli", "web", "api", "mcp", "schedule"] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirBackup: {
     command: "dir backup",
@@ -1009,6 +1568,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirFile: {
     command: "dir file",
@@ -1017,6 +1578,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--sort", choices: ["name", "date", "size"] }, { name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirJob: {
     command: "dir job",
@@ -1025,6 +1588,18 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--status", choices: ["queued", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
+  },
+  dirMetric: {
+    command: "dir metric",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--name", choices: ["request", "sqlite_wait", "web_vital"] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirSchedule: {
     command: "dir schedule",
@@ -1033,6 +1608,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirUser: {
     command: "dir user",
@@ -1041,6 +1618,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dump: {
     command: "dump",
@@ -1049,6 +1628,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: true,
+    options: [{ name: "--reference", choices: [] }],
   },
   editPassword: {
     command: "edit password",
@@ -1057,6 +1638,18 @@ export const commands = {
     reauthenticate: true,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
+  },
+  editPreferenceRead: {
+    command: "edit preference",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--theme", choices: ["light", "dark", "system"] }, { name: "--language", choices: ["en", "de"] }, { name: "--inherit", choices: ["theme", "language"] }],
   },
   editPreference: {
     command: "edit preference",
@@ -1065,6 +1658,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--theme", choices: ["light", "dark", "system"] }, { name: "--language", choices: ["en", "de"] }, { name: "--inherit", choices: ["theme", "language"] }],
   },
   editSchedule: {
     command: "edit schedule",
@@ -1073,6 +1668,8 @@ export const commands = {
     reauthenticate: false,
     versioned: true,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--when", choices: [] }, { name: "--command", choices: [] }, { name: "--enabled", choices: ["yes", "no"] }],
   },
   editTwoFactor: {
     command: "edit two-factor",
@@ -1081,6 +1678,18 @@ export const commands = {
     reauthenticate: true,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--code", choices: [] }],
+  },
+  exportSetting: {
+    command: "export setting",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--scope", choices: ["system", "role", "user"] }, { name: "--name", choices: [] }],
   },
   health: {
     command: "health",
@@ -1089,6 +1698,18 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
+  },
+  importSetting: {
+    command: "import setting",
+    level: "admin",
+    confirm: true,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
   },
   newSchedule: {
     command: "new schedule",
@@ -1097,6 +1718,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--command", choices: [] }, { name: "--disabled", choices: [] }],
   },
   newTwoFactor: {
     command: "new two-factor",
@@ -1105,6 +1728,8 @@ export const commands = {
     reauthenticate: true,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
   },
   newUser: {
     command: "new user",
@@ -1113,6 +1738,8 @@ export const commands = {
     reauthenticate: true,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--admin", choices: [] }],
   },
   restore: {
     command: "restore",
@@ -1121,6 +1748,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: false,
+    options: [],
   },
   resumeJob: {
     command: "resume job",
@@ -1129,6 +1758,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: false,
+    options: [],
   },
   retryJob: {
     command: "retry job",
@@ -1137,6 +1768,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: false,
+    options: [],
   },
   runChecksum: {
     command: "run checksum",
@@ -1145,6 +1778,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: true,
+    options: [],
   },
   runSchedule: {
     command: "run schedule",
@@ -1153,6 +1788,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
   },
   setRead: {
     command: "set",
@@ -1161,6 +1798,8 @@ export const commands = {
     reauthenticate: false,
     versioned: true,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--reset", choices: [] }, { name: "--user", choices: [] }, { name: "--role", choices: [] }],
   },
   set: {
     command: "set",
@@ -1169,6 +1808,8 @@ export const commands = {
     reauthenticate: false,
     versioned: true,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--reset", choices: [] }, { name: "--user", choices: [] }, { name: "--role", choices: [] }],
   },
   status: {
     command: "status",
@@ -1177,6 +1818,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
   },
   stopJob: {
     command: "stop job",
@@ -1185,6 +1828,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
   },
   typeFile: {
     command: "type file",
@@ -1193,6 +1838,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [],
   },
   typeJob: {
     command: "type job",
@@ -1201,6 +1848,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: false,
+    schedulable: false,
+    options: [{ name: "--output", choices: [] }],
   },
   undoJob: {
     command: "undo job",
@@ -1209,6 +1858,8 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: false,
+    options: [],
   },
   verify: {
     command: "verify",
@@ -1217,5 +1868,7 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: true,
+    options: [],
   },
 } as const satisfies Record<string, CommandInfo>;

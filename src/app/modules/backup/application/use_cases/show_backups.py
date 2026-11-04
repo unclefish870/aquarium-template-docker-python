@@ -13,7 +13,7 @@ from app.modules.backup.domain.archive import (
 
 
 class ListBackups:
-    """Lists the archives in /backups and warns when they share the disk with /data.
+    """Lists the archives in /storage/backups and warns when they share the disk with /data.
 
     Args:
         archives: The archives.
@@ -71,7 +71,7 @@ def _key(info: BackupInfo) -> Key:
 
 
 def archive_name(name: str) -> str:
-    """Returns a name the user gave, refusing anything that is not a file name in /backups.
+    """Returns a name the user gave, refusing anything that is not a file name in /storage/backups.
 
     Raises:
         BackupNotFoundError: The name contains a folder.

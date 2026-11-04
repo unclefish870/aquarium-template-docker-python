@@ -1,0 +1,41 @@
+// The app's frame (UI-05): the field in the bar that opens the command palette looks like Tabler's search field, with
+// the shortcut at its end; its border is a control's (WCAG 2.2, 1.4.11).
+.app-search {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  max-width: var(--width-field);
+  margin-inline: var(--space);
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border-color: var(--color-control);
+
+  kbd {
+    margin-inline-start: auto;
+  }
+}
+
+// The views in the side panel of a narrow screen: one under the other, over the panel's width.
+.app-menu .navbar {
+  flex-direction: column;
+  align-items: stretch;
+
+  .navbar-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nav-link {
+    justify-content: flex-start;
+  }
+}
+
+// The app's element holds Tabler's page, which fills the window, so that the footer stays at its end.
+#app {
+  height: 100%;
+}
+
+// The head of a view stands inside the page's body, whose margin is already above it: it keeps Tabler's distance
+// below it instead.
+.page-body .page-header {
+  margin: 0 0 var(--bs-page-padding-y);
+}

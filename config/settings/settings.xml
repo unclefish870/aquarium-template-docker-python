@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The settings users change (FMT-07, FMT-10): `set`, `edit preference`, the API and the settings page all come
+     from here. Shipped with the program and replaced by updates; the values people store are in program.sqlite.
+     Every other setting is in config/backend/app_config.yaml. The order here is the order on the page. -->
+<definition xmlns="urn:aquarium:settings:1" scopes="system role user" roles="admin user">
+  <group name="ui" label="settings.group.ui">
+    <setting key="ui.language" type="enum" default="en" scopes="system role user" change="owner"
+             label="settings.label.ui.language" help="settings.help.ui.language">
+      <choice>en</choice>
+      <choice>de</choice>
+    </setting>
+    <setting key="ui.theme" type="enum" default="system" scopes="system role user" change="owner"
+             label="settings.label.ui.theme" help="settings.help.ui.theme">
+      <choice>system</choice>
+      <choice>light</choice>
+      <choice>dark</choice>
+    </setting>
+  </group>
+  <group name="log" label="settings.group.log">
+    <setting key="log.level" type="enum" default="info" scopes="system" restart="true" env="LOG_LEVEL"
+             label="settings.label.log.level" help="settings.help.log.level">
+      <choice>debug</choice>
+      <choice>info</choice>
+      <choice>warning</choice>
+      <choice>error</choice>
+      <choice>critical</choice>
+    </setting>
+    <setting key="log.files" type="bool" default="false" scopes="system" restart="true"
+             label="settings.label.log.files" help="settings.help.log.files"/>
+  </group>
+  <group name="web" label="settings.group.web">
+    <setting key="web.allowed_hosts" type="string" default="" scopes="system" restart="true"
+             env="WEB_ALLOWED_HOSTS" pattern="([A-Za-z0-9.\-]+(, *[A-Za-z0-9.\-]+)*)?"
+             label="settings.label.web.allowed_hosts" help="settings.help.web.allowed_hosts"/>
+    <setting key="web.backup_key" type="bool" default="false" scopes="system" restart="true"
+             label="settings.label.web.backup_key" help="settings.help.web.backup_key"/>
+    <!-- aquarium:begin block two-factor -->
+    <setting key="web.two_factor_admins" type="bool" default="false" scopes="system" restart="true"
+             label="settings.label.web.two_factor_admins" help="settings.help.web.two_factor_admins"/>
+    <!-- aquarium:end block two-factor -->
+  </group>
+  <!-- aquarium:begin block parallel -->
+  <group name="jobs" label="settings.group.jobs">
+    <setting key="jobs.executor" type="enum" default="thread" scopes="" restart="true" env="JOBS_EXECUTOR"
+             label="settings.label.jobs.executor" help="settings.help.jobs.executor">
+      <choice>thread</choice>
+      <choice>process</choice>
+    </setting>
+  </group>
+  <!-- aquarium:end block parallel -->
+</definition>

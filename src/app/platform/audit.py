@@ -6,13 +6,16 @@ all land in the same table. Secret arguments are masked before they reach it.
 """
 
 import json
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from app.kernel.changes import Change
 from app.platform.database import Database
 from app.platform.files import parse_json
+
+_SELECT = "SELECT id, at, actor, way, command, arguments, exit_code, error, changes FROM audit"
 
 
 class Way(StrEnum):
@@ -38,6 +41,7 @@ class AuditEntry:
         arguments: The arguments, secret ones masked.
         exit_code: The command's exit code.
         error: The message key of a failed command.
+        changes: The values it changed, before and after, as far as its result names them.
     """
 
     id: int
@@ -48,6 +52,7 @@ class AuditEntry:
     arguments: dict[str, object]
     exit_code: int
     error: str | None
+    changes: tuple[Change, ...] = ()
 
 
 class AuditLog:
@@ -71,12 +76,13 @@ class AuditLog:
         arguments: Mapping[str, object],
         exit_code: int,
         error: str | None = None,
+        changes: Sequence[Change] = (),
     ) -> None:
         """Adds an entry for a command that just ended."""
         with self._database.transaction() as connection:
             connection.execute(
-                "INSERT INTO audit (at, actor, way, command, arguments, exit_code, error) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO audit (at, actor, way, command, arguments, exit_code, error, changes) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     self._now().astimezone(UTC).isoformat(),
                     actor,
@@ -85,15 +91,37 @@ class AuditLog:
                     json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str),
                     exit_code,
                     error,
+                    json.dumps([asdict(change) for change in changes], ensure_ascii=False),
                 ),
             )
 
-    def latest(self, limit: int) -> list[AuditEntry]:
-        """Returns the newest entries, newest first."""
-        query = (
-            "SELECT id, at, actor, way, command, arguments, exit_code, error FROM audit "
-            "ORDER BY id DESC LIMIT ?"
-        )
+    def latest(
+        self,
+        limit: int,
+        *,
+        before: int | None = None,
+        command: str | None = None,
+        actor: str | None = None,
+        way: Way | None = None,
+    ) -> list[AuditEntry]:
+        """Returns the newest entries, newest first.
+
+        Args:
+            limit: How many at most.
+            before: Only entries with a smaller ID, for the next page.
+            command: Only this command key.
+            actor: Only this account's.
+            way: Only those that came this way.
+        """
+        conditions = {
+            "id < ?": before,
+            "command = ?": command,
+            "actor = ?": actor,
+            "way = ?": None if way is None else way.value,
+        }
+        used = {condition: value for condition, value in conditions.items() if value is not None}
+        where = f"WHERE {' AND '.join(used)} " if used else ""
+        query = f"{_SELECT} {where}ORDER BY id DESC LIMIT ?"
         with self._database.connect() as connection:
             return [
                 AuditEntry(
@@ -105,8 +133,9 @@ class AuditLog:
                     parse_json(row[5]),
                     row[6],
                     row[7],
+                    tuple(Change(**change) for change in parse_json(row[8])),
                 )
-                for row in connection.execute(query, (limit,))
+                for row in connection.execute(query, (*used.values(), limit))
             ]
 
     def prune(self, before: datetime) -> int:

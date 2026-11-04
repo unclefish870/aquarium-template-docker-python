@@ -34,8 +34,12 @@ full_code() {
   echo "== Vitest (Vue components, UI-09)"
   python3 scripts/vue.py test
   mutation
-  echo "== pip-audit"
-  pip-audit --disable-pip --require-hashes --progress-spinner off -r requirements.txt -r requirements-dev.txt
+  echo "== pip-audit (every package of uv.lock)"
+  local locked
+  locked=$(mktemp)
+  uv export --frozen --all-groups --format requirements-txt --quiet >"$locked"
+  pip-audit --disable-pip --require-hashes --progress-spinner off -r "$locked" || { rm -f "$locked"; return 1; }
+  rm -f "$locked"
   echo "== npm audit (SEC-13)"
   python3 scripts/vue.py audit
   echo "== gitleaks over the history"

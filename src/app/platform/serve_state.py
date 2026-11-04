@@ -29,6 +29,7 @@ class ServeState:
     Attributes:
         pids: The process IDs of the running children, by name (`web`, `worker`).
         failed: A child crashed too often; `serve` is ending.
+        update_failed: An update failed; `serve` answers every request with 503 (DAT-04).
         port: The port Granian listens on.
         cores: The usable cores measured at the start.
         quota: The cgroup CPU quota read, `None` without one.
@@ -44,6 +45,7 @@ class ServeState:
 
     pids: dict[str, int] = field(default_factory=dict)
     failed: bool = False
+    update_failed: bool = False
     port: int = 0
     cores: int = 0
     quota: str | None = None

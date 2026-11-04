@@ -11,17 +11,18 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 **Rule.** The project uses the newest stable Python version (never a pre-release), pinned exactly in
 `config/build/targets.toml`, and brought to the newest patch release before every release. If a required dependency
-does not support the newest version yet (no official wheels for both architectures, PRI-12), the agent reports it as
-an important decision (W5) with a proposal, usually the previous version until the dependency catches up. Every
-toolchain update checks whether the newest version has become possible.
+does not support the newest version yet (no official wheels for both architectures, PRI-12), the agent reports it as an
+important decision (W5) with a proposal, usually the previous version until the dependency catches up. Every run of
+`scripts/update_toolchain update` checks whether the newest version has become possible.
 
 **Why.** New Python versions bring performance, security fixes and language features; staying current in small steps
 is cheaper than jumping several versions later. Missing wheels are the one legitimate reason to wait.
 
 **Rejected alternatives.** "Stay on an older version for stability": security support ends, and the eventual jump is
-larger. "Build missing wheels ourselves": the toolchain would contain files nobody else verified (REL-01).
+larger. "Build missing wheels ourselves": the image would contain files nobody else verified; uv builds no package
+(`no-build`, FMT-14).
 
-**Applies when.** Always; on every toolchain update and before every release.
+**Applies when.** Always; on every update of `targets.toml` and before every release.
 
 ---
 
@@ -248,8 +249,8 @@ loaders, the backup manifest, import formats.
   linked by `index.html` has a hashed name and is in the manifest (UI-10),
 - **state:** no module-level mutable state in `entrypoints/` and `modules/` that would have to hold for all users,
   except caches with a reason recorded in the test (ARC-01),
-- **data:** after writing example data, `/data` holds only the known files (DAT-01); every `.deb` in the image is a
-  marked runtime package (CTR-05).
+- **data:** after writing example data, `/data` holds only the known files (DAT-01); every Debian package the image
+  adds to the base image belongs to the group `runtime` or its dependencies (CTR-05).
 
 **Why.** These rules are about the repository, not the code, and they would erode silently without a test.
 

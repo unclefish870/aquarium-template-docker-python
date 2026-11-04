@@ -78,8 +78,8 @@ def test_only_the_reading_verbs_answer_get(command: Command) -> None:
 
 def test_set_reads_with_get_without_value_and_reset() -> None:
     assert methods(SET) == ("POST", "GET")
-    assert {a.name for a in accepted(SET, "GET")} == {"key"}
-    assert {a.name for a in accepted(SET, "POST")} == {"key", "value", "reset"}
+    assert {a.name for a in accepted(SET, "GET")} == {"key", "user", "role"}
+    assert {a.name for a in accepted(SET, "POST")} == {"key", "value", "reset", "user", "role"}
 
 
 def test_a_secret_is_taken_only_in_the_body_of_a_post() -> None:
@@ -95,6 +95,8 @@ def test_query_values_are_converted_by_their_kind() -> None:
         "reverse": True,
         "limit": 5,
         "after": None,
+        "ended_after": None,
+        "ended_before": None,
     }
 
 
@@ -105,7 +107,14 @@ def test_a_list_gets_the_default_page_size() -> None:
 def test_json_values_must_have_their_json_type() -> None:
     assert _refused(SET, "POST", {"key": 3}).argument == "key"
     call = parse_call(SET, "POST", {"key": "log.level", "reset": True, "dry_run": True})
-    assert call.arguments == {"key": "log.level", "value": None, "reset": True, "dry_run": True}
+    assert call.arguments == {
+        "key": "log.level",
+        "value": None,
+        "reset": True,
+        "user": None,
+        "role": None,
+        "dry_run": True,
+    }
     assert call.dry_run
 
 

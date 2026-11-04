@@ -9,7 +9,8 @@ import documents
 import generate_docs
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
-from app.platform.config import load_app_config, setting_keys, yaml_only_keys
+from app.platform.config import setting_keys, yaml_only_keys
+from conftest import shipped_definition
 from documents import GENERATED, LANGUAGES, parts, section
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +28,12 @@ def _table_names(path: Path, heading: str) -> list[set[str]]:
 
 def test_the_command_reference_is_generated_from_the_catalog() -> None:
     assert (ROOT / "docs" / "cli.md").read_text(encoding="utf-8") == generate_docs.render()
+
+
+def test_the_table_of_the_settings_users_change_is_generated_from_their_definition() -> None:
+    assert (ROOT / "docs" / "configuration.md").read_text(
+        encoding="utf-8"
+    ) == generate_docs.render_settings()
 
 
 def test_the_openapi_document_is_generated_from_the_catalog() -> None:
@@ -51,7 +58,7 @@ def test_every_log_event_is_documented() -> None:
 
 
 def test_every_setting_and_environment_variable_is_documented() -> None:
-    environment = load_app_config(ROOT / "config" / "backend" / "app_config.yaml").environment
+    environment = shipped_definition().environment()
     path = ROOT / "docs" / "configuration.md"
     for documented in _table_names(path, "Settings"):
         assert documented == {*setting_keys(), *yaml_only_keys()}
@@ -156,3 +163,20 @@ def test_every_database_table_is_documented() -> None:
         for row in re.findall(r"^\| `[^`]+` \|.*$", tables, re.MULTILINE):
             cells = [cell.strip() for cell in row.strip("|").split(" | ")]
             assert len(cells) >= 4 and cells[3], f"no retention: {row[:60]}"
+
+
+def test_the_tabler_reference_is_of_the_version_in_the_lock() -> None:
+    """UI-06: docs/reference/tabler/ belongs to the Tabler the stylesheet is built from."""
+    package = (ROOT / "frontend" / "package.json").read_text(encoding="utf-8")
+    version = re.search(r'"@tabler/core": "([^"]+)"', package)
+    assert version is not None
+    folder = ROOT / "docs" / "reference" / "tabler"
+    assert f"`@tabler/core` {version.group(1)} " in (folder / "README.md").read_text(
+        encoding="utf-8"
+    )
+    pages = sorted(folder.rglob("*.md"))
+    assert len(pages) > 1
+    for page in pages:
+        if page.name != "README.md":
+            head = page.read_text(encoding="utf-8").splitlines()[0]
+            assert f"@tabler/core@{version.group(1)} " in head, page.name

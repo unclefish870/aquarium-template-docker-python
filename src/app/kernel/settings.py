@@ -1,7 +1,8 @@
 """The settings as one frozen object (FMT-11), built once in bootstrap.py (PRI-13).
 
-The fields mirror config/backend/app_config.yaml, which holds every default; the loader rejects
-missing and unknown keys (FMT-09). A dotted key such as `log.level` names a field path.
+Every field has its default in exactly one place: config/backend/app_config.yaml, or the settings
+definition config/settings/settings.xml for those users change (FMT-07). The loader rejects missing
+and unknown keys (FMT-09). A dotted key such as `log.level` names a field path.
 """
 
 from collections.abc import Mapping
@@ -14,6 +15,10 @@ type LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 # The UI languages users can choose (UI-15); each needs a file in config/frontend/i18n/. English
 # texts exist even when English is not offered, because `--help --json` always includes them.
 type Language = Literal["en", "de"]
+# How the interface looks (UI-11): as the device is set, light or dark.
+type ThemeChoice = Literal["system", "light", "dark"]
+# Who a stored value applies to (FMT-07): the program, every account of a role, or one account.
+type Scope = Literal["system", "role", "user"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,9 +33,15 @@ type Positive = Annotated[int, AtLeast(1)]
 
 
 class Source(StrEnum):
-    """Where a setting's value comes from, in rising precedence (FMT-11)."""
+    """Where a setting's value comes from, in rising precedence (FMT-11).
+
+    `system`, `role` and `user` are values stored in that scope; an environment variable fixes the
+    value for everyone, so that a stored one has no effect.
+    """
 
     DEFAULT = "default"
+    SYSTEM = "system"
+    ROLE = "role"
     USER = "user"
     ENVIRONMENT = "environment"
     ARGUMENT = "argument"
@@ -55,9 +66,10 @@ class LogSettings:
 
 @dataclass(frozen=True, slots=True)
 class UiSettings:
-    """User interface (UI-15)."""
+    """User interface (UI-11, UI-15); every account may choose its own."""
 
     language: Language
+    theme: ThemeChoice
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +79,13 @@ class ExternalPath:
     path: Path
     read_only: bool
     purpose: str
+
+
+@dataclass(frozen=True, slots=True)
+class StorageSettings:
+    """The folders of `/storage` besides the fixed `backups/`, each with its purpose (CTR-13)."""
+
+    folders: Mapping[str, str] = field(hash=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +117,7 @@ class JobSettings:
 
     shutdown_grace: Positive
     keep_days: Positive
+    output_keep_days: Positive
     executor: Literal["thread", "process"]  # aquarium:block parallel
 
 
@@ -165,6 +185,7 @@ class Settings:
     log: LogSettings
     ui: UiSettings
     external_paths: Mapping[str, ExternalPath] = field(hash=False)
+    storage: StorageSettings
     backup: BackupSettings
     jobs: JobSettings
     dump: DumpSettings

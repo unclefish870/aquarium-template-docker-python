@@ -9,7 +9,7 @@ from app.entrypoints.application import StartOptions
 from app.entrypoints.web.interface import DjangoInterface
 from app.kernel.errors import DomainError
 from app.kernel.paths import AppPaths
-from app.modules.accounts import AccountStore, Preferences, Theme
+from app.modules.accounts import AccountStore, SignOut
 from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
 from fakes.accounts import InMemoryAccountStore
 
@@ -91,10 +91,10 @@ def test_sessions_end_except_the_one_kept(store: tuple[AccountStore, SignIn]) ->
     sign_in("anna")
     sign_in("ben")
     accounts.set_password("anna", "a new long phrase")
-    assert accounts.end_sessions("anna", keep=kept) == 1
-    assert accounts.end_sessions("anna", keep=kept) == 0
-    assert accounts.end_sessions("anna") == 1  # now the kept one too
-    assert accounts.end_sessions("cara") == 0
+    assert accounts.end_sessions("anna", keep=kept, reason=SignOut.PASSWORD) == 1
+    assert accounts.end_sessions("anna", keep=kept, reason=SignOut.PASSWORD) == 0
+    assert accounts.end_sessions("anna", reason=SignOut.REMOVED) == 1  # now the kept one too
+    assert accounts.end_sessions("cara", reason=SignOut.REMOVED) == 0
 
 
 def test_a_deleted_account_is_gone(store: tuple[AccountStore, SignIn]) -> None:
@@ -103,15 +103,3 @@ def test_a_deleted_account_is_gone(store: tuple[AccountStore, SignIn]) -> None:
     accounts.delete("anna")
     assert accounts.get("anna") is None
     assert accounts.accounts() == ()
-
-
-def test_preferences_start_with_the_system_theme_and_are_kept(
-    store: tuple[AccountStore, SignIn],
-) -> None:
-    accounts, _ = store
-    accounts.create("anna", "a long phrase for anna", admin=False)
-    accounts.create("ben", "a long phrase for ben", admin=False)
-    assert accounts.preferences("anna") == Preferences(Theme.SYSTEM)
-    accounts.set_preferences("anna", Preferences(Theme.DARK))
-    assert accounts.preferences("anna") == Preferences(Theme.DARK)
-    assert accounts.preferences("ben") == Preferences(Theme.SYSTEM)

@@ -19,8 +19,11 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 Job status is inside, the job's result outside. "Outside" means outside the container and outside `/data`, not
 necessarily a NAS or a database server: the default is `/storage` (CTR-13), a local named volume or a NAS share the
 user chooses; a program that needs a database for its working data uses an external one (DAT-13). A program without a
-database for its working data keeps them as files under `/storage`, written atomically. The program writes only to
-`/data`, `/backups`, `/storage` and `/tmp`; a structural test checks that `/data` holds only the known files after
+database for its working data keeps them as files under `/storage`, written atomically. On `/storage` they have
+folders of their own, listed with their purpose under `storage.folders` in `app_config.yaml`: the template brings
+`files/` (the working data), `exports/` (exported settings and data) and `originals/` (DAT-12); a program adds the
+folders it needs or renames `files/`. Only `backups/` is fixed and not listed (BAK-05). The program writes only to
+`/data`, `/storage` and `/tmp`; a structural test checks that `/data` holds only the known files after
 example data was written (QUA-13), and the review checks what a test cannot see. External services are not part of the
 template.
 
@@ -82,9 +85,27 @@ when the data needs them.
 (separate series); the version is stored in `PRAGMA user_version`. With Django, Django's migrations keep Django's
 database (`/data/web.sqlite`: accounts, sessions, the program's Django models); the tables of the blocks keep their SQL
 migrations in the program database. Pending migrations run automatically at start, after a backup made with the backup
-function (BAK). If the user refused the `backup` block, there is no backup before migrations and no rollback after an
-update (REL-09); the assistant says so when the block is refused, and the refusal ADR records it. A database from a
-newer program version is refused with exit code 6 (ARC-11). A migration that changes a table's constraints builds the
+function (BAK).
+
+The container never learns that an update comes, so the program records in `/data` the version that last started on
+the data and compares it at every start. When it differs and data is there, the program makes a backup with the reason
+`update` (named after the previous version, BAK-03), copies its databases to `/data/update.partial/` with the list of
+the databases that were there, renames that folder to `/data/update/` once every copy is complete, migrates all of
+them, and only then records the new version and removes the copies. When a migration fails, the copies go back and a
+database the list does not name is removed, so that the previous version finds its data unchanged; a start that finds
+`/data/update/` left by a crash puts them back first, and an `update.partial/` it only removes (the databases were not
+touched yet). One process at a time: the update lock in `/data/locks` is held from the comparison to the end of the
+update, by `serve` across its preparing child, and every other process waits for it. A version older than its data
+backs nothing up (the migration refuses it), and trying a failed update again (`/data/update.failed`) reuses its
+backup, so that a restart loop does not push the backup that holds the data out of the rotation.
+`serve` then does not end (Docker would restart it into the same failure) but answers every request with 503 and a page
+that names both versions, the backup and the advice to put the previous version back; `health` reports the failure,
+the notification `update_rolled_back` goes out, and every CLI command stops with the same message (exit code 6).
+Pending migrations without a new version get a backup with the reason `migration`.
+
+If the user refused the `backup` block, there is no backup before migrations and no rollback after an update (REL-09);
+the assistant says so when the block is refused, and the refusal ADR records it. A database from a newer program
+version is refused with exit code 6 (ARC-11). A migration that changes a table's constraints builds the
 table anew (create, copy, drop, rename) and starts with `PRAGMA foreign_keys = OFF;`, so that dropping the old table
 empties no table that refers to it; the keys are checked before the commit.
 
@@ -92,7 +113,9 @@ empties no table that refers to it; the keys are checked before the commit.
 migration reversible.
 
 **Rejected alternatives.** "Manual migration commands": users forget them, and the program then runs against an old
-schema. "Migrations without backup": a failed migration could lose data.
+schema. "Migrations without backup": a failed migration could lose data. "All migrations in one transaction": Django's
+database is migrated in another process. "Restore the backup archive automatically after a failure": slow, and it
+replaces all of `/data` where two database copies suffice.
 
 **Applies when.** Programs with a database.
 
@@ -101,10 +124,10 @@ schema. "Migrations without backup": a failed migration could lose data.
 ## DAT-05 Program data lives on the local `/data` volume
 
 **Rule.** All internal data lives on the volume mounted at `/data`: the databases (`program.sqlite`, `web.sqlite`,
-`program.tinydb`), `settings/user_settings.xml`, generated keys, optional log files (`/data/logs`, LOG-08), dumps and
-the instance lock. The reference database is built into the image and read-only at `/app/data` (DAT-09). `/data` must be a local volume; the program refuses to start on a network file
-system (CTR-13). The program directory `/app` is read-only. Backups go to the separate volume `/backups` (BAK-05),
-working data to `/storage` (DAT-01).
+`program.tinydb`), generated keys, the program version that last started on the data (DAT-04), the record of the
+storage (CTR-13), optional log files (`/data/logs`, LOG-08), dumps and the instance lock. The reference database is built into the image and read-only at `/app/data` (DAT-09). `/data` must be a local volume; the program refuses to start on a network file
+system (CTR-13). The program directory `/app` is read-only. Backups go to `/storage/backups` (BAK-05), working data
+to the other folders of `/storage` (DAT-01).
 
 **Why.** One local volume for the program's state makes backup, restore, moving and updating a container simple and
 keeps SQLite's locks reliable.
@@ -191,6 +214,11 @@ with `dump --reference` and committed. TinyDB seeds stay in TinyDB's native JSON
   SIGTERM to the job process alone, so that an item job's parallel workers and tools finish their current items; after
   a grace period, or once the job process ended, the whole group gets SIGKILL (`killpg`), grandchildren included. A
   worker process that starts after a crash ends the job processes its predecessor left behind the same way.
+- **Output:** what a job process writes to stdout and stderr goes through a pipe to the executor, which passes every
+  byte on to the container's log unchanged (LOG-08) and keeps the lines in `job_output`, so that the interface shows a
+  job's output (`type job --output`, `GET /api/v1/jobs/<id>/output`, block `logview`). A job keeps its newest 10 000
+  lines; a store that fails never blocks the job. Only the job's account and administrators read its output, which is
+  closer to the log than to the job list.
 - **Slots without a setting:** a job starts when what earlier runs of its command needed (CPU time and peak memory
   of the job process, as `os.wait4` reports them) fits what the container offers now (its cores, memory, and CPU and
   I/O pressure from its own cgroup, CTR-16); with nothing running the next job always starts. A command marked
@@ -363,7 +391,8 @@ commands that act for the one who asks).
 - A schedule's command is a command line as the CLI takes it, without the program's options:
   `new schedule <name> <when> --command "<line>"`. It is read against the catalog when it is made or changed and again
   before each run, and stored as command and arguments; the line stays for display. The API and the Vue app use the
-  same line.
+  same line; the app writes it in the one-line code editor, which completes the commands marked `schedulable`, then
+  their options and the choices of an option, from the catalog's `x-aquarium` (the server still checks the line).
 - The stored form of the time is always a cron string. The CLI and the API also accept `@hourly`, `@daily`, `@weekly`,
   `@monthly` and `every <n>m` / `every <n>h` for an n that divides 60 or 24; other intervals are refused with the cron
   string that fits. The translation exists once, in the backend. The Vue app offers selection fields and shows the
@@ -379,7 +408,8 @@ commands that act for the one who asks).
   share of the schedules. A schedule never overlaps itself (a due run is skipped and logged while the previous one
   waits or runs); missed times after a downtime run exactly once, and the next time counts from now.
 - Every run is a job that names its schedule: start, duration, exit code, error ID and attempts come from the job
-  table. `dir schedule` shows the next time and the last run, `dir job --schedule <name>` the history. A run that
+  table. `dir schedule` shows the next time and the last run, and in `upcoming` the runs of the next seven days (at
+  most 50 per schedule, for the week view of the app), `dir job --schedule <name>` the history. A run that
   ended failed, interrupted or stopped by its time limit is reported once (`schedule_failed`), which notifies when
   `notifications` is kept.
 - A schedule of a command that deletes data asks first: `new schedule` and `edit schedule` with a new command line show
@@ -410,12 +440,15 @@ their own work.
 entry the program creates in `/data` has a stated retention, in the tables of `docs/data.md`: a time (a setting such
 as `jobs.keep_days` or `log.events_keep_days`), a number (`dump.keep`, `log.file_count`), "with its parent" (a job's
 items, attempts, lock file and copies of the originals for `undo job`), "with the process", or bounded by its content
-(one row per command, text or schedule). A structural test refuses a table without one; an integration test refuses
+(one row per command, text or schedule). A job's output goes after `jobs.output_keep_days` and with its job at the
+latest, and at most its newest 10 000 lines stay; the measured minutes of the status page keep one day (UI-13). A
+structural test refuses a table without one; an integration test refuses
 an entry of `/data` that is not on its list, and an entry of the list without its row in `docs/data.md`.
 
 The clean-up runs in the worker process with its upkeep, every ten minutes, and never touches working data
-(`/storage`, the external folders, an external database; DAT-01). It removes ended jobs after their time (waiting,
-running and interrupted jobs stay, and the newest job of all, so that no number is handed out twice), the lock files
+(`/storage`, the external folders, an external database; DAT-01). It removes ended jobs after their time, and
+interrupted jobs nobody continued as long after their last change (waiting and running jobs stay, and the newest job
+of all, so that no number is handed out twice), the lock files
 of removed jobs, all but the newest dumps, ended sessions, and temporary files of killed processes once they are an
 hour old. It logs what it removed (`data_pruned`). `status` and `/metrics` show what each entry of `/data` takes.
 

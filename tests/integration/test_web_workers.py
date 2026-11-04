@@ -25,7 +25,7 @@ import pytest
 from app.entrypoints.web.serve import PATHS_VARIABLE
 from app.platform.serve_state import read_state, state_path
 from conftest import ROOT
-from load_test import PASSWORD, Browser
+from load_test import Browser
 
 PARALLEL = 16
 REQUESTS = 120
@@ -134,20 +134,17 @@ def test_a_session_from_one_worker_is_known_to_every_worker(
 
 def test_a_failed_sign_in_slows_down_the_next_on_every_worker(serving: Serving) -> None:
     attacker = Browser(serving.base)
-    attacker.request("GET", "/login")
-    token = attacker.csrf()
-    form = {"csrfmiddlewaretoken": token, "username": "admin", "password": "wrong"}
-    assert attacker.request("POST", "/login", form=form).status == 401
+    assert attacker.sign_in(password="wrong").status == 401
     # The first failure makes the next attempt wait a second; until then every worker refuses.
     started = time.monotonic()
-    statuses = _spread(serving, lambda _n: attacker.request("POST", "/login", form=form).status)
+    statuses = _spread(serving, lambda _n: attacker.sign_in(password="wrong").status)
     if time.monotonic() - started < 1:
         assert set(statuses) == {429}
     else:  # a slow machine: the wait ended meanwhile, and only the first one was checked
         assert statuses.count(429) >= REQUESTS - PARALLEL
     # Never a lockout: once the wait is over, the right password signs in.
     deadline = time.monotonic() + 20
-    while attacker.request("POST", "/login", form=form | {"password": PASSWORD}).status != 302:
+    while attacker.sign_in().status != 200:
         assert time.monotonic() < deadline
         time.sleep(0.5)
 

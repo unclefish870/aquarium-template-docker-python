@@ -43,7 +43,7 @@ from app.entrypoints.cli.parser import (
     scan_global_options,
 )
 from app.entrypoints.cli.render import RENDERERS
-from app.kernel.errors import AppError, InvocationError, new_error_id
+from app.kernel.errors import AppError, InvocationError, UpdateFailedError, new_error_id
 from app.kernel.events import Event, ItemCounts
 from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.requester import TERMINAL
@@ -53,6 +53,7 @@ from app.platform.audit import Way
 from app.platform.files import parse_json
 from app.platform.i18n import Translator
 from app.platform.log import as_fields, console_level
+from app.platform.system import read_banner
 
 logger = logging.getLogger(__name__)
 # How often the CLI looks at the job it waits for, and when it says that the job still waits.
@@ -77,6 +78,10 @@ class Starter(Protocol):
         """Returns English texts for a message after a failed start, if they can be loaded."""
         ...
 
+    def serve_failed_update(self, error: UpdateFailedError) -> ExitCode:
+        """Runs `serve` in its emergency mode after the update of its start failed (DAT-04)."""
+        ...
+
 
 def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None) -> int:
     """Runs the command line of the process and returns its exit code; never raises."""
@@ -92,6 +97,7 @@ def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None
         peek_settings=peek,
         prepare_data=not peek and (command is None or command.prepares_data),
         check_volume=not peek and (command is None or command.checks_volume),
+        finish_update=not service,
     )
     if service and not peek:
         # `serve` is PID 1, for which the kernel ignores SIGTERM without a handler; from here on
@@ -101,6 +107,10 @@ def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None
         app = starter.start(start)
     except KeyboardInterrupt:  # SIGTERM or Ctrl+C during the start; a migration rolled back
         return ExitCode.ABORTED
+    except UpdateFailedError as error:
+        if service and not peek:  # keeps the port with the reason, instead of a restart loop
+            return starter.serve_failed_update(error)
+        return _start_failed(argv, options, starter, terminal, error)
     except AppError as error:
         return _start_failed(argv, options, starter, terminal, error)
     except Exception as error:  # ARC-10: anything unexpected still gets an ID and a message
@@ -160,7 +170,11 @@ def _run(
     """Runs the command line; returns the exit code and the use case's result, if one ran."""
     t = output.translator
     if options.version:
-        output.lines([f"{app.program.name} {app.program.version}"])
+        # The banner only for a person at a terminal: never in a log, a pipe or JSON (CLI-05).
+        shown = terminal.stdout.isatty() and not options.json and not options.quiet
+        output.lines(
+            [*([*read_banner().splitlines(), ""] if shown else []), app.program.version_line()]
+        )
         return ExitCode.SUCCESS, None
     if options.help:
         return _help(app, argv, options, output), None

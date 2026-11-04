@@ -1,6 +1,23 @@
 """Facts about the running program, for --version, `status` and the `run_started` event."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True, slots=True)
+class Standards:
+    """The Aquarium template the program is built with, from `[standards]` of targets.toml (REL-12).
+
+    Attributes:
+        version: The template version, for example `1.0.0`.
+        repository: Where the template lives, the link of "Built with Aquarium" (LIC-01).
+        license: The template's license, an SPDX identifier.
+        copyright: Its copyright line.
+    """
+
+    version: str = ""
+    repository: str = ""
+    license: str = ""
+    copyright: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,6 +31,8 @@ class ProgramInfo:
         architecture: The machine architecture, for example `x86_64` or `aarch64`.
         description: The one-line description, for `/llms.txt` (UI-17).
         repository: The repository's address, empty if the project has none.
+        license: The program's license, an SPDX expression; empty if pyproject.toml names none.
+        aquarium: The Aquarium template it is built with.
     """
 
     name: str
@@ -22,3 +41,10 @@ class ProgramInfo:
     architecture: str
     description: str = ""
     repository: str = ""
+    license: str = ""
+    aquarium: Standards = field(default_factory=Standards)
+
+    def version_line(self) -> str:
+        """The line of `--version`, for example `myprog 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`."""
+        built = f"Aquarium {self.aquarium.version}, " if self.aquarium.version else ""
+        return f"{self.name} {self.version} ({built}Python {self.python})"

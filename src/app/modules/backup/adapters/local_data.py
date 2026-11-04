@@ -18,13 +18,11 @@ from app.modules.backup.application.ports.backup_ports import Snapshot
 from app.modules.backup.domain.archive import ManifestFile
 from app.platform import locks
 from app.platform.files import parse_json, write_atomic
-from app.platform.user_settings import schema_version_of
 
 # Never backed up or replaced: lock files belong to the running processes.
 _ALWAYS_EXCLUDED = frozenset({"locks"})
 _RESTORE_PREFIX = ".restore-"
 _STAGING_PREFIX = ".staging-"
-_SETTINGS = "settings/user_settings.xml"
 # SQLite's own files beside a database; the snapshot of the database contains their content.
 _SQLITE_COMPANIONS = ("-wal", "-shm", "-journal")
 _SQLITE_HEADER = b"SQLite format 3\x00"
@@ -76,8 +74,6 @@ class LocalData:
                     continue  # removed since it was listed, for example a finished job's file
                 if version is not None:
                     schemas[relative] = version
-                if relative == _SETTINGS and (version := schema_version_of(target)) is not None:
-                    schemas["settings"] = version
                 files.append(ManifestFile(relative, target.stat().st_size, _sha256(target)))
             yield Snapshot(folder, tuple(files), schemas)
         except OSError as error:
@@ -131,7 +127,10 @@ class LocalData:
             aside.mkdir()
             write_atomic(self._journal, journal.text().encode("utf-8"))
             for name in journal.old:
-                (self._data / name).rename(aside / name)
+                # SQLite removes a database's -wal and -shm when its last connection closes, also
+                # between the listing and here: what is gone needs no moving aside.
+                with contextlib.suppress(FileNotFoundError):
+                    (self._data / name).rename(aside / name)
             for name in journal.new:
                 (folder / name).rename(self._data / name)
         except OSError as error:

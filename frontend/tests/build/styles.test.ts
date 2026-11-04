@@ -1,39 +1,15 @@
 // @vitest-environment node
-// The stylesheet (UI-06, UI-11): Bootstrap on the tokens of ui.json, its parts and utilities, the own Sass without
-// warnings.
-import { existsSync } from "node:fs";
+// The stylesheet (UI-06, UI-11, STK-06): Tabler with its Bootstrap on the tokens of ui.json, its parts and
+// utilities, one prefix for the custom properties, the dark mode of the account and of the device, the own Sass
+// without warnings.
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { compile } from "sass";
 import { describe, expect, it } from "vitest";
-import { BOOTSTRAP_PARTS, bootstrapModule, sassOptions, UTILITIES } from "../../build/styles.ts";
+import { PREFIX, THEME_SWITCHES } from "../../build/styles.ts";
 import { readTokens } from "../../build/tokens.ts";
-
-const FRONTEND = resolve(import.meta.dirname, "../..");
-const UI_JSON = resolve(FRONTEND, "../config/frontend/ui.json");
-const BOOTSTRAP = resolve(FRONTEND, "node_modules/bootstrap/scss");
-
-function build(): { css: string; warnings: string[] } {
-  const warnings: string[] = [];
-  const result = compile(resolve(FRONTEND, "src/styles/site.scss"), {
-    ...sassOptions(UI_JSON, BOOTSTRAP),
-    logger: { warn: (message) => warnings.push(message) },
-  });
-  return { css: result.css, warnings };
-}
+import { build, FRONTEND, step, UI_JSON } from "./stylesheet.ts";
 
 describe("styles", () => {
-  it("imports only parts Bootstrap has, its functions first and its utilities last", () => {
-    for (const part of BOOTSTRAP_PARTS) {
-      const [folder, name] = part.includes("/") ? part.split("/") : ["", part];
-      expect(existsSync(resolve(BOOTSTRAP, folder ?? "", `_${name}.scss`)), part).toBe(true);
-    }
-    expect(BOOTSTRAP_PARTS[0]).toBe("functions");
-    expect(BOOTSTRAP_PARTS.at(-1)).toBe("utilities/api");
-    expect(bootstrapModule()).toContain(
-      '@import "utilities";\n$utilities: map-get-multiple($utilities, ("align"',
-    );
-  });
-
   const { css, warnings } = build();
   const tokens = readTokens(UI_JSON);
 
@@ -41,23 +17,75 @@ describe("styles", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("sets Bootstrap's colours from ui.json, the dark ones in the dark colour mode", () => {
-    expect(css).toContain(`--bs-primary: ${tokens.light["color-accent"]};`);
-    expect(css).toContain(`--bs-body-bg: ${tokens.light["color-background"]};`);
-    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
-    expect(dark).toContain(`--bs-body-bg: ${tokens.dark["color-background"]};`);
-    expect(css).toMatch(new RegExp(`--bs-primary: ${tokens.dark["color-accent"]};`));
+  it("loads Tabler's parts as Sass modules from the package, never its extra stylesheets or web fonts", () => {
+    const entry = readFileSync(resolve(FRONTEND, "src/styles/_tabler.scss"), "utf-8");
+    expect(entry).not.toContain("@import");
+    const parts = [...entry.matchAll(/@forward "pkg:@tabler\/core\/scss\/([\w/-]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(parts).toContain("bootstrap/root");
+    expect(parts).toContain("layout/page");
+    for (const banned of [
+      "tabler",
+      "core",
+      "fonts/webfonts",
+      "tabler-vendors",
+      "tabler-themes",
+      "vendor/",
+    ]) {
+      expect(
+        parts.filter((part) => part === banned || part?.startsWith(banned)),
+        banned,
+      ).toEqual([]);
+    }
+    expect(css).not.toContain("fonts.googleapis.com");
+  });
+
+  it("keeps the template's parts of Tabler and leaves the unused ones out", () => {
+    for (const kept of [
+      ".page-header {",
+      ".navbar-vertical",
+      ".status-dot {",
+      ".empty {",
+      ".steps {",
+      ".card-table",
+    ]) {
+      expect(css).toContain(kept);
+    }
+    for (const left of [
+      ".carousel",
+      ".chat",
+      ".btn-facebook",
+      ".flag",
+      ".payment",
+      ".datepicker",
+    ]) {
+      expect(css).not.toContain(`${left} {`);
+    }
+  });
+
+  it("sets Tabler's colours from ui.json, the dark ones in the dark colour mode", () => {
+    expect(css).toContain(`--color-accent: ${tokens.light["color-accent"]};`);
+    expect(css).toContain("--bs-primary: var(--color-accent);");
+    expect(css).toContain("--bs-primary-fg: var(--color-accent-text);");
+    expect(css).toContain("--bs-body-bg: var(--color-background);");
+    expect(css).toContain("--bs-focus-ring-color: var(--color-focus);");
+    const dark = css.slice(css.indexOf("[data-bs-theme=dark] {\n  --color-text"));
+    expect(dark).toContain(`--color-background: ${tokens.dark["color-background"]};`);
   });
 
   it("goes dark when the account chose it, or without a choice when the device is dark", () => {
-    expect(css).toContain(
-      `[data-bs-theme=dark] {\n  color-scheme: dark;\n  --bs-body-color: ${tokens.dark["color-text"]};`,
+    expect(css).toMatch(/\[data-bs-theme=dark\] \{\s+--color-text/);
+    expect(css).toMatch(
+      /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-bs-theme=light\]\) \{\s*--color-text/,
     );
     expect(css).toMatch(
-      /@media \(prefers-color-scheme: dark\) \{\s+:root:not\(\[data-bs-theme=light\]\) \{\s+color-scheme: dark;/,
+      /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-bs-theme=light\]\) \{\s*color-scheme: dark;/,
     );
-    expect(css).toContain(":root:not([data-bs-theme=light]) .form-select {");
-    expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\) \{\s+:root \{/);
+    expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root \{/);
+    // BootstrapVueNext's sort icons, written for a dark device only, follow the account too.
+    expect(css).toMatch(/:root\[data-bs-theme=dark\] \.table\.b-table[^{]*\[aria-sort=none\]/);
+    expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*\.table\.b-table/);
   });
 
   it("writes the tokens as custom properties for the own partials", () => {
@@ -67,27 +95,30 @@ describe("styles", () => {
     expect(css).not.toContain(".swatch-space");
   });
 
-  it("puts the text colour of ui.json on the accent, and the focus colour into the focus ring", () => {
-    const button = (text: string | undefined, accent: string | undefined) =>
-      new RegExp(`\\.btn-primary \\{\\s+--bs-btn-color: ${text};\\s+--bs-btn-bg: ${accent};`);
-    expect(css).toMatch(button(tokens.light["color-accent-text"], tokens.light["color-accent"]));
-    const dark = css.slice(
-      css.lastIndexOf("@media (prefers-color-scheme: dark)", css.lastIndexOf(".btn-primary {")),
+  it("gives every custom property but the tokens the one prefix", () => {
+    const names = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1] ?? ""));
+    const own = [...names].filter((name) => !name.startsWith(PREFIX));
+    expect(own.sort()).toEqual(
+      Object.keys(tokens.light)
+        .map((name) => `--${name}`)
+        .sort(),
     );
-    expect(dark).toMatch(button(tokens.dark["color-accent-text"], tokens.dark["color-accent"]));
-    expect(css).toContain(
-      `--bs-btn-focus-box-shadow: 0 0 0 ${tokens.light.outline} var(--color-focus);`,
-    );
+    const read = new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((match) => match[1] ?? ""));
+    expect(
+      [...read].filter((name) => !name.startsWith(PREFIX) && !(name.slice(2) in tokens.light)),
+    ).toEqual([]);
+  });
+
+  it("leaves Tabler's theme switches out", () => {
+    expect(css).not.toMatch(THEME_SWITCHES);
   });
 
   it("keeps utility classes for spacing, alignment and the grid only", () => {
-    expect(UTILITIES).toContain("margin");
     for (const kept of [".d-flex", ".mt-3", ".gap-2", ".justify-content-between", ".text-center"]) {
       expect(css).toContain(`${kept} {`);
     }
     for (const left of [
       ".w-100",
-      ".bg-primary",
       ".shadow",
       ".rounded",
       ".border",
@@ -96,5 +127,53 @@ describe("styles", () => {
     ]) {
       expect(css).not.toContain(`${left} {`);
     }
+  });
+});
+
+describe("the step on the CSS", () => {
+  it("prefixes custom properties where they are set and read, but not the tokens", () => {
+    expect(
+      step(":root { --gap: 1px; --space: 2px; margin: var(--gap) var(--space) var(--bs-x, 0); }"),
+    ).toBe(
+      ":root { --bs-gap: 1px; --space: 2px; margin: var(--bs-gap) var(--space) var(--bs-x, 0); }",
+    );
+    expect(step("@property --angle { syntax: '<angle>'; }")).toContain("@property --bs-angle");
+  });
+
+  it("repeats a rule of the account's dark mode for a dark device, right after it", () => {
+    expect(
+      step(".a, [data-bs-theme=dark] .b { color: red; } .c { color: blue; }").replace(/\s+/g, " "),
+    ).toBe(
+      ".a, [data-bs-theme=dark] .b { color: red; }@media (prefers-color-scheme: dark) " +
+        "{:root:not([data-bs-theme=light]) .b { color: red; } } .c { color: blue; }",
+    );
+    expect(step('.navbar[data-bs-theme="dark"] { color: red; }')).not.toContain(
+      "prefers-color-scheme",
+    );
+  });
+
+  it("lets a rule of a dark device follow the account: dark when it chose dark, light when it chose light", () => {
+    expect(
+      step(
+        "@media (prefers-color-scheme: dark) { .t > th { color: red; } :root { --x: 1; } }",
+      ).replace(/\s+/g, " "),
+    ).toBe(
+      "@media (prefers-color-scheme: dark) { :root:not([data-bs-theme=light]) .t > th { color: red; } " +
+        ":root:not([data-bs-theme=light]) { --bs-x: 1; } } " +
+        ":root[data-bs-theme=dark] .t > th { color: red; } :root[data-bs-theme=dark] { --bs-x: 1; }",
+    );
+    // The copies of the account's dark mode for the device stay as they are.
+    expect(step("[data-bs-theme=dark] .b { color: red; }")).not.toContain(
+      ":root[data-bs-theme=dark] :root",
+    );
+  });
+
+  it("removes Tabler's theme switches, and a rule that has nothing else", () => {
+    expect(step(".theme-dark, [data-bs-theme=dark] { color: red; }")).toContain(
+      "[data-bs-theme=dark] { color: red; }",
+    );
+    expect(
+      step('html[data-bs-navbar-theme="dark"] .navbar { color: red; } .x { color: blue; }'),
+    ).toBe(".x { color: blue; }");
   });
 });

@@ -32,6 +32,14 @@ PREFIX = "/api/v1/"
 # Lists in pages: the size of a page when the call names none, and the most it may name.
 PAGE_DEFAULT = 100
 PAGE_MAXIMUM = 1000
+# What a browser reports of the Core Web Vitals (LOG-13): the metrics of the `web-vitals` package
+# and its ratings; a fixed list, so that no client adds series of its own to /metrics.
+VITALS = ("CLS", "FCP", "INP", "LCP", "TTFB")
+RATINGS = ("good", "needs-improvement", "poor")
+# At most this many values per call: one page view reports each metric once or a few times.
+VITALS_PER_CALL = 20
+# The largest value counted: an hour in milliseconds; a layout shift score stays far below it.
+VITAL_MAXIMUM = 3_600_000.0
 # The arguments of the call itself, besides the command's own.
 DRY_RUN = "dry_run"
 CONFIRM = "confirm"

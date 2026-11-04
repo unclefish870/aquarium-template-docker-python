@@ -15,13 +15,14 @@ SUFFIX = ".tar.gz"
 ENCRYPTED_SUFFIX = ".tar.gz.enc"
 _STAMP = "%Y-%m-%dT%H-%M-%SZ"
 # A PEP 440 version has no hyphen, so `photo-sorter-1.0.0-…` never counts as a backup of `photo`.
+_VERSION = r"[0-9][0-9A-Za-z.+!]*"
 _NAME = re.compile(
-    r"(?P<version>[0-9][0-9A-Za-z.+!]*)-backup-"
+    rf"(?P<version>{_VERSION})-backup-"
     r"(?P<stamp>\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ)\.tar\.gz(?P<enc>\.enc)?"
 )
 
-# Why a backup was made: by `backup`, the scheduler, before a migration or before a restore.
-type Reason = Literal["manual", "scheduled", "migration", "restore"]
+# Why a backup was made: `backup`, the scheduler, an update, a migration or a restore beginning.
+type Reason = Literal["manual", "scheduled", "update", "migration", "restore"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +56,11 @@ class BackupName:
         return cls(program, match["version"], created, encrypted=bool(match["enc"]))
 
 
+def is_version(text: str) -> bool:
+    """Whether `text` can stand as the version in an archive's name, which `parse` reads back."""
+    return re.fullmatch(_VERSION, text) is not None
+
+
 @dataclass(frozen=True, slots=True)
 class ManifestFile:
     """One backed-up file: its path below `/data`, size and SHA-256."""
@@ -70,10 +76,10 @@ class Manifest:
 
     Attributes:
         program: The program's name.
-        version: The program version that made it.
+        version: The program version the data belongs to; before an update the previous one.
         created: When, in UTC.
         reason: Why it was made.
-        schemas: The schema version of every database and of the settings file, by file.
+        schemas: The schema version of every database, by file.
         files: Every file in the backup, sorted by path.
     """
 
@@ -114,7 +120,7 @@ class Manifest:
             schemas = {_text(key): _number(value) for key, value in document["schemas"].items()}
             created = datetime.fromisoformat(_text(document["created"]))
             reason = document["reason"]
-            if reason not in {"manual", "scheduled", "migration", "restore"}:
+            if reason not in {"manual", "scheduled", "update", "migration", "restore"}:
                 raise TypeError
             return cls(
                 _text(document["program"]),
@@ -184,12 +190,12 @@ def check_restorable(manifest: Manifest, program: str, supported: Mapping[str, i
 
 @dataclass(frozen=True, slots=True)
 class BackupInfo:
-    """One archive in /backups.
+    """One archive in /storage/backups.
 
     Attributes:
         name: The file name.
         created: When it was made, in UTC.
-        version: The program version that made it.
+        version: The program version its data belongs to.
         size: The archive's size in bytes.
         encrypted: Whether it is encrypted (BAK-07).
     """
@@ -208,7 +214,7 @@ class BackupList:
     Attributes:
         folder: The backup folder.
         backups: The archives.
-        same_device: `/backups` is on the same disk as `/data` (BAK-05).
+        same_device: `/storage/backups` is on the same disk as `/data` (BAK-05).
         next: The cursor of the next page (`--after`), `None` on the last.
     """
 
@@ -262,7 +268,7 @@ class RestoreReport:
 
     Attributes:
         name: The archive.
-        version: The program version that made it.
+        version: The program version its data belongs to.
         created: When it was made.
         files: The files it brings back.
         replaced: The files on /data it replaces or removes now.
@@ -280,7 +286,7 @@ class RestoreReport:
 
 
 class BackupNotFoundError(NotFoundError):
-    """There is no archive of this name in /backups."""
+    """There is no archive of this name in /storage/backups."""
 
 
 class BackupDamagedError(DomainError):

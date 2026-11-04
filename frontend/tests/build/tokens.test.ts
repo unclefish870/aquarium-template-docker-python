@@ -9,7 +9,7 @@ const UI_JSON = resolve(import.meta.dirname, "../../../config/frontend/ui.json")
 describe("tokens", () => {
   it("reads the shipped ui.json with light and dark colours", () => {
     const tokens = readTokens(UI_JSON);
-    expect(tokens.light["color-background"]).toBe("#ffffff");
+    expect(tokens.light["color-background"]).toBe("#fafafa");
     expect(Object.keys(tokens.dark).every((name) => name.startsWith("color-"))).toBe(true);
     for (const group of ["radius-sm", "shadow", "duration", "blur"]) {
       expect(tokens.light).toHaveProperty(group);

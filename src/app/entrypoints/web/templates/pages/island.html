@@ -1,0 +1,17 @@
+{% extends "pages/base.html" %}
+{# A Vue island (UI-03): sign-in, setup or signed out. The page is a frame: the program's name, the mount point that names the island, and its start values as JSON, which no browser runs (islands.py). The island's bundle draws the card; without JavaScript only the hint below shows. #}
+{% block title %}{{ title }}{% endblock %}
+{% block scripts %}{% if assets.islands %}<script type="module" src="{{ assets.islands }}"></script>{% endif %}{% endblock %}
+{% block body_attributes %}{% endblock %}
+{% block page %} page-center{% endblock %}
+{% block body %}
+<main id="main" class="container container-tight py-4">
+  <p class="h2 text-center mb-4">{{ program.name }}</p>
+  <div id="island" data-island="{{ island }}">
+    <noscript>
+      <div class="card card-md"><div class="card-body"><p class="mb-0">{% t "web.island.no_script" %}</p></div></div>
+    </noscript>
+  </div>
+</main>
+{{ start|json_script:"island-start" }}
+{% endblock %}

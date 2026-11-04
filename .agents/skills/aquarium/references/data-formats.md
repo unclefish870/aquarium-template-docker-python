@@ -1,7 +1,7 @@
 # Data formats (FMT)
 
 Which file format is used for what, and why the format itself tells who owns a file. Load this file whenever a
-configuration file, settings file or export is created or changed.
+configuration file, the settings definition, a stored setting or an export is created or changed.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
 
@@ -13,19 +13,23 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 | Format | Role | Created by | Later changed by | At runtime | On update | Library |
 | --- | --- | --- | --- | --- | --- | --- |
-| TOML | what the project is | agent | agent, when developing | read only | replaced | `tomllib` (stdlib) |
-| YAML | how the program works | agent (factory state) | the agent; users override allowed keys through `set` (stored in XML, FMT-07) | read only | replaced | PyYAML, `safe_load` only |
-| JSON | how it looks and speaks | agent | agent, translators | read only | replaced | `json` (stdlib) |
-| XML | what the user wants | program, from a template | the program only | read and written | never touched | defusedxml (read), ElementTree (write) |
+| TOML | what the project is: the build | agent | agent, when developing | read only | replaced | `tomllib` (stdlib) |
+| YAML | how the backend works | agent (factory state) | agent, when developing | read only | replaced | PyYAML, `safe_load` only |
+| JSON | how the frontend looks and speaks | agent | agent, translators | read only | replaced | `json` (stdlib) |
+| XML | what users may set: the settings definition and its schema (FMT-07) | agent | agent, when developing | read only | replaced | defusedxml (read), `xmlschema` (schema check) |
+| XML | exported settings (FMT-07) | `export setting` | – | written, and read by `import setting` | never touched | ElementTree (write), defusedxml and `xmlschema` (read) |
 | CSV | database dumps | the `dump` command | – | export only | – | `csv` (stdlib) |
 
-**Why.** An update can never destroy user settings, because apart from the template it ships no XML. Anyone looking at
-a file knows from its extension whether they may edit it and whether an update will overwrite it.
+The values users set are not in a file: they are program data in `program.sqlite` (FMT-07, DAT-01).
+
+**Why.** An update can never destroy user settings: the files it replaces hold only defaults and definitions, and the
+values live in the database, which an update migrates after a backup (DAT-04). Anyone looking at a file knows from its
+extension whether they may edit it and whether an update will overwrite it.
 
 **Rejected alternatives.** "One format for everything": it erases the ownership boundary; TOML has no writer in the
-standard library. "JSON for settings": JSON is reserved for the interface (FMT-06); XML offers versioning, paths
-without escaping and safe parsing with defusedxml. "TOML for the backend": nested lists of mappings are hard to read
-in TOML.
+standard library. "JSON for the settings definition": JSON is reserved for the frontend (FMT-06); XML has a schema
+language (XSD) for types, limits and choices, and safe parsing with defusedxml. "TOML for the backend": nested lists of
+mappings are hard to read in TOML.
 
 **Applies when.** Always.
 
@@ -49,7 +53,7 @@ exists; the five formats never justify creating a file.
 **Rule.** Another format is allowed only if a tool, a system or a standard technically requires it. Convenience or
 habit is no necessity. Every exception is listed with its reason in `docs/configuration.md`. The template's list:
 
-- `requirements*.txt` (pip),
+- `frontend/.npmrc` (npm),
 - Django `settings.py` and gettext translations,
 - TinyDB files (native JSON),
 - SPDX SBOM,
@@ -59,6 +63,7 @@ habit is no necessity. Every exception is listed with its reason in `docs/config
 - `package.json`, `package-lock.json`, `tsconfig.json`, Vite and ESLint configuration,
 - the backup `manifest.json` and `SHA256SUMS` (BAK-03),
 - `llms.txt` (UI-17),
+- `src/app/banner.txt`, the ASCII banner of `--version`, the shell and the page "About" (CLI-05),
 - JSON output of the CLI and the catalog (CLI-06),
 - `.aider.conf.yml` and other tool-required pointer files (SET-05),
 - `.agents/skills/aquarium/SHA256SUMS`, the checksums of the rule files in `sha256sum` format (PRI-06).
@@ -76,9 +81,9 @@ convenience.
 
 ## FMT-04 TOML
 
-**Rule.** TOML holds what the project is: `pyproject.toml` (metadata, version, repository description, configuration
-of ruff, mypy, pytest and import-linter) and `config/build/targets.toml` and `blocks.toml`. TOML is never written at
-runtime.
+**Rule.** TOML holds what the project is: `pyproject.toml` (metadata, version, repository description, configuration of
+ruff, mypy, pytest, import-linter and uv), `uv.lock` (written only by uv) and `config/build/targets.toml` and
+`blocks.toml`. TOML is never written at runtime.
 
 **Why.** `pyproject.toml` is mandatory anyway, so TOML costs nothing extra, and `tomllib` is in the standard library.
 
@@ -91,8 +96,9 @@ runtime.
 ## FMT-05 YAML
 
 **Rule.** YAML holds how the program works: runtime behaviour, pipelines, thresholds, tool timeouts, and
-`logging.yaml` (which maps 1:1 to `dictConfig`). Every YAML file has a `schema_version` and a list `user_overridable`,
-and comments directly at the values. YAML is read only with `yaml.safe_load`.
+`logging.yaml` (which maps 1:1 to `dictConfig`). Every YAML file has a `schema_version` and comments directly at the
+values. A setting users change is not in YAML but in the settings definition (FMT-07); each key is in exactly one of
+the two. YAML is read only with `yaml.safe_load`.
 
 **Why.** Nested lists of mappings, which pipelines and logging need, are readable in YAML. Comments at the values
 document them where they are changed.
@@ -116,18 +122,56 @@ document them where they are changed.
 
 ---
 
-## FMT-07 XML user settings
+## FMT-07 User settings: XML definition, values in the database
 
-**Rule.** The user's settings live in `/data/settings/user_settings.xml`, copied from
-`config/settings/user_settings.default.xml` on first start. The file is versioned with `schemaVersion`, migrated
-through a migration chain with a backup before each migration, and written atomically (temporary file, then
-`os.replace`). It is read exclusively with defusedxml. Only keys listed in `user_overridable` are allowed.
+**Rule.** The settings users change are defined in `config/settings/settings.xml` and its schema
+`config/settings/settings.xsd` (namespace `urn:aquarium:settings:1`, the same in every Aquarium program). Each
+`<setting>` stands in a `<group>`, in the order of the settings page, and names its key, type (`bool`, `int` with
+`min`/`max`, `enum` with `<choice>`, `string` with `pattern`), default, the scopes a value may be stored in (`system`,
+`role`, `user`; none for a key set only by its environment variable), who changes a user value (`admin`, or `owner`
+for the account itself), label and help text (i18n keys), widget, whether it needs a restart, and its environment
+variable. The widget `code` shows a `string` in the code editor, with its `language` (`json`, `yaml`, `toml`,
+`markdown`); the program stores JSON, YAML and TOML only when its own parsers can read them (FMT-12), and the
+parser's message marks the text. `<renamed from to/>` and `<removed key/>` carry keys across versions. `set`, `edit preference`, the API, the
+settings page and the table in `docs/configuration.md` all come from the definition. The browser reads it as JSON from
+`GET /api/v1/settings/definition`, made from the loaded XML on every call and never stored: the XML stays the only
+source.
 
-**Why.** Settings that only the program writes can be migrated safely. defusedxml protects against XXE and entity
-expansion attacks from a manipulated file.
+The values are program data in `program.sqlite`: the table `setting` holds scope, subject (empty, a role or an
+account), key and value, only where a value differs from the one below it, and `settings_version` a counter that every
+change raises in the same transaction; every process reads the values again when the counter moved. When the
+definition is loaded, every key must be a field of `Settings` with the same type, limits and choices, its default must
+fit, and its label must exist in the texts. The gate and the image build check the definition against the schema, so
+no image ships one the schema refuses; in the image it is read-only (`/app`, CTR-13). The start then checks it with its
+own form check, which a test holds to the schema, because importing the schema library would slow every command. An
+environment variable applies only where the definition names it, and its value is checked like a stored one: an
+invalid one stops the start (FMT-09).
 
-**Rejected alternatives.** "Let users edit YAML directly": an update would overwrite it. "Settings in the database":
-the file can be inspected, backed up and restored on its own.
+`export setting` writes the values in effect, per scope and subject, as an XML document of the same schema to
+`/storage/exports` (DAT-01); `import setting` checks a document against the schema and stores it in one transaction
+(`--dry-run` names every value that would change, before and after). Both take a file name in that folder, never a path. Secrets are never part of
+settings (SEC-05). XML is read only with defusedxml.
+
+**Why.** The definition is a contract between the program, its interfaces and other installations. XML Schema is a
+W3C standard in which types, limits, choices, patterns, required attributes and the version (the namespace) are part
+of the format, not of program code: any XML tool checks a document without the program, and every Aquarium program
+reads the same contract, whatever it is built with. So one definition gives every interface the same keys, types,
+limits and texts. Stored in the database, values are migrated, backed up and changed in transactions like all other
+program data, and can differ per role and account. The XML document moves settings between installations and between
+Aquarium programs; defusedxml without DTDs protects against XXE and entity expansion in a manipulated document, and
+ruff bans every other parser (FMT-12).
+
+**Rejected alternatives.** "JSON with JSON Schema": it would work, but JSON is the frontend's format (FMT-06) and
+the format tells what a file is (FMT-01); the frontend gets its JSON form generated from the XML, so there is one
+source. "TOML or YAML": both have a role already (FMT-04, FMT-05) and no schema language of their own; they borrow JSON
+Schema. "Pydantic models as the definition": Python code, which no build step, other tool or program in another
+language reads. "A settings file in `/data` that the program writes": a
+second store beside the database, with its own locking and migration, and no values per account. "Let users edit
+YAML directly": an update would overwrite it. "The whole configuration in one XML file, with environment variables
+mapped onto element paths by a naming rule": developer settings and user settings would mix, an update could not
+replace the one without the other, and a typo in a variable name would fail silently; here every variable is named in
+the definition, and secrets never come from it (SEC-05). "Check the schema at every start": the schema library alone
+adds half a second to every command and web worker, and the shipped definition cannot change after the build.
 
 **Applies when.** Programs with user settings (always: the core includes `set`).
 
@@ -149,9 +193,11 @@ so that Excel shows umlauts correctly, comma as separator according to RFC 4180,
 ## FMT-09 Validation on load
 
 **Rule.** Every file is translated into frozen dataclasses and checked when loaded. Unknown or missing keys in YAML
-are a `ConfigError`, because YAML comes from the agent and a typo would otherwise be ignored silently. Unknown keys in
-XML are ignored with a warning, because a damaged user file must not make the program unusable. All files are read and
-written explicitly as UTF-8.
+are a `ConfigError`, because YAML comes from the agent and a typo would otherwise be ignored silently; so is a settings
+definition that fails its checks (FMT-07). A stored setting value the definition does not know or no longer allows is
+ignored with a warning at the start and the default applies; it stays stored, so that an older version still finds it.
+A renamed key is moved to its new name, a removed key deleted. A stored value must never make the program unusable.
+All files are read and written explicitly as UTF-8.
 
 **Why.** Errors in configuration must surface at start, not as strange behaviour hours later.
 
@@ -163,13 +209,19 @@ written explicitly as UTF-8.
 
 ## FMT-10 Settings are changed through the program only
 
-**Rule.** `user_settings.xml` is managed by the program. Users change settings with the command `set` (CLI-04) or on
-the settings page of the web interface. Editing by hand is not supported and is documented as such; comments in the
-file are not preserved when the program writes it.
+**Rule.** Setting values are changed only through the program, checked against the definition (FMT-07):
+administrators with `set` (CLI-04; `--role <role>` or `--user <name>` for the value of one role or account), every
+account its own preferences with `edit preference` where the definition allows it (`change="owner"`; `--inherit`
+goes back to the role's or the program's value), on the settings page, the page "My account" or through the API, and
+a whole document with `import setting`. A change through the API names the version it
+read; a change after another one is refused (UI-18). An environment variable overrides the stored value (FMT-11), and
+`set` shows where the value in effect comes from.
 
-**Why.** Changes through the program are validated and migrated; hand edits are not.
+**Why.** Changes through the program are validated, recorded in the audit log (LOG-14) and seen by every process at
+once.
 
-**Rejected alternatives.** "Support hand editing": every hand edit is a potential broken file at the next start.
+**Rejected alternatives.** "A file users edit by hand": every hand edit is a potential broken value at the next start,
+and no process would know that it changed.
 
 **Applies when.** Always.
 
@@ -179,13 +231,16 @@ file are not preserved when the program writes it.
 
 **Rule.** Values are resolved in this order, later overriding earlier:
 
-1. YAML defaults,
-2. XML overrides (only keys in `user_overridable`),
-3. environment variables (optional, documented per key),
-4. CLI arguments.
+1. defaults: from YAML, or from the settings definition for the settings users change (FMT-07),
+2. stored values of scope `system`,
+3. for one account: the stored value of its role (`role`), then its own (`user`),
+4. environment variables (named per key in the definition),
+5. CLI arguments (for the running call only).
 
-The result is one frozen `Settings` object, built in `bootstrap.py`. The core never reads a file. Secrets are not part
-of this chain; they are read from Docker secrets (SEC-05).
+The result for the process is one frozen `Settings` object, built in `bootstrap.py`; the values for one account (theme,
+language) are computed the same way with its role and its own values. Every value knows its source (`default`,
+`system`, `role`, `user`, `environment`, `argument`), which `set` shows. The core never reads a file. Secrets are not
+part of this chain; they are read from Docker secrets (SEC-05).
 
 **Why.** One documented order answers "where does this value come from?" for every key.
 
@@ -214,8 +269,8 @@ in its loader module (per-file ignores with a reason).
 
 **Rule.** `settings.py` is Python because Django requires it, but it contains no values of its own: it translates the
 `Settings` object. The program's own texts stay JSON; Django's built-in translations (admin, validation) stay gettext.
-XML holds the operator's instance settings; personal preferences of individual accounts live relationally in the
-database.
+The operator's settings and the personal preferences of accounts (theme, language) are the same kind of setting in
+different scopes (FMT-07); Django's models hold no settings.
 
 **Why.** Django's requirements are covered by the exception rule (FMT-03) without giving up the ownership system.
 
@@ -226,16 +281,20 @@ bypassed.
 
 ---
 
-## FMT-14 `requirements.txt` with hashes
+## FMT-14 Python packages in `pyproject.toml`, locked in `uv.lock`
 
-**Rule.** Runtime dependencies are pinned with SHA-256 hashes in `requirements.txt`; development tools in
-`requirements-dev.txt`. They are installed only from the toolchain with `pip install --no-index --require-hashes`
-(CTR-05).
+**Rule.** The direct dependencies are pinned exactly (`==`) in `pyproject.toml`: the runtime packages in `[project]
+dependencies`, the development tools in the dependency group `dev`. `uv.lock` holds every package with its version and
+the SHA-256 of every file, for the architectures in `targets.toml` (`[tool.uv] environments`; a consistency test keeps
+them equal, PRI-13). Only uv writes it (REL-02); the build installs from it unchanged (`--frozen`, CTR-05), and
+pip-audit checks what `uv export` lists.
 
-**Why.** The format is given by pip, and its name lets pip, pip-audit, GitHub's dependency graph and Dependabot work
-automatically. One line per package gives clean diffs; hashes protect against manipulated packages.
+**Why.** One file for the direct dependencies and one generated lock file with hashes give clean diffs, reviewable
+updates and protection against manipulated packages. uv resolves for both architectures at once, enforces the waiting
+time (`exclude-newer`), never builds a package from source (`no-build`), and Dependabot updates `uv.lock` directly.
 
-**Rejected alternatives.** "Dependencies in `pyproject.toml`": duplication, and users never install with pip.
-"`pylock.toml`": not yet as widely supported; can be revisited by ADR.
+**Rejected alternatives.** "`requirements.txt` with hashes, installed with pip": two files kept up to date by a script
+of our own, no waiting time and no resolution for both architectures at once. "`pylock.toml`": not yet as widely
+supported; can be revisited by ADR.
 
 **Applies when.** Always.

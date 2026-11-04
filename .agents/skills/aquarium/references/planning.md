@@ -61,13 +61,14 @@ not asked. The three-questions-per-round limit (PLN-07) does not apply to the st
 The kinds follow PRI-09: no recommendation on the language, the kind of start, the targets or the tools; for the architecture only the
 fallback above.
 
-**Why.** These five answers shape everything after them: the language of every conversation, the way the work starts, the deployment templates,
-the toolchain and image architectures, and the files each agent loads. Asking them first prevents rework.
+**Why.** These five answers shape everything after them: the language of every conversation, the way the work starts,
+the deployment templates, the architectures of the lock file and the image, and the files each agent loads. Asking them
+first prevents rework.
 
 **Rejected alternatives.** "Infer the language from the first message": a German speaker may write the first line in
-English, and every later question depends on understanding the answers. "Ask the architecture
-later": it determines the toolchain and the CI matrix. "Recommend the architecture from the deployment targets": the
-targets do not say which hardware the user owns; a guess presented as a recommendation builds the wrong image.
+English, and every later question depends on understanding the answers. "Ask the architecture later": it determines the
+lock file, the archived files and the CI matrix. "Recommend the architecture from the deployment targets": the targets
+do not say which hardware the user owns; a guess presented as a recommendation builds the wrong image.
 
 **Applies when.** The first session of a new project.
 
@@ -152,13 +153,13 @@ and each part follows its own kind.
 | `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |
 | `building_blocks` | which building blocks the program needs (BLK-02, BLK-04); the base is always there (STK-03), and blocks that turn out unused go in the closing milestone | expert question |
 | `storage` | which working data the program processes and where they live (DAT-01, DAT-02): files under `/storage` (local volume or NAS share) or an external database (recommended PostgreSQL, the driver added by the agent); the internal data stay on the local `/data` volume | fact (where the data live today), expert question (the storage concept) |
-| `backup` | schedule, encryption, location of `/backups`, and whether the program also backs up the working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
+| `backup` | schedule, encryption, location of `/storage` (it holds the backups, BAK-05), and whether the program also backs up the working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
 | `accessibility` | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
 | `network_access` | this machine only / home network / internet | preference |
 | `password_setup` | how the first administrator account is set: in the browser with a one-time code from the container log, only with a command in the terminal, or by the first visitor; resetting by command is always possible | expert question (one-time code); "first visitor" explicit only, with its consequence named and an ADR |
 | `backup_key` | whether backups hold the secret key that signs the logins: with it, whoever can read a backup could forge a login; without it, a restore keeps the current key, and after a restore on a new computer everyone signs in again | expert question (no); the user's choice sets the default in `app_config.yaml`, which the operator can change with `set` |
 | `gpu` | which GPU the devices have, and whether the program uses it | fact (hardware), expert question (use) |
-| `permissions` | Git variant: local only / local first, then GitHub / full GitHub (GIT-09); for "local first", the follow-up: full history or fresh start (FIN-10), noting that toolchain files above 100 MiB in the history allow only the fresh start; release and container registry yes/no; GitHub account and repository | preference (account and repository: fact) |
+| `permissions` | Git variant: local only / local first, then GitHub / full GitHub (GIT-09); for "local first", the follow-up: full history or fresh start (FIN-10), noting that archived files above 100 MiB in the history allow only the fresh start; release and container registry yes/no; GitHub account and repository | preference (account and repository: fact) |
 | `dependencies` | packages and bundled tools with purpose and license class | expert question; weak copyleft, AGPL and non-open-source only explicit (W3) |
 | `autonomy_level` | interactive, guided or autonomous for the build phase; autonomous includes the deviation authority (AUT-05) | preference |
 | `workflow_agreements` | every point of the working agreement (AUT-04) | per point, as AUT-04 states; in autonomous mode four points are derived from the mode |
@@ -180,7 +181,7 @@ and each part follows its own kind.
 
 | Key | Derived from |
 | --- | --- |
-| `toolchain_location` | `permissions` and the size zones (REL-03); in the large zone a preference of the user, in autonomous mode fixed to "directly from the source" |
+| `toolchain_location` | `permissions` and the size zones (REL-03) of the archived files; in the large zone a preference of the user, in autonomous mode fixed to "directly from the source" |
 | `version` | the first version follows from `scope` (PLN-19) |
 
 For `reverse_proxy` and `https`, the assistant explicitly recommends both for anything beyond "this machine only"; the
@@ -564,8 +565,9 @@ often as needed.
 - **Simulation first:** fakes, test data, dummy keys, simulated services. Real keys only when unavoidable, only in
   `.secrets/` and handled like every secret of the agent (SEC-06), never in Git.
 - **Installing:** as PRI-15 requires (consent and the ladder), and in addition a license check first; then a trial
-  installation without a toolchain entry is allowed, into a folder of the topic that Git ignores (for example
-  `.venv/`), removed with the topic. What goes into the program goes fully into the toolchain.
+  installation outside the lock files is allowed, into a folder of the topic that Git ignores (for example `.venv/`),
+  removed with the topic. What goes into the program goes in fully: pinned in the lock file or `targets.toml` with its
+  checksums (REL-02).
 - The closing milestone checks that `playground/` is empty or missing (FIN-06).
 
 **Why.** Some decisions can only be made by seeing or measuring the alternatives. One excluded place lets experiments

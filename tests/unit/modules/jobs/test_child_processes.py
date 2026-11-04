@@ -1,14 +1,24 @@
-"""Job processes for real: own process group, the lock handed over, grandchildren ended (DAT-10)."""
+"""Job processes for real: own process group, the lock handed over, grandchildren ended, the
+output passed on and kept (DAT-10)."""
 
+import io
 import os
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
+from app.kernel.events import Event
 from app.modules.jobs.adapters import child_processes
-from app.modules.jobs.adapters.child_processes import ChildJobProcess, ChildJobProcesses
+from app.modules.jobs.adapters.child_processes import (
+    OUTPUT_BATCH,
+    ChildJobProcess,
+    ChildJobProcesses,
+)
+from app.modules.jobs.application.ports.output_store import Stream
+from app.modules.jobs.domain.job import OUTPUT_LINE_CHARS
 from app.platform import locks
 
 # A job that starts a grandchild, writes its number down and then waits.
@@ -180,3 +190,126 @@ def test_the_kernel_reports_what_a_job_process_used(tmp_path: Path) -> None:
     cpu_seconds, max_rss = used
     assert cpu_seconds > 0
     assert max_rss >= 64 * 1024 * 1024
+
+
+def test_what_a_running_job_and_its_children_use_is_measured(tmp_path: Path) -> None:
+    """UI-13: the first call starts counting; then the share of a core and the bytes of the tree."""
+    lock = locks.take(tmp_path / "job-1.lock")
+    assert lock is not None
+    # A child that keeps a core busy and holds 64 MiB, under a job process that only waits.
+    child = "b = bytearray(64 * 1024 * 1024)\nwhile True: pass"
+    family = (
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, '-c', {child!r}])\n"
+        "time.sleep(60)"
+    )
+    process = ChildJobProcesses(
+        lambda _job: [sys.executable, "-c", family], dict(os.environ)
+    ).start(1, lock)
+    try:
+        assert process.load() is None
+        deadline = time.monotonic() + 10
+        load = None
+        while load is None or load[1] < 64 * 1024 * 1024:
+            assert time.monotonic() < deadline
+            time.sleep(0.5)
+            load = process.load()
+        assert load[0] > 20.0
+    finally:
+        process.kill()
+        _ended(process)
+    assert process.load() is None
+
+
+class _Kept:
+    """Records what the reader hands over, per call; `fail` makes every call raise."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.calls: list[list[tuple[str, str]]] = []
+        self.fail = fail
+
+    def __call__(self, job: int, lines: Sequence[tuple[Stream, str]]) -> None:
+        assert job == 1
+        if self.fail:
+            raise OSError("database is locked")
+        self.calls.append(list(lines))
+
+    @property
+    def lines(self) -> list[tuple[str, str]]:
+        return [line for call in self.calls for line in call]
+
+
+def _run_writing(tmp_path: Path, code: str, kept: _Kept) -> tuple[int, bytes, bytes]:
+    """Runs `code` as a job process whose output is kept; returns its code and what passed on."""
+    lock = locks.take(tmp_path / "job-1.lock")
+    assert lock is not None
+    out, err = io.BytesIO(), io.BytesIO()
+    processes = ChildJobProcesses(
+        lambda _job: [sys.executable, "-c", code],
+        dict(os.environ),
+        kept,
+        {"stdout": out, "stderr": err},
+    )
+    code_ = _ended(processes.start(1, lock))
+    return code_, out.getvalue(), err.getvalue()
+
+
+def test_the_output_passes_on_unchanged_and_is_kept_line_by_line(tmp_path: Path) -> None:
+    code = (
+        "import sys\n"
+        "print('first', flush=True)\n"
+        "print('\\x1b[31mred\\x1b[0m', file=sys.stderr, flush=True)\n"
+        "sys.stdout.write('50%\\r100%\\r\\n')\n"
+        "sys.stdout.write('ü without a break')\n"
+    )
+    kept = _Kept()
+    exit_code, out, err = _run_writing(tmp_path, code, kept)
+    assert exit_code == 0
+    assert out == "first\n50%\r100%\r\nü without a break".encode()
+    assert err == b"\x1b[31mred\x1b[0m\n"
+    # A carriage return shows what a terminal would: the progress bar's last state.
+    assert sorted(kept.lines) == sorted(
+        [
+            ("stdout", "first"),
+            ("stderr", "\x1b[31mred\x1b[0m"),
+            ("stdout", "100%"),
+            ("stdout", "ü without a break"),
+        ]
+    )
+    assert [text for stream, text in kept.lines if stream == "stdout"] == [
+        "first",
+        "100%",
+        "ü without a break",
+    ]
+
+
+def test_a_long_line_is_kept_in_pieces_and_many_lines_in_batches(tmp_path: Path) -> None:
+    long = OUTPUT_LINE_CHARS * 2 + 5
+    code = f"print('x' * {long})\nfor n in range(1000): print(n)"
+    kept = _Kept()
+    assert _run_writing(tmp_path, code, kept)[0] == 0
+    texts = [text for _stream, text in kept.lines]
+    assert [len(text) for text in texts[:3]] == [OUTPUT_LINE_CHARS, OUTPUT_LINE_CHARS, 5]
+    assert texts[3:] == [str(n) for n in range(1000)]
+    assert max(len(call) for call in kept.calls) <= OUTPUT_BATCH
+    assert len(kept.calls) >= 1000 // OUTPUT_BATCH
+
+
+def test_a_store_that_fails_never_blocks_the_job(
+    tmp_path: Path, events: pytest.LogCaptureFixture
+) -> None:
+    # Far more than a pipe holds: the job ends only if the reader drains it all the same.
+    code = "import sys\nfor _ in range(2000): sys.stdout.write('y' * 199 + '\\n')"
+    exit_code, out, _err = _run_writing(tmp_path, code, _Kept(fail=True))
+    assert exit_code == 0
+    assert len(out) == 2000 * 200
+    failed = [record for record in events.records if record.msg == Event.JOB_OUTPUT_FAILED]
+    assert len(failed) == 1  # once per job, not per batch
+
+
+def test_without_a_store_the_output_goes_straight_to_the_container(tmp_path: Path) -> None:
+    lock = locks.take(tmp_path / "job-1.lock")
+    assert lock is not None
+    command = [sys.executable, "-c", "print('direct')"]
+    process = ChildJobProcesses(lambda _job: command, dict(os.environ)).start(1, lock)
+    assert _ended(process) == 0

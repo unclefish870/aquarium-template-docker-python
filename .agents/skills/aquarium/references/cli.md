@@ -101,7 +101,7 @@ Linux background.
 | `ren` | DOS | rename an object |
 | `find` | DOS | search objects by text or properties |
 | `tree` | DOS | show a hierarchy |
-| `set` | DOS | settings: `set` (all), `set <key>`, `set <key> <value>`, `set <key> --reset` |
+| `set` | DOS | settings: `set` (all), `set <key>`, `set <key> <value>`, `set <key> --reset`; `--role <role>` or `--user <name>` for one role or account (FMT-10) |
 | `backup`, `restore`, `verify` | DOS | create, restore, verify a backup |
 | `run` | – | start a defined task or pipeline as a job |
 | `stop` | – | cancel a running job |
@@ -128,7 +128,7 @@ correctly.
 | Option | Meaning |
 | --- | --- |
 | `-h`, `--help` | help for the program or the command |
-| `--version` | program version (global only) |
+| `--version` | program version (global only); in a terminal below the banner |
 | `-v`, `-vv` | more output: INFO, DEBUG logs on stderr |
 | `-q` | errors only |
 | `--json` | machine-readable output (CLI-06) |
@@ -140,6 +140,12 @@ correctly.
 Only these options have short forms. There are no commands `help` or `ver` and no `/?`, in the shell neither. The one
 exception to "also after the command" is `manage` (UI-04): every word after it goes to Django unchanged, so the
 program's own options stand before it.
+
+`--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`, the Aquarium version from
+`[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it; never with `--json`
+or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
+10 lines; its last line is always `><(((o> built with Aquarium`, above it only a picture or the program's name, no
+other words (SET-10). It is the one `.txt` of the program (FMT-03); a structural test keeps its form.
 
 **Why.** Users and scripts expect `--help` and `--version`. A small, fixed set of global options works the same in
 every Aquarium program.
@@ -218,7 +224,8 @@ next, and agents use whichever they saw first.
 
 **Rule.** `myprog shell` starts an interactive shell with the same commands as single calls, without the program name.
 The only shell-specific commands are `cls` (clear the screen) and `exit`. There are no other commands with the same
-effect (no `clear`, `quit`, `bye`). The shell is part of the core.
+effect (no `clear`, `quit`, `bye`). In a terminal the shell greets with the banner (CLI-05), never in a pipe. The shell
+is part of the core.
 
 **Why.** Users who work with the program for a while want a session instead of retyping the program name; with
 identical commands, nothing new has to be learned.

@@ -67,7 +67,7 @@ class RestoreBackup:
         """Runs `restore <name>`; the confirmation shows the dry run first (CLI-07).
 
         Args:
-            name: The archive's file name in /backups.
+            name: The archive's file name in /storage/backups.
             dry_run: Show what would be restored and replaced.
             verify: Check the whole archive in a dry run too; the web's preview leaves that to the
                 restore, which always checks it, so that a page view never reads gigabytes.

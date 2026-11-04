@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# Keeps the toolchain (REL-01, REL-02). Runs on the host, like scripts/gates; needs Docker, Git and gh or curl.
+# Keeps the toolchain (REL-01, REL-02): Python, the tools and the files without a dependable source in
+# config/build/targets.toml, and the sources release. Python and npm packages are not part of it: uv.lock and
+# frontend/package-lock.json pin them (uv lock, npm install --save-exact in the dev container). Runs on the host, like
+# scripts/gates; needs Docker, Git and gh or curl.
 #
 #   scripts/update_toolchain fetch [--arch x86_64|aarch64|all]
-#       Loads every file that the build takes from a toolchain release (config/build/targets.toml) into the local
-#       cache toolchain/, with gh (private repositories too) or curl, and checks size and SHA-256. A file already
-#       there is kept when its SHA-256 matches and loaded again when not. Without --arch: this host's architecture.
-#       scripts/dev runs it before every build.
+#       Loads every file that the build takes from a toolchain release (`from = "release"`, such as the browser of
+#       the dev stage) into the local cache toolchain/, with gh (private repositories too) or curl, and checks size
+#       and SHA-256. A file already there is kept when its SHA-256 matches and loaded again when not. Without --arch:
+#       this host's architecture. scripts/dev runs it before every build.
 #   scripts/update_toolchain verify [--arch x86_64|aarch64|all]
 #       Checks the SHA-256 of every file the build takes from the local cache (not the source packages).
 #   scripts/update_toolchain update
-#       Brings the toolchain to the pinned versions (after Dependabot or a new pin): copies the dpkg status of the
-#       base image per architecture ([toolchain] architectures) to toolchain/.base-image/ and runs
-#       scripts/toolchain.py in the dev container, which loads and checks the new files and rewrites the hashes in
-#       requirements*.txt, frontend/package-lock.json and the entries in config/build/targets.toml. New files belong
-#       to no release until they are uploaded.
+#       Brings the entries to the pinned versions (after a new version in [python], [tools], a new Playwright in
+#       uv.lock or a new Debian snapshot): copies the dpkg status of the base image per architecture ([toolchain]
+#       architectures) to toolchain/.base-image/ and runs scripts/toolchain.py in the dev container, which loads and
+#       checks the new files and rewrites the entries in config/build/targets.toml, the source packages of the
+#       sources release included. New files belong to no release until they are uploaded.
 #   scripts/update_toolchain add --tool <name> --arch x86_64|aarch64|any [--kind tool|model] [--sha256 <hex>]
 #                                [--from release|source] <https url>
 #       Adds a file the project brings itself, such as a program behind a tool adapter or a model file: loads it in
@@ -85,8 +88,8 @@ repository() {
 
 folder() {  # $1 = kind; the same layout as scripts/fetch_toolchain.py
   case $1 in
-    python) echo python ;; wheel) echo wheels ;; tool) echo tools ;; browser) echo browsers ;;
-    deb) echo debs ;; npm) echo npm ;; model) echo models ;; source | sbom) echo sources ;;
+    python) echo python ;; tool) echo tools ;; browser) echo browsers ;; model) echo models ;;
+    source | sbom) echo sources ;;
     *) echo "update_toolchain: unknown kind $1" >&2; return 1 ;;
   esac
 }

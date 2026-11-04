@@ -1,4 +1,4 @@
-"""Adapter: copies of originals on a volume, by default /backups/originals (DAT-12)."""
+"""Adapter: copies of originals on a volume, by default /storage/originals (DAT-12)."""
 
 import hashlib
 import secrets

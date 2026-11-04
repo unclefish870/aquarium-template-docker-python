@@ -1,20 +1,18 @@
-"""The pages `/health`, `/metrics`, `/llms.txt`, settings and status (UI-13); sign-in: sign_in.py.
+"""The pages `/health`, `/metrics`, `/llms.txt` and settings; sign-in: sign_in.py.
 
 Every page calls the use cases of the wired program, the same ones the CLI calls (CLI-01); what the
-settings and status pages show is in web/pages.py. Administrators (`is_staff`)
-change settings and jobs; everyone signed in sees the status and changes their own password.
+settings page shows is in web/pages.py. Administrators (`is_staff`) change settings; everyone
+signed in changes their own password. Status, jobs, schedules and backups are pages of the Vue
+app (UI-13).
 """
 
 import logging
 
-from django.contrib import messages
-from django.contrib.auth import update_session_auth_hash
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_http_methods, require_POST, require_safe
+from django.views.decorators.http import require_safe
 
 from app.entrypoints.web import pages as shared
-from app.entrypoints.web.accounts import confirm_password, requester
 from app.entrypoints.web.llms import llms_txt
 from app.entrypoints.web.metrics import CONTENT_TYPE as METRICS_TYPE
 from app.entrypoints.web.metrics import metrics_text
@@ -23,14 +21,8 @@ from app.entrypoints.web.middleware import (
     rejected,
     staff_only,
 )
-from app.entrypoints.web.models import Account
-from app.entrypoints.web.settings import PASSWORD_MINIMUM
 from app.entrypoints.web.sign_in import APP
-from app.entrypoints.web.site import Site
-from app.entrypoints.web.texts import is_staff
 from app.entrypoints.web.wsgi import site
-from app.kernel.errors import AppError
-from app.modules.accounts import AccountReport
 from app.modules.system import HealthReport
 
 logger = logging.getLogger(__name__)
@@ -80,100 +72,6 @@ def styleguide(request: HttpRequest) -> HttpResponse:
 def index(_request: HttpRequest) -> HttpResponseBase:
     """The start page is the app (UI-05)."""
     return redirect(APP)
-
-
-@require_http_methods(["GET", "HEAD", "POST"])
-def settings_page(request: HttpRequest) -> HttpResponseBase:
-    """The changeable settings (`set`) for administrators, and the account's own password."""
-    web = site(request)
-    if request.method == "POST":
-        return _change_setting(request, web)
-    fields = shared.setting_fields(web) if is_staff(request.user) else []
-    return render(request, "pages/settings.html", {"fields": fields, "minimum": PASSWORD_MINIMUM})
-
-
-def _change_setting(request: HttpRequest, web: Site) -> HttpResponseBase:
-    """Stores a value or goes back to the default, like `set <key> <value>` and `--reset`."""
-    if not is_staff(request.user):
-        return error_page(request, 403)
-    key = request.POST.get("key", "")
-    value = None if "reset" in request.POST else request.POST.get("value", "")
-    try:
-        messages.success(
-            request, shared.change_setting(web, key, value, requester=requester(request))
-        )
-    except AppError as error:
-        messages.error(request, web.report(error))
-    return redirect("settings")
-
-
-@require_POST
-def change_password(request: HttpRequest) -> HttpResponseBase:
-    """Replaces the account's own password with `edit password`, after its current one.
-
-    Other browsers signed in to the account are signed out; this one stays signed in.
-    """
-    web = site(request)
-    outcome = confirm_password(request, web, request.POST.get("current", ""))
-    if outcome.wait:
-        messages.error(request, web.translator.text("web.login.wait", seconds=outcome.wait))
-        return redirect("settings")
-    if not outcome.confirmed:
-        messages.error(request, web.translator.text("web.password.wrong_current"))
-        return redirect("settings")
-    new = request.POST.get("password", "")
-    if new != request.POST.get("repeat", ""):
-        messages.error(request, web.translator.text("web.password.mismatch"))
-        return redirect("settings")
-    try:
-        web.call(AccountReport, "edit_password", new, requester=requester(request), confirmed=True)
-    except AppError as error:
-        messages.error(request, web.report(error))
-        return redirect("settings")
-    account = request.user
-    if isinstance(account, Account):
-        account.refresh_from_db()  # the use case changed the password on another instance
-        update_session_auth_hash(request, account)  # this browser stays signed in
-    messages.success(request, web.translator.text("web.django.password.saved"))
-    return redirect("settings")
-
-
-@require_safe
-def status(request: HttpRequest) -> HttpResponse:
-    """The status page (UI-13): system, jobs, the last backup, recent events."""
-    page = shared.status_page(site(request))
-    return render(request, "pages/status.html", page)
-
-
-@require_safe
-def jobs_part(request: HttpRequest) -> HttpResponse:
-    """The jobs section alone, for htmx polling while jobs run (UI-02)."""
-    return render(request, "pages/parts/jobs.html", {"jobs": shared.jobs_view(site(request))})
-
-
-@staff_only
-@require_POST
-def resume_job(request: HttpRequest, job: int) -> HttpResponseBase:
-    """Puts an interrupted job back into the queue, like `resume job` (DAT-10)."""
-    web = site(request)
-    try:
-        message, started = shared.resume_job(web, job, requester=requester(request))
-        (messages.success if started else messages.error)(request, message)
-    except AppError as error:
-        messages.error(request, web.report(error))
-    return redirect("status")
-
-
-@staff_only
-@require_POST
-def stop_job(request: HttpRequest, job: int) -> HttpResponseBase:
-    """Asks a running job to stop, like `stop job` (DAT-10)."""
-    web = site(request)
-    try:
-        messages.success(request, shared.stop_job(web, job, requester=requester(request)))
-    except AppError as error:
-        messages.error(request, web.report(error))
-    return redirect("status")
 
 
 def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:  # noqa: ARG001

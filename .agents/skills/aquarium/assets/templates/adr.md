@@ -35,7 +35,8 @@ Related: <rule IDs, acceptance criteria IDs, decisions D<n>>
 
 - Purpose: <…>; checked against the purpose table (STK-02): <not covered / covered only at this effort: …>
 - Tool and version: <…>; not a blocked tool (STK-07)
-- License class: <LIC-02>; toolchain entry: <targets.toml / lock file>
+- License class: <LIC-02>; entry: <`uv.lock` / `package-lock.json` / `targets.toml`, from its source or archived
+  (REL-03)>
 - Rule of use, added to the purpose table in `docs/architecture.md`: <when it is used, when not>
 
 <!-- Only for deviations under the deviation authority (AUT-07): -->

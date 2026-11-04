@@ -1,0 +1,154 @@
+// The parts of Tabler the interface uses (UI-06, STK-02): its Bootstrap layer, which BootstrapVueNext's components
+// build on, its layout and the components the template's Vue components wrap, in the order of Tabler's own
+// _core.scss. Tabler's JavaScript, its icons, its extra stylesheets (vendors, flags, payments, socials, themes,
+// marketing) and its web fonts are never loaded. A project that needs another part adds its line here, with a style
+// guide section and a test (STK-02).
+@use "config";
+@use "utilities";
+
+// Bootstrap, as Tabler ships it. Left out: images and carousel, which nothing uses.
+@forward "pkg:@tabler/core/scss/bootstrap/root";
+@forward "pkg:@tabler/core/scss/bootstrap/reboot";
+@forward "pkg:@tabler/core/scss/bootstrap/type";
+@forward "pkg:@tabler/core/scss/bootstrap/containers";
+@forward "pkg:@tabler/core/scss/bootstrap/grid";
+@forward "pkg:@tabler/core/scss/bootstrap/tables";
+@forward "pkg:@tabler/core/scss/bootstrap/forms";
+@forward "pkg:@tabler/core/scss/bootstrap/buttons";
+@forward "pkg:@tabler/core/scss/bootstrap/transitions";
+@forward "pkg:@tabler/core/scss/bootstrap/dropdown";
+@forward "pkg:@tabler/core/scss/bootstrap/button-group";
+@forward "pkg:@tabler/core/scss/bootstrap/nav";
+@forward "pkg:@tabler/core/scss/bootstrap/navbar";
+@forward "pkg:@tabler/core/scss/bootstrap/card";
+@forward "pkg:@tabler/core/scss/bootstrap/pagination";
+@forward "pkg:@tabler/core/scss/bootstrap/progress";
+@forward "pkg:@tabler/core/scss/bootstrap/list-group";
+@forward "pkg:@tabler/core/scss/bootstrap/toasts";
+@forward "pkg:@tabler/core/scss/bootstrap/modal";
+@forward "pkg:@tabler/core/scss/bootstrap/tooltip";
+@forward "pkg:@tabler/core/scss/bootstrap/popover";
+@forward "pkg:@tabler/core/scss/bootstrap/spinners";
+@forward "pkg:@tabler/core/scss/bootstrap/offcanvas";
+@forward "pkg:@tabler/core/scss/bootstrap/placeholders";
+@forward "pkg:@tabler/core/scss/bootstrap/utilities/api";
+
+@forward "pkg:@tabler/core/scss/props";
+
+// The layout: vertical sidebar and header, page header and body, centred pages, footer.
+@forward "pkg:@tabler/core/scss/layout/root";
+@forward "pkg:@tabler/core/scss/layout/animations";
+@forward "pkg:@tabler/core/scss/layout/core";
+@forward "pkg:@tabler/core/scss/layout/navbar";
+@forward "pkg:@tabler/core/scss/layout/page";
+@forward "pkg:@tabler/core/scss/layout/footer";
+@forward "pkg:@tabler/core/scss/layout/dark";
+@forward "pkg:@tabler/core/scss/layout/accessibility";
+
+// Components: what BootstrapVueNext's components get styled with, and what the template's own ones wrap.
+@forward "pkg:@tabler/core/scss/ui/accordion";
+@forward "pkg:@tabler/core/scss/ui/alerts";
+@forward "pkg:@tabler/core/scss/ui/avatars";
+@forward "pkg:@tabler/core/scss/ui/badges";
+@forward "pkg:@tabler/core/scss/ui/breadcrumbs";
+@forward "pkg:@tabler/core/scss/ui/buttons";
+@forward "pkg:@tabler/core/scss/ui/button-group";
+@forward "pkg:@tabler/core/scss/ui/cards";
+@forward "pkg:@tabler/core/scss/ui/close";
+@forward "pkg:@tabler/core/scss/ui/dropdowns";
+@forward "pkg:@tabler/core/scss/ui/datagrid";
+@forward "pkg:@tabler/core/scss/ui/empty";
+@forward "pkg:@tabler/core/scss/ui/grid";
+@forward "pkg:@tabler/core/scss/ui/icons";
+@forward "pkg:@tabler/core/scss/ui/forms";
+@forward "pkg:@tabler/core/scss/ui/forms/form-icon";
+@forward "pkg:@tabler/core/scss/ui/forms/form-selectgroup";
+@forward "pkg:@tabler/core/scss/ui/forms/form-custom";
+@forward "pkg:@tabler/core/scss/ui/forms/form-check";
+@forward "pkg:@tabler/core/scss/ui/forms/validation";
+@forward "pkg:@tabler/core/scss/ui/lists";
+@forward "pkg:@tabler/core/scss/ui/modals";
+@forward "pkg:@tabler/core/scss/ui/nav";
+@forward "pkg:@tabler/core/scss/ui/pagination";
+@forward "pkg:@tabler/core/scss/ui/popovers";
+@forward "pkg:@tabler/core/scss/ui/progress";
+@forward "pkg:@tabler/core/scss/ui/ribbons";
+@forward "pkg:@tabler/core/scss/ui/markdown";
+@forward "pkg:@tabler/core/scss/ui/placeholder";
+@forward "pkg:@tabler/core/scss/ui/steps";
+@forward "pkg:@tabler/core/scss/ui/status";
+@forward "pkg:@tabler/core/scss/ui/switch-icon";
+@forward "pkg:@tabler/core/scss/ui/tables";
+@forward "pkg:@tabler/core/scss/ui/tags";
+@forward "pkg:@tabler/core/scss/ui/toasts";
+@forward "pkg:@tabler/core/scss/ui/timeline";
+@forward "pkg:@tabler/core/scss/ui/type";
+@forward "pkg:@tabler/core/scss/ui/kbd";
+@forward "pkg:@tabler/core/scss/ui/offcanvas";
+
+@forward "pkg:@tabler/core/scss/helpers/index";
+// The theme colours as text, background and light background (`bg-*-lt`): only for the template's components
+// (STK-06).
+@forward "pkg:@tabler/core/scss/utils/colors";
+
+// Tabler's cross-module extensions (its _extends.scss, which loads all of Tabler), for the parts above: an extension
+// only reaches the modules this file loads. The parts are forwarded, as Tabler's _core.scss does, because several of
+// them share a name.
+.h1 {
+  @extend h1;
+}
+
+.h2 {
+  @extend h2;
+}
+
+.h3 {
+  @extend h3;
+}
+
+.h4 {
+  @extend h4;
+}
+
+.h5 {
+  @extend h5;
+}
+
+.h6 {
+  @extend h6;
+}
+
+.small {
+  @extend small;
+}
+
+.mark {
+  @extend mark;
+}
+
+.hr {
+  @extend hr;
+}
+
+.markdown > table {
+  @extend .table;
+  font-size: var(--bs-body-font-size);
+
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  th {
+    --bs-bg-surface-tertiary: transparent;
+  }
+}

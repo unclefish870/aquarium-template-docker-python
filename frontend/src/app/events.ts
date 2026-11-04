@@ -2,6 +2,7 @@
 // newest, every later one only those after the last it knows, which the query adds in front.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { type EventList, events, keys } from "../api/generated";
+import type { Tone } from "../components/tone";
 import { usePolling } from "./polling";
 
 /** One event as the views show it: newest first, the fields as `name=value`. */
@@ -54,6 +55,14 @@ export function countLevels(entries: readonly EventEntry[]): Map<string, number>
     counts.set(entry.level, (counts.get(entry.level) ?? 0) + 1);
   }
   return counts;
+}
+
+/** The colour of a level's badge: errors red, warnings yellow, the rest muted; the badge says the level in words. */
+export function levelTone(level: string): Tone {
+  if (level === "error" || level === "critical") {
+    return "danger";
+  }
+  return level === "warning" ? "warning" : "secondary";
 }
 
 /** The events, polled while the calling view is open. Administrators only, as the API. */

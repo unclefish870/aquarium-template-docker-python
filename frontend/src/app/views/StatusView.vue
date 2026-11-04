@@ -1,0 +1,283 @@
+<script setup lang="ts">
+// The status page (UI-13), the first view: is the program working, and what went wrong? The server's measurement as
+// tiles (cores, workers, memory, the emergency mode), the volumes, the jobs that run (with what each uses now), wait
+// or were interrupted, the last backup and where it went, the charts of the last day, and for administrators the
+// recent events. Every part is polled.
+import { Archive, ListChecks } from "@lucide/vue";
+import { useQuery } from "@pinia/colada";
+import { BAlert, BButton, BProgress } from "bootstrap-vue-next";
+import { computed } from "vue";
+import { defineAsyncComponent } from "vue"; // aquarium:block charts
+import { dirBackup, keys, status } from "../../api/generated";
+import EmptyState from "../../components/EmptyState.vue";
+import EventSummary from "../../components/EventSummary.vue";
+import KeyValueGrid from "../../components/KeyValueGrid.vue";
+import SkeletonLines from "../../components/SkeletonLines.vue";
+import RollingText from "../../components/RollingText.vue";
+import StatCard from "../../components/StatCard.vue";
+import StatusBadge from "../../components/StatusBadge.vue";
+import TileCard from "../../components/TileCard.vue";
+import type { Tone } from "../../components/tone";
+import PageHeader from "../frame/PageHeader.vue";
+import { problem } from "../feedback";
+import { BADGE, load, progress, resumable, useJobList, what } from "../jobs";
+import { usePolling } from "../polling";
+import { sessionQuery, useTexts } from "../session";
+import { useJobActions } from "../jobActions";
+
+// aquarium:begin block charts
+const StatusCharts = defineAsyncComponent(() => import("../../charts/StatusCharts.vue"));
+// aquarium:end block charts
+
+const { t, format } = useTexts();
+const session = useQuery(sessionQuery);
+const account = computed(() => session.data.value?.account);
+const admin = computed(() => account.value?.admin === true);
+
+const report = useQuery({ key: keys.status(), query: ({ signal }) => status({ signal }) });
+usePolling(report);
+const running = useJobList({ status: "running" });
+const queued = useJobList({ status: "queued", reverse: true });
+const interrupted = useJobList({ status: "interrupted" });
+const active = computed(() => [
+  ...(running.data.value?.jobs ?? []),
+  ...(queued.data.value?.jobs ?? []),
+]);
+const backups = useQuery({
+  key: keys.dirBackup({ limit: 1 }),
+  query: ({ signal }) => dirBackup({ limit: 1 }, { signal }),
+  enabled: admin,
+});
+const newest = computed(() => backups.data.value?.backups[0]);
+const actions = useJobActions();
+
+const server = computed(() => report.data.value?.server);
+const size = (bytes: number | null) => (bytes === null ? "?" : format(Math.round(bytes / 1_000_000)) + " MB");
+const MEGABYTES = { style: "unit", unit: "megabyte", maximumFractionDigits: 0 } as const;
+
+const emergency = computed<{ tone: Tone; label: string } | null>(() => {
+  const stage = server.value?.stage;
+  if (stage === undefined) {
+    return null;
+  }
+  if (stage === null) {
+    return { tone: "secondary", label: t("vue.status.emergency_unknown") };
+  }
+  return stage === 0
+    ? { tone: "success", label: t("vue.status.emergency_off") }
+    : { tone: "warning", label: t("vue.status.emergency_stage", { stage }) };
+});
+
+// The volumes by name; the grid's slot writes the path, which the grid's titles would put in capitals, above the rest.
+const volumes = computed(() =>
+  (report.data.value?.volumes ?? []).map((volume) => ({
+    key: volume.path,
+    label: volume.name,
+    value: `${t("vue.status.free", { free: size(volume.free_bytes) })}, ${
+      volume.writable ? t("vue.status.writable") : t("vue.status.not_writable")
+    }`,
+  })),
+);
+</script>
+
+<template>
+  <PageHeader
+    :title="t('vue.status.title')"
+    :pretitle="session.data.value ? t('web.status.version', { version: session.data.value.program.version }) : undefined"
+  />
+  <BAlert v-if="report.error.value !== null" :model-value="true" variant="danger">
+    {{ t("vue.status.failed") }} {{ problem(report.error.value, t) }}
+  </BAlert>
+
+  <section aria-labelledby="system-title" class="mb-4" :aria-busy="report.isPending.value">
+    <h2 id="system-title" class="visually-hidden">
+      {{ t("vue.status.system") }}
+    </h2>
+    <SkeletonLines v-if="report.isPending.value" :widths="[5, 6, 4]" />
+    <div v-else-if="server" class="row row-deck row-cards">
+      <div class="col-sm-6 col-xl-3">
+        <StatCard
+          :label="t('vue.status.cores')"
+          :value="server.cores"
+          :hint="server.quota ? t('vue.status.quota', { quota: server.quota }) : undefined"
+        />
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <StatCard
+          :label="t('vue.status.web')"
+          :value="server.running ? (server.workers ?? 0) : 0"
+          :status="server.running ? undefined : 'danger'"
+          :hint="
+            server.running
+              ? t('vue.status.workers', {
+                workers: server.workers ?? 0,
+                by_cores: server.workers_by_cores,
+                limit: server.threads_limit,
+                threads: server.threads ?? '?',
+              })
+              : t('vue.status.web_stopped', { by_cores: server.workers_by_cores })
+          "
+        />
+      </div>
+      <div v-if="server.memory_used !== null && server.memory_limit" class="col-sm-6 col-xl-3">
+        <StatCard
+          :label="t('vue.status.memory')"
+          :value="Math.round(server.memory_used / 1_000_000)"
+          :format="MEGABYTES"
+          :hint="
+            t('vue.status.memory_used', {
+              used: size(server.memory_used),
+              limit: size(server.memory_limit),
+              pressure: format(server.memory_pressure ?? 0),
+            })
+          "
+        />
+      </div>
+      <div v-if="emergency" class="col-sm-6 col-xl-3">
+        <TileCard :status="emergency.tone === 'warning' ? 'warning' : undefined">
+          <div class="subheader">
+            {{ t("vue.status.emergency") }}
+          </div>
+          <div class="mt-3">
+            <StatusBadge :tone="emergency.tone" :label="emergency.label" dot />
+          </div>
+        </TileCard>
+      </div>
+    </div>
+  </section>
+
+  <BAlert v-if="report.data.value?.same_device" :model-value="true" variant="warning">
+    {{ t("vue.status.same_device") }}
+  </BAlert>
+
+  <div class="row row-cards mb-4">
+    <section aria-labelledby="jobs-title" class="col-lg-8">
+      <div class="card">
+        <div class="card-header">
+          <h2 id="jobs-title" class="card-title">
+            {{ t("vue.status.jobs") }}
+          </h2>
+          <div class="card-actions">
+            <RouterLink :to="{ name: 'jobs' }">
+              {{ t("vue.status.all_jobs") }}
+            </RouterLink>
+          </div>
+        </div>
+        <div v-if="running.isPending.value" class="card-body">
+          <SkeletonLines :widths="[6, 4]" />
+        </div>
+        <EmptyState v-else-if="active.length === 0" :icon="ListChecks" :title="t('vue.status.no_jobs')" />
+        <ul v-else class="list-group list-group-flush">
+          <li v-for="job in active" :key="job.id" class="list-group-item">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <RouterLink :to="{ name: 'job', params: { job: job.id } }">
+                {{ t("vue.jobs.title_of", { job: job.id, what: what(job) }) }}
+              </RouterLink>
+              <StatusBadge
+                :tone="BADGE[job.state]"
+                :label="t(`jobs.state.${job.state}`)"
+                dot
+                :pulse="job.state === 'running'"
+                class="ms-auto"
+              />
+            </div>
+            <BProgress
+              v-if="progress(job)"
+              :value="progress(job)?.handled"
+              :max="progress(job)?.total"
+              class="progress-sm mt-2"
+              :aria-label="t('vue.jobs.progress', { handled: progress(job)?.handled ?? 0, total: progress(job)?.total ?? 0 })"
+            />
+            <RollingText
+              v-if="load(job)"
+              class="d-block small text-secondary mt-1"
+              :text="load(job)?.text ?? ''"
+              :params="load(job)?.params ?? {}"
+            />
+          </li>
+        </ul>
+        <div v-if="(interrupted.data.value?.jobs.length ?? 0) > 0" class="card-body">
+          <h3 class="h4">
+            {{ t("vue.status.interrupted") }}
+          </h3>
+          <p class="text-secondary">
+            {{ t("vue.status.interrupted_hint") }}
+          </p>
+          <ul class="list-unstyled mb-0 vstack gap-2">
+            <li v-for="job in interrupted.data.value?.jobs" :key="job.id" class="d-flex flex-wrap align-items-center gap-2">
+              <RouterLink :to="{ name: 'job', params: { job: job.id } }">
+                {{ t("vue.jobs.title_of", { job: job.id, what: what(job) }) }}
+              </RouterLink>
+              <BButton
+                v-if="account && resumable(job, account)"
+                size="sm"
+                variant="outline-primary"
+                class="ms-auto"
+                :disabled="actions.busy.value"
+                @click="actions.resume(job.id)"
+              >
+                {{ t("vue.jobs.resume") }}
+              </BButton>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="col-lg-4 vstack gap-3">
+      <section v-if="volumes.length > 0" aria-labelledby="volumes-title" class="card">
+        <div class="card-header">
+          <h2 id="volumes-title" class="card-title">
+            {{ t("vue.status.volumes") }}
+          </h2>
+        </div>
+        <div class="card-body">
+          <KeyValueGrid :items="volumes">
+            <template #value="{ item }">
+              <code class="d-block">{{ item.key }}</code>
+              {{ item.value }}
+            </template>
+          </KeyValueGrid>
+        </div>
+      </section>
+
+      <section v-if="admin" aria-labelledby="backup-title" class="card">
+        <div class="card-header">
+          <h2 id="backup-title" class="card-title">
+            {{ t("vue.status.backup") }}
+          </h2>
+          <div class="card-actions">
+            <RouterLink :to="{ name: 'backups' }">
+              {{ t("vue.backups.title") }}
+            </RouterLink>
+          </div>
+        </div>
+        <div v-if="backups.isPending.value" class="card-body">
+          <SkeletonLines :widths="[5]" />
+        </div>
+        <div v-else-if="newest" class="card-body">
+          <p class="mb-0">
+            {{
+              t("vue.status.last_backup", {
+                name: newest.name,
+                time: format(new Date(newest.created)),
+                folder: backups.data.value?.folder ?? "",
+              })
+            }}
+          </p>
+        </div>
+        <EmptyState v-else :icon="Archive" :title="t('vue.status.no_backup')" />
+      </section>
+    </div>
+  </div>
+
+  <!-- aquarium:begin block charts -->
+  <div v-if="report.data.value" class="card mb-4">
+    <div class="card-body">
+      <StatusCharts :jobs="report.data.value.last_day.jobs" />
+    </div>
+  </div>
+  <!-- aquarium:end block charts -->
+
+  <EventSummary v-if="admin" />
+</template>

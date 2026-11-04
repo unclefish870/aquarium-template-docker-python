@@ -62,31 +62,55 @@ Android until 2026), a second data path next to Pinia Colada and exceptions in t
 
 ---
 
-## UI-03 Django pages: sign-in and error pages only, with Bootstrap and htmx
+## UI-03 Outside the Vue app: three islands, the error pages and the maintenance page
 
-**Rule.** Django renders only these pages, with Django's template language, the Bootstrap stylesheet (UI-06) and
-**htmx on every one of them, always**:
+**Rule.** Everything runs in the Vue app below `/app/` (UI-05). Outside it Django renders only these pages:
 
-| Page | htmx is used for |
+| Page | Kind |
 | --- | --- |
-| Setup (first account, one-time code from the container log) | checking the code without reload, password rules live, step by step |
-| Sign-in (with the two-factor step when `two-factor` is kept) | errors without reload, the wait of the sign-in throttle; then on to `/app/` or `next` (an address of the program only) |
-| Sign-out | `POST /logout`, started from the Vue app |
-| Maintenance (503) | polling `/health`, whose answer to htmx reloads the page once the restore is over |
-| Errors 400, 403, 404, 500 | "back to the app"; the error ID of a 500 with a copy button |
+| Setup `/setup`: the first account, with the one-time code from the container log, or the restore of a backup (BAK-04) | Vue island |
+| Sign-in `/login`, with the two-factor step when `two-factor` is kept | Vue island |
+| Signed out `/logged-out` | Vue island |
+| Errors 400, 403, 404, 405, 500 | Django template with htmx |
+| Maintenance 503 | Django template with htmx |
 
-Everything else is the Vue app (UI-05). htmx stays on these pages even where a plain form would do, and is never
-removed. htmx is vendored (version, license and checksum in `targets.toml`) and runs with `allowEval = false`. Each
-form sends itself with htmx and gets back only the part that changes; an error page replaces the whole page. One base
-template carries the stylesheet, htmx, `icons.svg` (Lucide icons through `{% icon "name" %}`) and the pages' own small
-script from the build (`frontend/src/pages/`), which does only what htmx cannot: copying to the clipboard and counting
-down a wait.
+**Islands.** Django renders a frame: Tabler's centred page with the program's name, a mount point that names the
+island, and the island's start values as JSON in the page (its texts, the name of the CSRF cookie, where the sign-in
+leads), never an inline script. The islands' own bundle (`frontend/src/islands/`) mounts them with the app's
+components (password rules and strength as on the account page, the steps, the QR code) and no other code of the app:
+no router, store or generated client. Their forms call the sign-in endpoints of the API (`/api/v1/sign-in`,
+`/api/v1/setup`, with their schemas, UI-18) with the CSRF token; Django keeps everything that decides: the session,
+CSRF, the sign-in throttle, the second factor and the password rules (SEC-09). An island shows each answer in place:
+a refusal at its field, the throttle's wait counting down. Without JavaScript the page shows only a `<noscript>`
+hint; there is no fallback form. The content security policy is as strict as the app's. No island loads htmx: htmx
+and Vue never change the same page.
 
-**Why.** Sign-in and error pages must work before the Vue app is loaded and when it cannot load; passwords never pass
-through the app's code. One fixed technique for these pages keeps them alike in every program.
+**Signed out.** Signing out (`POST /logout`, from the app) ends the session, answers `Clear-Site-Data: "cache"` and
+leads to `/logged-out`. Every `401` of the API says why in `X-Aquarium-Signed-Out`: `signed-out` (no session),
+`expired`, `password` (changed elsewhere) or `removed` (the account); a session ended by the program keeps its reason
+until it expires. The app then goes to `/logged-out?reason=…&next=…`. The page names the reason from this fixed list
+(any other value counts as signed out), counts five seconds down visibly and then opens the sign-in, which leads back
+to `next`; "Sign in now" opens it at once. Any key, click or focus stops the countdown (WCAG 2.2.1); screen readers
+hear the reason and the wait once; nothing on the page moves.
 
-**Rejected alternatives.** "Sign-in inside the Vue app": passwords and the session cookie would depend on the
-JavaScript bundle. "Django pages for the whole interface": a second interface technique next to Vue.
+**Error and maintenance pages.** Django templates with **htmx, always**, even where plain HTML would do; htmx is never
+removed from them. They are rendered from memory alone: no database, no session, no account, so that they show in full
+when `/data/web.sqlite` fails and during a restore (BAK-04). They look as close to the app as they can: the islands'
+frame and the theme the app showed last in this browser. The maintenance page polls `/health` with htmx, whose answer
+reloads the page once the restore is over; a 500 names its error ID with a copy button; every error page leads back to
+the app. htmx is vendored (version, license and checksum in `targets.toml`) and runs with `allowEval = false`. One base
+template carries the stylesheet, `icons.svg` (Lucide icons through `{% icon "name" %}`), htmx and the pages' small
+script from the build (`frontend/src/pages/`), which only copies the error ID and shows the last theme. Below these
+pages there is no native fallback: if one cannot render, Granian answers a bare 500 and the log holds the traceback.
+
+**Why.** The islands look and behave like the app without carrying it: no code of the app loads before the sign-in,
+and passwords go only to Django's endpoints. The error and maintenance pages must show when the app, the API or the
+database cannot; one fixed server technique keeps them alike in every program.
+
+**Rejected alternatives.** "Sign-in inside the Vue app": the whole app would load before the sign-in and need a
+signed-out mode of its own. "Django pages with htmx for the sign-in": a second look and a second set of components
+next to the app's. "A native fallback below the error pages": one more page technique for a case whose cause the log
+already names.
 
 **Applies when.** Always.
 
@@ -104,7 +128,7 @@ JavaScript bundle. "Django pages for the whole interface": a second interface te
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
 | Static files | WhiteNoise (UI-10) |
 | Entry | `settings.py` only translates the `Settings` object; `myprog manage …` hands only the maintenance commands `migrate`, `showmigrations`, `check` and `clearsessions` to Django and refuses every other one (such as `createsuperuser` or `changepassword`) with exit code 2 and the catalog command to use; no `manage.py` |
-| Pages | the pages of UI-03; `index.html` of the Vue app for every address below `/app/`; the API below `/api/` |
+| Pages | the islands' frames, the error and the maintenance page of UI-03; `index.html` of the Vue app for every address below `/app/`; the API below `/api/`, the islands' sign-in endpoints included |
 
 **Why.** Django's own mechanisms are mature and well known; using them for what they do best (accounts, sessions,
 security middleware) and nothing else keeps the program's logic in its use cases.
@@ -120,15 +144,21 @@ and `changepassword` would manage accounts past the use cases and the audit (LOG
 
 ## UI-05 The program interface is one Vue app
 
-**Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, settings,
-administration, the user's own account, "About" and, in development mode, the workbench (UI-12). It talks to the
+**Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, the
+administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The administration
+is one entry of the sidebar, for administrators: its view shows a tile per view below `/app/admin/` (users, audit log,
+events, metrics, settings, the API reference of `api-docs`), and each of them leads back to the tiles. The own account
+and "About" are in the account's menu; "About" has the banner as its head (CLI-05), for the eyes only. It talks to the
 server only through the HTTP API (UI-18). Django serves the same `index.html` for every address below `/app/`; Vue
 Router with typed routes takes over. The page carries no data: the app reads the account, the program and the mode
 first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders until both are there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call
-sends the CSRF token as a header; `401` leads to the sign-in page with `next`, `412` shows "changed in the meantime,
+sends the CSRF token as a header; `401` leads to the page signed out with its reason and `next` (UI-03), `412`
+shows "changed in the meantime,
 reload", `429` shows the waiting time. While a call cannot reach the program, the app says "no connection,
 reconnecting", asks `/health` until it answers and then loads its data again, without reloading the page; when the
 polled session reports another program version, it offers "new version, reload" and never reloads by itself. The
+tabs of one browser keep step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed
+preference makes them read the session and the texts again; without the channel the polling does it. The
 icon (`config/frontend/icon.svg`), and with the block `installable-app` the manifest, its icons and the service worker
 at `/app/sw.js`, are public like `/health`: they hold nothing but the program's name and look. The base and the
 building blocks of the interface are in STK-02.
@@ -143,27 +173,59 @@ line between them moves with every requirement. "A second app for administration
 
 ---
 
-## UI-06 Styling: Bootstrap 5.3 through Sass
+## UI-06 Styling: Tabler and its Bootstrap 5.3 through Sass
 
 **Rule.**
 
-- Bootstrap 5.3 as Sass sources, built by Vite into one stylesheet for the Django pages and the Vue app.
-- Only the Bootstrap modules the template and the project use are imported. Dart Sass deprecation warnings are
-  silenced for Bootstrap's own sources only; the project's Sass uses `@use` and builds without warnings.
-- **Bootstrap's JavaScript is never used** (no `data-bs-*` attributes, no Bootstrap JS classes); behaviour comes from
-  BootstrapVueNext (UI-07).
-- Utility classes only for spacing, alignment and the grid. Look comes from components and tokens; class names of own
-  components describe the component, not its look.
+- The look is Tabler's (`@tabler/core`): only its Sass, with the Bootstrap 5.3 it ships as Sass modules, built by Vite
+  into one stylesheet for the Django pages and the Vue app. The package `bootstrap` is not used; Bootstrap's fixes come
+  with Tabler's releases.
+- **The approved parts** are the lines of `frontend/src/styles/_tabler.scss`: Bootstrap's base, one layout (vertical
+  sidebar, header, page header and body, centred page, footer) and the components that the template's components wrap
+  (STK-02). Nothing else of Tabler is loaded.
+- **Tabler first:** for a new pattern of the interface the agent looks for it in Tabler's parts, the approved ones
+  first, before it writes CSS of its own. Another part comes in by its line in `_tabler.scss`, wrapped in a component
+  with a workbench section and a test (STK-06); never a second library for the same pattern.
+- **Classes stay in components:** in the Vue app, Tabler's component classes (`status-dot`, `empty`, `datagrid`,
+  `steps`, `card-status-top`, `bg-*-lt` and the like) appear only inside the component that wraps them (STK-02);
+  views use `<StatusBadge>`, `<EmptyState>` and the rest; the islands (UI-03) use the same components. The error and
+  maintenance pages have no components and write Tabler's markup themselves. Structure classes are open to every
+  view: the grid with `row-cards`
+  or `row-deck`, `card` and `card-body`, groups as `btn-list`, `badge-list`, `avatar-list` and `tag-list`, tables
+  with `card-table` inside `table-responsive`. Utility classes only for spacing, alignment and the grid; the build
+  keeps no others but Tabler's colour classes, which belong to the components, so any other utility does nothing.
+- **Only existing classes:** every class comes from Tabler, from Bootstrap as Tabler ships it, or from the project's
+  own partials. Class names of own components describe the component, not its look; a component's root class may be
+  its name alone (`theme-switch`). Before it uses a part, the agent reads its page in `docs/reference/tabler/`
+  (Tabler's documentation for the version in the lock file, with a note on how it applies here) instead of guessing
+  classes. A test checks that every class of the Vue components and the Django pages exists in the stylesheet, and
+  that Tabler's component classes stand only in their components.
+- **Never Bootstrap's or Tabler's JavaScript** (no `data-bs-*` attributes, no classes that only their scripts use);
+  behaviour comes from Vue and BootstrapVueNext (UI-07). Never Tabler's icons (Lucide is the icon set), its extra
+  stylesheets or its theme attributes and settings (`data-bs-theme-primary` and the like): `ui.json` is the only
+  source of the look (UI-11). The build removes Tabler's theme switches from the stylesheet.
+- **One prefix:** every custom property that is not a token is named `--bs-…`. Tabler's sources write theirs
+  without a prefix; the build adds Bootstrap's, which BootstrapVueNext reads too.
+- Dart Sass deprecation warnings are silenced for Tabler's sources only; the project's Sass uses `@use` and builds
+  without warnings.
 - Own styles live in Sass partials, one per component, using only tokens (UI-11); Vue components have no `<style>`
-  block.
-- Plain CSS for layouts that Bootstrap does not cover: container queries and CSS grid, with tokens.
+  block. Plain CSS for layouts that Tabler does not cover: container queries and CSS grid, with tokens.
 
-**Why.** Bootstrap is the most widely known styling framework, with mature, accessible components, colour modes and a
-contrast function at build. One stylesheet built from Sass keeps the look in one place for both kinds of pages.
+Typical mistakes from plain Bootstrap, never made: a view with a `.container` of its own instead of the app's frame
+and `PageHeader`;
+`me-2` between buttons instead of `btn-list`; `bg-*` instead of `bg-*-lt` on badges; own shadows or borders on cards;
+colour, size, text or border utilities (`text-muted`, `fw-bold`, `w-100`, `float-end`, `border-top`); a link to a
+CDN; Tabler's icon classes (`ti ti-*`).
 
-**Rejected alternatives.** "Bulma, Tailwind or Pico": second styling systems (STK-07). "Bootstrap's own JavaScript":
-it changes the DOM behind Vue's back. "Utility classes for everything": the look would spread over the markup instead
-of living in components and tokens.
+**Why.** Tabler gives a calm, modern look for program interfaces on top of Bootstrap, whose components and colour
+modes are mature and widely known; its parts (cards with figures, states, empty states, timelines) cover what a
+program shows. Only its Sass, through the template's components: behaviour stays with Vue, the look with the tokens,
+and every program uses the same parts the same way.
+
+**Rejected alternatives.** "Bootstrap alone": a plain look, and every program would build cards, states and empty
+states anew. "Tabler with its JavaScript, icons and theme settings": a second behaviour system next to Vue, a second
+icon set and a second source of the look. "Bulma, Tailwind or Pico": second styling systems (STK-07). "Tabler's
+classes in every view": the look would spread over the markup instead of living in components and tokens.
 
 **Applies when.** Always.
 
@@ -172,10 +234,14 @@ of living in components and tokens.
 ## UI-07 Components: BootstrapVueNext
 
 **Rule.** Every interactive element (modal, dropdown, tooltip, popover, toast, offcanvas, tabs, form fields) comes from
-BootstrapVueNext. Own components exist only where BootstrapVueNext has none, built on its parts and Bootstrap's
-classes. Two functions are used for feedback: `notify()` shows a toast with an `aria-live` region; `confirm()` shows a
-dialog that, for a changing or deleting command, first shows the result of the dry run (UI-18) and then asks. No other
-toast, dialog or component library is used.
+BootstrapVueNext. Own components exist only where BootstrapVueNext has none, built on its parts and Tabler's classes:
+the app's frame (`frontend/src/app/frame/`) and the components of STK-02, each with its rule of use. A choice from many
+is `ComboBox`, a thin wrapper of BootstrapVueNext's `BAutocomplete`. Two functions are used for feedback: `notify()`
+shows a toast with an `aria-live` region; `confirm()` shows a dialog that, for a changing or deleting command, first
+shows the result of the dry run (UI-18) and then asks. The toast of a change that can be taken back as it was offers
+"Undo", which sends the old value with the version the change left (a setting, a preference, switching a schedule on
+or off); deleting, and every change `confirm()` asked for, has none, and an error that no view caught shows its error
+ID (LOG-05). No other toast, dialog or component library is used.
 
 **Why.** BootstrapVueNext implements Bootstrap's components as real Vue components, with focus handling, positioning
 and ARIA done once and tested by many projects. The dry run in `confirm()` shows the user what will happen before it
@@ -196,7 +262,8 @@ well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
   merging identical requests, refreshing after a change, and polling (UI-02). No hand-written `fetch`.
 - **Interface state** (open panels, selections) lives in Pinia stores; **device comfort** (a folded sidebar) in
   `useStorage`; **user preferences** that should follow the user (theme, language, table columns, dashboard layout)
-  are stored on the server through the API: fields of the account, changed with `edit preference`.
+  are stored on the server through the API: settings of scope `user` (FMT-07), changed with `edit preference`.
+  The server answers each signed-in account in its own language: pages, messages and texts.
 - **Forms** use the own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod schemas the
   generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their fields. The
   server stays authoritative.
@@ -242,9 +309,11 @@ compilation": needs `unsafe-eval` in the CSP. "Automatic imports": hidden depend
 
 ## UI-10 Frontend build and supply chain
 
-**Rule.** Node.js (build and development only, never in the final image) and all npm packages are part of the
-toolchain release. They are installed offline from the lock file with integrity checksums (`npm ci --offline`), without
-running package scripts. The build is its own Dockerfile stage; only the built static files go into the final image.
+**Rule.** Node.js (build and development only, never in the final image) comes from its vendor with SHA-256, and the
+npm packages come from the npm registry exactly as `frontend/package-lock.json` names them, with their integrity
+checksums (`npm ci` in the `fetch` stage, CTR-05), after the waiting time of 5 days (`min-release-age`) and without
+running package scripts. The build is its own Dockerfile stage without network; only the built static files go into the
+final image.
 
 - Built files have a content hash in their names and are listed in Vite's manifest; Django reads the manifest for
   the app's page, the stylesheet and `icons.svg`. WhiteNoise serves hashed files with
@@ -271,18 +340,23 @@ the dev server": slow, and a second way to develop the interface.
 ## UI-11 Theme from `ui.json`
 
 **Rule.** Colours, fonts, spacing, radius, shadow, durations and blur live only in `config/frontend/ui.json`. The build
-translates them into Bootstrap's Sass variables before Bootstrap is compiled; Bootstrap derives hover, subtle and
-emphasis shades and picks text colours with its contrast function. The dark scheme is part of `ui.json` and becomes
-Bootstrap's dark colour mode, which follows the account's theme (`data-bs-theme` on `<html>`, set by the pages and the
-app) and, without a choice, the device's setting. The program's icon is `config/frontend/icon.svg`, from the same
-design. At start the program still checks `ui.json` (names, values, the contrast of the base pairs) and refuses to
-start on an invalid file.
+turns them into Tabler's Sass variables, for what is compiled in, and into custom properties for both colour modes,
+which Tabler reads at runtime; Tabler derives its hover, light (`bg-*-lt`) and emphasis shades from them. The text on
+a state colour (buttons, `--bs-*-fg`) is always the token `color-accent-text`. The dark scheme is part of `ui.json`
+and becomes the dark colour mode, which follows the account's theme (`data-bs-theme` on `<html>`, set by the pages
+and the app) and, without a choice, the device's setting; the build makes the packages' own dark rules follow it too.
+The program's icon is `config/frontend/icon.svg`, from the
+same design. At start the program still checks `ui.json` (names, values, contrast) and refuses to start on an
+invalid file. The contrast pairs: text on the background and the surface; every state colour (`color-accent`,
+`-muted`, `-ok`, `-info`, `-warning`, `-error`) as text on the background, the surface and its own light shade, and
+`color-accent-text` on it, each at least 4.5:1; borders of fields and the focus ring at least 3:1.
 
-**Why.** One source for the look (PRI-13). Bootstrap needs the colours at build to derive its shades; the start check
-catches a broken file before a user sees it.
+**Why.** One source for the look (PRI-13). Tabler uses a state colour as text too (light shades, alerts, outline
+buttons), so each one is checked as text; the start check catches a broken file before a user sees it.
 
-**Rejected alternatives.** "Hand-written theme CSS": the tokens would have a second source. "Colours only at runtime
-through CSS variables": Bootstrap's derived shades would not follow them.
+**Rejected alternatives.** "Hand-written theme CSS": the tokens would have a second source. "Tabler's theme settings
+or its themes stylesheet": a second source of the look beside `ui.json` (UI-06). "A text colour token beside each
+state colour": more tokens, and Tabler's parts would still write the state colour as text.
 
 **Applies when.** Always.
 
@@ -310,11 +384,22 @@ where the template's pages use them": tools used only by projects would be untes
 
 **Rule.** The Vue app has a status page behind the login, showing:
 
-- running jobs with progress, and the queue,
+- running jobs with progress and what each uses now (share of a core and memory of its process tree, which the
+  executor measures every 5 seconds with `psutil`), the queue, and the interrupted jobs to continue,
 - recent events and errors with their error IDs, from the event table (polling, UI-02),
-- system status: measured cores and quota, Granian workers and threads, the stage of the memory emergency mode,
-- the last backup and where it went (BAK),
-- a chart of recent activity when `charts` is kept.
+- system status: measured cores and quota, Granian workers and threads, memory, the stage of the memory emergency
+  mode, the free space of the volumes,
+- the last backup and where it went (BAK), with a warning when that is the disk of `/data`,
+- when `charts` is kept, the last 24 hours: memory with the stages of the emergency mode, and jobs and requests, minute
+  by minute as the worker process measured them (`GET /api/v1/activity`, a missing minute stays a gap), and the jobs
+  that ended per hour by outcome, each bar leading to those jobs.
+
+`status` in a terminal sums up the same day in two lines. The app's pages for jobs (with a job's output through
+`logview`, what its process uses now or used on average and at the peak, as `type job` shows it, and with `charts` the
+jobs of the last day as bars on the lanes of the slots in use at a time, the emergency stages behind them), schedules
+(selection fields that write the cron string, which `timing` reads back the same way for the CLI and the app; the
+command line in the one-line code editor, completed from the catalog; with `charts` the runs of the next seven days
+from `upcoming` of `dir schedule`) and backups (administrators) belong to the same operation.
 
 The container logs go to stdout and stderr, so that the log views of Unraid, TrueNAS and Portainer show them (LOG-08).
 
@@ -365,7 +450,7 @@ second language if the user wants it; without German the setup step removes `con
 tests that switch to German (SET-11). Command
 descriptions in `--help --json` are always in English plus the UI languages (CLI-06). Django's built-in translations
 stay gettext (FMT-13). A new `ui.language` applies at once in every process, wherever it was set: each one reads the
-settings file again when it changed (ARC-01).
+stored settings again when their version changed (FMT-07, ARC-01).
 
 **Why.** Texts in code cannot be translated or corrected without a code change, and they drift between interfaces. One
 source for every interface keeps the wording identical.
@@ -441,8 +526,9 @@ Expensive commands have a per-account limit (`calls_per_minute` in the catalog, 
 `429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
 (`Location: /api/v1/jobs/<id>`), which tells the job's state and, once it ended, the command's result or error; a dry
 run answers at once. Endpoints that are no command (the confirmation,
-polling for events, the texts, the session the Vue app reads first, the OpenAPI document) get an additional schema in
-the same generator; a structural test checks that no JSON endpoint is without a schema.
+polling for events, the texts, the session the Vue app reads first, the page "About", the web vitals and the errors the
+browser reports, the OpenAPI document) get an additional schema in the same generator; a structural test checks that no JSON
+endpoint is without a schema.
 
 The own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and
 `docs/openapi.json` with a drift test), with `x-aquarium` for what the catalog knows beyond OpenAPI (level,

@@ -10,10 +10,10 @@ set -euo pipefail
 image=${1:?usage: tests/e2e/run <image>}
 run_id=aquarium-e2e-$$
 data=$run_id-data
-backups=$run_id-backups
 storage=$run_id-storage
+fresh=$run_id-fresh
 failures=0
-trap 'docker volume rm --force "$data" "$backups" "$storage" >/dev/null' EXIT
+trap 'docker volume rm --force "$data" "$storage" "$fresh" >/dev/null' EXIT
 
 app() {  # [docker run options --] command…
   local options=()
@@ -22,15 +22,15 @@ app() {  # [docker run options --] command…
     shift
   fi
   docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$data:/data" -v "$backups:/backups" -v "$storage:/storage" "${options[@]}" "$image" "$@"
+    -v "$data:/data" -v "$storage:/storage" "${options[@]}" "$image" "$@"
 }
 
 exists() {  # path: whether the file exists in the data volume
   docker run --rm --network none -v "$data:/data" --entrypoint test "$image" -f "$1"
 }
 
-settings_after_status() {  # a command that prepares the data creates the settings file
-  app status >/dev/null && exists /data/settings/user_settings.xml
+version_after_status() {  # a command that prepares the data records the program version on it
+  app status >/dev/null && exists /data/program.version
 }
 
 logs_after_start() {  # log files are opened when the program starts
@@ -58,22 +58,47 @@ installed() {  # image: its Debian packages as name_version_architecture, the ep
     sed 's/_[0-9]*:/_/' | sort
 }
 
-debs_marked() {  # CTR-05: every package the image adds to its base is a runtime package of targets.toml, and is there
-  local base arch added marked
+# Reads the image's dpkg database and prints every installed package that the named packages need, themselves
+# included: Depends and Pre-Depends, every installed alternative, virtual packages through Provides.
+NEEDED='import sys
+records = [dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
+           for block in open("/var/lib/dpkg/status").read().split("\n\n")]
+installed = {r["Package"]: r for r in records if r.get("Status", "").endswith(" installed")}
+providers = {}
+for name, record in installed.items():
+    for provided in record.get("Provides", "").split(","):
+        providers.setdefault(provided.split("(")[0].strip(), set()).add(name)
+needed, todo = set(), list(sys.argv[1:])
+while todo:
+    want = todo.pop()
+    for name in ({want} & installed.keys()) | providers.get(want, set()):
+        if name in needed:
+            continue
+        needed.add(name)
+        fields = installed[name].get("Depends", "") + "," + installed[name].get("Pre-Depends", "")
+        todo += [a.split("(")[0].split(":")[0].strip() for d in fields.split(",") for a in d.split("|") if a.strip()]
+print("\n".join(sorted(needed)))'
+
+debs_marked() {  # CTR-05: every package the image adds to its base is in the group runtime or needed by it
+  local base added runtime needed extra
   base=$(sed -n 's/^ARG BASE_IMAGE=//p' Dockerfile)
-  arch=$(docker image inspect --format '{{.Architecture}}' "$image")
   added=$(comm -13 <(installed "$base") <(installed "$image"))
-  marked=$(awk '/^name = /{name=$3} /^tool = "runtime"/{print name}' config/build/targets.toml | tr -d '"' |
-    grep -E "_(all|$arch)\.deb\$" | sed 's/\.deb$//; s/%3a/:/g' | sort)
-  echo "added: $(wc -w <<<"$added"), marked: $(wc -w <<<"$marked")"
-  [[ -n $marked && $added == "$marked" ]] || { diff <(echo "$added") <(echo "$marked"); return 1; }
+  runtime=$(awk '/^\[/ { inside = ($0 == "[debian_packages]") }
+    inside && $1 == "runtime" { sub(/^[^=]*= */, ""); gsub(/[][",]/, " "); print }' config/build/targets.toml | xargs)
+  needed=$(docker run --rm --pull never --network none --entrypoint python3 "$image" -I -c "$NEEDED" $runtime)
+  extra=$(grep -vxF -f <(sed 's/$/_/' <<<"$needed") <(sed 's/_[^_]*_[^_]*$/_/' <<<"$added") || true)
+  echo "added: $(wc -w <<<"$added"), runtime group: $runtime"
+  [[ -n $added && -z $extra ]] || { echo "not needed by the group runtime: $extra"; return 1; }
+  for name in $runtime; do
+    grep -q "^${name}_" <<<"$added" || { echo "$name is missing"; return 1; }
+  done
 }
 
-check "version from pyproject.toml" 0 "^$name $version\$" app --version
-check "every Debian package added to the base is marked as runtime" 0 "added: [1-9]" debs_marked
+check "version from pyproject.toml" 0 "^$name $version \(Aquarium [0-9.]+, Python [0-9.]+\)\$" app --version
+check "every Debian package added comes with the group runtime" 0 "added: [1-9]" debs_marked
 check "healthy on a fresh volume" 0 "^healthy\$" app health
-check "health changes nothing on the volume" 1 "" exists /data/settings/user_settings.xml
-check "settings file created on the first command" 0 "" settings_after_status
+check "health changes nothing on the volume" 1 "" exists /data/program.version
+check "the first command records the program version" 0 "" version_after_status
 check "a setting persists in the volume" 0 "Saved" app set ui.language de
 check "the next start uses it" 0 "Sprache: de" app status
 check "--lang wins for one call" 0 "Language: en" app status --lang en
@@ -91,7 +116,7 @@ check "Node.js, node_modules and the Vue sources stay out of the image" 1 "" \
   -c 'test -e /app/frontend || command -v node || find / -xdev -name node_modules | grep -q .'
 # aquarium:begin block example
 check "a path outside the volumes is refused" 5 "/etc/passwd" app type file /etc/passwd
-check "a folder in the volume is listed" 0 "settings/" app dir file /data
+check "a folder in the volume is listed" 0 "locks/" app dir file /data
 # aquarium:end block example
 check "the image has a health check" 0 "health" \
   docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$image"
@@ -115,12 +140,42 @@ backup_round_trip() {  # backup, change, restore by another user ID in group 0, 
 }
 
 checked_without_program() {  # BAK-03: tar and sha256sum are enough
-  docker run --rm --network none --tmpfs /check -v "$backups:/backups:ro" --entrypoint sh "$image" -c \
-    'for f in /backups/*.tar.gz; do cd /check && tar -xzf "$f" && sha256sum -c SHA256SUMS && exit 0; done; exit 1'
+  docker run --rm --network none --tmpfs /check -v "$storage:/storage:ro" --entrypoint sh "$image" -c \
+    'for f in /storage/backups/*.tar.gz; do cd /check && tar -xzf "$f" && sha256sum -c SHA256SUMS && exit 0; done; exit 1'
 }
 
 check "a backup is restored with real volumes" 0 "Sprache: de" backup_round_trip
 check "a backup checks without the program" 0 "OK" checked_without_program
+
+update_backs_up_first() {  # DAT-04, BAK-03: another version on the data backs up first, named after it
+  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c 'echo 0.0.1 > /data/program.version'
+  app status >/dev/null || return 1
+  docker run --rm --network none -v "$data:/data" --entrypoint cat "$image" /data/program.version
+  app dir backup
+}
+
+restored_into_a_new_installation() {  # BAK-04: a fresh /data on the same /storage gets its data back
+  local name
+  name=$(app backup --json | sed -n 's/^  "name": "\(.*\)",$/\1/p')
+  [[ -n $name ]] || return 1
+  fresh_app restore "$name" --yes >/dev/null || return 1
+  fresh_app status
+}
+
+fresh_app() {  # command…: the program on a new, empty data volume with the same storage
+  docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$fresh:/data" -v "$storage:/storage" "$image" "$@"
+}
+
+without_storage() {  # CTR-13: without /storage the program would write its backups into the container
+  docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$data:/data" "$image" status --lang en
+}
+
+check "a new version backs up first, named after the previous one" 0 "^$version.*-0\.0\.1-backup-" \
+  update_backs_up_first
+check "a new installation restores from the storage" 0 "Sprache: de" restored_into_a_new_installation
+check "a start without /storage is refused" 3 "no volume of its own" without_storage
 # aquarium:begin block example
 
 stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finishes the job
@@ -128,7 +183,7 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   docker run --rm --network none -v "$storage:/storage" --entrypoint sh "$image" -c \
     'mkdir -p /storage/many && cd /storage/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
   docker run -d --name "$container" --read-only --tmpfs /tmp --network none --cap-drop ALL \
-    --cpus 1 -v "$data:/data" -v "$backups:/backups" -v "$storage:/storage" "$image" \
+    --cpus 1 -v "$data:/data" -v "$storage:/storage" "$image" \
     run checksum /storage/many --yes >/dev/null
   for _ in $(seq 100); do  # until the job runs, at most 10 seconds
     app dir job --status running | grep -q checksum && break
@@ -150,7 +205,7 @@ checksum_in_storage() {  # DAT-01: working data and what the program makes of it
 }
 
 check "a job writes its checksum files to /storage" 0 "finished" checksum_in_storage
-check "working data is never written below /data" 5 "not allowed" app run checksum /data/settings --yes --lang en
+check "working data is never written below /data" 5 "not allowed" app run checksum /data --yes --lang en
 check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_and_resumed
 # aquarium:end block example
 

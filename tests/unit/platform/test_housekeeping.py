@@ -18,7 +18,7 @@ def _file(path: Path, age: float, content: bytes = b"x") -> Path:
 
 
 def test_only_the_programs_own_temporary_names_are_leftovers() -> None:
-    assert leftover(".user_settings.xml.abc123.tmp")
+    assert leftover(".notes.xml.abc123.tmp")
     assert leftover(f"{PROBE_PREFIX}x1y2")
     assert not leftover("notes.tmp")  # not hidden: not one of ours
     assert not leftover(".app.log.lock")
@@ -26,7 +26,7 @@ def test_only_the_programs_own_temporary_names_are_leftovers() -> None:
 
 
 def test_old_leftovers_go_and_everything_else_stays(tmp_path: Path) -> None:
-    old = _file(tmp_path / "settings" / ".user_settings.xml.k3.tmp", LEFTOVER_SECONDS + 60)
+    old = _file(tmp_path / "settings" / ".notes.xml.k3.tmp", LEFTOVER_SECONDS + 60)
     probe = _file(tmp_path / f"{PROBE_PREFIX}ab", LEFTOVER_SECONDS * 2)
     young = _file(tmp_path / "web" / ".secret_key.z9.tmp", 60)  # a write that may still run
     kept = [

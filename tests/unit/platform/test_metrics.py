@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 
 from app.kernel.events import Event
 from app.platform.database import Database
-from app.platform.meter import Meter, Tally, labels
+from app.platform.meter import Meter, Tally, labels, parsed_labels
 from app.platform.metrics import Flusher, MetricStore
 from conftest import ROOT, logged
 
@@ -28,6 +28,11 @@ def database(tmp_path: Path) -> Database:
 def test_labels_are_written_in_order_and_escaped() -> None:
     assert labels(route="api/v1/<verb>", method="GET") == 'route="api/v1/<verb>",method="GET"'
     assert labels(path='a"b\\c\nd') == 'path="a\\"b\\\\c\\nd"'
+
+
+@given(st.dictionaries(st.from_regex(r"[a-z_][a-z0-9_]{0,8}", fullmatch=True), st.text()))
+def test_labels_read_back_as_they_were_written(values: dict[str, str]) -> None:
+    assert parsed_labels(labels(**values)) == values
 
 
 def test_a_meter_hands_over_its_counts_once() -> None:

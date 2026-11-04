@@ -91,6 +91,43 @@ def test_a_reading_command_answers_its_json_output_with_an_etag(web: WebFactory)
     assert (unchanged.status_code, unchanged.content) == (304, b"")
 
 
+def test_every_account_reads_the_settings_definition_made_from_the_xml(web: WebFactory) -> None:
+    """FMT-10: the pages build their fields from it; nothing of it is stored."""
+    browser = web(accounts=("anna", "ben"))
+    assert browser.client.get("/api/v1/settings/definition").status_code == 401
+    browser.sign_in("ben")
+    response = _get(browser, "/api/v1/settings/definition")
+    body = response.json()
+    definition = browser.site.app.definition
+    assert body["schema_version"] == 1
+    assert (body["scopes"], body["roles"]) == (list(definition.scopes), list(definition.roles))
+    assert [group["name"] for group in body["groups"]] == [name for name, _ in definition.groups]
+    keys = [setting["key"] for group in body["groups"] for setting in group["settings"]]
+    assert keys == list(definition.settings)
+    language = body["groups"][0]["settings"][0]
+    assert language == {
+        "key": "ui.language",
+        "group": "ui",
+        "type": "enum",
+        "default": "en",
+        "scopes": ["system", "role", "user"],
+        "change": "owner",
+        "label": "settings.label.ui.language",
+        "help": "settings.help.ui.language",
+        "widget": "select",
+        "restart": False,
+        "environment": None,
+        "minimum": None,
+        "maximum": None,
+        "pattern": None,
+        "choices": ["en", "de"],
+        "language": None,
+    }
+    tag = response.headers["ETag"]
+    unchanged = browser.client.get("/api/v1/settings/definition", HTTP_IF_NONE_MATCH=tag)
+    assert (unchanged.status_code, unchanged.content) == (304, b"")
+
+
 def test_administrator_commands_are_refused_to_other_accounts(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     browser.sign_in("ben")
@@ -208,6 +245,24 @@ def test_a_new_language_applies_at_once(web: WebFactory) -> None:
     change = {"key": "ui.language", "value": "de"}
     assert _post(browser, "/api/v1/set", change, if_match=version).status_code == 200
     assert _get(browser, "/api/v1/texts").json()["language"] == "de"
+
+
+def test_every_account_gets_the_texts_and_messages_in_its_own_language(web: WebFactory) -> None:
+    """UI-08: the account's language wins over the program's, for it alone."""
+    browser = web(accounts=("anna", "ben"))
+    other = browser.browser()
+    browser.sign_in("ben")
+    other.sign_in("anna")
+    assert _post(browser, "/api/v1/edit/preference", {"language": "de"}).status_code == 200
+    assert _get(browser, "/api/v1/texts").json()["language"] == "de"
+    refused = _get(browser, "/api/v1/dir/job", limit=-1)
+    assert (
+        refused.json()["error"]["message"]
+        != _get(other, "/api/v1/dir/job", limit=-1).json()["error"]["message"]
+    )
+    assert _get(other, "/api/v1/texts").json()["language"] == "en"
+    assert _post(browser, "/api/v1/edit/preference", {"inherit": "language"}).status_code == 200
+    assert _get(browser, "/api/v1/texts").json()["language"] == "en"
 
 
 def test_deleting_needs_a_dry_run_or_confirm_and_a_fresh_password(web: WebFactory) -> None:
@@ -445,3 +500,192 @@ def test_a_number_too_large_for_the_database_is_a_wrong_argument(web: WebFactory
     ):
         refused = _get(browser, path, **query)
         assert refused.status_code == 400, path
+
+
+def test_a_jobs_output_is_kept_and_read_only_by_its_account_and_administrators(
+    web: WebFactory,
+) -> None:
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in()
+    job = _post(browser, "/api/v1/dump").json()["job"]
+    queue = browser.site.app.queue
+    assert queue is not None
+    # The job process logs at info, as under `serve`; its log lines are its output.
+    assert queue.executor(logging.INFO).run_one(job, lambda: False, tick=0.02)
+    output = _get(browser, f"/api/v1/jobs/{job}/output")
+    body = output.json()
+    assert set(body) == {"schema_version", "lines", "last", "dropped", "removed"}
+    assert any("event=dump_written" in line["text"] for line in body["lines"])
+    assert {line["stream"] for line in body["lines"]} == {"stderr"}
+    assert body["last"] == body["lines"][-1]["id"]
+    after = _get(browser, f"/api/v1/jobs/{job}/output", after=body["last"])
+    assert after.json()["lines"] == []
+    unchanged = browser.client.get(
+        f"/api/v1/jobs/{job}/output?after={body['last']}", HTTP_IF_NONE_MATCH=after["ETag"]
+    )
+    assert unchanged.status_code == 304
+    typed = _get(browser, "/api/v1/type/job", job=job, output="true").json()
+    assert typed["output"]["lines"] == body["lines"]
+    browser.sign_in("ben")
+    # Ben sees the job, as in `dir job`, but not what its process wrote.
+    assert _get(browser, f"/api/v1/jobs/{job}").status_code == 200
+    for refused in (
+        _get(browser, f"/api/v1/jobs/{job}/output"),
+        _get(browser, "/api/v1/type/job", job=job, output="true"),
+    ):
+        assert (refused.status_code, _error(refused)["exit_code"]) == (403, 5)
+    missing = _get(browser, "/api/v1/jobs/99/output")
+    assert missing.status_code == 404
+
+
+def test_the_last_day_is_polled_minute_by_minute(web: WebFactory) -> None:
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in("ben")  # every account sees it, as `status`
+    assert _get(browser, "/api/v1/activity").json() == {
+        "schema_version": 1,
+        "samples": [],
+        "last": None,
+    }
+    browser.site.parts.record_activity()
+    first = _get(browser, "/api/v1/activity").json()
+    (sample,) = first["samples"]
+    assert sample["at"] == first["last"]
+    assert sample["jobs_running"] == 0
+    newer = _get(browser, "/api/v1/activity", after=first["last"])
+    assert newer.json() == {"schema_version": 1, "samples": [], "last": first["last"]}
+    for wrong in ("yesterday", "2026-10-29T12:00:00"):  # a time without its zone is unclear
+        refused = _get(browser, "/api/v1/activity", after=wrong)
+        assert (refused.status_code, _error(refused)["argument"]) == (400, "after")
+    status = _get(browser, "/api/v1/status").json()["last_day"]
+    assert status["minutes"] == 1
+    assert len(status["jobs"]) == 24
+
+
+def test_a_backup_is_made_verified_and_restored_after_the_confirmation(
+    web: WebFactory,
+) -> None:
+    """The backups page of the app does this through the API (BAK-01, BAK-04)."""
+    browser = web()
+    browser.sign_in()
+    assert _post(browser, "/api/v1/backup").status_code == 202
+    browser.wait()
+    listed = _get(browser, "/api/v1/dir/backup").json()
+    (backup,) = listed["backups"]
+    assert listed["folder"]
+    account_model().objects.create_user("later", password=PASSWORD)  # not in the backup
+    checked = _post(browser, "/api/v1/verify", {"name": backup["name"]})
+    browser.wait()
+    assert _get(browser, checked["Location"]).json()["job"]["state"] == "finished"
+    preview = _post(browser, "/api/v1/restore", {"name": backup["name"], "dry_run": True})
+    assert preview.status_code == 200
+    unconfirmed = _post(browser, "/api/v1/restore", {"name": backup["name"]})
+    assert unconfirmed.status_code in {400, 403}
+    assert _confirm(browser).status_code == 204
+    restored = _post(browser, "/api/v1/restore", {"name": backup["name"], "confirm": True})
+    assert restored.status_code == 202
+    browser.wait()
+    # Django closes its connection after each request of the server; the next one opens the
+    # restored file. Django's test client keeps it open, so the test closes it.
+    from django.db import connections  # noqa: PLC0415 - after setup
+
+    connections.close_all()
+    assert not account_model().objects.filter(username="later").exists()
+
+
+def test_the_audit_log_names_the_value_before_and_after_for_administrators(
+    web: WebFactory,
+) -> None:
+    """LOG-14: `set` through the API lands with its change; `dir audit` reads it back."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in()
+    version = _get(browser, "/api/v1/set", key="log.level").headers["ETag"]
+    change = {"key": "log.level", "value": "debug"}
+    assert _post(browser, "/api/v1/set", change, if_match=version).status_code == 200
+    body = _get(browser, "/api/v1/dir/audit", command="set", limit=1).json()
+    (entry,) = body["entries"]
+    assert (entry["actor"], entry["way"], entry["command"], entry["exit_code"]) == (
+        "anna",
+        "api",
+        "set",
+        0,
+    )
+    assert entry["changes"] == [{"subject": "log.level", "before": "info", "after": "debug"}]
+    assert _get(browser, "/api/v1/dir/audit", user="ben").json()["entries"] == []
+    browser.sign_in("ben")
+    assert _get(browser, "/api/v1/dir/audit").status_code == 403
+
+
+def test_the_browsers_web_vitals_are_counted_for_the_metrics(web: WebFactory) -> None:
+    """LOG-13: any account reports; `/metrics` and `dir metric` show them to administrators."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in("ben")
+    meter = browser.site.parts.metrics
+    meter.meter.take()
+    vitals = [
+        {"name": "LCP", "value": 1800, "rating": "good"},
+        {"name": "CLS", "value": 0.25, "rating": "poor"},
+    ]
+    reported = _post(browser, "/api/v1/vitals", {"vitals": vitals})
+    assert (reported.status_code, reported.content) == (204, b"")
+    for wrong in (
+        {"vitals": [{"name": "XYZ", "value": 1, "rating": "good"}]},
+        {"vitals": [{"name": "LCP", "value": -1, "rating": "good"}]},
+        {"vitals": [{"name": "LCP", "value": True, "rating": "good"}]},
+        {"vitals": [{"name": "LCP", "value": 1, "rating": "fine"}]},
+        {"vitals": [vitals[0]] * 21},
+        {"vitals": vitals, "more": 1},
+    ):
+        refused = _post(browser, "/api/v1/vitals", wrong)
+        assert refused.status_code == 400, wrong
+    meter.flush()
+    browser.sign_in()
+    series = _get(browser, "/api/v1/dir/metric", name="web_vital").json()["series"]
+    assert [(s["labels"], s["count"], s["total"]) for s in series] == [
+        ({"name": "CLS", "rating": "poor"}, 1, 0.25),
+        ({"name": "LCP", "rating": "good"}, 1, 1800.0),
+    ]
+    text = browser.client.get("/metrics").content.decode()
+    assert 'myprog_web_vitals_total{name="LCP",rating="good"} 1' in text.replace(
+        browser.site.app.program.name, "myprog"
+    )
+    assert re.search(r'_web_vitals_value_total\{name="LCP",rating="good"\} 1\.800000', text)
+    assert re.search(r'_web_vitals_value_max\{name="CLS",rating="poor"\} 0\.250000', text)
+
+
+def test_errors_of_the_interface_go_to_the_log_with_an_error_id(
+    web: WebFactory, events: pytest.LogCaptureFixture
+) -> None:
+    """LOG-05, LOG-10: any account reports; each error is logged with an ID, without queries."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in("ben")
+    error = {
+        "kind": "rejection",
+        "message": "TypeError: fetch(/api/v1/x?token=abc) failed",
+        "stack": "TypeError: failed\n    at view (/static/build/vue/app.js:1:2)",
+        "page": "/app/jobs?state=failed",
+    }
+    reported = _post(browser, "/api/v1/errors", {"errors": [error, {**error, "kind": "vue"}]})
+    assert reported.status_code == 200
+    body = reported.json()
+    assert body["schema_version"] == 1
+    records = [vars(record) for record in events.records if record.msg is Event.BROWSER_ERROR]
+    assert [record["error_id"] for record in records] == body["error_ids"]
+    assert all(re.fullmatch(r"E-[0-9A-F]{4}", error_id) for error_id in body["error_ids"])
+    first = records[0]
+    assert (first["kind"], first["user"], first["page"]) == ("rejection", "ben", "/app/jobs")
+    assert first["error"] == "TypeError: fetch(/api/v1/x) failed"
+    assert not any(word in str(record) for word in ("token", "state") for record in records)
+    for wrong in ({"errors": [{**error, "kind": "warning"}]}, {"errors": [error] * 6}, {"more": 1}):
+        refused = _post(browser, "/api/v1/errors", wrong)
+        assert refused.status_code == 400, wrong
+
+
+def test_every_account_reads_what_the_page_about_shows(web: WebFactory) -> None:
+    """LIC-01, CLI-05: the program, the Aquarium template, Python and the banner."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in("ben")
+    body = _get(browser, "/api/v1/about").json()
+    assert (body["schema_version"], body["name"], body["license"]) == (1, "aquarium", "MIT")
+    assert body["aquarium"]["version"] == "1.0.0"
+    assert body["aquarium"]["copyright"].startswith("Copyright (c) 2026 Andreas Manz")
+    assert body["banner"].endswith("\n><(((o> built with Aquarium")

@@ -2,12 +2,12 @@
 // asks for the own password, which goes to POST /api/v1/confirmation (SEC-09).
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type CommandInfo, commands } from "../../src/api/generated";
 import AppFeedback from "../../src/app/AppFeedback.vue";
 import { type Confirmation, runConfirmed, useFeedback } from "../../src/app/feedback";
 import { server } from "../server";
-import { mountPart, unmountAll } from "./mount";
+import { enabled, mountPart, shown, typeInto, unmountAll } from "./mount";
 
 afterEach(() => {
   unmountAll();
@@ -20,15 +20,11 @@ const REQUEST = {
   danger: true,
 };
 
-function button(label: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll<HTMLButtonElement>(".modal button")].find(
-    (element) => element.textContent?.trim() === label,
-  );
-  if (found === undefined) {
-    throw new Error(`no button ${label}`);
-  }
-  return found;
-}
+/** The dialog's button `label`, once the dialog is open. */
+const button = (label: string) => shown<HTMLButtonElement>(".modal button", label);
+
+/** The same, once it can be pressed. */
+const pressable = (label: string) => enabled(".modal button", label);
 
 async function dialog() {
   await mountPart(AppFeedback);
@@ -55,13 +51,10 @@ describe("runConfirmed", () => {
       },
       (preview) => [`It ${preview} nightly.`],
     );
-    await flushPromises();
-    expect(document.querySelector(".modal-title")?.textContent).toBe("Delete schedule");
-    expect(document.querySelector(".modal li")?.textContent?.trim()).toBe(
-      "It would delete nightly.",
-    );
-    expect(button("Delete").className).toContain("btn-danger");
-    button("Delete").click();
+    expect((await shown(".modal-title")).textContent).toBe("Delete schedule");
+    await shown(".modal li", "It would delete nightly.");
+    expect((await button("Delete")).className).toContain("btn-danger");
+    (await pressable("Delete")).click();
     expect(await done).toBe("deleted");
     expect(calls).toEqual([{ dry_run: true }, { confirm: true }]);
   });
@@ -70,8 +63,7 @@ describe("runConfirmed", () => {
     const calls: Confirmation[] = [];
     await dialog();
     const done = runConfirmed(commands.delSchedule, REQUEST, async (flags) => calls.push(flags));
-    await flushPromises();
-    button("Cancel").click();
+    (await pressable("Cancel")).click();
     expect(await done).toBeNull();
     expect(calls).toEqual([{ dry_run: true }]);
   });
@@ -81,11 +73,12 @@ describe("runConfirmed", () => {
     void runConfirmed(commands.delSchedule, REQUEST, async () => {
       throw new TypeError("Failed to fetch");
     });
-    await flushPromises();
-    expect(document.querySelector(".modal .alert")?.textContent).toContain(
-      "The server cannot be reached.",
+    await vi.waitFor(() =>
+      expect(document.querySelector(".modal .alert")?.textContent).toContain(
+        "The server cannot be reached.",
+      ),
     );
-    expect(button("Delete").disabled).toBe(true);
+    expect((await button("Delete")).disabled).toBe(true);
   });
 
   it("asks for the own password first, and runs only when it is right", async () => {
@@ -113,21 +106,17 @@ describe("runConfirmed", () => {
       async (flags) => flags,
       () => ["ben goes."],
     );
-    await flushPromises();
-    const field = document.querySelector<HTMLInputElement>(".modal input[type=password]");
-    expect(field?.autocomplete).toBe("current-password");
-    button("Delete").click();
+    const field = await shown<HTMLInputElement>(".modal input[type=password]");
+    expect(field.autocomplete).toBe("current-password");
+    (await pressable("Delete")).click();
     await flushPromises();
     expect(document.querySelector(".modal .invalid-feedback")?.textContent).toBe(
       "Please fill this in.",
     );
-    for (const password of ["wrong", "right"]) {
-      if (field !== null) {
-        field.value = password;
-        field.dispatchEvent(new Event("input"));
-      }
-      button("Delete").click();
-      await flushPromises();
+    for (const [index, password] of ["wrong", "right"].entries()) {
+      typeInto(field, password);
+      (await pressable("Delete")).click();
+      await vi.waitFor(() => expect(sent).toHaveLength(index + 1));
     }
     expect(sent).toEqual([{ password: "wrong" }, { password: "right" }]);
     expect(await done).toEqual({ confirm: true });
@@ -140,7 +129,7 @@ describe("notify", () => {
     const feedback = useFeedback();
     feedback.notify("Saved.");
     feedback.notify("Failed.", "danger");
-    await flushPromises();
+    await shown(".toast", "Failed.");
     const toasts = [...document.querySelectorAll(".toast")];
     expect(toasts.map((toast) => toast.textContent?.trim())).toEqual(["Saved.", "Failed."]);
     expect(toasts.map((toast) => toast.getAttribute("role"))).toEqual(["status", "alert"]);

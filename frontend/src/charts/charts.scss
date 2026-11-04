@@ -1,0 +1,15 @@
+// The charts on the tokens of ui.json (block charts): a fixed height, so that the page does not jump while a chart
+// loads; the table of its data below it.
+
+.chart-frame {
+  margin-bottom: 1.5rem;
+
+  .chart {
+    height: 16rem;
+  }
+
+  .chart-table {
+    max-height: 20rem;
+    overflow-y: auto;
+  }
+}

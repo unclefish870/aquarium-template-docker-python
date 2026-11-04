@@ -19,25 +19,33 @@ _NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 # A value cannot end its declaration or the rule (CSS injection).
 _UNSAFE = re.compile(r"[;{}<>\\\n\r]")
 _COLOR = re.compile(r"#[0-9a-f]{6}", re.IGNORECASE)
+# The named colors of avatars, tags and charts: color-palette-1 to color-palette-8.
+PALETTE = tuple(f"color-palette-{number}" for number in range(1, 9))
+
+# The theme colors of Tabler's components: each is text on the background and the surface, text on
+# its own light shade (badges, alerts) and the fill of a button with the accent's text color on it.
+TONES = ("color-accent", "color-muted", "color-ok", "color-info", "color-warning", "color-error")
+# The suffix of a light shade: the color at this share on the background, and on the surface; a
+# pair counts the weaker of the two.
+LIGHT = "-lt"
+_LIGHT_SHARE = 0.1
 
 # The colors the interface puts on top of each other, with their least contrast: 4.5:1 for text,
-# 3:1 for the borders of controls, message bars and the focus ring (WCAG 2.2, 1.4.3 and 1.4.11).
+# 3:1 for the borders of controls, the focus ring and the palette in charts (WCAG 2.2, 1.4.3 and
+# 1.4.11). An avatar writes its initials in the accent's text color on a palette color.
 CHECKED: tuple[tuple[str, str, float], ...] = (
     ("color-text", "color-background", 4.5),
     ("color-text", "color-surface", 4.5),
-    ("color-muted", "color-background", 4.5),
-    ("color-muted", "color-surface", 4.5),
-    ("color-accent", "color-background", 4.5),
-    ("color-accent", "color-surface", 4.5),
-    ("color-accent-text", "color-accent", 4.5),
-    ("color-accent-text", "color-error", 4.5),
-    ("color-error", "color-background", 4.5),
-    ("color-error", "color-surface", 4.5),
-    ("color-ok", "color-surface", 3.0),
+    *((tone, "color-background", 4.5) for tone in TONES),
+    *((tone, "color-surface", 4.5) for tone in TONES),
+    *((tone, f"{tone}{LIGHT}", 4.5) for tone in TONES),
+    *(("color-accent-text", tone, 4.5) for tone in TONES),
     ("color-control", "color-background", 3.0),
     ("color-control", "color-surface", 3.0),
     ("color-focus", "color-background", 3.0),
     ("color-focus", "color-surface", 3.0),
+    *(("color-accent-text", color, 4.5) for color in PALETTE),
+    *((color, "color-surface", 3.0) for color in PALETTE),
 )
 
 
@@ -133,11 +141,34 @@ def contrasts(theme: Theme) -> list[Contrast]:
     if theme.dark:
         schemes.append(("dark", {**theme.tokens, **theme.dark}))
     return [
-        Contrast(front, back, scheme, contrast(values[front], values[back]), minimum)
+        Contrast(front, back, scheme, ratio, minimum)
         for scheme, values in schemes
         for front, back, minimum in CHECKED
-        if front in values and back in values
+        if (ratio := _contrast_in(values, front, back)) is not None
     ]
+
+
+def _contrast_in(values: Mapping[str, str], front: str, back: str) -> float | None:
+    """The contrast of two tokens, `back` possibly a light shade; None when a token is missing."""
+    if front not in values:
+        return None
+    if back in values:
+        return contrast(values[front], values[back])
+    color = values.get(back.removesuffix(LIGHT))
+    behind = [values[name] for name in ("color-background", "color-surface") if name in values]
+    if not back.endswith(LIGHT) or color is None or not behind:
+        return None
+    return min(contrast(values[front], _shade(color, under)) for under in behind)
+
+
+def _shade(color: str, behind: str) -> str:
+    """A color at the share of a light shade over another, as the browser blends it."""
+    mixed = (
+        _LIGHT_SHARE * int(color[index : index + 2], 16)
+        + (1 - _LIGHT_SHARE) * int(behind[index : index + 2], 16)
+        for index in (1, 3, 5)
+    )
+    return "#" + "".join(f"{round(channel):02x}" for channel in mixed)
 
 
 def contrast(first: str, second: str) -> float:

@@ -1,18 +1,20 @@
 <script setup lang="ts">
 // The dialog of confirm() (UI-07): what the dry run found, then the question; for a command marked
 // `reauthenticate` with the own password, which goes to POST /api/v1/confirmation first (SEC-09). Wrong
-// passwords count in the sign-in throttle; the server's message says how long to wait.
+// passwords count in the sign-in throttle; the server's message says how long to wait. A value the command changes
+// shows before and after, word by word.
 import { BAlert, BButton, BFormGroup, BFormInput, BModal, BPlaceholder } from "bootstrap-vue-next";
 import { computed, ref, shallowRef, useId, watch } from "vue";
 import { confirmation, confirmationInput } from "../api/generated";
-import { problem, useFeedback } from "./feedback";
+import WordDiff from "../components/WordDiff.vue";
+import { type PreviewLine, problem, useFeedback } from "./feedback";
 import { useForm } from "./form";
 import { useTexts } from "./session";
 
 const feedback = useFeedback();
 const { t } = useTexts();
 const id = useId();
-const lines = shallowRef<readonly string[] | null>(null);
+const lines = shallowRef<readonly PreviewLine[] | null>(null);
 const failed = ref<string | null>(null);
 const form = useForm(confirmationInput, { password: "" }, (values) => confirmation(values));
 
@@ -76,8 +78,13 @@ function closed(shown: boolean): void {
           {{ failed }}
         </BAlert>
         <ul v-else-if="lines !== null && lines.length > 0" class="mb-0">
-          <li v-for="line in lines" :key="line">
-            {{ line }}
+          <li v-for="(line, index) in lines" :key="index">
+            <template v-if="typeof line === 'string'">
+              {{ line }}
+            </template>
+            <template v-else>
+              <code>{{ line.label }}</code>: <WordDiff :before="line.before" :after="line.after" />
+            </template>
           </li>
         </ul>
         <p v-else-if="lines !== null" class="mb-0">

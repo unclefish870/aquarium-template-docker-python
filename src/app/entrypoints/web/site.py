@@ -7,8 +7,11 @@ framework reaches.
 import inspect
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from app.entrypoints.application import Application, perform
@@ -19,7 +22,9 @@ from app.entrypoints.web.throttle_store import DatabaseThrottleStore
 from app.kernel.errors import AppError, NotAllowedError, new_error_id
 from app.kernel.events import Event
 from app.kernel.requester import Requester
+from app.modules.accounts import Preferences
 from app.modules.jobs import CONTINUING, QueueFigures
+from app.modules.system import ActivityList
 from app.platform.audit import Way
 from app.platform.call_limit import CallLimit
 from app.platform.event_table import EventTable
@@ -31,10 +36,9 @@ from app.platform.secrets import SecretRegistry
 
 logger = logging.getLogger(__name__)
 
-# Settings the running interface applies at once; every other change needs a restart.
-LIVE_SETTINGS = frozenset({"ui.language"})
-# How many of the newest events the status page and the Vue app show (LOG-09).
-SHOWN_EVENTS = 200
+
+# The language of the signed-in account of the request this thread answers; empty outside one.
+_SPOKEN: ContextVar[str] = ContextVar("spoken", default="")
 
 
 class SecondFactorCheck(Protocol):
@@ -75,7 +79,10 @@ class WebParts:
         queue_figures: The length of the queue and the jobs' run times, for `/metrics`.
         housekeeping: Removes the program's old data (DAT-17); the worker process calls it at
             intervals.
-        live: The settings as the file says now, for those that apply at once (`LIVE_SETTINGS`).
+        live: The settings as the program database says now, for those that apply at once.
+        record_activity: Measures this minute (UI-13); the worker process calls it every minute.
+        activity: The measured minutes after a given one, for the status page.
+        preferences: What an account chose for itself, or what its role or the program sets.
         second_factor: The sign-in's second step; `None` without two-factor sign-in.
     """
 
@@ -89,6 +96,9 @@ class WebParts:
     queue_figures: Callable[[], QueueFigures]
     housekeeping: Callable[[], None]
     live: LiveSettings
+    record_activity: Callable[[], None]
+    activity: Callable[[datetime | None], ActivityList]
+    preferences: Callable[[str], Preferences]
     second_factor: SecondFactorCheck | None = None
 
 
@@ -131,14 +141,24 @@ class Site:
 
     @property
     def translator(self) -> Translator:
-        """The texts in the interface's language, as the settings file says now (`ui.language`).
+        """The texts in the language of the request's account, else the program's (`ui.language`).
 
-        A new language applies in every worker at once, wherever it was set.
+        The account's language comes from `speaking`, around a signed-in request; the program's as
+        the stored settings say now, so that a new language applies in every worker at once.
         """
-        language = self.parts.live.current().ui.language
+        language = _SPOKEN.get() or self.parts.live.current().ui.language
         if language != self._translator.language:
-            self._translator = self._translator.with_language(language)
+            return self._translator.with_language(language)
         return self._translator
+
+    @contextmanager
+    def speaking(self, account: str) -> Iterator[str]:
+        """Answers a request of the account in its language (UI-08); yields the language."""
+        token = _SPOKEN.set(self.parts.preferences(account).language)
+        try:
+            yield _SPOKEN.get()
+        finally:
+            _SPOKEN.reset(token)
 
     def call[T](
         self,
@@ -249,7 +269,7 @@ class Site:
         text, error_id = self.failure(error)
         if error_id is None:
             return text
-        return f"{text} ({self._translator.text('error.id', error_id=error_id)})"
+        return f"{text} ({self.translator.text('error.id', error_id=error_id)})"
 
     def failure(self, error: Exception) -> tuple[str, str | None]:
         """Logs an error like the CLI does; returns its message and its error ID apart, for the API.
@@ -257,7 +277,7 @@ class Site:
         Returns:
             The translated message, and the error ID, `None` for a rejected input.
         """
-        t = self._translator
+        t = self.translator
         if isinstance(error, AppError):
             fields = {"error": error.message_key, **as_fields(error.params)}
             text = t.text(f"error.{error.message_key}", **error.params)

@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
+from datetime import datetime
 from typing import Protocol
 
 from app.modules.jobs.domain.job import (
@@ -99,7 +100,7 @@ class JobStore(Protocol):
         """Returns the exit codes of the failed items."""
         ...
 
-    def jobs(
+    def jobs(  # noqa: PLR0913 - the options of `dir job`
         self,
         state: JobState | None,
         limit: int | None,
@@ -107,6 +108,7 @@ class JobStore(Protocol):
         after: int | None = None,
         oldest_first: bool = False,
         schedule: str | None = None,
+        ended: tuple[datetime | None, datetime | None] = (None, None),
     ) -> tuple[JobSummary, ...]:
         """Returns jobs, newest first, optionally only those in one state.
 
@@ -116,6 +118,8 @@ class JobStore(Protocol):
             after: Only jobs behind this number in the order, for the next page.
             oldest_first: The oldest job first.
             schedule: Only the runs of this schedule.
+            ended: Only jobs that ended at or after the first time and before the second; a
+                side that is `None` is open. With either, waiting and running jobs are left out.
         """
         ...
 

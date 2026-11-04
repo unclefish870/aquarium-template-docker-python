@@ -84,6 +84,13 @@ def test_arguments_never_reuse_global_option_names(command: Command) -> None:
     assert not set(names) & GLOBAL_NAMES
 
 
+def test_arguments_never_take_the_names_the_ways_of_a_call_pass_themselves(
+    command: Command,
+) -> None:
+    """The web, the API and the jobs pass these beside the arguments (`Site.call`, `perform`)."""
+    assert not {a.parameter for a in command.arguments} & {"requester", "confirmed", "way"}
+
+
 def test_choices_only_on_choice_arguments_and_flags_never_positional(command: Command) -> None:
     for argument in command.arguments:
         assert bool(argument.choices) == (argument.kind is Kind.CHOICE)

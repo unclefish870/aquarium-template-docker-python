@@ -19,9 +19,19 @@ from typing import Protocol
 from app.kernel.errors import ConfigError
 from app.platform.files import atomic_file
 
-# Only the program's own files; no inline scripts or styles, no frames (SEC-08, UI-03).
+# The two inline styles the interface needs, by the SHA-256 of their fixed text: Number-Flow's
+# stylesheet in the shadow DOM of a rolling figure, and the style element of the list of
+# BootstrapVueNext's autocomplete (reka-ui), which hides its scroll bars. Nothing else, no style
+# attributes; frontend/tests/app/inline-styles.test.ts computes both from the packages.
+INLINE_STYLES = (
+    "'sha256-HR6/MuuYfB8aijiNP5MPm3YOR8WqVmL7UkE3Q8OslTs='",
+    "'sha256-0sLsI2a+NIcumVvBF9zD/ArGqlZR2xfnxsALPmK7nj8='",
+)
+# Only the program's own files; no inline scripts, no inline styles but the two above, no frames
+# (SEC-08, UI-03).
 CONTENT_SECURITY_POLICY: dict[str, tuple[str, ...]] = {
     "default-src": ("'self'",),
+    "style-src": ("'self'", *INLINE_STYLES),
     "base-uri": ("'none'",),
     "form-action": ("'self'",),
     "frame-ancestors": ("'none'",),

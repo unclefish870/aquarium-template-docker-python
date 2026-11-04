@@ -1,126 +1,78 @@
-"""The sign-in pages (UI-03): the first account, the sign-in with its second factor, the sign-out.
+"""The sign-in (UI-03, SEC-09): the first account, the sign-in with its second factor, the sign-out.
 
-Django renders them with htmx: a form sends itself with htmx and gets back the part of the page
-that changes, with its message or the next step, or `HX-Redirect` into the app. Without htmx the
-same forms work as ordinary ones. Failed attempts of every step wait longer each time (SEC-09).
+The pages `/setup` and `/login` are Vue islands (islands.py); their forms call the endpoints here,
+which belong to the HTTP API and answer JSON with a schema in the OpenAPI document (UI-18).
+Django keeps everything that decides: the session, the CSRF check, the sign-in throttle, the
+second factor and the password rules. Failed attempts of every step wait longer each time
+(SEC-09). Signing out is a form of the Vue app; it leads to the island `/logged-out`.
 """
 
 import logging
 import time  # aquarium:block two-factor
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import wraps
+from http import HTTPStatus
 
-from django.contrib import messages
 from django.contrib.auth import authenticate
 from django.contrib.auth import login as sign_in
 from django.contrib.auth import logout as sign_out
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
-from django.shortcuts import render
+from django.http import HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
+from django.shortcuts import resolve_url
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_POST, require_safe
 
 from app.entrypoints.web.accounts import client
-from app.entrypoints.web.middleware import redirect
+from app.entrypoints.web.api import SCHEMA_VERSION, refusal, request_values
+from app.entrypoints.web.api_answers import COMPACT, error_json
+from app.entrypoints.web.api_calls import RequestError, exit_code_of
 from app.entrypoints.web.models import Account
 from app.entrypoints.web.protection import code_matches
 from app.entrypoints.web.serve import forget_setup_code
-from app.entrypoints.web.settings import PASSWORD_MINIMUM
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
-from app.kernel.errors import AppError  # aquarium:block two-factor
+from app.kernel.errors import AppError
 from app.kernel.events import Event
-from app.kernel.requester import Requester  # aquarium:block two-factor
+from app.kernel.requester import Requester
+from app.modules.accounts import (
+    SIGN_OUT_KEY,
+    two_factor,  # aquarium:block two-factor
+)
+from app.modules.backup import BackupInfo, BackupList
+from app.modules.jobs import JobState
 
-# aquarium:begin block two-factor
-from app.modules.accounts.two_factor import TwoFactorReport, TwoFactorSetup
-from app.platform.qr import path as qr_path
-
-# aquarium:end block two-factor
 logger = logging.getLogger(__name__)
 
 # Where a sign-in leads without `next`.
 APP = "/app/"
 # Pages a sign-in never leads back to.
-_NOT_NEXT = ("/login", "/setup", "/logout")
+_NOT_NEXT = ("/login", "/setup", "/logout", "/logged-out")
+# The page after signing out; it tells why (islands.py).
+LOGGED_OUT = "/logged-out"
+# What the sign-out tells the browser to forget: the pages it kept (UI-03).
+CLEAR_SITE_DATA = '"cache"'
 # aquarium:begin block two-factor
 # The sign-in between the password and the second factor, in the session.
 _PENDING = "aquarium_sign_in"
 # How long the second step waits for its code.
 PENDING_SECONDS = 300
-# Screen pixels per module of the QR code.
-QR_PIXELS = 4
 # aquarium:end block two-factor
+# Who queued the restore of the setup: no account exists yet; the audit log names the setup.
+SETUP = Requester("(setup)", admin=True)
+# The states of a restore the setup waits for; the job's other states are `running`.
+_ENDED = {JobState.FINISHED, JobState.FAILED, JobState.STOPPED}
 
 type Values = Mapping[str, object]
+type View = Callable[..., HttpResponseBase]
 
 
-@require_http_methods(["GET", "HEAD", "POST"])
-def login(request: HttpRequest) -> HttpResponseBase:
-    """Signs in with name and password, then with the second factor if there is one (SEC-09)."""
-    if not Account.objects.exists():
-        return redirect(request, "setup")
-    if request.method != "POST":  # HEAD too
-        if request.user.is_authenticated:
-            return redirect(request, _next(request))
-        return _sign_in_step(request, {"step": "password", "next": _next(request)})
-    web = site(request)
-    # aquarium:begin block two-factor
-    step = _SECOND_STEPS.get(request.POST.get("step", ""))
-    if step is not None:
-        return step(request, web)
-    # aquarium:end block two-factor
-    return _password(request, web)
-
-
-def _password(request: HttpRequest, web: Site) -> HttpResponse:
-    address = client(request)
-    name = request.POST.get("username", "")
-    values = {"step": "password", "next": _next(request), "username": name}
-    wait = web.throttle.wait(address)
-    if wait:
-        return _sign_in_step(request, {**values, "wait": wait}, status=429)
-    account = authenticate(request, username=name, password=request.POST.get("password", ""))
-    if not isinstance(account, Account):
-        web.throttle.failed(address)
-        logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "login"})
-        wrong = web.translator.text("web.django.login.wrong")
-        return _sign_in_step(request, {**values, "errors": [wrong]}, status=401)
-    # aquarium:begin block two-factor
-    second = _second_step(request, web, account)
-    if second is not None:
-        web.throttle.passed(address)  # the failures count on in the second step
-        return second
-    # aquarium:end block two-factor
-    _signed_in(request, web, account)
-    return redirect(request, str(values["next"]))
-
-
-def _signed_in(request: HttpRequest, web: Site, account: Account) -> None:
-    address = client(request)
-    web.throttle.succeeded(address)
-    sign_in(request, account)
-    logger.info(Event.LOGIN_SUCCEEDED, extra={"client": address, "user": account.username})
-
-
-def _sign_in_step(request: HttpRequest, values: Values, status: int = 200) -> HttpResponse:
-    """The sign-in page, or for htmx only its changing part."""
-    return _page(request, "pages/login.html", "pages/parts/sign_in.html", values, status)
-
-
-def _page(
-    request: HttpRequest, page: str, part: str, values: Values, status: int = 200
-) -> HttpResponse:
-    template = part if request.headers.get("HX-Request") else page
-    return render(request, template, values, status=status)
-
-
-def _next(request: HttpRequest) -> str:
-    """Where the sign-in leads: `next` if it is a page of this program, else the app."""
-    target = request.POST.get("next") or request.GET.get("next") or ""
+def next_page(target: object) -> str:
+    """Where a sign-in leads: `target` if it is a page of this program, else the app."""
     if (
-        target.startswith("/")
+        isinstance(target, str)
+        and target.startswith("/")
         and url_has_allowed_host_and_scheme(target, allowed_hosts=None)
         and not target.startswith(_NOT_NEXT)
     ):
@@ -128,8 +80,95 @@ def _next(request: HttpRequest) -> str:
     return APP
 
 
+def _answer(body: Mapping[str, object], status: int = HTTPStatus.OK) -> JsonResponse:
+    return JsonResponse(
+        {"schema_version": SCHEMA_VERSION, **body}, status=status, json_dumps_params=COMPACT
+    )
+
+
+def _step(step: str, target: str, **more: object) -> JsonResponse:
+    """A step of the sign-in (`SignInStep`): the next one, or `done` with the page to open."""
+    body: dict[str, object] = {
+        "step": step,
+        "next": target,
+        "secret": None,
+        "qr": None,
+        "recovery_codes": [],
+    }
+    return _answer(body | more)
+
+
+def _wrong(status: HTTPStatus, text: str, argument: str | None = None) -> JsonResponse:
+    """A refused attempt with the island's own message, at its field."""
+    return error_json(status, text, exit_code_of(status), argument=argument)
+
+
+def _waiting(web: Site, wait: int) -> JsonResponse:
+    """The sign-in throttle: the address waits `wait` seconds (SEC-09)."""
+    return refusal(web, RequestError(HTTPStatus.TOO_MANY_REQUESTS, "api_wait", seconds=wait))
+
+
+def _text(values: Values, name: str) -> str:
+    """A text argument of the body, as the forms send it; the API refuses a missing one."""
+    value = values.get(name)
+    if not isinstance(value, str) or not value:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "api_argument_missing", name, name=name)
+    return value
+
+
+def _calls(view: View) -> View:
+    """Answers a request the API refuses before anything is checked, as every API view does."""
+
+    @wraps(view)
+    def wrapped(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponseBase:
+        try:
+            return view(request, *args, **kwargs)
+        except RequestError as refused:
+            return refusal(site(request), refused)
+
+    return wrapped
+
+
+@require_POST
+@_calls
+def password(request: HttpRequest) -> HttpResponseBase:
+    """The first step: name and password; then the second factor, if there is one (SEC-09)."""
+    web = site(request)
+    values = request_values(request, "POST")
+    name, given = _text(values, "username"), _text(values, "password")
+    target = next_page(values.get("next"))
+    address = client(request)
+    wait = web.throttle.wait(address)
+    if wait:
+        return _waiting(web, wait)
+    account = authenticate(request, username=name, password=given)
+    if not isinstance(account, Account):
+        web.throttle.failed(address)
+        logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "login"})
+        wrong = web.translator.text("web.django.login.wrong")
+        return _wrong(HTTPStatus.UNAUTHORIZED, wrong, "password")
+    # aquarium:begin block two-factor
+    second = _second_step(request, web, account, target)
+    if second is not None:
+        web.throttle.passed(address)  # the failures count on in the second step
+        return second
+    # aquarium:end block two-factor
+    _signed_in(request, web, account)
+    return _step("done", target)
+
+
+def _signed_in(request: HttpRequest, web: Site, account: Account) -> None:
+    address = client(request)
+    web.throttle.succeeded(address)
+    request.session.pop(SIGN_OUT_KEY, None)  # why an earlier session ended
+    sign_in(request, account)
+    logger.info(Event.LOGIN_SUCCEEDED, extra={"client": address, "user": account.username})
+
+
 # aquarium:begin block two-factor
-def _second_step(request: HttpRequest, web: Site, account: Account) -> HttpResponse | None:
+def _second_step(
+    request: HttpRequest, web: Site, account: Account, target: str
+) -> JsonResponse | None:
     """The step after the right password: the code, or the setup an administrator must do first.
 
     Returns `None` if the account signs in with its password alone. The password just typed
@@ -139,24 +178,26 @@ def _second_step(request: HttpRequest, web: Site, account: Account) -> HttpRespo
     if check is None:
         return None
     if check.required(account.username):
-        _remember(request, account, enroll=False)
-        return _sign_in_step(request, {"step": "code"})
+        _remember(request, account, target, enroll=False)
+        return _step("code", target)
     if account.is_staff and web.app.settings.web.two_factor_admins:
-        _remember(request, account, enroll=True)
+        _remember(request, account, target, enroll=True)
         setup = web.call(
-            TwoFactorSetup, "new_two-factor", requester=_own(request, account), confirmed=True
+            two_factor.TwoFactorSetup,
+            "new_two-factor",
+            requester=_own(request, account),
+            confirmed=True,
         )
-        side, dark = qr_path(setup.uri)
-        qr = {"side": side, "path": dark, "pixels": side * QR_PIXELS}
-        return _sign_in_step(request, {"step": "enroll", "secret": setup.secret, "qr": qr})
+        qr = {"side": setup.qr_side, "path": setup.qr_path}
+        return _step("enroll", target, secret=setup.secret, qr=qr)
     return None
 
 
-def _remember(request: HttpRequest, account: Account, *, enroll: bool) -> None:
+def _remember(request: HttpRequest, account: Account, target: str, *, enroll: bool) -> None:
     request.session[_PENDING] = {
         "user": account.username,
         "at": time.time(),
-        "next": _next(request),
+        "next": target,
         "enroll": enroll,
     }
 
@@ -170,28 +211,25 @@ def _pending(request: HttpRequest, *, enroll: bool) -> tuple[Account, str] | Non
     if not isinstance(at, float) or not 0 <= time.time() - at <= PENDING_SECONDS:
         return None
     account = Account.objects.filter(username=pending.get("user"), is_active=True).first()
-    return None if account is None else (account, str(pending.get("next", APP)))
+    return None if account is None else (account, next_page(pending.get("next")))
 
 
-def _expired(request: HttpRequest, web: Site) -> HttpResponse:
-    stale = request.session.pop(_PENDING, None)
-    # Where the sign-in was going, checked by `_next` when the first step stored it.
-    target = stale.get("next") if isinstance(stale, dict) else None
-    errors = [web.translator.text("web.two_factor.expired")]
-    context = {
-        "step": "password",
-        "errors": errors,
-        "next": target if isinstance(target, str) else APP,
-    }
-    return _sign_in_step(request, context, status=401)
+def _expired(request: HttpRequest, web: Site) -> JsonResponse:
+    """The second step came too late, or without the first: the island starts again."""
+    request.session.pop(_PENDING, None)
+    return _wrong(HTTPStatus.UNAUTHORIZED, web.translator.text("web.two_factor.expired"))
 
 
 def _own(request: HttpRequest, account: Account) -> Requester:
     return Requester(account.username, admin=account.is_staff, session=request.session.session_key)
 
 
-def _code(request: HttpRequest, web: Site) -> HttpResponse:
+@require_POST
+@_calls
+def code(request: HttpRequest) -> HttpResponseBase:
     """The second step: a code of the authenticator app, or a recovery code."""
+    web = site(request)
+    given = _text(request_values(request, "POST"), "code")
     pending = _pending(request, enroll=False)
     check = web.parts.second_factor
     if pending is None or check is None:
@@ -200,23 +238,26 @@ def _code(request: HttpRequest, web: Site) -> HttpResponse:
     address = client(request)
     wait = web.throttle.wait(address)
     if wait:
-        return _sign_in_step(request, {"step": "code", "wait": wait}, status=429)
-    if not check(account.username, request.POST.get("code", "")):
+        return _waiting(web, wait)
+    if not check(account.username, given):
         web.throttle.failed(address)
         logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "second_factor"})
         wrong = web.translator.text("web.two_factor.wrong")
-        return _sign_in_step(request, {"step": "code", "errors": [wrong]}, status=401)
+        return _wrong(HTTPStatus.UNAUTHORIZED, wrong, "code")
     del request.session[_PENDING]
     _signed_in(request, web, account)
-    return redirect(request, target)
+    return _step("done", target)
 
 
-def _enroll(request: HttpRequest, web: Site) -> HttpResponse:
+@require_POST
+@_calls
+def enroll(request: HttpRequest) -> HttpResponseBase:
     """The setup an administrator must do: switches the second factor on with its first code.
 
-    htmx swaps only the code's form, so that the QR code stays; after the first code it shows the
-    recovery codes, once, in place of the whole step.
+    Signed in then; the answer holds the recovery codes, shown once.
     """
+    web = site(request)
+    given = _text(request_values(request, "POST"), "code")
     pending = _pending(request, enroll=True)
     if pending is None:
         return _expired(request, web)
@@ -224,97 +265,108 @@ def _enroll(request: HttpRequest, web: Site) -> HttpResponse:
     address = client(request)
     wait = web.throttle.wait(address)
     if wait:
-        return _sign_in_step(request, {"step": "enroll", "wait": wait}, status=429)
-    code, own = request.POST.get("code", ""), _own(request, account)
+        return _waiting(web, wait)
+    own = _own(request, account)
     try:
-        report = web.call(TwoFactorReport, "edit_two-factor", code, requester=own, confirmed=True)
+        report = web.call(
+            two_factor.TwoFactorReport, "edit_two-factor", given, requester=own, confirmed=True
+        )
     except AppError as error:
         web.throttle.failed(address)
         logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "two_factor_setup"})
-        values = {"step": "enroll", "errors": [web.report(error)]}
-        return _sign_in_step(request, values, status=401)
+        return _wrong(HTTPStatus.UNAUTHORIZED, web.report(error), "code")
     del request.session[_PENDING]
     _signed_in(request, web, account)
-    values = {"step": "recovery", "codes": report.recovery_codes, "next": target}
-    response = _sign_in_step(request, values)
-    if request.headers.get("HX-Request"):
-        response.headers["HX-Retarget"] = response.headers["HX-Reselect"] = "#sign-in"
-    return response
-
-
-_SECOND_STEPS = {"code": _code, "enroll": _enroll}
+    return _step("recovery", target, recovery_codes=list(report.recovery_codes))
 
 
 # aquarium:end block two-factor
-@require_http_methods(["GET", "HEAD", "POST"])
-def setup(request: HttpRequest) -> HttpResponseBase:
-    """Creates the first account, an administrator, as `web.password_setup` allows (PLN-05).
-
-    With the one-time code it goes step by step: the code, then name and password.
-    """
+def _setup_open(web: Site) -> RequestError | None:
+    """Why the setup refuses: an account exists, or only the terminal creates the first one."""
     if Account.objects.exists():
-        return redirect(request, "login")
-    web = site(request)
+        return RequestError(HTTPStatus.CONFLICT, "api_setup_done")
     mode = web.app.settings.web.password_setup
-    values: dict[str, object] = {"mode": mode, "step": mode if mode != "first_visit" else "account"}
-    if request.method != "POST" or mode == "terminal":
-        return _setup_step(request, values)
+    if mode == "terminal":
+        return RequestError(HTTPStatus.FORBIDDEN, "api_setup_terminal")
+    return None
+
+
+def _setup_code(request: HttpRequest, web: Site, values: Values) -> JsonResponse | None:
+    """Checks the one-time code of the setup (PLN-05); `None` if it is right or not needed."""
+    closed = _setup_open(web)
+    if closed is not None:
+        return refusal(web, closed)
     address = client(request)
     wait = web.throttle.wait(address)
     if wait:
-        return _setup_step(request, {**values, "wait": wait}, status=429)
-    code = request.POST.get("code", "")
-    if mode == "code" and not code_matches(web.setup_code, code):
+        return _waiting(web, wait)
+    mode = web.app.settings.web.password_setup
+    if mode != "code":
+        return None
+    given = values.get("code")
+    if not isinstance(given, str) or not code_matches(web.setup_code, given):
         web.throttle.failed(address)
         logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "setup"})
         wrong = web.translator.text("web.setup.wrong_code")
-        return _setup_step(request, {**values, "step": "code", "errors": [wrong]}, status=401)
+        return _wrong(HTTPStatus.UNAUTHORIZED, wrong, "code")
     web.throttle.succeeded(address)  # the code was right; the password rules are no guess
-    values |= {"step": "account", "code": code}
-    if request.POST.get("step") == "code":
-        return _setup_step(request, values)
-    return _first_account(request, web, values)
+    return None
 
 
-def _first_account(request: HttpRequest, web: Site, values: Values) -> HttpResponse:
-    account = Account(username=request.POST.get("username", "").strip())
+@require_POST
+@_calls
+def setup_code(request: HttpRequest) -> HttpResponseBase:
+    """The first step of the setup with the one-time code: is it right?"""
+    web = site(request)
+    refused = _setup_code(request, web, request_values(request, "POST"))
+    return refused or HttpResponse(status=HTTPStatus.NO_CONTENT)
+
+
+@require_POST
+@_calls
+def setup(request: HttpRequest) -> HttpResponseBase:
+    """Creates the first account, an administrator, as `web.password_setup` allows (PLN-05).
+
+    With the one-time code, the code comes along again; signed in then.
+    """
+    web = site(request)
+    values = request_values(request, "POST")
+    refused = _setup_code(request, web, values)
+    if refused is not None:
+        return refused
+    account = Account(username=_text(values, "username").strip())
     account.is_staff = account.is_superuser = True
-    errors = _new_password(request, account)
-    if errors:
-        values = {**values, "errors": errors, "username": account.username}
-        return _setup_step(request, values, status=400)
+    refused_password = _new_password(account, _text(values, "password"))
+    if refused_password is not None:
+        field, problems = refused_password
+        return _wrong(HTTPStatus.BAD_REQUEST, " ".join(problems), field)
     if not _save_first(account):
-        return redirect(request, "login")
+        return refusal(web, RequestError(HTTPStatus.CONFLICT, "api_setup_done"))
     web.setup_code = None
     forget_setup_code(web.app)
     sign_in(request, account)
-    return redirect(request, APP)
+    return _step("done", APP)
 
 
-def _setup_step(request: HttpRequest, values: Values, status: int = 200) -> HttpResponse:
-    values = {**values, "minimum": PASSWORD_MINIMUM}
-    return _page(request, "pages/setup.html", "pages/parts/setup.html", values, status)
+def _new_password(account: Account, new: str) -> tuple[str, list[str]] | None:
+    """Sets `new` on the account, unsaved; returns the field and what speaks against it.
 
-
-def _new_password(request: HttpRequest, account: Account) -> list[str]:
-    """Sets the form's new password on the account, unsaved; returns what speaks against it.
-
-    The two entries must match and pass Django's password rules, whose messages are shown.
+    The name must be valid, the password pass Django's password rules, whose messages these are.
     """
-    new = request.POST.get("password", "")
     try:
         account.full_clean(exclude=["password"])
+    except ValidationError as error:
+        return "username", list(error.messages)
+    try:
         validate_password(new, account)
     except ValidationError as error:
-        return list(error.messages)
-    if new != request.POST.get("repeat", ""):
-        return [site(request).translator.text("web.password.mismatch")]
+        return "password", list(error.messages)
     account.set_password(new)
-    return []
+    return None
 
 
 def _save_first(account: Account) -> bool:
-    """Saves the first account; `False` if another browser was quicker, then the login follows."""
+    """Saves the first account; `False` if another browser was quicker."""
     with transaction.atomic():
         if Account.objects.exists():
             return False
@@ -323,30 +375,87 @@ def _save_first(account: Account) -> bool:
 
 
 @require_POST
-def setup_check(request: HttpRequest) -> HttpResponse:
-    """The password rules of the first account while it is typed: what is still missing (UI-03)."""
-    mode = site(request).app.settings.web.password_setup
-    if Account.objects.exists() or mode == "terminal":
-        raise Http404
-    password = request.POST.get("password", "")
-    repeat = request.POST.get("repeat", "")
+@_calls
+def setup_check(request: HttpRequest) -> HttpResponseBase:
+    """What the first account's password still lacks while it is typed (UI-03)."""
+    web = site(request)
+    closed = _setup_open(web)
+    if closed is not None:
+        return refusal(web, closed)
+    values = request_values(request, "POST")
+    name = values.get("username")
+    given = values.get("password")
     problems: list[str] = []
     try:
-        validate_password(password, Account(username=request.POST.get("username", "").strip()))
+        account = Account(username=name.strip() if isinstance(name, str) else "")
+        validate_password(given if isinstance(given, str) else "", account)
     except ValidationError as error:
         problems = list(error.messages)
-    values = {
-        "checked": bool(password),
-        "problems": problems,
-        "mismatch": bool(repeat) and repeat != password,
-        "minimum": PASSWORD_MINIMUM,
-    }
-    return render(request, "pages/parts/password_rules.html", values)
+    return _answer({"problems": problems})
+
+
+def backups(web: Site) -> tuple[BackupInfo, ...]:
+    """The backups the setup can restore, newest first; none when they cannot be read."""
+    try:
+        listing = web.app.actions["dir_backup"]()
+    except AppError:
+        return ()
+    return listing.backups if isinstance(listing, BackupList) else ()
+
+
+@require_POST
+@_calls
+def setup_restore(request: HttpRequest) -> HttpResponseBase:
+    """Queues the restore of a backup in /storage/backups instead of a new account (BAK-04).
+
+    A new computer or a lost /data gets its accounts and data back without a terminal.
+    """
+    web = site(request)
+    values = request_values(request, "POST")
+    refused = _setup_code(request, web, values)
+    if refused is not None:
+        return refused
+    name = _text(values, "backup")
+    if name not in {backup.name for backup in backups(web)}:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "api_argument_invalid", "backup", name="backup")
+    try:
+        job = web.submit("restore", requester=SETUP, confirmed=True, name=name)
+    except AppError as error:
+        text, _ = web.failure(error)
+        return _wrong(HTTPStatus.CONFLICT, text, "backup")
+    logger.info(Event.SETUP_RESTORE, extra={"backup": name, "job": job})
+    return _answer({"job": job}, HTTPStatus.ACCEPTED)
+
+
+@require_safe
+@_calls
+def setup_restored(request: HttpRequest, job: int) -> HttpResponseBase:
+    """How the restore of the setup goes: `running`, `done` once accounts exist, or `failed`.
+
+    During the restore itself every call answers 503 (maintenance); the island asks again.
+    """
+    web = site(request)
+    if Account.objects.exists():
+        return _answer({"state": "done", "error": None})
+    queue = web.app.queue
+    queued = queue.store.get(job) if queue is not None else None
+    if queued is None or queued.command != "restore":
+        raise RequestError(HTTPStatus.NOT_FOUND, "job_not_found", "job", job=job)
+    if queued.state not in _ENDED:
+        return _answer({"state": "running", "error": None})
+    error = queued.error or queued.state.value
+    text = web.translator.text("web.django.setup.restore_failed", error=error)
+    return _answer({"state": "failed", "error": text})
 
 
 @require_POST
 def logout(request: HttpRequest) -> HttpResponseBase:
-    """Ends the session; the Vue app starts it (UI-03)."""
+    """Ends the session and goes to the page that says so; the Vue app sends it (UI-03).
+
+    The browser forgets the pages it kept of this program (`Clear-Site-Data`).
+    """
     sign_out(request)
-    messages.success(request, site(request).translator.text("web.signed_out"))
-    return redirect(request, "login")
+    response = HttpResponse(status=HTTPStatus.FOUND)
+    response["Location"] = resolve_url("logged_out")
+    response["Clear-Site-Data"] = CLEAR_SITE_DATA
+    return response

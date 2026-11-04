@@ -9,14 +9,20 @@ from app.kernel.errors import AppError
 from app.kernel.events import Event
 from app.kernel.program import ProgramInfo
 from app.modules.backup.application.ports.backup_ports import ArchiveStore, DataSource
-from app.modules.backup.domain.archive import BackupName, BackupReport, Manifest, Reason
+from app.modules.backup.domain.archive import (
+    BackupName,
+    BackupReport,
+    Manifest,
+    Reason,
+    is_version,
+)
 from app.modules.backup.domain.retention import Keep, kept
 
 logger = logging.getLogger(__name__)
 
 
 class CreateBackup:
-    """Backs up everything the program owns on /data into one archive in /backups.
+    """Backs up everything the program owns on /data into one archive in /storage/backups.
 
     Args:
         source: The data.
@@ -45,7 +51,12 @@ class CreateBackup:
         self._encrypted = encrypted
 
     def __call__(
-        self, *, dry_run: bool = False, reason: Reason = "manual", protect: Collection[str] = ()
+        self,
+        *,
+        dry_run: bool = False,
+        reason: Reason = "manual",
+        protect: Collection[str] = (),
+        version: str | None = None,
     ) -> BackupReport:
         """Runs `backup`; also used before a migration and before a restore.
 
@@ -53,6 +64,9 @@ class CreateBackup:
             dry_run: Name the archive and the clean-up, write and remove nothing.
             reason: Why the backup is made; recorded in the manifest.
             protect: Archives the clean-up never removes, for example the one being restored.
+            version: The version the data belongs to when it is not this program's: before an
+                update the previous one, so that going back finds its backup by name (BAK-03).
+                Unknown or no version name: this program's.
 
         Returns:
             The new archive and the old ones removed.
@@ -61,7 +75,9 @@ class CreateBackup:
             AppError: The data cannot be copied or the archive cannot be written; logged as
                 `backup_failed`, so that it can notify (UI-16).
         """
-        created, name = self._free_name()
+        if version is None or not is_version(version):
+            version = self._program.version
+        created, name = self._free_name(version)
         removed = tuple(old for old in self._expired(extra=(name, created)) if old not in protect)
         if dry_run:
             count, size = self._source.size()
@@ -71,7 +87,7 @@ class CreateBackup:
             with self._source.snapshot() as snapshot:
                 manifest = Manifest(
                     self._program.name,
-                    self._program.version,
+                    version,
                     created,
                     reason,
                     snapshot.schemas,
@@ -99,7 +115,7 @@ class CreateBackup:
         )
         return BackupReport(name, size, len(manifest.files), removed, created=True)
 
-    def _free_name(self) -> tuple[datetime, str]:
+    def _free_name(self, version: str) -> tuple[datetime, str]:
         """The time and name of the new archive; a second later if an archive has the name.
 
         A safety backup right after a backup would otherwise replace the one being restored.
@@ -107,7 +123,7 @@ class CreateBackup:
         taken = {info.name for info in self._archives.list()}
         created = self._now().replace(microsecond=0)
         while True:
-            name = BackupName(self._program.name, self._program.version, created, self._encrypted)
+            name = BackupName(self._program.name, version, created, self._encrypted)
             if str(name) not in taken:
                 return created, str(name)
             created += timedelta(seconds=1)

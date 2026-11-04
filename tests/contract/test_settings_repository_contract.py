@@ -1,25 +1,44 @@
-"""The fake and the XML settings repository behave the same (QUA-09, system module)."""
+"""The fake and the SQLite settings repository behave the same (QUA-09, system module)."""
 
 from pathlib import Path
 
 import pytest
 
-from app.kernel.errors import ChangedMeanwhileError, SettingsError
+from app.kernel.errors import ChangedMeanwhileError, NotFoundError, SettingsError
 from app.kernel.settings import Source
 from app.modules.system import SettingEntry, SettingsRepository
-from app.modules.system.adapters.xml_settings import XmlSettingsRepository
-from app.platform.config import load_app_config
-from app.platform.user_settings import UserSettingsFile
+from app.modules.system.adapters.sqlite_settings import (
+    SqliteSettingsRepository,
+    peek_system_values,
+)
+from app.platform.database import Database
+from conftest import shipped_config
 from fakes.system import FakeSettingsRepository
 
 ROOT = Path(__file__).resolve().parents[2]
 LEVELS = {"debug", "info", "warning", "error", "critical"}
+ROLES = {"anna": "user", "admin": "admin"}
+
+
+def _role(name: str) -> str:
+    if name not in ROLES:
+        raise NotFoundError("account_unknown", user=name)
+    return ROLES[name]
+
+
+def _database(tmp_path: Path) -> Database:
+    database = Database(
+        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
+    )
+    database.migrate()
+    return database
 
 
 @pytest.fixture(params=["fake", "real"])
 def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsRepository:
     """The shipped changeable settings; LOG_LEVEL=error is set in the environment."""
-    defaults = {"log.files": "false", "log.level": "info", "ui.language": "en"}
+    defaults = {"ui.language": "en", "ui.theme": "system", "log.level": "info"}
+    defaults["log.files"] = "false"
     defaults["web.allowed_hosts"] = ""
     defaults["web.backup_key"] = "false"
     defaults["web.two_factor_admins"] = "false"  # aquarium:block two-factor
@@ -30,21 +49,22 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsReposi
                 "log.files": {"true", "false"},
                 "log.level": LEVELS,
                 "ui.language": {"en", "de"},
+                "ui.theme": {"system", "light", "dark"},
             },
             overrides={"log.level": ("error", Source.ENVIRONMENT)},
+            roles=ROLES,
         )
-    config = load_app_config(ROOT / "config" / "backend" / "app_config.yaml")
-    file = UserSettingsFile(
-        tmp_path / "user_settings.xml", ROOT / "config" / "settings" / "user_settings.default.xml"
+    return SqliteSettingsRepository(
+        shipped_config(), _database(tmp_path), {"LOG_LEVEL": "error"}, {}, role_of=_role
     )
-    return XmlSettingsRepository(config, file, {"LOG_LEVEL": "error"}, {})
 
 
-def test_entries_are_sorted_with_their_sources(repository: SettingsRepository) -> None:
+def test_entries_follow_the_definition_with_their_sources(repository: SettingsRepository) -> None:
     assert repository.entries() == (
-        SettingEntry("log.files", "false", "false", Source.DEFAULT),
-        SettingEntry("log.level", "error", "info", Source.ENVIRONMENT),
         SettingEntry("ui.language", "en", "en", Source.DEFAULT),
+        SettingEntry("ui.theme", "system", "system", Source.DEFAULT),
+        SettingEntry("log.level", "error", "info", Source.ENVIRONMENT),
+        SettingEntry("log.files", "false", "false", Source.DEFAULT),
         SettingEntry("web.allowed_hosts", "", "", Source.DEFAULT),
         SettingEntry("web.backup_key", "false", "false", Source.DEFAULT),
         # aquarium:begin block two-factor
@@ -55,19 +75,19 @@ def test_entries_are_sorted_with_their_sources(repository: SettingsRepository) -
 
 def test_a_stored_value_is_in_effect(repository: SettingsRepository) -> None:
     repository.store("ui.language", repository.validate("ui.language", "de"))
-    assert repository.entries()[2] == SettingEntry("ui.language", "de", "en", Source.USER)
+    assert repository.entries()[0] == SettingEntry("ui.language", "de", "en", Source.SYSTEM)
 
 
 def test_removing_brings_back_the_default(repository: SettingsRepository) -> None:
     repository.store("ui.language", "de")
     repository.remove("ui.language")
     repository.remove("log.files")
-    assert repository.entries()[2] == SettingEntry("ui.language", "en", "en", Source.DEFAULT)
+    assert repository.entries()[0] == SettingEntry("ui.language", "en", "en", Source.DEFAULT)
 
 
 def test_the_environment_wins_over_a_stored_value(repository: SettingsRepository) -> None:
     repository.store("log.level", "debug")
-    assert repository.entries()[1] == SettingEntry("log.level", "error", "info", Source.ENVIRONMENT)
+    assert repository.entries()[2] == SettingEntry("log.level", "error", "info", Source.ENVIRONMENT)
 
 
 @pytest.mark.parametrize(
@@ -93,7 +113,7 @@ def test_keys_that_cannot_be_changed_are_rejected(
 
 
 def test_describe_returns_the_entry(repository: SettingsRepository) -> None:
-    assert repository.describe("ui.language") == repository.entries()[2]
+    assert repository.describe("ui.language") == repository.entries()[0]
 
 
 def test_valid_values_come_back_unchanged(repository: SettingsRepository) -> None:
@@ -117,3 +137,114 @@ def test_a_change_with_an_old_version_is_refused(repository: SettingsRepository)
         repository.remove("ui.language", version=read)
     assert repository.describe("log.files").value == "false"
     assert repository.describe("ui.language").value == "de"
+
+
+def test_an_account_inherits_from_the_program_and_its_role(repository: SettingsRepository) -> None:
+    repository.store("ui.language", "de")
+    assert repository.describe("ui.language", "user", "anna") == SettingEntry(
+        "ui.language", "de", "en", Source.SYSTEM
+    )
+    repository.store("ui.theme", "dark", scope="role", subject="user")
+    repository.store("ui.theme", "light", scope="user", subject="admin")
+    assert repository.describe("ui.theme", "user", "anna").source is Source.ROLE
+    assert repository.describe("ui.theme", "user", "admin") == SettingEntry(
+        "ui.theme", "light", "system", Source.USER
+    )
+    assert repository.describe("ui.theme", "role", "admin").value == "system"
+    assert [e.key for e in repository.entries("user", "anna")] == ["ui.language", "ui.theme"]
+
+
+def test_a_program_setting_has_no_value_per_account(repository: SettingsRepository) -> None:
+    with pytest.raises(SettingsError) as raised:
+        repository.describe("log.level", "user", "anna")
+    assert raised.value.message_key == "setting_not_changeable"
+
+
+def test_an_unknown_account_is_refused(repository: SettingsRepository) -> None:
+    with pytest.raises(NotFoundError):
+        repository.describe("ui.theme", "user", "nobody")
+
+
+def test_a_preview_changes_nothing(repository: SettingsRepository) -> None:
+    repository.store("ui.theme", "dark", scope="role", subject="user")
+    start = repository.version()
+    assert repository.preview("ui.theme", "light", "user", "anna").source is Source.USER
+    assert repository.preview("ui.theme", None, "role", "user").source is Source.DEFAULT
+    assert repository.describe("ui.theme", "user", "anna").value == "dark"
+    assert repository.version() == start
+
+
+def test_the_environment_fixes_a_value_for_every_preview(repository: SettingsRepository) -> None:
+    assert repository.preview("log.level", "debug").source is Source.ENVIRONMENT
+
+
+def _real(tmp_path: Path) -> tuple[SqliteSettingsRepository, Database]:
+    database = _database(tmp_path)
+    repository = SqliteSettingsRepository(
+        shipped_config(), database, {}, {}, role_of=_role, accounts=lambda: tuple(ROLES)
+    )
+    return repository, database
+
+
+def test_the_default_of_the_program_is_stored_as_no_value(tmp_path: Path) -> None:
+    repository, database = _real(tmp_path)
+    repository.store("ui.language", "de")
+    repository.store("ui.language", "en")
+    assert database.count("setting") == 0
+    assert repository.version() == 2
+
+
+def test_the_start_reads_the_values_without_changing_anything(tmp_path: Path) -> None:
+    repository, database = _real(tmp_path)
+    assert peek_system_values(database.path) == (0, {})
+    repository.store("log.level", "debug")
+    repository.store("ui.theme", "dark", scope="user", subject="anna")
+    assert peek_system_values(database.path) == (2, {"log.level": "debug"})
+    assert peek_system_values(tmp_path / "missing.sqlite") == (-1, {})
+    assert not (tmp_path / "missing.sqlite").exists()
+
+
+def test_an_account_that_is_deleted_loses_its_values(tmp_path: Path) -> None:
+    repository, _ = _real(tmp_path)
+    repository.store("ui.theme", "dark", scope="user", subject="anna")
+    repository.forget("anna")
+    assert repository.describe("ui.theme", "user", "anna").source is Source.DEFAULT
+
+
+def test_the_start_check_renames_removes_and_reports(
+    tmp_path: Path, events: pytest.LogCaptureFixture
+) -> None:
+    repository, database = _real(tmp_path)
+    with database.transaction() as connection:
+        connection.executemany(
+            "INSERT INTO setting (scope, subject, key, value) VALUES (?, ?, ?, ?)",
+            [
+                ("system", "", "ui.lang", "de"),
+                ("system", "", "log.colour", "red"),
+                ("system", "", "log.files", "maybe"),
+                ("role", "guest", "ui.theme", "dark"),
+            ],
+        )
+    config = shipped_config()
+    definition = config.definition
+    renamed = type(definition)(
+        definition.settings,
+        definition.groups,
+        definition.scopes,
+        definition.roles,
+        {"ui.lang": "ui.language"},
+        frozenset({"log.colour"}),
+    )
+    repository = SqliteSettingsRepository(
+        type(config)(config.defaults, renamed), database, {}, {}, role_of=_role
+    )
+    repository.reconcile()
+    assert repository.describe("ui.language").value == "de"
+    assert database.count("setting") == 3  # the invalid values stay for an older version
+    reported = {
+        (vars(r)["key"], vars(r)["reason"]) for r in events.records if vars(r).get("reason")
+    }
+    assert reported == {
+        ("log.files", "setting_invalid"),
+        ("ui.theme", "setting_subject_invalid"),
+    }

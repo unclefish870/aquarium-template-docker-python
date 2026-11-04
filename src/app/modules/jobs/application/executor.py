@@ -31,6 +31,8 @@ TICK_SECONDS = 0.5
 STOP_POLL_SECONDS = 1.0
 # How long a job process may take to end after SIGKILL before the executor stops waiting.
 KILL_WAIT_SECONDS = 5.0
+# How often what a running job uses now is measured and stored, for the job and status pages.
+LOAD_SECONDS = 5.0
 
 
 @dataclass(slots=True)
@@ -46,6 +48,7 @@ class _Running:
         signalled: When SIGTERM went out.
         killed: Whether SIGKILL went out.
         asked: When the stop request was read last.
+        measured: When what it uses was measured last.
     """
 
     job: QueuedJob
@@ -55,6 +58,7 @@ class _Running:
     signalled: float | None = None
     killed: bool = False
     asked: float = 0.0
+    measured: float = 0.0
 
 
 class JobExecutor:
@@ -271,6 +275,15 @@ class JobExecutor:
                 entry.asked = now
                 if self._queue.stop_requested(entry.job.id):
                     self._end(entry, "stop")
+            if now - entry.measured >= LOAD_SECONDS:
+                entry.measured = now
+                self._measure(entry)
+
+    def _measure(self, entry: _Running) -> None:
+        """Stores what the job uses now; the first measurement only starts counting."""
+        load = entry.process.load()
+        if load is not None:
+            self._queue.record_load(entry.job.id, *load)
 
     def _collect(self) -> None:
         for entry in list(self._running):

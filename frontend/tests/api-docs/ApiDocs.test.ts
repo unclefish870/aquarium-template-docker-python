@@ -1,5 +1,6 @@
 // The administration page "API" (block api-docs, UI-18): only for administrators, Swagger UI read-only in
 // operation and with "Try it out" in development mode.
+import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { swaggerOptions } from "../../src/api-docs/swagger";
 import { mountApp, unmountAll } from "../app/mount";
@@ -11,15 +12,19 @@ afterEach(() => {
 });
 
 describe("the API page", () => {
-  it("is linked for administrators", async () => {
-    const { wrapper } = await mountApp("/");
-    expect(wrapper.findAll(".navbar-nav a").map((link) => link.text())).toContain("API");
+  it("is a tile of the administration, and leads back there", async () => {
+    const { wrapper, router } = await mountApp("/admin");
+    const tile = wrapper.findAll("a.card").find((link) => link.text().startsWith("API reference"));
+    expect(tile?.attributes("href")).toBe("/app/admin/api");
+    await router.push({ name: "api" });
+    await flushPromises();
+    expect(wrapper.find(".page-header a").attributes("href")).toBe("/app/admin");
   });
 
   it("is neither linked nor open for other accounts", async () => {
     server.use(answers.session(MEMBER));
     const { wrapper, router } = await mountApp("/admin/api");
-    expect(router.currentRoute.value.name).toBe("overview");
+    expect(router.currentRoute.value.name).toBe("status");
     expect(wrapper.findAll(".navbar-nav a").map((link) => link.text())).not.toContain("API");
   });
 });

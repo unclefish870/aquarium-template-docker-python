@@ -4,6 +4,7 @@ Django's test client with the CSRF check on, against temporary volumes and a Dja
 its own (UI-04, UI-18).
 """
 
+import json
 import logging
 import time
 from collections.abc import Callable, Mapping
@@ -56,8 +57,19 @@ class Web:
             path, {"csrfmiddlewaretoken": self.token(), **(data or {})}, **kwargs
         )
 
-    def sign_in(self, name: str = "anna", password: str = PASSWORD) -> Response:
-        return self.post("/login", {"username": name, "password": password})
+    def call(self, path: str, body: Mapping[str, object] | None = None, **kwargs: Any) -> Response:
+        """A JSON call of the API as the islands and the app send it, with the CSRF token."""
+        return self.client.post(
+            path,
+            json.dumps(body or {}),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=self.token(),
+            **kwargs,
+        )
+
+    def sign_in(self, name: str = "anna", password: str = PASSWORD, **more: str) -> Response:
+        """The sign-in island's first step (UI-03)."""
+        return self.call("/api/v1/sign-in", {"username": name, "password": password, **more})
 
     def text(self, path: str) -> str:
         response = self.client.get(path)

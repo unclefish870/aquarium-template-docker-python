@@ -36,6 +36,160 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/about": {
+      "get": {
+        "operationId": "about",
+        "summary": "the program and what it is built with",
+        "description": "Name, version, description, repository and license of the program, the Aquarium template it is built with, Python and the architecture, and the ASCII banner, for the page About (LIC-01).",
+        "tags": [
+          "session"
+        ],
+        "responses": {
+          "200": {
+            "description": "The program.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity": {
+      "get": {
+        "operationId": "activity",
+        "summary": "the program's last day, minute by minute",
+        "description": "What the worker process measured once a minute in the last 24 hours (UI-13), oldest first: memory, the stage of the emergency mode, jobs and requests. Pass `last` as `after` of the next call. A minute without a measurement is missing, for example while `serve` did not run.",
+        "tags": [
+          "session"
+        ],
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Only minutes after this time, as `last` gave it.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The minutes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "503": {
@@ -55,7 +209,7 @@
       "post": {
         "operationId": "backup",
         "summary": "back up the program's data",
-        "description": "Creates one archive in /backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep.",
+        "description": "Creates one archive in /storage/backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep.",
         "tags": [
           "backup"
         ],
@@ -122,6 +276,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -196,7 +364,9 @@
             3,
             6,
             4
-          ]
+          ],
+          "schedulable": true,
+          "options": []
         },
         "security": [
           {
@@ -275,6 +445,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -383,6 +567,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "403": {
@@ -485,7 +683,9 @@
             3,
             6,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -561,6 +761,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -645,7 +859,9 @@
             3,
             6,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -721,6 +937,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -805,7 +1035,9 @@
             3,
             6,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -815,11 +1047,221 @@
         ]
       }
     },
+    "/api/v1/dir/audit": {
+      "get": {
+        "operationId": "dir_audit",
+        "summary": "list the audit log",
+        "description": "Lists who changed what, newest first: every command that changes or deletes data, through every way, with its arguments (secret ones masked), its result, and the values it changed, before and after. Administrators only.",
+        "tags": [
+          "audit"
+        ],
+        "parameters": [
+          {
+            "name": "command",
+            "in": "query",
+            "required": false,
+            "description": "only this command, by its words, such as \"del user\"",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "only this account's",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "query",
+            "required": false,
+            "description": "only those that came this way",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cli",
+                "web",
+                "api",
+                "mcp",
+                "schedule"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "show only this many entries",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "continue after this cursor: next of the page before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "dir audit",
+          "level": "admin",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": true,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--command",
+              "choices": []
+            },
+            {
+              "name": "--user",
+              "choices": []
+            },
+            {
+              "name": "--via",
+              "choices": [
+                "cli",
+                "web",
+                "api",
+                "mcp",
+                "schedule"
+              ]
+            },
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/dir/backup": {
       "get": {
         "operationId": "dir_backup",
         "summary": "list the backups",
-        "description": "Lists the backups in /backups, newest first, with time and size. Warns when /backups is on the same disk as /data.",
+        "description": "Lists the backups in /storage/backups, newest first, with time and size. Warns when /storage is on the same disk as /data.",
         "tags": [
           "backup"
         ],
@@ -886,6 +1328,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -960,6 +1416,21 @@
             3,
             6,
             4
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--reverse",
+              "choices": []
+            },
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -973,7 +1444,7 @@
       "get": {
         "operationId": "dir_file",
         "summary": "list the files in a folder",
-        "description": "Lists the files and folders directly inside a folder below /data, /backups, /storage or a configured external folder. Example command of the template.",
+        "description": "Lists the files and folders directly inside a folder below /data, /storage or a configured external folder. Example command of the template.",
         "tags": [
           "file"
         ],
@@ -1064,6 +1535,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -1159,6 +1644,29 @@
             6,
             4,
             5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--sort",
+              "choices": [
+                "name",
+                "date",
+                "size"
+              ]
+            },
+            {
+              "name": "--reverse",
+              "choices": []
+            },
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -1233,6 +1741,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "ended_after",
+            "in": "query",
+            "required": false,
+            "description": "only jobs that ended at or after this time, such as 2026-10-29T13:00 (local time without a zone)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ended_before",
+            "in": "query",
+            "required": false,
+            "description": "only jobs that ended before this time",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1265,6 +1791,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -1329,6 +1869,224 @@
             3,
             6,
             4
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--status",
+              "choices": [
+                "queued",
+                "running",
+                "interrupted",
+                "stopped",
+                "failed",
+                "finished"
+              ]
+            },
+            {
+              "name": "--schedule",
+              "choices": []
+            },
+            {
+              "name": "--reverse",
+              "choices": []
+            },
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            },
+            {
+              "name": "--ended-after",
+              "choices": []
+            },
+            {
+              "name": "--ended-before",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/dir/metric": {
+      "get": {
+        "operationId": "dir_metric",
+        "summary": "list the counted metrics",
+        "description": "Lists the series that /metrics counts, summed over every process: requests by URL pattern, method and status, waits for SQLite's write lock, and the Core Web Vitals the browsers measured of the interface. Each with how often, the average and the largest value. Administrators only.",
+        "tags": [
+          "metric"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "only the series of this name",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "request",
+                "sqlite_wait",
+                "web_vital"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "show only this many series",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "continue after this cursor: next of the page before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "dir metric",
+          "level": "admin",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": true,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--name",
+              "choices": [
+                "request",
+                "sqlite_wait",
+                "web_vital"
+              ]
+            },
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -1401,6 +2159,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -1452,6 +2224,17 @@
             2,
             3,
             6
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -1524,6 +2307,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "403": {
@@ -1585,6 +2382,17 @@
             2,
             3,
             6
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -1672,6 +2480,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "403": {
@@ -1745,6 +2567,13 @@
             6,
             4,
             7
+          ],
+          "schedulable": true,
+          "options": [
+            {
+              "name": "--reference",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -1821,6 +2650,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -1905,7 +2748,9 @@
             3,
             6,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -1919,7 +2764,7 @@
       "post": {
         "operationId": "edit_preference",
         "summary": "change preferences",
-        "description": "Changes what an account chose for itself, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Every account changes its own; administrators and the terminal name another account.",
+        "description": "Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.",
         "tags": [
           "preference"
         ],
@@ -1942,6 +2787,22 @@
                       "system"
                     ],
                     "description": "light, dark, or system to follow the device"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "de"
+                    ],
+                    "description": "the language of your pages and messages: en or de"
+                  },
+                  "inherit": {
+                    "type": "string",
+                    "enum": [
+                      "theme",
+                      "language"
+                    ],
+                    "description": "theme or language: go back to what the role or the program sets"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -1981,6 +2842,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -2065,12 +2940,216 @@
             3,
             6,
             5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--theme",
+              "choices": [
+                "light",
+                "dark",
+                "system"
+              ]
+            },
+            {
+              "name": "--language",
+              "choices": [
+                "en",
+                "de"
+              ]
+            },
+            {
+              "name": "--inherit",
+              "choices": [
+                "theme",
+                "language"
+              ]
+            }
           ]
         },
         "security": [
           {
             "session": [],
             "csrf": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "edit_preference_read",
+        "summary": "change preferences",
+        "description": "Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.",
+        "tags": [
+          "preference"
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "the account; in the web interface without it, your own",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesReport"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "edit preference",
+          "level": "read",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--theme",
+              "choices": [
+                "light",
+                "dark",
+                "system"
+              ]
+            },
+            {
+              "name": "--language",
+              "choices": [
+                "en",
+                "de"
+              ]
+            },
+            {
+              "name": "--inherit",
+              "choices": [
+                "theme",
+                "language"
+              ]
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": []
           }
         ]
       }
@@ -2177,6 +3256,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "403": {
@@ -2279,6 +3372,24 @@
             3,
             6,
             5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--when",
+              "choices": []
+            },
+            {
+              "name": "--command",
+              "choices": []
+            },
+            {
+              "name": "--enabled",
+              "choices": [
+                "yes",
+                "no"
+              ]
+            }
           ]
         },
         "security": [
@@ -2349,6 +3460,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -2433,7 +3558,139 @@
             3,
             6,
             5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--code",
+              "choices": []
+            }
           ]
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/errors": {
+      "post": {
+        "operationId": "errors",
+        "summary": "report errors of the interface",
+        "description": "What no view of the Vue app caught: errors of Vue's error handler (`vue`), uncaught errors of the page (`error`) and promises rejected without a handler (`rejection`), each with its message, stack trace and the page's path. Each becomes the log event `browser_error` with an error ID (LOG-05); addresses lose their query strings, and a process logs at most 60 per minute.",
+        "tags": [
+          "session"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "errors": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "vue",
+                            "error",
+                            "rejection"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "maxLength": 500
+                        },
+                        "stack": {
+                          "type": "string",
+                          "maxLength": 4000
+                        },
+                        "page": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^/"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "message",
+                        "stack",
+                        "page"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "errors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Logged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorsLogged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
         },
         "security": [
           {
@@ -2517,6 +3774,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "503": {
@@ -2530,6 +3801,185 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/export/setting": {
+      "post": {
+        "operationId": "export_setting",
+        "summary": "write the settings as an XML document",
+        "description": "Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /storage/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.",
+        "tags": [
+          "setting"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "role",
+                      "user"
+                    ],
+                    "description": "only the values of this scope: system, role or user"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "the file name in /storage/exports, ending in .xml; without it settings-<time>.xml"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "export setting",
+          "level": "admin",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--scope",
+              "choices": [
+                "system",
+                "role",
+                "user"
+              ]
+            },
+            {
+              "name": "--name",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
       }
     },
     "/api/v1/health": {
@@ -2573,6 +4023,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "500": {
@@ -2612,11 +4076,188 @@
             0,
             1,
             2
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
             "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/import/setting": {
+      "post": {
+        "operationId": "import_setting",
+        "summary": "take over the settings of an XML document",
+        "description": "Reads a document that export setting wrote, from /storage/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.",
+        "tags": [
+          "setting"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the file name in /storage/exports"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Carry out a command that asks first (CLI-07)."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "import setting",
+          "level": "admin",
+          "changes_data": true,
+          "deletes_data": true,
+          "confirm": true,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": []
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
           }
         ]
       }
@@ -2671,6 +4312,143 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job}/output": {
+      "get": {
+        "operationId": "job_output",
+        "summary": "what a job's process wrote",
+        "description": "The kept output of a job (DAT-10), oldest first: the lines after `after`, at most `limit`. Pass `last` as `after` of the next call while the job runs; `dropped` counts older lines that are no longer kept, `removed` tells that the whole output went after `jobs.output_keep_days`. Only for the account that queued the job and administrators.",
+        "tags": [
+          "job"
+        ],
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "description": "The job number.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Only lines with a higher number.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "At most this many.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lines.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOutput"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -2770,6 +4548,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "403": {
@@ -2852,6 +4644,17 @@
             3,
             6,
             5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--command",
+              "choices": []
+            },
+            {
+              "name": "--disabled",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -2915,6 +4718,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -2999,7 +4816,9 @@
             3,
             6,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -3081,6 +4900,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -3165,6 +4998,13 @@
             3,
             6,
             5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--admin",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -3192,7 +5032,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the backup's file name in /backups"
+                    "description": "the backup's file name in /storage/backups"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -3258,6 +5098,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -3354,7 +5208,9 @@
             4,
             5,
             7
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -3445,6 +5301,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "404": {
@@ -3530,7 +5400,9 @@
             5,
             7,
             130
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -3621,6 +5493,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "404": {
@@ -3706,7 +5592,9 @@
             5,
             7,
             130
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -3801,6 +5689,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "404": {
@@ -3886,7 +5788,9 @@
             5,
             7,
             130
-          ]
+          ],
+          "schedulable": true,
+          "options": []
         },
         "security": [
           {
@@ -3956,6 +5860,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -4040,7 +5958,9 @@
             3,
             6,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -4080,6 +6000,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "503": {
@@ -4099,7 +6033,7 @@
       "post": {
         "operationId": "set",
         "summary": "show and change settings",
-        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the default applies again. Values are stored in /data/settings/user_settings.xml. Environment variables and --lang override stored values.",
+        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.",
         "tags": [
           "set"
         ],
@@ -4121,7 +6055,15 @@
                   "reset": {
                     "type": "boolean",
                     "default": false,
-                    "description": "remove the stored value, so that the default applies"
+                    "description": "remove the stored value, so that the value below applies: the default, or the value of the program or the role"
+                  },
+                  "user": {
+                    "type": "string",
+                    "description": "the values of this account instead of the program's"
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "the values of every account of this role: admin or user"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -4180,6 +6122,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -4263,6 +6219,21 @@
             2,
             3,
             6
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--reset",
+              "choices": []
+            },
+            {
+              "name": "--user",
+              "choices": []
+            },
+            {
+              "name": "--role",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -4275,7 +6246,7 @@
       "get": {
         "operationId": "set_read",
         "summary": "show and change settings",
-        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the default applies again. Values are stored in /data/settings/user_settings.xml. Environment variables and --lang override stored values.",
+        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.",
         "tags": [
           "set"
         ],
@@ -4285,6 +6256,24 @@
             "in": "query",
             "required": false,
             "description": "the setting, for example log.level",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "the values of this account instead of the program's",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "description": "the values of every account of this role: admin or user",
             "schema": {
               "type": "string"
             }
@@ -4328,6 +6317,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -4391,6 +6394,21 @@
             2,
             3,
             6
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--reset",
+              "choices": []
+            },
+            {
+              "name": "--user",
+              "choices": []
+            },
+            {
+              "name": "--role",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -4400,11 +6418,808 @@
         ]
       }
     },
+    "/api/v1/settings/definition": {
+      "get": {
+        "operationId": "settings_definition",
+        "summary": "the settings users change",
+        "description": "The settings definition (FMT-10) as the settings and account pages read it: groups and settings in the order of the page, each with its type, default, limits, scopes, who changes it and the text keys of label and help. A setting without scopes is fixed by its environment variable only. Values come from `set`.",
+        "tags": [
+          "session"
+        ],
+        "responses": {
+          "200": {
+            "description": "The definition.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsDefinition"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup": {
+      "post": {
+        "operationId": "setup",
+        "summary": "create the first account",
+        "description": "Creates the first account, an administrator, and signs it in; only while no account exists, as `web.password_setup` allows (PLN-05).",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "The one-time code, with `code` only."
+                  },
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The next step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name or the password breaks a rule; `argument` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The one-time code is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the terminal creates the first account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An account exists already: sign in instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts from this address; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/setup/check": {
+      "post": {
+        "operationId": "setup_check",
+        "summary": "check the first account's password",
+        "description": "What the password still lacks while it is typed; nothing is saved.",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What it lacks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the terminal creates the first account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An account exists already: sign in instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/setup/code": {
+      "post": {
+        "operationId": "setup_code",
+        "summary": "check the one-time code",
+        "description": "The first step of the setup with the one-time code from the container log.",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The code is right."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The one-time code is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the terminal creates the first account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An account exists already: sign in instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts from this address; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/setup/restore": {
+      "post": {
+        "operationId": "setup_restore",
+        "summary": "restore a backup instead",
+        "description": "Queues the restore of a backup in /storage/backups instead of a new account (BAK-04); afterwards the accounts of the backup sign in.",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "The one-time code, with `code` only."
+                  },
+                  "backup": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "backup"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The restore runs as a job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The one-time code is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the terminal creates the first account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An account exists already: sign in instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts from this address; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/setup/restore/{job}": {
+      "get": {
+        "operationId": "setup_restored",
+        "summary": "how the restore of the setup goes",
+        "description": "`done` once accounts exist; while the restore runs, every call answers 503.",
+        "tags": [
+          "sign-in"
+        ],
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "description": "The job of the restore.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/sign-in": {
+      "post": {
+        "operationId": "sign_in",
+        "summary": "sign in with name and password",
+        "description": "The first step of the sign-in; the session starts with `done` or `recovery`, else the second factor follows. `next` is a page of this program to open afterwards, else the app.",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  },
+                  "next": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The next step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong user name or password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts from this address; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sign-in/code": {
+      "post": {
+        "operationId": "sign_in_code",
+        "summary": "sign in with the second factor",
+        "description": "The code of the authenticator app or a recovery code, within five minutes after the password.",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The next step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The code is wrong (`argument` is `code`), or the sign-in took too long (`argument` is `null`): start again with the password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts from this address; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sign-in/enroll": {
+      "post": {
+        "operationId": "sign_in_enroll",
+        "summary": "switch on the second factor at the sign-in",
+        "description": "The first code of the authenticator app, when administrators must sign in with a second factor and this one has none yet.",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The next step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The code is wrong (`argument` is `code`), or the sign-in took too long (`argument` is `null`): start again with the password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts from this address; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/status": {
       "get": {
         "operationId": "status",
         "summary": "show the state of the program",
-        "description": "Shows version, platform, language, log files and the free space of the volumes /data and /backups.",
+        "description": "Shows version, platform, language, log files and the free space of the volumes /data and /storage.",
         "tags": [
           "status"
         ],
@@ -4439,6 +7254,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -4492,7 +7321,9 @@
             2,
             3,
             6
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -4562,6 +7393,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -4657,7 +7502,9 @@
             6,
             4,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -4697,6 +7544,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "503": {
@@ -4716,7 +7577,7 @@
       "get": {
         "operationId": "type_file",
         "summary": "show one file",
-        "description": "Shows path, kind, size and time of the last change of a file or folder below /data, /backups, /storage or a configured external folder. Example command of the template.",
+        "description": "Shows path, kind, size and time of the last change of a file or folder below /data, /storage or a configured external folder. Example command of the template.",
         "tags": [
           "file"
         ],
@@ -4761,6 +7622,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -4846,7 +7721,9 @@
             6,
             4,
             5
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -4859,7 +7736,7 @@
       "get": {
         "operationId": "type_job",
         "summary": "show one job",
-        "description": "Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages.",
+        "description": "Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages. With --output also what its process wrote, as far as it is kept.",
         "tags": [
           "job"
         ],
@@ -4872,6 +7749,16 @@
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          {
+            "name": "output",
+            "in": "query",
+            "required": false,
+            "description": "also show what the job's process wrote",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -4901,6 +7788,30 @@
           },
           "401": {
             "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4990,6 +7901,13 @@
             6,
             4,
             5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--output",
+              "choices": []
+            }
           ]
         },
         "security": [
@@ -5085,6 +8003,20 @@
                   "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -5148,7 +8080,9 @@
             6,
             4,
             7
-          ]
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -5175,7 +8109,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the backup's file name in /backups"
+                    "description": "the backup's file name in /storage/backups"
                   }
                 },
                 "additionalProperties": false,
@@ -5221,6 +8155,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
                 }
               }
             }
@@ -5316,7 +8264,128 @@
             6,
             4,
             5
-          ]
+          ],
+          "schedulable": true,
+          "options": []
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/vitals": {
+      "post": {
+        "operationId": "vitals",
+        "summary": "report the Core Web Vitals",
+        "description": "What the browser measured of the interface with `web-vitals`: each metric by name, with its value (milliseconds, `CLS` its score) and its rating. The values are counted for `/metrics` and `dir metric` (LOG-13).",
+        "tags": [
+          "session"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "vitals": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "enum": [
+                            "CLS",
+                            "FCP",
+                            "INP",
+                            "LCP",
+                            "TTFB"
+                          ]
+                        },
+                        "value": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 3600000.0
+                        },
+                        "rating": {
+                          "type": "string",
+                          "enum": [
+                            "good",
+                            "needs-improvement",
+                            "poor"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value",
+                        "rating"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "vitals"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Counted."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
         },
         "security": [
           {
@@ -5329,6 +8398,76 @@
   },
   "components": {
     "schemas": {
+      "About": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "python": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "aquarium": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "license": {
+                "type": "string"
+              },
+              "copyright": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "repository",
+              "license",
+              "copyright"
+            ],
+            "additionalProperties": false
+          },
+          "banner": {
+            "type": "string",
+            "description": "The ASCII banner, lines with LF."
+          }
+        },
+        "required": [
+          "schema_version",
+          "name",
+          "version",
+          "python",
+          "architecture",
+          "description",
+          "repository",
+          "license",
+          "aquarium",
+          "banner"
+        ],
+        "additionalProperties": false
+      },
       "AccountList": {
         "type": "object",
         "properties": {
@@ -5418,6 +8557,255 @@
           "admin",
           "changed",
           "signed_out"
+        ],
+        "additionalProperties": false
+      },
+      "ActivityList": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "memory_used": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "memory_limit": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "memory_pressure": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "stage": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "jobs_running": {
+                  "type": "integer"
+                },
+                "jobs_waiting": {
+                  "type": "integer"
+                },
+                "requests": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "at",
+                "memory_used",
+                "memory_limit",
+                "memory_pressure",
+                "stage",
+                "jobs_running",
+                "jobs_waiting",
+                "requests"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "samples",
+          "last"
+        ],
+        "additionalProperties": false
+      },
+      "AuditList": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "actor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "way": {
+                  "enum": [
+                    "cli",
+                    "web",
+                    "api",
+                    "mcp",
+                    "schedule"
+                  ]
+                },
+                "command": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "exit_code": {
+                  "type": "integer"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "subject": {
+                        "type": "string"
+                      },
+                      "before": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "after": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "subject",
+                      "before",
+                      "after"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "at",
+                "actor",
+                "way",
+                "command",
+                "arguments",
+                "exit_code",
+                "error",
+                "changes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "entries",
+          "next"
         ],
         "additionalProperties": false
       },
@@ -5616,6 +9004,29 @@
         "required": [
           "schema_version",
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorsLogged": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "error_ids": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "The error ID of each reported error, in its order; `null` for one not logged, because this minute's budget was used up."
+          }
+        },
+        "required": [
+          "schema_version",
+          "error_ids"
         ],
         "additionalProperties": false
       },
@@ -5912,6 +9323,48 @@
                     "type": "null"
                   }
                 ]
+              },
+              "cpu": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "memory": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "started": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ended": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -5925,7 +9378,11 @@
               "exit_code",
               "actor",
               "attempt",
-              "schedule"
+              "schedule",
+              "cpu",
+              "memory",
+              "started",
+              "ended"
             ],
             "additionalProperties": false
           },
@@ -6119,6 +9576,60 @@
               ],
               "additionalProperties": false
             }
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "stream": {
+                          "enum": [
+                            "stdout",
+                            "stderr"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "stream",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "last": {
+                    "type": "integer"
+                  },
+                  "dropped": {
+                    "type": "integer"
+                  },
+                  "removed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "lines",
+                  "last",
+                  "dropped",
+                  "removed"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6127,7 +9638,8 @@
           "arguments",
           "failures",
           "error",
-          "attempts"
+          "attempts",
+          "output"
         ],
         "additionalProperties": false
       },
@@ -6233,6 +9745,48 @@
                       "type": "null"
                     }
                   ]
+                },
+                "cpu": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "memory": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "started": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ended": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -6246,7 +9800,11 @@
                 "exit_code",
                 "actor",
                 "attempt",
-                "schedule"
+                "schedule",
+                "cpu",
+                "memory",
+                "started",
+                "ended"
               ],
               "additionalProperties": false
             }
@@ -6266,6 +9824,57 @@
           "schema_version",
           "jobs",
           "next"
+        ],
+        "additionalProperties": false
+      },
+      "JobOutput": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "stream": {
+                  "enum": [
+                    "stdout",
+                    "stderr"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "stream",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "last": {
+            "type": "integer"
+          },
+          "dropped": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "lines",
+          "last",
+          "dropped",
+          "removed"
         ],
         "additionalProperties": false
       },
@@ -6532,6 +10141,48 @@
                     "type": "null"
                   }
                 ]
+              },
+              "cpu": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "memory": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "started": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ended": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -6545,7 +10196,11 @@
               "exit_code",
               "actor",
               "attempt",
-              "schedule"
+              "schedule",
+              "cpu",
+              "memory",
+              "started",
+              "ended"
             ],
             "additionalProperties": false
           },
@@ -6703,6 +10358,48 @@
                 "type": "null"
               }
             ]
+          },
+          "cpu": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6717,7 +10414,93 @@
           "exit_code",
           "actor",
           "attempt",
-          "schedule"
+          "schedule",
+          "cpu",
+          "memory",
+          "started",
+          "ended"
+        ],
+        "additionalProperties": false
+      },
+      "MetricList": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "enum": [
+                    "request",
+                    "sqlite_wait",
+                    "web_vital"
+                  ]
+                },
+                "labels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "total": {
+                  "type": "number"
+                },
+                "largest": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "labels",
+                "count",
+                "total",
+                "largest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "series",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "PasswordCheck": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the password still lacks, in Django's words; empty once it meets the rules."
+          }
+        },
+        "required": [
+          "schema_version",
+          "problems"
         ],
         "additionalProperties": false
       },
@@ -6738,15 +10521,61 @@
               "system"
             ]
           },
+          "language": {
+            "enum": [
+              "en",
+              "de"
+            ]
+          },
+          "own": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "changed": {
             "type": "boolean"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "theme": {
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark",
+                      "system"
+                    ]
+                  },
+                  "language": {
+                    "enum": [
+                      "en",
+                      "de"
+                    ]
+                  }
+                },
+                "required": [
+                  "theme",
+                  "language"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "schema_version",
           "name",
           "theme",
-          "changed"
+          "language",
+          "own",
+          "changed",
+          "before"
         ],
         "additionalProperties": false
       },
@@ -6804,6 +10633,35 @@
         ],
         "additionalProperties": false
       },
+      "RestoreState": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed."
+          }
+        },
+        "required": [
+          "schema_version",
+          "state",
+          "error"
+        ],
+        "additionalProperties": false
+      },
       "ScheduleList": {
         "type": "object",
         "properties": {
@@ -6820,6 +10678,80 @@
                 },
                 "when": {
                   "type": "string"
+                },
+                "timing": {
+                  "type": "object",
+                  "properties": {
+                    "every": {
+                      "enum": [
+                        "minutes",
+                        "hours",
+                        "day",
+                        "week",
+                        "month",
+                        "custom"
+                      ]
+                    },
+                    "count": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "minute": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hour": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "weekday": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "day": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "every",
+                    "count",
+                    "minute",
+                    "hour",
+                    "weekday",
+                    "day"
+                  ],
+                  "additionalProperties": false
                 },
                 "line": {
                   "type": "string"
@@ -6911,17 +10843,26 @@
                       "type": "null"
                     }
                   ]
+                },
+                "upcoming": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
                 }
               },
               "required": [
                 "name",
                 "when",
+                "timing",
                 "line",
                 "owner",
                 "enabled",
                 "version",
                 "next_run",
-                "last_run"
+                "last_run",
+                "upcoming"
               ],
               "additionalProperties": false
             }
@@ -6958,6 +10899,80 @@
               },
               "when": {
                 "type": "string"
+              },
+              "timing": {
+                "type": "object",
+                "properties": {
+                  "every": {
+                    "enum": [
+                      "minutes",
+                      "hours",
+                      "day",
+                      "week",
+                      "month",
+                      "custom"
+                    ]
+                  },
+                  "count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "minute": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "hour": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "weekday": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "day": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "every",
+                  "count",
+                  "minute",
+                  "hour",
+                  "weekday",
+                  "day"
+                ],
+                "additionalProperties": false
               },
               "line": {
                 "type": "string"
@@ -7049,17 +11064,26 @@
                     "type": "null"
                   }
                 ]
+              },
+              "upcoming": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "date-time"
+                }
               }
             },
             "required": [
               "name",
               "when",
+              "timing",
               "line",
               "owner",
               "enabled",
               "version",
               "next_run",
-              "last_run"
+              "last_run",
+              "upcoming"
             ],
             "additionalProperties": false
           },
@@ -7084,6 +11108,209 @@
             "items": {
               "type": "string"
             }
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  },
+                  "timing": {
+                    "type": "object",
+                    "properties": {
+                      "every": {
+                        "enum": [
+                          "minutes",
+                          "hours",
+                          "day",
+                          "week",
+                          "month",
+                          "custom"
+                        ]
+                      },
+                      "count": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "minute": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "hour": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "weekday": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "day": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "every",
+                      "count",
+                      "minute",
+                      "hour",
+                      "weekday",
+                      "day"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "line": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer"
+                  },
+                  "next_run": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "last_run": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "job": {
+                            "type": "integer"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "started": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "exit_code": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "error_id": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "job",
+                          "state",
+                          "started",
+                          "exit_code",
+                          "error",
+                          "error_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "upcoming": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "timing",
+                  "line",
+                  "owner",
+                  "enabled",
+                  "version",
+                  "next_run",
+                  "last_run",
+                  "upcoming"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -7092,7 +11319,8 @@
           "changed",
           "removed",
           "job",
-          "preview"
+          "preview",
+          "before"
         ],
         "additionalProperties": false
       },
@@ -7118,12 +11346,27 @@
                   "dark",
                   "system"
                 ]
+              },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "de"
+                ]
+              },
+              "two_factor": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               }
             },
             "required": [
               "name",
               "admin",
-              "theme"
+              "theme",
+              "language",
+              "two_factor"
             ],
             "additionalProperties": false
           },
@@ -7155,6 +11398,334 @@
         ],
         "additionalProperties": false
       },
+      "SettingsDefinition": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "system",
+                "role",
+                "user"
+              ]
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "settings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "group": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "bool",
+                          "int",
+                          "enum",
+                          "string"
+                        ]
+                      },
+                      "default": {
+                        "type": "string"
+                      },
+                      "scopes": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "system",
+                            "role",
+                            "user"
+                          ]
+                        }
+                      },
+                      "change": {
+                        "enum": [
+                          "admin",
+                          "owner"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "help": {
+                        "type": "string"
+                      },
+                      "widget": {
+                        "enum": [
+                          "switch",
+                          "number",
+                          "select",
+                          "text",
+                          "code"
+                        ]
+                      },
+                      "restart": {
+                        "type": "boolean"
+                      },
+                      "environment": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "minimum": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "maximum": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "pattern": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "choices": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "language": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "json",
+                              "yaml",
+                              "toml",
+                              "markdown"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "group",
+                      "type",
+                      "default",
+                      "scopes",
+                      "change",
+                      "label",
+                      "help",
+                      "widget",
+                      "restart",
+                      "environment",
+                      "minimum",
+                      "maximum",
+                      "pattern",
+                      "choices",
+                      "language"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "settings"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schema_version",
+          "scopes",
+          "roles",
+          "groups"
+        ],
+        "additionalProperties": false
+      },
+      "SettingsExport": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "values": {
+            "type": "integer"
+          },
+          "written": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "file",
+          "values",
+          "written"
+        ],
+        "additionalProperties": false
+      },
+      "SettingsImport": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "values": {
+            "type": "integer"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "enum": [
+                        "system",
+                        "role",
+                        "user"
+                      ]
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "subject",
+                    "key",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "before": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "before"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "enum": [
+                        "system",
+                        "role",
+                        "user"
+                      ]
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "subject",
+                    "key",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "file",
+          "values",
+          "changes",
+          "skipped",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
       "SettingsView": {
         "type": "object",
         "properties": {
@@ -7179,6 +11750,8 @@
                   "type": "string",
                   "enum": [
                     "default",
+                    "system",
+                    "role",
                     "user",
                     "environment",
                     "argument"
@@ -7199,13 +11772,117 @@
           },
           "version": {
             "type": "integer"
+          },
+          "before": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "default": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "system",
+                    "role",
+                    "user",
+                    "environment",
+                    "argument"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "value",
+                "default",
+                "source"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
           "schema_version",
           "entries",
           "changed",
-          "version"
+          "version",
+          "before"
+        ],
+        "additionalProperties": false
+      },
+      "SignInStep": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "done",
+              "code",
+              "enroll",
+              "recovery"
+            ],
+            "description": "`done`: signed in, open `next`; `code`: the second factor follows; `enroll`: an administrator sets it up first, with `secret` and `qr`; `recovery`: signed in, show `recovery_codes` once, then open `next`."
+          },
+          "next": {
+            "type": "string",
+            "description": "The page to open once signed in."
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key for the authenticator app, in base32."
+          },
+          "qr": {
+            "description": "The key as a QR code: an SVG path of black squares on a white field of `side` modules.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "side": {
+                    "type": "integer"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "side",
+                  "path"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "schema_version",
+          "step",
+          "next",
+          "secret",
+          "qr",
+          "recovery_codes"
         ],
         "additionalProperties": false
       },
@@ -7389,6 +12066,77 @@
               ],
               "additionalProperties": false
             }
+          },
+          "last_day": {
+            "type": "object",
+            "properties": {
+              "minutes": {
+                "type": "integer"
+              },
+              "memory_peak": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "stage_peak": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "jobs_peak": {
+                "type": "integer"
+              },
+              "requests": {
+                "type": "integer"
+              },
+              "jobs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "hour": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "finished": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "stopped": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "hour",
+                    "finished",
+                    "failed",
+                    "stopped"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "minutes",
+              "memory_peak",
+              "stage_peak",
+              "jobs_peak",
+              "requests",
+              "jobs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -7402,7 +12150,8 @@
           "volumes",
           "same_device",
           "server",
-          "data"
+          "data",
+          "last_day"
         ],
         "additionalProperties": false
       },
@@ -7471,7 +12220,10 @@
           "uri": {
             "type": "string"
           },
-          "qr_svg": {
+          "qr_side": {
+            "type": "integer"
+          },
+          "qr_path": {
             "type": "string"
           }
         },
@@ -7480,7 +12232,8 @@
           "name",
           "secret",
           "uri",
-          "qr_svg"
+          "qr_side",
+          "qr_path"
         ],
         "additionalProperties": false
       },

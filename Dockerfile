@@ -1,21 +1,25 @@
-# Multi-stage build: fetch -> system -> deps -> frontend -> build -> dev -> runtime (CTR-04).
+# Multi-stage build: fetch -> system -> deps -> frontend -> build -> runtime, and dev for the dev container (CTR-04).
 #
-# Only `fetch` may reach the network; every later RUN has --network=none. Everything installed comes from the
-# toolchain, verified by SHA-256 against config/build/targets.toml (CTR-05). The toolchain enters as the named build
-# context `toolchain`, the local cache that scripts/update_toolchain fetch fills from the toolchain release:
+# Only `fetch` may reach the network; every later RUN has --network=none. Everything installed is pinned and checked
+# (CTR-05): Python packages by uv.lock, npm packages by frontend/package-lock.json, Debian packages by the signed
+# index of a fixed Debian snapshot, Python and the tools by the SHA-256 in config/build/targets.toml. The few files
+# without a dependable source (the browser of the dev stage) enter as the named build context `toolchain`, the local
+# cache that scripts/update_toolchain fetch fills from the toolchain release:
 #
 #   docker buildx build --build-context toolchain=toolchain --target runtime .
 #
-# Without that context the stage below stays empty and `fetch` stops with a hint. toolchain/.dockerignore keeps the
-# source packages out of the context: the build never reads them.
+# The final image needs nothing from that context. toolchain/.dockerignore keeps the source packages out of it.
 
 # debian:13-slim by digest (CTR-02). Forced duplicate of [base_image] in targets.toml, kept equal by a consistency
 # test.
 ARG BASE_IMAGE=debian:13-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+# uv by digest (CTR-02). Forced duplicate of [uv] in targets.toml, kept equal by a consistency test.
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 
+FROM ${UV_IMAGE} AS uv
 FROM scratch AS toolchain
 
-# --- fetch: collect and verify every toolchain file for the target architecture -----------------------------------
+# --- fetch: load and verify everything the build installs, for the target architecture ------------------------------
 FROM ${BASE_IMAGE} AS fetch
 ARG TARGETARCH
 COPY config/build/targets.toml scripts/fetch_toolchain.py /build/
@@ -26,24 +30,86 @@ case "$TARGETARCH" in
     arm64) arch=aarch64 ;;
     *) echo "fetch: unsupported architecture $TARGETARCH" >&2; exit 1 ;;
 esac
-# Verify the Python archive with sha256sum before running anything from it; Python then checks the rest.
+value() {  # $1 = section, $2 = key: a string value of targets.toml
+    awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
+        inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' /build/targets.toml
+}
+snapshot=$(value debian_packages snapshot)
+codename=$(value base_image codename)
+# The Debian snapshot is apt's only source: no fallback to the moving archives. It is reached over http because the
+# base image has no CA certificates yet; apt checks every package against the index signed with Debian's key.
+cp /var/lib/dpkg/status /build/base-status
+rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
+cat >/etc/apt/sources.list.d/snapshot.sources <<SOURCES
+Types: deb
+URIs: http://snapshot.debian.org/archive/debian/$snapshot
+Suites: $codename $codename-updates
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
+
+Types: deb
+URIs: http://snapshot.debian.org/archive/debian-security/$snapshot
+Suites: $codename-security
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
+SOURCES
+# A snapshot's Release files are old by design; the signature still holds.
+printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' >/etc/apt/apt.conf.d/90snapshot
+attempt=1
+until apt-get update -qq --error-on=any; do
+    if [ "$attempt" -ge 5 ]; then
+        echo "fetch: the Debian snapshot $snapshot cannot be reached; the build has no other source" >&2
+        exit 1
+    fi
+    sleep $((attempt * 10))
+    attempt=$((attempt + 1))
+done
+# For this stage only: the CA certificates for the downloads below, and curl for Python.
+apt-get install -qq --yes --no-install-recommends ca-certificates curl >/dev/null
+# Python, checked with sha256sum before anything from it runs; Python then checks the rest.
 set -- $(awk -v want="\"$arch\"" '
-    function flush() { if (kind == "\"python\"" && arch == want) print name, sha; kind = arch = name = sha = "" }
+    function flush() { if (kind == "\"python\"" && arch == want) print name, sha, source
+        kind = arch = name = sha = source = "" }
     /^\[/ { flush() }
     $1 == "name" { name = $3 } $1 == "kind" { kind = $3 } $1 == "arch" { arch = $3 } $1 == "sha256" { sha = $3 }
+    $1 == "source" { source = $3 }
     END { flush() }' /build/targets.toml | tr -d '"')
-[ $# -eq 2 ] || { echo "fetch: no Python archive for $arch in targets.toml" >&2; exit 1; }
-if [ -z "$(ls -A /toolchain)" ]; then
-    echo "fetch: the build context 'toolchain' is missing or empty. Build with scripts/dev, docker compose build or" >&2
-    echo "  docker buildx build --build-context toolchain=toolchain ..., after scripts/update_toolchain fetch" >&2
-    exit 1
-fi
-[ -f "/toolchain/python/$1" ] || { echo "fetch: $1 is missing; run scripts/update_toolchain fetch" >&2; exit 1; }
-echo "$2  /toolchain/python/$1" | sha256sum --check --strict --quiet
-tar -xzf "/toolchain/python/$1" -C /opt
-/opt/python/bin/python3 -I /build/fetch_toolchain.py \
-    --arch "$arch" --targets /build/targets.toml --toolchain /toolchain --out /fetch
-rm -rf /opt/python
+[ $# -eq 3 ] || { echo "fetch: no Python archive for $arch in targets.toml" >&2; exit 1; }
+curl --fail --silent --show-error --location --proto '=https' --retry 5 --output /build/python.tar.gz "$3"
+echo "$2  /build/python.tar.gz" | sha256sum --check --strict --quiet
+tar -xzf /build/python.tar.gz -C /opt
+/opt/python/bin/python3 -I /build/fetch_toolchain.py --arch "$arch" --targets /build/targets.toml \
+    --toolchain /toolchain --out /fetch --base-status /build/base-status
+EOF
+# Python packages from uv.lock, installed straight into the runtime: once without and once with the dev group, each
+# into a fresh copy, so that the dev stage never mixes two versions of a package. No bytecode yet (`build` makes it).
+COPY --from=uv /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock /build/project/
+RUN <<'EOF'
+set -eu
+export PYTHONDONTWRITEBYTECODE=1 UV_FROZEN=1 UV_NO_INSTALL_PROJECT=1 UV_PYTHON=/opt/python/bin/python3 \
+    UV_PROJECT_ENVIRONMENT=/opt/python UV_CACHE_DIR=/tmp/uv UV_LINK_MODE=copy
+cd /build/project
+rm -rf /opt/python && tar -xzf /build/python.tar.gz -C /opt
+uv sync --quiet --no-dev
+cp -a /opt/python /fetch/python-runtime
+rm -rf /opt/python && tar -xzf /build/python.tar.gz -C /opt
+uv sync --quiet
+mv /opt/python /fetch/python-dev
+rm -rf /tmp/uv
+EOF
+# npm packages from package-lock.json, with the Node.js loaded above. The marker tells scripts/vue.py that
+# node_modules matches the lock file.
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc /build/frontend/
+RUN <<'EOF'
+set -eu
+mkdir /tmp/node
+tar -xzf /fetch/tools/node-v*.tar.gz -C /tmp/node --strip-components=1
+cd /build/frontend
+PATH=/tmp/node/bin:$PATH npm ci --cache /tmp/npm --loglevel error
+printf '%s' "$(sha256sum package-lock.json | cut -d' ' -f1)" >node_modules/.aquarium-lock
+mv node_modules /fetch/node_modules
+rm -rf /tmp/node /tmp/npm
 EOF
 
 # --- system: the base image with the Debian packages the program needs at runtime (CTR-05) -------------------------
@@ -60,27 +126,14 @@ EOF
 
 # --- deps: the runtime and the runtime packages ----------------------------------------------------------------------
 FROM system AS deps
-ENV PATH=/opt/python/bin:$PATH \
-    PIP_NO_INDEX=1 \
-    PIP_FIND_LINKS=/fetch/wheels \
-    PIP_REQUIRE_HASHES=1 \
-    PIP_ONLY_BINARY=:all: \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_ROOT_USER_ACTION=ignore
-RUN --network=none \
-    --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
-    --mount=type=bind,source=requirements.txt,target=/build/requirements.txt <<'EOF'
-set -eu
-tar -xzf /fetch/python/cpython-*.tar.gz -C /opt
-python3 -I -m pip install --no-compile -r /build/requirements.txt
-EOF
+ENV PATH=/opt/python/bin:$PATH
+COPY --from=fetch /fetch/python-runtime/ /opt/python/
 
 # --- frontend: the Vue build in a stage of its own (UI-10) ------------------------------------------------------------
-# Node.js and the npm packages of the toolchain build the app, the stylesheet from the tokens of ui.json and icons.svg
-# from the icons the page templates name; the app takes the `offline` texts of the i18n files along. Only the result
-# goes on to `build`, so Node.js and node_modules never reach the image, and a change of the Python sources does not
-# build it again.
+# Node.js and the npm packages of the fetch stage build the app, the stylesheet from the tokens of ui.json and
+# icons.svg from the icons the page templates name; the app takes the `offline` texts of the i18n files along. Only
+# the result goes on to `build`, so Node.js and node_modules never reach the image, and a change of the Python
+# sources does not build it again.
 FROM deps AS frontend
 COPY frontend/ /app/frontend/
 COPY config/frontend/ui.json /app/config/frontend/ui.json
@@ -92,7 +145,8 @@ RUN --network=none \
 set -eu
 mkdir /tmp/node
 tar -xzf /fetch/tools/node-v*.tar.gz -C /tmp/node --strip-components=1
-PATH=/tmp/node/bin:$PATH python3 -I /build/vue.py build --frontend /app/frontend --packages /fetch/npm --out /out/vue
+cp -a /fetch/node_modules /app/frontend/node_modules
+PATH=/tmp/node/bin:$PATH python3 -I /build/vue.py build --frontend /app/frontend --out /out/vue
 EOF
 
 # --- build: program files, bytecode, no pip ---------------------------------------------------------------------------
@@ -104,6 +158,8 @@ COPY config/backend/ /app/config/backend/
 COPY config/frontend/ /app/config/frontend/
 COPY config/settings/ /app/config/settings/
 COPY pyproject.toml /app/
+# The Aquarium version and template in [standards], for --version and the page "About" (REL-12, LIC-01).
+COPY config/build/targets.toml /app/config/build/
 # Migrations and seeds of the databases (DAT-04, DAT-09).
 COPY data/ /app/data/
 # The built Vue app (UI-10).
@@ -115,6 +171,11 @@ set -eu
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -m app.platform.reference /app
 rm -f /app/data/seed/*.csv
 # aquarium:end block reference-db
+# No image ships a settings definition its schema refuses; the start then reads it without the schema (FMT-07).
+PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Path
+from app.platform.settings_definition import load_definition, load_schema
+folder = Path("/app/config/settings")
+load_definition(folder / "settings.xml", load_schema(folder / "settings.xsd"))'
 python3 -I -m pip uninstall --yes --quiet pip
 rm -rf /opt/python/lib/python3.*/ensurepip/_bundled
 # Precompiled once; the program never writes bytecode at runtime (CTR-07).
@@ -124,18 +185,25 @@ chmod -R u=rwX,go=rX /app
 # Mount points of the volumes (CTR-13). A new named volume takes over owner and mode: the default user and group 0
 # can write, the group Docker gives a user ID set without a group (SEC-10). The setgid bit keeps everything created
 # inside in group 0, and the program creates it group-writable (umask 007), so any user ID in group 0 can use it.
-install -d -m 2770 /volumes/data /volumes/backups /volumes/storage
+install -d -m 2770 /volumes/data /volumes/storage
 EOF
 
 # --- dev: development packages and tools for the dev container (CTR-11) ----------------------------------------------
-# The source is mounted at /app. Tools of removed blocks are absent from the toolchain and skipped here.
-FROM deps AS dev
-ENV PATH=/opt/tools/bin:/opt/node/bin:$PATH \
+# The source is mounted at /app. Built on `system` with the runtime that has the dev group, never on top of `deps`.
+# uv keeps uv.lock here (uv lock, uv add, uv remove); the packages change only with a rebuild of this stage, so uv
+# never installs into the image at run time (UV_NO_SYNC).
+FROM system AS dev
+ENV PATH=/opt/tools/bin:/opt/node/bin:/opt/python/bin:$PATH \
     PLAYWRIGHT_BROWSERS_PATH=/opt/playwright \
-    PYTHONPATH=/app/src
-# Debian packages from the toolchain ([debian_packages] in targets.toml): git, and the browser's system libraries.
-# User 1000 is `dev`, the editor's remote user. compose.dev.yaml runs the container with the host user's ID, which may
-# differ, so the home directory (caches only) is writable for every ID.
+    PYTHONPATH=/app/src \
+    UV_PYTHON=/opt/python/bin/python3 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_NO_SYNC=1
+COPY --from=fetch /fetch/python-dev/ /opt/python/
+COPY --from=uv /uv /opt/tools/bin/uv
+# Debian packages of the other groups of [debian_packages]: git, and the browser's system libraries. User 1000 is
+# `dev`, the editor's remote user. compose.dev.yaml runs the container with the host user's ID, which may differ, so
+# the home directory (caches only) is writable for every ID.
 RUN --network=none --mount=type=bind,from=fetch,source=/fetch,target=/fetch <<'EOF'
 set -eu
 dpkg --install --skip-same-version /fetch/debs/*.deb >/dev/null
@@ -143,30 +211,37 @@ rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old
 useradd --uid 1000 --user-group --create-home --home-dir /home/dev --shell /bin/bash dev
 chmod 1777 /home/dev
 # The volumes of the program (CTR-13), so that `python3 -m app` runs in the dev container too.
-install -d -m 1777 /data /backups /storage
+install -d -m 1777 /data /storage
 EOF
-RUN --network=none \
-    --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
-    --mount=type=bind,source=requirements.txt,target=/build/requirements.txt \
-    --mount=type=bind,source=requirements-dev.txt,target=/build/requirements-dev.txt <<'EOF'
+# The tools; Biome is the binary of its npm package for this architecture. Tools of removed blocks are absent and
+# skipped here.
+RUN --network=none --mount=type=bind,from=fetch,source=/fetch,target=/fetch <<'EOF'
 set -eu
-python3 -I -m pip install -r /build/requirements.txt -r /build/requirements-dev.txt
 mkdir -p /opt/tools/bin
 for f in /fetch/tools/gitleaks_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin gitleaks; done
 for f in /fetch/tools/syft_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin syft; done
-for f in /fetch/tools/biome-linux-*; do
+for f in /fetch/node_modules/@biomejs/cli-linux-*/biome; do
     if [ -e "$f" ]; then install -m 0755 "$f" /opt/tools/bin/biome; fi
 done
 for f in /fetch/tools/node-v*.tar.gz; do
     if [ -e "$f" ]; then mkdir -p /opt/node && tar -xzf "$f" -C /opt/node --strip-components=1; fi
 done
 EOF
-# The Playwright browser goes where Playwright looks for it, with the revision its package expects.
-RUN --network=none --mount=type=bind,from=fetch,source=/fetch,target=/fetch <<'EOF'
-#!/opt/python/bin/python3 -I
-import importlib.util, json, os, pathlib, zipfile
+# The Playwright browser from the toolchain, checked against targets.toml, goes where Playwright looks for it, with
+# the revision its package expects.
+ARG TARGETARCH
+RUN --network=none \
+    --mount=type=bind,from=toolchain,target=/toolchain \
+    --mount=type=bind,source=config/build/targets.toml,target=/build/targets.toml \
+    --mount=type=bind,source=scripts/fetch_toolchain.py,target=/build/fetch_toolchain.py <<'EOF'
+set -eu
+arch=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64)
+python3 -I /build/fetch_toolchain.py --arch "$arch" --kinds browser --targets /build/targets.toml \
+    --toolchain /toolchain --out /tmp/fetch
+python3 -I - <<'PYTHON'
+import importlib.util, json, os, pathlib, shutil, zipfile
 spec = importlib.util.find_spec("playwright")
-zips = sorted(pathlib.Path("/fetch/browsers").glob("chrome-headless-shell-*.zip"))
+zips = sorted(pathlib.Path("/tmp/fetch/browsers").glob("chrome-headless-shell-*.zip"))
 if spec and zips:
     package = pathlib.Path(spec.origin).parent
     browsers = json.loads((package / "driver/package/browsers.json").read_text())["browsers"]
@@ -178,6 +253,8 @@ if spec and zips:
             if mode := info.external_attr >> 16:
                 path.chmod(mode & 0o7777)
     (target / "INSTALLATION_COMPLETE").touch()
+shutil.rmtree("/tmp/fetch", ignore_errors=True)
+PYTHON
 EOF
 WORKDIR /app
 

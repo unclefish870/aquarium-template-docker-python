@@ -1,45 +1,59 @@
-"""Collect and verify every toolchain file for one architecture (the `fetch` stage, CTR-04).
+"""Collect and verify the tools and Debian packages for one architecture (`fetch` stage, CTR-04).
 
 Runs only inside the `fetch` stage of the Dockerfile, with the bundled Python and the standard
-library alone. Files with `from = "release"` are taken from the local toolchain (the named build
-context `toolchain`, filled by scripts/update_toolchain fetch); files with `from = "source"` are
-downloaded from their recorded source (REL-03), with retries for server errors and lost
-connections. Every file is checked against the size and SHA-256 in
-`config/build/targets.toml` and copied to the output folder in the toolchain layout. Any missing
-or mismatching file stops the build, with every problem named.
+library alone, after the stage has set up apt against the Debian snapshot and installed the CA
+certificates for itself.
+
+Files: the [[file]] entries of `config/build/targets.toml` for this architecture and the chosen
+kinds (--kinds; the browser is for the dev stage only, which loads it on its own). With
+`from = "source"` they are downloaded from their recorded source (REL-03), with retries for server
+errors and lost connections; with `from = "release"` they are taken from the local toolchain (the
+named build context `toolchain`, filled by scripts/update_toolchain fetch). Every file is checked
+against the size and SHA-256 of its entry and copied to the output folder in the toolchain layout.
+Python itself is unpacked by the stage before this script runs, and source packages and SBOMs are
+for the licenses only, so neither is a kind to choose.
+
+Debian packages: the groups of [debian_packages], in their order, resolved by apt against the dpkg
+status of the base image as it was before the stage installed anything (--base-status), so that
+each group holds what the base image lacks; a later group gets only what the earlier ones do not
+bring. apt checks every package against the signed package index of the snapshot. The group
+`runtime` goes to debs/runtime/ for the final image, the others to debs/ for the dev stage.
+
+Any missing or mismatching file stops the build, with every problem named.
 
 Usage:
     python fetch_toolchain.py --arch x86_64|aarch64 --targets <targets.toml>
-        --toolchain <dir> --out <dir>
+        --toolchain <dir> --out <dir> [--kinds tool,model] [--base-status <dpkg status>]
 """
 
 import argparse
 import hashlib
+import re
 import shutil
 import ssl
+import subprocess
 import sys
 import tempfile
 import time
 import tomllib
 import urllib.error
 import urllib.request
-import zipfile
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
 # Folder per file kind, the same layout as the local toolchain/ folder.
 FOLDERS = {
-    "python": "python",
-    "wheel": "wheels",
     "tool": "tools",
     "browser": "browsers",
-    "deb": "debs",
-    "npm": "npm",
     "model": "models",
 }
 CHUNK = 1 << 20
 ATTEMPTS = 8
+# The CA certificates the stage installed from the Debian snapshot.
+CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
+# apt names a cached package with its epoch (`1%3a`); the pool file has none.
+EPOCH = re.compile(r"_\d+%3a")
 
 
 def sha256(path: Path) -> str:
@@ -58,20 +72,6 @@ def check(path: Path, entry: dict[str, Any]) -> str | None:
     if sha256(path) != entry["sha256"]:
         return "SHA-256 does not match"
     return None
-
-
-def ssl_context(entries: list[dict[str, Any]], toolchain: Path) -> ssl.SSLContext:
-    """Build a TLS context from the CA bundle of the certifi wheel in the toolchain.
-
-    The base image has no CA certificates, and installing them would mean a package index.
-    """
-    wheel = next(e for e in entries if e["kind"] == "wheel" and e["name"].startswith("certifi-"))
-    path = toolchain / FOLDERS["wheel"] / wheel["name"]
-    if not path.is_file() or check(path, wheel) is not None:
-        sys.exit(f"fetch: {wheel['name']} is missing or damaged; it supplies the CA certificates")
-    with zipfile.ZipFile(path) as archive:
-        cadata = archive.read("certifi/cacert.pem").decode("ascii")
-    return ssl.create_default_context(cadata=cadata)
 
 
 def load(entry: dict[str, Any], target: Path, context: ssl.SSLContext) -> str | None:
@@ -135,6 +135,71 @@ def copy_local(entry: dict[str, Any], toolchain: Path, target: Path) -> str | No
     return None
 
 
+def fetch_files(
+    entries: list[dict[str, Any]], arch: str, kinds: set[str], toolchain: Path, out: Path
+) -> tuple[int, list[str]]:
+    """Collect the files of this architecture and kinds; return how many, and the problems."""
+    wanted = [e for e in entries if e["arch"] in (arch, "any") and e["kind"] in kinds]
+    context = None
+    errors = []
+    for entry in wanted:
+        target = out / FOLDERS[entry["kind"]] / entry["name"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if entry["from"] == "source":
+            context = context or ssl.create_default_context(cafile=CA_FILE)
+            reason = download(entry, target, context)
+        else:
+            reason = copy_local(entry, toolchain, target)
+        if reason:
+            errors.append(f"{entry['name']}: {reason}")
+    return len(wanted), errors
+
+
+def apt_download(packages: list[str], status: Path, archives: Path) -> set[str]:
+    """Download what installing the packages onto the given dpkg status needs; return the files."""
+    (archives / "partial").mkdir(parents=True)
+    options = {
+        "Dir::State::status": status,
+        "Dir::Cache::archives": archives,
+        "Debug::NoLocking": "true",
+        "Acquire::Retries": "5",
+    }
+    command = ["apt-get", "-qq", *(f"-o{key}={value}" for key, value in options.items())]
+    command += ["install", "--download-only", "--no-install-recommends", "--yes", *packages]
+    # A fixed command line; only package names from targets.toml are inserted.
+    done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    if done.returncode != 0:
+        sys.exit(f"fetch: apt cannot install {' '.join(packages)}:\n{done.stdout}{done.stderr}")
+    return {path.name for path in archives.glob("*.deb")}
+
+
+def fetch_debs(groups: dict[str, list[str]], status: Path, out: Path) -> int:
+    """Resolve and load every group (see the header); return how many packages."""
+    earlier: list[str] = []
+    before: set[str] = set()
+    count = 0
+    with tempfile.TemporaryDirectory() as temp:
+        for group, names in groups.items():
+            archives = Path(temp) / group
+            files = apt_download(earlier + names, status, archives)
+            folder = out / "debs" / "runtime" if group == "runtime" else out / "debs"
+            folder.mkdir(parents=True, exist_ok=True)
+            for name in sorted(files - before):
+                shutil.copyfile(archives / name, folder / EPOCH.sub("_", name))
+                count += 1
+            earlier += names
+            before = files
+    return count
+
+
+def kinds(value: str) -> set[str]:
+    """Return the kinds of a comma-separated list; only those this script can load."""
+    chosen = set(value.split(","))
+    if unknown := chosen - FOLDERS.keys():
+        raise argparse.ArgumentTypeError(f"unknown kinds: {', '.join(sorted(unknown))}")
+    return chosen
+
+
 def main() -> None:
     """Collect, verify and copy every file the build needs for one architecture."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -142,34 +207,24 @@ def main() -> None:
     parser.add_argument("--targets", required=True, type=Path)
     parser.add_argument("--toolchain", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--kinds", default="tool,model", type=kinds, help="default: tool,model")
+    parser.add_argument("--base-status", type=Path, help="resolve the Debian packages against it")
     args = parser.parse_args()
 
-    entries = tomllib.loads(args.targets.read_text(encoding="utf-8"))["file"]
-    # Source packages and SBOMs (`from = "sources"`) are for the licenses, never for the build.
-    wanted = [e for e in entries if e["arch"] in (args.arch, "any") and e["from"] != "sources"]
-    context = None
-    errors = []
-    for entry in wanted:
-        folder = args.out / FOLDERS[entry["kind"]]
-        # Debian packages of the group `runtime` go into the final image, the others only into dev.
-        if entry["kind"] == "deb" and entry.get("tool") == "runtime":
-            folder /= "runtime"
-        target = folder / entry["name"]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if entry["from"] == "source":
-            context = context or ssl_context(entries, args.toolchain)
-            reason = download(entry, target, context)
-        else:
-            reason = copy_local(entry, args.toolchain, target)
-        if reason:
-            errors.append(f"{entry['name']}: {reason}")
-
+    targets = tomllib.loads(args.targets.read_text(encoding="utf-8"))
+    entries = targets.get("file", [])
+    files, errors = fetch_files(entries, args.arch, args.kinds, args.toolchain, args.out)
     if errors:
         sys.stderr.write("fetch: the toolchain is incomplete or damaged:\n")
         sys.stderr.writelines(f"  {line}\n" for line in errors)
         sys.stderr.write("Run scripts/update_toolchain fetch on the host first.\n")
         sys.exit(1)
-    sys.stderr.write(f"fetch: {len(wanted)} files verified for {args.arch}\n")
+    debs = 0
+    if args.base_status:
+        section = targets.get("debian_packages", {})
+        groups = {key: value for key, value in section.items() if isinstance(value, list)}
+        debs = fetch_debs(groups, args.base_status, args.out)
+    sys.stderr.write(f"fetch: {files} files and {debs} Debian packages verified for {args.arch}\n")
 
 
 if __name__ == "__main__":

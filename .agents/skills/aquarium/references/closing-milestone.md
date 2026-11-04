@@ -100,12 +100,15 @@ one.
 **Rule.** The agent removes:
 
 - dead files and code nobody uses,
-- unused dependencies in `requirements*.txt` and unused toolchain entries,
+- unused dependencies in `pyproject.toml` and `frontend/package.json` (removed with uv and npm, so that the lock files
+  follow) and unused entries in `targets.toml`,
 - building blocks that turned out to be unused (with `scripts/prune`, BLK-04), with their workbench sections and
   packages,
 - `TODO`, `FIXME` and commented-out code,
 - the playground: `playground/` is empty or missing, and every topic's result is in the records or an ADR (PLN-20),
 - suggestions in `records/plan.md` that were implemented or rejected (moved to the decisions).
+
+The banner `src/app/banner.txt` shows the program's name, no longer the template's picture (SET-10).
 
 What stays and what goes is fixed:
 
@@ -114,7 +117,7 @@ What stays and what goes is fixed:
 | the base of the package with code, tests and gates, and the building blocks the program uses | unused building blocks, the example module, template-only files |
 | `AGENTS.md`, the pointer files and the skill `aquarium` (needed for every later extension and for `update_standards`) | `inbox/` and `inbox/processed/` (FIN-07), `playground/` |
 | `docs/`, `LICENSE`, `THIRD_PARTY_NOTICES.md` with Aquarium as a third-party component (LIC-05) | `records/` from Git, by the Git variant (FIN-09) |
-| the toolchain references in `targets.toml` | |
+| the entries in `targets.toml` and the lock files | |
 
 **Why.** Every leftover is something the next agent or the next maintainer has to understand first.
 
@@ -198,9 +201,8 @@ is already out of Git otherwise).
 
 **Rule.** For "local first, then GitHub" the upload happens in the closing milestone, only with permission:
 
-1. Toolchain files outside the small zone move to the project's own toolchain release or, in the large zones, to
-   their source (SET-07, REL-03); the base image is
-   mirrored into the project's registry (SET-08).
+1. Archived files outside the small zone move to the project's own toolchain release or, in the large zones, to their
+   source (SET-07, REL-03); the base image and uv are mirrored into the project's registry (SET-08).
 2. Upload as chosen in planning (`permissions`, follow-up question):
    - **Full history:** push `main` with its complete history. Possible only if no file in the history ever exceeded
      GitHub's limit of 100 MiB; otherwise only the fresh start is offered.

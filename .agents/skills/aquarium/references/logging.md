@@ -93,9 +93,17 @@ Console verbosity for CLI commands: default WARNING, `-v` INFO, `-vv` DEBUG, `-q
 the message to the user and on the status page; with file logging also in `error.log` together with the full
 traceback.
 
+Errors of the Vue app that no view caught take the same way: Vue's `errorHandler`, the page's `error` event and
+`unhandledrejection` report them with message, stack trace and path (`POST /api/v1/errors`, any account), the server
+logs each as `browser_error` with an error ID, and the app shows the ID in a message. A call the server refused is no
+such error, it is logged already. The amount is limited twice: the browser reports the same error once per page and at
+most 20 per page, and each process logs at most 60 a minute (then one `browser_errors_dropped`). Addresses lose their
+query strings (LOG-10); the error still shows in the browser's console.
+
 **Why.** The ID connects what the user saw with the full record, without showing a traceback to the user.
 
-**Rejected alternatives.** "Timestamps as reference": several errors per second are common in batch runs.
+**Rejected alternatives.** "Timestamps as reference": several errors per second are common in batch runs. "An error
+service such as Sentry for the browser": the errors would leave the program, and logs stay local (LOG-11).
 
 **Applies when.** Always.
 
@@ -214,7 +222,9 @@ times, measured cores and quota, workers and threads, the stage of the memory em
 counts in its memory and adds its counts to a table of the program database every few seconds, so that the numbers
 are the sum over all processes (ARC-01); the last seconds of a killed process may be lost. What `serve` measured comes
 from its state file (CTR-15). It is own code, without a metrics library. The load test (QUA-14) reads it and checks that
-it counted every request.
+it counted every request. The Vue app measures its Core Web Vitals with `web-vitals` and reports them when its page
+hides (`POST /api/v1/vitals`, any account, fixed names and ratings, so that no client adds series); they count like
+the requests. `dir metric` lists the counted series, and the metrics view of the administration shows them.
 
 **Why.** Limits and constants are backed by measurements, not guesses; the same numbers help users when the program
 feels slow.
@@ -231,8 +241,11 @@ per request": every request would wait for SQLite's write lock.
 
 **Rule.** Every command with `changes_data` or `deletes_data` is recorded in the audit table in `program.sqlite`: who,
 when, which command with which arguments (secret arguments masked), through which way (CLI, Vue app, API, MCP,
-schedule) and with which result. Administrators see it in the administration area of the Vue app; retention is set in
-YAML.
+schedule) and with which result. A command whose result names the values it changed (`audit_changes()`: `set`,
+`import setting`, `edit preference`, the schedule commands) adds each with its value before and after, so that "who
+changed this, from what to what?" has an answer. `dir audit` lists the entries, filtered by command, account and way;
+administrators see them in the audit view of the administration, short values word by word and long ones in the diff
+view. Retention is set in YAML.
 
 **Why.** With several users and agents, "who changed this?" must have an answer that does not depend on reading logs.
 

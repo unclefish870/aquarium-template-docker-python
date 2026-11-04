@@ -66,10 +66,10 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 11. Push, release, registry and repository settings only with permission. (GIT-10)
 12. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
     questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
-13. The image brings everything: the build installs only from the toolchain with checksums (very large files directly
-    from their source in `fetch`); the container never downloads. On the host and in the development environment
-    install only with consent and only if the toolchain cannot do it. The host needs a Linux environment with Docker
-    and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
+13. The image brings everything: the build installs only what the lock files and `targets.toml` pin, with checksums and
+    5 days of waiting time for new versions; only `fetch` has network; the container never downloads. On the host and
+    in the development environment install only with consent and only if the project cannot do it otherwise. The host
+    needs a Linux environment with Docker and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
 14. Modular monolith: business modules with domain, application and adapters; other modules only through the public
     interface; import-linter enforces it. (ARC-02–ARC-05)
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
@@ -77,9 +77,12 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 17. The CLI is complete; one command catalog generates CLI, shell, MCP tools, the HTTP API with OpenAPI and the
     browser's types, help and `docs/cli.md`. One name per thing, lowercase, DOS verbs with fixed meanings; changing
     commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
-18. Every program has a web interface: Django pages only for sign-in and errors (Bootstrap, htmx), everything else one
-    Vue app over the API. `serve` supervises Granian and the worker process; no shared state in memory; all
-    background work and schedules go through the one queue. (UI-01–UI-05, CTR-15, ARC-01, DAT-10, DAT-16)
+18. Every program has a web interface: one Vue app over the API, outside it only three Vue islands for setup,
+    sign-in and signed out, and Django's error and maintenance pages with htmx. The look is Tabler's Sass on the
+    tokens of `ui.json`, used through the template's
+    components; never Tabler's or Bootstrap's JavaScript. `serve` supervises Granian and the worker process; no shared
+    state in memory; all background work and schedules go through the one queue. (UI-01–UI-07, CTR-15, ARC-01,
+    DAT-10, DAT-16)
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/data` volume, working data outside (`/storage` or an external database); backup is
@@ -114,7 +117,7 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 | Build | milestones of steps, vertical slices, playground when needed (§9) | stack, autonomy, git-workflow, architecture, cli, interfaces, data-formats, persistence, backup, mcp, quality, logging, security, container, licensing, documentation, planning (PLN-20) |
 | Milestone check | gates, reviews, report (§9) | review, stack, quality, security, documentation, licensing |
 | Closing milestone | final check, report, done, feedback (§10) | closing-milestone, review, documentation, git-workflow, security |
-| Release, update | tag, toolchain, standards (§11) | release, licensing, container |
+| Release, update | tag, packages, toolchain, standards (§11) | release, licensing, container |
 | Extension cycle | the same flow for every later wish (PLN-18) | planning, and as above |
 
 Load a reference file when its phase or topic comes up; [references/index.md](references/index.md) lists every rule
@@ -202,9 +205,9 @@ and reason.
 - **Playground** (PLN-20): compare two or three variants in `playground/<topic>/` when a decision needs it (on the
   user's wish, or on the agent's own initiative if the working agreement allows it); decide by PRI-09; record the
   result; rebuild the chosen variant properly, test first; delete the topic in its own commit.
-- **Installing** (PRI-15, AUT-09): build only from the toolchain; in the development environment or the playground
-  only with consent (case by case or in advance) and only if the toolchain cannot do it, even with more effort;
-  system-wide on the host always with consent in the individual case.
+- **Installing** (PRI-15, AUT-09): build only from what the lock files and `targets.toml` pin; in the development
+  environment or the playground only with consent (case by case or in advance) and only if the project cannot do it
+  otherwise, even with more effort; system-wide on the host always with consent in the individual case.
 - **Milestone end** (GIT-05): full gates, every acceptance criterion proven, container builds, starts and answers
   `health`, mutation testing of changed modules, reviews in a fresh context (REV-01, REV-02), report (REV-04), merge
   with `--no-ff` (GIT-07), resumable state (GIT-12).
@@ -233,8 +236,9 @@ records out of Git and upload depending on the variant. Then report done (REV-03
 | Fast gates | `scripts/gates fast` |
 | Full gates | `scripts/gates full` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
-| Update the toolchain | `scripts/update_toolchain update` |
-| Mirror the base image | `scripts/mirror_base_image` |
+| Add or update a package (dev container) | `uv add <name>==<version>`, `npm install --save-exact <name>@<version>` |
+| Update Python, the tools, the browser, the Debian snapshot | `scripts/update_toolchain update` |
+| Mirror the base image and uv | `scripts/mirror_images` |
 | Update the Aquarium standards | `scripts/update_standards` |
 | Program commands | `myprog --help`, `myprog --help --json`, `docs/cli.md` |
 

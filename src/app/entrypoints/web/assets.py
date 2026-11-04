@@ -1,11 +1,11 @@
 """The built frontend the pages link (UI-06, UI-10).
 
-Vite writes the stylesheet, `icons.svg`, the Vue app and the pages' script with a content hash in
-every file name and lists them in `.vite/manifest.json`; the pages take the names from there. The
-app's own page is the built `index.html`, which links the app's files itself. Both are read again
-when the manifest changed, so that a new build in the dev container is served at once. Hashed files
-never change under their name, so browsers keep them for good; everything else under /static/ they
-ask for again.
+Vite writes the stylesheet, `icons.svg`, the Vue app, the islands' bundle and the pages' script
+with a content hash in every file name and lists them in `.vite/manifest.json`; the pages take
+the names from there. The app's own page is the built `index.html`, which links the app's files
+itself. Both are read again when the manifest changed, so that a new build in the dev container
+is served at once. Hashed files never change under their name, so browsers keep them for good;
+everything else under /static/ they ask for again.
 
 A page that comes through Vite's dev server (`scripts/vue.py dev`) links the dev server's sources
 instead, with hot reload. Only in development mode: the header that tells it can be sent by anyone.
@@ -30,6 +30,7 @@ SERVICE_WORKER = "sw.js"
 # The manifest's keys: the sources of the entries, and icons.svg (frontend/build/icons.ts).
 STYLESHEET = "src/styles/site.scss"
 PAGES = "src/pages/main.ts"
+ISLANDS = "src/islands/main.ts"
 ICONS = "icons.svg"
 # The dev server's proxy sets it on every request it passes to Django (frontend/vite.config.ts).
 DEV_SERVER_HEADER = "X-Aquarium-Dev-Server"
@@ -49,6 +50,7 @@ class Links:
         stylesheet: The one stylesheet of every page.
         icons: `icons.svg`, which `{% icon %}` points into.
         pages: The small script of the Django pages, for what htmx cannot do (UI-03).
+        islands: The bundle of the three Vue islands sign-in, setup, signed out (UI-03).
         client: Vite's client for hot reload; only through the dev server.
         app: The Vue app's page, the built `index.html` (UI-05); never through the dev server,
             which serves it itself.
@@ -57,6 +59,7 @@ class Links:
     stylesheet: str | None = None
     icons: str | None = None
     pages: str | None = None
+    islands: str | None = None
     client: str | None = None
     app: str | None = None
 
@@ -114,6 +117,7 @@ class Assets:
             stylesheet=address(STYLESHEET),
             icons=address(ICONS),
             pages=address(PAGES),
+            islands=address(ISLANDS),
             app=app,
         )
 
@@ -122,6 +126,7 @@ class Assets:
             stylesheet=f"{self._prefix}{STYLESHEET}",
             icons=f"{self._prefix}{ICONS}",
             pages=f"{self._prefix}{PAGES}",
+            islands=f"{self._prefix}{ISLANDS}",
             client=f"{self._prefix}{DEV_CLIENT}",
         )
 

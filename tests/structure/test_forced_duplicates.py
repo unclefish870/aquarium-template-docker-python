@@ -24,6 +24,23 @@ def test_dockerfile_base_image_is_the_pinned_one() -> None:
     assert match.group(1) == f"{base['name']}:{base['release']}@{base['index_digest']}"
 
 
+def test_dockerfile_uv_image_is_the_pinned_one() -> None:
+    uv = _toml("config/build/targets.toml")["uv"]
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    match = re.search(r"^ARG UV_IMAGE=(\S+)$", dockerfile, re.MULTILINE)
+    assert match is not None
+    assert match.group(1) == f"{uv['image']}:{uv['version']}@{uv['index_digest']}"
+
+
+def test_the_lock_file_covers_exactly_the_architectures_of_targets() -> None:
+    """PLN-02: uv.lock is resolved, with wheels, for exactly the architectures the build makes."""
+    chosen = _toml("config/build/targets.toml")["toolchain"]["architectures"]
+    expected = [f"sys_platform == 'linux' and platform_machine == '{arch}'" for arch in chosen]
+    uv = _toml("pyproject.toml")["tool"]["uv"]
+    assert uv["environments"] == expected
+    assert uv["required-environments"] == expected
+
+
 def test_python_version_in_pyproject_follows_targets() -> None:
     major, minor, _ = _toml("config/build/targets.toml")["python"]["version"].split(".")
     pyproject = _toml("pyproject.toml")

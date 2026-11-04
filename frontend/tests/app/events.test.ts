@@ -1,6 +1,6 @@
 // The events of the app: newest first, new ones in front, the same object when nothing came.
 import { describe, expect, it } from "vitest";
-import { added, countLevels, KEPT, type StoredEvent } from "../../src/app/events";
+import { added, countLevels, KEPT, levelTone, type StoredEvent } from "../../src/app/events";
 import { EVENTS } from "../server";
 
 describe("the event log", () => {
@@ -31,6 +31,15 @@ describe("the event log", () => {
     expect([...countLevels(added(undefined, EVENTS).entries)]).toEqual([
       ["error", 1],
       ["warning", 2],
+    ]);
+  });
+
+  it("colours errors red, warnings yellow and the rest muted", () => {
+    expect(["critical", "error", "warning", "info"].map(levelTone)).toEqual([
+      "danger",
+      "danger",
+      "warning",
+      "secondary",
     ]);
   });
 });

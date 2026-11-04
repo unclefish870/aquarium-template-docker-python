@@ -5,7 +5,7 @@ from django.urls import URLPattern, URLResolver, path
 from app.catalog.commands import COMMANDS
 from app.entrypoints.web import (
     api,
-    backup_views,
+    islands,
     openapi,
     public_files,
     sign_in,
@@ -26,20 +26,10 @@ urlpatterns: list[URLPattern | URLResolver] = [
     # aquarium:end block installable-app
     path("styleguide", views.styleguide, name="styleguide"),
     path("", views.index, name="index"),
-    path("login", sign_in.login, name="login"),
-    path("setup", sign_in.setup, name="setup"),
-    path("setup/check", sign_in.setup_check, name="setup_check"),
+    path("login", islands.login, name="login"),
+    path("setup", islands.setup, name="setup"),
+    path("logged-out", islands.logged_out, name="logged_out"),
     path("logout", sign_in.logout, name="logout"),
-    path("settings", views.settings_page, name="settings"),
-    path("settings/password", views.change_password, name="change_password"),
-    path("status", views.status, name="status"),
-    path("status/jobs", views.jobs_part, name="jobs_part"),
-    path("jobs/<int:job>/resume", views.resume_job, name="resume_job"),
-    path("jobs/<int:job>/stop", views.stop_job, name="stop_job"),
-    path("backup", backup_views.backup, name="backup"),
-    path("backup/state", backup_views.state, name="backup_state"),
-    path("backup/verify", backup_views.verify, name="verify"),
-    path("backup/restore", backup_views.restore, name="restore"),
     path("app/sw.js", vue_app_views.service_worker, name="service_worker"),
     path("app/", vue_app_views.page, name="vue_app"),
     path("app/<path:view>", vue_app_views.page, name="vue_app_view"),
@@ -48,7 +38,29 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path(openapi.EVENTS_PATH[1:], api.events, name="api_events"),
     path(openapi.TEXTS_PATH[1:], api.texts, name="api_texts"),
     path(openapi.SESSION_PATH[1:], api.session, name="api_session"),
+    path(openapi.DEFINITION_PATH[1:], api.settings_definition, name="api_settings_definition"),
     path(openapi.JOBS_PATH[1:].replace("{job}", "<int:job>"), api.job_status, name="api_job"),
+    path(
+        openapi.OUTPUT_PATH[1:].replace("{job}", "<int:job>"), api.job_output, name="api_job_output"
+    ),
+    path(openapi.ACTIVITY_PATH[1:], api.activity, name="api_activity"),
+    path(openapi.VITALS_PATH[1:], api.vitals, name="api_vitals"),
+    path(openapi.ERRORS_PATH[1:], api.browser_errors, name="api_errors"),
+    path(openapi.ABOUT_PATH[1:], api.about, name="api_about"),
+    path(openapi.SIGN_IN_PATH[1:], sign_in.password, name="api_sign_in"),
+    # aquarium:begin block two-factor
+    path(openapi.SIGN_IN_CODE_PATH[1:], sign_in.code, name="api_sign_in_code"),
+    path(openapi.SIGN_IN_ENROLL_PATH[1:], sign_in.enroll, name="api_sign_in_enroll"),
+    # aquarium:end block two-factor
+    path(openapi.SETUP_PATH[1:], sign_in.setup, name="api_setup"),
+    path(openapi.SETUP_CODE_PATH[1:], sign_in.setup_code, name="api_setup_code"),
+    path(openapi.SETUP_CHECK_PATH[1:], sign_in.setup_check, name="api_setup_check"),
+    path(openapi.SETUP_RESTORE_PATH[1:], sign_in.setup_restore, name="api_setup_restore"),
+    path(
+        openapi.SETUP_RESTORED_PATH[1:].replace("{job}", "<int:job>"),
+        sign_in.setup_restored,
+        name="api_setup_restored",
+    ),
     # One address per catalog command, so that an unknown one is a 404 like any other.
     *(
         path(api_path(command)[1:], api.command, {"key": command.key}, name=f"api_{command.key}")

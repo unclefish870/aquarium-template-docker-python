@@ -10,7 +10,7 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.kernel.errors import InvocationError, NotAllowedError
 from app.kernel.events import Event
@@ -21,11 +21,14 @@ from app.modules.schedules.application.ports.cron import Cron
 from app.modules.schedules.application.ports.runs import Runs
 from app.modules.schedules.application.ports.schedule_store import ScheduleStore
 from app.modules.schedules.domain.schedule import (
+    UPCOMING_DAYS,
+    UPCOMING_MOST,
     Schedule,
     ScheduleList,
     ScheduleNotFoundError,
     ScheduleReport,
     ScheduleSummary,
+    timing,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,16 +39,22 @@ _ENABLED = {"yes": True, "no": False}
 
 
 class ListSchedules:
-    """`dir schedule`: every schedule by name, with its next time and its last run.
+    """`dir schedule`: every schedule by name, with its next times and its last run.
 
     Args:
         store: The schedules.
         runs: The jobs of their runs.
+        cron: Finds the times after the next.
+        now: The current time, with time zone.
     """
 
-    def __init__(self, store: ScheduleStore, runs: Runs) -> None:
+    def __init__(
+        self, store: ScheduleStore, runs: Runs, cron: Cron, now: Callable[[], datetime]
+    ) -> None:
         self._store = store
         self._runs = runs
+        self._cron = cron
+        self._now = now
 
     def __call__(self, *, limit: int | None = None, after: str | None = None) -> ScheduleList:
         """Runs `dir schedule`."""
@@ -55,7 +64,20 @@ class ListSchedules:
         )
         page = found if limit is None else found[:limit]
         following = cursor((page[-1].name,)) if limit is not None and len(found) > limit else None
-        return ScheduleList(tuple(summary(s, self._runs) for s in page), following)
+        schedules = tuple(replace(summary(s, self._runs), upcoming=self._upcoming(s)) for s in page)
+        return ScheduleList(schedules, following)
+
+    def _upcoming(self, schedule: Schedule) -> tuple[datetime, ...]:
+        if not schedule.enabled or schedule.due is None:
+            return ()
+        until = self._now() + timedelta(days=UPCOMING_DAYS)
+        found = [schedule.due]
+        while len(found) < UPCOMING_MOST:
+            following = self._cron.next_after(schedule.when, found[-1])
+            if following > until:
+                break
+            found.append(following)
+        return tuple(at for at in found if at <= until)
 
 
 class CreateSchedule:
@@ -183,7 +205,8 @@ class ChangeSchedule:
             return ScheduleReport(summary(changed, self._runs), preview=preview)
         stored = self._store.replace(changed, version=version)
         logger.info(Event.SCHEDULE_CHANGED, extra={"schedule": name, "change": "edit"})
-        return ScheduleReport(summary(stored, self._runs), changed=True)
+        before = summary(current, self._runs)
+        return ScheduleReport(summary(stored, self._runs), changed=True, before=before)
 
 
 class DeleteSchedule:
@@ -263,8 +286,8 @@ def summary(schedule: Schedule, runs: Runs) -> ScheduleSummary:
     """A schedule as the commands show it, with its last run."""
     last = None if schedule.last_job is None else runs.last(schedule.last_job)
     return ScheduleSummary(
-        schedule.name, schedule.when, schedule.line, schedule.owner, schedule.enabled,
-        schedule.version, schedule.due if schedule.enabled else None, last,
+        schedule.name, schedule.when, timing(schedule.when), schedule.line, schedule.owner,
+        schedule.enabled, schedule.version, schedule.due if schedule.enabled else None, last,
     )  # fmt: skip
 
 

@@ -28,7 +28,7 @@
   },
   "option": {
     "help": "show help for the program or the command",
-    "version": "show the program version",
+    "version": "show the program version, with Aquarium and Python; in a terminal below the banner",
     "verbose": "more output: -v informational log events, -vv debug details (on stderr)",
     "quiet": "show errors only",
     "json": "machine-readable output in a fixed JSON schema",
@@ -51,11 +51,28 @@
   "command": {
     "set": {
       "summary": "show and change settings",
-      "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the default applies again. Values are stored in /data/settings/user_settings.xml. Environment variables and --lang override stored values.",
+      "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.",
       "arguments": {
         "key": "the setting, for example log.level",
         "value": "the new value",
-        "reset": "remove the stored value, so that the default applies"
+        "reset": "remove the stored value, so that the value below applies: the default, or the value of the program or the role",
+        "user": "the values of this account instead of the program's",
+        "role": "the values of every account of this role: admin or user"
+      }
+    },
+    "export_setting": {
+      "summary": "write the settings as an XML document",
+      "description": "Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /storage/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.",
+      "arguments": {
+        "scope": "only the values of this scope: system, role or user",
+        "name": "the file name in /storage/exports, ending in .xml; without it settings-<time>.xml"
+      }
+    },
+    "import_setting": {
+      "summary": "take over the settings of an XML document",
+      "description": "Reads a document that export setting wrote, from /storage/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.",
+      "arguments": {
+        "name": "the file name in /storage/exports"
       }
     },
     "health": {
@@ -64,7 +81,27 @@
     },
     "status": {
       "summary": "show the state of the program",
-      "description": "Shows version, platform, language, log files and the free space of the volumes /data and /backups."
+      "description": "Shows version, platform, language, log files and the free space of the volumes /data and /storage."
+    },
+    "dir_audit": {
+      "summary": "list the audit log",
+      "description": "Lists who changed what, newest first: every command that changes or deletes data, through every way, with its arguments (secret ones masked), its result, and the values it changed, before and after. Administrators only.",
+      "arguments": {
+        "command": "only this command, by its words, such as \"del user\"",
+        "user": "only this account's",
+        "via": "only those that came this way",
+        "limit": "show only this many entries",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "dir_metric": {
+      "summary": "list the counted metrics",
+      "description": "Lists the series that /metrics counts, summed over every process: requests by URL pattern, method and status, waits for SQLite's write lock, and the Core Web Vitals the browsers measured of the interface. Each with how often, the average and the largest value. Administrators only.",
+      "arguments": {
+        "name": "only the series of this name",
+        "limit": "show only this many series",
+        "after": "continue after this cursor: next of the page before"
+      }
     },
     "shell": {
       "summary": "start the interactive shell",
@@ -72,7 +109,7 @@
     },
     "dir_file": {
       "summary": "list the files in a folder",
-      "description": "Lists the files and folders directly inside a folder below /data, /backups, /storage or a configured external folder. Example command of the template.",
+      "description": "Lists the files and folders directly inside a folder below /data, /storage or a configured external folder. Example command of the template.",
       "arguments": {
         "path": "the folder",
         "sort": "sort by name, date or size; date and size show the newest and largest first",
@@ -83,7 +120,7 @@
     },
     "type_file": {
       "summary": "show one file",
-      "description": "Shows path, kind, size and time of the last change of a file or folder below /data, /backups, /storage or a configured external folder. Example command of the template.",
+      "description": "Shows path, kind, size and time of the last change of a file or folder below /data, /storage or a configured external folder. Example command of the template.",
       "arguments": {
         "path": "the file or folder"
       }
@@ -103,14 +140,17 @@
         "schedule": "only the runs of this schedule",
         "reverse": "oldest first",
         "limit": "show only this many jobs",
-        "after": "continue after this cursor: next of the page before"
+        "after": "continue after this cursor: next of the page before",
+        "ended-after": "only jobs that ended at or after this time, such as 2026-10-29T13:00 (local time without a zone)",
+        "ended-before": "only jobs that ended before this time"
       }
     },
     "type_job": {
       "summary": "show one job",
-      "description": "Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages.",
+      "description": "Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages. With --output also what its process wrote, as far as it is kept.",
       "arguments": {
-        "job": "the job number"
+        "job": "the job number",
+        "output": "also show what the job's process wrote"
       }
     },
     "stop_job": {
@@ -150,11 +190,11 @@
     },
     "backup": {
       "summary": "back up the program's data",
-      "description": "Creates one archive in /backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep."
+      "description": "Creates one archive in /storage/backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep."
     },
     "dir_backup": {
       "summary": "list the backups",
-      "description": "Lists the backups in /backups, newest first, with time and size. Warns when /backups is on the same disk as /data.",
+      "description": "Lists the backups in /storage/backups, newest first, with time and size. Warns when /storage is on the same disk as /data.",
       "arguments": {
         "reverse": "oldest first",
         "limit": "show only this many backups",
@@ -165,14 +205,14 @@
       "summary": "check a backup",
       "description": "Reads a backup and checks every file against SHA256SUMS and manifest.json. Exits with 5 if anything does not match.",
       "arguments": {
-        "name": "the backup's file name in /backups"
+        "name": "the backup's file name in /storage/backups"
       }
     },
     "restore": {
       "summary": "restore a backup",
       "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /data. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards.",
       "arguments": {
-        "name": "the backup's file name in /backups"
+        "name": "the backup's file name in /storage/backups"
       }
     },
     "serve": {
@@ -220,10 +260,12 @@
     },
     "edit_preference": {
       "summary": "change preferences",
-      "description": "Changes what an account chose for itself, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Every account changes its own; administrators and the terminal name another account.",
+      "description": "Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.",
       "arguments": {
         "user": "the account; in the web interface without it, your own",
-        "theme": "light, dark, or system to follow the device"
+        "theme": "light, dark, or system to follow the device",
+        "language": "the language of your pages and messages: en or de",
+        "inherit": "theme or language: go back to what the role or the program sets"
       }
     },
     "new_two-factor": {
@@ -290,23 +332,59 @@
   },
   "settings": {
     "source": {
-      "user": "(stored; default: {default})",
+      "system": "(stored for the program; default: {default})",
+      "role": "(stored for the role; default: {default})",
+      "user": "(stored for the account; default: {default})",
       "environment": "(from an environment variable, which wins over a stored value; default: {default})",
       "argument": "(from the command line for this call; default: {default})"
     },
     "saved": "Saved.",
+    "exported": "Wrote {values} values to {file}.",
+    "export_planned": "Would write {values} values to {file}.",
+    "imported": "Took over {values} values from {file}.",
+    "import_planned": "Would take over {values} values from {file}.",
+    "change": "{whom} {key}: {before} → {after}",
+    "skipped": "left out: {whom} {key} ({reason})",
+    "group": {
+      "ui": "Interface",
+      "log": "Logging",
+      "web": "Web interface",
+      "jobs": "Jobs"
+    },
     "label": {
       "log": {
         "level": "Log level",
         "files": "Log files on /data/logs"
       },
       "ui": {
-        "language": "Language"
+        "language": "Language",
+        "theme": "Theme"
       },
       "web": {
         "allowed_hosts": "Further host names of the interface",
         "backup_key": "Back up the key that signs the logins",
         "two_factor_admins": "Administrators sign in with a second factor"
+      },
+      "jobs": {
+        "executor": "How jobs run"
+      }
+    },
+    "help": {
+      "ui": {
+        "language": "Language of messages and pages.",
+        "theme": "Light, dark, or as the device is set."
+      },
+      "log": {
+        "level": "Log level of the services and of the log files; commands use -v and -q.",
+        "files": "Also write /data/logs/app.log and error.log."
+      },
+      "web": {
+        "allowed_hosts": "Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local.",
+        "backup_key": "Backups hold /data/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again.",
+        "two_factor_admins": "Administrators must sign in with a second factor; one without it sets it up right after signing in."
+      },
+      "jobs": {
+        "executor": "Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it."
       }
     }
   },
@@ -322,7 +400,7 @@
     "volume": "Volume {name} at {path}: {free} free, {state}",
     "writable": "writable",
     "not_writable": "NOT writable",
-    "same_device": "Warning: /backups is on the same disk as /data; a failing disk takes the backups with it.",
+    "same_device": "Warning: /storage is on the same disk as /data; a failing disk takes the backups with it.",
     "data": "/data holds {total}: {parts}",
     "cores": "Cores: {cores} (CPU quota: {quota})",
     "no_quota": "none",
@@ -330,7 +408,22 @@
     "web_stopped": "Web: serve does not run ({by_cores} workers by the cores)",
     "memory": "Memory: {used} of {limit} in use, pressure {pressure} %",
     "stage_normal": "Memory emergency mode: off",
-    "stage": "Memory emergency mode: stage {stage}"
+    "stage": "Memory emergency mode: stage {stage}",
+    "last_day": "Last 24 hours: {minutes} minutes measured, memory at most {memory}, emergency mode at most stage {stage}, at most {jobs} jobs at once, {requests} requests",
+    "last_day_none": "Last 24 hours: nothing measured; serve measures once a minute while it runs",
+    "jobs_day": "Jobs ended in the last 24 hours: {finished} finished, {failed} failed, {stopped} stopped"
+  },
+  "audit": {
+    "none": "The audit log is empty.",
+    "terminal": "terminal",
+    "ok": "done",
+    "failed": "failed with {code} {error}",
+    "change": "{subject}: {before} → {after}",
+    "nothing": "(none)"
+  },
+  "metrics": {
+    "none": "Nothing was counted yet.",
+    "line": "{name}  {labels}  {count} times, average {average}, largest {largest}"
   },
   "example": {
     "folder_empty": "The folder {path} is empty.",
@@ -358,6 +451,8 @@
       "finished": "finished"
     },
     "counts": "{done} done, {skipped} skipped, {failed} failed, {pending} pending",
+    "load_now": "Uses now: {cpu} % of a core, {memory} MB",
+    "load_ended": "Used: {cpu} % of a core on average, at most {memory} MB",
     "title": "Job {job}: {task}",
     "state_line": "State: {state}",
     "created": "Started: {time}",
@@ -368,6 +463,10 @@
     "error": "Error: {message}",
     "attempts": "Failed attempts before:",
     "attempt": "Attempt {attempt}, {time}: {message}",
+    "output": "Output:",
+    "output_none": "The job wrote nothing.",
+    "output_dropped": "… {count} earlier lines are no longer kept.",
+    "output_removed": "The output is no longer kept.",
     "report": "Job {job} ({task}): {state}",
     "preview": "Task {task} would change these items:",
     "more": "… and {count} more",
@@ -395,7 +494,7 @@
     "removed": "Removed {name} (backup.keep).",
     "would_remove": "Would remove {name} (backup.keep).",
     "none": "There are no backups in {folder}.",
-    "same_device": "Warning: /backups is on the same disk as /data. If that disk fails, the backups are lost with it. Mount /backups on another disk, a NAS share or S3.",
+    "same_device": "Warning: /storage, which holds the backups, is on the same disk as /data. If that disk fails, the backups are lost with it. Mount /storage on another disk or a NAS share.",
     "sound": "{name} is sound: {files} files match their checksums.",
     "damaged": "{name} is damaged:",
     "restore_preview": "{name}, made by version {version} on {created}:",
@@ -447,6 +546,8 @@
     "api_confirmation_needed": "This command needs a confirmation: call it with dry_run first, then with confirm.",
     "api_limit_too_large": "The limit may be at most {maximum}; continue with the cursor next.",
     "api_password_wrong": "The password is wrong.",
+    "api_setup_done": "An account exists already; sign in with it.",
+    "api_setup_terminal": "This program creates its first account only in a terminal of the container.",
     "api_throttled": "Too many calls of this command; try again in {seconds} seconds.",
     "api_version_invalid": "If-Match does not name a version of this program.",
     "api_version_needed": "This change needs If-Match with the version the record had when you read it.",
@@ -454,7 +555,7 @@
     "backup_damaged": "The backup is damaged: {detail}",
     "backup_database_damaged": "{path} is damaged ({detail}); no backup was made. Restore the last good backup.",
     "backup_exists": "A backup named {name} exists already; it is never replaced.",
-    "backup_not_found": "There is no backup {name} in /backups.",
+    "backup_not_found": "There is no backup {name} in /storage/backups.",
     "backup_other_program": "The backup belongs to another program ({program}).",
     "backup_password_missing": "Backups are encrypted (backup.encrypt), or this backup is, but the Docker secret backup_password is missing.",
     "backup_password_wrong": "The backup cannot be decrypted: the password in the Docker secret backup_password is wrong, or the backup is damaged.",
@@ -468,8 +569,14 @@
     "config_missing": "The configuration file {file} is missing or cannot be read.",
     "confirmation_needed": "This command needs a confirmation. Without a terminal, add --yes to confirm.",
     "cursor_invalid": "This cursor does not belong to this list; pass the next value of the page before as --after.",
+    "storage_changed": "The storage {folder} is not the one the program's data belongs to: its marker file is missing or names another storage. Mount the right storage. If you replaced it on purpose, start once with the environment variable {variable}=true.",
+    "storage_marker_missing": "{folder} has no marker file {marker}. Usually the storage or one of its folders is not mounted, or another folder is mounted there. Mount the right one; the program sets up only an empty storage by itself.",
+    "storage_not_mounted": "{folder} is no volume of its own. Mount the storage there: a named Docker volume or a folder of the computer or the NAS.",
+    "storage_not_writable": "The program cannot write in the storage {folder} as user {user}. Give the folder to that user, or start the container with --user set to the folder's owner.",
+    "update_failed": "The update to version {version} failed ({detail}); the data was put back as it was with version {previous}. Use version {previous} again until the cause is fixed. The backup made before the update is {backup} in /storage/backups.",
+    "time_invalid": "{time} is no time; write it as 2026-10-29T13:00, with a zone such as +01:00 if it is not local time.",
     "data_volume_fuse": "The data folder {folder} is on a FUSE file system ({type}), such as Unraid's /mnt/user, where the file locks of the databases are not reliable. Put /data on the disk or pool path itself, on Unraid for example /mnt/cache/appdata/<program> instead of /mnt/user/appdata/<program>.",
-    "data_volume_network": "The data folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /data on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/backups, /storage).",
+    "data_volume_network": "The data folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /data on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/storage).",
     "data_volume_not_writable": "The program cannot write in the data folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
     "data_volume_unsafe": "The data folder {folder} ({type}) fails the self-test: its file locks or shared memory do not work, which can damage the databases. Put /data on a local volume.",
     "database_failed": "The database {file} cannot be used: {detail}",
@@ -507,7 +614,7 @@
     "original_not_kept": "{path} could not be copied to {folder} before the change, so it was not changed.",
     "original_not_restored": "{path} could not be restored from {original}.",
     "password_invalid": "The password is not accepted: {detail}",
-    "path_not_allowed": "{path} is not allowed. Paths must be absolute and lie below /data, /backups, /storage or a configured external folder; working data is written only below /storage or an external folder that is not read-only.",
+    "path_not_allowed": "{path} is not allowed. Paths must be absolute and lie below /data, /storage or a configured external folder; working data is written only below /storage, outside its backups, or an external folder that is not read-only.",
     "reauthentication_needed": "Confirm your password first; a confirmation counts for five minutes.",
     "restore_failed": "The restore failed; the data on /data is as it was before: {detail}",
     "restore_interrupted": "The restore failed half way and could not be rolled back yet: {detail}. The next start of the program puts the data back.",
@@ -518,14 +625,14 @@
     "secret_missing": "{name}: nothing was entered.",
     "session_option": "{option} does not apply to {command}, which runs on its own.",
     "setting_invalid": "{value} is no valid value for {key}. Allowed: {allowed}",
+    "setting_unreadable": "The value of {key} is no valid {language}: {detail}",
     "setting_key_missing": "--reset needs the key of a setting.",
     "setting_not_changeable": "The setting {key} cannot be changed with set.",
+    "setting_subject_invalid": "{subject} is no valid target for settings of {scope}.",
+    "setting_scope_unknown": "The program knows no settings for {scope}.",
     "setting_unknown": "There is no setting {key}.",
-    "setting_unstorable": "The value of {key} contains a character the settings file cannot store, such as a control character.",
+    "setting_user_and_role": "Give either --user or --role, not both.",
     "setting_value_and_reset": "Give either a value or --reset for {key}, not both.",
-    "settings_too_new": "The settings file {file} comes from a newer program version (schema {version}). Update the program or restore an older settings file.",
-    "settings_unreadable": "The settings file {file} cannot be read.",
-    "settings_unwritable": "The settings file {file} cannot be written. Check that the user ID of the container may write to /data.",
     "tool_failed": "The program {tool} failed (exit code {returncode}).",
     "tool_not_found": "The program {tool} is missing from the image.",
     "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
@@ -547,7 +654,11 @@
     "schedule_command_options": "{command}: a schedule's command line takes no options of the program such as --json, --yes or --dry-run.",
     "schedule_not_schedulable": "{command} cannot be scheduled.",
     "schedule_admin_command": "Only administrators may schedule {command}.",
-    "schedule_owner_missing": "The account that made the schedule no longer exists."
+    "schedule_owner_missing": "The account that made the schedule no longer exists.",
+    "settings_document_name": "{name} is no file name of a settings document in /storage/exports; it ends in .xml and names no folder.",
+    "settings_document_exists": "{file} exists already; choose another name with --name.",
+    "settings_document_unwritable": "{file} cannot be written. Check that the user ID of the container may write to /storage/exports.",
+    "settings_document_unknown": "There is no settings document {name} in /storage/exports."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -584,13 +695,6 @@
     "logout": "Sign out",
     "yes": "yes",
     "no": "no",
-    "nav": {
-      "label": "Pages",
-      "status": "Status",
-      "settings": "Settings",
-      "backup": "Backup",
-      "app": "App"
-    },
     "login": {
       "title": "Sign in",
       "password": "Password",
@@ -610,67 +714,17 @@
       "new": "New password",
       "repeat": "Repeat the new password",
       "mismatch": "The two new passwords differ.",
-      "wrong_current": "The current password is wrong.",
       "submit": "Change the password",
       "rules_met": "The password meets the rules."
     },
-    "settings": {
-      "title": "Settings",
-      "intro": "These settings are stored in /data/settings/user_settings.xml; the command set changes the same values.",
-      "save": "Save",
-      "reset": "Back to the default",
-      "default": "Default: {value}.",
-      "fixed": "An environment variable sets it, which wins over a stored value.",
-      "restart": "It takes effect after the container restarts.",
-      "saved": "Saved: {key}."
-    },
     "status": {
-      "title": "Status",
-      "system": "System",
       "version": "Version {version}",
-      "events": "Recent events",
       "no_events": "No warnings, errors or job events stored.",
       "time": "Time",
       "level": "Level",
       "event": "Event",
       "error_id": "Error ID",
       "details": "Details"
-    },
-    "jobs": {
-      "title": "Jobs",
-      "none_running": "No job is running.",
-      "progress": "{handled} of {total} items",
-      "stop": "Stop",
-      "interrupted": "Interrupted jobs",
-      "question": "These jobs ended without finishing, for example because the container stopped. Continue them?",
-      "resume": "Continue",
-      "resumed": "Job {job} is back in the queue.",
-      "not_interrupted": "Job {job} is not interrupted; only interrupted jobs can be continued.",
-      "waiting": "waiting in the queue"
-    },
-    "backup": {
-      "title": "Backup",
-      "last": "Last backup",
-      "create": "Back up now",
-      "verify": "Verify",
-      "restore": "Restore …",
-      "restore_title": "Restore",
-      "restore_now": "Restore now",
-      "cancel": "Cancel",
-      "confirm": "I understand that the data on /data is replaced. A backup of the current state is made first.",
-      "confirm_missing": "Confirm the restore first.",
-      "busy": "Another backup operation is running; wait until it ends.",
-      "name": "Backup",
-      "created": "Created",
-      "version": "Version",
-      "size": "Size",
-      "encrypted": "Encrypted",
-      "actions": "Actions",
-      "running": {
-        "backup": "A backup is being made …",
-        "verify": "A backup is being verified …",
-        "restore": "A backup is being restored. Meanwhile the interface shows a maintenance page."
-      }
     },
     "maintenance": {
       "title": "Maintenance",
@@ -742,19 +796,24 @@
         "intro_code": "No account exists yet. Enter the one-time code from the container log (event web_setup_code) and create the first administrator account.",
         "intro_first_visit": "No account exists yet. Create the first administrator account.",
         "terminal": "No account exists yet. Create the first administrator account in a terminal of the container:",
-        "submit": "Create the account"
+        "submit": "Create the account",
+        "restore_title": "Restore a backup",
+        "restore_intro": "Backups were found in /storage/backups. Restore one to get the accounts, settings and data back; afterwards sign in with an account from the backup.",
+        "restore_backup": "Backup",
+        "restore_submit": "Restore the backup",
+        "restoring": "The backup is being restored (job {job}). This page goes on to the sign-in when it is done.",
+        "restore_failed": "The restore failed: {error}. Choose another backup or create a new account.",
+        "terminal_restore": "Or restore a backup in a terminal of the container:",
+        "steps": "Steps of the setup",
+        "step_account": "Administrator account"
       },
       "password": {
         "rules": "At least {minimum} characters, not only digits, not a common password and not similar to the user name.",
         "saved": "Password saved. Other browsers signed in to this account are signed out."
       },
-      "settings": {
-        "admin_only": "Only administrators change these settings."
-      },
       "backup": {
         "restart": "Restart the container, so that restored settings take effect. Sign in with an account the backup holds."
-      },
-      "account": "Signed in as {user}"
+      }
     },
     "two_factor": {
       "title": "Second factor",
@@ -774,7 +833,21 @@
       "recovery": "Two-factor sign-in is on. Keep these recovery codes somewhere safe: each one signs you in once if your device is lost. They are shown only now.",
       "continue": "Saved – continue"
     },
-    "signed_out": "You are signed out."
+    "signed_out": {
+      "title": "Signed out",
+      "reason_signed_out": "You are signed out.",
+      "reason_expired": "Your session has expired.",
+      "reason_password": "Your password was changed elsewhere, so this browser was signed out.",
+      "reason_removed": "Your account no longer exists. Ask an administrator.",
+      "countdown": "The sign-in opens in {seconds} s.",
+      "stopped": "The sign-in waits for you.",
+      "now": "Sign in now"
+    },
+    "island": {
+      "no_script": "This page needs JavaScript. Allow it for this address and load the page again.",
+      "unreached": "The program cannot be reached. Try again in a moment."
+    },
+    "or": "or"
   },
   "vue": {
     "events": {
@@ -782,13 +855,13 @@
       "levels": "Levels",
       "shown": "{shown} of {total} events shown",
       "none_match": "No event matches the filter.",
-      "failed": "The events could not be loaded."
+      "failed": "The events could not be loaded.",
+      "all": "All events"
     },
     "app": {
       "title": "App",
       "not_built": "The app is not built yet: run scripts/dev scripts/vue.py build.",
       "nav": "Views",
-      "overview": "Overview",
       "events": "Events",
       "by_level": "Events by level",
       "count": "{level}: {count}",
@@ -799,15 +872,116 @@
       "loading": "Loading …"
     },
     "api": {
-      "nav": "API",
       "title": "API reference",
       "note": "The API is code: its reference is in English, like the names of the commands.",
-      "loading": "Loading the API reference …",
       "failed": "The API reference could not be loaded."
+    },
+    "admin": {
+      "title": "Administration",
+      "back": "Back to the administration",
+      "tiles": {
+        "users": {
+          "title": "Users",
+          "text": "Accounts, administrators, passwords and second factors."
+        },
+        "audit": {
+          "title": "Audit log",
+          "text": "Who changed what, through which way, before and after."
+        },
+        "events": {
+          "title": "Events",
+          "text": "Warnings and errors of the program, as they happen."
+        },
+        "metrics": {
+          "title": "Metrics",
+          "text": "Core Web Vitals of the interface, requests and database waits."
+        },
+        "settings": {
+          "title": "Settings",
+          "text": "The program's settings, for every account or a role."
+        },
+        "api": {
+          "title": "API reference",
+          "text": "Every endpoint of the API, for scripts and other programs."
+        }
+      }
+    },
+    "users": {
+      "title": "Users",
+      "new": "New account",
+      "name": "Name",
+      "role": "Role",
+      "user": "user",
+      "admin": "Administrator: may change everything",
+      "you": "(you)",
+      "last_login": "Last sign-in",
+      "actions": "Actions",
+      "create": "Create the account",
+      "cancel": "Cancel",
+      "password": "Set password",
+      "password_of": "New password for {user}",
+      "new_question": "Create the account {user}?",
+      "password_question": "Set a new password for {user}? Their other sessions are signed out.",
+      "delete": "Delete",
+      "delete_title": "Delete the account",
+      "delete_question": "Delete the account {user}? Its schedules and preferences go with it.",
+      "two_factor_off": "Switch off two-factor",
+      "two_factor_title": "Switch off two-factor sign-in",
+      "two_factor_question": "Switch off two-factor sign-in for {user}, for example after a lost device? They sign in with the password alone until they set it up again.",
+      "more": "Show more",
+      "failed": "The accounts could not be loaded."
+    },
+    "audit": {
+      "title": "Audit log",
+      "command": "Command",
+      "command_example": "for example del user",
+      "user": "Account",
+      "way": "Way",
+      "every_way": "Every way",
+      "ways": {
+        "cli": "terminal",
+        "web": "web interface",
+        "api": "API",
+        "mcp": "MCP",
+        "schedule": "schedule"
+      },
+      "created": "new: {value}",
+      "removed": "removed: {value}",
+      "more": "Show more",
+      "failed": "The audit log could not be loaded."
+    },
+    "metrics": {
+      "title": "Metrics",
+      "vitals": "Core Web Vitals",
+      "vitals_hint": "What the browsers measured of this interface: the average, and how often each measurement was good, needed improvement or was poor.",
+      "no_vitals": "No browser has reported its measurements yet.",
+      "names": {
+        "LCP": "Largest content shown",
+        "INP": "Response to input",
+        "CLS": "Layout shifts",
+        "FCP": "First content shown",
+        "TTFB": "First byte"
+      },
+      "measured": "{count} measurements, largest {largest}",
+      "ratings": "Ratings",
+      "rating": {
+        "good": "good: {count}",
+        "needs-improvement": "needs improvement: {count}",
+        "poor": "poor: {count}"
+      },
+      "requests": "Requests",
+      "waits": "Waits for the database",
+      "series": "Series",
+      "count": "Count",
+      "average": "Average",
+      "largest": "Largest",
+      "ms": "{value} ms",
+      "failed": "The metrics could not be loaded."
     },
     "feedback": {
       "close": "Close",
       "cancel": "Cancel",
+      "undo": "Undo",
       "preview": "What will happen",
       "nothing": "Nothing would change.",
       "password": "Your password",
@@ -823,6 +997,7 @@
       "changed": "Someone changed this in the meantime. Reload to see the current state; your input stays until then."
     },
     "error": {
+      "interface": "Something went wrong on this page. The log has it under error ID {error_id}.",
       "network": "The server cannot be reached.",
       "unexpected": "The call failed (HTTP {status})."
     },
@@ -833,6 +1008,14 @@
       "hits": "Hits",
       "none": "Nothing matches.",
       "view": "view"
+    },
+    "steps": {
+      "done": "done"
+    },
+    "combobox": {
+      "show": "Show the options",
+      "none": "Nothing matches.",
+      "remove": "Remove {option}"
     },
     "keys": {
       "title": "Keyboard shortcuts",
@@ -848,6 +1031,299 @@
     "update": {
       "available": "A new version of the program is running.",
       "reload": "Reload"
+    },
+    "status": {
+      "title": "Status",
+      "failed": "The status could not be loaded.",
+      "system": "System",
+      "cores": "Cores",
+      "quota": "CPU quota {quota}",
+      "web": "Web",
+      "workers": "{workers} of {by_cores} workers, up to {limit} threads each, {threads} threads now",
+      "web_stopped": "serve does not run ({by_cores} workers by the cores)",
+      "memory": "Memory",
+      "memory_used": "{used} of {limit} in use, pressure {pressure} %",
+      "emergency": "Emergency mode",
+      "emergency_off": "off",
+      "emergency_stage": "stage {stage}",
+      "emergency_unknown": "unknown without serve",
+      "free": "{free} free",
+      "writable": "writable",
+      "not_writable": "NOT writable",
+      "same_device": "/storage, which holds the backups, is on the same disk as /data; a failing disk takes the backups with it.",
+      "jobs": "Jobs",
+      "no_jobs": "No job runs or waits.",
+      "interrupted": "Interrupted jobs",
+      "interrupted_hint": "These jobs ended without finishing, for example because the container stopped.",
+      "all_jobs": "All jobs",
+      "backup": "Last backup",
+      "last_backup": "{name}, made {time}, in {folder}",
+      "no_backup": "There is no backup yet.",
+      "volumes": "Volumes"
+    },
+    "jobs": {
+      "title": "Jobs",
+      "one": "Job",
+      "title_of": "Job {job}: {what}",
+      "failed": "The jobs could not be loaded.",
+      "none": "No job matches.",
+      "state": "State",
+      "every_state": "Every state",
+      "ended_between": "Jobs that ended between {from} and {to}",
+      "every_hour": "Show every time",
+      "job": "Job",
+      "progress_column": "Progress",
+      "progress": "{handled} of {total} items",
+      "created": "Started",
+      "updated": "Last change",
+      "account": "Account",
+      "terminal": "terminal",
+      "actions": "Actions",
+      "stop": "Stop",
+      "resume": "Continue",
+      "retry": "Repeat the failed items",
+      "resumed": "Job {job} is back in the queue.",
+      "retried": "The failed items of job {job} run again.",
+      "more": "Show older jobs",
+      "schedule": "Schedule",
+      "exit_code": "Exit code",
+      "failures": "Failed items",
+      "attempts": "Failed attempts before",
+      "output": "Output",
+      "output_hidden": "Only the account that started the job and administrators see its output.",
+      "attempt": "Attempt {attempt}",
+      "details": "Details"
+    },
+    "schedules": {
+      "title": "Schedules",
+      "failed": "The schedules could not be loaded.",
+      "new": "New schedule",
+      "new_title": "New schedule",
+      "edit_title": "Change {name}",
+      "name": "Name",
+      "name_hint": "Lower-case letters, digits, - and _.",
+      "command": "Command line",
+      "command_hint": "As in a terminal, for example: backup",
+      "when": "When it runs",
+      "every_label": "Repeat",
+      "every": {
+        "minutes": "every few minutes",
+        "hours": "every few hours",
+        "day": "daily",
+        "week": "weekly",
+        "month": "monthly",
+        "custom": "as a cron string"
+      },
+      "minutes": "Every how many minutes",
+      "hours": "Every how many hours",
+      "minute": "At minute",
+      "weekday": "Day of the week",
+      "day": "Day of the month",
+      "day_hint": "In shorter months, a day that does not exist is skipped.",
+      "time": "Time",
+      "cron": "Cron string",
+      "cron_hint": "Five fields: minute, hour, day, month, day of the week; local time.",
+      "save": "Save",
+      "confirm_title": "The command deletes data",
+      "confirm_question": "Each run of this schedule would delete what is listed above, and later what is there then. Save it all the same?",
+      "on": "on",
+      "off": "off",
+      "enabled": "Runs",
+      "run": "Run now",
+      "edit": "Change",
+      "delete": "Delete",
+      "delete_title": "Delete the schedule",
+      "delete_question": "Delete the schedule {name}? Its runs so far stay in the job list.",
+      "switched_on": "The schedule {name} runs again.",
+      "switched_off": "The schedule {name} is off.",
+      "next": "Next run {time}",
+      "not_planned": "No run planned",
+      "last": "Last run {time}:",
+      "preset": "Preset by the program",
+      "owner": "Made by {name}"
+    },
+    "backups": {
+      "title": "Backups",
+      "failed": "The backups could not be loaded.",
+      "create": "Back up now",
+      "started": "The backup runs as job {job}.",
+      "verifying": "The backup is verified as job {job}.",
+      "restoring": "The restore runs as job {job}; meanwhile the app shows a maintenance notice.",
+      "running": {
+        "backup": "A backup is being made:",
+        "verify": "A backup is being verified:",
+        "restore": "A backup is being restored:"
+      },
+      "folder": "Backups go to",
+      "none": "There is no backup yet.",
+      "name": "Backup",
+      "created": "Made",
+      "version": "Version",
+      "size": "Size",
+      "encrypted": "encrypted",
+      "actions": "Actions",
+      "verify": "Verify",
+      "restore": "Restore …",
+      "restore_title": "Restore a backup",
+      "restore_question": "Replace the program's data with the backup {name}?",
+      "restore_now": "Restore now",
+      "restore_from": "Backup {name} of version {version}, made {time}",
+      "replaces": "replaces {file}",
+      "safety": "A backup of the current state is made first."
+    },
+    "charts": {
+      "title": "The last 24 hours",
+      "none": "No measurements yet: serve measures once a minute while it runs.",
+      "show_table": "Show the data as a table",
+      "hide_table": "Hide the table",
+      "memory_title": "Memory and emergency mode",
+      "memory": "Memory in use",
+      "pressure": "Waiting for memory",
+      "stage": "Emergency stage {stage}",
+      "load_title": "Jobs and requests",
+      "jobs_axis": "Jobs",
+      "requests_axis": "Requests",
+      "running": "Jobs running",
+      "waiting": "Jobs waiting",
+      "requests": "Requests per minute",
+      "jobs_title": "Jobs ended per hour",
+      "hour": "Hour",
+      "finished": "Finished",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "quarter": "Quarter hour from",
+      "memory_peak": "Memory, at most",
+      "pressure_peak": "Waiting for memory, at most",
+      "stage_column": "Emergency stage, at most",
+      "running_peak": "Jobs running, at most",
+      "waiting_peak": "Jobs waiting, at most",
+      "requests_sum": "Requests",
+      "timeline_title": "Jobs of the last 24 hours",
+      "slot": "Slot {slot}",
+      "job": "Job",
+      "slot_column": "Slot",
+      "from": "Start",
+      "to": "End",
+      "state": "State",
+      "week_title": "The next 7 days",
+      "schedule": "Schedule",
+      "runs": "Runs",
+      "next_runs": "Next runs"
+    },
+    "logview": {
+      "to_end": "To the end"
+    },
+    "editor": {
+      "find": "Find",
+      "replace": "Replace",
+      "next": "Next",
+      "previous": "Previous",
+      "all": "All",
+      "match_case": "Match case",
+      "regexp": "Regular expression",
+      "by_word": "Whole words",
+      "replace_one": "Replace",
+      "replace_all": "Replace all",
+      "close": "Close",
+      "current_match": "current match",
+      "on_line": "on line",
+      "replaced": "Replaced $ matches",
+      "replaced_on_line": "Replaced the match on line $",
+      "go_to_line": "Go to line",
+      "go": "Go",
+      "folded": "Lines folded",
+      "unfolded": "Lines unfolded",
+      "folded_code": "folded lines",
+      "unfold": "Unfold",
+      "fold_line": "Fold the lines",
+      "unfold_line": "Unfold the lines",
+      "deleted": "Selection deleted",
+      "control_character": "Control character",
+      "diagnostics": "Problems",
+      "no_diagnostics": "No problems",
+      "completions": "Suggestions"
+    },
+    "diff": {
+      "before": "Before",
+      "after": "After",
+      "changes": "Changes",
+      "same": "No changes.",
+      "removed": "removed: ",
+      "added": "added: "
+    },
+    "settings": {
+      "title": "Settings",
+      "pretitle": "Administration",
+      "subject": "Settings of",
+      "subject_help": "The program's values apply to everyone; a role's or an account's win over them.",
+      "program": "The program",
+      "role": "Role {role}",
+      "account": "Account {name}",
+      "failed": "The settings could not be loaded.",
+      "default": "(the default)",
+      "on": "On",
+      "off": "Off",
+      "fixed": "The environment variable {name} sets it, which wins over a stored value.",
+      "restart": "It takes effect after the container restarts.",
+      "save": "Save",
+      "to_default": "Back to the default",
+      "to_inherited": "Back to the inherited value",
+      "saved": "Saved: {key}.",
+      "undone": "{key} is as before again.",
+      "document": "Settings document",
+      "document_help": "All settings as an XML document in /storage/exports, for another installation or a backup by hand.",
+      "export": "Export",
+      "import": "Import",
+      "import_name": "Document",
+      "import_help": "The file name of a document in /storage/exports.",
+      "import_title": "Import settings",
+      "import_question": "Take over the settings of {name}?",
+      "cli": "In a terminal:"
+    },
+    "account": {
+      "title": "My account",
+      "preferences": "Preferences",
+      "preferences_saved": "Preferences saved.",
+      "preferences_undone": "Your preferences are as before again.",
+      "rules": "At least 8 characters, not only digits, not a common password and not similar to the user name.",
+      "strength": "Strength: {level}",
+      "strength_0": "very weak",
+      "strength_1": "weak",
+      "strength_2": "fair",
+      "strength_3": "strong",
+      "strength_4": "very strong",
+      "languages": {
+        "en": "English",
+        "de": "Deutsch"
+      }
+    },
+    "about": {
+      "title": "About",
+      "version": "Version",
+      "license": "License",
+      "no_license": "none named",
+      "aquarium": "Aquarium",
+      "python": "Python",
+      "architecture": "Architecture",
+      "repository": "Repository",
+      "built_with": "Built with",
+      "template": "({license}, {copyright})",
+      "failed": "The program's facts could not be loaded."
+    },
+    "two_factor": {
+      "title": "Two-factor sign-in",
+      "on": "On",
+      "off": "Off",
+      "intro_off": "With a second factor, signing in also asks for a code from an authenticator app on your phone.",
+      "intro_on": "Signing in asks for a code from your authenticator app. Switch it off only to set it up again, for example on a new phone.",
+      "set_up": "Set up",
+      "set_up_question": "Confirm with your password to set up two-factor sign-in.",
+      "continue": "Continue",
+      "scan": "Scan the QR code with an authenticator app, then type in the code it shows.",
+      "switch_off": "Switch off",
+      "off_title": "Switch off two-factor sign-in",
+      "off_question": "Sign in with the password alone from now on?",
+      "switched_off": "Two-factor sign-in is off."
     }
   },
   "secret": {
@@ -872,6 +1348,9 @@
     "two_factor_off": "Two-factor sign-in is off for {user}.",
     "recovery_codes": "Recovery codes, each works once; keep them somewhere safe, they are shown only now:",
     "theme": "Theme of {user}: {theme}.",
+    "language": "Language of {user}: {language}.",
+    "own": "(chosen by the account)",
+    "inherited": "(inherited)",
     "themes": {
       "light": "light",
       "dark": "dark",
@@ -890,7 +1369,26 @@
     "deleted": "The schedule {schedule} was deleted.",
     "would_deleted": "The schedule {schedule} would be deleted.",
     "queued": "The schedule {schedule} runs now as job {job}.",
-    "preview": "Its command would now do this:"
+    "preview": "Its command would now do this:",
+    "timing": {
+      "minute": "every minute",
+      "minutes": "every {count} minutes",
+      "hour": "every hour at minute {minute}",
+      "hours": "every {count} hours at minute {minute}",
+      "day": "daily at {time}",
+      "week": "weekly on {weekday} at {time}",
+      "month": "monthly on day {day} at {time}",
+      "custom": "cron {cron}"
+    },
+    "weekday": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    }
   },
   "offline": {
     "lost": "No connection to the program – reconnecting …",

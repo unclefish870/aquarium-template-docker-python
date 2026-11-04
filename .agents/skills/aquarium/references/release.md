@@ -1,148 +1,173 @@
 # Release (REL)
 
-How the toolchain is supplied and updated, how the base image is mirrored, how the CI and releases run, and how
-projects receive updates of the Aquarium rules. Load this file for the setup step, toolchain updates, releases and
-standards updates.
+Where the build takes its files from and how they are updated, which files are archived in toolchain releases, how the
+base image and uv are mirrored, how the CI and releases run, and how projects receive updates of the Aquarium rules.
+Load this file for the setup step, package and toolchain updates, releases and standards updates.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
 
 ---
 
-## REL-01 Toolchain release: contents, archives as delivered, never changed
+## REL-01 Toolchain release: only what has no dependable source, as delivered, never changed
 
-**Rule.** Everything the build needs is supplied as a toolchain release `toolchain-<date>` in the repository, marked
-as not latest:
+**Rule.** The build takes packages from their registries and Python and the tools from their vendors (CTR-05). A
+toolchain release `toolchain-<date>` in the repository, marked as not latest, holds only the files that have no
+dependable source. A source is dependable when it keeps every published version at a fixed address: PyPI, the npm
+registry, snapshot.debian.org, nodejs.org, or a vendor's release page that publishes checksums. In the Aquarium
+template only Playwright's browser is archived, because its download server makes no promise to keep old builds; in a
+project also a program or file whose source may change or vanish (REL-03).
 
-- runtime archives (python-build-standalone) per architecture,
-- wheels for runtime and development,
-- tool binaries per architecture,
-- Node.js and the npm packages, and Playwright's browser,
-- Debian packages (`.deb`) that the base image lacks, taken from the Debian snapshot archive at a fixed point in time:
-  for the dev stage (git, and the system libraries of Playwright's browser) and, marked as runtime packages, for the
-  runtime stage where the program needs them (CA certificates, time zone data; CTR-05).
+The source packages and the SBOMs that the licenses require (REL-04) go into a separate release
+`toolchain-<date>-sources`, also marked as not latest; the build never reads it.
 
-The source packages and the SBOM that the licenses require (REL-04) go into a separate release
-`toolchain-<date>-sources`, also marked as not latest; the build never reads it. Splitting by purpose keeps each
-release below GitHub's limit of 1000 files (REL-10).
+The Aquarium template repository archives what Aquarium itself needs. Packages and programs a project adds go into its
+lock files and `targets.toml`, and into its own toolchain release only when they have no dependable source; a very
+large file comes from its source (REL-03).
 
-The Aquarium template repository ships everything Aquarium itself needs (its toolchain). Packages and programs a
-project adds go into the project's own toolchain and image, by the same rules; files above the size threshold may
-instead come directly from their source (REL-03).
-
-Every file is stored exactly as the vendor delivers it, with its SHA-256 in `config/build/targets.toml`. A toolchain
-release is never changed or overwritten: a new version always goes into a new release, so that checksums stay valid
-and older program versions stay buildable. An update release holds only the files that changed; every entry in
+Every archived file is stored exactly as the vendor delivers it, with its SHA-256 in `config/build/targets.toml`. A
+toolchain release is never changed or overwritten: a new version always goes into a new release, so that checksums stay
+valid and older program versions stay buildable. An update release holds only the files that changed; every entry in
 `targets.toml` names the release that holds its file. The toolchain releases of the Aquarium template repository are
 never deleted; a project deletes its own old toolchain releases only as REL-05 allows. There is no Git LFS (GitHub
 templates do not support it).
 
-**Why.** Vendor archives keep symbolic links and permissions, can be checked against the vendor's published checksums
-and are much smaller than unpacked trees. Immutable releases make every past build reproducible. Why Aquarium bundles
-everything instead of installing from package indexes is explained in `docs/build.md` (PRI-15).
+**Why.** A file whose source may vanish needs an archive, or its version can no longer be built. Archiving only those
+keeps the releases small and far below GitHub's limit of 1000 files per release (REL-10), and package updates build
+without a release of their own. Vendor archives keep symbolic links and permissions and can be checked against the
+vendor's checksums. Immutable releases keep every past build reproducible. The full reasoning is in `docs/build.md`
+(PRI-15).
 
-**Rejected alternatives.** "Git LFS": not available for template repositories, and its quotas limit downloads. "Repack
-the archives": the vendor's checksums would no longer apply. "Replace files in a release": every older build breaks.
+**Rejected alternatives.** "Archive every package and tool": a release reaches GitHub's limit of 1000 files, every
+update needs a new release before it builds, and projects would therefore update less often. "Git LFS": not available
+for template repositories, and its quotas limit downloads. "Repack the archives": the vendor's checksums would no
+longer apply. "Replace files in a release": every older build breaks.
 
 **Applies when.** Always.
 
 ---
 
-## REL-02 `update_toolchain` and Dependabot
+## REL-02 Updates: lock files, Dependabot and `update_toolchain`
 
-**Rule.** Dependabot reports new versions of Python packages, npm packages and actions. Its pull requests stay red
-until `scripts/update_toolchain` has run: the script fetches the new files, verifies them against the vendor's
-checksums, uploads a new toolchain release (W4, only with permission) and updates `targets.toml` and the hashes in
-`requirements*.txt`. Every run also checks whether the newest Python version has become possible (QUA-01). After
-decoupling (SET-07), the agent offers on updates to take over newer Aquarium toolchain data.
+**Rule.** Packages are added, updated and removed in the dev container with their package managers, never by editing a
+lock file:
+
+| Packages | Commands | Lock file |
+| --- | --- | --- |
+| Python | `uv add <name>==<version>` (`--dev` for the dev group), `uv lock --upgrade-package <name>`, `uv remove <name>` | `uv.lock` |
+| npm | `npm install --save-exact <name>@<version>`, `npm uninstall <name>` | `frontend/package-lock.json` |
+
+Direct dependencies are pinned exactly (`==` in `pyproject.toml`, exact versions in `package.json`), and the waiting
+time applies (CTR-05). Dependabot reports new versions of Python packages (ecosystem `uv`), npm packages and actions,
+with a cooldown of 5 days like the waiting time; its pull requests change only the lock files and build as they are.
+
+Python, the tools, the browser and the Debian snapshot are versions in `config/build/targets.toml`. After one of them
+changes (a new Playwright in `uv.lock` brings a new browser), `scripts/update_toolchain update` loads the new files,
+checks them against the vendor's checksums and rewrites their entries and the source packages of the sources release
+(REL-04). New files without a dependable source go into a new toolchain release with `scripts/update_toolchain upload`
+(W4, only with permission). Every run also checks whether the newest Python version has become possible (QUA-01). After
+decoupling (SET-07), the agent offers on updates to take over newer Aquarium versions of these entries.
 
 A file the project brings itself, such as a program behind a tool adapter (PRI-12, SEC-02) or a model file, is added
 with `scripts/update_toolchain add`, one call per architecture: it loads the file from its https source, checks it
 against the vendor's SHA-256 (recorded on first download when the vendor publishes none, which the agent says) and
-writes its entry with the project's own tool name. `update` leaves such entries unchanged and keeps every entry's `from`
-(REL-03).
+writes its entry with the project's own tool name and the `from` that REL-03 decides. `update` leaves such entries
+unchanged and keeps every entry's `from`.
 
-**Why.** Dependabot notices updates; only the toolchain makes them buildable. Keeping its pull requests red until then
-prevents a merge that cannot build.
+**Why.** Lock files turn every update into a reviewable change that builds at once, and the waiting time and the
+cooldown give others time to find a compromised release. Python and the tools change rarely and have no lock file of
+their own, so `targets.toml` keeps their checksums.
 
-**Rejected alternatives.** "Let Dependabot's pull requests build from PyPI": the offline build guarantee (CTR-05)
-would be gone.
+**Rejected alternatives.** "A toolchain release for every package update": Dependabot's pull requests would stay red
+until someone uploaded it, and projects would update less often. "Edit a lock file by hand": its checksums would no
+longer come from the registry. "Update at once, without the cooldown": see CTR-05.
 
 **Applies when.** Every dependency update.
 
 ---
 
-## REL-03 Toolchain location and size zones
+## REL-03 Source or archive, and the size zones of archived files
 
-**Rule.** Where a file of the project's toolchain lives depends on `permissions` (SET-07) and on its size. The zones
-apply per file and per architecture:
+**Rule.** Every file in `config/build/targets.toml` comes either from its source (`from = "source"`) or from an archive
+(`from = "release"`, or committed to Git). The packages of the lock files always come from their registries (CTR-05).
+
+- **From its source** when the source is dependable (REL-01); this is the default. Only in the `fetch` stage (CTR-04),
+  always with SHA-256, source and checksum in `targets.toml`; every later stage runs without network, and the container
+  never downloads at runtime.
+- **Archived** when the source is not dependable. Where an archived file lives depends on `permissions` (SET-07) and on
+  its size; the zones apply per file and per architecture:
 
 | Zone | Size | With GitHub | Local only, and local first until the upload |
 | --- | --- | --- | --- |
-| Small | every file below 50 MiB and the whole set below 100 MiB | directly in Git | local Git |
+| Small | every archived file below 50 MiB and all of them together below 100 MiB | directly in Git | local Git |
 | Medium | above the small zone, up to the threshold | the project's own toolchain release | local Git |
-| Large | above the threshold: a file of 500 MiB or more, or more than 2 GiB of additional packages per architecture | the toolchain release **or** directly from the source | local Git **or** directly from the source |
-| Very large | a file of 2 GiB or more | only directly from the source (for example the GPU runtime packages, CTR-09), because GitHub release files must be smaller than 2 GiB (REL-10) | directly from the source; local Git only with the user's explicit consent, which rules out uploading the full history later (FIN-10) |
+| Large | above the threshold: a file of 500 MiB or more, or more than 2 GiB of archived files per architecture | the toolchain release **or** from its source | local Git **or** from its source |
+| Very large | a file of 2 GiB or more | only from its source, because GitHub release files must be smaller than 2 GiB (REL-10) | from its source; local Git only with the user's explicit consent, which rules out uploading the full history later (FIN-10) |
 
-"Additional packages" are those beyond the Aquarium toolchain. If they exceed 2 GiB in total, the largest files count
+Only archived files beyond those of the Aquarium template count. If they exceed 2 GiB in total, the largest files count
 as large first, until the rest is below 2 GiB. In the large zone the choice is the user's (a preference, PRI-09); in
-autonomous mode it is fixed: directly from the source. "Local first" moves, at the upload, every file outside the
-small zone to the project's own release or, in the large zones, to its source (FIN-10).
+autonomous mode it is fixed: from its source. "Local first" moves, at the upload, every archived file outside the small
+zone to the project's own release or, in the large zones, to its source (FIN-10).
 
-**Directly from the source** means: only in the `fetch` stage (CTR-04), always with a checksum (SHA-256, wheels with
-`--require-hashes`), source and checksum in `config/build/targets.toml`; every later stage runs without network, and
-the container never downloads at runtime. Only the archive guarantee is lost: if the source disappears, that version
-can no longer be rebuilt (images already in `ghcr.io` and the `.tar` archives remain). The agent says so openly, and
-the choice is recorded as an ADR. The license check is unchanged (LIC-02).
+A file from its source loses only the archive guarantee: if the source disappears, that version can no longer be
+rebuilt (images already in `ghcr.io` and the `.tar` archives remain). The same holds for the packages of the lock
+files. When the agent takes a file from a source that is not dependable, it says so openly, and the choice is recorded
+as an ADR. The license check is unchanged (LIC-02).
 
-**Model files** (for example AI weights) follow the same zones: loaded in `fetch` with SHA-256, never at container
-start.
+**Model files** (for example AI weights) follow the same rules: from a model hub with a fixed revision and SHA-256 they
+come from their source, loaded in `fetch`, never at container start.
 
-**Why.** Small sets are simplest in Git; larger sets would make every clone slow and hit GitHub's file size limits.
-For very large packages and models, archiving every version costs storage and upload time out of proportion to the
-benefit for some users, so they choose; above 2 GiB per file GitHub leaves no choice. The full reasoning, with its
-costs, is in `docs/build.md` (PRI-15).
+**Why.** A dependable source already keeps every version; archiving it again costs storage and a release for every
+update. A source that may vanish needs an archive, and the zones keep that archive within the limits of Git and GitHub.
+For very large files, archiving every version costs storage and upload time out of proportion to the benefit for some
+users, so they choose; above 2 GiB per file GitHub leaves no choice. The full reasoning, with its costs, is in
+`docs/build.md` (PRI-15).
 
-**Rejected alternatives.** "Always a release": overhead for projects whose toolchain is a few wheels. "Always Git":
-breaks GitHub's limits for larger sets. "Download large files at container start": the image would no longer be
-complete, and every start would depend on the source. "Git LFS": not available for template repositories (REL-01).
+**Rejected alternatives.** "Always a release": overhead for files that have a dependable source or fit into Git.
+"Always Git": breaks GitHub's limits for larger sets. "Download large files at container start": the image would no
+longer be complete, and every start would depend on the source. "Git LFS": not available for template repositories
+(REL-01).
 
-**Applies when.** Setup step, adding a package or model, upload, toolchain updates.
+**Applies when.** Setup step, adding a tool, file or model, upload, toolchain updates.
 
 ---
 
-## REL-04 Base image mirror and Debian sources
+## REL-04 Mirrors of the base image and uv, and the Debian sources
 
-**Rule.** `scripts/mirror_base_image` copies the Debian base image by digest into the project's registry
-(`ghcr.io/<owner>/…`); without GitHub, a `.tar` per architecture goes into the local toolchain (SET-08). For every
-mirrored base image the sources release `toolchain-<date>-sources` (REL-01) contains the Debian source packages of the
-exact versions, including those of the runtime packages, and an SBOM; the program's images refer to them. This follows the usual interpretation of the license
-obligations and is not legal advice.
+**Rule.** `scripts/mirror_images` copies the Debian base image and the uv image by digest into the project's registry
+(`ghcr.io/<owner>/…`); without GitHub, a `.tar` per image and architecture goes into the local toolchain (SET-08). For
+every base image and Debian snapshot the sources release `toolchain-<date>-sources` (REL-01) contains the Debian source
+packages of exactly the versions the build installs, the runtime packages included, and an SBOM; the program's images
+refer to them. The source archives of npm packages under a weak copyleft license whose files the build uses go there
+too (`[npm_sources]` in `targets.toml`). This follows the usual interpretation of the license obligations and is not
+legal advice.
 
 **Why.** Distributing an image distributes every component of every layer, including the base's GPL components, which
-come with source obligations. Shipping the sources ourselves is the safe way to meet them.
+come with source obligations. Shipping the sources ourselves is the safe way to meet them, whichever way the packages
+entered the build.
 
 **Rejected alternatives.** "Point to the Debian archive": considered sufficient only for non-commercial distribution,
-and the archive does not keep every version forever.
+and the archive does not promise to keep every version forever.
 
-**Applies when.** Setup step, base image updates, releases.
+**Applies when.** Setup step, base image and snapshot updates, releases.
 
 ---
 
 ## REL-05 Toolchain versions in project releases: the keep/delete question
 
-**Rule.** On every toolchain update the agent lists all toolchain releases with content, size and the program versions
-that need them (a release is needed while the `targets.toml` of a kept program version names it, REL-01), and asks: keep
-all, or delete up to which version? It names which program versions would then no longer be buildable (their finished
-images stay available). It deletes only after an explicit yes (W1), and the choice goes into the decision log. In
-autonomous mode all versions are kept and the question is asked in the closing milestone (AUT-10). A toolchain kept in
-Git is never deleted, because that would require rewriting history.
+**Rule.** Whenever a new toolchain release is uploaded (REL-02), the agent lists all toolchain releases with content,
+size and the program versions that need them (a release is needed while the `targets.toml` of a kept program version
+names it, REL-01), and asks: keep all, or delete up to which version? It names which program versions would then no
+longer be buildable (their finished images stay available). It deletes only after an explicit yes (W1), and the choice
+goes into the decision log. In autonomous mode all versions are kept and the question is asked in the closing milestone
+(AUT-10). Archived files kept in Git are never deleted, because that would require rewriting history.
 
 **Why.** Old toolchains cost storage but keep old versions reproducible. Only the user can weigh that.
 
 **Rejected alternatives.** "Keep everything forever": storage grows without limit. "Delete automatically": an
 irreversible step without consent.
 
-**Applies when.** Toolchain updates.
+**Applies when.** New toolchain releases.
+
 
 ---
 
@@ -274,7 +299,8 @@ start.
 
 ## REL-12 Standards updates
 
-**Rule.** Every project records its Aquarium version in `[standards]` of `targets.toml`. `scripts/update_standards`
+**Rule.** Every project records its Aquarium version in `[standards]` of `targets.toml`, with the template's address,
+license and copyright line, which `--version` and the page "About" name (LIC-01). `scripts/update_standards`
 fetches newer versions read-only from the template repository and replaces only template-owned files: the skill, the
 pointer files of the AI tools in use, the template-owned blocks of `AGENTS.md` and the chat package. It respects
 pruned blocks and unused AI tools and does not restore them. The agent recognises new versions (REL-13), recommends

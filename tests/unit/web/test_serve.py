@@ -15,7 +15,7 @@ import threading
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
 import granian
@@ -36,13 +36,14 @@ from app.entrypoints.web.serve import (
 )
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.supervisor import Supervisor
-from app.kernel.errors import BlockedError
+from app.kernel.errors import BlockedError, UpdateFailedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.modules.system.adapters.machine import ServeProbe
 from app.platform import locks
 from app.platform.serve_state import state_path
+from app.processes import every_minute
 from conftest import logged
 
 
@@ -178,6 +179,30 @@ def test_when_the_preparing_child_fails_serve_ends_with_its_exit_code(
     server, supervisors, _ = _server(app, prepared=child)
     assert server(app, Terminal(), ()) == code
     assert supervisors == []
+
+
+def test_when_django_fails_in_an_update_serve_puts_the_data_back_and_stays(
+    paths: AppPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DAT-04: no restart loop; the port answers with the failed update instead."""
+    app = _program(paths)
+    assert app.update is not None
+    paths.program_version.write_text("0.9.0\n", encoding="utf-8")
+    app.update.begin()  # as the start of a new version on old data
+    emergency: list[UpdateFailedError] = []
+
+    def serve_update_failed(_i18n: Path, error: UpdateFailedError, *_args: object) -> ExitCode:
+        emergency.append(error)
+        return ExitCode.VERSION
+
+    monkeypatch.setattr(serve, "serve_update_failed", serve_update_failed)
+    server, supervisors, _ = _server(app, prepared=1)
+    assert server(app, Terminal(), ()) == ExitCode.VERSION
+    assert supervisors == []
+    ((error,),) = [emergency]
+    assert error.params["previous"] == "0.9.0"
+    assert not app.update.running
+    assert paths.program_version.read_text(encoding="utf-8") == "0.9.0\n"
 
 
 def test_while_serve_starts_health_is_unhealthy(paths: AppPaths) -> None:
@@ -329,3 +354,27 @@ def test_the_program_itself_never_takes_its_paths_from_the_environment(paths: Ap
     """Only the children of `serve` read `AQUARIUM_PATHS` (app/processes.py), and tests."""
     environ = {PATHS_VARIABLE: serve.paths_variable(paths)}
     assert Bootstrap(environ=environ)._paths == AppPaths.container()
+
+
+def test_the_worker_process_measures_at_the_start_of_every_minute(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    """UI-13: one measurement per minute; a failing one leaves a gap, never an end."""
+    waits: list[float] = []
+    calls = itertools.count()
+
+    def step() -> None:
+        if next(calls) == 1:
+            raise OSError("database is locked")
+
+    class Stop:
+        """Records each wait; set after the third."""
+
+        def wait(self, seconds: float) -> bool:
+            waits.append(seconds)
+            return len(waits) == 3
+
+    moments = iter([12 * 60 + 0.5, 13 * 60 + 59.0, 14 * 60])
+    every_minute(step, cast("threading.Event", Stop()), lambda: next(moments))
+    assert waits == [59.5, 1.0, 60.0]
+    assert [record.msg for record in events.records] == [Event.UPKEEP_FAILED]

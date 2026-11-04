@@ -318,13 +318,13 @@ Choose the kind of dependency by these criteria:
 | --- | --- | --- |
 | Pure Python package | the task is small and well bounded, and a small, maintained package covers it | none beyond the general criteria |
 | Compiled Python package | it provides substantial function or performance that a pure package cannot, such as cryptography or fast parsers | official wheels for Linux x86-64 and ARM64 on the pinned Python version (QUA-01); otherwise W5 |
-| External program | the best implementation of the function is a standalone program, such as ExifTool or FFmpeg | called through a tool adapter (SEC-02); one binary per architecture in the toolchain; calling it is aggregation (LIC-03) |
+| External program | the best implementation of the function is a standalone program, such as ExifTool or FFmpeg | called through a tool adapter (SEC-02); one binary per architecture with its SHA-256 in `targets.toml` (REL-03); calling it is aggregation (LIC-03) |
 
 Pure Python is preferred only where the code is small and manageable; it is not a reason to avoid a better compiled
 package or external program.
 
 **Why.** Each dependency is code the project ships and must keep secure and licensed. Compiled packages and external
-programs cost one file per architecture in the toolchain, which is fine when they deliver real value.
+programs cost one file per architecture in every build and update, which is fine when they deliver real value.
 
 **Rejected alternatives.** "Always prefer pure Python": it forces slow or incomplete reimplementations of tasks that
 mature compiled libraries and tools do well. "Any popular package is fine": popularity says nothing about license,
@@ -343,8 +343,9 @@ it.
 | --- | --- |
 | Version number | `pyproject.toml` |
 | Repository description, topics | `pyproject.toml` |
-| Runtime dependencies / development dependencies | `requirements.txt` / `requirements-dev.txt` |
-| Python version, tool versions, checksums, base image digest, standards version | `config/build/targets.toml` |
+| Python packages | `pyproject.toml` (direct dependencies, runtime and the group `dev`), locked in `uv.lock` by uv |
+| npm packages | `frontend/package.json`, locked in `frontend/package-lock.json` by npm |
+| Python version, tool versions and their checksums, Debian snapshot and packages, base image and uv digests, standards version | `config/build/targets.toml` |
 | Building blocks and their files | `config/build/blocks.toml` |
 | Default values | YAML (no defaults in code; a missing key is a `ConfigError`) |
 | User-visible texts | i18n JSON |
@@ -363,8 +364,8 @@ it.
 **Forced duplicates.** If a tool requires the same value in a second place, that is allowed only with an automatic
 consistency test that fails as soon as the places diverge. Cases include: Python version (`targets.toml` ↔
 `requires-python`, ruff `target-version`, mypy `python_version`, Dockerfile), version number (`pyproject.toml` ↔ Git
-tag ↔ `CHANGELOG.md`), `requirements*.txt` ↔ toolchain checksums in `targets.toml`, `AGENTS.md` rules block ↔
-`SKILL.md`, chat knowledge file ↔ skill.
+tag ↔ `CHANGELOG.md`), base image and uv digests (`targets.toml` ↔ Dockerfile), architectures (`targets.toml` ↔
+`[tool.uv]` environments of `uv.lock`), `AGENTS.md` rules block ↔ `SKILL.md`, chat knowledge file ↔ skill.
 
 **Why.** Every duplicate fact eventually diverges, and then nobody knows which value is right. Generating or testing
 the copies turns a silent inconsistency into a red gate.
@@ -409,14 +410,14 @@ rules apply:
 
 | Where | Rule |
 | --- | --- |
-| Build and image | unchanged and strict: the build installs only from the toolchain, verified by checksum, and every stage after `fetch` runs without network (CTR-04, CTR-05). Only very large packages and model files may come directly from their source in `fetch`, always with SHA-256 (REL-03). The container never downloads anything. |
+| Build and image | strict: the build installs only what the lock files and `targets.toml` pin, checked by checksum and after a waiting time of 5 days, and every stage after `fetch` runs without network (CTR-04, CTR-05). The container never downloads anything. |
 | Host and development environment (dev container, playground) | only after the ladder below and only with the user's consent: for the development environment and the playground case by case or in advance for the project (AUT-04); for system-wide installations on the host always case by case (AUT-09). |
-| Playground | in addition: a license check first (would the package be allowed in the program, LIC-02?), then a trial installation without a toolchain entry is allowed (PLN-20). If the package goes into the program, it goes fully into the toolchain: checksum, license, `THIRD_PARTY_NOTICES.md`. |
+| Playground | in addition: a license check first (would the package be allowed in the program, LIC-02?), then a trial installation outside the lock files is allowed (PLN-20). If the package goes into the program, it goes in fully: pinned in the lock file or `targets.toml` with its checksums (REL-02), license, `THIRD_PARTY_NOTICES.md`. |
 
 **Ladder before installing anything on the host or in the development environment:**
 
-1. It can be done with what the toolchain already contains: nothing is installed. (Adding something to the toolchain
-   is not installing; it follows PRI-07, PRI-12 and W5.)
+1. It can be done with what the project already brings (its packages and tools): nothing is installed. (Adding a
+   package or tool to the project is not installing; it follows PRI-07, PRI-12 and W5.)
 2. It can be done with more effort: nothing is installed.
 3. Only if it cannot be done otherwise, or the effort can really no longer be justified: install by these rules.
 
@@ -425,16 +426,17 @@ Linux VM on macOS (CTR-01). On the host only Docker (with buildx) and Git are ne
 (CTR-11).
 
 **Why.** The user gets a finished image: it starts in seconds without downloading or compiling large libraries, its
-system libraries and Python packages were tested together, it runs offline, and nothing unpredictable happens at
-start. Building only from the toolchain means the same commit builds the same image years later, protects against
-compromised, confused or vanished upstream packages, and keeps the license audit on a fixed set. The full reasoning,
-with its honest costs, is in `docs/build.md` ("Why Aquarium bundles everything"). On the host, every installation
-changes something the project cannot version or revert; hence the consent and the ladder.
+system libraries and Python packages were tested together, it runs offline, and nothing unpredictable happens at start.
+Building only from pinned and checked files means a commit builds the same image as long as the registries keep their
+versions, a replaced package stops the build, the waiting time keeps out most compromised releases, and the license
+audit covers a fixed set. The full reasoning, with its honest costs, is in `docs/build.md` ("Why the image brings
+everything"). On the host, every installation changes something the project cannot version or revert; hence the consent
+and the ladder.
 
 **Rejected alternatives.** "Install dependencies at container start": slow, fragile and a supply-chain risk. "Install
-from PyPI during the build": convenient, but the result depends on the day of the build and on the availability of
-upstream services, and version pins do not protect against replaced or confused packages. "Develop on the host":
-every host differs; the dev container is identical to the build. "Never install anything anywhere": some tasks need a
-tool the toolchain cannot provide, and the playground must be able to try a package before it is chosen.
+the newest versions during the build, without lock files": the result depends on the day of the build, and a replaced
+or confused package goes unnoticed. "Archive every package ourselves": see REL-01. "Develop on the host": every host
+differs; the dev container is identical to the build. "Never install anything anywhere": some tasks need a tool the
+project does not bring, and the playground must be able to try a package before it is chosen.
 
 **Applies when.** Always.

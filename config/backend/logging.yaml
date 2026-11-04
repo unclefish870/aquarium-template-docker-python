@@ -1,8 +1,7 @@
 # Logging (LOG-02): passed to logging.config.dictConfig. The program adds what only it knows at start: the console
 # level (-v, -q or log.level), the file handlers only if log.files is on, their file names, sizes and the secret
-# values to mask.
+# values to mask. log.level and log.files are settings users change (config/settings/settings.xml).
 schema_version: 1
-user_overridable: []       # changed through app_config.yaml keys: log.level, log.files
 
 version: 1
 disable_existing_loggers: false

@@ -4,6 +4,7 @@ import { BAlert } from "bootstrap-vue-next";
 import { computed } from "vue";
 import EventFilter from "../../components/EventFilter.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
+import PageHeader from "../frame/PageHeader.vue";
 import { useEvents } from "../events";
 import { problem } from "../feedback";
 import { useTexts } from "../session";
@@ -14,9 +15,7 @@ const entries = computed(() => events.data.value?.entries ?? []);
 </script>
 
 <template>
-  <h1 class="h3">
-    {{ t("vue.app.events") }}
-  </h1>
+  <PageHeader :title="t('vue.app.events')" />
   <BAlert v-if="events.error.value !== null" :model-value="true" variant="danger">
     {{ t("vue.events.failed") }} {{ problem(events.error.value, t) }}
   </BAlert>

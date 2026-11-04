@@ -13,7 +13,7 @@ aquarium [options] <verb> [<object>] [<arguments>] [--options]
 | Option | Meaning |
 | --- | --- |
 | `-h, --help` | show help for the program or the command |
-| `--version` | show the program version |
+| `--version` | show the program version, with Aquarium and Python; in a terminal below the banner |
 | `-v, -vv` | more output: -v informational log events, -vv debug details (on stderr) |
 | `-q` | show errors only |
 | `--json` | machine-readable output in a fixed JSON schema |
@@ -29,11 +29,13 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | Verb | Meaning |
 | --- | --- |
 | `set` | show and change settings |
+| `export` | give data out |
+| `import` | take data in from outside |
 | `health` | state for the health check |
 | `status` | overview of the program's state |
+| `dir` | list objects of a type |
 | `shell` | start the interactive shell |
 | `backup` | create a backup |
-| `dir` | list objects of a type |
 | `verify` | verify a backup |
 | `restore` | restore a backup |
 | `dump` | write a database as CSV |
@@ -55,17 +57,19 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 
 Show and change settings.
 
-Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the default applies again. Values are stored in /data/settings/user_settings.xml. Environment variables and --lang override stored values.
+Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.
 
 ```text
-aquarium set [<key>] [<value>] [--reset]
+aquarium set [<key>] [<value>] [--reset] [--user <text>] [--role <text>]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `<key>` | the setting, for example log.level |
 | `<value>` | the new value |
-| `--reset` | remove the stored value, so that the default applies |
+| `--reset` | remove the stored value, so that the value below applies: the default, or the value of the program or the role |
+| `--user` | the values of this account instead of the program's |
+| `--role` | the values of every account of this role: admin or user |
 
 Examples:
 
@@ -74,6 +78,8 @@ aquarium set
 aquarium set log.level
 aquarium set log.level debug
 aquarium set log.level --reset
+aquarium set ui.language de --role user
+aquarium set ui.theme --user anna
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
@@ -81,6 +87,62 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
 Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium set --help --json` shows the schema.
+
+### `export setting`
+
+Write the settings as an XML document.
+
+Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /storage/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.
+
+```text
+aquarium export setting [--scope system|role|user] [--name <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--scope` | only the values of this scope: system, role or user |
+| `--name` | the file name in /storage/exports, ending in .xml; without it settings-<time>.xml |
+
+Examples:
+
+```text
+aquarium export setting
+aquarium export setting --scope user
+aquarium export setting --name nas.xml
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export setting --help --json` shows the schema.
+
+### `import setting`
+
+Take over the settings of an XML document.
+
+Reads a document that export setting wrote, from /storage/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.
+
+```text
+aquarium import setting <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the file name in /storage/exports |
+
+Examples:
+
+```text
+aquarium import setting nas.xml --dry-run
+aquarium import setting nas.xml --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `admin`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium import setting --help --json` shows the schema.
 
 ### `health`
 
@@ -106,7 +168,7 @@ Output with `--json`: schema version 1; `aquarium health --help --json` shows th
 
 Show the state of the program.
 
-Shows version, platform, language, log files and the free space of the volumes /data and /backups.
+Shows version, platform, language, log files and the free space of the volumes /data and /storage.
 
 ```text
 aquarium status
@@ -122,6 +184,65 @@ aquarium status --json
 Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium status --help --json` shows the schema.
+
+### `dir audit`
+
+List the audit log.
+
+Lists who changed what, newest first: every command that changes or deletes data, through every way, with its arguments (secret ones masked), its result, and the values it changed, before and after. Administrators only.
+
+```text
+aquarium dir audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule] [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--command` | only this command, by its words, such as "del user" |
+| `--user` | only this account's |
+| `--via` | only those that came this way |
+| `--limit` | show only this many entries |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir audit
+aquarium dir audit --command "del user"
+aquarium dir audit --user anna --via api
+aquarium dir audit --limit 20 --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium dir audit --help --json` shows the schema.
+
+### `dir metric`
+
+List the counted metrics.
+
+Lists the series that /metrics counts, summed over every process: requests by URL pattern, method and status, waits for SQLite's write lock, and the Core Web Vitals the browsers measured of the interface. Each with how often, the average and the largest value. Administrators only.
+
+```text
+aquarium dir metric [--name request|sqlite_wait|web_vital] [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--name` | only the series of this name |
+| `--limit` | show only this many series |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir metric
+aquarium dir metric --name web_vital
+aquarium dir metric --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium dir metric --help --json` shows the schema.
 
 ### `shell`
 
@@ -147,7 +268,7 @@ Starts a session; not available as an MCP tool.
 
 Back up the program's data.
 
-Creates one archive in /backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep.
+Creates one archive in /storage/backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep.
 
 ```text
 aquarium backup
@@ -171,7 +292,7 @@ Output with `--json`: schema version 1; `aquarium backup --help --json` shows th
 
 List the backups.
 
-Lists the backups in /backups, newest first, with time and size. Warns when /backups is on the same disk as /data.
+Lists the backups in /storage/backups, newest first, with time and size. Warns when /storage is on the same disk as /data.
 
 ```text
 aquarium dir backup [--reverse] [--limit <integer>] [--after <text>]
@@ -206,7 +327,7 @@ aquarium verify <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the backup's file name in /backups |
+| `<name>` | the backup's file name in /storage/backups |
 
 Examples:
 
@@ -230,7 +351,7 @@ aquarium restore <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the backup's file name in /backups |
+| `<name>` | the backup's file name in /storage/backups |
 
 Examples:
 
@@ -280,7 +401,7 @@ List the jobs.
 Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; resume job continues it.
 
 ```text
-aquarium dir job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>]
+aquarium dir job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>] [--ended-after <text>] [--ended-before <text>]
 ```
 
 | Argument | Meaning |
@@ -290,12 +411,15 @@ aquarium dir job [--status queued|running|interrupted|stopped|failed|finished] [
 | `--reverse` | oldest first |
 | `--limit` | show only this many jobs |
 | `--after` | continue after this cursor: next of the page before |
+| `--ended-after` | only jobs that ended at or after this time, such as 2026-10-29T13:00 (local time without a zone) |
+| `--ended-before` | only jobs that ended before this time |
 
 Examples:
 
 ```text
 aquarium dir job
 aquarium dir job --status failed
+aquarium dir job --status failed --ended-after 2026-10-29T13:00 --ended-before 2026-10-29T14:00
 aquarium dir job --limit 5 --json
 aquarium dir job --limit 5 --after aQAAAAI0Mg
 aquarium dir job --schedule backup
@@ -309,20 +433,22 @@ Output with `--json`: schema version 1; `aquarium dir job --help --json` shows t
 
 Show one job.
 
-Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages.
+Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages. With --output also what its process wrote, as far as it is kept.
 
 ```text
-aquarium type job <job>
+aquarium type job <job> [--output]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `<job>` | the job number |
+| `--output` | also show what the job's process wrote |
 
 Examples:
 
 ```text
 aquarium type job 3
+aquarium type job 3 --output
 aquarium type job 3 --json
 ```
 
@@ -439,7 +565,7 @@ Output with `--json`: schema version 1; `aquarium undo job --help --json` shows 
 
 List the files in a folder.
 
-Lists the files and folders directly inside a folder below /data, /backups, /storage or a configured external folder. Example command of the template.
+Lists the files and folders directly inside a folder below /data, /storage or a configured external folder. Example command of the template.
 
 ```text
 aquarium dir file <path> [--sort name|date|size] [--reverse] [--limit <integer>] [--after <text>]
@@ -469,7 +595,7 @@ Output with `--json`: schema version 1; `aquarium dir file --help --json` shows 
 
 Show one file.
 
-Shows path, kind, size and time of the last change of a file or folder below /data, /backups, /storage or a configured external folder. Example command of the template.
+Shows path, kind, size and time of the last change of a file or folder below /data, /storage or a configured external folder. Example command of the template.
 
 ```text
 aquarium type file <path>
@@ -482,7 +608,7 @@ aquarium type file <path>
 Examples:
 
 ```text
-aquarium type file /data/settings/user_settings.xml
+aquarium type file /data/program.version
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
@@ -629,21 +755,26 @@ Output with `--json`: schema version 1; `aquarium del user --help --json` shows 
 
 Change preferences.
 
-Changes what an account chose for itself, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Every account changes its own; administrators and the terminal name another account.
+Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.
 
 ```text
-aquarium edit preference [<user>] [--theme light|dark|system]
+aquarium edit preference [<user>] [--theme light|dark|system] [--language en|de] [--inherit theme|language]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `<user>` | the account; in the web interface without it, your own |
 | `--theme` | light, dark, or system to follow the device |
+| `--language` | the language of your pages and messages: en or de |
+| `--inherit` | theme or language: go back to what the role or the program sets |
 
 Examples:
 
 ```text
+aquarium edit preference
 aquarium edit preference --theme dark
+aquarium edit preference --language de
+aquarium edit preference --inherit theme
 aquarium edit preference anna --theme system
 ```
 

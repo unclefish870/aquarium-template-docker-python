@@ -124,15 +124,19 @@ describe("answers", () => {
     expect(header(calls[1], "If-None-Match")).toBeUndefined();
   });
 
-  it("401 ends the session: the handler goes to the sign-in, the call still fails", async () => {
+  it("401 ends the session: the handler gets the reason, the call still fails", async () => {
     const signedOut = vi.fn();
     onSignedOut(signedOut);
-    answer(401, {
+    const body = {
       schema_version: 1,
       error: { message: "no", exit_code: 2, error_id: null, argument: null },
-    });
+    };
+    answer(401, body, { "X-Aquarium-Signed-Out": "removed" });
     await expect(status()).rejects.toBeInstanceOf(ApiError);
-    expect(signedOut).toHaveBeenCalledOnce();
+    expect(signedOut).toHaveBeenCalledExactlyOnceWith("removed");
+    answer(401, body);
+    await expect(status()).rejects.toBeInstanceOf(ApiError);
+    expect(signedOut).toHaveBeenLastCalledWith("expired");
   });
 
   it("a redirect from a proxy in front goes to the sign-in; the program was reached", async () => {
@@ -143,7 +147,7 @@ describe("answers", () => {
     const { calls } = answer(302, undefined, { Location: "https://proxy.example/sign-in" });
     await expect(status()).rejects.toBeInstanceOf(ApiError);
     expect(calls[0]?.init.redirect).toBe("manual");
-    expect(signedOut).toHaveBeenCalledOnce();
+    expect(signedOut).toHaveBeenCalledExactlyOnceWith("expired");
     expect(reached).toEqual(["reached"]);
   });
 

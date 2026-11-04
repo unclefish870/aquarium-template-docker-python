@@ -35,7 +35,7 @@ class BeginTwoFactor:
         accounts: The accounts.
         factors: The second factors.
         issuer: The name authenticator apps show, the program's name.
-        qr: Renders text as a QR code in SVG.
+        qr: Turns text into a QR code: the side of its square and a path of its dark modules.
     """
 
     def __init__(
@@ -43,7 +43,7 @@ class BeginTwoFactor:
         accounts: AccountStore,
         factors: TwoFactorStore,
         issuer: str,
-        qr: Callable[[str], str],
+        qr: Callable[[str], tuple[int, str]],
     ) -> None:
         self._accounts = accounts
         self._factors = factors
@@ -65,7 +65,8 @@ class BeginTwoFactor:
         uri = otpauth_uri(self._issuer, name, secret)
         if not dry_run:
             self._factors.begin(name, secret)
-        return TwoFactorSetup(name, base32(secret), uri, self._qr(uri))
+        side, dark = self._qr(uri)
+        return TwoFactorSetup(name, base32(secret), uri, side, dark)
 
 
 class ConfirmTwoFactor:

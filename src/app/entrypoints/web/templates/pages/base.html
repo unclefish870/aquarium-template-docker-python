@@ -3,20 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {# htmx without eval and without inline styles, so that the CSP stays 'self' (UI-03, SEC-08). Every answer is swapped, errors too: a form shows its message; an error page replaces the whole page (middleware.whole_page). #}
-  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true, "responseHandling": [{"code": "204", "swap": false}, {"code": "[2-5]..", "swap": true}]}'>
   <title>{% block title %}{% endblock %} · {{ program.name }}</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   {# The one stylesheet from the build (UI-06, UI-10); through the dev server its sources, with hot reload #}
   {% if assets.client %}<script type="module" src="{{ assets.client }}"></script>{% endif %}
   {% if assets.stylesheet %}<link rel="stylesheet" href="{{ assets.stylesheet }}">{% endif %}
   {% block head %}{% endblock %}
+  {% block scripts %}
+  {# htmx without eval and without inline styles, so that the CSP stays 'self' (UI-03, SEC-08). Every answer is swapped, errors too: a form shows its message; an error page replaces the whole page (middleware.whole_page). The islands have no htmx: htmx and Vue never change the same page. #}
+  <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true, "responseHandling": [{"code": "204", "swap": false}, {"code": "[2-5]..", "swap": true}]}'>
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   {% if assets.pages %}<script type="module" src="{{ assets.pages }}"></script>{% endif %}
+  {% endblock %}
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <div id="page">
-    <a class="skip" href="#main">{% t "web.skip" %}</a>
+<body{% block body_attributes %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% endblock %}>
+  {# Tabler's page; the centred pages add page-center (panel.html). #}
+  <div id="page" class="page{% block page %}{% endblock %}">
+    <a class="skip-link visually-hidden-focusable" href="#main">{% t "web.skip" %}</a>
     {% block body %}{% endblock %}
   </div>
 </body>

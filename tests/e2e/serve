@@ -26,11 +26,11 @@ serve() {  # name [docker run options…]: starts `serve` on fresh volumes as co
   # Not called in $(…): the subshell would keep the names from the cleanup.
   local name=$run_id-$1
   shift
-  volumes+=("$name-data" "$name-backups" "$name-storage")
+  volumes+=("$name-data" "$name-storage")
   containers+=("$name")
   docker run -d --name "$name" --read-only --tmpfs /tmp --network none --cap-drop ALL \
-    --security-opt no-new-privileges:true -v "$name-data:/data" -v "$name-backups:/backups" \
-    -v "$name-storage:/storage" "$@" "$image" serve >/dev/null
+    --security-opt no-new-privileges:true -v "$name-data:/data" -v "$name-storage:/storage" "$@" "$image" serve \
+    >/dev/null
 }
 
 in_container() {  # container command…: the program inside the running container

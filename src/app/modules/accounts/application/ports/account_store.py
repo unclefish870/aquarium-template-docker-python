@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from app.modules.accounts.domain.account import AccountSummary, Preferences
+from app.modules.accounts.domain.account import AccountSummary, SignOut
 
 
 class AccountStore(Protocol):
@@ -44,20 +44,14 @@ class AccountStore(Protocol):
         """Replaces the password of an existing account."""
         ...
 
-    def end_sessions(self, name: str, keep: str | None = None) -> int:
+    def end_sessions(self, name: str, keep: str | None = None, *, reason: SignOut) -> int:
         """Signs the account out everywhere except in the session `keep`.
+
+        Each ended session keeps `reason` until it expires, so that its browser can tell why.
 
         Returns:
             How many sessions were ended.
         """
-        ...
-
-    def preferences(self, name: str) -> Preferences:
-        """Returns what an existing account chose for itself."""
-        ...
-
-    def set_preferences(self, name: str, preferences: Preferences) -> None:
-        """Replaces what an existing account chose for itself."""
         ...
 
     def delete(self, name: str) -> None:

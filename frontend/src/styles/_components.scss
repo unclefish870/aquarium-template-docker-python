@@ -1,0 +1,62 @@
+// The template's own components on Tabler's (STK-02): an avatar takes one colour of the palette of ui.json, with the
+// initials in the accent's text colour, and the ribbon, which Tabler writes in white, takes it too on the accent. The
+// start check holds both pairs to 4.5:1 (UI-14). Where Tabler sets a value with !important, the rule here needs it too.
+@use "sass:string";
+@use "aquarium:tokens" as t;
+
+@each $name, $value in t.$light {
+  @if string.index($name, "color-palette-") == 1 {
+    .avatar-#{string.slice($name, 7)} {
+      --bs-avatar-bg: var(--#{$name});
+      color: var(--color-accent-text);
+    }
+  }
+}
+
+.ribbon {
+  color: var(--color-accent-text);
+}
+
+// Stacked avatars show initials, not faces: each covers a quarter of the one before instead of Tabler's half, so that
+// the letters stay readable.
+.avatar-list-stacked .avatar:not(:first-child) {
+  margin-inline-start: calc(-0.25 * var(--bs-avatar-size)) !important;
+}
+
+// A table that scrolls sideways holds its hidden texts (`visually-hidden`, positioned absolutely), so that on a
+// narrow screen they widen the table's scrolling box, not the page.
+.table-responsive {
+  position: relative;
+}
+
+// The banner that heads the page "About" (CLI-05): Geist Mono in the accent; AboutView.vue sets its size from the
+// width of the card and of the widest line. Never a break or a scroll.
+.about-banner {
+  container-type: inline-size;
+
+  pre {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    line-height: 1.15;
+    color: var(--color-accent);
+    white-space: pre;
+    background: none;
+    border: 0;
+  }
+}
+
+// The strength of a new password: five steps, those reached in the tone of the score.
+.password-strength-bar {
+  display: flex;
+  gap: calc(var(--space) * 0.25);
+  margin-block-start: calc(var(--space) * 0.5);
+
+  span {
+    flex: 1;
+    block-size: calc(var(--line) * 4);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-border);
+  }
+}

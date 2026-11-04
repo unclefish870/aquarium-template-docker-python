@@ -1,9 +1,11 @@
 """The schedule commands and the clock loop against fakes (DAT-16)."""
 
 from datetime import timedelta
+from itertools import pairwise
 
 import pytest
 
+from app.kernel.changes import Change
 from app.kernel.errors import ChangedMeanwhileError, InvocationError, NotAllowedError
 from app.kernel.events import Event
 from app.kernel.requester import TERMINAL, Requester
@@ -16,7 +18,10 @@ from app.modules.schedules import (
     ScheduleClock,
     ScheduleExistsError,
     ScheduleNotFoundError,
+    Timing,
+    timing,
 )
+from app.modules.schedules.domain.schedule import UPCOMING_DAYS, UPCOMING_MOST
 from conftest import logged
 from fakes.schedules import (
     MOMENT,
@@ -134,6 +139,30 @@ def test_switching_off_clears_the_next_time_and_switching_on_sets_it(parts: Part
     assert same.schedule.next_run == on.schedule.next_run  # the time stays as it was
 
 
+def test_new_edit_and_del_name_what_they_changed_for_the_audit_log(parts: Parts) -> None:
+    made = parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    assert made.audit_changes() == (
+        Change("schedule nightly when", None, "0 0 * * *"),
+        Change("schedule nightly command", None, "dump"),
+        Change("schedule nightly enabled", None, "yes"),
+    )
+    changed = parts.change()("nightly", requester=ANNA, when="@hourly", enabled="no")
+    assert changed.audit_changes() == (
+        Change("schedule nightly when", "0 0 * * *", "0 * * * *"),
+        Change("schedule nightly enabled", "yes", "no"),
+    )
+    preview = parts.change()("nightly", requester=ANNA, command="clean /x", dry_run=True)
+    assert preview.audit_changes() == ()
+    ran = RunSchedule(parts.store, parts.lines, parts.runs)("nightly", requester=ANNA)
+    assert ran.audit_changes() == ()
+    deleted = DeleteSchedule(parts.store, parts.runs)("nightly", requester=ANNA)
+    assert deleted.audit_changes() == (
+        Change("schedule nightly when", "0 * * * *", None),
+        Change("schedule nightly command", "dump", None),
+        Change("schedule nightly enabled", "no", None),
+    )
+
+
 def test_a_new_deleting_command_of_a_schedule_shows_its_dry_run(parts: Parts) -> None:
     parts.create()("nightly", "@daily", "dump", requester=ANNA)
     report = parts.change()("nightly", requester=ANNA, command="clean /x", dry_run=True)
@@ -176,13 +205,29 @@ def test_dir_schedule_lists_by_name_in_pages_with_the_last_run(parts: Parts) -> 
     for name in ("c", "a", "b"):
         parts.create()(name, "@daily", "dump", requester=ANNA)
     RunSchedule(parts.store, parts.lines, parts.runs)("b", requester=ANNA)
-    listing = ListSchedules(parts.store, parts.runs)
+    listing = ListSchedules(parts.store, parts.runs, parts.cron, lambda: parts.now)
     first = listing(limit=2)
     assert [s.name for s in first.schedules] == ["a", "b"]
     assert first.schedules[1].last_run is not None
     assert first.next is not None
     rest = listing(limit=2, after=first.next)
     assert ([s.name for s in rest.schedules], rest.next) == (["c"], None)
+
+
+def test_dir_schedule_names_the_runs_of_the_next_week_at_most_upcoming_most(parts: Parts) -> None:
+    """DAT-16: the week view of the schedules page; a schedule that is off has none."""
+    parts.create()("daily", "@daily", "dump", requester=ANNA)
+    parts.create()("often", "*/5 * * * *", "dump", requester=ANNA)
+    parts.create()("off", "@daily", "dump", requester=ANNA, disabled=True)
+    listed = {
+        s.name: s.upcoming
+        for s in ListSchedules(parts.store, parts.runs, parts.cron, lambda: parts.now)().schedules
+    }
+    assert len(listed["daily"]) == UPCOMING_DAYS
+    assert listed["daily"][0] > parts.now
+    assert all(b - a == timedelta(days=1) for a, b in pairwise(listed["daily"]))
+    assert len(listed["often"]) == UPCOMING_MOST
+    assert listed["off"] == ()
 
 
 def test_the_clock_queues_due_schedules_and_counts_the_next_time_from_now(
@@ -293,3 +338,31 @@ def test_the_clock_loop_ticks_until_stopped_and_survives_an_error(
     clock.run(stop, tick=0)
     assert calls == 2
     assert logged(events, Event.SCHEDULE_REFUSED)["reason"] == "clock"
+
+
+@pytest.mark.parametrize(
+    ("cron", "expected"),
+    [
+        ("* * * * *", Timing("minutes", count=1)),
+        ("*/15 * * * *", Timing("minutes", count=15)),
+        ("0 * * * *", Timing("hours", count=1, minute=0)),
+        ("5 */6 * * *", Timing("hours", count=6, minute=5)),
+        ("30 2 * * *", Timing("day", minute=30, hour=2)),
+        ("0 3 * * 1", Timing("week", minute=0, hour=3, weekday=1)),
+        ("0 3 * * 7", Timing("week", minute=0, hour=3, weekday=0)),  # 7 is Sunday too
+        ("15 4 31 * *", Timing("month", minute=15, hour=4, day=31)),
+        # What the fields cannot say stays cron.
+        ("*/7 * * * *", Timing("custom")),  # 7 does not divide the hour
+        ("0 */5 * * *", Timing("custom")),
+        ("0 3 * * 1-5", Timing("custom")),
+        ("0 3 1,15 * *", Timing("custom")),
+        ("0 3 1 * 1", Timing("custom")),
+        ("0 3 * 6 *", Timing("custom")),
+        ("0 24 * * *", Timing("custom")),
+        ("*/15 3 * * *", Timing("custom")),
+        ("0 3 * *", Timing("custom")),
+    ],
+)
+def test_a_cron_string_is_read_as_the_selection_fields_say_it(cron: str, expected: Timing) -> None:
+    """DAT-16: one reading in the backend; the CLI and the Vue app show the same words."""
+    assert timing(cron) == expected

@@ -19,8 +19,8 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 - XML user settings with the command `set`,
 - the command catalog, the CLI with its output module, `--help`, `--version`, `health`, `status`, `--json`, and the
   interactive shell (CLI),
-- the web interface (UI-01): `serve` supervising Granian with Django and the worker process, the Django pages with
-  Bootstrap and htmx, the Vue app with the base of the package (STK-02), the HTTP API generated from the catalog, the
+- the web interface (UI-01): `serve` supervising Granian with Django and the worker process, the sign-in islands and
+  the error pages with htmx (UI-03), the Vue app with the base of the package (STK-02), the HTTP API generated from the catalog, the
   workbench, accounts and sign-in protection, Playwright,
 - the program database, the job system with queue and schedules, backup, and the MCP server,
 - tests on four levels with fakes, and the structural tests (doc drift, parity, documentation languages, blocks, pointer files),
@@ -53,12 +53,12 @@ stay; the agent recommends from the confirmed requirements.
 | `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`) |
 | `tool-adapter` | calling an external program through `subprocess` | the program uses an external program |
 | `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |
-| `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in page and in the account | the user chooses two-factor sign-in (`two_factor`) |
-| `charts` | Apache ECharts with vue-echarts, imported per chart type, theme from `ui.json`, `aria` and `decal` on, the data also as a table (UI-14), NOTICE in the license collection, chart on the status page | the program shows charts |
+| `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in island and in the account | the user chooses two-factor sign-in (`two_factor`) |
+| `charts` | Apache ECharts with vue-echarts, imported per chart type, the canvas renderer and tooltips drawn into it (CSP, SEC-08), theme from `ui.json` in light and dark, `aria` and `decal` on, the data also as a table (UI-14), NOTICE in the license collection, the charts of the status page (UI-13) | the program shows charts |
 | `sortable` | sorting by drag and drop with `useSortable` and sortablejs | the program has lists the user orders |
 | `dashboard` | an arrangeable dashboard with GridStack in one wrapper component, layout per user | the user arranges tiles |
 | `panes` | resizable panes with splitpanes | screens with list and detail or log and controls side by side |
-| `logview` | log and output view with ansi_up inside TanStack Virtual | the program shows tool or job output |
+| `logview` | log and output view with ansi_up inside TanStack Virtual: colours as classes on the tokens of `ui.json`, never HTML or inline styles, display only; a job's output on its page | the program shows tool or job output |
 | `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colours of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | the user wants the program as an app (`installable_app`) |
 | `api-docs` | the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18) | administrators want the API reference in the browser |
 | `tour` | guided tour with driver.js after setup | the program has a first-run tour |
@@ -82,16 +82,16 @@ are tested in the template CI. "Tiers instead of blocks": tiers bundle needs tha
 ## BLK-03 `blocks.toml` assigns every file exactly once
 
 **Rule.** `config/build/blocks.toml` is the manifest of all blocks. For each block it lists: files (paths or globs),
-lines in `requirements*.txt`, tests, documentation sections, import-linter contracts, toolchain entries, its npm
-packages, its texts (prefixes of the i18n keys), the names core files may use only on lines marked for it, the blocks
-it requires, and whether it is template-only. A structural test assigns every file of the repository to
-exactly one owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by
-`scripts/prune` (PLN-20).
+its Python packages (for `pyproject.toml`, runtime and dev group), tests, documentation sections, import-linter
+contracts, its entries in `targets.toml`, its npm packages, its texts (prefixes of the i18n keys), the names core files
+may use only on lines marked for it, the blocks it requires, and whether it is template-only. A structural test assigns
+every file of the repository to exactly one owner: the core, one block, or template-only. `playground/` is outside the
+manifest and untouched by `scripts/prune` (PLN-20).
 
 **Why.** Pruning and restoring are only reliable if the manifest is complete. The test turns "complete" from a promise
 into a fact.
 
-**Rejected alternatives.** "Folder per block": blocks touch shared files (`requirements.txt`, `pyproject.toml`,
+**Rejected alternatives.** "Folder per block": blocks touch shared files (`pyproject.toml`, `uv.lock`, `package.json`,
 documents), which a folder cannot express.
 
 **Applies when.** Always; every file added to the project is assigned (usually to the core).

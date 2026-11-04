@@ -55,7 +55,13 @@ class ChangedMeanwhileError(DomainError):
 
 
 class UnsupportedVersionError(DomainError):
-    """Data comes from a newer program version, for example a backup or a settings file."""
+    """Data comes from a newer program version, for example a backup or a database."""
+
+    exit_code = ExitCode.VERSION
+
+
+class UpdateFailedError(AppError):
+    """Migrating the data of an older version failed; the data was put back as it was (DAT-04)."""
 
     exit_code = ExitCode.VERSION
 

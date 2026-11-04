@@ -19,7 +19,6 @@ class Account(AbstractUser):
     """
 
     # light, dark or system (Theme in the accounts module); the app and the pages follow it
-    theme: models.CharField[str, str] = models.CharField(max_length=16, default="system")
 
 
 class SignInThrottle(models.Model):

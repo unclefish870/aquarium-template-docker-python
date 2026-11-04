@@ -1,9 +1,11 @@
 # Advisories of npm packages the audit accepts (SEC-13): scripts/vue.py audit, part of the full gates.
 #
-# Only a low one, with no fixed version, for a package that the program never runs on input from outside, and
-# each with the reason and the date by which it is checked again. The audit fails on every other advisory, on one
-# listed here that rose above low, after its review date, and on an entry npm no longer reports. Every entry is
-# also a row in docs/security.md.
+# A low one, or a moderate one in a package only development and build use (`npm audit --omit=dev` does not report
+# it, and it is not one of the build packages whose own code goes into the browser's files, `BUNDLED` in
+# scripts/vue.py); in either case with no fixed version the depending packages accept, for a
+# package that never runs on input from outside, and each with the reason and the date by which it is checked again.
+# The audit fails on every other advisory, on one listed here that rose above what it may be, after its review date,
+# and on an entry npm no longer reports. Every entry is also a row in docs/security.md.
 
 [[exception]]
 id = "GHSA-gcqx-w48m-w2h4"
@@ -12,3 +14,21 @@ reason = """Prototype poisoning in mergeObject(), no fixed version. Only in the 
 workbox-build → @rollup/plugin-node-resolve, which merges the build's own Rollup options; nothing of it is in the
 image or the browser."""
 review = 2027-01-29
+
+[[exception]]
+id = "GHSA-g3hv-75wg-m249"
+package = "minimatch"
+reason = """Denial of service through glob patterns built to amplify, fixed only in 11.0.1, a major version that
+none of the depending packages accepts. Only in development and build: ESLint, typescript-eslint, @vue/test-utils →
+js-beautify and workbox-build match patterns of the project's own configuration; nothing of it is in the image or the
+browser."""
+review = 2027-02-04
+
+[[exception]]
+id = "GHSA-3g3m-2fjr-6pw4"
+package = "glob"
+reason = """A cancelled search through AbortSignal goes on walking the file system, fixed only in 14.0.2, a major
+version that none of the depending packages accepts. Only in development and build: @vue/test-utils → js-beautify
+and workbox-build search with patterns of the project's own configuration and no AbortSignal; nothing of it is in the
+image or the browser."""
+review = 2027-02-04

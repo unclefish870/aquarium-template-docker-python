@@ -44,6 +44,8 @@ def _document() -> dict[str, Any]:
                         "reauthenticate": False,
                         "versioned": False,
                         "queued": False,
+                        "schedulable": False,
+                        "options": [{"name": "--limit", "choices": []}],
                     },
                     "parameters": [
                         {
@@ -68,6 +70,8 @@ def _document() -> dict[str, Any]:
                         "reauthenticate": True,
                         "versioned": True,
                         "queued": False,
+                        "schedulable": True,
+                        "options": [{"name": "--kind", "choices": ["a", "b"]}],
                     },
                     "requestBody": {
                         "content": {
@@ -146,6 +150,8 @@ def test_each_command_carries_what_the_catalog_says_before_a_call() -> None:
         "    reauthenticate: true,\n"
         "    versioned: true,\n"
         "    queued: false,\n"
+        "    schedulable: true,\n"
+        '    options: [{ name: "--kind", choices: ["a", "b"] }],\n'
         "  },"
     ) in commands
     assert "importCall:" not in commands  # no command: not in the catalog

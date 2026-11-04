@@ -45,9 +45,28 @@ def render_schedule(report: ScheduleReport, t: Translator, action: str) -> list[
     return lines
 
 
+def timing_text(schedule: ScheduleSummary, t: Translator) -> str:
+    """When a schedule runs, in words, as the Vue app says it too (DAT-16)."""
+    timing = schedule.timing
+    time = f"{timing.hour or 0:02d}:{timing.minute or 0:02d}"
+    weekday = t.text(f"schedules.weekday.{timing.weekday}") if timing.weekday is not None else ""
+    key: str = timing.every
+    if key in {"minutes", "hours"} and timing.count == 1:
+        key = key.removesuffix("s")
+    return t.text(
+        f"schedules.timing.{key}",
+        count=timing.count or 0,
+        minute=timing.minute or 0,
+        time=time,
+        weekday=weekday,
+        day=timing.day or 0,
+        cron=schedule.when,
+    )
+
+
 def _line(schedule: ScheduleSummary, t: Translator) -> str:
     """The time, the command, the next time and the last run of a schedule."""
-    parts = [f"{schedule.when:<15}", schedule.line]
+    parts = [timing_text(schedule, t), schedule.line]
     if schedule.next_run is None:
         parts.append(t.text("schedules.off"))
     else:

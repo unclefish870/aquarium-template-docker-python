@@ -12,8 +12,8 @@ from collections.abc import Mapping
 
 import django
 from django.conf import settings
-from django.contrib.messages import constants as messages
 from django.db import connections
+from django.utils.csp import CSP
 
 from app.entrypoints.application import Application
 from app.entrypoints.web.assets import STATIC, immutable
@@ -28,7 +28,12 @@ SECURITY_HEADERS: dict[str, object] = {
     "SECURE_REFERRER_POLICY": "same-origin",
     "SECURE_CROSS_ORIGIN_OPENER_POLICY": "same-origin",
     "X_FRAME_OPTIONS": "DENY",
-    "SECURE_CSP": {name: list(values) for name, values in CONTENT_SECURITY_POLICY.items()},
+    # A page that uses the nonce of its answer allows style elements with it (the app's page, for
+    # CodeMirror); Django leaves it out of every other page's header.
+    "SECURE_CSP": {
+        name: [*values, CSP.NONCE] if name == "style-src" else list(values)
+        for name, values in CONTENT_SECURITY_POLICY.items()
+    },
 }
 _PACKAGE = __package__ or "app.entrypoints.web"
 _VALIDATION = "django.contrib.auth.password_validation"
@@ -69,7 +74,6 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
             "django.contrib.auth",
             "django.contrib.contenttypes",
             "django.contrib.sessions",
-            "django.contrib.messages",
             "django.contrib.staticfiles",
         ],
         # The headers first, so that the answers GuardMiddleware gives itself carry them too.
@@ -83,7 +87,6 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
             "django.middleware.common.CommonMiddleware",
             "django.middleware.csrf.CsrfViewMiddleware",
             "django.contrib.auth.middleware.AuthenticationMiddleware",
-            "django.contrib.messages.middleware.MessageMiddleware",
             f"{_PACKAGE}.middleware.AccessMiddleware",
         ],
         "ROOT_URLCONF": f"{_PACKAGE}.urls",
@@ -95,7 +98,6 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
                     "context_processors": [
                         "django.template.context_processors.request",
                         "django.contrib.auth.context_processors.auth",
-                        "django.contrib.messages.context_processors.messages",
                         f"{_PACKAGE}.texts.page_values",
                     ],
                     "builtins": [f"{_PACKAGE}.texts", "django.templatetags.static"],
@@ -125,9 +127,6 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
         "SESSION_COOKIE_AGE": 24 * 60 * 60,
         "CSRF_COOKIE_NAME": f"{name}_csrf",
         "CSRF_FAILURE_VIEW": f"{_PACKAGE}.views.csrf_failure",
-        "MESSAGE_STORAGE": "django.contrib.messages.storage.session.SessionStorage",
-        # The classes of the page messages: `ok` and `error`.
-        "MESSAGE_TAGS": {messages.SUCCESS: "ok"},
         **SECURITY_HEADERS,
         "DATA_UPLOAD_MAX_MEMORY_SIZE": web.max_request_bytes,
         "FILE_UPLOAD_MAX_MEMORY_SIZE": web.max_request_bytes,

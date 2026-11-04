@@ -9,6 +9,7 @@ import pytest
 
 from app.catalog.model import Argument, Command, Kind, Level
 from app.entrypoints.application import Application, perform
+from app.kernel.changes import Change
 from app.kernel.errors import DomainError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -21,7 +22,7 @@ from app.platform.i18n import Translator
 from app.platform.log import MASK
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.shipped import CommandRow, mirror_catalog
-from conftest import ROOT, logged, settings_with
+from conftest import ROOT, logged, settings_with, shipped_definition
 
 NOW = datetime(2026, 10, 26, 12, tzinfo=UTC)
 EDIT = Command(
@@ -45,6 +46,17 @@ class Partial:
         return ExitCode.INPUT
 
 
+@dataclass(frozen=True)
+class Changed:
+    """A result that names the values it changed, like `set`."""
+
+    def audit_changes(self) -> tuple[Change, ...]:
+        return (
+            Change("log.level", "info", "debug"),
+            Change("schedule nightly when", None, "5 2 * * *"),
+        )
+
+
 @pytest.fixture
 def audit(tmp_path: Path) -> AuditLog:
     database = Database(
@@ -60,12 +72,15 @@ def _app(audit: AuditLog | None) -> Application:
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), UiSettings("en")),
+        settings=settings_with(
+            LogSettings("info", False, 1, 1, 30, 365), UiSettings("en", "system")
+        ),
         translator=Translator({"en": {}}, "en"),
         commands=(EDIT, LIST),
         actions={},
         sessions={},
         config_sources=(),
+        definition=shipped_definition(),
         secrets=SecretsReader(Path("/run/secrets"), {}, SecretRegistry()),
         audit=audit,
     )
@@ -116,6 +131,27 @@ def test_reading_commands_and_dry_runs_are_not_recorded(audit: AuditLog) -> None
     perform(_app(audit), EDIT, lambda: None, way=Way.CLI, actor=None, arguments={"dry_run": True})
     assert _entries(audit) == []
     assert perform(_app(None), EDIT, lambda: 7, way=Way.CLI, actor=None, arguments={}) == 7
+
+
+def test_the_values_a_result_changed_are_recorded_before_and_after(audit: AuditLog) -> None:
+    perform(_app(audit), EDIT, Changed, way=Way.WEB, actor="ben", arguments={})
+    perform(_app(audit), EDIT, lambda: "done", way=Way.WEB, actor="ben", arguments={})
+    older, newer = audit.latest(2)[::-1]
+    assert older.changes == Changed().audit_changes()
+    assert newer.changes == ()
+
+
+def test_the_audit_log_filters_and_pages_newest_first(audit: AuditLog) -> None:
+    calls = [(Way.WEB, "anna"), (Way.API, "ben"), (Way.CLI, None), (Way.API, "anna")]
+    for way, actor in calls:
+        perform(_app(audit), EDIT, lambda: None, way=way, actor=actor, arguments={})
+    newest = audit.latest(10)
+    assert [(e.way, e.actor) for e in newest] == calls[::-1]
+    assert [e.way for e in audit.latest(10, actor="anna")] == [Way.API, Way.WEB]
+    assert [e.actor for e in audit.latest(10, way=Way.API)] == ["anna", "ben"]
+    assert [e.id for e in audit.latest(2, before=newest[1].id)] == [e.id for e in newest[2:]]
+    assert audit.latest(10, command="del_user") == []
+    assert len(audit.latest(10, command="edit_password")) == len(calls)
 
 
 def test_an_unwritable_audit_log_never_fails_the_command(

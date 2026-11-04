@@ -1,6 +1,7 @@
 """scripts/vue.py: serve ends with the dev server; the npm audit with its exceptions (SEC-13)."""
 
 import datetime
+import json
 import subprocess
 import tomllib
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 import vue
+from conftest import ROOT
 
 
 class _Serve:
@@ -84,29 +86,101 @@ def test_an_advisory_counts_once_with_its_id_whatever_it_comes_through() -> None
     assert vue.advisories(_report()) == {DEEPMERGE: ("deepmerge", "low", "prototype poisoning")}
 
 
-def test_a_low_advisory_with_an_exception_until_its_review_date_passes() -> None:
-    assert vue.audit_problems(_report(), [_exception()], TODAY) == []
+@pytest.mark.parametrize("shipped", [set(), {DEEPMERGE}])
+def test_a_low_advisory_with_an_exception_until_its_review_date_passes(shipped: set[str]) -> None:
+    assert vue.audit_problems(_report(), [_exception()], TODAY, shipped) == []
 
 
 def test_an_advisory_without_an_exception_fails() -> None:
     other = "GHSA-aaaa-bbbb-cccc"
-    problems = vue.audit_problems(_report(advisory=other), [], TODAY)
+    problems = vue.audit_problems(_report(advisory=other), [], TODAY, set())
     assert problems == [f"{other} (deepmerge, low): prototype poisoning"]
 
 
-def test_an_exception_never_covers_more_than_low() -> None:
-    problems = vue.audit_problems(_report("moderate"), [_exception()], TODAY)
-    assert problems == [f"{DEEPMERGE} (deepmerge) is moderate; an exception covers only low"]
+def test_a_moderate_advisory_passes_only_in_a_package_of_development_and_build() -> None:
+    assert vue.audit_problems(_report("moderate"), [_exception()], TODAY, set()) == []
+    problems = vue.audit_problems(_report("moderate"), [_exception()], TODAY, {DEEPMERGE})
+    assert problems == [
+        f"{DEEPMERGE} (deepmerge) is moderate in a shipped package; an exception covers only low"
+        " there"
+    ]
+
+
+@pytest.mark.parametrize("package", ["workbox-precaching", "vite", "vite-plugin-pwa"])
+def test_a_moderate_advisory_in_a_development_package_the_browser_gets_counts_as_shipped(
+    package: str,
+) -> None:
+    report = _report("moderate")
+    report["vulnerabilities"]["deepmerge"]["via"][0]["name"] = package
+    exception = {**_exception(), "package": package}
+    assert vue.audit_problems(report, [exception], TODAY, set()) == [
+        f"{DEEPMERGE} ({package}) is moderate in a shipped package; an exception covers only low"
+        " there"
+    ]
+
+
+def test_the_build_tool_of_workbox_stays_a_development_package() -> None:
+    assert not vue.bundled("workbox-build")
+    assert vue.bundled("workbox-routing")
+
+
+def test_every_bundled_package_is_in_the_lock_as_a_development_package() -> None:
+    """The list names packages that exist; one that left the lock would protect nothing."""
+    lock = json.loads((ROOT / "frontend" / "package-lock.json").read_text(encoding="utf-8"))
+    for package in vue.BUNDLED:
+        assert lock["packages"][f"node_modules/{package}"].get("dev") is True, package
+
+
+@pytest.mark.parametrize("severity", ["high", "critical"])
+def test_an_exception_never_covers_more_than_moderate(severity: str) -> None:
+    problems = vue.audit_problems(_report(severity), [_exception()], TODAY, set())
+    assert problems == [
+        f"{DEEPMERGE} (deepmerge) is {severity}; an exception covers at most moderate"
+    ]
 
 
 def test_an_exception_after_its_review_date_fails() -> None:
-    late = vue.audit_problems(_report(), [_exception(TODAY - datetime.timedelta(days=1))], TODAY)
+    late_exception = _exception(TODAY - datetime.timedelta(days=1))
+    late = vue.audit_problems(_report(), [late_exception], TODAY, set())
     assert late == [f"{DEEPMERGE} (deepmerge): its review date 2026-10-28 has passed"]
 
 
 def test_an_exception_npm_no_longer_reports_fails_so_that_the_list_stays_true() -> None:
-    problems = vue.audit_problems({"vulnerabilities": {}}, [_exception()], TODAY)
+    problems = vue.audit_problems({"vulnerabilities": {}}, [_exception()], TODAY, set())
     assert problems == [f"{DEEPMERGE}: no longer reported; remove its exception"]
+
+
+@pytest.mark.parametrize(("in_shipped", "code"), [(False, 0), (True, 1)])
+def test_the_audit_asks_npm_again_without_the_devdependencies(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, in_shipped: bool, code: int
+) -> None:
+    exceptions = tmp_path / "audit-exceptions.toml"
+    exceptions.write_text(
+        f'[[exception]]\nid = "{DEEPMERGE}"\npackage = "deepmerge"\nreason = "build only"\n'
+        f"review = {TODAY + datetime.timedelta(days=365)}\n",
+        encoding="utf-8",
+    )
+    asked: list[list[str]] = []
+
+    def run(arguments: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        asked.append(arguments)
+        omitted = "--omit=dev" in arguments
+        report = {"vulnerabilities": {}} if omitted and not in_shipped else _report("moderate")
+        return subprocess.CompletedProcess(arguments, 1, json.dumps(report), "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert vue.audit(tmp_path, exceptions) == code
+    assert asked == [["npm", "audit", "--json"], ["npm", "audit", "--json", "--omit=dev"]]
+
+
+def test_the_audit_fails_when_npm_gives_no_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def run(arguments: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(arguments, 1, '{"error": {"code": "ENOTFOUND"}}', "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert vue.audit(tmp_path, tmp_path / "unread.toml") == 1
 
 
 def test_every_shipped_exception_names_its_reason_and_review_date() -> None:

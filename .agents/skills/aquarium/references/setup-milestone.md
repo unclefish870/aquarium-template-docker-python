@@ -66,10 +66,10 @@ template's own history mixes with the project's.
 
 **Rule.** Building blocks the project does not need, according to the mandatory item `building_blocks`, are removed
 with `scripts/prune`. The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
-block: files, lines in `requirements*.txt`, tests, documentation sections, import-linter contracts and toolchain
-entries, the npm packages with their lock entries, and the block's workbench section (STK-03). Afterwards it checks
-that no orphans remain. Blocks are never removed by hand. The base is never removed (BLK-01); blocks that turn out
-unused later go in the closing milestone (BLK-04).
+block: files, its Python packages (with `uv remove`, so that `uv.lock` follows), tests, documentation sections,
+import-linter contracts and entries in `targets.toml`, the npm packages with their lock entries, and the block's
+workbench section (STK-03). Afterwards it checks that no orphans remain. Blocks are never removed by hand. The base is
+never removed (BLK-01); blocks that turn out unused later go in the closing milestone (BLK-04).
 
 **Why.** A building block is spread across code, tests, configuration and documentation. Removing it by hand always
 leaves something behind. The manifest and the script make removal complete and repeatable, and restoring a block later
@@ -143,26 +143,30 @@ when needed (BLK-05).
 
 ## SET-07 Decouple the toolchain
 
-**Rule.** A new project first builds from the Aquarium toolchain release. In the setup step the agent decouples it:
+**Rule.** A new project first builds with the Aquarium entries: its packages come from the registries anyway (CTR-05),
+but its archived files (the Playwright browser) come from the Aquarium toolchain release. In the setup step the agent
+decouples it:
 
-1. After pruning, remove every toolchain entry in `config/build/targets.toml` that is no longer needed.
-2. Store the remaining toolchain according to `permissions`:
+1. After pruning, remove every entry in `config/build/targets.toml` that is no longer needed; `scripts/prune` has
+   already removed the packages of the pruned blocks from `pyproject.toml` and `frontend/package.json` with their lock
+   files (SET-03).
+2. Store the remaining archived files according to `permissions`:
 
-| Variant | Where the toolchain lives |
+| Variant | Where the archived files live |
 | --- | --- |
 | Local only | in the local Git repository, by the size zones of REL-03 |
 | Local first, then GitHub | in the local Git repository; at the upload, files outside the small zone move to the project's own toolchain release or, in the large zones, to their source (REL-03); a file above 100 MiB in the history rules out uploading the full history (FIN-10) |
-| Full GitHub | small zone (every file below 50 MiB, the whole set below 100 MiB): directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain` (W4, only with permission), or for the large zones the source (REL-03) |
+| Full GitHub | small zone (every file below 50 MiB, the whole set below 100 MiB): directly in Git; otherwise the project's own toolchain release `toolchain-<date>` in its own repository, created with `scripts/update_toolchain upload` (W4, only with permission), or for the large zones the source (REL-03) |
 
-Very large packages and model files follow the size zones of REL-03 and may come directly from their source. No Git
-LFS (GitHub templates do not support it). Afterwards the project no longer depends on the Aquarium toolchain
-release. On toolchain updates the agent offers to take over newer Aquarium toolchain data (REL-02).
+Files with a dependable source need nothing more. No Git LFS (GitHub templates do not support it). Afterwards the
+project no longer depends on the Aquarium toolchain release. On updates the agent offers to take over newer Aquarium
+entries (REL-02).
 
 **Why.** A project that keeps building from someone else's release breaks the day that release changes or disappears.
 Decoupling makes the project self-sufficient while keeping the convenience of a ready-made start.
 
 **Rejected alternatives.** "Keep using the Aquarium release": the project would depend on a repository it does not
-control. "Always put the toolchain into Git": large sets make every clone slow and hit GitHub's file limits.
+control. "Always put the archived files into Git": large sets make every clone slow and hit GitHub's file limits.
 
 **Applies when.** M1-S1; the upload part in the closing milestone of "local first".
 
@@ -170,21 +174,21 @@ control. "Always put the toolchain into Git": large sets make every clone slow a
 
 ## SET-08 Decouple the base image
 
-**Rule.** The project first uses the Aquarium copy of the Debian base image. Right at the start of the setup step the
-agent decouples it, keeping the same digest:
+**Rule.** The project first uses the Aquarium copies of the Debian base image and of the uv image. Right at the start
+of the setup step the agent decouples them, keeping the same digests:
 
-| Variant | Where the base image lives |
+| Variant | Where the images live |
 | --- | --- |
-| Local only, and local first until the upload | one `.tar` per architecture in the local toolchain; `docker load` before the build |
-| With GitHub | mirrored into the project's own registry with `scripts/mirror_base_image` (W4, only with permission) |
+| Local only, and local first until the upload | one `.tar` per image and architecture in the local toolchain; `docker load` before the build |
+| With GitHub | mirrored into the project's own registry with `scripts/mirror_images` (W4, only with permission) |
 
 The source packages and the SBOM of the base image (REL-04) go with it.
 
 **Why.** Same reason as the toolchain (SET-07): the project must build without depending on the template repository.
-Keeping the digest guarantees that decoupling changes nothing in the image.
+Keeping the digests guarantees that decoupling changes nothing in the image.
 
-**Rejected alternatives.** "Pull `debian` from Docker Hub": the tag moves, and rate limits and availability are
-outside the project's control.
+**Rejected alternatives.** "Pull `debian` from Docker Hub and uv from its vendor's registry": tags move, and rate
+limits and availability are outside the project's control.
 
 **Applies when.** M1-S1; mirroring for "local first" happens at the upload (FIN-10).
 
@@ -210,7 +214,10 @@ whatever the user chose. "Drop the template's notice": violates the MIT license.
 
 **Rule.** `program_name` sets the image name, the repository name, the command name, the metadata in `pyproject.toml`,
 the OCI image labels and the repository description in `pyproject.toml` (DOC-08). The internal Python package stays
-`app`. Setting the description on GitHub (`gh repo edit`) needs permission.
+`app`. Setting the description on GitHub (`gh repo edit`) needs permission. The agent replaces the template's picture
+in `src/app/banner.txt` with the program's name in ASCII letters, drawn by itself without a tool such as `figlet`,
+within the banner's form (CLI-05); the last line `><(((o> built with Aquarium` stays. A structural test fails while a
+program of another name still shows the template's picture.
 
 **Why.** One internal package name keeps every import, contract, test and pattern identical across all Aquarium
 projects, so rules and canonical patterns apply without translation. The user-facing name lives where users see it.

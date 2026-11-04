@@ -7,12 +7,12 @@
 #
 # Requirements: "requires" lists the blocks a block cannot work without; "a | b" means one of them is enough.
 #
-# Packages: "requirements" lists what a block needs at runtime, "requirements_dev" what it needs in the dev stage
-# (complete, including packages that also run at runtime). A package stays in requirements.txt while a remaining
-# block needs it at runtime, otherwise in requirements-dev.txt while one needs it in the dev stage, otherwise it
-# is removed. Toolchain entries stay while a remaining block lists them. "npm" lists the packages of
-# frontend/package.json a block needs; a package stays while a remaining block lists it, and the lock file and the
-# npm entries of the toolchain follow it.
+# Packages: "requirements" lists the Python packages a block needs at runtime, "requirements_dev" what it needs in
+# the dev stage (complete, including packages that also run at runtime, and the packages they pull in). A direct
+# dependency in pyproject.toml stays in [project] dependencies while a remaining block needs it at runtime, otherwise
+# in the dev group while one needs it in the dev stage, otherwise it is removed (uv remove), and uv.lock follows.
+# Toolchain entries stay while a remaining block lists them. "npm" lists the packages of frontend/package.json a
+# block needs; a package stays while a remaining block lists it, and package-lock.json follows it.
 
 [core]
 # always present, never pruned (BLK-01): the program with its web interface, API, MCP, jobs, schedules and backup
@@ -21,15 +21,16 @@ files = [
     ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "data/README.md",
     "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
-    "docs/operations.md", "docs/security.md",
-    "pyproject.toml", "requirements.txt", "requirements-dev.txt", "scripts/dev", "scripts/gates", "scripts/hooks/**",
-    "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_base_image",
+    "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
+    "pyproject.toml", "uv.lock", "scripts/dev", "scripts/gates", "scripts/hooks/**",
+    "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
     "scripts/generate_docs.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
     "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/secrets.py",
-    "src/app/platform/system.py", "src/app/platform/user_settings.py",
+    "src/app/platform/system.py", "src/app/platform/settings_definition.py",
     "src/app/platform/live_settings.py", "src/app/platform/capacity.py",
-    "src/app/platform/volumes.py", "src/app/processes.py", "src/app/catalog/**",
+    "src/app/platform/volumes.py", "src/app/platform/storage.py", "src/app/platform/update.py", "src/app/processes.py",
+    "src/app/entrypoints/web/update_failed.py", "tests/unit/web/test_update_failed.py", "src/app/catalog/**",
     "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
     "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py", "src/app/entrypoints/cli/parser.py",
     "src/app/entrypoints/cli/render.py", "src/app/entrypoints/cli/run.py", "src/app/entrypoints/cli/units.py",
@@ -40,12 +41,30 @@ files = [
     "src/app/modules/system/application/use_cases/check_health.py",
     "src/app/modules/system/application/use_cases/manage_settings.py",
     "src/app/modules/system/application/use_cases/show_status.py", "src/app/modules/system/adapters/machine.py",
-    "src/app/modules/system/adapters/xml_settings.py", "tests/conftest.py", "tests/blocks.py", "tests/documents.py", "tests/fakes/__init__.py",
+    "src/app/modules/system/domain/activity.py", "src/app/modules/system/application/ports/activity.py",
+    "src/app/modules/system/application/use_cases/activity.py", "src/app/modules/system/adapters/sqlite_activity.py",
+    "data/migrations/program/0013_activity.sql", "tests/contract/test_activity_store_contract.py",
+    "src/app/modules/system/adapters/sqlite_settings.py", "data/migrations/program/0014_settings.sql",
+    "src/app/modules/system/domain/audit.py", "src/app/modules/system/application/ports/audit_trail.py",
+    "src/app/modules/system/application/use_cases/show_audit.py", "src/app/modules/system/adapters/sqlite_audit.py",
+    "data/migrations/program/0015_audit_changes.sql", "data/migrations/program/0016_job_load.sql",
+    "src/app/modules/system/domain/metrics.py",
+    "src/app/modules/system/application/ports/metric_reader.py",
+    "src/app/modules/system/application/use_cases/show_metrics.py",
+    "src/app/modules/system/adapters/sqlite_metrics.py", "src/app/entrypoints/cli/render_records.py",
+    "src/app/banner.txt",
+    "tests/unit/modules/system/test_records.py",
+    "src/app/modules/system/adapters/xml_settings_documents.py",
+    "src/app/modules/system/application/ports/settings_transfer.py",
+    "src/app/modules/system/application/use_cases/transfer_settings.py",
+    "tests/unit/modules/system/test_transfer_settings.py",
+    "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/blocks.py", "tests/documents.py", "tests/fakes/__init__.py",
     "tests/fakes/system.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
     "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
     "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_volumes.py",
-    "tests/unit/platform/test_user_settings.py", "tests/unit/platform/test_live_settings.py",
+    "tests/unit/platform/test_storage.py", "tests/unit/platform/test_update.py",
+    "tests/unit/platform/test_live_settings.py",
     "tests/unit/catalog/**", "tests/unit/entrypoints/**",
     "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
     "tests/unit/modules/system/test_serve_probe.py",
@@ -61,6 +80,7 @@ files = [
     "data/migrations/program/0006_call_limit.sql", "data/migrations/program/0007_queue.sql",
     "data/migrations/program/0008_fair_queue.sql", "data/migrations/program/0009_schedules.sql",
     "data/migrations/program/0010_metrics.sql", "data/migrations/program/0011_job_process.sql",
+    "data/migrations/program/0012_job_output.sql", "tests/contract/test_job_output_contract.py",
     "src/app/platform/meter.py", "src/app/platform/metrics.py",
     "src/app/platform/serve_state.py", "src/app/entrypoints/web/metrics.py", "tests/serving.py",
     "src/app/platform/housekeeping.py", "tests/unit/platform/test_housekeeping.py",
@@ -77,6 +97,8 @@ files = [
     "src/app/modules/accounts/application/ports/__init__.py",
     "src/app/modules/accounts/application/use_cases/__init__.py", "src/app/modules/accounts/domain/account.py",
     "src/app/modules/accounts/application/ports/account_store.py",
+    "src/app/modules/accounts/application/ports/preference_store.py",
+    "src/app/modules/accounts/adapters/setting_preferences.py",
     "src/app/modules/accounts/application/use_cases/manage_accounts.py",
     "src/app/modules/accounts/application/use_cases/preferences.py",
     "src/app/modules/accounts/adapters/django_accounts.py", "src/app/entrypoints/cli/render_accounts.py",
@@ -96,14 +118,15 @@ files = [
     "tests/browser/**", "frontend/src/api/**", "frontend/tests/api/**", "scripts/client_code.py",
     "frontend/build/data-urls.ts", "frontend/build/icons.ts", "frontend/build/styles.ts", "frontend/build/tokens.ts",
     "config/frontend/icon.svg", "frontend/src/styles/**", "frontend/tests/build/**", "frontend/src/pages/**",
-    "frontend/tests/pages/**",
+    "frontend/tests/pages/**", "frontend/src/islands/**", "frontend/tests/islands/**",
 ]
 requirements = [
     "annotated-types", "anyio", "asgiref", "attrs", "cffi", "click", "croniter", "cryptography", "defusedxml",
-    "django", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema", "jsonschema-specifications", "mcp",
-    "mcp-types", "opentelemetry-api", "pycparser", "pydantic", "pydantic-core", "pyjwt", "python-dateutil",
-    "python-multipart", "pyyaml", "referencing", "rpds-py", "six", "sqlparse", "sse-starlette", "starlette",
-    "truststore", "typing-extensions", "typing-inspection", "tzdata", "uvicorn", "whitenoise"
+    "django", "elementpath", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema",
+    "jsonschema-specifications", "mcp", "mcp-types", "opentelemetry-api", "pycparser", "pydantic", "pydantic-core",
+    "psutil", "pyjwt", "python-dateutil", "python-multipart", "pyyaml", "referencing", "rpds-py", "six", "sqlparse",
+    "sse-starlette", "starlette", "truststore", "typing-extensions", "typing-inspection", "tzdata", "uvicorn",
+    "whitenoise", "xmlschema"
 ]
 requirements_dev = [
     "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
@@ -117,14 +140,20 @@ requirements_dev = [
     "typing-extensions", "urllib3", "virtualenv"
 ]
 toolchain = [
-    "biome", "chromium-headless-shell", "git", "gitleaks", "node", "python", "syft"
+    "chromium-headless-shell", "git", "gitleaks", "node", "python", "syft"
 ]
 npm = [
-    "@formkit/auto-animate", "@lucide/vue", "@pinia/colada", "@tanstack/vue-table", "@tanstack/vue-virtual",
-    "@vitejs/plugin-vue", "@vue/test-utils", "@vueuse/core", "@vueuse/integrations", "bootstrap",
-    "bootstrap-vue-next", "eslint", "eslint-plugin-vue", "focus-trap", "fuse.js", "jsdom", "msw", "pinia", "sass",
-    "typescript", "typescript-eslint", "vite", "vite-plugin-vue-devtools", "vitest", "vue", "vue-eslint-parser",
-    "vue-router", "vue-tsc", "zod"
+    "@biomejs/biome", "@codemirror/autocomplete", "@codemirror/commands", "@codemirror/lang-json",
+    "@codemirror/lang-markdown", "@codemirror/lang-python", "@codemirror/lang-sql", "@codemirror/lang-yaml",
+    "@codemirror/language", "@codemirror/legacy-modes", "@codemirror/lint", "@codemirror/merge",
+    "@codemirror/search", "@codemirror/state", "@codemirror/view", "@fontsource-variable/geist",
+    "@fontsource-variable/geist-mono", "@formkit/auto-animate", "@lezer/highlight", "@lucide/vue", "@number-flow/vue",
+    "@pinia/colada", "@tabler/core", "@tanstack/vue-table", "@tanstack/vue-virtual", "@vitejs/plugin-vue",
+    "@vue/test-utils", "@vueuse/core", "@vueuse/integrations", "@zxcvbn-ts/core", "@zxcvbn-ts/language-common",
+    "@zxcvbn-ts/language-de",
+    "bootstrap-vue-next", "diff", "eslint", "eslint-plugin-vue", "focus-trap", "fuse.js", "jsdom", "msw", "pinia",
+    "postcss", "sass", "typescript", "typescript-eslint", "vite", "vite-plugin-vue-devtools", "vitest", "vue",
+    "vue-eslint-parser", "vue-router", "vue-tsc", "web-vitals", "zod"
 ]
 
 [block.example]
@@ -166,6 +195,7 @@ files = [
     "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py", "tests/unit/platform/test_parallel.py",
 ]
 requirements = ["adaptive-concurrency"]
+texts = ["settings.group.jobs", "settings.label.jobs.executor", "settings.help.jobs.executor"]
 identifiers = ["app.platform.parallel", "PoolWorkers"]
 
 [block.data-protection]
@@ -187,13 +217,15 @@ files = [
     "src/app/modules/accounts/adapters/django_two_factor.py", "src/app/modules/accounts/two_factor.py",
     "src/app/platform/qr.py", "src/app/entrypoints/cli/render_two_factor.py",
     "tests/unit/modules/accounts/test_two_factor.py", "tests/integration/test_two_factor_program.py",
+    "frontend/src/two-factor/**", "frontend/tests/two-factor/**",
 ]
 requirements = ["segno"]
 texts = [
     "command.new_two-factor", "command.edit_two-factor", "command.del_two-factor", "accounts.two_factor_setup",
     "accounts.two_factor_next", "accounts.two_factor_on", "accounts.two_factor_off", "accounts.recovery_codes",
     "error.two_factor_enabled", "error.two_factor_not_started", "error.two_factor_code_wrong", "error.two_factor_off",
-    "error.two_factor_own_account", "settings.label.web.two_factor_admins", "web.two_factor",
+    "error.two_factor_own_account", "settings.label.web.two_factor_admins", "settings.help.web.two_factor_admins",
+    "web.two_factor", "vue.two_factor",
 ]
 identifiers = ["TwoFactor", "app.platform.qr", "two_factor_admins", "RECOVERY_CODE_USED", "modules.accounts.two_factor"]
 
@@ -219,6 +251,21 @@ files = ["frontend/src/api-docs/**", "frontend/tests/api-docs/**"]
 npm = ["swagger-ui-dist"]
 texts = ["vue.api"]
 identifiers = ["ApiView", "vue.api"]
+
+[block.charts]
+# charts with Apache ECharts and vue-echarts: one wrapper on the tokens of ui.json, aria and decal on, the data
+# also as a table (UI-14); the charts of the status page (UI-13)
+files = ["frontend/src/charts/**", "frontend/tests/charts/**"]
+npm = ["echarts", "vue-echarts"]
+texts = ["vue.charts"]
+identifiers = ["StatusCharts", "JobTimeline", "SchedulePreview", "ChartFrame", "vue.charts"]
+
+[block.logview]
+# the log and output view: ansi_up inside TanStack Virtual, display only, never a shell; the output of a job (DAT-10)
+files = ["frontend/src/logview/**", "frontend/tests/logview/**"]
+npm = ["ansi_up"]
+texts = ["vue.logview"]
+identifiers = ["LogView", "vue.logview"]
 
 [block.installable-app]
 # the Vue app as an installable app: manifest, icons, the service worker from vite-plugin-pwa (UI-05)

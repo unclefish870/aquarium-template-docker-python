@@ -22,6 +22,7 @@ from app.modules.jobs import (
     JobRunningError,
     JobState,
     ListJobs,
+    ReadOutput,
     ResumeJob,
     RunItems,
     RunJob,
@@ -34,7 +35,7 @@ from app.modules.jobs.application import runner as runner_module
 from app.modules.jobs.application.use_cases.submit_job import ON_A_JOB
 from app.modules.jobs.domain.job import ItemResult
 from conftest import logged
-from fakes.jobs import FakeInterruption, FakeTask, InMemoryJobStore
+from fakes.jobs import FakeInterruption, FakeTask, InMemoryJobOutput, InMemoryJobStore
 
 ITEMS = [f"/data/{name}" for name in "abcdefg"]
 
@@ -368,14 +369,40 @@ def test_type_job_shows_arguments_failures_and_error() -> None:
     store = InMemoryJobStore()
     task = FakeTask(ITEMS, fail={"/data/a": DomainError("file_missing", path="/data/a")})
     _run(store, task, folder="/data")
-    details = ShowJob(store, store)(1)
+    details = ShowJob(store, store, InMemoryJobOutput(store))(1, requester=TERMINAL)
     assert details.arguments == {"folder": "/data"}
     assert [(f.item, f.error, dict(f.params)) for f in details.failures] == [
         ("/data/a", "file_missing", {"path": "/data/a"})
     ]
     assert details.error is None
+    assert details.output is None
     with pytest.raises(JobNotFoundError):
-        ShowJob(store, store)(9)
+        ShowJob(store, store, InMemoryJobOutput(store))(9, requester=TERMINAL)
+
+
+def test_the_output_is_only_for_the_jobs_account_and_administrators() -> None:
+    store = InMemoryJobStore()
+    output = InMemoryJobOutput(store)
+    mine = store.enqueue("dump", {}, task=None, actor="anna", way="api", time_limit=None).job
+    terminal = store.enqueue("backup", {}, task=None, actor=None, way="cli", time_limit=None).job
+    output.append(mine, [("stdout", "first"), ("stderr", "second")])
+    show = ShowJob(store, store, output)
+    lines = show(mine, requester=Requester("anna", admin=False), output=True).output
+    assert lines is not None
+    assert [(line.stream, line.text) for line in lines.lines] == [
+        ("stdout", "first"),
+        ("stderr", "second"),
+    ]
+    assert show(mine, requester=Requester("cleo", admin=True), output=True).output == lines
+    for job, account in ((mine, "ben"), (terminal, "anna")):
+        # The job itself is no secret, as in `dir job`; only what its process wrote.
+        assert show(job, requester=Requester(account, admin=False)).output is None
+        with pytest.raises(NotAllowedError):
+            show(job, requester=Requester(account, admin=False), output=True)
+    after = ReadOutput(store, output)(mine, requester=TERMINAL, after=lines.lines[0].id)
+    assert [line.text for line in after.lines] == ["second"]
+    with pytest.raises(JobNotFoundError):
+        ReadOutput(store, output)(9, requester=TERMINAL)
 
 
 def test_the_job_events_carry_their_fields(events: pytest.LogCaptureFixture) -> None:
@@ -456,7 +483,7 @@ def test_errors_name_the_job(events: pytest.LogCaptureFixture) -> None:
     for call in (
         lambda: ResumeJob({}, store)(9, dry_run=True),
         lambda: StopJob(store, store)(9, requester=TERMINAL),
-        lambda: ShowJob(store, store)(9),
+        lambda: ShowJob(store, store, InMemoryJobOutput(store))(9, requester=TERMINAL),
         lambda: RunItems({}, store, _runner(store))(9),
     ):
         with pytest.raises(JobNotFoundError) as raised:
@@ -492,7 +519,7 @@ def test_a_type_job_report_has_the_task_and_counts() -> None:
     _run(store, FakeTask(ITEMS[:2]), folder="/data")
     report = ResumeJob({"fake": FakeTask(ITEMS)}, store)(1, dry_run=True)
     assert (report.task, report.counts.done) == ("fake", 2)
-    details = ShowJob(store, store)(1)
+    details = ShowJob(store, store, InMemoryJobOutput(store))(1, requester=TERMINAL)
     assert (details.job.id, details.job.task, details.failures) == (1, "fake", ())
 
 

@@ -19,7 +19,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | Tool outputs | unexpected format, encoding garbage | translated into domain types; anything unknown is an error |
 | Web requests | XSS, CSRF, host header attacks, brute force | SEC-08, SEC-09 |
 | AI agents through MCP | calls beyond what the user intended | profiles, annotations, `yes` argument, logging (MCP) |
-| Supply chain | manipulated binaries or packages | pinned versions, SHA-256 at build, offline build from the toolchain, pip-audit |
+| Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions, only `fetch` with network, pip-audit and npm audit |
 | Own errors | half-written files | atomic writes, backup before migrations |
 
 **Why.** A threat model lets agents reason about cases no rule lists. Every countermeasure in this file traces back to
@@ -47,8 +47,9 @@ absolute path inside the image, never through `PATH`. File paths are passed afte
 ## SEC-03 Paths: `pathlib`, resolved, checked against allowed roots
 
 **Rule.** Only `pathlib`. User-supplied paths are resolved and checked against the allowed roots before use: for
-reading `/data`, `/backups`, `/storage` and the configured external folders (CTR-13); for writing only `/storage` and
-the external folders that are not read-only, so that working data never lands in `/data` or `/backups` (DAT-01).
+reading `/data`, `/storage` and the configured external folders (CTR-13); for writing only `/storage` without its
+`backups/` and the external folders that are not read-only, so that working data never lands in `/data` or among the
+backups (DAT-01, BAK-05).
 Linux file names are case-sensitive; the program never assumes otherwise.
 
 **Why.** Path traversal turns a file name into access to any file the container can read.
@@ -147,7 +148,7 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 | Debug mode | hard off outside development mode, checked by a test |
 | Reachable on the network | authentication always on in the container (UI-02) |
 | DNS rebinding | host header whitelist |
-| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only (`worker-src` and `manifest-src` named too, for the service worker and the manifest of `installable-app`), no inline scripts or styles, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files |
+| XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only (`worker-src` and `manifest-src` named too, for the service worker and the manifest of `installable-app`), no inline scripts, no inline styles but two fixed ones allowed by their SHA-256 (Number-Flow's stylesheet in a figure's shadow DOM, the style element of BootstrapVueNext's autocomplete; a test computes both from the packages) and, on the app's page, style elements with the nonce of that answer (CodeMirror's base theme; the page names it in a `<meta>`, the service worker asks the server first), never style attributes, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files, ECharts draws with its canvas renderer and tooltips into the canvas, `logview` shows a tool's colours as classes |
 | CSRF | a token for every state-changing request; the Vue app sends it as a header |
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
@@ -177,7 +178,8 @@ django-cors-headers": Django's own policy covers the first, and the second opens
 - **Passwords** only as salted hashes (Django's hashers, scrypt first), never stored or logged in clear text, and never
   an argument on the command line: the CLI asks for them without echo, twice, or reads one line of standard input; the
   API takes them only in the body of a `POST` (UI-18); the Vue app keeps them only in the form field. Accounts are
-  managed only with the catalog commands `dir user`, `new user`, `edit password`, `del user` (UI-04), never past them.
+  managed only with the catalog commands `dir user`, `new user`, `edit password`, `del user` (UI-04), never past them;
+  the sign-in and setup islands send passwords only to Django's sign-in endpoints of the API (UI-03).
   In the web interface and the API, a command marked `reauthenticate` (account and two-factor commands) runs only after
   the account typed its own password again, valid for five minutes in that session; for one's own password that is the
   old one. The terminal counts as an administrator and needs no confirmation; what needs an account of its own (one's
@@ -185,7 +187,9 @@ django-cors-headers": Django's own policy covers the first, and the second opens
   account. The last administrator is never deleted. A new password signs out every other session of that account.
   Password and two-factor commands are never MCP tools (MCP-02).
 - **Sessions:** Django's sessions in `web.sqlite`, cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with
-  HTTPS, at most 24 hours.
+  HTTPS, at most 24 hours. Signing out answers `Clear-Site-Data: "cache"`, so that the browser keeps no page of the
+  program; a session the program ends (a new password, a deleted account) keeps only its reason, which the API's
+  `401` names (UI-03).
 - **Sign-in throttle:** failed sign-ins, password confirmations and second factors are slowed down with growing waits
   per client address; the state lives in `web.sqlite` (it holds across restarts and processes, ARC-01), never in
   memory.
@@ -193,7 +197,7 @@ django-cors-headers": Django's own policy covers the first, and the second opens
   implemented with the standard library (`hmac`), recovery codes, the setup QR code as SVG rendered on the server with
   `segno`; a code counts one step early or late and never twice; switched on per account in the Vue app, enforceable
   for administrators by `web.two_factor_admins` (off by default), in which case an administrator without one sets it
-  up on the sign-in page before any session exists; the second step is on the Django sign-in page (UI-03), and the
+  up on the sign-in page before any session exists; the second step is on the sign-in island (UI-03), and the
   right password does not reset the throttle's count of wrong codes. The secret lives only in `web.sqlite`, encrypted with a key derived from the secret key, never in the log;
   after a restore without that key it cannot be decrypted, the second factor counts as off and the account sets it up
   again. Recovery codes are stored only as their SHA-256; each works once. The terminal and administrators switch off
@@ -261,14 +265,20 @@ locally.
 **Rule.** The security gate is part of the full gates: ruff `S` rules, pip-audit (and the npm audit for frontend
 blocks), gitleaks over the history, `git check-ignore .secrets/`, and the agent walks through the threat model
 (SEC-01) row by row and proves every countermeasure with the code location. The evidence is in `docs/security.md`.
-An advisory the npm audit reports passes only as an exception in `config/build/audit-exceptions.toml`: low, without a
-fixed version, in a package that never runs on input from outside, with its reason and a review date, and as a row in
-`docs/security.md`; above low, after the review date or once no longer reported, it stops the gate.
+An advisory the npm audit reports passes only as an exception in `config/build/audit-exceptions.toml`: low, or
+moderate in a package only development and build use (`npm audit --omit=dev` does not report it, and it is none of
+the build packages whose own code goes into the browser's files, such as Vite's helpers or the service worker's
+Workbox modules; the gate checks both), without a fixed version the depending packages accept, in a package that never
+runs on input from outside, with
+its reason and a review date, and as a row in `docs/security.md`; above that, after the review date or once no longer
+reported, it stops the gate.
 
 **Why.** Tools find known patterns; walking the threat model finds the gaps between them. Evidence with code locations
 makes the result checkable.
 
-**Rejected alternatives.** "Tools only": they cannot know the program's own threat model. A lower `--audit-level`
+**Rejected alternatives.** "Tools only": they cannot know the program's own threat model. "Only low ones": a
+moderate advisory in a linter or a build tool would stop the gate until its maintainers move to a new major version,
+though nothing of it reaches the image or the browser; forcing that version with `overrides` breaks the tool instead. A lower `--audit-level`
 or `npm audit fix --force` against an advisory without a fix: the first hides every new advisory of that level, the
 second downgrades packages to old major versions.
 

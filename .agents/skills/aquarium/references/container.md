@@ -59,9 +59,10 @@ are written for Docker.
 ## CTR-02 Base image: `debian:13-slim` by digest
 
 **Rule.** Every stage of the Dockerfile builds on the official `debian:13-slim` image, pinned by digest in
-`config/build/targets.toml`. What the slim image lacks and the program needs (at least CA certificates and time zone
-data) comes as `.deb` packages from the toolchain (CTR-05). A new project first uses the Aquarium mirror and then its
-own copy (SET-08). This is an owner decision.
+`config/build/targets.toml`. What the slim image lacks and the program needs (for example the CA certificates) comes as
+Debian packages from a fixed Debian snapshot (CTR-05). uv, which installs the Python packages, comes from its official
+image, also by digest (`[uv]` in `targets.toml`). A new project first uses the Aquarium mirrors and then its own copies
+(SET-08). This is an owner decision.
 
 **Why.** A small, very stable base with long security support, the base of most official language images, supported
 by Playwright for the browser tests. Python does not come from the distribution (CTR-03), so the base only has to
@@ -78,71 +79,92 @@ bundled tools and the health check.
 ## CTR-03 Runtime: python-build-standalone
 
 **Rule.** Python comes from python-build-standalone, the version pinned in `targets.toml` (QUA-01), one archive per
-architecture in the toolchain. The distribution's `python3` is not used.
+architecture, loaded from the vendor's release in the `fetch` stage and checked against its SHA-256 in `targets.toml`.
+The distribution's `python3` is not used.
 
 **Why.** The exact Python version is independent of the Debian release, new versions are available immediately, and
 the build contains no GPL components (libedit instead of readline, `_gdbm` disabled).
 
 **Rejected alternatives.** "Debian's `python3`": the version is tied to the Debian release and lags behind. "The
-official `python` Docker image": Python would be tied to the image's release, and the toolchain would need a second
-way to provide it.
+official `python` Docker image": Python would be tied to the image's release, and the build would need a second way to
+provide it.
 
 **Applies when.** Always.
 
 ---
 
-## CTR-04 Multi-stage Dockerfile; the runtime stage only copies
+## CTR-04 Multi-stage Dockerfile; only `fetch` has network, the runtime stage only copies
 
 **Rule.** The Dockerfile has these stages:
 
 | Stage | Does |
 | --- | --- |
-| `fetch` | takes the toolchain files from the local toolchain (a cache that `scripts/update_toolchain fetch` fills from the toolchain release on the host; `scripts/dev` runs it before every build) and, for very large packages and model files under REL-03, downloads them directly from their source; verifies every SHA-256 |
-| `deps` | unpacks the runtime, installs `requirements.txt` with `pip install --no-index --require-hashes` |
+| `uv` | uv from its official image by digest (CTR-02); later stages copy only its binary |
+| `fetch` | the only stage with network: loads Python and the tools from their vendors and checks each SHA-256, installs the Python packages of `uv.lock` with uv into two copies of the runtime (without and with the dev group), installs the npm packages of `package-lock.json` with `npm ci`, loads the Debian packages from the fixed snapshot with apt, and takes the few files without a dependable source from the local toolchain (REL-01), which `scripts/dev` fills before every build; very large packages and model files come from their source (REL-03) |
+| `system` | the base image with the Debian runtime packages, installed with `dpkg` (CTR-05) |
+| `deps` | `system` with the runtime and the runtime packages from `fetch` |
 | `frontend` | builds the Vue app, the stylesheet and `icons.svg` with Node.js and the npm packages from `fetch`; only the built files with hashed names and the manifest go on (UI-10) |
-| `build` | precompiles bytecode, builds the reference database and takes the built frontend files |
-| `dev` | adds `requirements-dev.txt` and the development tools; used by the dev container (CTR-11) |
+| `build` | precompiles bytecode, builds the reference database, takes the built frontend files and removes pip |
+| `dev` | `system` with the runtime that has the dev group, uv, the tools, the other Debian packages and the browser; used by the dev container (CTR-11) |
 | `runtime` | the final image: only `COPY` from earlier stages, the non-root user, `HEALTHCHECK` for web containers |
 
-Only `fetch` may reach the network; every later stage builds with the network disabled. The final image contains no
-pip, no compiler and no curl, and it never downloads anything at start or at runtime, model files included.
+Only `fetch` may reach the network; every later stage builds with the network disabled and installs only what `fetch`
+loaded and checked. The final image contains no pip, no uv, no compiler and no curl, and it never downloads anything at
+start or at runtime, model files included.
 
-**Why.** Separating fetching from building makes the build reproducible and verifiable; a final stage that only copies
-ships nothing that was needed only for building. The full reasoning is in `docs/build.md` ("Why Aquarium bundles
-everything", PRI-15).
+**Why.** Separating fetching from building puts every contact with the outside into one stage, where everything is
+checked against the lock files and `targets.toml`; a final stage that only copies ships nothing that was needed only
+for building. The full reasoning is in `docs/build.md` ("Why the image brings everything", PRI-15).
 
-**Rejected alternatives.** "One stage with cleanup at the end": the removed tools stay in earlier layers. "Install
-from PyPI in the build": see PRI-15.
+**Rejected alternatives.** "One stage with cleanup at the end": the removed tools stay in earlier layers. "Install each
+package in the stage that uses it": every such stage would need the network, and the places where the build could take
+in something unchecked would multiply.
 
 **Applies when.** Always.
 
 ---
 
-## CTR-05 Install only from the toolchain, with hashes; very large files from their source
+## CTR-05 Install only what is pinned and checked, after a waiting time
 
-**Rule.** Everything the build installs comes from the toolchain, verified by SHA-256: the runtime, Python wheels
-(`--no-index --require-hashes`), tool binaries, Debian packages (`dpkg`, never `apt-get`) for the dev stage and, where the
-program needs them at runtime (for example CA certificates and time zone data), for the runtime stage, each marked as a
-runtime package in `targets.toml` (a test checks that every `.deb` in the image is marked), and Node.js and the npm
-packages for the frontend stage (`npm ci --offline`, UI-10). Nothing is downloaded from package indexes
-during the build.
+**Rule.** Everything the build installs is pinned in the repository and checked before it is used:
 
-There are two exceptions. Files above the size threshold of REL-03 (very large packages and model files such as AI
-weights) may come directly from their source, only in the `fetch` stage, always with the SHA-256 and the source
-recorded in `config/build/targets.toml` (wheels with `--require-hashes`); the GPU runtime packages are such files
-(CTR-09). Every stage after `fetch` stays without network.
+| What | Source | Pinned and checked by |
+| --- | --- | --- |
+| Python packages | PyPI, the only index | `uv.lock` with the SHA-256 of every file; `uv sync --frozen`, only wheels (`no-build`) |
+| npm packages | the npm registry | `frontend/package-lock.json` with the integrity checksum of every package; `npm ci` without install scripts (UI-10) |
+| Debian packages | the Debian snapshot archive (main and security) at the point in time of `[debian_packages]` in `targets.toml` | apt with Debian's signed package index; installed later with `dpkg`, without network |
+| Python, Node.js and the tools | the vendor's release | version, address and SHA-256 per architecture in `targets.toml` |
+| Files without a dependable source, such as the Playwright browser | the toolchain release (REL-01) | SHA-256 in `targets.toml` |
+| Base image and uv | their official images, mirrored (SET-08) | digest (CTR-02) |
 
-This applies to the build and the image without exception. Installing in the development environment and the
-playground follows PRI-15.
+- **Waiting time.** A package that is added or updated takes only versions published at least 5 days earlier:
+  `exclude-newer = "5 days"` in `[tool.uv]` of `pyproject.toml` and `min-release-age=5` in `frontend/.npmrc`. The lock
+  files themselves are installed as they are. A security update may skip the wait for its one package (uv: an entry in
+  `exclude-newer-package` of `[tool.uv]`; npm: one `npm install --min-release-age=0` of that package), with the reason
+  in `records/decisions.md`.
+- **No fallback.** The snapshot is apt's only source, uv uses only PyPI and npm only its registry. A source that cannot
+  be reached stops the build (apt with `--error-on=any`); nothing falls back to a moving archive or another index.
+- **Debian runtime packages.** What the program needs from Debian at runtime (for example the CA certificates) is in
+  the group `runtime` of `[debian_packages]` and goes into the stage `system`; the other groups go only into `dev`. A
+  test checks that every package the image adds to the base image belongs to `runtime` or its dependencies.
+- **Very large files.** Very large packages and model files (for example AI weights) come from their source in `fetch`
+  with SHA-256 (REL-03), the GPU runtime packages among them (CTR-09).
 
-**Why.** A build that only uses verified, archived files produces the same image years later, regardless of what
-happens to PyPI, npm or a vendor's download page. For very large files, storing them in a release costs more than the
-archive guarantee is worth to some users, and above 2 GiB per file GitHub cannot store them at all (REL-10). The full
-reasoning is in `docs/build.md` (PRI-15).
+Every stage after `fetch` stays without network, and nothing is downloaded at container start or at runtime. This
+applies to the build and the image without exception. Installing in the development environment and the playground
+follows PRI-15.
 
-**Rejected alternatives.** "Pin versions and download at build time": pins do not protect against vanished or replaced
-files. "Load model files when the container starts": the start would depend on the network and on a source that may
-change or vanish; the image would no longer be complete.
+**Why.** Lock files with checksums make the build install exactly what was tested, and a replaced or damaged file stops
+it. The waiting time keeps out most compromised releases, which are usually found and pulled within hours or a few
+days. The registries keep every published version, so a commit builds the same image as long as they do, and published
+images stay usable in any case. The full reasoning, with its costs, is in `docs/build.md` (PRI-15).
+
+**Rejected alternatives.** "Archive every package in a release of our own": GitHub allows 1000 files per release, every
+update would need a new release before it builds, and projects would update less often (REL-01). "Pin versions without
+checksums": a replaced file would go unnoticed. "Take a new version at once": a compromised release would reach the
+build before anyone noticed. "Fall back to the current Debian archive when the snapshot is down": the build would take
+packages nobody pinned. "Load model files when the container starts": the start would depend on the network and on a
+source that may change or vanish; the image would no longer be complete.
 
 **Applies when.** Always.
 
@@ -182,9 +204,9 @@ on every update.
 
 ## CTR-08 Bundled tzdata, identical time zones, `TZ`
 
-**Rule.** `tzdata` is installed as a Python package (versioned in `requirements.txt`), and `zoneinfo` uses only this
-database. The container's local time zone is set with the environment variable `TZ`; every deployment template offers
-it.
+**Rule.** `tzdata` is installed as a Python package (pinned in `pyproject.toml` and `uv.lock`), and `zoneinfo` uses
+only this database. The container's local time zone is set with the environment variable `TZ`; every deployment
+template offers it.
 
 **Why.** Slim images often lack a system time zone database, and system databases differ between hosts. The bundled
 one makes time calculations identical everywhere.
@@ -208,12 +230,13 @@ project.
 - single packages built for other distributions only when they improve GPU support, install cleanly on Debian and pass
   the ldd gate (CTR-10), each recorded with its source in `targets.toml`.
 
-These are very large files under REL-03: they come directly from their source with SHA-256 and are not stored in the
-toolchain release. The graphics driver comes from the host (NVIDIA Container Toolkit, or the ROCm devices passed into
-the container). The licenses of the vendor packages (CUDA is proprietary) are a W3 decision of the project (PRI-08).
+The Python packages among them come through `uv.lock` like every package; the vendors' Debian packages and other files
+come from their source in `fetch` with SHA-256 in `targets.toml` (REL-03); none of them is archived. The graphics
+driver comes from the host (NVIDIA Container Toolkit, or the ROCm devices passed into the container). The licenses of
+the vendor packages (CUDA is proprietary) are a W3 decision of the project (PRI-08).
 
-**Why.** One base for every program keeps the toolchain, the tests and the documentation single (STK-01). The vendors
-ship their GPU libraries for any glibc system, so Debian loses nothing that a program needs.
+**Why.** One base for every program keeps the build, the tests and the documentation single (STK-01). The vendors ship
+their GPU libraries for any glibc system, so Debian loses nothing that a program needs.
 
 **Rejected alternatives.** "The vendors' container images": built on another distribution, a second base and far too
 large to keep. "Install CUDA from source into the base": large, fragile and against the vendor's support model.
@@ -246,15 +269,16 @@ host. "curl in the health check": a tool in the image only for that.
 **Rule.** Development runs in the container: the `dev` stage of the Dockerfile, the Compose service `dev` in
 `compose.dev.yaml`, and `.devcontainer/` for editors that support dev containers. `scripts/dev` runs a command there
 with the host user's ID, so files in the mounted source keep their owner. The code gates and the pre-commit hooks run
-in the dev container, with the same toolchain as the build; the Git hook on the host starts them there. The dev
-container gets no Docker socket: `scripts/gates` starts on the host, runs the code gates in the dev container and
+in the dev container, with the same packages and tools as the build; the Git hook on the host starts them there. The
+dev container gets no Docker socket: `scripts/gates` starts on the host, runs the code gates in the dev container and
 builds and checks the images with the host's Docker (QUA-14). An empty folder covers `.secrets/` in the dev container,
 so development packages never see the agent's secrets (SEC-06). In a Git worktree, `scripts/dev` also mounts the
 repository's shared Git folder, so Git, the hook and the gates work there too.
 
-The source stays writable in the dev container. A compromised development package could therefore still change
-scripts and hooks that later run on the host; the verified toolchain (CTR-05) and the review of every change to
-`scripts/` are the protection there, and the agent names this remaining risk when asked about the dev container.
+The source stays writable in the dev container. A compromised development package could therefore still change scripts
+and hooks that later run on the host; the pinned and checked packages with their waiting time (CTR-05) and the review
+of every change to `scripts/` are the protection there, and the agent names this remaining risk when asked about the
+dev container.
 
 **Why.** Tests then run against exactly the packages and tools that are shipped, and a new developer or agent needs
 nothing but Docker and Git.
@@ -293,16 +317,25 @@ system by hand, with mistakes.
 
 ---
 
-## CTR-13 Volumes: `/data` local, `/backups`, `/storage`, secrets under `/run/secrets`
+## CTR-13 Volumes: `/data` local, `/storage` with the backups, secrets under `/run/secrets`
 
 **Rule.** The container uses fixed mount points:
 
 | Path | Holds | May be a network share |
 | --- | --- | --- |
 | `/data` | the program's internal data (DAT-05) | **no**: a local named volume; at every start of `serve` and of every CLI command the program checks the file system type (`nfs`, `nfs4`, `cifs`, `smb3`, `9p`, `drvfs`, and FUSE such as Unraid's `/mnt/user`, whose pool path `/mnt/cache/...` works) and runs a self-test (an `fcntl` lock and `mmap` from two processes); if either fails, it refuses to start with a clear message and the solution |
-| `/backups` | backups (BAK-05) | yes; backups are written as a temporary file, renamed, and their checksum read back |
-| `/storage` | the working data outside the program (DAT-01) | yes; written atomically through a temporary file and a rename |
+| `/storage` | mandatory: the backups in `backups/` (BAK-05) and the working data outside the program in the folders of `storage.folders` (DAT-01) | yes; written atomically through a temporary file and a rename, backups with their checksum read back |
 | `/run/secrets/<name>` | secrets, read-only (SEC-05) | – |
+
+`/storage` is checked at the start of `serve`, of every command that prepares the data and of the backup commands
+(not `health`, `--help`, `--version`): it must be a mount of its own (`/proc/mounts`, not in the development
+container), writable, and carry a marker file `.aquarium` in its root and in each of its folders. The root marker holds
+the storage's identity, which `/data/storage.id` records. An empty storage is set up at the first start (marker, then
+`backups/` and the folders of `storage.folders`, each with its marker); a folder that a newer version adds is created.
+The program refuses to start, with a clear message, when the storage is not mounted or not writable, holds foreign
+content without a marker, has a folder without its marker, or is another storage than the one the data belongs to;
+after a deliberate change the environment variable `ACCEPT_NEW_STORAGE=true` accepts the new one. While the program
+runs, `health` reads the markers (it writes nothing to the share) and is unhealthy when the storage dropped out.
 
 There is no setting to override the check of `/data`. The image runs with whatever user ID and group ID the platform
 sets (`user:` in Compose, `--user 99:100` on Unraid, the NAS's user settings), without an entry point that changes
@@ -310,11 +343,12 @@ ownership; nothing in the image needs write access for a particular user. The im
 volumes keep new files in their group (setgid bit), and the program creates files and folders writable for their group
 (umask `007`). If `/data` is not writable, the program stops with a message that names `--user` and the owner of the
 folder. The templates document which user ID needs write access to the volumes, and `docs/operations.md` shows the
-standard split: `/data` local (on Unraid in the cache pool under `appdata`), `/backups` and `/storage` on the NAS.
+standard split: `/data` local (on Unraid in the cache pool under `appdata`), `/storage` on the NAS.
 
 **Why.** SQLite with WAL needs working `fcntl` locks and shared memory, which network file systems do not provide
 reliably; refusing to start is the only protection that cannot be overlooked. A small, fixed set of mount points works
-the same way on every deployment target.
+the same way on every deployment target. A NAS share that failed to mount leaves an empty folder in the container;
+without the markers the program would quietly write its backups there and lose them with the container.
 
 **Rejected alternatives.** "Only warn about a network share": an overlooked warning can cost the data. "A local working
 copy written back to the NAS": data is lost between two synchronisations. "Configurable program paths": every template

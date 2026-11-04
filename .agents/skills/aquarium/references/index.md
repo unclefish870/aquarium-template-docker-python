@@ -19,14 +19,14 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [cli.md](cli.md) | CLI | CLI-01–CLI-11 | whenever a command is planned, added or changed |
 | [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change |
 | [interfaces.md](interfaces.md) | UI | UI-01–UI-18 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
-| [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, settings file or export is created or changed |
+| [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, the settings definition, a stored setting or an export is created or changed |
 | [persistence.md](persistence.md) | DAT | DAT-01–DAT-17 | when the program stores or processes data |
 | [backup.md](backup.md) | BAK | BAK-01–BAK-09 | when the `backup` block is kept (the default) and for the mandatory item `backup` |
 | [quality.md](quality.md) | QUA | QUA-01–QUA-15 | throughout the build and at every milestone check |
 | [logging.md](logging.md) | LOG | LOG-01–LOG-14 | throughout the build |
 | [security.md](security.md) | SEC | SEC-01–SEC-13 | throughout the build and for every security gate |
 | [container.md](container.md) | CTR | CTR-01–CTR-16 | for the setup step, the build infrastructure and every release |
-| [release.md](release.md) | REL | REL-01–REL-13 | for the setup step, toolchain updates, releases and standards updates |
+| [release.md](release.md) | REL | REL-01–REL-13 | for the setup step, package and toolchain updates, releases and standards updates |
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
@@ -242,10 +242,10 @@ Total: 287 rules in 24 files.
 | --- | --- |
 | UI-01 | Every program: web interface, CLI, HTTP API and MCP |
 | UI-02 | Web server and processes |
-| UI-03 | Django pages: sign-in and error pages only, with Bootstrap and htmx |
+| UI-03 | Outside the Vue app: three islands, the error pages and the maintenance page |
 | UI-04 | Django specifics |
 | UI-05 | The program interface is one Vue app |
-| UI-06 | Styling: Bootstrap 5.3 through Sass |
+| UI-06 | Styling: Tabler and its Bootstrap 5.3 through Sass |
 | UI-07 | Components: BootstrapVueNext |
 | UI-08 | State, data and forms |
 | UI-09 | How Vue is written |
@@ -269,14 +269,14 @@ Total: 287 rules in 24 files.
 | FMT-04 | TOML |
 | FMT-05 | YAML |
 | FMT-06 | JSON |
-| FMT-07 | XML user settings |
+| FMT-07 | User settings: XML definition, values in the database |
 | FMT-08 | CSV dumps |
 | FMT-09 | Validation on load |
 | FMT-10 | Settings are changed through the program only |
 | FMT-11 | Value precedence |
 | FMT-12 | Banned APIs enforced by ruff |
 | FMT-13 | Formats with Django |
-| FMT-14 | `requirements.txt` with hashes |
+| FMT-14 | Python packages in `pyproject.toml`, locked in `uv.lock` |
 
 ## Persistence (DAT) – [persistence.md](persistence.md)
 
@@ -378,8 +378,8 @@ Total: 287 rules in 24 files.
 | CTR-01 | Platform prerequisite: a Linux environment with Docker |
 | CTR-02 | Base image: `debian:13-slim` by digest |
 | CTR-03 | Runtime: python-build-standalone |
-| CTR-04 | Multi-stage Dockerfile; the runtime stage only copies |
-| CTR-05 | Install only from the toolchain, with hashes; very large files from their source |
+| CTR-04 | Multi-stage Dockerfile; only `fetch` has network, the runtime stage only copies |
+| CTR-05 | Install only what is pinned and checked, after a waiting time |
 | CTR-06 | Multi-arch images |
 | CTR-07 | No writes to the program directory; read-only file system |
 | CTR-08 | Bundled tzdata, identical time zones, `TZ` |
@@ -387,7 +387,7 @@ Total: 287 rules in 24 files.
 | CTR-10 | The program container runs `serve` with a `HEALTHCHECK`; ldd gate |
 | CTR-11 | Development environment in the container |
 | CTR-12 | Deployment targets and their templates |
-| CTR-13 | Volumes: `/data` local, `/backups`, `/storage`, secrets under `/run/secrets` |
+| CTR-13 | Volumes: `/data` local, `/storage` with the backups, secrets under `/run/secrets` |
 | CTR-14 | Delivery: Dockerfile, `ghcr.io` image, `.tar` archive |
 | CTR-15 | `serve` supervises the processes |
 | CTR-16 | Memory emergency mode |
@@ -396,10 +396,10 @@ Total: 287 rules in 24 files.
 
 | ID | Rule |
 | --- | --- |
-| REL-01 | Toolchain release: contents, archives as delivered, never changed |
-| REL-02 | `update_toolchain` and Dependabot |
-| REL-03 | Toolchain location and size zones |
-| REL-04 | Base image mirror and Debian sources |
+| REL-01 | Toolchain release: only what has no dependable source, as delivered, never changed |
+| REL-02 | Updates: lock files, Dependabot and `update_toolchain` |
+| REL-03 | Source or archive, and the size zones of archived files |
+| REL-04 | Mirrors of the base image and uv, and the Debian sources |
 | REL-05 | Toolchain versions in project releases: the keep/delete question |
 | REL-06 | CI on every push, native runners for both architectures |
 | REL-07 | Release flow, triggered by a tag |

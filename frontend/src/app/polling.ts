@@ -1,7 +1,8 @@
 // Polling (UI-02): a query asks the server again and again instead of a connection that stays open. It starts
 // fast, waits twice as long after every answer that changed nothing (with the ETag, a `304`, and the same object
 // again, api/http.ts), up to the slowest, and is fast again once something changed. In a hidden tab it pauses;
-// when the tab is shown again, it asks at once.
+// when the tab is shown again, it asks at once. After a change, `readAgain()` reads the queries it touched.
+import type { useQueryCache } from "@pinia/colada";
 import { useDocumentVisibility } from "@vueuse/core";
 import { onScopeDispose, type Ref, watch } from "vue";
 
@@ -55,4 +56,19 @@ export function usePolling(
     stopped = true;
     clearTimeout(timer);
   });
+}
+
+type QueryCache = ReturnType<typeof useQueryCache>;
+type QueryKey = NonNullable<NonNullable<Parameters<QueryCache["invalidateQueries"]>[0]>["key"]>;
+
+/**
+ * Reads the queries under `keys` again, every active one when none is named. A read that a newer one replaced comes
+ * back aborted, and a failed one keeps its error in the query, which the view shows: neither is the caller's error.
+ */
+export async function readAgain(cache: QueryCache, ...keys: QueryKey[]): Promise<void> {
+  const reads =
+    keys.length === 0
+      ? [cache.invalidateQueries()]
+      : keys.map((key) => cache.invalidateQueries({ key }));
+  await Promise.allSettled(reads);
 }

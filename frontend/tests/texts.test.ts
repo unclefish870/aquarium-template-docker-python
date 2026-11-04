@@ -1,6 +1,7 @@
-// t() of the app (UI-15): placeholders as the server fills them, numbers and dates through Intl, plural forms.
+// t() of the app (UI-15): placeholders as the server fills them, numbers and dates through Intl, plural forms; the
+// same text in pieces, with its numbers apart for RollingText.vue.
 import { describe, expect, it } from "vitest";
-import { formatted, type Texts, translate } from "../src/texts";
+import { formatted, segments, type Texts, translate } from "../src/texts";
 
 const english: Texts = {
   language: "en",
@@ -43,5 +44,20 @@ describe("translate", () => {
       new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(at),
     );
     expect(formatted("de", at)).toContain("29.10.2026");
+  });
+});
+
+describe("segments", () => {
+  it("are the filled-in text, with each number apart and the words around it joined", () => {
+    expect(segments(english, "a.count", { level: "error", count: 1200 })).toEqual([
+      { text: "error: " },
+      { number: 1200 },
+    ]);
+    expect(segments(english, "a.left", { shown: 1 })).toEqual([
+      { number: 1 },
+      { text: " of {total}" },
+    ]);
+    expect(segments(german, "a.files", { count: 1 })).toEqual([{ number: 1 }, { text: " Datei" }]);
+    expect(segments(english, "a.missing")).toEqual([{ text: "a.missing" }]);
   });
 });

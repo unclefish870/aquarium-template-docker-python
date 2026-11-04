@@ -1,16 +1,16 @@
 """scripts/toolchain.py keeps what the project chose when it updates the toolchain (REL-03)."""
 
-import base64
 import hashlib
 import io
+import json
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
 
 import pytest
-from packaging.tags import Tag
 
 import toolchain
 
@@ -77,18 +77,12 @@ def test_a_section_after_the_file_entries_stops_the_update(targets: Path) -> Non
 
 
 def test_a_file_taken_from_its_source_stays_there_in_a_new_version() -> None:
-    wheel = {
-        "name": "torch-2.0.0-cp314-cp314-manylinux_2_28_x86_64.whl",
-        "kind": "wheel",
-        "arch": "x86_64",
-        "sha256": "1" * 64,
-        "from": "source",
-        "source": "https://files.example/torch-2.0.0.whl",
-    }
-    recorded = toolchain.Recorded([wheel])
-    newer = {**wheel, "name": wheel["name"].replace("2.0.0", "2.1.0"), "sha256": "2" * 64}
+    node = _tool("node-v24.0.0-linux-x64.tar.gz", "node", **{"from": "source"})
+    recorded = toolchain.Recorded([node])
+    fields = {k: v for k, v in node.items() if k != "from"}
+    newer = {**fields, "name": "node-v24.1.0-linux-x64.tar.gz", "sha256": "2" * 64}
     assert recorded.entry(newer)["from"] == "source"
-    other = {**newer, "name": "numpy-2.0.0-cp314-cp314-manylinux_2_28_x86_64.whl"}
+    other = {**newer, "name": "ffmpeg-7", "tool": "ffmpeg"}
     assert recorded.entry(other)["from"] == "release"
 
 
@@ -102,7 +96,7 @@ def test_an_unchanged_file_keeps_its_release_and_a_changed_one_has_none() -> Non
 
 def test_a_pool_file_is_checked_under_the_place_it_was_recorded_from() -> None:
     urls = toolchain.pool_urls("20260101T000000Z", "pool/main/o/openssl/libssl3.deb")
-    entry = {"name": "libssl3.deb", "kind": "deb", "sha256": "1" * 64, "from": "release"}
+    entry = {"name": "libssl3.deb", "kind": "source", "sha256": "1" * 64, "from": "sources"}
     entry["source"] = urls[1]
     recorded = toolchain.Recorded([entry])
     assert recorded.expected_at(urls, None) == "1" * 64
@@ -111,107 +105,20 @@ def test_a_pool_file_is_checked_under_the_place_it_was_recorded_from() -> None:
     assert toolchain.Recorded([]).expected_at(urls, "3" * 64) == "3" * 64
 
 
-REGISTRY = "https://registry.npmjs.org/"
-
-
-def test_npm_packages_are_loaded_only_for_linux_with_glibc_and_the_chosen_architectures(
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_copyleft_npm_package_gets_its_source_archive(
+    monkeypatch: pytest.MonkeyPatch, targets: Path, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64", "aarch64"))
-    assert toolchain.npm_arches({}) == ["any"]
-    assert toolchain.npm_arches({"os": ["darwin"]}) == []
-    assert toolchain.npm_arches({"os": ["linux"], "cpu": ["x64"], "libc": ["musl"]}) == []
-    assert toolchain.npm_arches({"os": ["linux"], "cpu": ["arm64"], "libc": ["glibc"]}) == [
-        "aarch64"
-    ]
-    assert toolchain.npm_arches({"os": ["!win32"], "cpu": ["x64", "arm64"]}) == ["any"]
-    assert toolchain.npm_arches({"cpu": ["!ia32"]}) == ["any"]
-    assert toolchain.npm_arches({"cpu": ["!x64"]}) == ["aarch64"]
-    lock = {"packages": {"": {}, "node_modules/a": _locked("a", cpu=["x64", "arm64"])}}
-    assert toolchain.locked_packages(lock) == {_url("a"): ("any", "sha512-a")}
-    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64", "aarch64", "riscv64"))
-    monkeypatch.setitem(toolchain.NPM_ARCHITECTURES, "riscv64", "riscv64")
-    with pytest.raises(SystemExit, match="some architectures"):
-        toolchain.locked_packages(lock)
-    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64",))
-    assert toolchain.npm_arches({"cpu": ["arm64"]}) == []
-
-
-def _url(name: str) -> str:
-    return f"https://registry.npmjs.org/{name}/-/{name}-1.0.0.tgz"
-
-
-def _locked(name: str, **fields: Any) -> dict[str, Any]:
-    return {"resolved": _url(name), "integrity": f"sha512-{name}", **fields}
-
-
-def test_a_package_bundled_in_another_one_needs_no_tarball_of_its_own() -> None:
-    lock = {
-        "packages": {
-            "node_modules/a": _locked("a"),
-            "node_modules/a/node_modules/b": {"version": "1.0.0", "inBundle": True},
-        }
-    }
-    assert toolchain.locked_packages(lock) == {_url("a"): ("any", "sha512-a")}
-
-
-def test_an_npm_file_keeps_its_scope_in_the_name() -> None:
-    assert (
-        toolchain.npm_name(REGISTRY + "@vue/shared/-/shared-3.5.44.tgz") == "vue-shared-3.5.44.tgz"
-    )
-    assert toolchain.npm_name(REGISTRY + "vue/-/vue-3.5.44.tgz") == "vue-3.5.44.tgz"
-
-
-def test_the_lock_file_names_each_tarball_the_build_installs_once() -> None:
-    vue = {"resolved": REGISTRY + "vue/-/vue-3.5.44.tgz", "integrity": "sha512-v"}
-    mac = {"resolved": REGISTRY + "fsevents/-/fsevents-2.tgz", "integrity": "sha512-f"}
+    sources = '[npm_sources]\nlightningcss = "https://example.org/v{version}.tar.gz"\n\n'
+    targets.write_text(HEAD + sources, encoding="utf-8")
     lock = {
         "packages": {
             "": {"name": "frontend"},
-            "node_modules/vue": vue,
-            "node_modules/other/node_modules/vue": vue,
-            "node_modules/fsevents": {**mac, "os": ["darwin"]},
-            "node_modules/local": {"link": True},
+            "node_modules/lightningcss": {"version": "1.33.0"},
+            "node_modules/vue": {"version": "3.5.44"},
         }
     }
-    assert toolchain.locked_packages(lock) == {vue["resolved"]: ("any", "sha512-v")}
-
-
-def test_a_package_from_outside_the_registry_or_without_integrity_stops_the_update() -> None:
-    elsewhere = {"resolved": "https://example.org/x-1.tgz", "integrity": "sha512-x"}
-    with pytest.raises(SystemExit, match="npm registry"):
-        toolchain.locked_packages({"packages": {"node_modules/x": elsewhere}})
-    unchecked = {"resolved": REGISTRY + "x/-/x-1.tgz"}
-    with pytest.raises(SystemExit, match="npm registry"):
-        toolchain.locked_packages({"packages": {"node_modules/x": unchecked}})
-
-
-def test_two_packages_with_the_same_file_name_stop_the_update() -> None:
-    scoped = {"resolved": REGISTRY + "@vue/shared/-/shared-1.tgz", "integrity": "sha512-a"}
-    plain = {"resolved": REGISTRY + "vue-shared/-/vue-shared-1.tgz", "integrity": "sha512-b"}
-    lock = {"packages": {"node_modules/@vue/shared": scoped, "node_modules/vue-shared": plain}}
-    with pytest.raises(SystemExit, match=r"vue-shared-1\.tgz"):
-        toolchain.locked_packages(lock)
-
-
-def test_an_npm_tarball_must_match_the_integrity_of_the_lock_file(tmp_path: Path) -> None:
-    path = tmp_path / "x-1.tgz"
-    path.write_bytes(b"package")
-    digest = base64.b64encode(hashlib.sha512(b"package").digest()).decode()
-    toolchain.check_integrity(path, f"sha512-{digest}")
-    with pytest.raises(SystemExit, match="no sha512"):
-        toolchain.check_integrity(path, "sha1-AAAA")
-    with pytest.raises(SystemExit, match="does not match"):
-        toolchain.check_integrity(path, "sha512-AAAA")
-    assert not path.exists()
-
-
-def test_a_copyleft_npm_package_gets_its_source_archive_beside_the_debian_sources(
-    monkeypatch: pytest.MonkeyPatch, targets: Path
-) -> None:
-    debian = _tool("acl_2.3.2.dsc", "debian", kind="source", arch="any", **{"from": "sources"})
-    sources = '[npm_sources]\nlightningcss = "https://example.org/v{version}.tar.gz"\n\n'
-    targets.write_text(HEAD + sources + _block(**debian), encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+    monkeypatch.setattr(toolchain, "FRONTEND", tmp_path)
     loaded: list[tuple[str, str]] = []
 
     def store(folder: Path, name: str, url: str, expected: str | None) -> tuple[str, int]:
@@ -220,68 +127,71 @@ def test_a_copyleft_npm_package_gets_its_source_archive_beside_the_debian_source
         return "a" * 64, 7
 
     monkeypatch.setattr(toolchain, "store", store)
-    lock = {
-        "packages": {
-            "": {"name": "frontend"},
-            "node_modules/lightningcss": {"version": "1.33.0"},
-            "node_modules/vue": {"version": "3.5.44"},
-        }
-    }
-    toolchain.update_npm_sources(toolchain.Recorded([]), lock)
+    entries = toolchain.npm_source_entries(toolchain.Recorded([]))
     assert loaded == [("lightningcss-1.33.0-source.tar.gz", "https://example.org/v1.33.0.tar.gz")]
-    entries = {e["name"]: e for e in tomllib.loads(targets.read_text(encoding="utf-8"))["file"]}
-    assert set(entries) == {"acl_2.3.2.dsc", "lightningcss-1.33.0-source.tar.gz"}
-    archive = entries["lightningcss-1.33.0-source.tar.gz"]
-    assert (archive["kind"], archive["tool"], archive["from"]) == ("source", "npm", "sources")
-
-
-def test_an_npm_package_taken_from_its_source_stays_there_in_a_new_version() -> None:
-    old = {
-        "name": "vue-3.5.44.tgz",
-        "kind": "npm",
-        "arch": "any",
-        "sha256": "1" * 64,
-        "from": "source",
-        "source": REGISTRY + "vue/-/vue-3.5.44.tgz",
-    }
-    recorded = toolchain.Recorded([old])
-    newer = {**old, "name": "vue-3.5.45.tgz", "source": REGISTRY + "vue/-/vue-3.5.45.tgz"}
-    assert recorded.entry(newer)["from"] == "source"
-
-
-def _wheel(filename: str) -> dict[str, Any]:
-    return {"packagetype": "bdist_wheel", "filename": filename}
-
-
-def test_the_wheel_is_chosen_as_pip_would_for_the_base_image() -> None:
-    priority = toolchain.tag_priority("3.14.8", "x86_64", "2.43")
-    files = [
-        _wheel("pkg-1.0-cp314-cp314-manylinux_2_28_x86_64.whl"),
-        _wheel("pkg-1.0-cp314-cp314-manylinux_2_34_x86_64.whl"),
-        _wheel("pkg-1.0-cp314-cp314-musllinux_1_2_x86_64.whl"),
-        _wheel("pkg-1.0-py3-none-any.whl"),
-    ]
-    best = toolchain.best_wheel(files, priority)
-    assert best is not None
-    assert best["filename"] == "pkg-1.0-cp314-cp314-manylinux_2_34_x86_64.whl"
-    assert Tag("cp314", "cp314", "manylinux_2_45_x86_64") not in priority
-    assert (
-        toolchain.best_wheel([_wheel("pkg-1.0-cp314-cp314-manylinux_2_45_x86_64.whl")], priority)
-        is None
+    assert [e["name"] for e in entries] == ["lightningcss-1.33.0-source.tar.gz"]
+    assert (entries[0]["kind"], entries[0]["tool"], entries[0]["from"]) == (
+        "source",
+        "npm",
+        "sources",
     )
 
 
-def test_new_hashes_keep_names_order_and_comments(tmp_path: Path) -> None:
-    path = tmp_path / "requirements.txt"
-    path.write_text(
-        "# comment\nb==1.0 \\\n    --hash=sha256:old\na==2.0 \\\n    --hash=sha256:old\n",
+def test_the_browser_follows_the_playwright_of_the_lock_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The version comes from the locked wheel, checked against the SHA-256 of uv.lock."""
+    url = "https://files.example/playwright-1.0.0-py3-none-manylinux1_x86_64.whl"
+    (tmp_path / "uv.lock").write_text(
+        '[[package]]\nname = "playwright"\nversion = "1.0.0"\n'
+        f'wheels = [{{ url = "{url}", hash = "sha256:{"a" * 64}" }}]\n',
         encoding="utf-8",
     )
-    text = toolchain.with_hashes(path, {"a": ["x", "y"], "b": ["z"]})
-    assert text == (
-        "# comment\nb==1.0 \\\n    --hash=sha256:z\n"
-        "a==2.0 \\\n    --hash=sha256:x \\\n    --hash=sha256:y\n"
-    )
+    monkeypatch.setattr(toolchain, "UV_LOCK", tmp_path / "uv.lock")
+    browsers = {"browsers": [{"name": "chromium-headless-shell", "browserVersion": "150.0.1"}]}
+    checked: list[str | None] = []
+
+    def store(folder: Path, name: str, address: str, expected: str | None) -> tuple[str, int]:
+        assert address == url
+        checked.append(expected)
+        with zipfile.ZipFile(folder / name, "w") as wheel:
+            wheel.writestr("playwright/driver/package/browsers.json", json.dumps(browsers))
+        return expected or "", 1
+
+    monkeypatch.setattr(toolchain, "store", store)
+    assert toolchain.browser_version() == "150.0.1"
+    assert checked == ["a" * 64]
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest"\n', encoding="utf-8")
+    assert toolchain.browser_version() is None
+
+
+class _Apt:
+    """apt as the snapshot answers: what each installation adds, and the index records."""
+
+    def simulate(self, arch: str, packages: list[str]) -> set[tuple[str, str]]:
+        del arch
+        added = {("ca-certificates", "1"), ("openssl", "3")}
+        if "git" in packages:
+            added |= {("git", "2"), ("libcurl", "8")}
+        return added
+
+    def records(self, arch: str, packages: list[tuple[str, str]]) -> dict[tuple[str, str], Any]:
+        del arch
+        source = {"libcurl": "curl (8.0-1)", "git": "git"}
+        return {
+            (name, version): {"Package": name, "Version": version, "Source": source.get(name, name)}
+            for name, version in packages
+        }
+
+
+def test_the_debian_sources_are_those_of_every_package_the_groups_bring(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """REL-04: the sources release covers each resolved package of every group, per architecture."""
+    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64",))
+    groups = {"runtime": ["ca-certificates"], "git": ["git"]}
+    sources = toolchain.deb_sources(_Apt(), groups)  # type: ignore[arg-type]
+    assert sources == {("ca-certificates", "1"), ("openssl", "3"), ("git", "2"), ("curl", "8.0-1")}
 
 
 def test_the_architectures_come_from_targets() -> None:
@@ -362,24 +272,6 @@ def test_a_very_large_file_can_only_come_from_its_source(
     )
     entry = tomllib.loads(targets.read_text(encoding="utf-8"))["file"][-1]
     assert (entry["kind"], entry["from"]) == ("model", "source")
-
-
-def test_a_failed_npm_update_puts_the_old_lock_file_back(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
-    lock = tmp_path / "package-lock.json"
-    lock.write_text("old", encoding="utf-8")
-    monkeypatch.setattr(toolchain, "FRONTEND", tmp_path)
-
-    def failing(_recorded: object) -> object:
-        lock.write_text("new", encoding="utf-8")
-        sys.exit("toolchain: a tarball failed")
-
-    monkeypatch.setattr(toolchain, "_npm_entries", failing)
-    with pytest.raises(SystemExit):
-        toolchain.update_npm(toolchain.Recorded([]))
-    assert lock.read_text(encoding="utf-8") == "old"
 
 
 def test_debian_packages_come_from_their_archive_in_the_snapshot_then_from_debian() -> None:

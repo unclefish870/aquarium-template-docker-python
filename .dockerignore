@@ -11,9 +11,8 @@
 !frontend/
 !scripts/vue.py
 !pyproject.toml
+!uv.lock
 !scripts/fetch_toolchain.py
-!requirements.txt
-!requirements-dev.txt
 !src/
 
 # Never in the build context. Records, inbox and toolchain exist only at the top, so a program module of the same

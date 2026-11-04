@@ -1,42 +1,33 @@
-"""Update the toolchain from the pinned versions (REL-02); runs in the dev container, with network.
+"""Update the rest of the toolchain from the pinned versions (REL-02); runs in the dev container.
 
-Started by `scripts/update_toolchain update` and `add`. Every file is checked against the
-checksum its vendor publishes and stored in toolchain/; the entries in config/build/targets.toml
-are rewritten. Files that did not change keep their release (REL-01); new files have none until they
-are uploaded. A file whose source URL did not change must keep its checksum. Where the build takes a
-file from (`from`, REL-03) is the project's choice and stays, also for a new version of the same
-package or tool. Only the architectures in [toolchain] architectures are loaded (PLN-02).
+Started by `scripts/update_toolchain update` and `add`. Python and npm packages are not part of it:
+uv.lock and frontend/package-lock.json pin them, and the build installs them from PyPI and npm; the
+Debian packages come from the snapshot named in [debian_packages]. What stays is checked here
+against the checksum its vendor publishes and entered in config/build/targets.toml. Files that did
+not change keep their release (REL-01); new files have none until they are uploaded. A file whose
+source URL did not change must keep its checksum. Where the build takes a file from (`from`, REL-03)
+is the project's choice and stays, also for a new version of the same tool. Only the architectures
+in [toolchain] architectures are loaded (PLN-02).
 
-wheels: every pin in requirements.txt and requirements-dev.txt gets the wheel that fits the base
-    image best, for x86-64 and ARM64, chosen by the same tag priority as pip and checked against
-    PyPI. Each requirements file must then resolve offline and completely from these wheels
-    before its hashes are rewritten.
 tools: the programs in [tools] and Python in [python], checked against the SHA-256 that GitHub
     shows for the vendor's release asset, or Node.js's SHASUMS256.txt. Entries of other tools,
-    which a project added itself, stay as they are. The browser follows the Playwright pin; Chrome
-    for Testing publishes no checksum, so x86-64 is compared with Google's own copy and ARM64 is
-    recorded on first download. Reports a newer Python (QUA-01).
-npm: the packages in frontend/package-lock.json (the vue block, UI-10). npm first brings the lock
-    file to package.json (with network; what still fits stays). Every package the build can install
-    on Linux with glibc for one of the architectures is loaded from the registry and checked
-    against the integrity checksum of the lock file; packages for other systems are left out.
-    The packages in [npm_sources] get their source archive in the sources release (REL-04).
-debs: the groups in [debian_packages], resolved with apt against the Debian snapshot (the main
-    and the security archive) and the dpkg status of each architecture's base image; the status
-    and Debian's archive keyring come from the base image (scripts/update_toolchain copies them to
-    toolchain/.base-image/). Checked against the signed package index. Files come from the
-    snapshot, or from the main archives under the same pool path when the snapshot fails. The
-    group `runtime` goes into the final image (CTR-05), the others only into the dev stage.
+    which a project added itself, stay as they are. The browser follows the Playwright pin of
+    uv.lock, read from its wheel (checked against the lock); Chrome for Testing publishes no
+    checksum, so x86-64 is compared with Google's own copy and ARM64 is recorded on first download.
+    Reports a newer Python (QUA-01).
 sources: for the sources release (REL-04): every file of the source packages behind the base
-    images and the Debian packages, checked against the signed source index, and an SPDX SBOM of
-    the base image per architecture (syft, made once per digest). The build never reads them.
+    images and behind the Debian packages of [debian_packages] (resolved with apt against the
+    snapshot and the dpkg status of each architecture's base image, which scripts/update_toolchain
+    copies to toolchain/.base-image/ with Debian's archive keyring), checked against the signed
+    source index; an SPDX SBOM of the base image per architecture (syft, made once per digest); and
+    the source archive of each npm package in [npm_sources]. The build never reads them.
 
 add: a file the project brings itself, such as a program behind a tool adapter or a model file
    : loaded from its https source, checked against the vendor's SHA-256 when one is given
     (recorded on first download otherwise), and entered as a file of its own tool.
 
 Usage:
-    python scripts/toolchain.py update [wheels] [tools] [npm] [debs] [sources]   (all if none named)
+    python scripts/toolchain.py update [tools] [sources]   (both if none named)
     python scripts/toolchain.py add --tool <name> --arch x86_64|aarch64|any [--kind tool|model]
         [--sha256 <hex>] [--from release|source] <https url>
 """
@@ -63,14 +54,11 @@ from pathlib import Path
 from typing import Any
 
 import certifi
-from packaging.tags import Tag, compatible_tags, cpython_tags
-from packaging.utils import canonicalize_name, parse_wheel_filename
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = ROOT / "config/build/targets.toml"
 TOOLCHAIN = ROOT / "toolchain"
-WHEELS = TOOLCHAIN / "wheels"
-REQUIREMENTS = (ROOT / "requirements.txt", ROOT / "requirements-dev.txt")
+UV_LOCK = ROOT / "uv.lock"
 FRONTEND = ROOT / "frontend"
 KNOWN_ARCHITECTURES = ("x86_64", "aarch64")
 
@@ -84,11 +72,6 @@ def read_architectures() -> tuple[str, ...]:
 
 
 ARCHITECTURES = read_architectures()
-PIN = re.compile(
-    r"^(?P<name>[A-Za-z0-9._-]+)==(?P<version>\S+) \\\n(?:    --hash=sha256:\w+(?: \\)?\n)+",
-    re.MULTILINE,
-)
-LEGACY_MANYLINUX = {17: "manylinux2014", 12: "manylinux2010", 5: "manylinux1"}
 CHUNK = 1 << 20
 ATTEMPTS = 8
 TLS = ssl.create_default_context(cafile=certifi.where())
@@ -104,11 +87,6 @@ GITHUB_TOOLS = {
         "anchore/syft",
         "v{v}",
         {"x86_64": "syft_{v}_linux_amd64.tar.gz", "aarch64": "syft_{v}_linux_arm64.tar.gz"},
-    ),
-    "biome": (
-        "biomejs/biome",
-        "@biomejs/biome@{v}",
-        {"x86_64": "biome-linux-x64", "aarch64": "biome-linux-arm64"},
     ),
 }
 NODE = (
@@ -128,11 +106,8 @@ PYTHON_ASSET = "cpython-{version}+{build}-{arch}-unknown-linux-gnu-{flavour}.tar
 MANAGED_TOOLS = frozenset({*GITHUB_TOOLS, "node", BROWSER, "python"})
 FOLDERS = {
     "python": "python",
-    "wheel": "wheels",
     "tool": "tools",
     "browser": "browsers",
-    "deb": "debs",
-    "npm": "npm",
     "model": "models",
     "source": "sources",
     "sbom": "sources",
@@ -145,7 +120,6 @@ SNAPSHOT = "https://snapshot.debian.org/archive/{archive}/{snapshot}/"
 SNAPSHOT_ARCHIVES = ("debian", "debian-security")
 ARCHIVES = ("https://deb.debian.org/debian/", "https://security.debian.org/debian-security/")
 DEB_ARCHITECTURES = {"x86_64": "amd64", "aarch64": "arm64"}
-NPM_ARCHITECTURES = {"x86_64": "x64", "aarch64": "arm64"}
 BASE_STATUS = TOOLCHAIN / ".base-image"
 INSTALL = re.compile(
     r"^Inst (?P<name>[^\s:]+)\S* (?:\[(?P<old>[^\]]+)\] )?\((?P<new>\S+)", re.MULTILINE
@@ -261,13 +235,9 @@ def set_value(section: str, key: str, value: str) -> None:
 
 
 def identity(entry: dict[str, Any]) -> tuple[str, str, str] | None:
-    """Return what a file is a version of: kind, package or tool, architecture; None for others."""
-    if entry["kind"] == "wheel":
-        return "wheel", str(parse_wheel_filename(entry["name"])[0]), entry["arch"]
+    """Return what a file is a version of: kind, tool, architecture; None for others."""
     if entry["kind"] in ("tool", "browser", "python"):
         return entry["kind"], entry["tool"], entry["arch"]
-    if entry["kind"] == "npm":
-        return "npm", entry["source"].split("/-/")[0], entry["arch"]
     return None
 
 
@@ -297,7 +267,7 @@ class Recorded:
         """Complete a new entry with `from` and, for an unchanged file, its release.
 
         `from` is the project's choice (REL-03): it stays for the same file and for a new version
-        of the same package or tool; a new file goes into the release.
+        of the same tool; a new file goes into the release.
         """
         origin = self.origin.get(fields["name"])
         if origin is None and (key := identity(fields)):
@@ -306,139 +276,6 @@ class Recorded:
         if entry["from"] != "source" and (fields["name"], fields["sha256"]) in self.release:
             entry["release"] = self.release[(fields["name"], fields["sha256"])]
         return entry
-
-
-# --- wheels ----------------------------------------------------------------------------------
-
-
-def platforms(arch: str, glibc: str) -> list[str]:
-    """Return the manylinux platform tags a base image with this glibc accepts, best first."""
-    newest = int(glibc.split(".")[1])
-    oldest = 17 if arch == "aarch64" else 5
-    tags = []
-    for minor in range(newest, oldest - 1, -1):
-        tags.append(f"manylinux_2_{minor}_{arch}")
-        if minor in LEGACY_MANYLINUX:
-            tags.append(f"{LEGACY_MANYLINUX[minor]}_{arch}")
-    return tags
-
-
-def tag_priority(python: str, arch: str, glibc: str) -> dict[Tag, int]:
-    """Return every wheel tag the runtime accepts with its rank, as pip orders them (0 is best)."""
-    version = tuple(int(part) for part in python.split(".")[:2])
-    plats = platforms(arch, glibc)
-    abi = f"cp{version[0]}{version[1]}"
-    tags = [*cpython_tags(version, abis=[abi], platforms=plats)]
-    tags += compatible_tags(version, interpreter=abi, platforms=plats)
-    return {tag: rank for rank, tag in reversed(list(enumerate(tags)))}
-
-
-def read_pins(path: Path) -> list[tuple[str, str]]:
-    """Return the (name, version) pins of a requirements file in file order."""
-    text = path.read_text(encoding="utf-8")
-    return [(match["name"], match["version"]) for match in PIN.finditer(text)]
-
-
-def best_wheel(files: list[dict[str, Any]], priority: dict[Tag, int]) -> dict[str, Any] | None:
-    """Return the PyPI file entry whose wheel tags rank best, or None if none fits."""
-    ranked = []
-    for entry in files:
-        if entry["packagetype"] != "bdist_wheel" or entry.get("yanked"):
-            continue
-        tags = parse_wheel_filename(entry["filename"])[3]
-        ranks = [priority[tag] for tag in tags if tag in priority]
-        if ranks:
-            ranked.append((min(ranks), entry["filename"], entry))
-    return min(ranked, key=lambda item: item[:2])[2] if ranked else None
-
-
-def choose_wheels(pins: list[tuple[str, str]], targets: dict[str, Any]) -> dict[str, Any]:
-    """Choose the wheel per pin and architecture; return the files by name, with their arches."""
-    python, glibc = targets["python"]["version"], targets["base_image"]["glibc"]
-    priorities = {arch: tag_priority(python, arch, glibc) for arch in ARCHITECTURES}
-    chosen: dict[str, Any] = {}
-    missing = []
-    for name, version in pins:
-        files = fetch_json(f"https://pypi.org/pypi/{canonicalize_name(name)}/{version}/json")
-        for arch, priority in priorities.items():
-            entry = best_wheel(files["urls"], priority)
-            if entry is None:
-                missing.append(f"{name}=={version} ({arch})")
-                continue
-            item = chosen.setdefault(
-                entry["filename"], {"pin": name, "file": entry, "arches": set()}
-            )
-            item["arches"].add(arch)
-    if missing:
-        sys.exit("toolchain: no wheel for " + ", ".join(missing) + " (PRI-12)")
-    return chosen
-
-
-def check_resolves(files: list[Path], arch: str, targets: dict[str, Any]) -> None:
-    """Stop unless the requirements files resolve offline, with hashes, from toolchain/wheels/."""
-    python = targets["python"]["version"].rsplit(".", 1)[0]
-    abi = "cp" + python.replace(".", "")
-    tags = platforms(arch, targets["base_image"]["glibc"])
-    plats = [arg for tag in tags for arg in ("--platform", tag)]
-    requirements = [arg for path in files for arg in ("-r", str(path))]
-    with tempfile.TemporaryDirectory() as target:
-        command = [
-            sys.executable, "-m", "pip", "install", "--dry-run", "--quiet", "--ignore-installed",
-            "--no-index", "--find-links", str(WHEELS), "--only-binary=:all:", "--require-hashes",
-            "--python-version", python, "--implementation", "cp", "--abi", abi, "--abi", "abi3",
-            "--abi", "none", *plats, "--target", target, *requirements,
-        ]  # fmt: skip
-        # The image's PIP_FIND_LINKS points into the build's fetch stage, which does not exist here.
-        env = {key: value for key, value in os.environ.items() if key != "PIP_FIND_LINKS"}
-        # A fixed command line; only paths and tags from targets.toml are inserted.
-        if subprocess.run(command, check=False, env=env).returncode != 0:  # noqa: S603
-            names = " + ".join(path.name for path in files)
-            sys.exit(f"toolchain: {names} does not resolve for {arch}; add the missing pins")
-
-
-def with_hashes(path: Path, hashes: dict[str, list[str]]) -> str:
-    """Return the requirements file with new hash lines; names, order and comments stay."""
-
-    def block(match: re.Match[str]) -> str:
-        lines = [f"    --hash=sha256:{digest}" for digest in hashes[match["name"]]]
-        return f"{match['name']}=={match['version']} \\\n" + " \\\n".join(lines) + "\n"
-
-    return PIN.sub(block, path.read_text(encoding="utf-8"))
-
-
-def update_wheels(recorded: Recorded) -> None:
-    """Bring wheels, requirements hashes and the wheel entries of targets.toml to the pins."""
-    targets = tomllib.loads(TARGETS.read_text(encoding="utf-8"))
-    pins = [pin for path in REQUIREMENTS for pin in read_pins(path)]
-    log(f"{len(pins)} pins, choosing wheels on PyPI")
-    hashes: dict[str, list[str]] = {}
-    entries = []
-    for name, item in choose_wheels(pins, targets).items():
-        file = item["file"]
-        published = recorded.expected(file["url"], file["digests"]["sha256"])
-        digest, size = store(WHEELS, name, file["url"], published)
-        if size != file["size"]:
-            sys.exit(f"toolchain: {name} does not match its size on PyPI")
-        hashes.setdefault(item["pin"], []).append(digest)
-        pure = all(tag.platform == "any" for tag in parse_wheel_filename(name)[3])
-        arch = "any" if pure else min(item["arches"])
-        fields = {"name": name, "kind": "wheel", "arch": arch, "sha256": digest, "size": size}
-        entries.append(recorded.entry({**fields, "source": file["url"]}))
-
-    texts = {
-        path: with_hashes(path, {p: sorted(h) for p, h in hashes.items()}) for path in REQUIREMENTS
-    }
-    with tempfile.TemporaryDirectory() as temp:
-        drafts = [Path(temp) / path.name for path in REQUIREMENTS]
-        for draft, text in zip(drafts, texts.values(), strict=True):
-            draft.write_text(text, encoding="utf-8")
-        for arch in ARCHITECTURES:
-            check_resolves(drafts[:1], arch, targets)
-            check_resolves(drafts, arch, targets)
-    for path, text in texts.items():
-        path.write_text(text, encoding="utf-8")
-    write_entries(("wheel",), entries)
-    log(f"{len(entries)} wheels for {len(pins)} pins verified")
 
 
 # --- tools, browser, Python ------------------------------------------------------------------
@@ -496,13 +333,22 @@ def node_files(version: str) -> list[dict[str, Any]]:
 
 
 def browser_version() -> str | None:
-    """Return the Chrome Headless Shell version the pinned Playwright expects, if it is pinned."""
-    pins = dict(read_pins(REQUIREMENTS[1]))
-    if "playwright" not in pins:
+    """Return the Chrome Headless Shell version the locked Playwright expects, if it is locked.
+
+    Every wheel of a Playwright release names the same browser; the first one is loaded and
+    checked against the SHA-256 of uv.lock.
+    """
+    packages = tomllib.loads(UV_LOCK.read_text(encoding="utf-8"))["package"]
+    playwright = next((p for p in packages if p["name"] == "playwright"), None)
+    if playwright is None:
         return None
-    wheel = next(WHEELS.glob(f"playwright-{pins['playwright']}-*.whl"))
-    with zipfile.ZipFile(wheel) as archive:
-        browsers = json.loads(archive.read("playwright/driver/package/browsers.json"))["browsers"]
+    wheel = playwright["wheels"][0]
+    name = wheel["url"].rsplit("/", 1)[1]
+    with tempfile.TemporaryDirectory() as temp:
+        store(Path(temp), name, wheel["url"], wheel["hash"].removeprefix("sha256:"))
+        with zipfile.ZipFile(Path(temp) / name) as archive:
+            data = archive.read("playwright/driver/package/browsers.json")
+    browsers = json.loads(data)["browsers"]
     return str(next(b["browserVersion"] for b in browsers if b["name"] == BROWSER))
 
 
@@ -613,114 +459,18 @@ def update_tools(recorded: Recorded) -> None:
     log(f"{len(entries)} tool, {len(browsers)} browser and {len(python)} Python files verified")
 
 
-# --- npm packages ----------------------------------------------------------------------------
+# --- npm sources ----------------------------------------------------------------------------
 
 
-def allows(values: list[str] | None, wanted: str) -> bool:
-    """Tell whether an os, cpu or libc field of package-lock.json admits a value.
-
-    A missing field admits everything; `!name` excludes one value and admits the rest.
-    """
-    if values is None:
-        return True
-    if any(not value.startswith("!") for value in values):
-        return wanted in values
-    return f"!{wanted}" not in values
-
-
-def npm_arches(package: dict[str, Any]) -> list[str]:
-    """Return the architectures the build installs a locked package for: any, some, or none.
-
-    A package for every chosen architecture is one file for all of them, as without `cpu`.
-    """
-    if not allows(package.get("os"), "linux") or not allows(package.get("libc"), "glibc"):
-        return []
-    if package.get("cpu") is None:
-        return ["any"]
-    arches = [arch for arch in ARCHITECTURES if allows(package["cpu"], NPM_ARCHITECTURES[arch])]
-    return ["any"] if len(arches) == len(ARCHITECTURES) else arches
-
-
-def npm_name(url: str) -> str:
-    """Return the file name of a registry tarball, the scope in front as `npm pack` names it."""
-    package, _, file = url.removeprefix("https://registry.npmjs.org/").partition("/-/")
-    scope = package.split("/")[0].removeprefix("@") + "-" if package.startswith("@") else ""
-    return scope + file
-
-
-def check_integrity(path: Path, integrity: str) -> None:
-    """Stop unless the file matches the sha512 integrity value of the lock file."""
-    algorithm, _, expected = integrity.partition("-")
-    if algorithm != "sha512":
-        sys.exit(f"toolchain: {path.name} has no sha512 integrity in package-lock.json")
-    digest = hashlib.sha512(path.read_bytes()).digest()
-    if base64.b64encode(digest).decode() != expected:
-        path.unlink()
-        sys.exit(f"toolchain: {path.name} does not match its integrity in package-lock.json")
-
-
-def locked_packages(lock: dict[str, Any]) -> dict[str, tuple[str, str]]:
-    """Return the tarballs the build may install: URL to architecture and integrity value."""
-    wanted: dict[str, tuple[str, str]] = {}
-    for path, package in lock["packages"].items():
-        if not path or package.get("link") or package.get("inBundle"):
-            continue  # the project itself, a link, or a package inside another package's tarball
-        url = package.get("resolved", "")
-        if not url.startswith("https://registry.npmjs.org/") or "integrity" not in package:
-            sys.exit(f"toolchain: {path} in package-lock.json does not come from the npm registry")
-        arches = npm_arches(package)
-        if len(arches) > 1:  # one entry has one architecture; the file would need several
-            sys.exit(f"toolchain: {path} fits some architectures of [toolchain], not all")
-        if arches:
-            wanted[url] = (arches[0], package["integrity"])
-    names = [npm_name(url) for url in wanted]
-    if doubled := {name for name in names if names.count(name) > 1}:
-        sys.exit(f"toolchain: two packages have the same file name: {', '.join(sorted(doubled))}")
-    return wanted
-
-
-def update_npm(recorded: Recorded) -> None:
-    """Bring the lock file to package.json, then the npm tarballs and their entries to the lock.
-
-    A failed download or check puts the old lock file back, so that it never names packages the
-    toolchain lacks.
-    """
-    entries: list[dict[str, Any]] = []
-    lock: dict[str, Any] = {"packages": {}}
-    if (FRONTEND / "package.json").is_file():
-        before = (FRONTEND / "package-lock.json").read_bytes()
-        try:
-            entries, lock = _npm_entries(recorded)
-        except BaseException:  # the lock file only changes together with the toolchain
-            (FRONTEND / "package-lock.json").write_bytes(before)
-            raise
-    write_entries(("npm",), entries)
-    log(f"{len(entries)} npm packages verified")
-    update_npm_sources(recorded, lock)
-
-
-def _npm_entries(recorded: Recorded) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Bring the lock file to package.json and load and check every tarball it names."""
-    log("bringing frontend/package-lock.json to package.json")
-    npm = ["npm", "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"]
-    subprocess.run(npm, cwd=FRONTEND, check=True)  # noqa: S603 - a fixed list, no shell
-    lock = json.loads((FRONTEND / "package-lock.json").read_text(encoding="utf-8"))
-    entries = []
-    for url, (arch, integrity) in sorted(locked_packages(lock).items()):
-        name = npm_name(url)
-        digest, size = store(TOOLCHAIN / FOLDERS["npm"], name, url, recorded.expected(url, None))
-        check_integrity(TOOLCHAIN / FOLDERS["npm"] / name, integrity)
-        fields = {"name": name, "kind": "npm", "arch": arch, "sha256": digest, "size": size}
-        entries.append(recorded.entry({**fields, "source": url}))
-    return entries, lock
-
-
-def update_npm_sources(recorded: Recorded, lock: dict[str, Any]) -> None:
+def npm_source_entries(recorded: Recorded) -> list[dict[str, Any]]:
     """Load the source archive of every locked package named in [npm_sources] (REL-04).
 
     The vendor publishes no checksum for it: the SHA-256 is recorded on first download, and a
     later download from the same address must match it.
     """
+    lock: dict[str, Any] = {"packages": {}}
+    if (FRONTEND / "package-lock.json").is_file():
+        lock = json.loads((FRONTEND / "package-lock.json").read_text(encoding="utf-8"))
     sources = tomllib.loads(TARGETS.read_text(encoding="utf-8")).get("npm_sources", {})
     versions = {
         path.rpartition("node_modules/")[2]: package["version"]
@@ -738,8 +488,7 @@ def update_npm_sources(recorded: Recorded, lock: dict[str, Any]) -> None:
         fields = {"name": name, "kind": "source", "tool": "npm", "arch": "any", "sha256": digest}
         entry = recorded.entry({**fields, "size": size, "source": url})
         entries.append({**entry, "from": "sources"})
-    write_entries(("source",), entries, frozenset({"npm"}))
-    log(f"{len(entries)} npm source archives verified")
+    return entries
 
 
 # --- Debian packages -------------------------------------------------------------------------
@@ -861,23 +610,6 @@ def group_packages(apt: Apt, arch: str, groups: dict[str, list[str]]) -> list[tu
     return packages
 
 
-def resolve_debs(apt: Apt, groups: dict[str, list[str]]) -> dict[str, dict[str, Any]]:
-    """Resolve every group per architecture; return the files by name with tool and arches."""
-    files: dict[str, dict[str, Any]] = {}
-    for arch in ARCHITECTURES:
-        deb_arch = DEB_ARCHITECTURES[arch]
-        packages = group_packages(apt, deb_arch, groups)
-        records = apt.records(deb_arch, [(name, version) for _, name, version in packages])
-        for tool, name, version in packages:
-            fields = records[(name, version)]
-            new = {"tool": tool, "fields": fields, "arches": set()}
-            file = files.setdefault(Path(fields["Filename"]).name, new)
-            if file["tool"] != tool:
-                sys.exit(f"toolchain: {name} belongs to different groups per architecture")
-            file["arches"].add(arch)
-    return files
-
-
 def pool_urls(snapshot: str, pool_path: str) -> list[str]:
     """The places of a pool file: its archive in the snapshot first, then on Debian's server.
 
@@ -908,30 +640,6 @@ def store_pool(
     sys.exit(f"toolchain: {name} is in none of " + ", ".join(failed))
 
 
-def update_debs(recorded: Recorded, apt: Apt) -> None:
-    """Bring the Debian packages and their entries to [debian_packages]."""
-    section = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]
-    groups = {key: value for key, value in section.items() if isinstance(value, list)}
-    stamp = section["snapshot"]
-    files = resolve_debs(apt, groups)
-    entries = []
-    for name, file in sorted(files.items()):
-        fields = file["fields"]
-        urls = pool_urls(stamp, fields["Filename"])
-        expected = recorded.expected_at(urls, fields["SHA256"]) or ""
-        digest, size, url = store_pool("debs", name, fields["Filename"], stamp, expected)
-        if size != int(fields["Size"]):
-            sys.exit(f"toolchain: {name} does not match its size in the package index")
-        arch = "any" if fields["Architecture"] == "all" else min(file["arches"])
-        new = {"name": name, "kind": "deb", "tool": file["tool"], "arch": arch, "sha256": digest}
-        entries.append(recorded.entry({**new, "size": size, "source": url}))
-    write_entries(("deb",), entries)
-    for tool in groups:
-        for arch in ARCHITECTURES:
-            count = sum(1 for e in entries if e["tool"] == tool and e["arch"] in (arch, "any"))
-            log(f"{tool} {arch}: {count} packages")
-
-
 def base_sources() -> set[tuple[str, str]]:
     """Return (source package, version) of every package in the base image per architecture."""
     sources = set()
@@ -943,19 +651,18 @@ def base_sources() -> set[tuple[str, str]]:
     return sources
 
 
-def deb_sources(debs: set[str]) -> set[tuple[str, str]]:
-    """Return (source package, version) of these Debian packages of the toolchain.
+def deb_sources(apt: Apt, groups: dict[str, list[str]]) -> set[tuple[str, str]]:
+    """Return (source package, version) of the Debian packages the build installs.
 
-    Only the .deb entries of targets.toml count; other files in toolchain/debs/ (left over from an
-    earlier group) are not part of the toolchain.
+    The groups are resolved per architecture as the fetch stage resolves them, against the
+    snapshot and the base image's dpkg status.
     """
     sources = set()
-    for name in sorted(debs):
-        deb = TOOLCHAIN / FOLDERS["deb"] / name
-        command = ["dpkg-deb", "--field", str(deb), "Package", "Version", "Source"]
-        # A fixed command line; only a file name from targets.toml is inserted.
-        result = subprocess.run(command, capture_output=True, text=True, check=True)  # noqa: S603
-        sources.add(source_of(control_fields(result.stdout)))
+    for arch in ARCHITECTURES:
+        deb_arch = DEB_ARCHITECTURES[arch]
+        packages = group_packages(apt, deb_arch, groups)
+        records = apt.records(deb_arch, [(name, version) for _, name, version in packages])
+        sources |= {source_of(fields) for fields in records.values()}
     return sources
 
 
@@ -967,16 +674,10 @@ def source_of(fields: dict[str, str]) -> tuple[str, str]:
 
 def source_entries(recorded: Recorded, apt: Apt, snapshot: str) -> list[dict[str, Any]]:
     """Load every file of the source packages behind the base images and the Debian packages."""
-    debs = {
-        e["name"]
-        for e in tomllib.loads(TARGETS.read_text(encoding="utf-8"))["file"]
-        if e["kind"] == "deb"
-    }
-    present = {path.name for path in (TOOLCHAIN / FOLDERS["deb"]).glob("*.deb")}
-    if missing := debs - present:
-        sys.exit(f"toolchain: {len(missing)} .deb files are missing; run fetch --arch all first")
+    section = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]
+    groups = {key: value for key, value in section.items() if isinstance(value, list)}
     entries = []
-    for block in apt.source_records(base_sources() | deb_sources(debs)).values():
+    for block in apt.source_records(base_sources() | deb_sources(apt, groups)).values():
         directory = control_fields(block)["Directory"]
         for digest, size, name in re.findall(r"^ ([0-9a-f]{64}) (\d+) (\S+)$", block, re.MULTILINE):
             path = f"{directory}/{name}"
@@ -1039,18 +740,15 @@ def sbom_entries() -> list[dict[str, Any]]:
 
 
 def update_sources(recorded: Recorded, apt: Apt) -> None:
-    """Bring the source packages and SBOMs of the sources release (REL-04) up to date."""
+    """Bring source packages, SBOMs and npm sources of the sources release up to date (REL-04)."""
     snapshot = tomllib.loads(TARGETS.read_text(encoding="utf-8"))["debian_packages"]["snapshot"]
     sources = [{**entry, "from": "sources"} for entry in source_entries(recorded, apt, snapshot)]
     sboms = sbom_entries()
-    npm = [
-        entry
-        for entry in tomllib.loads(TARGETS.read_text(encoding="utf-8"))["file"]
-        if entry["kind"] == "source" and entry.get("tool") == "npm"
-    ]
+    npm = npm_source_entries(recorded)
     write_entries(("source", "sbom"), sources + sboms + npm)
     size = sum(entry["size"] for entry in sources) / 1e6
-    log(f"{len(sources)} source files ({size:.0f} MB) and {len(sboms)} SBOMs verified")
+    log(f"{len(sources)} source files ({size:.0f} MB), {len(sboms)} SBOMs and {len(npm)} npm")
+    log("source archives verified")
 
 
 # --- files the project adds ------------------------------------------------------------------
@@ -1097,26 +795,19 @@ def add_file(args: argparse.Namespace) -> None:
 
 
 def update(parts: list[str]) -> None:
-    """Run the requested parts of the update, wheels first (the browser follows Playwright)."""
-    parts = parts or ["wheels", "tools", "npm", "debs", "sources"]
+    """Run the requested parts of the update."""
+    parts = parts or ["tools", "sources"]
     targets = tomllib.loads(TARGETS.read_text(encoding="utf-8"))
     recorded = Recorded(targets["file"])
-    if "wheels" in parts:
-        update_wheels(recorded)
     if "tools" in parts:
         update_tools(recorded)
-    if "npm" in parts:
-        update_npm(recorded)
-    if "debs" not in parts and "sources" not in parts:
+    if "sources" not in parts:
         return
     with tempfile.TemporaryDirectory() as temp:
         snapshot = targets["debian_packages"]["snapshot"]
         apt = Apt(Path(temp), snapshot, targets["base_image"]["codename"])
         apt.update()
-        if "debs" in parts:
-            update_debs(recorded, apt)
-        if "sources" in parts:
-            update_sources(recorded, apt)
+        update_sources(recorded, apt)
 
 
 def main() -> None:
@@ -1124,7 +815,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     parts = commands.add_parser("update", help="bring the toolchain to the pins and versions")
-    parts.add_argument("parts", nargs="*", choices=["wheels", "tools", "npm", "debs", "sources"])
+    parts.add_argument("parts", nargs="*", choices=["tools", "sources"])
     add = commands.add_parser("add", help="add a file the project brings itself")
     add.add_argument("--tool", required=True, type=matching(r"[a-z0-9][a-z0-9._-]*"))
     add.add_argument("--arch", required=True, choices=[*KNOWN_ARCHITECTURES, "any"])

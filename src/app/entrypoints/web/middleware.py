@@ -9,9 +9,10 @@ middleware in between adds the security headers, the CSP, sessions and the CSRF 
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from http import HTTPStatus
 
+from django.conf import settings
 from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation
 from django.http import (
     Http404,
@@ -20,31 +21,43 @@ from django.http import (
     HttpResponseBase,
     HttpResponseRedirect,
 )
-from django.shortcuts import render, resolve_url
+from django.shortcuts import resolve_url
+from django.template.loader import get_template
 from django.urls import Resolver404, resolve
 from django.utils import translation
 from django.utils.http import urlencode
 
 from app.entrypoints.web.api_answers import error_json, http_error, is_api
 from app.entrypoints.web.assets import through_dev_server
+from app.entrypoints.web.openapi import SIGNED_OUT_HEADER
 from app.entrypoints.web.protection import DEV_SERVER_POLICY, host_allowed
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
+from app.modules.accounts import SIGN_OUT_KEY, SignOut, Theme
 from app.platform.meter import labels
 
 logger = logging.getLogger(__name__)
 
-# Pages anyone may open: the login itself, what proxies and agents read (UI-02, UI-17), and what
-# browsers fetch without the session: the icon, the service worker, the manifest (UI-05).
+# Pages anyone may open: the islands of the sign-in and the API calls of their forms (UI-03), what
+# proxies and agents read (UI-02, UI-17), and what browsers fetch without the session: the icon,
+# the service worker, the manifest (UI-05).
 PUBLIC = frozenset(
     {
         "health",
         "llms",
         "login",
         "setup",
-        "setup_check",
+        "logged_out",
+        "api_sign_in",
+        "api_sign_in_code",  # aquarium:block two-factor
+        "api_sign_in_enroll",  # aquarium:block two-factor
+        "api_setup",
+        "api_setup_code",
+        "api_setup_check",
+        "api_setup_restore",
+        "api_setup_restored",
         "icon",
         "service_worker",
         "app_manifest",  # aquarium:block installable-app
@@ -122,7 +135,7 @@ class GuardMiddleware:
             else:
                 page = whole_page(
                     request,
-                    render(
+                    page_from_memory(
                         request,
                         "pages/maintenance.html",
                         {"seconds": MAINTENANCE_RETRY_SECONDS},
@@ -152,7 +165,7 @@ class GuardMiddleware:
 
 
 class AccessMiddleware:
-    """The login before every page that is not public (UI-02, D1, D2)."""
+    """The login before every page that is not public (UI-02, D1, D2); the account's language."""
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
         self.get_response = get_response
@@ -163,12 +176,17 @@ class AccessMiddleware:
         An address without a view needs the login too: only signed-in browsers
         learn which pages exist.
         """
-        if not request.user.is_authenticated and not _asset(request):
-            try:
-                resolve(request.path_info)
-            except Resolver404:
-                return _to_login(request)
-        return self.get_response(request)
+        if not request.user.is_authenticated:
+            if not _asset(request):
+                try:
+                    resolve(request.path_info)
+                except Resolver404:
+                    return _to_login(request)
+            return self.get_response(request)
+        # The account's pages and messages in its own language (UI-08).
+        speaking = site(request).speaking(request.user.get_username())
+        with speaking as language, translation.override(language):
+            return self.get_response(request)
 
     def process_view(
         self,
@@ -194,7 +212,9 @@ def _to_login(request: HttpRequest) -> HttpResponse:
     A page the browser opened comes back after the login: its address goes along as `next`.
     """
     if is_api(request):
-        return http_error(401, site(request).translator.text("web.error.401"))
+        response = http_error(401, site(request).translator.text("web.error.401"))
+        response[SIGNED_OUT_HEADER] = signed_out_reason(request)
+        return response
     from app.entrypoints.web.models import Account  # noqa: PLC0415 - after setup
 
     if not Account.objects.exists():
@@ -203,6 +223,18 @@ def _to_login(request: HttpRequest) -> HttpResponse:
     if request.method in {"GET", "HEAD"} and not request.headers.get("HX-Request"):
         target += "?" + urlencode({"next": request.get_full_path()})
     return redirect(request, target)
+
+
+def signed_out_reason(request: HttpRequest) -> str:
+    """Why a browser is not signed in (UI-03), for the page that says so.
+
+    `signed-out` without a session cookie (signing out deletes it), the reason an ended session
+    kept (the password changed elsewhere, the account was deleted), else `expired`.
+    """
+    if not request.COOKIES.get(settings.SESSION_COOKIE_NAME):
+        return "signed-out"
+    kept = request.session.get(SIGN_OUT_KEY)
+    return kept if kept in {reason.value for reason in SignOut} else "expired"
 
 
 def _asset(request: HttpRequest) -> bool:
@@ -237,7 +269,30 @@ def error_page(
     if is_api(request):
         return http_error(code, message)
     values = {"message": message, "code": code, "error_id": error_id}
-    return whole_page(request, render(request, "pages/error.html", values, status=code))
+    return whole_page(request, page_from_memory(request, "pages/error.html", values, code))
+
+
+def page_from_memory(
+    request: HttpRequest, template: str, values: Mapping[str, object], status: int
+) -> HttpResponse:
+    """An error or the maintenance page (UI-03), from what the program holds in memory alone.
+
+    No database and no session: the pages show when /data/web.sqlite fails too, and during a
+    restore. Django's context processors read the session, so none runs; the page knows the
+    program, the language and the build's files, names no account, and follows the device's
+    theme (its script takes the one the app showed last).
+    """
+    web = site(request)
+    dev_server = through_dev_server(web.app.paths.development, request.headers)
+    context = {
+        "request": request,
+        "program": web.app.program,
+        "language": web.translator.language,
+        "theme": Theme.SYSTEM.value,
+        "assets": web.assets.links(dev_server=dev_server),
+        **values,
+    }
+    return HttpResponse(get_template(template).render(context), status=status)
 
 
 def whole_page(request: HttpRequest, response: HttpResponse) -> HttpResponse:

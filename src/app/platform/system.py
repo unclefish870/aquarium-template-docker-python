@@ -1,20 +1,24 @@
-"""Facts about the program and the machine: name and version, free space, writable folders."""
+"""Facts about the program and the machine: name, version, banner, free space, writable folders."""
 
+import functools
+import importlib.resources
 import platform
 import shutil
 import tempfile
 from pathlib import Path
 
 from app.kernel.errors import ConfigError
-from app.kernel.program import ProgramInfo
+from app.kernel.program import ProgramInfo, Standards
 from app.platform.files import read_toml
 
 
-def read_program_info(pyproject: Path) -> ProgramInfo:
-    """Reads name, version, description and repository from pyproject.toml (PRI-13, SET-10).
+def read_program_info(pyproject: Path, targets: Path | None = None) -> ProgramInfo:
+    """Reads name, version, description, repository and license of pyproject.toml (PRI-13, SET-10).
 
     Args:
         pyproject: The file pyproject.toml.
+        targets: config/build/targets.toml, whose `[standards]` names the Aquarium template
+            (REL-12); without it, or when it is missing, the template stays unnamed.
 
     Returns:
         The program's facts and the platform it runs on.
@@ -30,6 +34,7 @@ def read_program_info(pyproject: Path) -> ProgramInfo:
         )
     description = project.get("description")
     repository = project.get("urls", {}).get("Repository")
+    license_ = project.get("license")
     return ProgramInfo(
         name,
         version,
@@ -37,6 +42,30 @@ def read_program_info(pyproject: Path) -> ProgramInfo:
         platform.machine(),
         description if isinstance(description, str) else "",
         repository if isinstance(repository, str) else "",
+        license_ if isinstance(license_, str) else "",
+        _standards(targets),
+    )
+
+
+@functools.cache
+def read_banner() -> str:
+    """The program's ASCII banner, `src/app/banner.txt`, without its last line break (CLI-05).
+
+    It heads `--version` and the shell in a terminal and the page "About"; it never goes to a log.
+    """
+    return importlib.resources.files("app").joinpath("banner.txt").read_text("ascii").rstrip("\n")
+
+
+def _standards(targets: Path | None) -> Standards:
+    if targets is None or not targets.is_file():
+        return Standards()
+    found = read_toml(targets).get("standards", {})
+    return Standards(
+        **{
+            name: value
+            for name in ("version", "repository", "license", "copyright")
+            if isinstance(value := found.get(name), str)
+        }
     )
 
 
@@ -72,7 +101,7 @@ def is_writable(folder: Path) -> bool:
 
 
 def same_device(first: Path, second: Path) -> bool:
-    """Tells whether two folders are on the same file system, for example /data and /backups.
+    """Tells whether two folders are on the same file system, for example /data and /storage.
 
     Args:
         first: A folder.

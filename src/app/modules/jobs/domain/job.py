@@ -130,6 +130,11 @@ class JobSummary:
         actor: The account that queued it; `None` in a terminal.
         attempt: Its attempt, from 1; a retry counts up.
         schedule: The schedule whose run it is.
+        cpu: Percent of one core: now while it runs, on average once its process ended; `None`
+            before the first measurement and for a job that never ran.
+        memory: Bytes in memory: now while it runs, at the peak once its process ended.
+        started: When its process started last; `None` while it never ran.
+        ended: When it ended; `None` while it waits or runs.
     """
 
     id: int
@@ -143,6 +148,17 @@ class JobSummary:
     actor: str | None = None
     attempt: int = 1
     schedule: str | None = None
+    cpu: float | None = None
+    memory: int | None = None
+    started: datetime | None = None
+    ended: datetime | None = None
+
+
+def average_cpu(cpu_seconds: float, run_seconds: float | None) -> float | None:
+    """Percent of one core a job's process kept busy over its whole run."""
+    if not run_seconds:
+        return None
+    return round(cpu_seconds / run_seconds * 100, 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +175,40 @@ class JobList:
 
 
 @dataclass(frozen=True, slots=True)
+class OutputLine:
+    """One line a job process wrote.
+
+    Attributes:
+        id: The running number over all jobs; a later line always has a higher one.
+        stream: `stdout` or `stderr`.
+        text: The line without its line break, cut at `OUTPUT_LINE_CHARS`; colours of a tool stay
+            as its escape codes.
+    """
+
+    id: int
+    stream: Literal["stdout", "stderr"]
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class JobOutput:
+    """The kept output of a job (`type job --output`, `GET /api/v1/jobs/<id>/output`).
+
+    Attributes:
+        lines: The lines, oldest first; after a given line only those that followed it.
+        last: The number of the last line given, the `after` of the next call; when none
+            followed, the `after` of this one.
+        dropped: Older lines that went because the job wrote more than `OUTPUT_KEPT_LINES`.
+        removed: The whole output went after `jobs.output_keep_days`.
+    """
+
+    lines: tuple[OutputLine, ...]
+    last: int = 0
+    dropped: int = 0
+    removed: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class JobDetails:
     """One job with its arguments, failed items and error (`type job`).
 
@@ -168,6 +218,7 @@ class JobDetails:
         failures: The failed items, at most `FAILURES_SHOWN`.
         error: Why it failed or stopped as a whole, for example its time limit.
         attempts: The attempts that failed before this one and were retried.
+        output: What its process wrote, with `--output`; else `None`.
     """
 
     job: JobSummary
@@ -175,6 +226,7 @@ class JobDetails:
     failures: tuple[ItemFailure, ...]
     error: JobFailure | None = None
     attempts: tuple[JobAttempt, ...] = ()
+    output: JobOutput | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,6 +384,10 @@ class QueuedJob:
 
 FAILURES_SHOWN = 100
 CHANGES_SHOWN = 100
+# The newest lines a job keeps of its output; older ones go (DAT-17).
+OUTPUT_KEPT_LINES = 10_000
+# Characters of one output line; a longer one is cut into pieces of this size.
+OUTPUT_LINE_CHARS = 4_000
 
 # The pauses before the 2nd, 3rd … attempt of a job that failed with exit code 4; later
 # attempts wait as long as the last.
@@ -430,6 +486,23 @@ class CommandRuns:
     count: int
     seconds: float
     longest: float
+
+
+@dataclass(frozen=True, slots=True)
+class EndedHour:
+    """The jobs that ended in one hour, by how they ended (the status page's chart, UI-13).
+
+    Attributes:
+        hour: The start of the hour, UTC.
+        finished: Ended without a failure.
+        failed: Ended with a failed item or an exit code other than 0.
+        stopped: Stopped by a user, a time limit or the queue.
+    """
+
+    hour: datetime
+    finished: int
+    failed: int
+    stopped: int
 
 
 @dataclass(frozen=True, slots=True)

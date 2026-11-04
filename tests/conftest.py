@@ -17,8 +17,9 @@ from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.kernel.settings import LogSettings, Settings, UiSettings
-from app.platform.config import load_app_config
+from app.platform.config import AppConfig, load_app_config
 from app.platform.log import context_fields
+from app.platform.settings_definition import Definition, load_definition, load_schema
 from web_client import WebFactory, web_factory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,10 +37,20 @@ def logged(caplog: pytest.LogCaptureFixture, event: Event) -> dict[str, object]:
     return context_fields(record)
 
 
+def shipped_definition() -> Definition:
+    """The shipped settings definition, config/settings/settings.xml."""
+    folder = ROOT / "config" / "settings"
+    return load_definition(folder / "settings.xml", load_schema(folder / "settings.xsd"))
+
+
+def shipped_config() -> AppConfig:
+    """The shipped configuration: app_config.yaml with the settings definition."""
+    return load_app_config(ROOT / "config" / "backend" / "app_config.yaml", shipped_definition())
+
+
 def settings_with(log: LogSettings, ui: UiSettings) -> Settings:
-    """The shipped defaults of app_config.yaml with other log and UI settings."""
-    defaults = load_app_config(ROOT / "config" / "backend" / "app_config.yaml").defaults
-    return replace(defaults, log=log, ui=ui)
+    """The shipped defaults with other log and UI settings."""
+    return replace(shipped_config().defaults, log=log, ui=ui)
 
 
 @dataclass(frozen=True)
@@ -61,15 +72,9 @@ class Answer(io.StringIO):
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
     """The program from this repository with empty volumes in a temporary folder."""
-    for name in ("data", "backups", "secrets", "storage"):
+    for name in ("data", "secrets", "storage"):
         (tmp_path / name).mkdir()
-    return AppPaths(
-        ROOT,
-        tmp_path / "data",
-        tmp_path / "backups",
-        tmp_path / "secrets",
-        storage=tmp_path / "storage",
-    )
+    return AppPaths(ROOT, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
 
 
 @pytest.fixture

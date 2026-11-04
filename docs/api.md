@@ -8,9 +8,13 @@ cases. The complete reference is the OpenAPI document: `/api/openapi.json` in th
 ## Signing in
 
 The API uses the session of the web interface: sign in at `/login`, then send the session cookie with every call.
+The sign-in page itself calls `POST /api/v1/sign-in` and the steps after it, the setup page `POST /api/v1/setup`
+and its neighbours; these work without a session, with the CSRF token, and failed attempts answer `429` with
+`Retry-After`.
 Every changing call (`POST`, `DELETE`) also sends the CSRF token from the cookie `<program>_csrf` as the header
-`X-CSRFToken`. Without a session every address below `/api/` answers `401`; the API never redirects to the sign-in
-page.
+`X-CSRFToken`. Without a session every other address below `/api/` answers `401`, whose header
+`X-Aquarium-Signed-Out` says why (`signed-out`, `expired`, `password`, `removed`); the API never redirects to the
+sign-in page.
 
 Accounts have two roles: every signed-in account may call commands of the levels `read` and `operate`,
 administrators also those of the level `admin`.
@@ -96,7 +100,9 @@ with `Retry-After`. The OpenAPI document names the limit of each command as `cal
 
 Reading answers carry an `ETag`; a call with `If-None-Match` and the same value answers `304` without a body.
 `GET /api/v1/events` (administrators) returns the newest events, oldest first, and `last`; pass `last` as `after`
-to get only what is new.
+to get only what is new. `GET /api/v1/activity` (every account) does the same for the last 24 hours as the worker
+process measured them once a minute: memory, the stage of the emergency mode, jobs running and waiting, requests;
+`after` is the time `last` gave, with its zone. A minute without a measurement is missing.
 
 ## Long-running commands
 
@@ -106,12 +112,43 @@ the job's state (`queued`, `running`, then `finished`, `failed`, `stopped` or `i
 command's `result` as `--json` writes it, or its `error`; poll it with `If-None-Match`. A dry run answers at once with
 `200`. `POST /api/v1/stop/job` stops a job.
 
+`GET /api/v1/jobs/7/output` returns what the job's process wrote, line by line with its stream (`stdout`, `stderr`),
+oldest first, and `last`; pass `last` as `after` while the job runs. `dropped` counts older lines that are no longer
+kept (a job keeps its newest 10 000), `removed` says that the whole output went after `jobs.output_keep_days`. Only
+the account that queued the job and administrators read it (`403` for others); `type job --output` gives the same.
+`dir job --ended-after <time> --ended-before <time>` lists the jobs that ended in a span, as the status page's chart
+leads to them.
+
 ## Texts and session
 
-`GET /api/v1/texts` returns every text of the interface's language with its placeholders, for the Vue app.
-`GET /api/v1/session` tells who is signed in (`account.name`, `account.admin`, `account.theme`), the program's name
-and version, and
-whether it runs in development mode; the Vue app reads it first.
+`GET /api/v1/texts` returns every text in the language of the signed-in account with its placeholders, for the Vue
+app; every message of the API follows that language too. `GET /api/v1/session` tells who is signed in
+(`account.name`, `account.admin`, `account.theme`, `account.language`, and `account.two_factor`: whether the second
+factor is on, `null` without two-factor sign-in), the program's name and version, and whether it runs in development
+mode; the Vue app reads it first. `GET /api/v1/settings/definition` returns the settings users change
+(`config/settings/settings.xml`) as JSON, made from the definition on every call: the settings and account pages
+build their fields from it. `GET /api/v1/about` (every account) returns what the page "About" shows: the program's
+name, version, description, repository and license, the Aquarium template it is built with, Python, the architecture
+and the banner (`src/app/banner.txt`).
+
+## Web vitals
+
+The Vue app measures its Core Web Vitals and sends them when its page hides: `POST /api/v1/vitals` with
+`{"vitals": [{"name": "LCP", "value": 1840.5, "rating": "good"}]}`, at most 20 values, `name` one of `CLS`, `FCP`,
+`INP`, `LCP`, `TTFB`, `rating` one of `good`, `needs-improvement`, `poor`, `value` in milliseconds (`CLS` its score)
+from 0 to 3 600 000. Every signed-in account may report; the answer is `204`. They count for `/metrics` and
+`dir metric`.
+
+## Errors of the interface
+
+What no view of the Vue app caught goes to the program's log: `POST /api/v1/errors` with
+`{"errors": [{"kind": "vue", "message": "…", "stack": "…", "page": "/app/jobs"}]}`, at most 5 errors, `kind` one of
+`vue` (Vue's error handler), `error` (an uncaught error of the page), `rejection` (a promise rejected without a
+handler), `message` at most 500 characters, `stack` at most 4000, `page` the path, at most 200 and starting with `/`.
+Every signed-in account may report. Each error becomes the event `browser_error` with an error ID; the answer
+`{"schema_version": 1, "error_ids": ["E-3F9A"]}` gives them in order, and the app shows them. Addresses in the
+message, stack trace and path lose their query string and fragment. A process logs at most 60 such errors a minute;
+the others get `null` and one warning `browser_errors_dropped`.
 
 ## In the browser
 

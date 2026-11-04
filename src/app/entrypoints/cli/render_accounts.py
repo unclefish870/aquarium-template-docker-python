@@ -58,4 +58,13 @@ def render_preferences(report: PreferencesReport, t: Translator) -> list[str]:
         The lines for stdout.
     """
     theme = t.text(f"accounts.themes.{report.theme.value}")
-    return [t.text("accounts.theme", user=report.name, theme=theme)]
+    origin = {p: t.text(f"accounts.{'own' if p in report.own else 'inherited'}") for p in _CHOICES}
+    return [
+        t.text("accounts.theme", user=report.name, theme=theme) + " " + origin["theme"],
+        t.text("accounts.language", user=report.name, language=report.language)
+        + " "
+        + origin["language"],
+    ]
+
+
+_CHOICES = ("theme", "language")

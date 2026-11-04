@@ -28,6 +28,7 @@ from app.modules.jobs import (
     JobState,
     QueuedJob,
     QueueStore,
+    ReadOutput,
     SubmitJob,
     retried,
     retry_pause,
@@ -54,6 +55,7 @@ class JobQueue:
         ready: Tells whether the program database is at the program's version, so that a command
             that works on data of any version can go through the queue (DAT-04).
         interruption: Ctrl+C while the CLI waits.
+        read_output: Reads a job's output for its account or an administrator (the API).
     """
 
     submitter: SubmitJob
@@ -64,6 +66,7 @@ class JobQueue:
     instance_lock: Path
     ready: Callable[[], bool]
     interruption: Interruption
+    read_output: ReadOutput
 
     def submit(
         self,

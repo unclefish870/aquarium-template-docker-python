@@ -40,7 +40,8 @@ tests.
 | Purpose | Tool | Rule of use / not for | Kind |
 | --- | --- | --- | --- |
 | Program type | web interface, CLI, HTTP API and MCP (UI-01) | always; there are no CLI-only programs | base |
-| Base image and runtime | `debian:13-slim` by digest, Python from python-build-standalone (CTR-02, CTR-03) | missing system parts as `.deb` from the toolchain | base |
+| Base image and runtime | `debian:13-slim` by digest, Python from python-build-standalone (CTR-02, CTR-03) | missing system parts as Debian packages from a fixed snapshot (CTR-05) | base |
+| Packages | uv for Python (`uv.lock`), npm for the frontend (`package-lock.json`), each with checksums and 5 days of waiting time (CTR-05, REL-02) | add, update and remove only with them, in the dev container; never pip | base |
 | Processes | one container; `serve` is PID 1 and supervises the web server and the worker process (UI-02) | the processes talk only through the database | base |
 | HTTP server | Granian (WSGI) (UI-02) | 2–4 workers by measured cores, up to 32 threads each | base |
 | Web framework | Django (UI-04) | its ORM only for accounts, sessions and sign-in protection | base |
@@ -53,6 +54,7 @@ tests.
 | Background work | own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) as the API in program code | fair slots by the container's offer, retries, time limit; no setting for how many | base |
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | building block `parallel` |
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
+| Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
 | Internal data | SQLite (`program.sqlite`, `web.sqlite`) | the program's own information first in the database | base |
 | Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | building block `tinydb` |
 | Reference data | reference database from CSV seeds (DAT-09) | – | building block `reference-db` |
@@ -60,34 +62,39 @@ tests.
 | Passwords | Django (scrypt), catalog commands with secret arguments (SEC-09) | never through MCP, only in a `POST` body | base |
 | Two-factor sign-in | TOTP of its own, QR code with `segno` (SEC-09) | the user decides in planning | building block `two-factor` |
 | Backup | `backup`, schedule as a preset entry (BAK) | internal data; working data only on request | base |
-| Measuring | `/metrics`, load test in the full gate | – | base |
+| Measuring | `/metrics`, `dir metric`, the Core Web Vitals of the app with `web-vitals`, load test in the full gate | the browser reports fixed names only (LOG-13) | base |
 | Tests | pytest, Hypothesis, Vitest with MSW, Playwright, mutmut (QUA-09) | – | base |
 
 **Interface**
 
 | Purpose | Tool | Rule of use / not for | Kind |
 | --- | --- | --- | --- |
-| Server pages | Django templates with Bootstrap and **htmx, always** (UI-03) | only setup, sign-in (with the two-factor step), sign-out and the error pages 403, 404, 500, 503 | base |
+| Islands | Vue islands of their own bundle on Tabler's centred page, framed by Django (UI-03) | only setup, sign-in (with the two-factor step) and signed out; the app's components, no other code of the app, never htmx | base |
+| Server pages | Django templates on Tabler's centred page and **htmx, always** (UI-03) | only the error pages 400, 403, 404, 405, 500 and the maintenance page 503, from memory without database or session | base |
 | Program interface | Vue 3, TypeScript, Vue Router with typed routes, Pinia (UI-05) | Pinia only for interface state | base |
 | Build | Vite (UI-10) | hashed names and manifest; `dev` with hot reload in development | base |
-| Styling | Bootstrap 5.3 through Sass, tokens from `ui.json` at build (UI-06, UI-11) | never Bootstrap's JavaScript; utilities only for spacing, alignment and grid | base |
-| Components | BootstrapVueNext (UI-07) | own components only where it has none | base |
+| Styling | Tabler's Sass with the Bootstrap 5.3 it ships, tokens from `ui.json` at build (UI-06, UI-11) | only the parts in `frontend/src/styles/_tabler.scss`; never Tabler's or Bootstrap's JavaScript, Tabler's icons, extra stylesheets or theme settings; utilities only for spacing, alignment and grid | base |
+| Layout | Tabler's vertical sidebar, header, page header and body and footer as the app's frame (`frontend/src/app/frame/`); every view starts with `PageHeader` | no other of Tabler's layouts | base |
+| Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free licence, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
+| Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | own components only where neither has one | base |
 | Server state | Pinia Colada over the generated client (UI-08) | no hand-written `fetch`, no axios | base |
 | Forms | own `useForm` with Zod 4, schemas generated from the catalog (UI-08) | the server stays authoritative | base |
 | Data tables | TanStack Table | every interactive table; plain display stays `<table>` | base |
 | Long lists | TanStack Virtual | from about 200 rows, and log views | base |
-| Search in the browser | Fuse.js | only small lists already loaded (command palette, navigation, settings); data search on the server | base |
+| Search in the browser | Fuse.js | only small lists already loaded (command palette, `ComboBox`, navigation, settings); data search on the server | base |
 | Behaviour | VueUse 14.2 `core`; `integrations` only for `useSortable` and what BootstrapVueNext needs (UI-09) | `useFetch`, `useAxios`, `useEventSource` never; `useStorage` only for device comfort | base |
-| Motion | AutoAnimate for lists, Vue `<Transition>` for single elements | off with `prefers-reduced-motion` | base |
-| Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on Django pages | the only icon set | base |
+| Code and longer text | CodeMirror 6 in the own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
+| Password strength | zxcvbn-ts with the common and German dictionaries, loaded on use (`PasswordStrength`) | a hint while one types; the server's password rules decide | base |
+| Motion | AutoAnimate for lists, Vue `<Transition>` for single elements, Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter) | off with `prefers-reduced-motion` | base |
+| Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on the error and maintenance pages | the only icon set | base |
 | Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
 | Keyboard navigation | command palette (Ctrl+K) from the views of the router, the catalog's commands they offer and the frame's actions, filtered by permission; shortcuts registered in one place, help with `?` | a command with arguments opens its view, the palette never runs it | base |
 | Theme | light, dark or system per account, stored on the server (`edit preference`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
 | Connection and new versions | the notice "no connection, reconnecting" while `/health` does not answer, and "new version, reload" when the session reports another version | never an automatic reload | base |
-| Loading state | skeletons (Bootstrap placeholders) | no spinners for page content | base |
-| Avatars | initials from the tokens | – | base |
-| Installable app | web app manifest with icons and shortcuts; service worker from vite-plugin-pwa (Workbox) | only the app's shell, never API, sign-in or error pages; a new version on the user's reload; no Web Push; no second service worker | building block `installable-app` |
+| Loading state | skeletons: `SkeletonLines` on Bootstrap's placeholders | no spinners for page content | base |
+| Avatars | initials on a colour of the palette of `ui.json`: `InitialsAvatar`, `AvatarStack` | no pictures | base |
+| Installable app | web app manifest with icons and shortcuts; service worker from vite-plugin-pwa (Workbox) | only the app's shell: the build's files, and the page from the server first (its CSP nonce), the last one kept for offline; never API, sign-in or error pages; a new version on the user's reload; no Web Push; no second service worker | building block `installable-app` |
 | Date, time, colour, range input | native `<input>` elements | no picker library | base |
 | Contrast | measured in the browser over the workbench; start check of `ui.json` (UI-14) | – | base |
 | Workbench | the style guide `/app/styleguide`, development mode only (UI-12) | – | base |
@@ -100,6 +107,26 @@ tests.
 | Guided tour | driver.js | the tour after setup | building block `tour` |
 | Moment of success | canvas-confetti | only at the end of long actions the user started; off with reduced motion | building block `confetti` |
 | Sounds and speech | native Web Audio and Speech, one composable | opt-in per user, off by default | building block `feedback` |
+
+**Interface components** (`frontend/src/components/`): each wraps one of Tabler's parts (UI-06, UI-07). Views and
+program code use the component, never the part's classes.
+
+| Component | Tabler's part | Rule of use |
+| --- | --- | --- |
+| `PageHeader` | `page-header`: pretitle, title, actions in a `btn-list` | the head of every view, its one `<h1>` |
+| `StatCard` | card with `subheader` and a large figure | a figure of the status or a metric; a sparkline in its slot `chart` (block `charts`) |
+| `StatusDot`, `StatusBadge` | `status-dot`, badge `bg-*-lt` | a state: jobs, worker, connection, roles, tags; the text says it, the colour only repeats it |
+| `EmptyState` | `empty` | every list or view without content, never a blank space |
+| `StepsBar` | `steps` | a process in order: setup, two-factor setup, restore |
+| `TimelineList` | `timeline` | what happened, newest first: audit, events, the course of a job |
+| `KeyValueGrid` | `datagrid` | facts as name and value: "About", job details, system profile |
+| `TileCard` | `card-status-top` and `-start`, `ribbon`, `card-link` | a card that needs attention, is new, or leads to a view |
+| `InitialsAvatar`, `AvatarStack` | `avatar`, `avatar-list-stacked` | accounts |
+| `ComboBox` | BootstrapVueNext's `BAutocomplete` with Tabler's tags | a choice from many, one value or several as chips; a single choice that may stay empty offers an option for that |
+| `SkeletonLines` | Bootstrap's placeholders | the loading state of page content |
+
+Tabler's styles for forms, tables (`card-table`, `table-vcenter`), `kbd`, `hr-text`, `markdown` and the theme switch
+(`switch-icon`) apply to BootstrapVueNext's components and to plain elements; they need no component.
 
 The exact versions are in `targets.toml` and the lock files; the package changes only with a standards release.
 
@@ -188,9 +215,14 @@ without recommendation from the template:
 2. It chooses the smallest maintained tool that fits (PRI-12), never a blocked tool (STK-07).
 3. It records an ADR: the purpose, why no package tool covers it (with the estimated effort when it is a question of
    effort), the license class (LIC-02), the consequences for architectures, image size and maintenance.
-4. The tool enters the toolchain like any other (PRI-15, REL-02) and follows STK-04.
+4. The tool enters the project like any other: as a package in a lock file, or as a program with its SHA-256 in
+   `targets.toml` (PRI-15, REL-02, REL-03); it follows STK-04.
 5. Tool and rule of use go into the project's purpose table in `docs/architecture.md`, so the next agent uses it the
    same way.
+
+A further part of Tabler is no new tool: its line goes into `frontend/src/styles/_tabler.scss`, the agent wraps it in
+a component with a workbench section and a test, and adds the component with its rule of use to the project's
+purpose table (UI-06). No other library is added for a pattern that Tabler has.
 
 **Why.** No template can foresee every program's needs. Free extension within fixed rules keeps agents able to build
 what is needed, while the record keeps the extension visible and consistent.
@@ -210,11 +242,11 @@ that breaks security, the CSP or the architecture, (3) a tool with a license pro
 `config/build/blocked.toml` with the reason for each entry; a structural test checks what the program uses directly
 against it (the imports in `src/`, `scripts/` and `tests/`, the dependencies in `frontend/package.json`) and names the
 package tool or the reason on a hit. A blocked tool that comes only as a dependency of a package tool (Uvicorn and
-Starlette under the MCP SDK) is no hit; the program never uses it itself.
+Starlette under the MCP SDK, `@popperjs/core` under Tabler) is no hit; the program never imports it itself.
 
 | Reason | Tools |
 | --- | --- |
-| styling or components twice | Bulma, Tailwind, Pico, Element Plus, Naive UI, Vuetify, Quasar, PrimeVue, Oruga, Buefy, Headless UI, Shoelace and Web Awesome, Bootstrap's JavaScript (`data-bs-*`), `@popperjs/core`, Font Awesome, Bootstrap Icons |
+| styling or components twice | Bulma, Tailwind, Pico, Element Plus, Naive UI, Vuetify, Quasar, PrimeVue, Oruga, Buefy, Headless UI, Shoelace and Web Awesome, Bootstrap's JavaScript (`data-bs-*`), `@popperjs/core`, the package `bootstrap` (Tabler ships its own), Tabler's JavaScript (`@tabler/core/dist/js`), Tabler Icons (`@tabler/icons`, `-vue`, `-webfont`), Tabler's extra stylesheets (`tabler-vendors`, `-flags`, `-payments`, `-socials`, `-themes`, `-props`, `-marketing`) and theme attributes (`data-bs-theme-primary`, `-base`, `-radius`, `-font`), Font Awesome, Bootstrap Icons |
 | data, API or forms twice | axios, ky, vue-i18n, pinia-plugin-persistedstate, FormKit, vee-validate, Inertia, Django Ninja, Django REST Framework, openapi-typescript |
 | interface twice | Chart.js, ApexCharts, Unovis, vue-sonner, Vue Toastification, Notivue, SweetAlert2, hotkeys.js, vue-draggable-plus, grid-layout-plus |
 | jobs or schedules twice | Celery, Huey, django-q2, RQ, Dramatiq, APScheduler, schedule, django-tasks, django-tasks-db |

@@ -27,6 +27,7 @@ from app.entrypoints.cli.render_jobs import (
     render_stop,
 )
 from app.entrypoints.cli.render_protection import render_undo  # aquarium:block data-protection
+from app.entrypoints.cli.render_records import render_audit_list, render_metric_list
 from app.entrypoints.cli.render_schedules import render_schedule, render_schedule_list
 
 # aquarium:begin block two-factor
@@ -35,7 +36,15 @@ from app.entrypoints.cli.render_two_factor import render_two_factor, render_two_
 # aquarium:end block two-factor
 from app.kernel.settings import Source
 from app.modules.example import FileEntry, FileList  # aquarium:block example
-from app.modules.system import HealthReport, ServerStatus, SettingsView, StatusReport
+from app.modules.system import (
+    HealthReport,
+    LastDay,
+    ServerStatus,
+    SettingsExport,
+    SettingsImport,
+    SettingsView,
+    StatusReport,
+)
 from app.platform.i18n import Translator
 
 type Renderer = Callable[[Any, Translator], list[str]]
@@ -60,6 +69,34 @@ def render_settings(view: SettingsView, t: Translator) -> list[str]:
         lines.append(line)
     if view.changed:
         lines.append(t.text("settings.saved"))
+    return lines
+
+
+def render_export(report: SettingsExport, t: Translator) -> list[str]:
+    """`export setting`: the document and how many values it holds."""
+    key = "settings.exported" if report.written else "settings.export_planned"
+    return [t.text(key, values=report.values, file=report.file)]
+
+
+def render_import(report: SettingsImport, t: Translator) -> list[str]:
+    """`import setting`: how many values apply, every change, then every value left out and why."""
+    key = "settings.imported" if report.changed else "settings.import_planned"
+    lines = [t.text(key, values=report.values, file=report.file)]
+    for change in report.changes:
+        value = change.value
+        whom = " ".join(part for part in (value.scope, value.subject) if part)
+        lines.append(
+            "  "
+            + t.text(
+                "settings.change", whom=whom, key=value.key, before=change.before, after=value.value
+            )
+        )
+    for skipped in report.skipped:
+        value = skipped.value
+        whom = " ".join(part for part in (value.scope, value.subject) if part)
+        lines.append(
+            "  " + t.text("settings.skipped", whom=whom, key=value.key, reason=skipped.reason)
+        )
     return lines
 
 
@@ -106,7 +143,30 @@ def render_status(report: StatusReport, t: Translator) -> list[str]:
         parts = ", ".join(f"{part.name} {units.size_text(part.size)}" for part in report.data)
         total = units.size_text(sum(part.size for part in report.data))
         lines.append(t.text("status.data", total=total, parts=parts))
-    return [*lines, *_server_lines(report.server, t)]
+    return [*lines, *_server_lines(report.server, t), *_last_day_lines(report.last_day, t)]
+
+
+def _last_day_lines(day: LastDay, t: Translator) -> list[str]:
+    """The last 24 hours in two lines; the status page draws them as charts (UI-13)."""
+    if day.minutes:
+        memory = "?" if day.memory_peak is None else f"{day.memory_peak:.1f} %"
+        line = t.text(
+            "status.last_day",
+            minutes=day.minutes,
+            memory=memory,
+            stage="?" if day.stage_peak is None else day.stage_peak,
+            jobs=day.jobs_peak,
+            requests=day.requests,
+        )
+    else:
+        line = t.text("status.last_day_none")
+    jobs = t.text(
+        "status.jobs_day",
+        finished=sum(hour.finished for hour in day.jobs),
+        failed=sum(hour.failed for hour in day.jobs),
+        stopped=sum(hour.stopped for hour in day.jobs),
+    )
+    return [line, jobs]
 
 
 def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
@@ -181,8 +241,12 @@ def render_file(entry: FileEntry, t: Translator) -> list[str]:
 
 RENDERERS: dict[str, Renderer] = {
     "set": render_settings,
+    "export_setting": render_export,
+    "import_setting": render_import,
     "health": render_health,
     "status": render_status,
+    "dir_audit": render_audit_list,
+    "dir_metric": render_metric_list,
     "backup": render_backup,
     "dir_backup": render_backup_list,
     "verify": render_verify,

@@ -49,10 +49,10 @@ round of the skill (§4).
 11. Push, release, registry and repository settings only with permission. (GIT-10)
 12. Guided mode asks important decisions (W1–W7) and every fact or preference; the agent decides only expert
     questions and logs them at once. The block list applies in every mode. (AUT-02, AUT-03, AUT-08, PRI-09)
-13. The image brings everything: the build installs only from the toolchain with checksums (very large files directly
-    from their source in `fetch`); the container never downloads. On the host and in the development environment
-    install only with consent and only if the toolchain cannot do it. The host needs a Linux environment with Docker
-    and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
+13. The image brings everything: the build installs only what the lock files and `targets.toml` pin, with checksums and
+    5 days of waiting time for new versions; only `fetch` has network; the container never downloads. On the host and
+    in the development environment install only with consent and only if the project cannot do it otherwise. The host
+    needs a Linux environment with Docker and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
 14. Modular monolith: business modules with domain, application and adapters; other modules only through the public
     interface; import-linter enforces it. (ARC-02–ARC-05)
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
@@ -60,9 +60,12 @@ round of the skill (§4).
 17. The CLI is complete; one command catalog generates CLI, shell, MCP tools, the HTTP API with OpenAPI and the
     browser's types, help and `docs/cli.md`. One name per thing, lowercase, DOS verbs with fixed meanings; changing
     commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
-18. Every program has a web interface: Django pages only for sign-in and errors (Bootstrap, htmx), everything else one
-    Vue app over the API. `serve` supervises Granian and the worker process; no shared state in memory; all
-    background work and schedules go through the one queue. (UI-01–UI-05, CTR-15, ARC-01, DAT-10, DAT-16)
+18. Every program has a web interface: one Vue app over the API, outside it only three Vue islands for setup,
+    sign-in and signed out, and Django's error and maintenance pages with htmx. The look is Tabler's Sass on the
+    tokens of `ui.json`, used through the template's
+    components; never Tabler's or Bootstrap's JavaScript. `serve` supervises Granian and the worker process; no shared
+    state in memory; all background work and schedules go through the one queue. (UI-01–UI-07, CTR-15, ARC-01,
+    DAT-10, DAT-16)
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/data` volume, working data outside (`/storage` or an external database); backup is
@@ -92,7 +95,8 @@ round of the skill (§4).
 | Fast gates (every commit) | `scripts/gates fast` |
 | Full gates (milestone, release, closing) | `scripts/gates full` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
-| Update the toolchain | `scripts/update_toolchain update` |
+| Add or update a package (dev container) | `uv add <name>==<version>`, `npm install --save-exact <name>@<version>` |
+| Update Python, the tools, the browser, the Debian snapshot | `scripts/update_toolchain update` |
 | Update the Aquarium standards | `scripts/update_standards` |
 
 Scripts start on the host and run their Python parts in the dev container (CTR-11, QUA-14). How AI agents find the

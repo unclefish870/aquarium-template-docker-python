@@ -4,8 +4,11 @@
 import { useMutation, useQueryCache } from "@pinia/colada";
 import { useStorage } from "@vueuse/core";
 import { editPreference, keys, type Session } from "../api/generated";
+import { LAST_THEME } from "../last-theme";
 import { problem, useFeedback } from "./feedback";
+import { readAgain } from "./polling";
 import type { UseTexts } from "./session";
+import { tellTabs } from "./tabs";
 
 export type Theme = Session["account"]["theme"];
 
@@ -16,7 +19,7 @@ export const THEMES: readonly Theme[] = ["light", "dark", "system"];
  * the account chose, instead of flashing the device's.
  */
 export function useLastTheme() {
-  const stored = useStorage<string>("aquarium.theme", "system");
+  const stored = useStorage<string>(LAST_THEME, "system");
   return {
     get: (): Theme =>
       (THEMES as readonly string[]).includes(stored.value) ? (stored.value as Theme) : "system",
@@ -26,12 +29,20 @@ export function useLastTheme() {
   };
 }
 
-/** Shows the theme on the page. */
+/**
+ * Shows the theme on the page, and in the colour of the browser's frame (`theme-color`, block installable-app): the
+ * page's head names one per device setting; with the account's choice both take the background of the chosen one.
+ */
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
   if (theme === "system") {
     delete root.dataset.bsTheme;
   } else {
     root.dataset.bsTheme = theme;
+  }
+  const background = getComputedStyle(root).getPropertyValue("--color-background").trim();
+  for (const meta of root.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.dataset.device ??= meta.content;
+    meta.content = theme === "system" || background === "" ? meta.dataset.device : background;
   }
 }
 
@@ -46,7 +57,8 @@ export function useThemeChoice(t: UseTexts["t"]) {
     mutation: (theme: Theme) => editPreference({ theme }),
     onSuccess: async (report) => {
       applyTheme(report.theme);
-      await cache.invalidateQueries({ key: keys.session() });
+      await readAgain(cache, keys.session());
+      tellTabs({ kind: "preferences" });
     },
   });
 

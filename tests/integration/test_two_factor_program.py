@@ -23,6 +23,10 @@ from web_client import Web, WebFactory
 type Cli = Callable[..., Run]
 ANNA = Requester("anna", admin=False)
 
+# The second step of the sign-in island and the setup an administrator must do (sign_in.py).
+CODE_STEP = "/api/v1/sign-in/code"
+ENROLL_STEP = "/api/v1/sign-in/enroll"
+
 
 def _start(paths: AppPaths) -> Application:
     return Bootstrap(paths, {}).start(StartOptions(None, None, check_volume=False))
@@ -35,7 +39,8 @@ def test_an_account_sets_up_its_second_factor_and_the_terminal_removes_it(
     app = _start(paths)
     setup = app.actions["new_two-factor"](requester=ANNA)
     assert isinstance(setup, TwoFactorSetup)
-    assert setup.qr_svg.startswith("<svg")
+    assert setup.qr_side > 21  # with the quiet zone
+    assert re.fullmatch(r"(M\d+ \d+h1v1h-1z)+", setup.qr_path)
     secret = _decoded(setup.secret)
     code = totp.code_at(secret, totp.step_of(time.time()))
     report = app.actions["edit_two-factor"](code, requester=ANNA)
@@ -92,35 +97,37 @@ def test_an_account_with_a_second_factor_signs_in_with_its_code(
     secret, _ = _enable(browser)
     clock = [1000.0]
     browser.site.throttle = LoginThrottle(DatabaseThrottleStore(), clock=lambda: clock[0])
-    first = browser.sign_in()
-    assert first.status_code == 200
-    assert '<input type="hidden" name="step" value="code">' in first.text
-    assert browser.client.get("/status").status_code == 302  # not signed in yet
-    assert browser.post("/login", {"step": "code", "code": "000000"}).status_code == 401
+    first = browser.sign_in(next="/app/jobs")
+    assert (first.status_code, first.json()["step"]) == (200, "code")
+    assert browser.client.get("/app/").status_code == 302  # not signed in yet
+    wrong = browser.call(CODE_STEP, {"code": "000000"})
+    assert (wrong.status_code, wrong.json()["error"]["argument"]) == (401, "code")
     assert logged(events, Event.LOGIN_FAILED) == {"client": "127.0.0.1", "form": "second_factor"}
     # The right password again does not start the wrong codes' count anew.
     clock[0] += 10
     browser.sign_in()
-    browser.post("/login", {"step": "code", "code": "000000"})
+    browser.call(CODE_STEP, {"code": "000000"})
     clock[0] += 1
     assert browser.site.throttle.wait("127.0.0.1") == 1  # the second failure waits 2 s
     clock[0] += 100
-    browser.sign_in()
-    signed_in = browser.post("/login", {"step": "code", "code": _code(secret, later=1)})
-    assert signed_in["Location"] == "/app/"
+    browser.sign_in(next="/app/jobs")
+    signed_in = browser.call(CODE_STEP, {"code": _code(secret, later=1)})
+    assert signed_in.json()["step"] == "done"
+    assert signed_in.json()["next"] == "/app/jobs"
     assert logged(events, Event.LOGIN_SUCCEEDED) == {"client": "127.0.0.1", "user": "anna"}
-    assert browser.client.get("/status").status_code == 200
+    assert browser.client.get("/app/").status_code == 200
+    assert browser.client.get("/api/v1/session").json()["account"]["two_factor"] is True
 
 
 def test_a_recovery_code_signs_in_once(web: WebFactory, events: pytest.LogCaptureFixture) -> None:
     browser = web()
     _, codes = _enable(browser)
     browser.sign_in()
-    assert browser.post("/login", {"step": "code", "code": codes[0].upper()}).status_code == 302
+    assert browser.call(CODE_STEP, {"code": codes[0].upper()}).json()["step"] == "done"
     assert logged(events, Event.RECOVERY_CODE_USED) == {"user": "anna", "left": 9}
     other = browser.browser()
     other.sign_in()
-    assert other.post("/login", {"step": "code", "code": codes[0]}).status_code == 401
+    assert other.call(CODE_STEP, {"code": codes[0]}).status_code == 401
 
 
 def test_the_second_step_waits_only_a_few_minutes(web: WebFactory) -> None:
@@ -128,20 +135,18 @@ def test_the_second_step_waits_only_a_few_minutes(web: WebFactory) -> None:
     from app.entrypoints.web.sign_in import PENDING_SECONDS  # noqa: PLC0415 - after setup
 
     secret, _ = _enable(browser)
-    assert browser.post("/login", {"step": "code", "code": _code(secret)}).status_code == 401
+    without = browser.call(CODE_STEP, {"code": _code(secret)})
+    assert (without.status_code, without.json()["error"]["argument"]) == (401, None)
     browser.sign_in()
     session = browser.client.session
     pending = session["aquarium_sign_in"]
-    late_at = pending["at"] - PENDING_SECONDS - 1
-    session["aquarium_sign_in"] = {**pending, "at": late_at, "next": "/app/events"}
+    session["aquarium_sign_in"] = {**pending, "at": pending["at"] - PENDING_SECONDS - 1}
     session.save()
-    late = browser.post("/login", {"step": "code", "code": _code(secret, later=1)})
-    assert late.status_code == 401
-    assert "The sign-in took too long." in late.text
-    assert 'name="password"' in late.text
-    # Signing in again still goes where the first sign-in was going.
-    assert '<input type="hidden" name="next" value="/app/events">' in late.text
-    assert browser.client.get("/status").status_code == 302
+    late = browser.call(CODE_STEP, {"code": _code(secret, later=1)})
+    error = late.json()["error"]
+    assert (late.status_code, error["argument"]) == (401, None)
+    assert error["message"] == "The sign-in took too long. Start again with your password."
+    assert browser.client.get("/app/").status_code == 302
 
 
 def test_an_administrator_sets_it_up_at_the_sign_in_when_it_is_required(
@@ -149,28 +154,20 @@ def test_an_administrator_sets_it_up_at_the_sign_in_when_it_is_required(
 ) -> None:
     """SEC-09 with `web.two_factor_admins`: no session before the second factor is on."""
     browser = web(accounts=("anna", "ben"), two_factor_admins=True)
-    assert browser.browser().sign_in("ben")["Location"] == "/app/"  # no administrator
-    first = browser.sign_in()
-    assert first.status_code == 200
-    assert '<svg viewBox="0 0 ' in first.text
-    found = re.search(r"<p><code>([A-Z2-7]+)</code></p>", first.text)
-    assert found
-    secret = _decoded(found[1])
-    assert browser.client.get("/status").status_code == 302
-    htmx = {"HTTP_HX_REQUEST": "true"}
-    wrong = browser.post("/login", {"step": "enroll", "code": "000000"}, **htmx)
-    assert wrong.status_code == 401
-    assert ('<form id="enroll-code"' in wrong.text, "<svg viewBox" in wrong.text) == (True, False)
+    assert browser.browser().sign_in("ben").json()["step"] == "done"  # no administrator
+    first = browser.sign_in().json()
+    assert first["step"] == "enroll"
+    assert first["qr"]["side"] > 20
+    assert first["qr"]["path"].startswith("M")
+    secret = _decoded(first["secret"])
+    assert browser.client.get("/app/").status_code == 302
+    wrong = browser.call(ENROLL_STEP, {"code": "000000"})
+    assert (wrong.status_code, wrong.json()["error"]["argument"]) == (401, "code")
     assert logged(events, Event.LOGIN_FAILED)["form"] == "two_factor_setup"
     browser.site.throttle.succeeded("127.0.0.1")
-    right = browser.post("/login", {"step": "enroll", "code": _code(secret)}, **htmx)
-    assert (right.status_code, right["HX-Retarget"], right["HX-Reselect"]) == (
-        200,
-        "#sign-in",
-        "#sign-in",
-    )
-    assert right.text.count("<li><code>") == totp.RECOVERY_CODES
-    assert browser.client.get("/status").status_code == 200
+    right = browser.call(ENROLL_STEP, {"code": _code(secret)}).json()
+    assert (right["step"], len(right["recovery_codes"])) == ("recovery", totp.RECOVERY_CODES)
+    assert browser.client.get("/app/").status_code == 200
     assert logged(events, Event.TWO_FACTOR_ENABLED) == {"user": "anna"}
     later = browser.browser().sign_in()
-    assert '<input type="hidden" name="step" value="code">' in later.text
+    assert later.json()["step"] == "code"

@@ -1,5 +1,5 @@
-# What the project is: metadata, version, repository description and tool configuration (FMT-04).
-# Dependencies are not listed here but in requirements.txt and requirements-dev.txt (FMT-14).
+# What the project is: metadata, version, dependencies, repository description and tool configuration (FMT-04).
+# The direct dependencies are pinned here with ==; uv.lock pins every package with the SHA-256 of its files (FMT-14).
 
 [project]
 name = "aquarium"
@@ -10,9 +10,67 @@ requires-python = "==3.14.*"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Andreas Manz [unclefish870]" }]
+# What the program needs at runtime; the building blocks of each package are in config/build/blocks.toml.
+dependencies = [
+    "adaptive-concurrency==0.1.1",
+    "apprise==2.0.1",
+    "croniter==6.2.4",
+    "cryptography==50.0.2",
+    "defusedxml==0.7.1",
+    "django==6.1.2",
+    "granian==2.8.5",
+    "mcp==2.3.0",
+    "psutil==7.2.2",
+    "pyyaml==6.0.3",
+    "segno==1.6.6",
+    "tinydb==4.9.0",
+    "tzdata==2026.5",
+    "whitenoise==6.12.0",
+    "xmlschema==4.3.2",
+]
 
 [project.urls]
 Repository = "https://github.com/unclefish870/aquarium-template-docker-python"
+
+# What the dev stage needs on top: tests, linters, type checker, tools (never in the final image).
+[dependency-groups]
+dev = [
+    "certifi==2026.10.19",
+    "django-stubs==6.1.2",
+    "git-cliff==2.14.2",
+    "hypothesis==6.170.2",
+    "import-linter==2.15",
+    "linkify-it-py==2.2.0",
+    "mutmut==3.8.0",
+    "mypy==2.4.0",
+    "packaging==26.3",
+    "pip-audit==2.10.1",
+    "playwright==1.64.0",
+    "pre-commit==4.7.0",
+    "pytest==9.1.1",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.1",
+    "skills-ref==0.1.1",
+]
+
+# Python packages come from PyPI only, through uv.lock (CTR-05): resolved for Linux on the architectures of
+# [toolchain] in config/build/targets.toml (forced duplicate, kept equal by a consistency test), only wheels, and only
+# versions published at least 5 days ago, so that a compromised release is usually found and pulled before it reaches
+# a build (REL-02). A security fix may skip the wait for one package with exclude-newer-package.
+[tool.uv]
+package = false
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
+exclude-newer = "5 days"
+no-build = true
+python-preference = "only-system"
+python-downloads = "never"
 
 # The languages of the documents (DOC-06): ["en"], ["en", "de"] or ["de"]; the structural test checks every document.
 [tool.app.docs]
@@ -174,6 +232,7 @@ modules = [
 [tool.mutmut]
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
-# Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json.
-also_copy = ["config/", "data/", "scripts/", "frontend/src/styles/"]
+# Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json;
+# .git/, so that the copy counts as the dev checkout and the program skips the mount check of /storage (CTR-13).
+also_copy = ["config/", "data/", "scripts/", "frontend/src/styles/", ".git/"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]

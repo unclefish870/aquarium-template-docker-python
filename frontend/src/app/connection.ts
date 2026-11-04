@@ -10,6 +10,7 @@ import { defineStore } from "pinia";
 import { onScopeDispose, ref, watch } from "vue";
 import { healthy, onReached } from "../api/http";
 import type { Texts } from "../texts";
+import { readAgain } from "./polling";
 
 export const FIRST_TRY = 2_000;
 export const LAST_TRY = 30_000;
@@ -74,7 +75,7 @@ export function useConnectionWatch(): void {
       if (connection.lost) {
         connection.lost = !(await healthy());
       } else if (connection.maintenance) {
-        await cache.invalidateQueries();
+        await readAgain(cache);
       }
     } finally {
       asking = false;
@@ -94,7 +95,7 @@ export function useConnectionWatch(): void {
         wait = FIRST_TRY;
         timer = setTimeout(() => void ask(), wait);
       } else {
-        void cache.invalidateQueries();
+        void readAgain(cache);
       }
     },
   );

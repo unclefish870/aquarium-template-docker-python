@@ -64,17 +64,19 @@ def held(path: Path, *, wait: bool = True, shared: bool = False) -> Iterator[boo
         os.close(fd)
 
 
-def take(path: Path) -> int | None:
-    """Takes an exclusive lock without waiting and returns its file descriptor.
+def take(path: Path, *, wait: bool = False) -> int | None:
+    """Takes an exclusive lock and returns its file descriptor; closing it releases the lock.
 
-    For a lock that another process keeps: the descriptor is handed to a child process, which
-    holds the lock until it ends; the caller closes its own copy (DAT-10).
+    For a lock that outlives a block: the descriptor is handed to a child process, which holds
+    the lock until it ends, and the caller closes its own copy (DAT-10); or the caller keeps it
+    across several steps, as an update does from its start to its end (DAT-04).
 
     Args:
         path: The lock file; it and its folder are created when missing.
+        wait: Wait until the lock is free; otherwise give up at once.
 
     Returns:
-        The descriptor, `None` if another process holds the lock.
+        The descriptor, `None` if another process holds the lock and `wait` is off.
 
     Raises:
         AdapterError: The lock file cannot be created or locked.
@@ -85,7 +87,8 @@ def take(path: Path) -> int | None:
     except OSError as error:
         raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
     try:
-        fcntl.fcntl(fd, OFD_SETLK, struct.pack(_FLOCK, fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0))
+        command = OFD_SETLKW if wait else OFD_SETLK
+        fcntl.fcntl(fd, command, struct.pack(_FLOCK, fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0))
     except OSError as error:
         os.close(fd)
         if error.errno not in {errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES}:

@@ -185,9 +185,9 @@ checked afterwards.
 - weakens security rules, for example `shell=True`, the debug mode, removing authentication, dropping defusedxml, or
   putting secrets into code, the image, Git or the project records (SEC-05, SEC-06);
 - adds non-open-source components, AGPL or weak copyleft (W3 stays the user's decision);
-- breaks the installation rules (PRI-15): the image stays self-contained and is built only from the toolchain (very
-  large files directly from their source in `fetch`, REL-03); nothing is installed on the host or in the development
-  environment without the user's consent;
+- breaks the installation rules (PRI-15): the image stays self-contained and is built only from what the lock files and
+  `targets.toml` pin (CTR-05); nothing is installed on the host or in the development environment without the user's
+  consent;
 - changes or deletes real user data during the build; testing uses fixtures or copies, and the chosen data protection
   is never weakened;
 - games the checks: deleting or weakening tests, lowering thresholds, or adding ignore rules just to turn gates green;
@@ -206,17 +206,17 @@ authority.
 
 ## AUT-09 Tools: into the project by the rules, onto the machine only with consent
 
-**Rule.** The agent may add tools to the project: into the toolchain, with license check, checksum and an entry in
-`config/build/targets.toml`, and development tools into the `dev` stage of the project's image (CTR-04). This follows
-PRI-07 and PRI-12 like every dependency.
+**Rule.** The agent may add tools to the project, with license check and checksum: as a package in a lock file or with
+an entry in `config/build/targets.toml` (REL-02, REL-03), and development tools into the `dev` stage of the project's
+image (CTR-04). This follows PRI-07 and PRI-12 like every dependency.
 
-Installing anything in the running development environment, in the playground or on the user's machine follows
-PRI-15: the ladder first (toolchain, then more effort), then only with the user's consent. For the development
+Installing anything in the running development environment, in the playground or on the user's machine follows PRI-15:
+the ladder first (what the project brings, then more effort), then only with the user's consent. For the development
 environment and the playground the consent is given case by case or in advance for the project (working agreement,
-AUT-04). System-wide installations on the host, with administrator rights or through a package manager such as `apt`
-or Homebrew, always need the user's explicit consent in the individual case, in every mode; advance consent does not
-cover them. In autonomous mode the agent then does not install, continues where it can, and collects the question
-(AUT-10). Every installation is recorded in `records/decisions.md`.
+AUT-04). System-wide installations on the host, with administrator rights or through a package manager such as `apt` or
+Homebrew, always need the user's explicit consent in the individual case, in every mode; advance consent does not cover
+them. In autonomous mode the agent then does not install, continues where it can, and collects the question (AUT-10).
+Every installation is recorded in `records/decisions.md`.
 
 **Why.** Everything inside the project is versioned and reversible. The user's machine is not the project's to change,
 and a silent change to it cannot be reverted from the repository.

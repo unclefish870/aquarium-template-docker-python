@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.entrypoints.web.theme import (
+    PALETTE,
     Theme,
     contrast,
     contrasts,
@@ -17,8 +18,10 @@ from app.kernel.errors import ConfigError
 ROOT = Path(__file__).resolve().parents[3]
 UI_JSON = ROOT / "config" / "frontend" / "ui.json"
 STYLES = ROOT / "frontend" / "src" / "styles"
-# Maps the tokens to Bootstrap's variables; #fff and #000 are Bootstrap's own tint and shade.
-MAPPING = "_bootstrap.scss"
+# Maps the tokens to Tabler's Sass settings.
+MAPPING = "_config.scss"
+# Names the font families that the tokens `font` and `font-mono` choose.
+FONTS = "_fonts.scss"
 
 
 def _write(tmp_path: Path, content: object) -> Path:
@@ -29,9 +32,17 @@ def _write(tmp_path: Path, content: object) -> Path:
 
 def test_the_shipped_theme_loads_with_light_and_dark_colors() -> None:
     theme = load_theme(UI_JSON)
-    assert theme.tokens["color-background"] == "#ffffff"
+    assert theme.tokens["color-background"] == "#fafafa"
     assert set(theme.dark) <= set(theme.colors)
     assert theme.colors[0] == "color-text"
+
+
+def test_the_shipped_theme_names_the_palette_in_both_schemes() -> None:
+    theme = load_theme(UI_JSON)
+    assert [name for name in theme.colors if name.startswith("color-palette-")] == list(PALETTE)
+    assert set(PALETTE) <= set(theme.dark)
+    checked = {(pair.foreground, pair.background) for pair in contrasts(theme)}
+    assert {("color-accent-text", name) for name in PALETTE} <= checked
 
 
 def test_every_checked_pair_of_the_shipped_theme_has_enough_contrast() -> None:
@@ -55,7 +66,8 @@ def test_the_own_styles_have_no_values_of_their_own_and_use_only_tokens_of_ui_js
         code = _code(path)
         if path.name != MAPPING:
             assert not re.search(r"#[0-9a-fA-F]{3,8}\b|(?<![\w-])(rgb|hsl)a?\(", code), path.name
-        assert not re.search(r"font-family:(?!\s*var\()", code), path.name
+        if path.name != FONTS:
+            assert not re.search(r"font-family:(?!\s*var\()", code), path.name
         properties = set(re.findall(r"var\(--([a-z0-9-]+)\)", code))
         assert {p for p in properties if not p.startswith("bs-")} <= set(theme.tokens), path.name
         variables = set(re.findall(r"\bt\.\$([a-z0-9-]+)", code))
@@ -127,3 +139,15 @@ def test_values_are_kept_without_surrounding_spaces(tmp_path: Path) -> None:
     theme = load_theme(_write(tmp_path, {"schema_version": 1, "tokens": {"space": " 1rem "}}))
     assert theme.tokens == {"space": "1rem"}
     assert theme.dark == {}
+
+
+def test_a_light_shade_counts_the_weaker_of_background_and_surface() -> None:
+    """UI-14: a badge writes its color on the color's light shade, over the page or a card."""
+    theme = Theme(
+        {"color-ok": "#00791b", "color-background": "#fafafa", "color-surface": "#ffffff"}, {}
+    )
+    shaded = {
+        pair.background: pair.ratio for pair in contrasts(theme) if pair.foreground == "color-ok"
+    }
+    assert shaded["color-ok-lt"] < shaded["color-background"] < shaded["color-surface"]
+    assert shaded["color-ok-lt"] == contrast("#00791b", "#e1ede4")  # 10 % on #fafafa

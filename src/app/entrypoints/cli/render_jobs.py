@@ -1,7 +1,16 @@
 """Human output of the job commands (building block `jobs`)."""
 
 from app.entrypoints.cli.units import time_text
-from app.modules.jobs import Counts, ItemFailure, JobDetails, JobList, JobReport, JobSummary
+from app.modules.jobs import (
+    Counts,
+    ItemFailure,
+    JobDetails,
+    JobList,
+    JobOutput,
+    JobReport,
+    JobState,
+    JobSummary,
+)
 from app.platform.i18n import Translator
 
 
@@ -45,6 +54,7 @@ def render_job(details: JobDetails, t: Translator) -> list[str]:
     ]
     if job.task is not None:
         lines.append(_counts(job.counts, t))
+    lines += _load(job, t)
     if details.arguments:
         lines.append(t.text("jobs.arguments"))
         lines += [f"  {name}: {value}" for name, value in sorted(details.arguments.items())]
@@ -73,7 +83,21 @@ def render_job(details: JobDetails, t: Translator) -> list[str]:
                     message=message,
                 )
             )
+    if details.output is not None:
+        lines += _output_lines(details.output, t)
     return lines
+
+
+def _output_lines(output: JobOutput, t: Translator) -> list[str]:
+    """What the job's process wrote, as far as it is kept; control characters are escaped later."""
+    lines = [t.text("jobs.output")]
+    if output.removed:
+        return [*lines, "  " + t.text("jobs.output_removed")]
+    if output.dropped:
+        lines.append("  " + t.text("jobs.output_dropped", count=output.dropped))
+    if not output.lines:
+        return [*lines, "  " + t.text("jobs.output_none")]
+    return lines + [f"  {line.text}" for line in output.lines]
 
 
 def render_stop(job: JobSummary, t: Translator) -> list[str]:
@@ -121,6 +145,14 @@ def render_job_report(report: JobReport, t: Translator) -> list[str]:
 def _what(job: JobSummary) -> str:
     """The task of an item job, else the command, for example `backup` or `dir job`."""
     return job.task or job.command.replace("_", " ", 1)
+
+
+def _load(job: JobSummary, t: Translator) -> list[str]:
+    """What the job uses now while it runs, or used on average and at the peak once it ended."""
+    if job.cpu is None or job.memory is None:
+        return []
+    load = "jobs.load_now" if job.state is JobState.RUNNING else "jobs.load_ended"
+    return [t.text(load, cpu=f"{job.cpu:.0f}", memory=f"{job.memory / 1e6:.1f}")]
 
 
 def _counts(counts: Counts, t: Translator) -> str:

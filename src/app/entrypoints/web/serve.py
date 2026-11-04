@@ -26,6 +26,7 @@ from app.entrypoints.web import granian_log
 from app.entrypoints.web.protection import new_setup_code, secret_key
 from app.entrypoints.web.site import Site, WebParts
 from app.entrypoints.web.supervisor import Child, Supervisor
+from app.entrypoints.web.update_failed import serve_update_failed
 from app.kernel.errors import BlockedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -125,8 +126,16 @@ class WebServer:
         environ = children_environ(app.paths)
         # Django's migrations and the setup code, once, before any worker (CTR-15).
         prepared = self._run_child(prepare_command(), environ)
+        update = app.update
         if prepared != ExitCode.SUCCESS:
+            if update is not None and update.running:  # Django's migrations of an update failed
+                failed = update.fail(f"web database, exit code {prepared}")
+                return serve_update_failed(
+                    app.paths.config / "frontend" / "i18n", failed, self.port, state_file
+                )
             return _exit_code(prepared)  # the child reported why
+        if update is not None:
+            update.finish()
         cores, quota = self._cores()
         workers = capacity.web_workers(cores)
         port = self.port
@@ -196,7 +205,9 @@ class WebServer:
         path.write_text(code, encoding="ascii")
         path.chmod(0o640)
         level = max(logging.WARNING, logging.getLogger().getEffectiveLevel())
-        logger.log(level, Event.WEB_SETUP_CODE, extra={"code": code})
+        # The setup page also offers to restore one of them, for example on a new computer.
+        backups = len(list(app.paths.backups.glob("*.tar.gz*")))
+        logger.log(level, Event.WEB_SETUP_CODE, extra={"code": code, "backups": backups})
 
 
 def read_setup_code(app: Application) -> str | None:
@@ -251,7 +262,6 @@ def paths_variable(paths: AppPaths) -> str:
         {
             "program": str(paths.program),
             "data": str(paths.data),
-            "backups": str(paths.backups),
             "secrets": str(paths.secrets),
             "storage": str(paths.storage),
         }

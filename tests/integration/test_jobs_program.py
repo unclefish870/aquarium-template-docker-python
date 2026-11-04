@@ -17,8 +17,9 @@ type Cli = Callable[..., Run]
 
 
 @pytest.fixture
-def photos(paths: AppPaths) -> Path:
-    folder = paths.storage / "photos"
+def photos(paths: AppPaths, cli: Cli) -> Path:
+    assert cli("status").code == ExitCode.SUCCESS  # the start sets up the empty storage
+    folder = paths.storage / "files" / "photos"
     (folder / "2026").mkdir(parents=True)
     (folder / "a.jpg").write_bytes(b"a")
     (folder / "2026" / "b.jpg").write_bytes(b"b")

@@ -1,12 +1,16 @@
 <script setup lang="ts">
-// An account's initials in a circle (STK-02): BootstrapVueNext's avatar in the accent of ui.json, no pictures. The
-// name always stands beside it, so the circle is decoration for screen readers.
-import { BAvatar } from "bootstrap-vue-next";
+// An account's initials in a circle (STK-02): Tabler's avatar on a colour of the palette of ui.json, the same colour
+// for the same name, no pictures. The name always stands beside it or in the list's text, so the circle is
+// decoration for screen readers.
 import { computed } from "vue";
+import { paletteOf } from "./tone";
 
-const props = defineProps<{ name: string }>();
+const props = withDefaults(defineProps<{ name: string; size?: "xs" | "sm" | "md" | "lg" }>(), {
+  size: "sm",
+});
 
 const initials = computed(() => initialsOf(props.name));
+const colour = computed(() => `avatar-palette-${paletteOf(props.name)}`);
 </script>
 
 <script lang="ts">
@@ -19,11 +23,5 @@ export function initialsOf(name: string): string {
 </script>
 
 <template>
-  <BAvatar
-    :text="initials"
-    variant="primary"
-    size="sm"
-    aria-hidden="true"
-    class="initials"
-  />
+  <span class="avatar avatar-rounded" :class="[`avatar-${size}`, colour]" aria-hidden="true">{{ initials }}</span>
 </template>

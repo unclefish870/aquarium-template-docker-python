@@ -39,11 +39,15 @@ describe("the service worker", () => {
     expect(options?.manifest).toBe(false);
   });
 
-  it("keeps only the app's shell and gives it to every address of the app, nothing else", () => {
-    expect(workbox.runtimeCaching).toEqual([]);
-    expect(workbox.navigateFallback).toBe("/static/build/vue/index.html");
-    const fallback = (path: string) =>
-      (workbox.navigateFallbackAllowlist ?? []).some((rule) => rule.test(path));
+  it("keeps only the app's shell, the page from the server first, nothing else", () => {
+    expect(workbox.navigateFallback).toBeUndefined();
+    expect(workbox.globPatterns).toEqual(["**/*.{js,css,svg}"]);
+    expect(workbox.runtimeCaching).toHaveLength(1);
+    const [page] = workbox.runtimeCaching ?? [];
+    expect(page?.handler).toBe("NetworkFirst");
+    expect(page?.options?.cacheableResponse).toEqual({ statuses: [200] });
+    const pattern = page?.urlPattern as RegExp;
+    const fallback = (path: string) => pattern.test(`https://nas.local:8080${path}`);
     expect(fallback("/app/")).toBe(true);
     expect(fallback("/app/events")).toBe(true);
     for (const never of [
@@ -75,12 +79,12 @@ describe("the app's page", () => {
       },
       {
         tag: "meta",
-        attrs: { name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)" },
+        attrs: { name: "theme-color", content: "#fafafa", media: "(prefers-color-scheme: light)" },
         injectTo: "head",
       },
       {
         tag: "meta",
-        attrs: { name: "theme-color", content: "#0d1117", media: "(prefers-color-scheme: dark)" },
+        attrs: { name: "theme-color", content: "#171717", media: "(prefers-color-scheme: dark)" },
         injectTo: "head",
       },
     ]);

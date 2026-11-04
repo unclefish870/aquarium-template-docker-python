@@ -4,6 +4,7 @@ Kept apart from the store, so that platform/database.py can count the waits for 
 without importing the store that writes into it.
 """
 
+import re
 import threading
 from dataclasses import dataclass
 
@@ -40,6 +41,19 @@ def labels(**values: str) -> str:
         for name, value in values.items()
     )
     return ",".join(f'{name}="{value}"' for name, value in escaped)
+
+
+# One label in the text format: a name, `=`, and a quoted value with backslash escapes.
+_LABEL = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
+
+
+def parsed_labels(text: str) -> dict[str, str]:
+    """The labels of a series again as names and values, the reverse of `labels`."""
+    found: dict[str, str] = {}
+    for match in _LABEL.finditer(text):
+        value = re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], match[2])
+        found[match[1]] = value
+    return found
 
 
 class Meter:

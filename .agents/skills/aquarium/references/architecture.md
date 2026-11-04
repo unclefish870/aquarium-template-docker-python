@@ -251,9 +251,9 @@ config/
   build/                    targets.toml, blocks.toml
   backend/                  app_config.yaml, logging.yaml
   frontend/                 ui.json, i18n/
-  settings/                 user_settings.default.xml
+  settings/                 settings.xml, settings.xsd (FMT-07)
 data/
-  migrations/               reference/, user/
+  migrations/               program/, reference/
   seed/                     reference data as CSV
 frontend/                   the Vue app: sources, Sass, generated client and schemas, build helpers (UI-05, UI-10)
 deploy/                     deployment target templates
@@ -261,17 +261,17 @@ docs/                       program documentation (DOC-03), adr/
 records/                    project records (DOC-02), never in the image
 playground/                 only while variants are compared (PLN-20), never in the image
 chat/                       chat package: core instruction and generated knowledge file (DOC-13)
-scripts/                    dev, gates, prune, update_toolchain, mirror_base_image, update_standards, generators,
+scripts/                    dev, gates, prune, update_toolchain, mirror_images, update_standards, generators,
                             vue.py
 tests/                      unit/ contract/ integration/ e2e/ structure/ fakes/ fixtures/ browser/
 .agents/skills/aquarium/    the rule set
 .github/  .devcontainer/  Dockerfile  compose.yaml  compose.dev.yaml  .dockerignore
-pyproject.toml  requirements.txt  requirements-dev.txt  cliff.toml
+pyproject.toml  uv.lock  cliff.toml
 AGENTS.md  README.md  LICENSE  SECURITY.md  CHANGELOG.md  THIRD_PARTY_NOTICES.md
 ```
 
-`AppPaths` knows the fixed program paths `/app` (program, read-only), `/data`, `/backups`, `/storage` (working data)
-and `/run/secrets` (CTR-13).
+`AppPaths` knows the fixed program paths `/app` (program, read-only), `/data`, `/storage` (working data, and the
+backups in `/storage/backups`) and `/run/secrets` (CTR-13).
 
 **Why.** A fixed layout lets every agent find everything without searching, and lets tests and scripts rely on paths.
 

@@ -30,7 +30,8 @@ template's notice": violates the MIT license.
 
 ## LIC-02 License class matrix
 
-**Rule.** Every component, including npm packages, transitive dependencies and toolchain files, belongs to one class:
+**Rule.** Every component, including npm packages, transitive dependencies, Debian packages and the files in
+`targets.toml`, belongs to one class:
 
 | Class | Examples | Import / link | As a separate program |
 | --- | --- | --- | --- |
@@ -77,8 +78,8 @@ would exclude many essential tools.
 
 1. include the full license text,
 2. keep the copyright notices unchanged,
-3. provide the complete source code of exactly the shipped version (in the toolchain release and attached to every
-   program release),
+3. provide the complete source code of exactly the shipped version (in the sources release, REL-04, and attached to
+   every program release),
 4. publish own changes to the tool as source code,
 5. include the licenses of all statically linked libraries.
 
@@ -94,12 +95,12 @@ tool legal.
 ## LIC-05 Evidence: notices, SBOM, base image sources
 
 **Rule.** `THIRD_PARTY_NOTICES.md` is generated: component, version, SPDX identifier, how it is included, source
-location, changes. It covers Python packages, npm packages, toolchain files, the Debian runtime packages, the Rust
-components of bundled binaries (from their SBOM) and the Aquarium template itself (LIC-01). NOTICE files of Apache-2.0
-components go into the image's license collection. The license audit (an own script over
-`importlib.metadata`, `package-lock.json` and `targets.toml`) runs in the full gates and blocks the release workflow
-if a component's class is not allowed or its decision is missing. Published images come with an SBOM (syft) and with
-the base image's source packages and SBOM (REL-04). The license table is drafted in the plan (`dependencies`).
+location, changes. It covers Python packages, npm packages, the tools and files in `targets.toml`, the Debian runtime
+packages, the Rust components of bundled binaries (from their SBOM) and the Aquarium template itself (LIC-01). NOTICE
+files of Apache-2.0 components go into the image's license collection. The license audit (an own script over `uv.lock`
+with `importlib.metadata`, `package-lock.json` and `targets.toml`) runs in the full gates and blocks the release
+workflow if a component's class is not allowed or its decision is missing. Published images come with an SBOM (syft)
+and with the base image's source packages and SBOM (REL-04). The license table is drafted in the plan (`dependencies`).
 
 **Why.** Compliance that is generated and checked does not depend on someone remembering a new dependency.
 

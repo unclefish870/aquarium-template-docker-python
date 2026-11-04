@@ -32,13 +32,16 @@ class TwoFactorSetup:
         name: The account.
         secret: The secret in base32, for typing it in.
         uri: The `otpauth://` address the QR code holds.
-        qr_svg: The QR code as SVG, rendered on the server.
+        qr_side: The side of the QR code's square in modules, with the quiet zone.
+        qr_path: An SVG path of its dark modules, drawn by the page itself: no markup, so that
+            nothing reaches a page unescaped (SEC-08).
     """
 
     name: str
     secret: str
     uri: str
-    qr_svg: str
+    qr_side: int
+    qr_path: str
 
 
 @dataclass(frozen=True, slots=True)

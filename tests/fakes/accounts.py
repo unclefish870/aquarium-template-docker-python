@@ -1,10 +1,10 @@
 """The accounts in memory, for the use cases' tests (QUA-09); the contract test keeps it honest."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.kernel.errors import DomainError
-from app.modules.accounts import AccountSummary, Preferences
+from app.modules.accounts import AccountSummary, Preferences, SignOut
 
 JOINED = datetime(2026, 10, 26, 12, tzinfo=UTC)
 
@@ -16,7 +16,6 @@ class InMemoryAccountStore:
     passwords: dict[str, str] = field(default_factory=dict)
     admins: set[str] = field(default_factory=set)
     sessions: dict[str, set[str]] = field(default_factory=dict)
-    chosen: dict[str, Preferences] = field(default_factory=dict)
 
     def accounts(
         self, *, after: str | None = None, limit: int | None = None
@@ -42,22 +41,46 @@ class InMemoryAccountStore:
     def set_password(self, name: str, password: str) -> None:
         self.passwords[name] = password
 
-    def end_sessions(self, name: str, keep: str | None = None) -> int:
+    def end_sessions(self, name: str, keep: str | None = None, *, reason: SignOut) -> int:
+        del reason  # the fake keeps no data of an ended session
         ended = self.sessions.get(name, set()) - {keep}
         self.sessions[name] = self.sessions.get(name, set()) & {keep}
         return len(ended)
 
-    def preferences(self, name: str) -> Preferences:
-        return self.chosen.get(name, Preferences())
-
-    def set_preferences(self, name: str, preferences: Preferences) -> None:
-        self.chosen[name] = preferences
-
     def delete(self, name: str) -> None:
-        self.chosen.pop(name, None)
         self.passwords.pop(name, None)
         self.admins.discard(name)
         self.sessions.pop(name, None)
 
     def _summary(self, name: str) -> AccountSummary:
         return AccountSummary(name, name in self.admins, False, JOINED, None)
+
+
+@dataclass
+class InMemoryPreferences:
+    """What the accounts chose; an account without a choice has the defaults."""
+
+    chosen: dict[str, Preferences] = field(default_factory=dict)
+
+    def get(self, name: str) -> Preferences:
+        return self.chosen.get(name, Preferences())
+
+    def put(self, name: str, preferences: Preferences) -> None:
+        self.chosen[name] = preferences
+
+    def own(self, name: str) -> frozenset[str]:
+        chosen = self.chosen.get(name)
+        if chosen is None:
+            return frozenset()
+        default = Preferences()
+        return frozenset(
+            p for p in ("theme", "language") if getattr(chosen, p) != getattr(default, p)
+        )
+
+    def inherit(self, name: str, preference: str) -> None:
+        chosen = self.chosen.get(name)
+        if chosen is not None:
+            self.chosen[name] = replace(chosen, **{preference: getattr(Preferences(), preference)})
+
+    def forget(self, name: str) -> None:
+        self.chosen.pop(name, None)

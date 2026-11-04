@@ -4,7 +4,7 @@ import itertools
 import os
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Protocol
 
@@ -13,6 +13,7 @@ import pytest
 from app.modules.jobs import JobFailure, JobState, JobStore, QueueStore, Taken, Usage
 from app.modules.jobs.adapters.sqlite_jobs import SqliteJobStore
 from app.modules.jobs.domain.job import ItemResult, ItemState, JobRunningError
+from app.platform import locks
 from app.platform.database import Database
 from conftest import ROOT
 from fakes.jobs import InMemoryJobStore
@@ -312,6 +313,26 @@ def test_jobs_are_listed_after_a_number_in_either_order(store: Store) -> None:
     assert store.jobs(JobState.STOPPED, None, after=first) == ()
 
 
+def test_jobs_are_listed_by_when_they_ended(store: Store) -> None:
+    """The bars of the status page's chart lead to the jobs of one hour (UI-13)."""
+    waiting, finished, stopped = (_new(store, None) for _ in range(3))
+    store.complete(finished, status="finished", exit_code=0)
+    assert store.cancel(stopped)
+    day = datetime(2026, 10, 22, tzinfo=UTC)
+
+    def ended(since: datetime | None, before: datetime | None) -> list[int]:
+        return [job.id for job in store.jobs(None, None, ended=(since, before))]
+
+    assert ended(day, day + timedelta(days=1)) == [stopped, finished]
+    assert ended(day + timedelta(days=1), None) == []
+    assert ended(None, day) == []
+    assert waiting in [job.id for job in store.jobs(None, None)]
+    # The same moments in another zone: the jobs ended at midnight UTC, 02:00 at +02:00.
+    east = timezone(timedelta(hours=2))
+    assert ended(datetime(2026, 10, 22, 1, 30, tzinfo=east), None) == [stopped, finished]
+    assert ended(None, datetime(2026, 10, 22, 1, 0, tzinfo=east)) == []
+
+
 def test_a_held_job_cannot_be_held_twice(store: Store) -> None:
     job = _new(store, "t")
     with store.hold(job) as first, store.hold(job) as second:
@@ -432,3 +453,55 @@ def test_the_demand_of_a_command_comes_from_its_recent_runs(store: Store) -> Non
     demand = store.demands(["backup", "dump"])
     assert list(demand) == ["backup"]
     assert (demand["backup"].cores, demand["backup"].memory) == (2.0, 6144)
+
+
+def test_a_running_job_shows_what_it_uses_now_and_an_ended_one_its_average_and_peak(
+    store: Store,
+) -> None:
+    """UI-13: the executor's measurement while the job runs; its usage once its process ended."""
+    job = _new(store, None)
+    store.record_load(job, 50.0, 2048)  # still queued: nothing to show
+    assert _cpu_memory(store, job) == (None, None)
+    taken = _taken(store, job)
+    store.record_load(job, 150.0, 4096)
+    assert _cpu_memory(store, job) == (150.0, 4096)
+    store.record_usage(job, Usage(cpu_seconds=3.0, max_rss=8192, seconds=4.0))
+    store.complete(job, status="finished", exit_code=0)
+    _release(store, taken)
+    assert _cpu_memory(store, job) == (75.0, 8192)
+
+
+def _cpu_memory(store: Store, job: int) -> tuple[float | None, int | None]:
+    summary = store.summary(job)
+    assert summary is not None
+    return summary.cpu, summary.memory
+
+
+def test_jobs_interrupted_long_ago_go_like_ended_ones(tmp_path: Path) -> None:
+    """DAT-17: an interrupted job nobody continued goes after `jobs.keep_days` from its last change;
+    a job whose process holds its lock runs and stays, however old its last change is."""
+    now = datetime(2026, 10, 29, tzinfo=UTC)
+    database = Database(
+        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
+    )
+    database.migrate()
+    store = SqliteJobStore(database, tmp_path / "locks", lambda: now)
+    interrupted, running, recent, newest = (_new(store, None) for _ in range(4))
+    old = (now - timedelta(days=100)).isoformat(timespec="seconds")
+    with database.transaction() as connection:
+        connection.execute(
+            "UPDATE job SET status = 'running', updated = ? WHERE id IN (?, ?)",
+            (old, interrupted, running),
+        )
+        connection.execute("UPDATE job SET status = 'running' WHERE id = ?", (recent,))
+    (tmp_path / "locks").mkdir(exist_ok=True)
+    held = locks.take(tmp_path / "locks" / f"job-{running}.lock")
+    assert held is not None
+    try:
+        assert store.prune(now - timedelta(days=90)) == 1
+    finally:
+        os.close(held)
+    assert store.summary(interrupted) is None
+    assert store.summary(running) is not None
+    assert store.summary(recent) is not None  # interrupted, but not long enough
+    assert store.summary(newest) is not None

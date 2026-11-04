@@ -27,16 +27,18 @@ from app.kernel.errors import (
     InvocationError,
     SettingsError,
     ToolExecutionError,
+    UpdateFailedError,
 )
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.kernel.program import ProgramInfo
+from app.kernel.program import ProgramInfo, Standards
 from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import CheckResult, HealthReport, SettingEntry, SettingsView
 from app.platform.i18n import Translator, load_texts
 from app.platform.secrets import SecretRegistry, SecretsReader
-from conftest import Answer, settings_with
+from app.platform.system import read_banner
+from conftest import Answer, settings_with, shipped_definition
 
 ROOT = Path(__file__).resolve().parents[3]
 # Test commands, so that the core's CLI tests need no building block.
@@ -62,7 +64,7 @@ CORE = tuple(
     command for command in COMMANDS if command.verb in {"set", "health", "status", "shell"}
 )
 VIEW = SettingsView(
-    (SettingEntry("log.level", "debug", "info", Source.USER),), changed=False, version=0
+    (SettingEntry("log.level", "debug", "info", Source.SYSTEM),), changed=False, version=0
 )
 
 
@@ -151,7 +153,9 @@ def _app(
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), UiSettings("en")),
+        settings=settings_with(
+            LogSettings("info", False, 1, 1, 30, 365), UiSettings("en", "system")
+        ),
         translator=Translator(TEXTS, language),
         commands=(*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE),
         actions={
@@ -159,6 +163,7 @@ def _app(
         },
         sessions={"shell": lambda *_: ExitCode.SUCCESS},
         config_sources=("app_config.yaml",),
+        definition=shipped_definition(),
         secrets=SecretsReader(Path("/run/secrets"), {}, SecretRegistry()),
     )
 
@@ -182,7 +187,22 @@ class Tty(io.StringIO):
 
 
 def test_version_prints_name_and_version(calls: Calls) -> None:
-    assert _run(_app(calls), "--version") == Outcome(0, "myprog 1.2.3\n", "")
+    assert _run(_app(calls), "--version") == Outcome(0, "myprog 1.2.3 (Python 3.14.8)\n", "")
+
+
+def test_version_shows_the_banner_only_to_a_person_at_a_terminal(calls: Calls) -> None:
+    """CLI-05: above the version line in a terminal; never with --json, -q or in a pipe."""
+    app = replace(_app(calls), program=replace(_app(calls).program, aquarium=Standards("1.0.0")))
+    line = "myprog 1.2.3 (Aquarium 1.0.0, Python 3.14.8)"
+    for argv in (["--version"], ["--version", "--json"], ["--version", "-q"]):
+        stdout, stderr = Tty(), io.StringIO()
+        assert execute(app, argv, Terminal(io.StringIO(), stdout, stderr)) == ExitCode.SUCCESS
+        shown = stdout.getvalue()
+        if argv == ["--version"]:
+            assert shown == f"{read_banner()}\n\n{line}\n"
+        else:
+            assert shown == f"{line}\n"
+    assert _run(app, "--version").out == f"{line}\n"  # a pipe
 
 
 def test_program_help_lists_every_command(calls: Calls) -> None:
@@ -274,23 +294,34 @@ def test_arguments_and_global_options_reach_the_use_case(calls: Calls) -> None:
 def test_changing_commands_get_the_dry_run_flag(calls: Calls) -> None:
     outcome = _run(_app(calls), "set", "log.level", "debug", "--dry-run")
     assert calls.received == [
-        ("set", {"key": "log.level", "value": "debug", "reset": False, "dry_run": True})
+        (
+            "set",
+            {
+                "key": "log.level",
+                "value": "debug",
+                "reset": False,
+                "user": None,
+                "role": None,
+                "dry_run": True,
+            },
+        )
     ]
     assert outcome.err == "Dry run: nothing was changed.\n"
 
 
 def test_human_output_comes_from_the_renderer(calls: Calls) -> None:
     outcome = _run(_app(calls), "set")
-    assert outcome == Outcome(0, "log.level  debug  (stored; default: info)\n", "")
+    assert outcome == Outcome(0, "log.level  debug  (stored for the program; default: info)\n", "")
 
 
 def test_json_output_has_the_schema_version(calls: Calls) -> None:
     output = json.loads(_run(_app(calls), "set", "--json").out)
     assert output == {
         "schema_version": 1,
-        "entries": [{"key": "log.level", "value": "debug", "default": "info", "source": "user"}],
+        "entries": [{"key": "log.level", "value": "debug", "default": "info", "source": "system"}],
         "changed": False,
         "version": 0,
+        "before": [],
     }
 
 
@@ -304,7 +335,7 @@ def test_a_result_can_decide_the_exit_code(calls: Calls) -> None:
 def test_the_language_can_change_per_call(calls: Calls) -> None:
     assert (
         _run(_app(calls), "set", "--lang", "de").out
-        == "log.level  debug  (gespeichert; Standard: info)\n"
+        == "log.level  debug  (für das Programm gespeichert; Standard: info)\n"
     )
     outcome = _run(_app(calls), "set", "--lang", "fr")
     assert outcome.code == ExitCode.USAGE
@@ -462,6 +493,7 @@ class Starter:
     def __init__(self, app: Application | None, error: Exception | None = None) -> None:
         self.app, self.error = app, error
         self.options: StartOptions | None = None
+        self.emergency: UpdateFailedError | None = None
 
     def start(self, options: StartOptions) -> Application:
         self.options = options
@@ -472,6 +504,10 @@ class Starter:
 
     def fallback_translator(self) -> Translator | None:
         return Translator(TEXTS, "en") if self.app else None
+
+    def serve_failed_update(self, error: UpdateFailedError) -> ExitCode:
+        self.emergency = error
+        return ExitCode.VERSION
 
 
 @pytest.mark.parametrize(
@@ -579,6 +615,25 @@ def test_help_and_version_only_peek_at_the_settings(calls: Calls) -> None:
         assert starter.options is not None
         peeks[argv[-1]] = starter.options.peek_settings
     assert peeks == {"--version": True, "--help": True, "status": False}
+
+
+def test_a_failed_update_keeps_serve_running_in_its_emergency_mode(calls: Calls) -> None:
+    """DAT-04: `serve` holds the port with the reason; a command reports it and ends."""
+    error = UpdateFailedError(
+        "update_failed", version="2.0.0", previous="1.0.0", backup="b.tar.gz", detail="x"
+    )
+    starter = Starter(_app(calls), error)
+    terminal = Terminal(io.StringIO(), io.StringIO(), io.StringIO())
+    assert main(["serve"], starter, terminal) == ExitCode.VERSION
+    assert starter.emergency is error
+    assert starter.options is not None
+    assert not starter.options.finish_update  # serve records the version after Django's migrations
+    stderr = io.StringIO()
+    starter = Starter(_app(calls), error)
+    code = main(["status"], starter, Terminal(io.StringIO(), io.StringIO(), stderr))
+    assert code == ExitCode.VERSION
+    assert starter.emergency is None
+    assert "version 1.0.0" in stderr.getvalue()
 
 
 def test_a_failed_start_without_texts_shows_the_raw_error() -> None:
@@ -796,6 +851,6 @@ def test_a_service_logs_at_the_level_of_the_settings(calls: Calls) -> None:
     starter = Starter(_app(calls))
     terminal = Terminal(io.StringIO(), io.StringIO(), io.StringIO())
     main(["serve"], starter, terminal)
-    assert starter.options == StartOptions(None, None)
+    assert starter.options == StartOptions(None, None, finish_update=False)
     main(["serve", "-v"], starter, terminal)
-    assert starter.options == StartOptions(None, logging.INFO)
+    assert starter.options == StartOptions(None, logging.INFO, finish_update=False)

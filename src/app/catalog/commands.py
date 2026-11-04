@@ -4,8 +4,11 @@ Parser, shell, MCP tools, `--help`, `--help --json` and docs/cli.md are generate
 command follows CLI-10; its texts go to config/frontend/i18n/ under `command.<key>`.
 """
 
+import typing
+
 from app.catalog.model import Argument, Command, Kind, Level
 from app.kernel.exit_codes import ExitCode
+from app.kernel.settings import Language
 from app.modules.accounts import AccountList, AccountReport, PreferencesReport, Theme
 
 # aquarium:begin block two-factor
@@ -29,8 +32,14 @@ from app.modules.jobs import (
 from app.modules.protection import UndoReport  # aquarium:block data-protection
 from app.modules.schedules import ScheduleList, ScheduleReport
 from app.modules.system import (
+    AuditList,
+    AuditWay,
     DumpReport,
     HealthReport,
+    MetricList,
+    MetricName,
+    SettingsExport,
+    SettingsImport,
     SettingsView,
     StatusReport,
 )
@@ -54,14 +63,89 @@ SET = Command(
         Argument("key", Kind.TEXT, positional=True),
         Argument("value", Kind.TEXT, positional=True),
         Argument("reset", Kind.FLAG),
+        Argument("user", Kind.TEXT),
+        Argument("role", Kind.TEXT),
     ),
-    examples=("set", "set log.level", "set log.level debug", "set log.level --reset"),
+    examples=(
+        "set",
+        "set log.level",
+        "set log.level debug",
+        "set log.level --reset",
+        "set ui.language de --role user",
+        "set ui.theme --user anna",
+    ),
     result=SettingsView,
     exit_codes=_COMMON,
     level=Level.ADMIN,
     changes_data=True,
     versioned=True,
     reads_without=("value", "reset"),
+)
+
+# Settings as an XML document in /storage/exports (FMT-07): the values in effect of every subject,
+# for another installation or another Aquarium variant.
+EXPORT_SETTING = Command(
+    verb="export",
+    object="setting",
+    arguments=(
+        Argument("scope", Kind.CHOICE, choices=("system", "role", "user")),
+        Argument("name", Kind.TEXT),
+    ),
+    examples=("export setting", "export setting --scope user", "export setting --name nas.xml"),
+    result=SettingsExport,
+    exit_codes=(*_COMMON, ExitCode.TOOL),
+    level=Level.ADMIN,
+    changes_data=True,
+)
+
+IMPORT_SETTING = Command(
+    verb="import",
+    object="setting",
+    arguments=(Argument("name", Kind.TEXT, positional=True, required=True),),
+    examples=("import setting nas.xml --dry-run", "import setting nas.xml --yes"),
+    result=SettingsImport,
+    exit_codes=(*_COMMON, ExitCode.INPUT),
+    level=Level.ADMIN,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+)
+
+# What the program recorded about itself, for administrators: the audit log (LOG-14) and the
+# counted series of /metrics (LOG-13), as the administration pages show them.
+DIR_AUDIT = Command(
+    verb="dir",
+    object="audit",
+    arguments=(
+        Argument("command", Kind.TEXT),
+        Argument("user", Kind.TEXT),
+        Argument("via", Kind.CHOICE, choices=typing.get_args(AuditWay.__value__)),
+        _LIMIT,
+        _AFTER,
+    ),
+    examples=(
+        "dir audit",
+        'dir audit --command "del user"',
+        "dir audit --user anna --via api",
+        "dir audit --limit 20 --json",
+    ),
+    result=AuditList,
+    exit_codes=_COMMON,
+    level=Level.ADMIN,
+)
+
+DIR_METRIC = Command(
+    verb="dir",
+    object="metric",
+    arguments=(
+        Argument("name", Kind.CHOICE, choices=typing.get_args(MetricName.__value__)),
+        _LIMIT,
+        _AFTER,
+    ),
+    examples=("dir metric", "dir metric --name web_vital", "dir metric --json"),
+    result=MetricList,
+    exit_codes=_COMMON,
+    level=Level.ADMIN,
 )
 
 HEALTH = Command(
@@ -203,10 +287,13 @@ DIR_JOB = Command(
         Argument("reverse", Kind.FLAG),
         _LIMIT,
         _AFTER,
+        Argument("ended-after", Kind.TEXT),
+        Argument("ended-before", Kind.TEXT),
     ),
     examples=(
         "dir job",
         "dir job --status failed",
+        "dir job --status failed --ended-after 2026-10-29T13:00 --ended-before 2026-10-29T14:00",
         "dir job --limit 5 --json",
         "dir job --limit 5 --after aQAAAAI0Mg",
         "dir job --schedule backup",
@@ -219,11 +306,12 @@ DIR_JOB = Command(
 TYPE_JOB = Command(
     verb="type",
     object="job",
-    arguments=(_JOB,),
-    examples=("type job 3", "type job 3 --json"),
+    arguments=(_JOB, Argument("output", Kind.FLAG)),
+    examples=("type job 3", "type job 3 --output", "type job 3 --json"),
     result=JobDetails,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.READ,
+    requester=True,
 )
 
 STOP_JOB = Command(
@@ -313,7 +401,7 @@ TYPE_FILE = Command(
     verb="type",
     object="file",
     arguments=(Argument("path", Kind.PATH, positional=True, required=True),),
-    examples=("type file /data/settings/user_settings.xml",),
+    examples=("type file /data/program.version",),
     result=FileEntry,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.READ,
@@ -409,13 +497,22 @@ EDIT_PREFERENCE = Command(
     arguments=(
         Argument("user", Kind.TEXT, positional=True),
         Argument("theme", Kind.CHOICE, choices=tuple(theme.value for theme in Theme)),
+        Argument("language", Kind.CHOICE, choices=typing.get_args(Language.__value__)),
+        Argument("inherit", Kind.CHOICE, choices=("theme", "language")),
     ),
-    examples=("edit preference --theme dark", "edit preference anna --theme system"),
+    examples=(
+        "edit preference",
+        "edit preference --theme dark",
+        "edit preference --language de",
+        "edit preference --inherit theme",
+        "edit preference anna --theme system",
+    ),
     result=PreferencesReport,
     exit_codes=_ACCOUNT_CODES,
     level=Level.READ,
     changes_data=True,
     requester=True,
+    reads_without=("theme", "language", "inherit"),
 )
 
 # aquarium:begin block two-factor
@@ -578,8 +675,12 @@ MANAGE = Command(
 
 COMMANDS: tuple[Command, ...] = (
     SET,
+    EXPORT_SETTING,
+    IMPORT_SETTING,
     HEALTH,
     STATUS,
+    DIR_AUDIT,
+    DIR_METRIC,
     SHELL,
     BACKUP,
     DIR_BACKUP,

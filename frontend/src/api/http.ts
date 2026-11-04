@@ -37,7 +37,7 @@ const remembered = new Map<string, { etag: string; body: unknown }>();
 /** How a call ended: it reached the program, the program restores a backup (`503`), or it never got there. */
 export type Reach = "reached" | "maintenance" | "unreached";
 
-let signedOut: () => void = () => undefined;
+let signedOut: (reason: string) => void = () => undefined;
 let reached: (how: Reach) => void = () => undefined;
 
 // What a proxy in front answers while the program is not there (SEC-07): no answer of the program itself.
@@ -45,8 +45,12 @@ const UNREACHED = new Set([502, 504]);
 // The program's answer to every call while it restores a backup (UI-03); no command answers it.
 const MAINTENANCE = 503;
 
-/** What happens when the server answers `401`: the session ended (UI-05). Every call still fails. */
-export function onSignedOut(handler: () => void): void {
+// The header of a `401` that tells why the session ended (UI-03); without it, it expired.
+const SIGNED_OUT_HEADER = "X-Aquarium-Signed-Out";
+const EXPIRED = "expired";
+
+/** What happens when the server answers `401`: the session ended (UI-05), with the reason. Every call still fails. */
+export function onSignedOut(handler: (reason: string) => void): void {
   signedOut = handler;
 }
 
@@ -76,10 +80,18 @@ export interface CallOptions {
   ifMatch?: number;
   /** Ends the call early, for example when a view closes. */
   signal?: AbortSignal;
+  /** The browser finishes the call even when the page closes, as for the web vitals. */
+  keepalive?: boolean;
 }
 
 export type Method = "GET" | "POST" | "DELETE";
-export type Values = Readonly<Record<string, string | number | boolean | null | undefined>>;
+/** The arguments of a call; lists of records only in the body of a `POST`, such as the web vitals. */
+export type Values = Readonly<
+  Record<
+    string,
+    string | number | boolean | null | undefined | readonly Readonly<Record<string, unknown>>[]
+  >
+>;
 
 /** The CSRF token from the session's cookie (SEC-08); empty if the cookie is missing. */
 export function csrfToken(cookie: string, cookies: string = document.cookie): string {
@@ -138,6 +150,7 @@ export function client(csrfCookie: string) {
         // The API never redirects; a redirect comes from a proxy in front that wants its own sign-in.
         redirect: "manual",
         signal: options.signal,
+        keepalive: options.keepalive,
       });
     } catch (error) {
       if (!options.signal?.aborted) {
@@ -147,7 +160,7 @@ export function client(csrfCookie: string) {
     }
     if (redirected(response)) {
       reached("reached");
-      signedOut();
+      signedOut(EXPIRED);
       throw new ApiError(401, null);
     }
     reached(
@@ -162,7 +175,7 @@ export function client(csrfCookie: string) {
     }
     if (!response.ok) {
       if (response.status === 401) {
-        signedOut();
+        signedOut(response.headers.get(SIGNED_OUT_HEADER) ?? EXPIRED);
       }
       throw new ApiError(response.status, await errorReport(response), retryAfter(response));
     }

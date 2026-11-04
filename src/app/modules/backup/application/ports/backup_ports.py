@@ -16,7 +16,7 @@ class Snapshot:
     Attributes:
         folder: The staging folder; its content becomes `data/` in the archive.
         files: Every copied file with size and SHA-256, sorted by path.
-        schemas: The schema version of every database and of the settings file.
+        schemas: The schema version of every database.
     """
 
     folder: Path
@@ -60,7 +60,7 @@ class DataSource(Protocol):
 
 
 class ArchiveStore(Protocol):
-    """The archives in /backups."""
+    """The archives in /storage/backups."""
 
     def write(self, name: str, manifest: Manifest, folder: Path) -> int:
         """Writes an archive atomically and returns its size.
@@ -106,7 +106,7 @@ class ArchiveStore(Protocol):
         ...
 
     def same_device(self) -> bool:
-        """Tells whether /backups is on the same disk as /data (BAK-05)."""
+        """Tells whether /storage/backups is on the same disk as /data (BAK-05)."""
         ...
 
 

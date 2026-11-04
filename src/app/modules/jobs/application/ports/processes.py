@@ -44,6 +44,14 @@ class JobProcess(Protocol):
         """
         ...
 
+    def load(self) -> tuple[float, int] | None:
+        """What the process and its children use now: percent of one core and bytes in memory.
+
+        The percent counts from the call before; the first call only starts counting and, like
+        a call on an ended process, returns `None`.
+        """
+        ...
+
 
 class JobProcesses(Protocol):
     """Starts job processes, and ends those a former worker process left behind."""

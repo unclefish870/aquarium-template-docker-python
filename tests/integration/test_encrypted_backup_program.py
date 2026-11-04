@@ -26,10 +26,10 @@ def program(tmp_path: Path) -> AppPaths:
     config = folder / "config" / "backend" / "app_config.yaml"
     text = config.read_text(encoding="utf-8")
     config.write_text(text.replace("encrypt: false", "encrypt: true"), encoding="utf-8")
-    for name in ("data", "backups", "secrets"):
+    for name in ("data", "storage", "secrets"):
         (tmp_path / name).mkdir()
     (tmp_path / "secrets" / "backup_password").write_text("geheim\n", encoding="utf-8")
-    return AppPaths(folder, tmp_path / "data", tmp_path / "backups", tmp_path / "secrets")
+    return AppPaths(folder, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
 
 
 def _run(paths: AppPaths, *argv: str) -> Run:
@@ -46,7 +46,7 @@ def test_an_encrypted_backup_verifies_and_restores(program: AppPaths) -> None:
     assert name.endswith(".tar.gz.enc")
     blob = (program.backups / name).read_bytes()
     assert blob.startswith(b"AQBK")
-    assert b"user_settings" not in blob
+    assert b"manifest.json" not in blob
     assert _run(program, "verify", name).code == ExitCode.SUCCESS
     _run(program, "set", "ui.language", "en")
     assert _run(program, "restore", name, "--yes").code == ExitCode.SUCCESS

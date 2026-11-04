@@ -281,11 +281,7 @@ def _dict_config(
     registry: SecretRegistry,
 ) -> Document:
     """Turns logging.yaml into the `dictConfig` input for this process."""
-    dict_config: Document = {
-        key: value
-        for key, value in config.items()
-        if key not in {"schema_version", "user_overridable"}
-    }
+    dict_config: Document = {key: value for key, value in config.items() if key != "schema_version"}
     dict_config["filters"] = {
         **config["filters"],
         "secrets": {**config["filters"]["secrets"], "registry": registry},

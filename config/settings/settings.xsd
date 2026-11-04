@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The form of the settings definition config/settings/settings.xml and of an exported settings document
+     (FMT-07, FMT-10). The same in every Aquarium variant; a change that old documents do not fit gets a new
+     namespace version. The gate and the image build check the definition against it, the program every document
+     it imports. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:s="urn:aquarium:settings:1"
+           targetNamespace="urn:aquarium:settings:1"
+           elementFormDefault="qualified">
+
+  <!-- A dotted key such as log.level: the field path in the program's settings. -->
+  <xs:simpleType name="key">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="name">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[a-z][a-z0-9_]*"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="names">
+    <xs:list itemType="s:name"/>
+  </xs:simpleType>
+
+  <!-- Who a stored value applies to: the whole program, every account of a role, or one account. -->
+  <xs:simpleType name="scope">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="system"/>
+      <xs:enumeration value="role"/>
+      <xs:enumeration value="user"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Empty: no one stores a value; only the environment changes the default. -->
+  <xs:simpleType name="scopes">
+    <xs:list itemType="s:scope"/>
+  </xs:simpleType>
+
+  <!-- A key of the texts in config/frontend/i18n/, for example settings.label.log.level. -->
+  <xs:simpleType name="text">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="type">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="bool"/>
+      <xs:enumeration value="int"/>
+      <xs:enumeration value="enum"/>
+      <xs:enumeration value="string"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="widget">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="switch"/>
+      <xs:enumeration value="number"/>
+      <xs:enumeration value="select"/>
+      <xs:enumeration value="text"/>
+      <xs:enumeration value="code"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- The language of a string shown in the code editor (widget code), and the only one it needs. -->
+  <xs:simpleType name="language">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="json"/>
+      <xs:enumeration value="yaml"/>
+      <xs:enumeration value="toml"/>
+      <xs:enumeration value="markdown"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- admin: only administrators change it; owner: an account also changes its own value of scope user. -->
+  <xs:simpleType name="change">
+    <xs:restriction base="xs:token">
+      <xs:enumeration value="admin"/>
+      <xs:enumeration value="owner"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="environment">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[A-Z][A-Z0-9_]*"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="setting">
+    <xs:sequence>
+      <xs:element name="choice" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="key" type="s:key" use="required"/>
+    <xs:attribute name="type" type="s:type" use="required"/>
+    <xs:attribute name="default" type="xs:string" use="required"/>
+    <xs:attribute name="scopes" type="s:scopes" use="required"/>
+    <xs:attribute name="label" type="s:text" use="required"/>
+    <!-- What it does, for the settings page and docs/configuration.md. -->
+    <xs:attribute name="help" type="s:text" use="required"/>
+    <xs:attribute name="change" type="s:change" default="admin"/>
+    <xs:attribute name="widget" type="s:widget"/>
+    <xs:attribute name="language" type="s:language"/>
+    <xs:attribute name="restart" type="xs:boolean" default="false"/>
+    <xs:attribute name="env" type="s:environment"/>
+    <xs:attribute name="min" type="xs:integer"/>
+    <xs:attribute name="max" type="xs:integer"/>
+    <xs:attribute name="pattern" type="xs:string"/>
+  </xs:complexType>
+
+  <xs:element name="definition">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="group" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="setting" type="s:setting" maxOccurs="unbounded"/>
+            </xs:sequence>
+            <xs:attribute name="name" type="s:name" use="required"/>
+            <xs:attribute name="label" type="s:text" use="required"/>
+          </xs:complexType>
+        </xs:element>
+        <!-- What became of keys of earlier versions; the start check applies it to stored values. -->
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+          <xs:element name="renamed">
+            <xs:complexType>
+              <xs:attribute name="from" type="s:key" use="required"/>
+              <xs:attribute name="to" type="s:key" use="required"/>
+            </xs:complexType>
+          </xs:element>
+          <xs:element name="removed">
+            <xs:complexType>
+              <xs:attribute name="key" type="s:key" use="required"/>
+            </xs:complexType>
+          </xs:element>
+        </xs:choice>
+      </xs:sequence>
+      <!-- The scopes and roles this variant knows. -->
+      <xs:attribute name="scopes" type="s:scopes" use="required"/>
+      <xs:attribute name="roles" type="s:names" use="required"/>
+    </xs:complexType>
+    <xs:unique name="one-setting-per-key">
+      <xs:selector xpath="s:group/s:setting"/>
+      <xs:field xpath="@key"/>
+    </xs:unique>
+    <xs:unique name="one-group-per-name">
+      <xs:selector xpath="s:group"/>
+      <xs:field xpath="@name"/>
+    </xs:unique>
+  </xs:element>
+
+  <!-- `export setting`: the values in effect, by scope and subject; `import setting` reads it back. -->
+  <xs:element name="export">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="value" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:simpleContent>
+              <xs:extension base="xs:string">
+                <xs:attribute name="scope" type="s:scope" use="required"/>
+                <!-- Empty for scope system, the role for role, the account name for user. -->
+                <xs:attribute name="subject" type="xs:string" default=""/>
+                <xs:attribute name="key" type="s:key" use="required"/>
+              </xs:extension>
+            </xs:simpleContent>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="program" type="xs:string" use="required"/>
+      <xs:attribute name="version" type="xs:string" use="required"/>
+      <xs:attribute name="created" type="xs:dateTime" use="required"/>
+    </xs:complexType>
+    <xs:unique name="one-value-per-key">
+      <xs:selector xpath="s:value"/>
+      <xs:field xpath="@scope"/>
+      <xs:field xpath="@subject"/>
+      <xs:field xpath="@key"/>
+    </xs:unique>
+  </xs:element>
+</xs:schema>

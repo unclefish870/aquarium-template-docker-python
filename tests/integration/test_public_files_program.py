@@ -52,7 +52,7 @@ def test_the_pages_follow_the_accounts_theme(web: WebFactory) -> None:
     browser = web()
     assert "data-bs-theme" not in browser.text("/login")
     browser.sign_in()
-    assert "data-bs-theme" not in browser.text("/status")
+    assert "data-bs-theme" not in browser.text("/styleguide")
     sent = browser.client.post(
         "/api/v1/edit/preference",
         {"theme": "dark"},
@@ -61,7 +61,7 @@ def test_the_pages_follow_the_accounts_theme(web: WebFactory) -> None:
     )
     assert sent.status_code == 200, sent.content
     assert sent.json()["theme"] == "dark"
-    assert re.search(r'<html lang="\w+" data-bs-theme="dark">', browser.text("/status"))
+    assert re.search(r'<html lang="\w+" data-bs-theme="dark">', browser.text("/styleguide"))
     assert browser.client.get("/api/v1/session").json()["account"]["theme"] == "dark"
     other = browser.browser()
     other.sign_in("anna")
@@ -84,7 +84,13 @@ def test_the_manifest_is_public_and_names_the_app(web: WebFactory) -> None:
     assert manifest["background_color"] == tokens["color-background"]
     assert manifest["description"] == browser.site.translator.text("program.description")
     assert [icon["purpose"] for icon in manifest["icons"]] == ["any", "any", "maskable"]
-    assert manifest["shortcuts"][0]["url"] == "/app/"
+    shortcuts = [(shortcut["name"], shortcut["url"]) for shortcut in manifest["shortcuts"]]
+    assert shortcuts == [
+        ("Status", "/app/"),
+        ("Jobs", "/app/jobs"),
+        ("Schedules", "/app/schedules"),
+        ("My account", "/app/account"),
+    ]  # every account may open them; none of the administration
     for icon in manifest["icons"]:
         png = browser.client.get(icon["src"])
         assert (png.status_code, png["Content-Type"]) == (200, "image/png"), icon["src"]

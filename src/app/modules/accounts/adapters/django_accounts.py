@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.kernel.errors import DomainError
-from app.modules.accounts.domain.account import AccountSummary, Preferences, Theme
+from app.modules.accounts.domain.account import SIGN_OUT_KEY, AccountSummary, SignOut
 
 # Django is imported inside the methods, once `ready` set it up: importing its models earlier
 # fails, and every other command would load it for nothing.
@@ -98,8 +98,12 @@ class DjangoAccountStore:
         account.set_password(password)
         account.save(update_fields=["password"])
 
-    def end_sessions(self, name: str, keep: str | None = None) -> int:
-        """Deletes the account's sessions except `keep`; returns how many."""
+    def end_sessions(self, name: str, keep: str | None = None, *, reason: SignOut) -> int:
+        """Ends the account's sessions except `keep`; returns how many.
+
+        An ended session holds nothing but its reason, under `SIGN_OUT_KEY`: its browser is
+        signed out, and the web interface tells it why (UI-03). It expires as any session.
+        """
         self._ready()
         from django.contrib.sessions.models import Session
 
@@ -111,20 +115,10 @@ class DjangoAccountStore:
             if session.session_key == keep:
                 continue
             if session.get_decoded().get("_auth_user_id") == str(account.pk):
-                session.delete()
+                session.session_data = Session.objects.encode({SIGN_OUT_KEY: reason.value})
+                session.save(update_fields=["session_data"])
                 ended += 1
         return ended
-
-    def preferences(self, name: str) -> Preferences:
-        """Returns the account's preferences; an unknown stored theme counts as `system`."""
-        self._ready()
-        stored = _accounts().objects.values_list("theme", flat=True).get(username=name)
-        return Preferences(theme=Theme(stored) if stored in set(Theme) else Theme.SYSTEM)
-
-    def set_preferences(self, name: str, preferences: Preferences) -> None:
-        """Replaces the account's preferences."""
-        self._ready()
-        _accounts().objects.filter(username=name).update(theme=preferences.theme.value)
 
     def delete(self, name: str) -> None:
         """Deletes the account; its second factor goes with it."""

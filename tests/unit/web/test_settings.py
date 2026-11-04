@@ -5,10 +5,12 @@ from dataclasses import replace
 from typing import cast
 
 import pytest
+from django.utils.csp import CSP
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
 from app.entrypoints.web import settings as django
+from app.entrypoints.web.protection import INLINE_STYLES
 from app.kernel.paths import AppPaths
 
 
@@ -28,6 +30,7 @@ def test_debug_is_off_and_the_protections_are_set(paths: AppPaths) -> None:
     assert values["SECURE_CONTENT_TYPE_NOSNIFF"] is True
     assert values["SECURE_CSP"] == {
         "default-src": ["'self'"],
+        "style-src": ["'self'", *INLINE_STYLES, CSP.NONCE],
         "base-uri": ["'none'"],
         "form-action": ["'self'"],
         "frame-ancestors": ["'none'"],

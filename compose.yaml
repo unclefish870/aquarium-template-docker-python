@@ -23,7 +23,7 @@ services:
       TZ: ${TZ:-Etc/UTC}
     volumes:
       - data:/data
-      - backups:/backups
+      # The storage the user provides, also on a NAS share; it holds every backup in backups/ (CTR-13).
       - storage:/storage
     # On `docker stop` a job finishes its current items and saves its state (DAT-10), and the web interface lets its
     # operations end; serve.py counts on these 60 seconds.
@@ -35,5 +35,4 @@ services:
 
 volumes:
   data:
-  backups:
   storage:

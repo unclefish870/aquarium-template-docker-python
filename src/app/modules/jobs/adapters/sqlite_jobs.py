@@ -8,7 +8,7 @@ import json
 import os
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from itertools import batched, islice
 from pathlib import Path
 
@@ -19,6 +19,7 @@ from app.modules.jobs.domain.job import (
     ArgumentValue,
     CommandRuns,
     Counts,
+    EndedHour,
     ItemFailure,
     ItemResult,
     JobAttempt,
@@ -30,6 +31,7 @@ from app.modules.jobs.domain.job import (
     QueuedJob,
     QueueFigures,
     Usage,
+    average_cpu,
     share_of,
     state_of,
 )
@@ -38,8 +40,8 @@ from app.platform.database import Database
 from app.platform.files import parse_json
 
 _JOB = (
-    "SELECT id, command, task, status, created, updated, exit_code, actor, attempt, schedule "
-    "FROM job"
+    "SELECT id, command, task, status, created, updated, exit_code, actor, attempt, schedule, "
+    "cpu_percent, rss, cpu_seconds, run_seconds, max_rss, started, ended FROM job"
 )
 _COLUMNS = (
     "id, command, task, arguments, actor, way, status, time_limit, exit_code, result, error, "
@@ -68,6 +70,18 @@ WITH waiting AS (
 )
 SELECT {_COLUMNS}, latest.last FROM waiting LEFT JOIN latest USING (share) WHERE place = 1
 """  # noqa: S608 - fixed text
+# Ended jobs per hour; times are stored in UTC, so the first 13 characters name the hour.
+_ENDED_BY_HOUR = """
+WITH ended AS (
+    SELECT substr(coalesce(ended, updated), 1, 13) AS hour, status,
+           coalesce(exit_code, 0) != 0
+           OR EXISTS (SELECT 1 FROM job_item WHERE job_id = job.id AND state = 'failed') AS failed
+    FROM job WHERE status IN ('finished', 'stopped') AND coalesce(ended, updated) >= ?
+)
+SELECT hour, sum(status = 'finished' AND NOT failed), sum(status = 'finished' AND failed),
+       sum(status = 'stopped')
+FROM ended GROUP BY hour ORDER BY hour
+"""
 # The recent runs of a command from which its demand is learned.
 _RUNS_LEARNED = 5
 # The stored status each state comes from; locks and failed items decide between two of them.
@@ -234,7 +248,7 @@ class SqliteJobStore:
             )
             return tuple(sorted(int(code) for (code,) in rows))
 
-    def jobs(
+    def jobs(  # noqa: PLR0913 - the options of `dir job`
         self,
         state: JobState | None,
         limit: int | None,
@@ -242,6 +256,7 @@ class SqliteJobStore:
         after: int | None = None,
         oldest_first: bool = False,
         schedule: str | None = None,
+        ended: tuple[datetime | None, datetime | None] = (None, None),
     ) -> tuple[JobSummary, ...]:
         """Returns jobs, newest first, optionally only those in one state or after a number.
 
@@ -259,6 +274,15 @@ class SqliteJobStore:
         if schedule is not None:
             clauses.append("schedule = ?")
             parameters.append(schedule)
+        since, before = ended
+        if since is not None or before is not None:
+            clauses.append("status IN ('finished', 'stopped')")
+        if since is not None:
+            clauses.append("coalesce(ended, updated) >= ?")
+            parameters.append(self._iso(since))
+        if before is not None:
+            clauses.append("coalesce(ended, updated) < ?")
+            parameters.append(self._iso(before))
         query = _JOB + (f" WHERE {' AND '.join(clauses)}" if clauses else "")
         query += f" ORDER BY id {'ASC' if oldest_first else 'DESC'}"
         exact = state is None or state in {JobState.QUEUED, JobState.STOPPED}
@@ -381,6 +405,19 @@ class SqliteJobStore:
                     )
         return found
 
+    def ended_by_hour(self, since: datetime) -> tuple[EndedHour, ...]:
+        """The jobs that ended since `since`, counted per hour (UTC) and by how they ended.
+
+        Hours without an ended job are left out; `failed` is a finished job with a failed item or
+        an exit code other than 0, as `dir job` shows it.
+        """
+        with self._database.connect() as connection:
+            rows = connection.execute(_ENDED_BY_HOUR, (self._iso(since),)).fetchall()
+        return tuple(
+            EndedHour(datetime.fromisoformat(f"{hour}:00:00+00:00"), finished, failed, stopped)
+            for hour, finished, failed, stopped in rows
+        )
+
     def figures(self) -> QueueFigures:
         """The length of the queue and the run times per command, for `/metrics` (LOG-13)."""
         with self._database.connect() as connection:
@@ -405,12 +442,14 @@ class SqliteJobStore:
     ) -> int:
         """Removes the jobs that ended before `before`, with their items and attempts (DAT-17).
 
-        Waiting and running jobs stay, interrupted ones too (they run again at the next start), and
+        An interrupted job goes too once its last change is older: nobody continued it. Waiting
+        jobs stay, and running ones, whose process holds the lock, however old their last change;
         so does the newest job of all, so that SQLite never hands out an old number again. The lock
         files of the removed jobs go with them, and those of jobs the table no longer knows.
 
         Args:
-            before: Jobs that ended earlier go (`jobs.keep_days`).
+            before: Jobs that ended, or were interrupted and last changed, earlier go
+                (`jobs.keep_days`).
             removing: Called with the numbers before they are removed, for what belongs to them
                 elsewhere (the copies of `undo job`); if it raises, the jobs stay for next time.
 
@@ -428,13 +467,13 @@ class SqliteJobStore:
             ended = [
                 number
                 for (number,) in connection.execute(
-                    "SELECT id FROM job WHERE status IN ('finished', 'stopped') "
-                    "AND coalesce(ended, updated) < ? AND id < (SELECT max(id) FROM job) "
-                    "ORDER BY id",
-                    (self._iso(before),),
+                    "SELECT id FROM job WHERE ((status IN ('finished', 'stopped') "
+                    "AND coalesce(ended, updated) < ?) OR (status = 'running' AND updated < ?)) "
+                    "AND id < (SELECT max(id) FROM job) ORDER BY id",
+                    (self._iso(before), self._iso(before)),
                 )
             ]
-        # An ended job someone holds right now, `undo job` for example, stays for next time.
+        # A job whose lock is held stays: it runs, or `undo job` works on it right now.
         jobs = tuple(number for number in ended if not locks.is_held(self._lock(number)))
         if jobs:
             removing(jobs)
@@ -458,6 +497,14 @@ class SqliteJobStore:
             # A number above the newest belongs to a job being entered right now.
             if job in removed or (job not in known and job < newest):
                 path.unlink(missing_ok=True)
+
+    def record_load(self, job: int, cpu_percent: float, rss: int) -> None:
+        """Stores what the running job uses now; its state and `updated` stay."""
+        with self._database.transaction() as connection:
+            connection.execute(
+                "UPDATE job SET cpu_percent = ?, rss = ? WHERE id = ? AND status = 'running'",
+                (cpu_percent, rss, job),
+            )
 
     def record_usage(self, job: int, usage: Usage) -> None:
         """Stores what the job's process used."""
@@ -678,9 +725,17 @@ class SqliteJobStore:
             actor,
             attempt,
             plan,
+            cpu_percent,
+            rss,
+            cpu_seconds,
+            run_seconds,
+            max_rss,
+            started,
+            ended_at,
         ) in jobs:
             count = Counts(**counts.get(job_id, {}))
             alive = status == "running" and locks.is_held(self._lock(job_id))
+            ended = cpu_seconds is not None
             yield JobSummary(
                 job_id,
                 command,
@@ -693,6 +748,10 @@ class SqliteJobStore:
                 actor,
                 attempt,
                 plan,
+                cpu=average_cpu(cpu_seconds, run_seconds) if ended else cpu_percent,
+                memory=max_rss if ended else rss,
+                started=_moment(started),
+                ended=_moment(ended_at),
             )
 
     def _update(self, job: int, assignment: str) -> None:
@@ -715,7 +774,8 @@ class SqliteJobStore:
 
     @staticmethod
     def _iso(moment: datetime) -> str:
-        return moment.isoformat(timespec="seconds")
+        """A moment as the tables keep it: in UTC, so that the text compares as the time does."""
+        return moment.astimezone(UTC).isoformat(timespec="seconds")
 
 
 def _arguments(arguments: Mapping[str, ArgumentValue]) -> str:

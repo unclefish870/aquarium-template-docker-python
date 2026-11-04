@@ -7,7 +7,7 @@ import type { PreferencesReport, Session } from "../../src/api/generated";
 import { FIRST_TRY } from "../../src/app/connection";
 import { useUpdates } from "../../src/app/updates";
 import { answers, SESSION, server, TEXTS } from "../server";
-import { mountApp, unmountAll } from "./mount";
+import { mountApp, shown, unmountAll } from "./mount";
 
 afterEach(() => {
   unmountAll();
@@ -26,8 +26,13 @@ function press(
   );
 }
 
-const dialog = (title: string) =>
+/** The dialog with the title `title` as it is now, open or not. */
+const dialogNow = (title: string) =>
   [...document.querySelectorAll(".modal")].find((modal) => modal.textContent?.includes(title));
+
+/** The dialog with the title `title`, once it is open. */
+const dialog = async (title: string) =>
+  (await shown(".modal-title", title)).closest(".modal") as HTMLElement;
 
 describe("the theme", () => {
   it("follows the device without a choice and shows the account's choice on <html>", async () => {
@@ -67,21 +72,25 @@ describe("the theme", () => {
           schema_version: 1,
           name: "ada",
           theme,
+          language: "en",
+          own: ["theme"],
           changed: true,
+          before: null,
         });
       }),
     );
     const { wrapper } = await mountApp("/");
-    const items = wrapper.findAll(".dropdown-menu button");
+    const items = wrapper.findAll(".theme-switch .dropdown-menu button");
     expect(items.map((item) => item.text())).toEqual(["Light", "Dark", "As the device is set"]);
     expect(items.map((item) => item.attributes("role"))).toEqual(Array(3).fill("menuitemradio"));
     expect(items[2]?.attributes("aria-checked")).toBe("true");
     await items[0]?.trigger("click");
-    await flushPromises();
-    expect(sent).toEqual([{ theme: "light" }]);
+    await vi.waitFor(() => expect(sent).toEqual([{ theme: "light" }]));
     expect(document.documentElement.dataset.bsTheme).toBe("light");
     await vi.waitFor(() =>
-      expect(wrapper.findAll(".dropdown-menu button")[0]?.attributes("aria-checked")).toBe("true"),
+      expect(
+        wrapper.findAll(".theme-switch .dropdown-menu button")[0]?.attributes("aria-checked"),
+      ).toBe("true"),
     );
   });
 });
@@ -96,10 +105,10 @@ describe("the theme from the command palette", () => {
     );
     await mountApp("/");
     press("k", { ctrlKey: true });
-    await flushPromises();
-    const field =
-      dialog("Commands and views")?.querySelector<HTMLInputElement>("input[role=combobox]");
-    if (field === null || field === undefined) {
+    const field = (await dialog("Commands and views")).querySelector<HTMLInputElement>(
+      "input[role=combobox]",
+    );
+    if (field === null) {
       throw new Error("no palette");
     }
     field.value = "dark";
@@ -119,40 +128,34 @@ describe("the keyboard", () => {
   it("opens the command palette with Ctrl+K and ⌘K, and goes where Enter says", async () => {
     const { router } = await mountApp("/");
     press("k", { ctrlKey: true });
-    await flushPromises();
-    const palette = dialog("Commands and views");
-    expect(palette).toBeDefined();
-    const field = palette?.querySelector<HTMLInputElement>("input[role=combobox]");
-    expect(field).not.toBeNull();
-    if (field === null || field === undefined) {
-      return;
+    const palette = await dialog("Commands and views");
+    const field = palette.querySelector<HTMLInputElement>("input[role=combobox]");
+    if (field === null) {
+      throw new Error("no field in the palette");
     }
     field.value = "events";
     field.dispatchEvent(new Event("input"));
     await flushPromises();
-    const hits = [...(palette?.querySelectorAll("[role=option]") ?? [])].map((hit) =>
+    const hits = [...palette.querySelectorAll("[role=option]")].map((hit) =>
       hit.textContent?.trim(),
     );
     expect(hits[0]).toContain("Events");
     expect(field.getAttribute("aria-activedescendant")).toBe(
-      palette?.querySelector("[role=option]")?.id,
+      palette.querySelector("[role=option]")?.id,
     );
     press("Enter", {}, field);
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("events");
     press("k", { metaKey: true });
-    await flushPromises();
-    expect(dialog("Commands and views")?.querySelector("input")).not.toBeNull();
+    expect((await dialog("Commands and views")).querySelector("input")).not.toBeNull();
   });
 
   it("moves through the hits with the arrow keys", async () => {
     await mountApp("/");
     press("k", { ctrlKey: true });
-    await flushPromises();
-    const field =
-      dialog("Commands and views")?.querySelector<HTMLInputElement>("input[role=combobox]");
-    const selected = () =>
-      dialog("Commands and views")?.querySelector("[aria-selected=true]")?.textContent;
+    const palette = await dialog("Commands and views");
+    const field = palette.querySelector<HTMLInputElement>("input[role=combobox]");
+    const selected = () => palette.querySelector("[aria-selected=true]")?.textContent;
     const first = selected();
     press("ArrowDown", {}, field ?? document.body);
     await flushPromises();
@@ -168,12 +171,11 @@ describe("the keyboard", () => {
     document.body.append(input);
     press("?", {}, input);
     await flushPromises();
-    expect(dialog("Keyboard shortcuts")?.classList.contains("show") ?? false).toBe(false);
+    expect(dialogNow("Keyboard shortcuts")?.classList.contains("show") ?? false).toBe(false);
     press("?");
-    await flushPromises();
-    const help = dialog("Keyboard shortcuts");
-    expect(help?.textContent).toContain("Open the commands and views");
-    expect([...(help?.querySelectorAll("kbd") ?? [])].map((key) => key.textContent)).toEqual([
+    const help = await dialog("Keyboard shortcuts");
+    expect(help.textContent).toContain("Open the commands and views");
+    expect([...help.querySelectorAll("kbd")].map((key) => key.textContent)).toEqual([
       "Ctrl",
       "K",
       "?",

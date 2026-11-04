@@ -26,17 +26,13 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[FileStore, Pa
         FileEntry(storage / "inbox" / "sub", 0, MOMENT, folder=True),
     ]
     if request.param == "fake":
-        return InMemoryFileStore([storage, tmp_path / "backups"], entries), storage
+        return InMemoryFileStore([storage], entries), storage
     (storage / "inbox" / "sub").mkdir(parents=True)
-    (tmp_path / "backups").mkdir()
     (storage / "inbox" / "a.txt").write_bytes(b"abc")
     (tmp_path / "outside.txt").write_bytes(b"x")
     for entry in entries:
         os.utime(entry.path, (MOMENT.timestamp(), MOMENT.timestamp()))
-    paths = AppPaths(
-        Path("/app"), tmp_path / "data", tmp_path / "backups", tmp_path / "secrets",
-        storage=storage,
-    )  # fmt: skip
+    paths = AppPaths(Path("/app"), tmp_path / "data", storage, tmp_path / "secrets")
     return LocalFileStore(paths), storage
 
 

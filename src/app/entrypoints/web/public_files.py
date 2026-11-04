@@ -55,8 +55,15 @@ MANIFEST_ICONS = (
 )
 # Apple's home screen takes this one from the app's page, not from the manifest.
 TOUCH_ICON = "apple-touch-icon.png"
-# Shortcuts in the installed app's menu: views every account may open, by the key of their title.
-SHORTCUTS = (("vue.app.overview", ""),)
+# Shortcuts in the installed app's menu: views every account may open, by the key of their title;
+# the manifest is the same for every account, so no view of the administration. Platforms show
+# about four.
+SHORTCUTS = (
+    ("vue.status.title", ""),
+    ("vue.jobs.title", "jobs"),
+    ("vue.schedules.title", "schedules"),
+    ("vue.account.title", "account"),
+)
 
 
 @require_safe

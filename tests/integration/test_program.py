@@ -2,7 +2,9 @@
 
 import json
 import logging
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 
 import pytest
 
@@ -19,9 +21,24 @@ type Cli = Callable[..., Run]
 def test_settings_persist_between_calls(cli: Cli, paths: AppPaths) -> None:
     assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
     assert "Sprache: de" in cli("status").stdout
-    assert 'key="ui.language">de<' in paths.settings.read_text(encoding="utf-8")
+    with closing(sqlite3.connect(paths.program_db)) as connection:
+        stored = connection.execute("SELECT scope, subject, key, value FROM setting").fetchall()
+    assert stored == [("system", "", "ui.language", "de")]
     assert cli("set", "ui.language", "--reset").code == ExitCode.SUCCESS
     assert "Language: en" in cli("status").stdout
+
+
+def test_settings_go_out_as_a_document_and_come_back(cli: Cli, paths: AppPaths) -> None:
+    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    exported = cli("export", "setting", "--name", "nas.xml")
+    assert exported.code == ExitCode.SUCCESS, exported.stderr
+    assert (paths.storage / "exports" / "nas.xml").is_file()
+    assert cli("set", "ui.language", "--reset").code == ExitCode.SUCCESS
+    asked = cli("import", "setting", "nas.xml")  # no terminal: asks first, refuses (CLI-07)
+    assert asked.code == ExitCode.USAGE
+    imported = cli("import", "setting", "nas.xml", "--yes")
+    assert imported.code == ExitCode.SUCCESS, imported.stderr
+    assert "Sprache: de" in cli("status").stdout
 
 
 def test_the_environment_overrides_a_stored_level(cli: Cli) -> None:
@@ -53,11 +70,29 @@ def test_health_fails_when_the_data_volume_is_not_writable(cli: Cli, paths: AppP
     assert json.loads(run.stdout)["checks"][0] == {"name": "data_volume", "healthy": False}
 
 
-def test_a_damaged_settings_file_does_not_stop_the_program(cli: Cli, paths: AppPaths) -> None:
-    paths.settings.parent.mkdir(parents=True)
-    paths.settings.write_text("<settings", encoding="utf-8")
+def test_health_fails_when_the_storage_drops_out(cli: Cli, paths: AppPaths) -> None:
     assert cli("status").code == ExitCode.SUCCESS
-    assert len(list(paths.settings.parent.glob("*.damaged-*"))) == 1
+    marker = paths.storage / ".aquarium"
+    identity = marker.read_bytes()
+    marker.unlink()  # as when the NAS share is no longer mounted
+    try:
+        run = cli("health", "--json")
+    finally:
+        marker.write_bytes(identity)
+    assert run.code == ExitCode.UNEXPECTED
+    assert {"name": "storage", "healthy": False} in json.loads(run.stdout)["checks"]
+    assert cli("health").stdout == "healthy\n"
+
+
+def test_a_stored_value_the_definition_refuses_does_not_stop_the_program(
+    cli: Cli, paths: AppPaths, events: pytest.LogCaptureFixture
+) -> None:
+    assert cli("status").code == ExitCode.SUCCESS
+    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
+        connection.execute("INSERT INTO setting VALUES ('system', '', 'log.level', 'loud')")
+    assert cli("status").code == ExitCode.SUCCESS
+    ignored = [vars(r) for r in events.records if r.msg is Event.SETTINGS_KEY_IGNORED]
+    assert [(r["key"], r["reason"]) for r in ignored] == [("log.level", "setting_invalid")]
 
 
 def test_log_files_are_written_when_switched_on(cli: Cli, paths: AppPaths) -> None:
@@ -86,7 +121,7 @@ def test_help_and_version_work_without_a_writable_volume(cli: Cli, paths: AppPat
     finally:
         paths.data.chmod(0o700)
     assert (version.code, help_text.code) == (ExitCode.SUCCESS, ExitCode.SUCCESS)
-    assert not paths.settings.exists()
+    assert not paths.program_db.exists()
 
 
 def test_unwritable_log_files_do_not_lock_the_user_out(cli: Cli, paths: AppPaths) -> None:

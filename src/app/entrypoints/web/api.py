@@ -9,6 +9,7 @@ must look like is in api_calls.py.
 import hashlib
 import logging
 from collections.abc import Mapping
+from datetime import datetime
 from http import HTTPStatus
 
 from django.contrib.auth import update_session_auth_hash
@@ -29,6 +30,10 @@ from app.entrypoints.web.api_answers import COMPACT, error_json
 from app.entrypoints.web.api_calls import (
     PAGE_DEFAULT,
     PAGE_MAXIMUM,
+    RATINGS,
+    VITAL_MAXIMUM,
+    VITALS,
+    VITALS_PER_CALL,
     RequestError,
     etag,
     exit_code_of,
@@ -38,18 +43,21 @@ from app.entrypoints.web.api_calls import (
     status_of,
     version_of,
 )
+from app.entrypoints.web.browser_errors import LogBudget, parse_errors
 from app.entrypoints.web.middleware import staff_only
 from app.entrypoints.web.models import Account
 from app.entrypoints.web.site import Site
-from app.entrypoints.web.texts import is_staff, theme
+from app.entrypoints.web.texts import is_staff, preferences
 from app.entrypoints.web.wsgi import site
-from app.kernel.errors import AppError
+from app.kernel.errors import AppError, new_error_id
 from app.kernel.events import Event
 from app.modules.accounts import AccountReport
 from app.modules.jobs import JobDetails, JobNotFoundError, QueuedJob
 from app.platform.audit import Way
 from app.platform.event_table import StoredEvent
 from app.platform.files import parse_json, parse_received_json
+from app.platform.meter import labels
+from app.platform.system import read_banner
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +77,7 @@ def command(request: HttpRequest, key: str) -> HttpResponseBase:
         return refusal(web, RequestError(HTTPStatus.FORBIDDEN, "api_administrators_only"))
     form = "GET" if used == "HEAD" else used
     try:
-        call = parse_call(entry, form, _values(request, form))
+        call = parse_call(entry, form, request_values(request, form))
         version = version_of(request.headers.get("If-Match"), entry, call, form)
         _throttle(request, web, entry)
     except RequestError as refused:
@@ -127,7 +135,7 @@ def job_status(request: HttpRequest, job: int) -> HttpResponseBase:
     web = site(request)
     queue = web.app.queue
     try:
-        details = web.call(JobDetails, "type_job", job)
+        details = web.call(JobDetails, "type_job", job, requester=requester(request))
         found = queue.store.get(job) if queue is not None else None
         if found is None:  # removed between the two reads
             raise JobNotFoundError("job_not_found", job=job)
@@ -141,6 +149,40 @@ def job_status(request: HttpRequest, job: int) -> HttpResponseBase:
         "error": _job_error(web, found),
     }
     return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
+
+
+@require_safe
+def job_output(request: HttpRequest, job: int) -> HttpResponseBase:
+    """What a job's process wrote (DAT-10), polled while the job runs; its account or admins."""
+    web = site(request)
+    queue = web.app.queue
+    try:
+        after = _count(request, "after", None) or 0
+        limit = _count(request, "limit", PAGE_MAXIMUM)
+        if limit is not None and limit > PAGE_MAXIMUM:
+            raise RequestError(
+                HTTPStatus.BAD_REQUEST, "api_limit_too_large", "limit", maximum=PAGE_MAXIMUM
+            )
+    except RequestError as refused:
+        return refusal(web, refused)
+    try:
+        if queue is None:
+            raise JobNotFoundError("job_not_found", job=job)
+        output = queue.read_output(job, requester=requester(request), after=after, limit=limit)
+    except AppError as error:
+        text, error_id = web.failure(error)
+        return error_json(status_of(error), text, error.exit_code, error_id)
+    body = to_json(output, SCHEMA_VERSION)
+    return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
+
+
+def _moment(text: str) -> datetime | None:
+    """A time with its zone, as `last` gives it; `None` for anything else."""
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
 
 
 def _job_error(web: Site, found: QueuedJob) -> JsonValue:
@@ -164,7 +206,7 @@ def confirmation(request: HttpRequest) -> HttpResponseBase:
     """Confirms the account's own password for the commands marked `reauthenticate`."""
     web = site(request)
     try:
-        password = _values(request, "POST").get("password")
+        password = request_values(request, "POST").get("password")
         if not isinstance(password, str) or not password:
             raise RequestError(
                 HTTPStatus.BAD_REQUEST, "api_argument_missing", "password", name="password"
@@ -179,6 +221,84 @@ def confirmation(request: HttpRequest) -> HttpResponseBase:
         wrong = RequestError(HTTPStatus.FORBIDDEN, "api_password_wrong", "password")
         return refusal(web, wrong)
     return HttpResponse(status=HTTPStatus.NO_CONTENT)
+
+
+@require_POST
+def vitals(request: HttpRequest) -> HttpResponseBase:
+    """What the browser measured of the Vue app, counted for `/metrics` and `dir metric` (LOG-13).
+
+    The values go to the web worker's meter like the requests, so a report never waits for a
+    write; any signed-in account may report, only administrators read them.
+    """
+    web = site(request)
+    try:
+        reported = _vitals(request_values(request, "POST"))
+    except RequestError as refused:
+        return refusal(web, refused)
+    for name, rating, value in reported:
+        web.parts.metrics.meter.add("web_vital", labels(name=name, rating=rating), value)
+    return HttpResponse(status=HTTPStatus.NO_CONTENT)
+
+
+def _vitals(body: Mapping[str, object]) -> list[tuple[str, str, float]]:
+    """The reported values as name, rating and value.
+
+    Raises:
+        RequestError: The body is not the object of the OpenAPI document.
+    """
+    entries = body.get("vitals")
+    if set(body) != {"vitals"} or not isinstance(entries, list) or len(entries) > VITALS_PER_CALL:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "api_body_invalid")
+    reported = []
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"name", "rating", "value"}:
+            raise RequestError(HTTPStatus.BAD_REQUEST, "api_body_invalid")
+        name, rating, value = entry["name"], entry["rating"], entry["value"]
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise RequestError(HTTPStatus.BAD_REQUEST, "api_body_invalid")
+        if name not in VITALS or rating not in RATINGS or not 0 <= value <= VITAL_MAXIMUM:
+            raise RequestError(HTTPStatus.BAD_REQUEST, "api_body_invalid")
+        reported.append((str(name), str(rating), float(value)))
+    return reported
+
+
+# The errors of browsers this process still logs this minute (LOG-05).
+_BROWSER_ERRORS = LogBudget()
+
+
+@require_POST
+def browser_errors(request: HttpRequest) -> HttpResponseBase:
+    """Logs what the Vue app reports of errors no view caught, each with an error ID (LOG-05).
+
+    Any signed-in account may report; the answer gives the IDs, which the app shows the user.
+    """
+    web = site(request)
+    try:
+        reported = parse_errors(request_values(request, "POST"))
+    except RequestError as refused:
+        return refusal(web, refused)
+    error_ids: list[str | None] = []
+    for error in reported:
+        logged, first_dropped = _BROWSER_ERRORS.take()
+        if not logged:
+            if first_dropped:
+                logger.warning(Event.BROWSER_ERRORS_DROPPED)
+            error_ids.append(None)
+            continue
+        error_id = new_error_id()
+        fields = {
+            "kind": error.kind,
+            "error": error.message,
+            "stack": error.stack,
+            "page": error.page,
+            "user": request.user.get_username(),
+            "error_id": error_id,
+        }
+        logger.error(Event.BROWSER_ERROR, extra=fields)
+        error_ids.append(error_id)
+    return JsonResponse(
+        {"schema_version": SCHEMA_VERSION, "error_ids": error_ids}, json_dumps_params=COMPACT
+    )
 
 
 @staff_only
@@ -213,6 +333,19 @@ def events(request: HttpRequest) -> HttpResponseBase:
 
 
 @require_safe
+def activity(request: HttpRequest) -> HttpResponseBase:
+    """The measured minutes of the last day for the status page's chart (UI-13), polled."""
+    web = site(request)
+    given = request.GET.get("after")
+    after = None if given is None else _moment(given)
+    if given is not None and after is None:
+        refused = RequestError(HTTPStatus.BAD_REQUEST, "time_invalid", "after", time=given)
+        return refusal(web, refused)
+    body = to_json(web.parts.activity(after), SCHEMA_VERSION)
+    return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
+
+
+@require_safe
 def texts(request: HttpRequest) -> HttpResponseBase:
     """Every text of the interface's language, with its placeholders (UI-15)."""
     t = site(request).translator
@@ -221,16 +354,42 @@ def texts(request: HttpRequest) -> HttpResponseBase:
 
 
 @require_safe
+def settings_definition(request: HttpRequest) -> HttpResponseBase:
+    """The settings definition for the settings and account pages (FMT-10), made from the XML."""
+    body = to_json(site(request).app.definition.form(), SCHEMA_VERSION)
+    return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
+
+
+@require_safe
+def about(request: HttpRequest) -> HttpResponseBase:
+    """The program, its Aquarium template and Python for the page "About" (LIC-01).
+
+    With the banner that heads the page (CLI-05); every account reads it.
+    """
+    program = site(request).app.program
+    body = {"schema_version": SCHEMA_VERSION, **_fields(program), "banner": read_banner()}
+    return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
+
+
+@require_safe
 def session(request: HttpRequest) -> HttpResponseBase:
-    """The signed-in account, the program and its mode, which the Vue app needs first (UI-05)."""
+    """The signed-in account, the program and its mode, which the Vue app needs first (UI-05).
+
+    `two_factor` tells whether the account's second factor is on; `null` without two-factor
+    sign-in in this program.
+    """
     web = site(request)
     account = request.user
+    chosen = preferences(request)
+    factor = web.parts.second_factor
     body = {
         "schema_version": SCHEMA_VERSION,
         "account": {
             "name": account.get_username(),
             "admin": is_staff(account),
-            "theme": theme(account),
+            "theme": chosen.theme.value,
+            "language": chosen.language,
+            "two_factor": None if factor is None else factor.required(account.get_username()),
         },
         "program": {"name": web.app.program.name, "version": web.app.program.version},
         "development": web.app.paths.development,
@@ -261,7 +420,7 @@ def refusal(web: Site, refused: RequestError) -> JsonResponse:
     return response
 
 
-def _values(request: HttpRequest, form: str) -> Mapping[str, object]:
+def request_values(request: HttpRequest, form: str) -> Mapping[str, object]:
     """The arguments of a request: the query, or the JSON object of a `POST`.
 
     Raises:

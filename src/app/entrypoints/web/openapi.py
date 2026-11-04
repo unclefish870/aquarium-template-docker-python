@@ -10,15 +10,21 @@ Every operation carries `x-aquarium` with what the catalog knows beyond OpenAPI 
 confirmation, version, pages); the generator of the browser's types reads it.
 """
 
+import typing
 from http import HTTPStatus
 
 from app.catalog.model import Argument, Command, ErrorOutput, ErrorReport, Kind, Level
 from app.catalog.schema import JsonSchema, json_schema, object_schema
+from app.entrypoints.web import browser_errors
 from app.entrypoints.web.api_calls import (
     CONFIRM,
     DRY_RUN,
     PAGE_DEFAULT,
     PAGE_MAXIMUM,
+    RATINGS,
+    VITAL_MAXIMUM,
+    VITALS,
+    VITALS_PER_CALL,
     accepted,
     api_commands,
     method,
@@ -27,9 +33,12 @@ from app.entrypoints.web.api_calls import (
 )
 from app.kernel.exit_codes import ExitCode
 from app.kernel.program import ProgramInfo
-from app.modules.accounts import Theme
-from app.modules.jobs import JobSummary
+from app.kernel.settings import Language
+from app.modules.accounts import SignOut, Theme
+from app.modules.jobs import JobOutput, JobSummary
+from app.modules.system import ActivityList
 from app.platform.i18n import ENGLISH, Translator
+from app.platform.settings_definition import DefinitionForm
 
 OPENAPI_VERSION = "3.1.0"
 DOCUMENT_PATH = "/api/openapi.json"
@@ -38,6 +47,21 @@ EVENTS_PATH = "/api/v1/events"
 TEXTS_PATH = "/api/v1/texts"
 SESSION_PATH = "/api/v1/session"
 JOBS_PATH = "/api/v1/jobs/{job}"
+OUTPUT_PATH = "/api/v1/jobs/{job}/output"
+ACTIVITY_PATH = "/api/v1/activity"
+DEFINITION_PATH = "/api/v1/settings/definition"
+VITALS_PATH = "/api/v1/vitals"
+ERRORS_PATH = "/api/v1/errors"
+ABOUT_PATH = "/api/v1/about"
+# The sign-in islands' calls (UI-03), without a session.
+SIGN_IN_PATH = "/api/v1/sign-in"
+SIGN_IN_CODE_PATH = "/api/v1/sign-in/code"  # aquarium:block two-factor
+SIGN_IN_ENROLL_PATH = "/api/v1/sign-in/enroll"  # aquarium:block two-factor
+SETUP_PATH = "/api/v1/setup"
+SETUP_CODE_PATH = "/api/v1/setup/code"
+SETUP_CHECK_PATH = "/api/v1/setup/check"
+SETUP_RESTORE_PATH = "/api/v1/setup/restore"
+SETUP_RESTORED_PATH = "/api/v1/setup/restore/{job}"
 # The endpoints that are no command; no command may take their addresses.
 EXTRA_PATHS = (
     DOCUMENT_PATH,
@@ -46,8 +70,25 @@ EXTRA_PATHS = (
     TEXTS_PATH,
     SESSION_PATH,
     JOBS_PATH,
+    OUTPUT_PATH,
+    ACTIVITY_PATH,
+    DEFINITION_PATH,
+    VITALS_PATH,
+    ERRORS_PATH,
+    ABOUT_PATH,
+    SIGN_IN_PATH,
+    SIGN_IN_CODE_PATH,  # aquarium:block two-factor
+    SIGN_IN_ENROLL_PATH,  # aquarium:block two-factor
+    SETUP_PATH,
+    SETUP_CODE_PATH,
+    SETUP_CHECK_PATH,
+    SETUP_RESTORE_PATH,
+    SETUP_RESTORED_PATH,
 )
 
+# The header of a 401 and its values (middleware.signed_out_reason).
+SIGNED_OUT_HEADER = "X-Aquarium-Signed-Out"
+SIGN_OUT_REASONS = ("signed-out", "expired", *(reason.value for reason in SignOut))
 _ERROR = {"$ref": "#/components/schemas/ErrorOutput"}
 _JSON = "application/json"
 # What each status means, for the description of the answer.
@@ -71,6 +112,8 @@ _MEANING = {
     HTTPStatus.BAD_GATEWAY: "An external tool or another system boundary failed (exit code 4).",
     HTTPStatus.SERVICE_UNAVAILABLE: "A restore runs; `Retry-After` says when to try again.",
 }
+
+_LANGUAGES = typing.get_args(Language.__value__)
 
 
 def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator) -> JsonSchema:
@@ -100,8 +143,8 @@ def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator)
             _add_schema(schemas, command.result.__name__, json_schema(command.result))
         for used in methods(command):
             operations[used.lower()] = _operation(command, used, english)
-    paths |= _extra_paths()
-    schemas |= _extra_schemas()
+    paths |= _extra_paths() | _sign_in_paths()
+    schemas |= _extra_schemas() | _sign_in_schemas()
     return {
         "openapi": OPENAPI_VERSION,
         "info": {
@@ -176,6 +219,13 @@ def _operation(command: Command, used: str, t: Translator) -> JsonSchema:
         "calls_per_minute": command.calls_per_minute,
         "queued": command.queued and full,
         "exit_codes": [code.value for code in command.exit_codes],
+        "schedulable": command.schedulable,
+        # What a schedule's command line may name, for its completion: options and their choices.
+        "options": [
+            {"name": f"--{argument.name}", "choices": list(argument.choices)}
+            for argument in command.arguments
+            if not argument.positional and argument.kind not in {Kind.SECRET, Kind.REST}
+        ],
     }
     if not full or not (command.changes_data or command.deletes_data or command.queued):
         operation["security"] = [{"session": []}]
@@ -260,10 +310,7 @@ def _responses(command: Command, *, full: bool) -> JsonSchema:
     if not full or method(command) == "GET":
         responses["304"] = {"description": "Unchanged since the `ETag` of `If-None-Match`."}
     for status in sorted(_errors(command, full=full)):
-        responses[str(status.value)] = {
-            "description": _MEANING[status],
-            "content": {_JSON: {"schema": _ERROR}},
-        }
+        responses[str(status.value)] = _answer(status)
     return responses
 
 
@@ -315,7 +362,44 @@ def _extra_schemas() -> dict[str, JsonSchema]:
         "additionalProperties": False,
     }
     error = object_schema(ErrorReport)
+    output = object_schema(JobOutput)
+    activity = object_schema(ActivityList)
+    definition = object_schema(DefinitionForm)
+    program = object_schema(ProgramInfo)
     return {
+        "About": {
+            **program,
+            "properties": {
+                "schema_version": {"type": "integer"},
+                **program["properties"],
+                "banner": {"type": "string", "description": "The ASCII banner, lines with LF."},
+            },
+            "required": ["schema_version", *program["required"], "banner"],
+        },
+        "ErrorsLogged": {
+            "type": "object",
+            "properties": {
+                "schema_version": {"type": "integer"},
+                "error_ids": {
+                    "type": "array",
+                    "items": {"type": ["string", "null"]},
+                    "description": "The error ID of each reported error, in its order; `null` "
+                    "for one not logged, because this minute's budget was used up.",
+                },
+            },
+            "required": ["schema_version", "error_ids"],
+            "additionalProperties": False,
+        },
+        "SettingsDefinition": {
+            **definition,
+            "properties": {"schema_version": {"type": "integer"}, **definition["properties"]},
+            "required": ["schema_version", *definition["required"]],
+        },
+        "ActivityList": {
+            **activity,
+            "properties": {"schema_version": {"type": "integer"}, **activity["properties"]},
+            "required": ["schema_version", *activity["required"]],
+        },
         "JobQueued": {
             "type": "object",
             "properties": {"schema_version": {"type": "integer"}, "job": {"type": "integer"}},
@@ -335,6 +419,11 @@ def _extra_schemas() -> dict[str, JsonSchema]:
             },
             "required": ["schema_version", "job", "result", "error"],
             "additionalProperties": False,
+        },
+        "JobOutput": {
+            **output,
+            "properties": {"schema_version": {"type": "integer"}, **output["properties"]},
+            "required": ["schema_version", *output["required"]],
         },
         "EventList": {
             "type": "object",
@@ -366,8 +455,10 @@ def _extra_schemas() -> dict[str, JsonSchema]:
                         "name": {"type": "string"},
                         "admin": {"type": "boolean"},
                         "theme": {"type": "string", "enum": [theme.value for theme in Theme]},
+                        "language": {"type": "string", "enum": list(_LANGUAGES)},
+                        "two_factor": {"type": ["boolean", "null"]},
                     },
-                    "required": ["name", "admin", "theme"],
+                    "required": ["name", "admin", "theme", "language", "two_factor"],
                     "additionalProperties": False,
                 },
                 "program": {
@@ -384,8 +475,20 @@ def _extra_schemas() -> dict[str, JsonSchema]:
     }
 
 
-def _answer(status: HTTPStatus) -> JsonSchema:
-    return {"description": _MEANING[status], "content": {_JSON: {"schema": _ERROR}}}
+def _answer(status: HTTPStatus, description: str | None = None) -> JsonSchema:
+    answer: JsonSchema = {
+        "description": description or _MEANING[status],
+        "content": {_JSON: {"schema": _ERROR}},
+    }
+    if status == HTTPStatus.UNAUTHORIZED and description is None:
+        answer["headers"] = {
+            SIGNED_OUT_HEADER: {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed "
+                "elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {"type": "string", "enum": list(SIGN_OUT_REASONS)},
+            }
+        }
+    return answer
 
 
 def _ok(schema: str | None, description: str) -> JsonSchema:
@@ -500,6 +603,123 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 },
             }
         },
+        VITALS_PATH: {
+            "post": {
+                "operationId": "vitals",
+                "summary": "report the Core Web Vitals",
+                "description": "What the browser measured of the interface with `web-vitals`: "
+                "each metric by name, with its value (milliseconds, `CLS` its score) and its "
+                "rating. The values are counted for `/metrics` and `dir metric` (LOG-13).",
+                "tags": ["session"],
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        _JSON: {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "vitals": {
+                                        "type": "array",
+                                        "maxItems": VITALS_PER_CALL,
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "name": {"type": "string", "enum": list(VITALS)},
+                                                "value": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "maximum": VITAL_MAXIMUM,
+                                                },
+                                                "rating": {"type": "string", "enum": list(RATINGS)},
+                                            },
+                                            "required": ["name", "value", "rating"],
+                                            "additionalProperties": False,
+                                        },
+                                    }
+                                },
+                                "required": ["vitals"],
+                                "additionalProperties": False,
+                            }
+                        }
+                    },
+                },
+                "responses": {
+                    "204": {"description": "Counted."},
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    **common,
+                },
+                "security": [{"session": [], "csrf": []}],
+            }
+        },
+        ACTIVITY_PATH: {
+            "get": {
+                "operationId": "activity",
+                "summary": "the program's last day, minute by minute",
+                "description": "What the worker process measured once a minute in the last 24 "
+                "hours (UI-13), oldest first: memory, the stage of the emergency mode, jobs and "
+                "requests. Pass `last` as `after` of the next call. A minute without a measurement "
+                "is missing, for example while `serve` did not run.",
+                "tags": ["session"],
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": False,
+                        "description": "Only minutes after this time, as `last` gave it.",
+                        "schema": {"type": "string", "format": "date-time"},
+                    }
+                ],
+                "responses": {
+                    "200": _ok("ActivityList", "The minutes."),
+                    "304": unchanged,
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    **common,
+                },
+            }
+        },
+        OUTPUT_PATH: {
+            "get": {
+                "operationId": "job_output",
+                "summary": "what a job's process wrote",
+                "description": "The kept output of a job (DAT-10), oldest first: the lines after "
+                "`after`, at most `limit`. Pass `last` as `after` of the next call while the job "
+                "runs; `dropped` counts older lines that are no longer kept, `removed` tells that "
+                "the whole output went after `jobs.output_keep_days`. Only for the account that "
+                "queued the job and administrators.",
+                "tags": ["job"],
+                "parameters": [
+                    {
+                        "name": "job",
+                        "in": "path",
+                        "required": True,
+                        "description": "The job number.",
+                        "schema": count,
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": False,
+                        "description": "Only lines with a higher number.",
+                        "schema": count,
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": False,
+                        "description": "At most this many.",
+                        "schema": {**count, "maximum": PAGE_MAXIMUM, "default": PAGE_MAXIMUM},
+                    },
+                ],
+                "responses": {
+                    "200": _ok("JobOutput", "The lines."),
+                    "304": unchanged,
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "403": _answer(HTTPStatus.FORBIDDEN),
+                    "404": _answer(HTTPStatus.NOT_FOUND),
+                    **common,
+                },
+            }
+        },
         TEXTS_PATH: {
             "get": {
                 "operationId": "texts",
@@ -508,6 +728,95 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "(UI-15).",
                 "tags": ["session"],
                 "responses": {"200": _ok("Texts", "The texts."), "304": unchanged, **common},
+            }
+        },
+        DEFINITION_PATH: {
+            "get": {
+                "operationId": "settings_definition",
+                "summary": "the settings users change",
+                "description": "The settings definition (FMT-10) as the settings and account "
+                "pages read it: groups and settings in the order of the page, each with its type, "
+                "default, limits, scopes, who changes it and the text keys of label and help. A "
+                "setting without scopes is fixed by its environment variable only. Values come "
+                "from `set`.",
+                "tags": ["session"],
+                "responses": {
+                    "200": _ok("SettingsDefinition", "The definition."),
+                    "304": unchanged,
+                    **common,
+                },
+            }
+        },
+        ERRORS_PATH: {
+            "post": {
+                "operationId": "errors",
+                "summary": "report errors of the interface",
+                "description": "What no view of the Vue app caught: errors of Vue's error handler "
+                "(`vue`), uncaught errors of the page (`error`) and promises rejected without a "
+                "handler (`rejection`), each with its message, stack trace and the page's path. "
+                "Each becomes the log event `browser_error` with an error ID (LOG-05); addresses "
+                "lose their query strings, and a process logs at most "
+                f"{browser_errors.LOGGED_PER_MINUTE} per minute.",
+                "tags": ["session"],
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        _JSON: {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "errors": {
+                                        "type": "array",
+                                        "maxItems": browser_errors.ERRORS_PER_CALL,
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "kind": {
+                                                    "type": "string",
+                                                    "enum": list(browser_errors.KINDS),
+                                                },
+                                                "message": {
+                                                    "type": "string",
+                                                    "maxLength": browser_errors.MESSAGE_LENGTH,
+                                                },
+                                                "stack": {
+                                                    "type": "string",
+                                                    "maxLength": browser_errors.STACK_LENGTH,
+                                                },
+                                                "page": {
+                                                    "type": "string",
+                                                    "maxLength": browser_errors.PAGE_LENGTH,
+                                                    "pattern": "^/",
+                                                },
+                                            },
+                                            "required": ["kind", "message", "stack", "page"],
+                                            "additionalProperties": False,
+                                        },
+                                    }
+                                },
+                                "required": ["errors"],
+                                "additionalProperties": False,
+                            }
+                        }
+                    },
+                },
+                "responses": {
+                    "200": _ok("ErrorsLogged", "Logged."),
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    **common,
+                },
+                "security": [{"session": [], "csrf": []}],
+            }
+        },
+        ABOUT_PATH: {
+            "get": {
+                "operationId": "about",
+                "summary": "the program and what it is built with",
+                "description": "Name, version, description, repository and license of the program, "
+                "the Aquarium template it is built with, Python and the architecture, and the "
+                "ASCII banner, for the page About (LIC-01).",
+                "tags": ["session"],
+                "responses": {"200": _ok("About", "The program."), "304": unchanged, **common},
             }
         },
         SESSION_PATH: {
@@ -531,3 +840,268 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
             }
         },
     }
+
+
+def _form_body(properties: dict[str, JsonSchema], *required: str) -> JsonSchema:
+    """A request body of the sign-in islands: one JSON object with these texts."""
+    schema = {
+        "type": "object",
+        "properties": properties,
+        "required": list(required),
+        "additionalProperties": False,
+    }
+    return {"required": True, "content": {_JSON: {"schema": schema}}}
+
+
+def _sign_in_schemas() -> dict[str, JsonSchema]:
+    version = {"schema_version": {"type": "integer"}}
+    return {
+        "SignInStep": {
+            "type": "object",
+            "properties": {
+                **version,
+                "step": {
+                    "type": "string",
+                    "enum": ["done", "code", "enroll", "recovery"],
+                    "description": "`done`: signed in, open `next`; `code`: the second factor "
+                    "follows; `enroll`: an administrator sets it up first, with `secret` and "
+                    "`qr`; `recovery`: signed in, show `recovery_codes` once, then open `next`.",
+                },
+                "next": {"type": "string", "description": "The page to open once signed in."},
+                "secret": {
+                    "type": ["string", "null"],
+                    "description": "The key for the authenticator app, in base32.",
+                },
+                "qr": {
+                    "description": "The key as a QR code: an SVG path of black squares on a "
+                    "white field of `side` modules.",
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "properties": {"side": {"type": "integer"}, "path": {"type": "string"}},
+                            "required": ["side", "path"],
+                            "additionalProperties": False,
+                        },
+                        {"type": "null"},
+                    ],
+                },
+                "recovery_codes": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["schema_version", "step", "next", "secret", "qr", "recovery_codes"],
+            "additionalProperties": False,
+        },
+        "PasswordCheck": {
+            "type": "object",
+            "properties": {
+                **version,
+                "problems": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "What the password still lacks, in Django's words; empty "
+                    "once it meets the rules.",
+                },
+            },
+            "required": ["schema_version", "problems"],
+            "additionalProperties": False,
+        },
+        "RestoreState": {
+            "type": "object",
+            "properties": {
+                **version,
+                "state": {"type": "string", "enum": ["running", "done", "failed"]},
+                "error": {"type": ["string", "null"], "description": "Why it failed."},
+            },
+            "required": ["schema_version", "state", "error"],
+            "additionalProperties": False,
+        },
+    }
+
+
+def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
+    """The calls of the islands sign-in and setup (UI-03): without a session, with the CSRF token.
+
+    Failed attempts wait longer each time (SEC-09): `429` with `Retry-After`.
+    """
+    text = {"type": "string"}
+    secret = {"type": "string", "format": "password", "writeOnly": True}
+    public: list[JsonSchema] = [{"csrf": []}]
+    waits = {
+        "429": _answer(
+            HTTPStatus.TOO_MANY_REQUESTS,
+            "Too many failed attempts from this address; `Retry-After` says when to try again.",
+        ),
+        "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+    }
+    refused = {
+        "403": _answer(HTTPStatus.FORBIDDEN, "Only the terminal creates the first account."),
+        "409": _answer(HTTPStatus.CONFLICT, "An account exists already: sign in instead."),
+    }
+    step = _ok("SignInStep", "The next step.")
+    # aquarium:begin block two-factor
+    wrong_code = _answer(
+        HTTPStatus.UNAUTHORIZED,
+        "The code is wrong (`argument` is `code`), or the sign-in took too long (`argument` "
+        "is `null`): start again with the password.",
+    )
+    # aquarium:end block two-factor
+    wrong_setup_code = _answer(HTTPStatus.UNAUTHORIZED, "The one-time code is wrong.")
+    code_body = _form_body({"code": text}, "code")
+    setup_code = {"code": {**text, "description": "The one-time code, with `code` only."}}
+    paths: dict[str, dict[str, JsonSchema]] = {
+        SIGN_IN_PATH: {
+            "post": {
+                "operationId": "sign_in",
+                "summary": "sign in with name and password",
+                "description": "The first step of the sign-in; the session starts with `done` "
+                "or `recovery`, else the second factor follows. `next` is a page of this program "
+                "to open afterwards, else the app.",
+                "tags": ["sign-in"],
+                "requestBody": _form_body(
+                    {"username": text, "password": secret, "next": text}, "username", "password"
+                ),
+                "responses": {
+                    "200": step,
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "401": _answer(HTTPStatus.UNAUTHORIZED, "Wrong user name or password."),
+                    **waits,
+                },
+                "security": public,
+            }
+        },
+        # aquarium:begin block two-factor
+        SIGN_IN_CODE_PATH: {
+            "post": {
+                "operationId": "sign_in_code",
+                "summary": "sign in with the second factor",
+                "description": "The code of the authenticator app or a recovery code, within "
+                "five minutes after the password.",
+                "tags": ["sign-in"],
+                "requestBody": code_body,
+                "responses": {
+                    "200": step,
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "401": wrong_code,
+                    **waits,
+                },
+                "security": public,
+            }
+        },
+        SIGN_IN_ENROLL_PATH: {
+            "post": {
+                "operationId": "sign_in_enroll",
+                "summary": "switch on the second factor at the sign-in",
+                "description": "The first code of the authenticator app, when administrators "
+                "must sign in with a second factor and this one has none yet.",
+                "tags": ["sign-in"],
+                "requestBody": code_body,
+                "responses": {
+                    "200": step,
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "401": wrong_code,
+                    **waits,
+                },
+                "security": public,
+            }
+        },
+        # aquarium:end block two-factor
+        SETUP_PATH: {
+            "post": {
+                "operationId": "setup",
+                "summary": "create the first account",
+                "description": "Creates the first account, an administrator, and signs it in; "
+                "only while no account exists, as `web.password_setup` allows (PLN-05).",
+                "tags": ["sign-in"],
+                "requestBody": _form_body(
+                    {**setup_code, "username": text, "password": secret}, "username", "password"
+                ),
+                "responses": {
+                    "200": step,
+                    "400": _answer(
+                        HTTPStatus.BAD_REQUEST,
+                        "The name or the password breaks a rule; `argument` names the field.",
+                    ),
+                    "401": wrong_setup_code,
+                    **refused,
+                    **waits,
+                },
+                "security": public,
+            }
+        },
+        SETUP_CODE_PATH: {
+            "post": {
+                "operationId": "setup_code",
+                "summary": "check the one-time code",
+                "description": "The first step of the setup with the one-time code from the "
+                "container log.",
+                "tags": ["sign-in"],
+                "requestBody": code_body,
+                "responses": {
+                    "204": {"description": "The code is right."},
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "401": wrong_setup_code,
+                    **refused,
+                    **waits,
+                },
+                "security": public,
+            }
+        },
+        SETUP_CHECK_PATH: {
+            "post": {
+                "operationId": "setup_check",
+                "summary": "check the first account's password",
+                "description": "What the password still lacks while it is typed; nothing is saved.",
+                "tags": ["sign-in"],
+                "requestBody": _form_body({"username": text, "password": secret}),
+                "responses": {
+                    "200": _ok("PasswordCheck", "What it lacks."),
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    **refused,
+                    "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+                },
+                "security": public,
+            }
+        },
+        SETUP_RESTORE_PATH: {
+            "post": {
+                "operationId": "setup_restore",
+                "summary": "restore a backup instead",
+                "description": "Queues the restore of a backup in /storage/backups instead of "
+                "a new account (BAK-04); afterwards the accounts of the backup sign in.",
+                "tags": ["sign-in"],
+                "requestBody": _form_body({**setup_code, "backup": text}, "backup"),
+                "responses": {
+                    "202": _ok("JobQueued", "The restore runs as a job."),
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "401": wrong_setup_code,
+                    **refused,
+                    **waits,
+                },
+                "security": public,
+            }
+        },
+        SETUP_RESTORED_PATH: {
+            "get": {
+                "operationId": "setup_restored",
+                "summary": "how the restore of the setup goes",
+                "description": "`done` once accounts exist; while the restore runs, every call "
+                "answers 503.",
+                "tags": ["sign-in"],
+                "parameters": [
+                    {
+                        "name": "job",
+                        "in": "path",
+                        "required": True,
+                        "description": "The job of the restore.",
+                        "schema": {"type": "integer", "minimum": 0},
+                    }
+                ],
+                "responses": {
+                    "200": _ok("RestoreState", "Its state."),
+                    "404": _answer(HTTPStatus.NOT_FOUND),
+                    "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+                },
+                "security": [{}],
+            }
+        },
+    }
+    return paths

@@ -1,18 +1,49 @@
-"""The system module: health, status and user settings of the program itself (core, BLK-01).
+"""The system module: health, status and settings of the program itself (core, BLK-01).
 
 Public interface (ARC-04): other modules, the catalog and the entry points use only these names.
 """
 
+from app.modules.system.application.ports.activity import ActivityStore, JobHistory, JobLoad
+from app.modules.system.application.ports.audit_trail import AuditTrail
 from app.modules.system.application.ports.data_dump import DataDumper
+from app.modules.system.application.ports.metric_reader import MetricReader
 from app.modules.system.application.ports.probes import HealthProbe, ServerProbe, VolumeProbe
 from app.modules.system.application.ports.settings_repository import SettingsRepository
+from app.modules.system.application.ports.settings_transfer import (
+    SettingsDocuments,
+    SettingsTransfer,
+)
+from app.modules.system.application.use_cases.activity import RecordActivity, ShowActivity
 from app.modules.system.application.use_cases.check_health import CheckHealth
 from app.modules.system.application.use_cases.dump_data import DumpData
 from app.modules.system.application.use_cases.manage_settings import ManageSettings
+from app.modules.system.application.use_cases.show_audit import ShowAudit
+from app.modules.system.application.use_cases.show_metrics import ShowMetrics
 from app.modules.system.application.use_cases.show_status import ShowStatus
+from app.modules.system.application.use_cases.transfer_settings import (
+    ExportSettings,
+    ImportSettings,
+)
+from app.modules.system.domain.activity import (
+    ActivityList,
+    ActivitySample,
+    JobHour,
+    LastDay,
+    Measurement,
+)
+from app.modules.system.domain.audit import AuditList, AuditRecord, AuditWay
 from app.modules.system.domain.dump import DumpedTable, DumpReport
 from app.modules.system.domain.health import CheckResult, HealthReport
-from app.modules.system.domain.setting import SettingEntry, SettingsView
+from app.modules.system.domain.metrics import MetricList, MetricName, MetricSeries
+from app.modules.system.domain.setting import (
+    ChangedValue,
+    SettingEntry,
+    SettingsExport,
+    SettingsImport,
+    SettingsView,
+    SkippedValue,
+    StoredValue,
+)
 from app.modules.system.domain.status import (
     DataPart,
     ServerStatus,
@@ -21,6 +52,14 @@ from app.modules.system.domain.status import (
 )
 
 __all__ = [
+    "ActivityList",
+    "ActivitySample",
+    "ActivityStore",
+    "AuditList",
+    "AuditRecord",
+    "AuditTrail",
+    "AuditWay",
+    "ChangedValue",
     "CheckHealth",
     "CheckResult",
     "DataDumper",
@@ -28,16 +67,37 @@ __all__ = [
     "DumpData",
     "DumpReport",
     "DumpedTable",
+    "ExportSettings",
     "HealthProbe",
     "HealthReport",
+    "ImportSettings",
+    "JobHistory",
+    "JobHour",
+    "JobLoad",
+    "LastDay",
     "ManageSettings",
+    "Measurement",
+    "MetricList",
+    "MetricName",
+    "MetricReader",
+    "MetricSeries",
+    "RecordActivity",
     "ServerProbe",
     "ServerStatus",
     "SettingEntry",
+    "SettingsDocuments",
+    "SettingsExport",
+    "SettingsImport",
     "SettingsRepository",
+    "SettingsTransfer",
     "SettingsView",
+    "ShowActivity",
+    "ShowAudit",
+    "ShowMetrics",
     "ShowStatus",
+    "SkippedValue",
     "StatusReport",
+    "StoredValue",
     "VolumeProbe",
     "VolumeStatus",
 ]

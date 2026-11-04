@@ -57,6 +57,11 @@ def test_the_code_reads_the_texts_from_the_database(paths: AppPaths) -> None:
     assert _start(paths).translator.text("cli.dry_run") == "from the database"
 
 
+def _set_arguments(value: str) -> str:
+    """The arguments of `set log.level <value>` as the audit log keeps them."""
+    return f'{{"key": "log.level", "reset": false, "role": null, "user": null, "value": "{value}"}}'
+
+
 def test_a_changing_command_is_audited_and_a_reading_one_is_not(cli: Cli, paths: AppPaths) -> None:
     assert cli("status").code == ExitCode.SUCCESS
     assert cli("set", "log.level", "debug").code == ExitCode.SUCCESS
@@ -64,12 +69,12 @@ def test_a_changing_command_is_audited_and_a_reading_one_is_not(cli: Cli, paths:
     assert refused.code == ExitCode.CONFIGURATION
     rows = _rows(paths, "SELECT actor, way, command, arguments, exit_code, error FROM audit")
     assert rows == [
-        (None, "cli", "set", '{"key": "log.level", "reset": false, "value": "debug"}', 0, None),
+        (None, "cli", "set", _set_arguments("debug"), 0, None),
         (
             None,
             "cli",
             "set",
-            '{"key": "log.level", "reset": false, "value": "loud"}',
+            _set_arguments("loud"),
             int(refused.code),
             "setting_invalid",
         ),
@@ -118,7 +123,7 @@ def test_the_clean_up_removes_old_jobs_dumps_and_leftovers(
     with closing(sqlite3.connect(paths.program_db)) as connection, connection:
         connection.execute("UPDATE job SET ended = '2020-01-01T00:00:00+00:00'")
         connection.execute("UPDATE job SET status = 'queued' WHERE id = ?", (jobs[1],))
-    leftover = paths.settings.parent / ".user_settings.xml.k3.tmp"
+    leftover = paths.data / ".program.version.k3.tmp"
     leftover.write_text("<half", encoding="utf-8")
     os.utime(leftover, (0, 0))
     app = _start(paths)
@@ -128,7 +133,7 @@ def test_the_clean_up_removes_old_jobs_dumps_and_leftovers(
     assert not (paths.locks / f"job-{jobs[0]}.lock").exists()
     assert not (paths.locks / "job-0.lock").exists()
     assert not leftover.exists()
-    assert paths.settings.exists()
+    assert paths.program_version.exists()
     assert logged(events, Event.DATA_PRUNED)["jobs"] == len(jobs) - 2
 
 
@@ -153,7 +158,9 @@ KNOWN_DATA = (
     "web.sqlite-wal",
     "web.sqlite-shm",
     ".instance.lock",
-    "settings/user_settings.xml",
+    "storage.id",
+    "program.version",
+    "update/",
     "web/",
     "locks/",
     "dumps/",
@@ -196,7 +203,8 @@ def test_data_holds_only_the_known_files(cli: Cli, paths: AppPaths) -> None:
 
 # aquarium:begin block example
 def test_example_data_goes_to_storage_and_never_below_data(cli: Cli, paths: AppPaths) -> None:
-    photos = paths.storage / "photos"
+    assert cli("status").code == ExitCode.SUCCESS  # the first start sets up the empty storage
+    photos = paths.storage / "files" / "photos"
     photos.mkdir()
     for name in ("a.jpg", "b.jpg"):
         (photos / name).write_bytes(name.encode())

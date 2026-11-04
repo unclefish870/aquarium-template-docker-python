@@ -8,6 +8,7 @@ each one into its own `run <task>` command. The names below are the public inter
 from app.modules.jobs.application.executor import JobExecutor
 from app.modules.jobs.application.ports.capacity import Capacity
 from app.modules.jobs.application.ports.job_store import JobStore
+from app.modules.jobs.application.ports.output_store import OutputStore
 from app.modules.jobs.application.ports.processes import JobProcess, JobProcesses
 from app.modules.jobs.application.ports.queue_store import Enqueued, QueueStore, Taken
 from app.modules.jobs.application.ports.task import Task
@@ -16,13 +17,14 @@ from app.modules.jobs.application.runner import JobRunner, SequentialWorkers
 from app.modules.jobs.application.slots import Demand, Supply
 from app.modules.jobs.application.use_cases.continue_job import ResumeJob
 from app.modules.jobs.application.use_cases.run_job import RunItems, RunJob
-from app.modules.jobs.application.use_cases.show_jobs import ListJobs, ShowJob
+from app.modules.jobs.application.use_cases.show_jobs import ListJobs, ReadOutput, ShowJob
 from app.modules.jobs.application.use_cases.stop_job import StopJob
 from app.modules.jobs.application.use_cases.submit_job import CONTINUING, SubmitJob
 from app.modules.jobs.domain.job import (
     ArgumentValue,
     CommandRuns,
     Counts,
+    EndedHour,
     ItemContext,
     ItemFailure,
     ItemOutcome,
@@ -33,10 +35,12 @@ from app.modules.jobs.domain.job import (
     JobList,
     JobNotFoundError,
     JobNotRunningError,
+    JobOutput,
     JobReport,
     JobRunningError,
     JobState,
     JobSummary,
+    OutputLine,
     Policy,
     QueuedJob,
     QueueFigures,
@@ -52,6 +56,7 @@ __all__ = [
     "CommandRuns",
     "Counts",
     "Demand",
+    "EndedHour",
     "Enqueued",
     "Interruption",
     "ItemContext",
@@ -65,6 +70,7 @@ __all__ = [
     "JobList",
     "JobNotFoundError",
     "JobNotRunningError",
+    "JobOutput",
     "JobProcess",
     "JobProcesses",
     "JobReport",
@@ -74,10 +80,13 @@ __all__ = [
     "JobStore",
     "JobSummary",
     "ListJobs",
+    "OutputLine",
+    "OutputStore",
     "Policy",
     "QueueFigures",
     "QueueStore",
     "QueuedJob",
+    "ReadOutput",
     "ResumeJob",
     "RunItems",
     "RunJob",

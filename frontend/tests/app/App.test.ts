@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventList } from "../../src/api/generated";
 import { onSignedOut } from "../../src/api/http";
-import { signInAddress } from "../../src/app/session";
+import { signedOutAddress } from "../../src/app/session";
 import { answers, EVENTS, MEMBER, server, TEXTS } from "../server";
 import { mountApp, unmountAll } from "./mount";
 
@@ -26,33 +26,40 @@ describe("the app", () => {
     const { wrapper } = await mountApp("/");
     expect(wrapper.find(".navbar-brand").text()).toBe("aquarium");
     expect(wrapper.text()).toContain("Signed in as ada");
-    expect(wrapper.find("h1").text()).toBe("Overview");
+    expect(wrapper.find("h1").text()).toBe("Status");
     expect(wrapper.text()).toContain("Version 1.2.3");
     const links = wrapper.findAll(".navbar-nav a").map((link) => link.text());
-    const expected = ["Overview", "Events"];
-    expected.push("API"); // aquarium:block api-docs
-    expect(links).toEqual([...expected, "Status", "Settings", "Backup"]);
+    // The last two are the account's menu.
+    expect(links).toEqual([
+      "Status",
+      "Jobs",
+      "Schedules",
+      "Backups",
+      "Administration",
+      "My account",
+      "About",
+    ]);
   });
 
   it("names the tab after the view and the program, in the texts' language", async () => {
     server.use(answers.texts({ ...TEXTS, language: "de" }));
-    await mountApp("/events");
+    await mountApp("/admin/events");
     expect(document.title).toBe("Events · aquarium");
     expect(document.documentElement.lang).toBe("de");
   });
 
   it("keeps administration views from other accounts", async () => {
     server.use(answers.session(MEMBER));
-    const { wrapper, router } = await mountApp("/events");
-    expect(router.currentRoute.value.name).toBe("overview");
+    const { wrapper, router } = await mountApp("/admin/events");
+    expect(router.currentRoute.value.name).toBe("status");
     const links = wrapper.findAll(".navbar-nav a").map((link) => link.text());
-    expect(links).toEqual(["Overview", "Status", "Settings"]);
+    expect(links).toEqual(["Status", "Jobs", "Schedules", "My account", "About"]);
     expect(wrapper.text()).not.toContain("Events by level");
   });
 
-  it("sends an unknown address to the overview", async () => {
+  it("sends an unknown address to the status page", async () => {
     const { router } = await mountApp("/no/such/view");
-    expect(router.currentRoute.value.name).toBe("overview");
+    expect(router.currentRoute.value.name).toBe("status");
   });
 
   it("signs out with a form to the server, with the CSRF token it has when the form leaves", async () => {
@@ -68,15 +75,16 @@ describe("the app", () => {
     document.cookie = "aquarium_csrf=; max-age=0";
   });
 
-  it("goes to the sign-in when the session ended, and comes back afterwards", async () => {
+  it("says why the session ended, and the sign-in comes back afterwards", async () => {
     const signedOut = vi.fn();
     onSignedOut(signedOut);
-    server.use(http.get("/api/v1/session", () => HttpResponse.json({}, { status: 401 })));
+    const headers = { "X-Aquarium-Signed-Out": "password" };
+    server.use(http.get("/api/v1/session", () => HttpResponse.json({}, { status: 401, headers })));
     await mountApp("/");
-    expect(signedOut).toHaveBeenCalled();
-    expect(signInAddress({ pathname: "/app/events", search: "?a=1", hash: "" })).toBe(
-      "/login?next=%2Fapp%2Fevents%3Fa%3D1",
-    );
+    expect(signedOut).toHaveBeenCalledWith("password");
+    expect(
+      signedOutAddress({ pathname: "/app/events", search: "?a=1", hash: "" }, "password"),
+    ).toBe("/logged-out?reason=password&next=%2Fapp%2Fevents%3Fa%3D1");
   });
 
   it("shows a new event without a reload, asking only for what came after", async () => {
@@ -103,7 +111,7 @@ describe("the app", () => {
         return HttpResponse.json(after === null ? EVENTS : newer);
       }),
     );
-    const { wrapper } = await mountApp("/events");
+    const { wrapper } = await mountApp("/admin/events");
     // MSW answers on timers of its own, which run on the fake clock too.
     for (let step = 0; step < 20 && wrapper.findAll("tbody tr").length === 0; step++) {
       await vi.advanceTimersByTimeAsync(10);

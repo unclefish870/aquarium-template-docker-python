@@ -6,10 +6,11 @@ from collections.abc import Callable
 from http import HTTPStatus
 from pathlib import Path
 
+from app.modules.system.adapters.sqlite_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
 from app.platform import capacity, system
 from app.platform.serve_state import read_state
-from app.platform.user_settings import UserSettingsFile
+from app.platform.storage import is_in_place
 
 
 class LocalVolumes:
@@ -105,21 +106,44 @@ class WritableFolderProbe:
         return system.is_writable(self._folder)
 
 
-class SettingsFileProbe:
-    """Healthy while the user settings file can be read; reads only, never creates or repairs it.
+class StorageProbe:
+    """Healthy while the storage the data belongs to is mounted; reads only (CTR-13).
+
+    A NAS share that drops while the program runs leaves an empty folder: its markers are gone,
+    and the next backup would fail. The probe reads the markers instead of writing a file, so that
+    the health check does not write to the NAS every half minute.
 
     Args:
-        file: The user settings file.
+        storage: The storage, `/storage`.
+        record: The file in `/data` that names the storage the data belongs to.
+    """
+
+    name = "storage"
+
+    def __init__(self, storage: Path, record: Path) -> None:
+        self._storage = storage
+        self._record = record
+
+    def healthy(self) -> bool:
+        """Reads the markers of the storage and of `backups/`."""
+        return is_in_place(self._storage, self._record)
+
+
+class SettingsProbe:
+    """Healthy while the stored settings can be read; reads only, never creates anything.
+
+    Args:
+        database: The program database, which holds them (FMT-07).
     """
 
     name = "settings"
 
-    def __init__(self, file: UserSettingsFile) -> None:
-        self._file = file
+    def __init__(self, database: Path) -> None:
+        self._database = database
 
     def healthy(self) -> bool:
-        """Parses the file; a missing one is healthy, the next command creates it."""
-        return not self._file.path.exists() or self._file.peek() is not None
+        """Reads their version; without a database yet it is healthy, the next start makes it."""
+        return not self._database.exists() or peek_system_values(self._database)[0] >= 0
 
 
 class ServeProbe:
@@ -142,7 +166,7 @@ class ServeProbe:
             return False
         if state is None:
             return True
-        if state.failed or set(state.pids) != {"web", "worker"}:
+        if state.failed or state.update_failed or set(state.pids) != {"web", "worker"}:
             return False
         return all(_alive(pid) for pid in state.pids.values())
 

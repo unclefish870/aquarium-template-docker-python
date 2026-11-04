@@ -1,0 +1,376 @@
+// The views of operation (UI-13, DAT-10, DAT-16, BAK-01): the status, the jobs with their output, the schedules with
+// their selection fields, the backups; every action through the API as the CLI would call it.
+
+import { CompletionContext } from "@codemirror/autocomplete";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { flushPromises } from "@vue/test-utils";
+import { HttpResponse, http } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RestoreReport, ScheduleReport } from "../../src/api/generated";
+import { commands } from "../../src/api/generated";
+import { load } from "../../src/app/jobs";
+import { commandCompletion, completionFrom, cronOf, timingText } from "../../src/app/schedules";
+import { answers, DETAILS, job, MEMBER, SCHEDULES, STATUS, server } from "../server";
+import { enabled, mountApp as mounted, unmountAll } from "./mount";
+
+/** The app at an address, once the view's own calls are answered too. */
+async function mountApp(path: string) {
+  const app = await mounted(path);
+  await flushPromises();
+  await flushPromises();
+  return app;
+}
+
+afterEach(unmountAll);
+
+/** Records the calls of one endpoint and answers each with `body`. */
+function recorded(method: "post" | "delete", path: string, body: object) {
+  const calls: { body: Record<string, unknown>; query: string; ifMatch: string | null }[] = [];
+  server.use(
+    http[method](path, async ({ request }) => {
+      const url = new URL(request.url);
+      const sent = method === "post" ? ((await request.json()) as Record<string, unknown>) : {};
+      calls.push({ body: sent, query: url.search, ifMatch: request.headers.get("If-Match") });
+      return HttpResponse.json(body);
+    }),
+  );
+  return calls;
+}
+
+const button = (wrapper: Awaited<ReturnType<typeof mountApp>>["wrapper"], text: string) =>
+  wrapper.findAll("button").find((found) => found.text() === text);
+
+/** A button of the dialog, by its label, once the dialog is open. */
+const dialogButton = (label: string) => enabled(".modal button", label);
+
+/** The "Undo" of a message, once the message is there. */
+const undoButton = () => enabled(".toast button", "Undo");
+
+const dialogText = () =>
+  [...document.querySelectorAll(".modal")].map((modal) => modal.textContent).join(" ");
+
+describe("the status page", () => {
+  it("shows the server, the jobs, the last backup and where it went", async () => {
+    server.use(answers.jobs([job()]));
+    const { wrapper } = await mountApp("/");
+    const text = wrapper.text();
+    expect(text).toContain("4 of 4 workers, up to 32 threads each, 9 threads now");
+    expect(text).toContain("Emergency mode");
+    expect(text).toContain("off");
+    expect(text).toContain("Job 7: scan");
+    expect(text).toContain("aquarium-2026-10-29T02-00-00Z.tar.gz");
+    expect(text).toContain("/storage/backups");
+  });
+
+  it("warns when the backups share the disk of /data, and names the stage of the emergency mode", async () => {
+    server.use(
+      answers.status({ ...STATUS, same_device: true, server: { ...STATUS.server, stage: 2 } }),
+    );
+    const { wrapper } = await mountApp("/");
+    expect(wrapper.text()).toContain(
+      "/storage, which holds the backups, is on the same disk as /data",
+    );
+    expect(wrapper.find(".badge.bg-warning-lt").text()).toBe("stage 2");
+  });
+
+  it("shows an empty state, not a blank space, when no job runs", async () => {
+    const { wrapper } = await mountApp("/");
+    expect(wrapper.find(".empty .empty-title").text()).toBe("No job runs or waits.");
+  });
+
+  it("shows no backup to other accounts", async () => {
+    server.use(answers.session(MEMBER));
+    const { wrapper } = await mountApp("/");
+    expect(wrapper.text()).not.toContain("Last backup");
+  });
+});
+
+describe("the jobs", () => {
+  it("are filtered by the address and stopped where the account may", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get("/api/v1/dir/job", ({ request }) => {
+        asked.push(new URL(request.url).search);
+        return HttpResponse.json({ schema_version: 1, jobs: [job()], next: null });
+      }),
+    );
+    const stops = recorded("post", "/api/v1/stop/job", {
+      ...job({ state: "running" }),
+      schema_version: 1,
+    });
+    const { wrapper } = await mountApp("/jobs?state=running");
+    expect(asked.at(-1)).toContain("status=running");
+    expect(wrapper.find("h1.page-title").text()).toBe("Jobs");
+    // Done, skipped and failed items are handled: 4 of 10.
+    expect(wrapper.find('[aria-label="4 of 10 items"]').exists()).toBe(true);
+    await button(wrapper, "Stop")?.trigger("click");
+    await flushPromises();
+    expect(stops.map((call) => call.body)).toEqual([{ job: 7 }]);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("Job 7 stops after the items it is working on."),
+    );
+  });
+
+  it("offer nothing to change on another account's job", async () => {
+    server.use(answers.session(MEMBER), answers.jobs([job({ actor: "ada" })]));
+    const { wrapper } = await mountApp("/jobs");
+    expect(button(wrapper, "Stop")).toBeUndefined();
+  });
+});
+
+describe("one job", () => {
+  it("shows its arguments, failed items and the output of its process", async () => {
+    const { wrapper } = await mountApp("/jobs/7");
+    const text = wrapper.text();
+    expect(text).toContain("Job 7: scan");
+    expect(text).toContain("/storage/photos");
+    expect(text).toContain("/storage/photos/a.jpg");
+    expect(wrapper.find("[role=log]").exists()).toBe(true); // aquarium:block logview
+  });
+
+  // aquarium:begin block logview
+  it("says when the output is another account's or gone", async () => {
+    server.use(
+      http.get("/api/v1/jobs/:job/output", () =>
+        HttpResponse.json(
+          {
+            schema_version: 1,
+            error: { message: "Not allowed.", exit_code: 5, error_id: null, argument: null },
+          },
+          { status: 403 },
+        ),
+      ),
+    );
+    const { wrapper } = await mountApp("/jobs/7");
+    expect(wrapper.text()).toContain(
+      "Only the account that started the job and administrators see its output.",
+    );
+    unmountAll();
+    server.use(
+      answers.output({ schema_version: 1, lines: [], last: 0, dropped: 0, removed: true }),
+    );
+    const again = await mountApp("/jobs/7");
+    expect(again.wrapper.text()).toContain("The output is no longer kept.");
+  });
+
+  // aquarium:end block logview
+  it("is repeated where items failed", async () => {
+    server.use(answers.job({ ...DETAILS, job: job({ state: "failed" }) }));
+    const retries = recorded("post", "/api/v1/retry/job", { schema_version: 1, job: 7 });
+    const { wrapper } = await mountApp("/jobs/7");
+    await button(wrapper, "Repeat the failed items")?.trigger("click");
+    await flushPromises();
+    expect(retries.map((call) => call.body)).toEqual([{ job: 7 }]);
+  });
+});
+
+describe("the schedules", () => {
+  const report = (changes: Partial<ScheduleReport> = {}): ScheduleReport => ({
+    schema_version: 1,
+    schedule: SCHEDULES.schedules[0] as ScheduleReport["schedule"],
+    changed: true,
+    removed: false,
+    job: null,
+    preview: [],
+    before: null,
+    ...changes,
+  });
+
+  it("say when each runs in words", async () => {
+    const { wrapper } = await mountApp("/schedules");
+    expect(wrapper.text()).toContain("daily at 03:00");
+    expect(wrapper.text()).toContain("Preset by the program");
+  });
+
+  it("are made with the selection fields, which write the cron string", async () => {
+    const calls = recorded("post", "/api/v1/new/schedule", report());
+    const { wrapper } = await mountApp("/schedules");
+    await button(wrapper, "New schedule")?.trigger("click");
+    await wrapper.get("input[id$=-name]").setValue("nightly");
+    // The command line is the one-line code editor, which comes with the form.
+    await flushPromises();
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)?.dispatch({
+      changes: { from: 0, insert: "dump" },
+    });
+    await wrapper.get("select[id$=-every]").setValue("week");
+    await wrapper.get("select[id$=-weekday]").setValue("5");
+    await wrapper.get("input[id$=-time]").setValue("22:15");
+    expect(wrapper.text()).toContain("weekly on Friday at 22:15");
+    await wrapper.get("form.card").trigger("submit");
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls.map((call) => call.body)).toEqual([
+      { name: "nightly", command: "dump", when: "15 22 * * 5", dry_run: true },
+      { name: "nightly", command: "dump", when: "15 22 * * 5" },
+    ]);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The schedule backup was made."),
+    );
+  });
+
+  it("are deleted after a confirmation, with the version they were read at", async () => {
+    const calls = recorded("delete", "/api/v1/del/schedule", report({ removed: true }));
+    const { wrapper } = await mountApp("/schedules");
+    await button(wrapper, "Delete")?.trigger("click");
+    await flushPromises();
+    expect(calls.map((call) => call.query)).toEqual(["?name=backup&dry_run=true"]);
+    (await dialogButton("Delete")).click();
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls.map((call) => [call.query, call.ifMatch])).toEqual([
+      ["?name=backup&dry_run=true", '"2"'],
+      ["?name=backup&confirm=true", '"2"'],
+    ]);
+  });
+
+  it("are switched off, and the message offers to switch back at the version the change left", async () => {
+    const switched = {
+      ...SCHEDULES.schedules[0],
+      enabled: false,
+      version: 3,
+    } as ScheduleReport["schedule"];
+    const calls = recorded("post", "/api/v1/edit/schedule", report({ schedule: switched }));
+    const { wrapper } = await mountApp("/schedules");
+    await wrapper.get("input[type=checkbox]").setValue(false);
+    (await undoButton()).click();
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls.map((call) => [call.body, call.ifMatch])).toEqual([
+      [{ name: "backup", enabled: "no" }, '"2"'],
+      [{ name: "backup", enabled: "yes" }, '"3"'],
+    ]);
+  });
+
+  it("write and read the fields as the server does", () => {
+    const t = (key: string, params: Record<string, string | number> = {}) =>
+      `${key}:${Object.values(params).join(",")}`;
+    expect(
+      cronOf({ every: "minutes", count: 15, minute: null, hour: null, weekday: null, day: null }),
+    ).toBe("*/15 * * * *");
+    expect(
+      cronOf({ every: "hours", count: 1, minute: 5, hour: null, weekday: null, day: null }),
+    ).toBe("5 * * * *");
+    expect(
+      cronOf({ every: "month", count: null, minute: 0, hour: 4, weekday: null, day: 31 }),
+    ).toBe("0 4 31 * *");
+    expect(
+      cronOf(
+        { every: "custom", count: null, minute: null, hour: null, weekday: null, day: null },
+        " 1 2 3 4 5 ",
+      ),
+    ).toBe("1 2 3 4 5");
+    expect(
+      timingText(
+        t,
+        { every: "minutes", count: 1, minute: null, hour: null, weekday: null, day: null },
+        "* * * * *",
+      ),
+    ).toMatch(/^schedules\.timing\.minute:/);
+  });
+});
+
+describe("the backups", () => {
+  it("are made, verified and restored after the preview and the confirmation", async () => {
+    const made = recorded("post", "/api/v1/backup", { schema_version: 1, job: 11 });
+    const preview: RestoreReport = {
+      schema_version: 1,
+      name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
+      version: "1.2.3",
+      created: "2026-10-29T02:00:00+00:00",
+      files: ["program.sqlite"],
+      replaced: ["program.sqlite"],
+      safety_backup: null,
+      restored: false,
+    };
+    const restores: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/restore", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        restores.push(body);
+        return body.dry_run === true
+          ? HttpResponse.json(preview)
+          : HttpResponse.json({ schema_version: 1, job: 12 }, { status: 202 });
+      }),
+    );
+    const { wrapper } = await mountApp("/backups");
+    await button(wrapper, "Back up now")?.trigger("click");
+    await flushPromises();
+    expect(made.map((call) => call.body)).toEqual([{}]);
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The backup runs as job 11."),
+    );
+    await button(wrapper, "Restore …")?.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() => expect(dialogText()).toContain("replaces program.sqlite"));
+    (await dialogButton("Restore now")).click();
+    await vi.waitFor(() => expect(restores).toHaveLength(2));
+    expect(restores).toEqual([
+      { name: preview.name, dry_run: true },
+      { name: preview.name, confirm: true },
+    ]);
+  });
+
+  it("wait while another backup operation runs", async () => {
+    server.use(answers.jobs([job({ id: 9, command: "verify", task: null })]));
+    const { wrapper } = await mountApp("/backups");
+    expect(wrapper.text()).toContain("A backup is being verified:");
+    expect(button(wrapper, "Back up now")?.attributes("disabled")).toBeDefined();
+  });
+
+  it("are for administrators only", async () => {
+    server.use(answers.session(MEMBER));
+    const { router } = await mountApp("/backups");
+    expect(router.currentRoute.value.name).toBe("status");
+  });
+});
+
+describe("what a job uses", () => {
+  it("is now while it runs, on average and at the peak once it ended, and nothing before a measurement", () => {
+    expect(load(job({ cpu: 85.5, memory: 412_300_000 }))).toEqual({
+      text: "jobs.load_now",
+      params: { cpu: 86, memory: 412.3 },
+    });
+    expect(load(job({ state: "finished", cpu: 40, memory: 1_000_000 }))?.text).toBe(
+      "jobs.load_ended",
+    );
+    expect(load(job({ cpu: null, memory: null }))).toBeNull();
+  });
+});
+
+describe("the completion of a schedule's command line", () => {
+  const catalog = [
+    { ...commands.backup, schedulable: true, options: [] },
+    {
+      ...commands.dirAudit,
+      command: "dir audit",
+      schedulable: true,
+      options: [
+        { name: "--via", choices: ["cli", "web"] },
+        { name: "--limit", choices: [] },
+      ],
+    },
+  ];
+  const complete = completionFrom(catalog);
+  const at = (text: string, explicit = true) =>
+    complete(new CompletionContext(EditorState.create({ doc: text }), text.length, explicit));
+  const labels = (text: string) => at(text)?.options.map((option) => option.label);
+
+  it("offers the commands first, then their options not given yet, then an option's choices", () => {
+    expect(labels("")).toEqual(["dir audit", "backup"]);
+    expect(at("di")?.from).toBe(0);
+    expect(labels("dir audit --")).toEqual(["--via", "--limit"]);
+    expect(labels("dir audit --via ")).toEqual(["cli", "web"]);
+    expect(labels("dir audit --via web --")).toEqual(["--limit"]);
+    expect(labels("backup ")).toEqual([]);
+  });
+
+  it("waits for a letter unless asked, and only offers what a schedule may run", () => {
+    expect(at("dir audit ", false)).toBeNull();
+    expect(labels("dump")).toEqual(["dir audit", "backup"]);
+    expect(
+      commandCompletion(
+        new CompletionContext(EditorState.create({ doc: "" }), 0, true),
+      )?.options.map((o) => o.label),
+    ).toContain("dump");
+  });
+});

@@ -1,0 +1,147 @@
+<script setup lang="ts">
+// One setting as the settings page shows it (UI-08): label, key and help from the definition, the field its widget
+// names, where the value in effect comes from, and whether a change needs a restart. Saving and going back to the
+// inherited value are the page's; the field checks the value as the definition says first, and shows the server's
+// refusal. The widget `code` is the code editor in the setting's language, loaded on first use; the server's refusal
+// marks its text. A value an environment variable fixes cannot be changed here.
+import { BButton, BFormCheckbox, BFormInput, BFormSelect } from "bootstrap-vue-next";
+import { computed, defineAsyncComponent, ref, useId, watch } from "vue";
+import { useTexts } from "../texts";
+import { type Entry, fixed, invalid, type Scope, type Setting, storedHere } from "../app/settings";
+
+const CodeEditor = defineAsyncComponent(() => import("./CodeEditor.vue"));
+
+const props = defineProps<{
+  setting: Setting;
+  entry: Entry;
+  scope: Scope;
+  busy: boolean;
+  /** The server's refusal of the last value this field saved. */
+  refused?: string | null;
+}>();
+const emit = defineEmits<{ save: [value: string]; inherit: [] }>();
+
+const { t } = useTexts();
+const id = useId();
+const draft = ref(props.entry.value);
+const problem = ref<string | null>(null);
+const locked = computed(() => fixed(props.entry));
+const shown = computed(() => problem.value ?? props.refused ?? null);
+// In the code editor the problem marks the whole text.
+const problems = computed(() =>
+  shown.value === null ? [] : [{ from: 0, to: draft.value.length, message: shown.value }],
+);
+const changed = computed(() => draft.value !== props.entry.value);
+const choices = computed(() => props.setting.choices.map((choice) => ({ value: choice, text: choice })));
+// The source and the default, as `set` says them in a terminal.
+const origin = computed(() =>
+  props.entry.source === "default"
+    ? t("vue.settings.default", { value: props.entry.default })
+    : t(`settings.source.${props.entry.source}`, { default: props.entry.default }),
+);
+
+// A value saved elsewhere, or by this field, becomes the field's value; an unsaved change stays.
+watch(
+  () => props.entry.value,
+  (value, before) => {
+    if (draft.value === before) {
+      draft.value = value;
+    }
+  },
+);
+
+function save(): void {
+  problem.value = invalid(props.setting, draft.value, t);
+  if (problem.value === null) {
+    emit("save", draft.value);
+  }
+}
+</script>
+
+<template>
+  <form class="setting-field" novalidate @submit.prevent="save">
+    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-1">
+      <label
+        :id="`${id}-label`"
+        class="form-label mb-0"
+        :for="setting.widget === 'code' ? undefined : `${id}-value`"
+      >{{ t(setting.label) }}</label>
+      <code class="small">{{ setting.key }}</code>
+    </div>
+    <BFormCheckbox
+      v-if="setting.widget === 'switch'"
+      :id="`${id}-value`"
+      :model-value="draft === 'true'"
+      switch
+      :disabled="locked || busy"
+      :aria-describedby="`${id}-about`"
+      @update:model-value="draft = $event ? 'true' : 'false'"
+    >
+      {{ draft === "true" ? t("vue.settings.on") : t("vue.settings.off") }}
+    </BFormCheckbox>
+    <CodeEditor
+      v-else-if="setting.widget === 'code' && setting.language !== null"
+      v-model="draft"
+      :language="setting.language"
+      :readonly="locked || busy"
+      :labelledby="`${id}-label`"
+      :problems="problems"
+      :state="shown === null ? null : false"
+    />
+    <BFormSelect
+      v-else-if="setting.widget === 'select'"
+      :id="`${id}-value`"
+      v-model="draft"
+      :options="choices"
+      :disabled="locked || busy"
+      :aria-describedby="`${id}-about`"
+    />
+    <BFormInput
+      v-else
+      :id="`${id}-value`"
+      v-model="draft"
+      :type="setting.widget === 'number' ? 'number' : 'text'"
+      :min="setting.minimum ?? undefined"
+      :max="setting.maximum ?? undefined"
+      :state="shown === null ? null : false"
+      :disabled="locked || busy"
+      :aria-describedby="`${id}-about`"
+    />
+    <p v-if="shown !== null" class="invalid-feedback d-block mb-0">
+      {{ shown }}
+    </p>
+    <div :id="`${id}-about`" class="form-text">
+      <p class="mb-1">
+        {{ t(setting.help) }}
+      </p>
+      <p class="mb-0">
+        {{ origin }}
+        <template v-if="locked && setting.environment !== null">
+          {{ t("vue.settings.fixed", { name: setting.environment }) }}
+        </template>
+        <template v-else-if="setting.restart">
+          {{ t("vue.settings.restart") }}
+        </template>
+      </p>
+    </div>
+    <div v-if="!locked" class="btn-list mt-2">
+      <BButton
+        type="submit"
+        size="sm"
+        variant="primary"
+        :disabled="!changed || busy"
+      >
+        {{ t("vue.settings.save") }}
+      </BButton>
+      <BButton
+        v-if="storedHere(entry, scope)"
+        size="sm"
+        variant="outline-secondary"
+        :disabled="busy"
+        @click="emit('inherit')"
+      >
+        {{ t(scope === "system" ? "vue.settings.to_default" : "vue.settings.to_inherited") }}
+      </BButton>
+    </div>
+  </form>
+</template>

@@ -30,10 +30,12 @@ export function commandText(info: CommandInfo): string {
   return `command.${info.command.replace(" ", "_")}.summary`;
 }
 
+/** The views the palette opens: named, with a title, without parameters (one job is reached from the list). */
 function views(router: Router, admin: boolean): RouteRecordNormalized[] {
   return router
     .getRoutes()
     .filter((route) => route.name !== undefined && route.meta.title !== undefined)
+    .filter((route) => !route.path.includes(":"))
     .filter((route) => route.meta.admin !== true || admin);
 }
 

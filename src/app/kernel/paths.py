@@ -15,44 +15,63 @@ class AppPaths:
     Attributes:
         program: The program, read-only in the image.
         data: The volume for program data (DAT-05).
-        backups: The volume for backups (BAK-05).
+        storage: The storage the user provides (CTR-13): a local named volume or a NAS share, with
+            the backups in `backups/` and the folders of `storage.folders`.
         secrets: Docker secrets (SEC-05).
         external: Further folders of working data by name, from YAML.
-        storage: The volume for working data (DAT-01): a local named volume or a NAS share.
     """
 
     program: Path
     data: Path
-    backups: Path
+    storage: Path
     secrets: Path
     external: Mapping[str, ExternalPath] = field(
         default_factory=dict[str, ExternalPath], hash=False
     )
-    storage: Path = Path("/storage")
 
     @classmethod
     def container(cls) -> AppPaths:
         """Returns the paths inside the container, without external folders."""
-        return cls(Path("/app"), Path("/data"), Path("/backups"), Path("/run/secrets"))
+        return cls(Path("/app"), Path("/data"), Path("/storage"), Path("/run/secrets"))
 
     def with_external(self, external: Mapping[str, ExternalPath]) -> AppPaths:
         """Returns a copy with the configured folders of processed data."""
         return replace(self, external=external)
 
     @property
+    def backups(self) -> Path:
+        """Every backup of the program, the one fixed folder of the storage (BAK-05)."""
+        return self.storage / "backups"
+
+    @property
+    def storage_record(self) -> Path:
+        """The identity of the storage this data belongs to, so another one is noticed (CTR-13)."""
+        return self.data / "storage.id"
+
+    @property
+    def program_version(self) -> Path:
+        """The version that last started on this data; another one means an update (DAT-04)."""
+        return self.data / "program.version"
+
+    @property
+    def update(self) -> Path:
+        """The copies of the databases while an update migrates them (DAT-04)."""
+        return self.data / "update"
+
+    @property
     def config(self) -> Path:
-        """The shipped configuration (YAML, JSON and the settings template)."""
+        """The shipped configuration (YAML, JSON and the settings definition)."""
         return self.program / "config"
 
     @property
-    def settings_default(self) -> Path:
-        """The template the user settings are created from (FMT-07)."""
-        return self.config / "settings" / "user_settings.default.xml"
+    def settings_definition(self) -> Path:
+        """The settings users change (FMT-07); their values are in the program database."""
+        return self.config / "settings" / "settings.xml"
 
     @property
-    def settings(self) -> Path:
-        """The user settings, written by the program only (FMT-10)."""
-        return self.data / "settings" / "user_settings.xml"
+    def settings_schema(self) -> Path:
+        """The schema of the settings definition and of exported settings (FMT-07)."""
+        return self.config / "settings" / "settings.xsd"
 
     @property
     def logs(self) -> Path:
@@ -129,12 +148,12 @@ class AppPaths:
         Args:
             writable: Only roots the program may write working data to: `/storage` and the
                 external folders not marked read-only. Working data never goes to `/data` or
-                `/backups` (DAT-01).
+                the backups (DAT-01); `resolve_allowed` refuses those.
         """
         external = (e.path for e in self.external.values() if not (writable and e.read_only))
         if writable:
             return (self.storage, *external)
-        return (self.data, self.backups, self.storage, *external)
+        return (self.data, self.storage, *external)
 
     def resolve_allowed(self, path: Path, *, writable: bool = False) -> Path:
         """Resolves a user-supplied path and checks it against the allowed roots.
@@ -153,6 +172,8 @@ class AppPaths:
             raise PathNotAllowedError("path_not_allowed", path=str(path))
         resolved = path.resolve()
         if not _inside_any(resolved, self.allowed_roots(writable=writable)):
+            raise PathNotAllowedError("path_not_allowed", path=str(path))
+        if writable and _inside_any(resolved, (self.backups,)):
             raise PathNotAllowedError("path_not_allowed", path=str(path))
         return resolved
 

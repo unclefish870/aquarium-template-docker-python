@@ -1,4 +1,4 @@
-// Builds the Vue app, the stylesheet and icons.svg into the web interface's static folder (UI-06, UI-10): every file
+// Builds the Vue app, the islands, the stylesheet and icons.svg into the web interface's static folder (UI-06, UI-10): every file
 // with a content hash in its name, listed in .vite/manifest.json, from which Django links them, and the app's page
 // index.html, which Django serves for every address below /app/. The folder is never committed. `vite` alone is the
 // dev server of scripts/vue.py dev. Vitest runs the tests with the same configuration.
@@ -10,7 +10,7 @@ import { defineConfig } from "vitest/config";
 import { dataUrlsToFiles } from "./build/data-urls.ts";
 import { iconSprite } from "./build/icons.ts";
 import { installableApp } from "./build/installable-app.ts"; // aquarium:block installable-app
-import { sassOptions } from "./build/styles.ts";
+import { cssProperties, sassOptions } from "./build/styles.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const UI_JSON = resolve(ROOT, "config/frontend/ui.json");
@@ -61,8 +61,10 @@ export default defineConfig({
   base: BASE,
   css: {
     preprocessorOptions: {
-      scss: sassOptions(UI_JSON, resolve(import.meta.dirname, "node_modules/bootstrap/scss")),
+      scss: sassOptions(UI_JSON, import.meta.dirname),
     },
+    // One prefix for the custom properties and the dark mode of the device, for every stylesheet (build/styles.ts).
+    postcss: { plugins: [cssProperties(UI_JSON)] },
   },
   server: {
     // All addresses in the container; scripts/dev publishes the port on the host's 127.0.0.1 only (UI-10).
@@ -96,18 +98,34 @@ export default defineConfig({
       input: {
         app: "index.html",
         pages: "src/pages/main.ts",
+        islands: "src/islands/main.ts",
         site: "src/styles/site.scss",
       },
       output: {
         entryFileNames: "[name]-[hash].js",
         chunkFileNames: "[name]-[hash].js",
         assetFileNames: "[name]-[hash][extname]",
-        // Vue and the other packages in one file of their own, shared by every entry. Swagger UI (block api-docs)
-        // stays apart: only its page loads it.
+        // Vue and the other packages in one file of their own, shared by every entry. Swagger UI (block api-docs),
+        // ECharts (block charts) and CodeMirror stay apart: only their pages load them.
         codeSplitting: {
           groups: [
+            {
+              name: "editor",
+              test: /node_modules\/(@codemirror|@lezer|style-mod|crelt|w3c-keyname|@marijn)\//,
+              priority: 2,
+            },
+            // aquarium:begin block api-docs
             { name: "swagger", test: /node_modules\/swagger-ui-dist/, priority: 2 },
-            { name: "vendor", test: /node_modules/, priority: 1 },
+            // aquarium:end block api-docs
+            // aquarium:begin block charts
+            {
+              name: "charts",
+              test: /node_modules\/(echarts|zrender|vue-echarts|tslib)\//,
+              priority: 2,
+            },
+            // aquarium:end block charts
+            // Split by the entries that load them, so that the islands load no package only the app needs.
+            { name: "vendor", test: /node_modules/, priority: 1, entriesAware: true },
           ],
         },
       },
@@ -116,6 +134,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.ts"],
-    setupFiles: ["tests/setup.ts"],
+    setupFiles: [
+      "tests/setup.ts",
+      "tests/charts/setup.ts", // aquarium:block charts
+    ],
   },
 });

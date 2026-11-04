@@ -11,7 +11,8 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 **Rule.** Every program has backup (BLK-01). It provides the commands `backup` (create), `verify`, `dir backup` (list),
 `restore` and the clean-up according to `backup.keep` in YAML, which runs after each backup without asking (CLI-07) and
-never removes the archive a restore brings back. The backup before every migration (DAT-04) uses the same function.
+never removes the archive a restore brings back. The backup before an update and before migrations (DAT-04) uses the
+same function.
 SQLite databases are copied with SQLite's online backup API and checked with `integrity_check` (DAT-14). In the Vue
 app the backups page (administrators only) offers the same functions, and the status page shows the last backup and
 where it went (UI-13).
@@ -32,18 +33,18 @@ removing it also removes the backup before migrations.
 
 - SQLite databases, as a consistent snapshot through the SQLite backup API,
 - TinyDB files,
-- `user_settings.xml`,
-- job status and login data (they live in the databases or on `/data`),
+- settings, job status and login data (they live in the databases),
 - generated keys stored on `/data`.
 
 Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the read-only reference
-database (it ships with the program), and external data (BAK-08). A backup and a `dump` (DAT-06) stay separate.
+database (it ships with the program), the record of which storage the data belongs to (it belongs to the installation,
+CTR-13), the working data on `/storage` and external data (BAK-08). A backup and a `dump` (DAT-06) stay separate.
 
 **Why.** A restore must bring back a working program, not just its data files. Copying a live SQLite file can capture
 a half-written transaction; the backup API cannot.
 
-**Rejected alternatives.** "Copy the `/data` folder": inconsistent databases. "Back up only the databases": settings
-and login data would be lost.
+**Rejected alternatives.** "Copy the `/data` folder": inconsistent databases. "Back up only the databases": generated
+keys and the files of TinyDB would be lost.
 
 **Applies when.** Always.
 
@@ -52,12 +53,14 @@ and login data would be lost.
 ## BAK-03 Archive, `manifest.json`, `SHA256SUMS`
 
 **Rule.** A backup is one archive named `<program_name>-<version>-backup-<UTC timestamp>.tar.gz` (for example
-`myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz`; an encrypted one ends in `.tar.gz.enc`). An existing archive is never
-replaced: a backup in the same second, for example the safety copy of a restore, takes the next free second. It
-contains:
+`myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz`; an encrypted one ends in `.tar.gz.enc`). The version is the one
+the data belongs to: the backup before an update carries the previous version, or the running one if no version was
+recorded. An existing archive is never replaced: a backup in the same second, for example the safety copy of a
+restore, takes the next free second. It contains:
 
-- `manifest.json`: program name and version, creation time (UTC), the schema version of every database and of the
-  settings file, and every file with size and SHA-256,
+- `manifest.json`: program name, the version the data belongs to, creation time (UTC), the reason (`manual`,
+  `scheduled`, `update`, `migration`, `restore`), the schema version of every database, and every file with size and
+  SHA-256,
 - `SHA256SUMS`, so that the archive can be checked without the program (`sha256sum -c`),
 - the backed-up files.
 
@@ -66,7 +69,7 @@ listed format exception (FMT-03).
 
 **Why.** The manifest lets the program decide whether and how to restore; `SHA256SUMS` lets anyone verify a backup
 with standard tools, even when the program is gone. Both follow established practice (for example Home Assistant,
-Paperless).
+Paperless). Named after the version of its data, the backup before an update shows which version to go back to.
 
 **Rejected alternatives.** "A database dump as the backup": loses non-database files and schema information. "A
 proprietary archive format": unreadable without the program.
@@ -86,11 +89,18 @@ proprietary archive format": unreadable without the program.
 5. restores atomically through a temporary directory, then switches over,
 6. migrates backups from older versions afterwards (DAT-04) and refuses backups from newer versions (exit code 6).
 
+A new installation restores the same way. As long as no account exists and `/storage/backups` holds backups (a new
+computer, a lost `/data`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
+one of them instead, listed by name (version, time, encrypted or not, BAK-03); the restore runs as a job, and the
+page then leads to the sign-in. With `password_setup: terminal` the page names the `restore` command.
+
 **Why.** A restore replaces everything; a failed or mistaken restore must never leave the program worse off than
-before. The safety copy makes even a wrong restore reversible.
+before. The safety copy makes even a wrong restore reversible. Because the backups lie on `/storage` (BAK-05), a new
+installation finds them, and its first page is where users look.
 
 **Rejected alternatives.** "Overwrite files in place": an interruption leaves a mix of old and new state. "Restore
-newer backups and hope": the old program cannot know the newer schema.
+newer backups and hope": the old program cannot know the newer schema. "Restore a new installation only from the
+terminal": the users who need it most are the ones without a terminal at hand.
 
 **Applies when.** Always.
 
@@ -98,15 +108,19 @@ newer backups and hope": the old program cannot know the newer schema.
 
 ## BAK-05 Backup location and the same-disk warning
 
-**Rule.** Backups go to the separate volume `/backups`, which may be a NAS share (CTR-13): every archive is written as
-a temporary file, renamed when complete, and its checksum is read back. The assistant recommends placing `/backups` on
-another disk or a NAS share, and warns if it is on the same disk as `/data`. Where the program can detect that both
-volumes are on the same device, it shows the warning on the status page and in `status`.
+**Rule.** Every backup goes to the fixed folder `backups/` of the storage `/storage`, which may be a NAS share
+(CTR-13): every archive is written as a temporary file, renamed when complete, and its checksum is read back. Only the
+backup function writes there; no other command may (SEC-03). The assistant recommends placing `/storage` on another
+disk or a NAS share, and warns if it is on the same disk as `/data`. Where the program can detect that both volumes
+are on the same device, it shows the warning on the status page and in `status`.
 
 **Why.** A backup on the same disk as the data dies with that disk. Writing a single archive is safe on a network
-share, unlike the locks of a running database.
+share, unlike the locks of a running database. The storage is mounted anyway, so the backups need no volume of their
+own, and a new installation on the same storage finds them (BAK-04).
 
-**Rejected alternatives.** "A folder inside `/data`": the backup would be backed up into itself and lost with it.
+**Rejected alternatives.** "A folder inside `/data`": the backup would be backed up into itself and lost with it. "A
+volume of its own for backups": one more mount point on every deployment target, which users forget or leave on the
+local disk.
 
 **Applies when.** Always.
 ---

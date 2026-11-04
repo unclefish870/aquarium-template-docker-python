@@ -1,4 +1,4 @@
-"""Adapter: backups as tar.gz archives in /backups, optionally encrypted (BAK-03, BAK-07).
+"""Adapter: backups as tar.gz archives in /storage/backups, optionally encrypted (BAK-03, BAK-07).
 
 An archive holds `manifest.json` first, then `SHA256SUMS`, then the files below `data/`, so that it
 can be checked without the program: `tar -xzf <archive> && sha256sum -c SHA256SUMS`. Archives are
@@ -75,7 +75,7 @@ class TarArchiveStore:
     """The archives of one program in the backup folder.
 
     Args:
-        folder: The backup volume, /backups.
+        folder: The backup folder, /storage/backups.
         data: The data volume, for the same-disk warning.
         program: The program's name; archives of other programs are ignored.
         cipher: Encrypts archives whose name ends in `.enc`; `None` without the block.
@@ -161,7 +161,7 @@ class TarArchiveStore:
             raise AdapterError("backup_unwritable", folder=str(self._folder)) from error
 
     def same_device(self) -> bool:
-        """Compares the devices of /backups and /data."""
+        """Compares the devices of /storage/backups and /data."""
         return system.same_device(self._folder, self._data)
 
     def _encrypting(self, name: str, raw: IO[bytes]) -> Writer:

@@ -84,7 +84,7 @@ def test_a_secret_is_write_only_and_only_in_a_body(spec: dict[str, Any]) -> None
 def test_set_has_its_reading_form_and_needs_if_match(spec: dict[str, Any]) -> None:
     reading = _operation(spec, SET, "GET")
     assert reading["operationId"] == "set_read"
-    assert [p["name"] for p in reading["parameters"]] == ["key"]
+    assert [p["name"] for p in reading["parameters"]] == ["key", "user", "role"]
     change = _operation(spec, SET, "POST")
     assert {"412", "428"} <= set(change["responses"])
     assert any(p["name"] == "If-Match" for p in change["parameters"])

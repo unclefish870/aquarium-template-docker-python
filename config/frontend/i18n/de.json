@@ -28,7 +28,7 @@
   },
   "option": {
     "help": "Hilfe zum Programm oder zum Befehl anzeigen",
-    "version": "Programmversion anzeigen",
+    "version": "die Programmversion zeigen, mit Aquarium und Python; im Terminal unter dem Banner",
     "verbose": "mehr Ausgabe: -v informative Log-Ereignisse, -vv Debug-Details (auf stderr)",
     "quiet": "nur Fehler anzeigen",
     "json": "maschinenlesbare Ausgabe in einem festen JSON-Schema",
@@ -51,11 +51,28 @@
   "command": {
     "set": {
       "summary": "Einstellungen anzeigen und ändern",
-      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Standardwert. Gespeichert wird in /data/settings/user_settings.xml. Umgebungsvariablen und --lang gehen gespeicherten Werten vor.",
+      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Wert darunter. Gespeichert wird in der Programmdatenbank, für das Programm oder mit --role oder --user für eine Rolle oder ein Konto. Umgebungsvariablen und --lang gehen gespeicherten Werten vor.",
       "arguments": {
         "key": "die Einstellung, zum Beispiel log.level",
         "value": "der neue Wert",
-        "reset": "den gespeicherten Wert entfernen, damit der Standardwert gilt"
+        "reset": "den gespeicherten Wert entfernen, damit der Wert darunter gilt: der Standard oder der Wert des Programms oder der Rolle",
+        "user": "die Werte dieses Kontos statt die des Programms",
+        "role": "die Werte aller Konten dieser Rolle: admin oder user"
+      }
+    },
+    "export_setting": {
+      "summary": "die Einstellungen als XML-Dokument schreiben",
+      "description": "Schreibt den wirksamen Wert jeder Einstellung, für das Programm, jede Rolle und jedes Konto, als XML-Dokument nach /storage/exports, für eine andere Installation oder eine andere Aquarium-Variante. Werte aus Umgebungsvariablen zählen mit; Geheimnisse stehen nie darin.",
+      "arguments": {
+        "scope": "nur die Werte dieses Geltungsbereichs: system, role oder user",
+        "name": "der Dateiname in /storage/exports, endet auf .xml; ohne ihn settings-<Zeit>.xml"
+      }
+    },
+    "import_setting": {
+      "summary": "die Einstellungen eines XML-Dokuments übernehmen",
+      "description": "Liest ein Dokument, das export setting geschrieben hat, aus /storage/exports und speichert seine Werte in einem Schritt. Werte für unbekannte Einstellungen, Rollen oder Konten oder solche, die dieses Programm ablehnt, werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
+      "arguments": {
+        "name": "der Dateiname in /storage/exports"
       }
     },
     "health": {
@@ -64,7 +81,27 @@
     },
     "status": {
       "summary": "den Zustand des Programms anzeigen",
-      "description": "Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /data und /backups."
+      "description": "Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /data und /storage."
+    },
+    "dir_audit": {
+      "summary": "das Audit-Log auflisten",
+      "description": "Listet, wer was geändert hat, das Neueste zuerst: jeden Befehl, der Daten ändert oder löscht, auf jedem Weg, mit seinen Argumenten (geheime maskiert), seinem Ergebnis und den geänderten Werten vorher und nachher. Nur für Administratoren.",
+      "arguments": {
+        "command": "nur diesen Befehl, in seinen Worten, etwa \"del user\"",
+        "user": "nur die dieses Kontos",
+        "via": "nur die, die auf diesem Weg kamen",
+        "limit": "nur so viele Einträge zeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
+      }
+    },
+    "dir_metric": {
+      "summary": "die gezählten Metriken auflisten",
+      "description": "Listet die Reihen, die /metrics zählt, summiert über alle Prozesse: Anfragen nach URL-Muster, Methode und Status, Wartezeiten auf die Schreibsperre von SQLite und die Core Web Vitals, die die Browser an der Oberfläche gemessen haben. Jeweils wie oft, der Durchschnitt und der größte Wert. Nur für Administratoren.",
+      "arguments": {
+        "name": "nur die Reihen dieses Namens",
+        "limit": "nur so viele Reihen zeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
+      }
     },
     "shell": {
       "summary": "die interaktive Shell starten",
@@ -72,7 +109,7 @@
     },
     "dir_file": {
       "summary": "die Dateien eines Ordners auflisten",
-      "description": "Listet die Dateien und Ordner direkt in einem Ordner unter /data, /backups, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "description": "Listet die Dateien und Ordner direkt in einem Ordner unter /data, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
       "arguments": {
         "path": "der Ordner",
         "sort": "nach Name, Datum oder Größe sortieren; Datum und Größe zeigen das Neueste und Größte zuerst",
@@ -83,7 +120,7 @@
     },
     "type_file": {
       "summary": "eine Datei anzeigen",
-      "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data, /backups, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
       "arguments": {
         "path": "die Datei oder der Ordner"
       }
@@ -103,14 +140,17 @@
         "schedule": "nur die Läufe dieses Zeitplans",
         "reverse": "die ältesten zuerst",
         "limit": "nur so viele Jobs anzeigen",
-        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite",
+        "ended-after": "nur Jobs, die zu oder nach dieser Zeit endeten, etwa 2026-10-29T13:00 (Ortszeit ohne Zone)",
+        "ended-before": "nur Jobs, die vor dieser Zeit endeten"
       }
     },
     "type_job": {
       "summary": "einen Job anzeigen",
-      "description": "Zeigt Aufgabe, Zustand, Zeiten und Elementzahlen eines Jobs, die Argumente, mit denen er gestartet wurde, und seine fehlgeschlagenen Elemente mit ihren Meldungen.",
+      "description": "Zeigt Aufgabe, Zustand, Zeiten und Elementzahlen eines Jobs, die Argumente, mit denen er gestartet wurde, und seine fehlgeschlagenen Elemente mit ihren Meldungen. Mit --output auch, was sein Prozess geschrieben hat, soweit es noch aufbewahrt ist.",
       "arguments": {
-        "job": "die Jobnummer"
+        "job": "die Jobnummer",
+        "output": "auch zeigen, was der Prozess des Jobs geschrieben hat"
       }
     },
     "stop_job": {
@@ -150,11 +190,11 @@
     },
     "backup": {
       "summary": "die Daten des Programms sichern",
-      "description": "Legt in /backups ein Archiv mit allem an, was dem Programm auf /data gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Danach werden ältere Sicherungen nach backup.keep entfernt."
+      "description": "Legt in /storage/backups ein Archiv mit allem an, was dem Programm auf /data gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Danach werden ältere Sicherungen nach backup.keep entfernt."
     },
     "dir_backup": {
       "summary": "die Sicherungen auflisten",
-      "description": "Listet die Sicherungen in /backups auf, die neuesten zuerst, mit Zeit und Größe. Warnt, wenn /backups auf derselben Platte liegt wie /data.",
+      "description": "Listet die Sicherungen in /storage/backups auf, die neuesten zuerst, mit Zeit und Größe. Warnt, wenn /storage auf derselben Platte liegt wie /data.",
       "arguments": {
         "reverse": "die ältesten zuerst",
         "limit": "nur so viele Sicherungen anzeigen",
@@ -165,14 +205,14 @@
       "summary": "eine Sicherung prüfen",
       "description": "Liest eine Sicherung und prüft jede Datei gegen SHA256SUMS und manifest.json. Endet mit 5, wenn etwas nicht passt.",
       "arguments": {
-        "name": "der Dateiname der Sicherung in /backups"
+        "name": "der Dateiname der Sicherung in /storage/backups"
       }
     },
     "restore": {
       "summary": "eine Sicherung wiederherstellen",
       "description": "Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /data. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert.",
       "arguments": {
-        "name": "der Dateiname der Sicherung in /backups"
+        "name": "der Dateiname der Sicherung in /storage/backups"
       }
     },
     "serve": {
@@ -220,10 +260,12 @@
     },
     "edit_preference": {
       "summary": "Vorlieben ändern",
-      "description": "Ändert, was ein Konto für sich gewählt hat; es liegt auf dem Server und folgt dem Konto in jeden Browser. Ohne Option zeigt der Befehl die jetzige Wahl. Jedes Konto ändert seine eigene; Administratoren und das Terminal nennen ein anderes Konto.",
+      "description": "Ändert, was ein Konto für sich gewählt hat, sein Farbschema und seine Sprache; gespeichert auf dem Server, damit es dem Konto in jeden Browser folgt. Ohne Option zeigt der Befehl die aktuelle Wahl. Ohne eigene Wahl gilt, was seine Rolle oder das Programm festlegt (set --role, set). --inherit entfernt die eigene Wahl einer Vorliebe wieder. Jedes Konto ändert sein eigenes; Administratoren und das Terminal nennen ein anderes Konto.",
       "arguments": {
         "user": "das Konto; in der Weboberfläche ohne Angabe Ihr eigenes",
-        "theme": "light (hell), dark (dunkel) oder system (wie das Gerät eingestellt ist)"
+        "theme": "light (hell), dark (dunkel) oder system (wie das Gerät eingestellt ist)",
+        "language": "die Sprache Ihrer Seiten und Meldungen: en oder de",
+        "inherit": "theme oder language: zurück zu dem, was Rolle oder Programm festlegen"
       }
     },
     "new_two-factor": {
@@ -290,23 +332,59 @@
   },
   "settings": {
     "source": {
-      "user": "(gespeichert; Standard: {default})",
+      "system": "(für das Programm gespeichert; Standard: {default})",
+      "role": "(für die Rolle gespeichert; Standard: {default})",
+      "user": "(für das Konto gespeichert; Standard: {default})",
       "environment": "(aus einer Umgebungsvariablen, die einem gespeicherten Wert vorgeht; Standard: {default})",
       "argument": "(von der Befehlszeile für diesen Aufruf; Standard: {default})"
     },
     "saved": "Gespeichert.",
+    "exported": "{values} Werte nach {file} geschrieben.",
+    "export_planned": "Würde {values} Werte nach {file} schreiben.",
+    "imported": "{values} Werte aus {file} übernommen.",
+    "import_planned": "Würde {values} Werte aus {file} übernehmen.",
+    "change": "{whom} {key}: {before} → {after}",
+    "skipped": "ausgelassen: {whom} {key} ({reason})",
+    "group": {
+      "ui": "Oberfläche",
+      "log": "Protokoll",
+      "web": "Weboberfläche",
+      "jobs": "Jobs"
+    },
     "label": {
       "log": {
         "level": "Log-Stufe",
         "files": "Log-Dateien in /data/logs"
       },
       "ui": {
-        "language": "Sprache"
+        "language": "Sprache",
+        "theme": "Darstellung"
       },
       "web": {
         "allowed_hosts": "Weitere Hostnamen der Oberfläche",
         "backup_key": "Den Schlüssel der Anmeldungen mitsichern",
         "two_factor_admins": "Administratoren melden sich mit zweitem Faktor an"
+      },
+      "jobs": {
+        "executor": "Wie Jobs laufen"
+      }
+    },
+    "help": {
+      "ui": {
+        "language": "Sprache der Meldungen und Seiten.",
+        "theme": "Hell, dunkel oder wie das Gerät eingestellt ist."
+      },
+      "log": {
+        "level": "Log-Stufe der Dienste und der Log-Dateien; Befehle nutzen -v und -q.",
+        "files": "Zusätzlich /data/logs/app.log und error.log schreiben."
+      },
+      "web": {
+        "allowed_hosts": "Hostnamen, auf die die Oberfläche außer localhost und IP-Adressen antwortet, durch Kommas getrennt, zum Beispiel nas.local.",
+        "backup_key": "Sicherungen enthalten /data/web/secret_key, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen. Ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an.",
+        "two_factor_admins": "Administratoren müssen sich mit einem zweiten Faktor anmelden; wer noch keinen hat, richtet ihn direkt nach der Anmeldung ein."
+      },
+      "jobs": {
+        "executor": "Threads für Dateien und externe Programme, Prozesse für rechenintensive Arbeit; nur die Umgebungsvariable ändert es."
       }
     }
   },
@@ -322,7 +400,7 @@
     "volume": "Volume {name} unter {path}: {free} frei, {state}",
     "writable": "beschreibbar",
     "not_writable": "NICHT beschreibbar",
-    "same_device": "Warnung: /backups liegt auf derselben Platte wie /data; eine ausfallende Platte nimmt die Sicherungen mit.",
+    "same_device": "Warnung: /storage liegt auf derselben Platte wie /data; eine ausfallende Platte nimmt die Sicherungen mit.",
     "data": "/data belegt {total}: {parts}",
     "cores": "Kerne: {cores} (CPU-Quote: {quota})",
     "no_quota": "keine",
@@ -330,7 +408,22 @@
     "web_stopped": "Web: serve läuft nicht ({by_cores} Worker nach den Kernen)",
     "memory": "Speicher: {used} von {limit} belegt, Druck {pressure} %",
     "stage_normal": "Notbetrieb bei Speicherknappheit: aus",
-    "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}"
+    "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}",
+    "last_day": "Letzte 24 Stunden: {minutes} Minuten gemessen, Speicher höchstens {memory}, Notbetrieb höchstens Stufe {stage}, höchstens {jobs} Jobs gleichzeitig, {requests} Anfragen",
+    "last_day_none": "Letzte 24 Stunden: nichts gemessen; serve misst einmal pro Minute, solange es läuft",
+    "jobs_day": "In den letzten 24 Stunden beendete Jobs: {finished} fertig, {failed} fehlgeschlagen, {stopped} gestoppt"
+  },
+  "audit": {
+    "none": "Das Audit-Log ist leer.",
+    "terminal": "Terminal",
+    "ok": "erledigt",
+    "failed": "gescheitert mit {code} {error}",
+    "change": "{subject}: {before} → {after}",
+    "nothing": "(keiner)"
+  },
+  "metrics": {
+    "none": "Es wurde noch nichts gezählt.",
+    "line": "{name}  {labels}  {count}-mal, Durchschnitt {average}, größter Wert {largest}"
   },
   "example": {
     "folder_empty": "Der Ordner {path} ist leer.",
@@ -358,6 +451,8 @@
       "finished": "fertig"
     },
     "counts": "{done} erledigt, {skipped} übersprungen, {failed} fehlgeschlagen, {pending} offen",
+    "load_now": "Belegt jetzt: {cpu} % eines Kerns, {memory} MB",
+    "load_ended": "Verbraucht: im Mittel {cpu} % eines Kerns, höchstens {memory} MB",
     "title": "Job {job}: {task}",
     "state_line": "Zustand: {state}",
     "created": "Gestartet: {time}",
@@ -368,6 +463,10 @@
     "error": "Fehler: {message}",
     "attempts": "Gescheiterte Versuche davor:",
     "attempt": "Versuch {attempt}, {time}: {message}",
+    "output": "Ausgabe:",
+    "output_none": "Der Job hat nichts geschrieben.",
+    "output_dropped": "… {count} frühere Zeilen sind nicht mehr aufbewahrt.",
+    "output_removed": "Die Ausgabe ist nicht mehr aufbewahrt.",
     "report": "Job {job} ({task}): {state}",
     "preview": "Die Aufgabe {task} würde diese Elemente ändern:",
     "more": "… und {count} weitere",
@@ -395,7 +494,7 @@
     "removed": "{name} entfernt (backup.keep).",
     "would_remove": "Würde {name} entfernen (backup.keep).",
     "none": "Es gibt keine Sicherungen in {folder}.",
-    "same_device": "Warnung: /backups liegt auf derselben Platte wie /data. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /backups auf einer anderen Platte, einer NAS-Freigabe oder S3 ein.",
+    "same_device": "Warnung: /storage mit den Sicherungen liegt auf derselben Platte wie /data. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /storage auf einer anderen Platte oder einer NAS-Freigabe ein.",
     "sound": "{name} ist in Ordnung: {files} Dateien passen zu ihren Prüfsummen.",
     "damaged": "{name} ist beschädigt:",
     "restore_preview": "{name}, angelegt von Version {version} am {created}:",
@@ -447,6 +546,8 @@
     "api_confirmation_needed": "Dieser Befehl braucht eine Bestätigung: erst mit dry_run aufrufen, dann mit confirm.",
     "api_limit_too_large": "Das Limit darf höchstens {maximum} sein; weiter geht es mit dem Cursor next.",
     "api_password_wrong": "Das Passwort ist falsch.",
+    "api_setup_done": "Es gibt schon ein Konto; melden Sie sich damit an.",
+    "api_setup_terminal": "Dieses Programm legt sein erstes Konto nur in einem Terminal des Containers an.",
     "api_throttled": "Zu viele Aufrufe dieses Befehls; versuchen Sie es in {seconds} Sekunden erneut.",
     "api_version_invalid": "If-Match nennt keine Version dieses Programms.",
     "api_version_needed": "Diese Änderung braucht If-Match mit der Version, die der Datensatz beim Lesen hatte.",
@@ -454,7 +555,7 @@
     "backup_damaged": "Die Sicherung ist beschädigt: {detail}",
     "backup_database_damaged": "{path} ist beschädigt ({detail}); es wurde keine Sicherung angelegt. Stellen Sie die letzte gute Sicherung wieder her.",
     "backup_exists": "Eine Sicherung namens {name} gibt es schon; sie wird nie ersetzt.",
-    "backup_not_found": "Es gibt keine Sicherung {name} in /backups.",
+    "backup_not_found": "Es gibt keine Sicherung {name} in /storage/backups.",
     "backup_other_program": "Die Sicherung gehört zu einem anderen Programm ({program}).",
     "backup_password_missing": "Sicherungen werden verschlüsselt (backup.encrypt), oder diese Sicherung ist es, aber das Docker-Secret backup_password fehlt.",
     "backup_password_wrong": "Die Sicherung kann nicht entschlüsselt werden: Das Passwort im Docker-Secret backup_password ist falsch, oder die Sicherung ist beschädigt.",
@@ -468,8 +569,14 @@
     "config_missing": "Die Konfigurationsdatei {file} fehlt oder ist nicht lesbar.",
     "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
     "cursor_invalid": "Dieser Cursor gehört nicht zu dieser Liste; geben Sie next der vorigen Seite als --after an.",
+    "storage_changed": "Der Speicher {folder} ist nicht der, zu dem die Daten des Programms gehören: Seine Markerdatei fehlt oder nennt einen anderen Speicher. Binden Sie den richtigen Speicher ein. Haben Sie ihn absichtlich ersetzt, starten Sie einmal mit der Umgebungsvariable {variable}=true.",
+    "storage_marker_missing": "{folder} hat keine Markerdatei {marker}. Meist ist der Speicher oder einer seiner Ordner nicht eingebunden, oder dort ist ein anderer Ordner eingebunden. Binden Sie den richtigen ein; von selbst richtet das Programm nur einen leeren Speicher ein.",
+    "storage_not_mounted": "{folder} ist kein eigenes Volume. Binden Sie dort den Speicher ein: ein benanntes Docker-Volume oder einen Ordner des Rechners oder des NAS.",
+    "storage_not_writable": "Das Programm kann im Speicher {folder} als Nutzer {user} nicht schreiben. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user auf den Eigentümer des Ordners.",
+    "update_failed": "Das Update auf Version {version} ist fehlgeschlagen ({detail}); die Daten sind wieder auf dem Stand von Version {previous}. Setzen Sie wieder Version {previous} ein, bis die Ursache behoben ist. Die Sicherung vor dem Update ist {backup} in /storage/backups.",
+    "time_invalid": "{time} ist keine Zeit; schreiben Sie sie als 2026-10-29T13:00, mit einer Zone wie +01:00, wenn es nicht die Ortszeit ist.",
     "data_volume_fuse": "Der Datenordner {folder} liegt auf einem FUSE-Dateisystem ({type}), etwa Unraids /mnt/user; dort sind die Dateisperren der Datenbanken nicht zuverlässig. Legen Sie /data direkt auf den Pfad der Platte oder des Pools, auf Unraid zum Beispiel /mnt/cache/appdata/<programm> statt /mnt/user/appdata/<programm>.",
-    "data_volume_network": "Der Datenordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /data auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/backups, /storage).",
+    "data_volume_network": "Der Datenordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /data auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/storage).",
     "data_volume_not_writable": "Das Programm kann im Datenordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
     "data_volume_unsafe": "Der Datenordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /data auf ein lokales Volume.",
     "database_failed": "Die Datenbank {file} kann nicht verwendet werden: {detail}",
@@ -507,7 +614,7 @@
     "original_not_kept": "{path} konnte vor der Änderung nicht nach {folder} kopiert werden und wurde deshalb nicht geändert.",
     "original_not_restored": "{path} konnte nicht aus {original} wiederhergestellt werden.",
     "password_invalid": "Das Passwort wird nicht angenommen: {detail}",
-    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /backups, /storage oder einem konfigurierten externen Ordner liegen; Arbeitsdaten werden nur unter /storage oder einem beschreibbaren externen Ordner geschrieben.",
+    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /storage oder einem konfigurierten externen Ordner liegen; Arbeitsdaten werden nur unter /storage außerhalb der Sicherungen oder in einem beschreibbaren externen Ordner geschrieben.",
     "reauthentication_needed": "Bestätigen Sie zuerst Ihr Passwort; eine Bestätigung gilt fünf Minuten.",
     "restore_failed": "Die Wiederherstellung ist fehlgeschlagen; die Daten auf /data sind wie vorher: {detail}",
     "restore_interrupted": "Die Wiederherstellung ist mittendrin fehlgeschlagen und konnte noch nicht zurückgenommen werden: {detail}. Der nächste Start des Programms bringt die Daten zurück.",
@@ -518,14 +625,14 @@
     "secret_missing": "{name}: Es wurde nichts eingegeben.",
     "session_option": "{option} gilt nicht für {command}, das eigenständig läuft.",
     "setting_invalid": "{value} ist kein gültiger Wert für {key}. Erlaubt: {allowed}",
+    "setting_unreadable": "Der Wert von {key} ist kein gültiges {language}: {detail}",
     "setting_key_missing": "--reset braucht den Schlüssel einer Einstellung.",
     "setting_not_changeable": "Die Einstellung {key} kann nicht mit set geändert werden.",
+    "setting_subject_invalid": "{subject} ist kein gültiges Ziel für Einstellungen von {scope}.",
+    "setting_scope_unknown": "Das Programm kennt keine Einstellungen für {scope}.",
     "setting_unknown": "Es gibt keine Einstellung {key}.",
-    "setting_unstorable": "Der Wert von {key} enthält ein Zeichen, das die Einstellungsdatei nicht speichern kann, etwa ein Steuerzeichen.",
+    "setting_user_and_role": "Geben Sie entweder --user oder --role an, nicht beides.",
     "setting_value_and_reset": "Geben Sie für {key} entweder einen Wert oder --reset an, nicht beides.",
-    "settings_too_new": "Die Einstellungsdatei {file} stammt von einer neueren Programmversion (Schema {version}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Einstellungsdatei wieder her.",
-    "settings_unreadable": "Die Einstellungsdatei {file} ist nicht lesbar.",
-    "settings_unwritable": "Die Einstellungsdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
     "tool_failed": "Das Programm {tool} ist fehlgeschlagen (Exit-Code {returncode}).",
     "tool_not_found": "Das Programm {tool} fehlt im Image.",
     "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
@@ -547,7 +654,11 @@
     "schedule_command_options": "{command}: Die Befehlszeile eines Zeitplans nimmt keine Optionen des Programms wie --json, --yes oder --dry-run.",
     "schedule_not_schedulable": "{command} kann nicht eingeplant werden.",
     "schedule_admin_command": "Nur Administratoren dürfen {command} einplanen.",
-    "schedule_owner_missing": "Das Konto, das den Zeitplan angelegt hat, gibt es nicht mehr."
+    "schedule_owner_missing": "Das Konto, das den Zeitplan angelegt hat, gibt es nicht mehr.",
+    "settings_document_name": "{name} ist kein Dateiname eines Einstellungsdokuments in /storage/exports; er endet auf .xml und nennt keinen Ordner.",
+    "settings_document_exists": "{file} gibt es schon; wählen Sie mit --name einen anderen Namen.",
+    "settings_document_unwritable": "{file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /storage/exports schreiben darf.",
+    "settings_document_unknown": "In /storage/exports gibt es kein Einstellungsdokument {name}."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -584,13 +695,6 @@
     "logout": "Abmelden",
     "yes": "ja",
     "no": "nein",
-    "nav": {
-      "label": "Seiten",
-      "status": "Status",
-      "settings": "Einstellungen",
-      "backup": "Sicherung",
-      "app": "App"
-    },
     "login": {
       "title": "Anmelden",
       "password": "Passwort",
@@ -610,67 +714,17 @@
       "new": "Neues Passwort",
       "repeat": "Neues Passwort wiederholen",
       "mismatch": "Die beiden neuen Passwörter unterscheiden sich.",
-      "wrong_current": "Das aktuelle Passwort ist falsch.",
       "submit": "Passwort ändern",
       "rules_met": "Das Passwort erfüllt die Regeln."
     },
-    "settings": {
-      "title": "Einstellungen",
-      "intro": "Diese Einstellungen werden in /data/settings/user_settings.xml gespeichert; der Befehl set ändert dieselben Werte.",
-      "save": "Speichern",
-      "reset": "Zurück zum Standard",
-      "default": "Standard: {value}.",
-      "fixed": "Eine Umgebungsvariable legt sie fest; sie geht einem gespeicherten Wert vor.",
-      "restart": "Sie wirkt nach einem Neustart des Containers.",
-      "saved": "Gespeichert: {key}."
-    },
     "status": {
-      "title": "Status",
-      "system": "System",
       "version": "Version {version}",
-      "events": "Letzte Ereignisse",
       "no_events": "Keine Warnungen, Fehler oder Job-Ereignisse gespeichert.",
       "time": "Zeit",
       "level": "Stufe",
       "event": "Ereignis",
       "error_id": "Fehler-ID",
       "details": "Details"
-    },
-    "jobs": {
-      "title": "Jobs",
-      "none_running": "Es läuft kein Job.",
-      "progress": "{handled} von {total} Elementen",
-      "stop": "Anhalten",
-      "interrupted": "Unterbrochene Jobs",
-      "question": "Diese Jobs endeten, ohne fertig zu werden, zum Beispiel weil der Container stoppte. Fortsetzen?",
-      "resume": "Fortsetzen",
-      "resumed": "Job {job} steht wieder in der Warteschlange.",
-      "not_interrupted": "Job {job} ist nicht unterbrochen; nur unterbrochene Jobs lassen sich fortsetzen.",
-      "waiting": "wartet in der Warteschlange"
-    },
-    "backup": {
-      "title": "Sicherung",
-      "last": "Letzte Sicherung",
-      "create": "Jetzt sichern",
-      "verify": "Prüfen",
-      "restore": "Wiederherstellen …",
-      "restore_title": "Wiederherstellen",
-      "restore_now": "Jetzt wiederherstellen",
-      "cancel": "Abbrechen",
-      "confirm": "Mir ist klar, dass die Daten auf /data ersetzt werden. Vorher wird eine Sicherung des jetzigen Stands angelegt.",
-      "confirm_missing": "Bestätigen Sie zuerst die Wiederherstellung.",
-      "busy": "Eine andere Sicherungsaufgabe läuft; warten Sie, bis sie endet.",
-      "name": "Sicherung",
-      "created": "Angelegt",
-      "version": "Version",
-      "size": "Größe",
-      "encrypted": "Verschlüsselt",
-      "actions": "Aktionen",
-      "running": {
-        "backup": "Eine Sicherung wird angelegt …",
-        "verify": "Eine Sicherung wird geprüft …",
-        "restore": "Eine Sicherung wird wiederhergestellt. Währenddessen zeigt die Oberfläche eine Wartungsseite."
-      }
     },
     "maintenance": {
       "title": "Wartung",
@@ -742,19 +796,24 @@
         "intro_code": "Es gibt noch kein Konto. Geben Sie den Einmal-Code aus dem Container-Log ein (Ereignis web_setup_code) und legen Sie das erste Administratorkonto an.",
         "intro_first_visit": "Es gibt noch kein Konto. Legen Sie das erste Administratorkonto an.",
         "terminal": "Es gibt noch kein Konto. Legen Sie das erste Administratorkonto in einem Terminal des Containers an:",
-        "submit": "Konto anlegen"
+        "submit": "Konto anlegen",
+        "restore_title": "Eine Sicherung wiederherstellen",
+        "restore_intro": "In /storage/backups liegen Sicherungen. Stellen Sie eine wieder her, um Konten, Einstellungen und Daten zurückzuholen; danach melden Sie sich mit einem Konto aus der Sicherung an.",
+        "restore_backup": "Sicherung",
+        "restore_submit": "Sicherung wiederherstellen",
+        "restoring": "Die Sicherung wird wiederhergestellt (Job {job}). Diese Seite wechselt zur Anmeldung, sobald sie fertig ist.",
+        "restore_failed": "Die Wiederherstellung ist fehlgeschlagen: {error}. Wählen Sie eine andere Sicherung oder legen Sie ein neues Konto an.",
+        "terminal_restore": "Oder stellen Sie in einem Terminal des Containers eine Sicherung wieder her:",
+        "steps": "Schritte der Einrichtung",
+        "step_account": "Administratorkonto"
       },
       "password": {
         "rules": "Mindestens {minimum} Zeichen, nicht nur Ziffern, kein gängiges Passwort und nicht ähnlich dem Benutzernamen.",
         "saved": "Passwort gespeichert. Andere Browser, die mit diesem Konto angemeldet sind, werden abgemeldet."
       },
-      "settings": {
-        "admin_only": "Nur Administratoren ändern diese Einstellungen."
-      },
       "backup": {
         "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich mit einem Konto an, das die Sicherung enthält."
-      },
-      "account": "Angemeldet als {user}"
+      }
     },
     "two_factor": {
       "title": "Zweiter Faktor",
@@ -774,7 +833,21 @@
       "recovery": "Die Zwei-Faktor-Anmeldung ist an. Bewahren Sie diese Wiederherstellungscodes sicher auf: Jeder meldet Sie einmal an, falls Ihr Gerät verloren geht. Sie werden nur jetzt angezeigt.",
       "continue": "Gespeichert – weiter"
     },
-    "signed_out": "Sie sind abgemeldet."
+    "signed_out": {
+      "title": "Abgemeldet",
+      "reason_signed_out": "Sie sind abgemeldet.",
+      "reason_expired": "Ihre Sitzung ist abgelaufen.",
+      "reason_password": "Ihr Passwort wurde an anderer Stelle geändert, deshalb wurde dieser Browser abgemeldet.",
+      "reason_removed": "Ihr Konto gibt es nicht mehr. Wenden Sie sich an einen Administrator.",
+      "countdown": "Die Anmeldung öffnet sich in {seconds} s.",
+      "stopped": "Die Anmeldung wartet auf Sie.",
+      "now": "Jetzt anmelden"
+    },
+    "island": {
+      "no_script": "Diese Seite braucht JavaScript. Erlauben Sie es für diese Adresse und laden Sie die Seite neu.",
+      "unreached": "Das Programm ist nicht erreichbar. Versuchen Sie es gleich noch einmal."
+    },
+    "or": "oder"
   },
   "vue": {
     "events": {
@@ -782,13 +855,13 @@
       "levels": "Stufen",
       "shown": "{shown} von {total} Ereignissen angezeigt",
       "none_match": "Kein Ereignis passt zum Filter.",
-      "failed": "Die Ereignisse konnten nicht geladen werden."
+      "failed": "Die Ereignisse konnten nicht geladen werden.",
+      "all": "Alle Ereignisse"
     },
     "app": {
       "title": "App",
       "not_built": "Die App ist noch nicht gebaut: Führen Sie scripts/dev scripts/vue.py build aus.",
       "nav": "Ansichten",
-      "overview": "Übersicht",
       "events": "Ereignisse",
       "by_level": "Ereignisse nach Stufe",
       "count": "{level}: {count}",
@@ -799,15 +872,116 @@
       "loading": "Wird geladen …"
     },
     "api": {
-      "nav": "API",
       "title": "API-Referenz",
       "note": "Die API ist Code: Ihre Referenz ist englisch, wie die Namen der Befehle.",
-      "loading": "Die API-Referenz wird geladen …",
       "failed": "Die API-Referenz konnte nicht geladen werden."
+    },
+    "admin": {
+      "title": "Administration",
+      "back": "Zurück zur Administration",
+      "tiles": {
+        "users": {
+          "title": "Nutzer",
+          "text": "Konten, Administratoren, Passwörter und zweite Faktoren."
+        },
+        "audit": {
+          "title": "Audit-Log",
+          "text": "Wer was auf welchem Weg geändert hat, vorher und nachher."
+        },
+        "events": {
+          "title": "Ereignisse",
+          "text": "Warnungen und Fehler des Programms, sobald sie auftreten."
+        },
+        "metrics": {
+          "title": "Metriken",
+          "text": "Core Web Vitals der Oberfläche, Anfragen und Wartezeiten der Datenbank."
+        },
+        "settings": {
+          "title": "Einstellungen",
+          "text": "Die Einstellungen des Programms, für alle Konten oder eine Rolle."
+        },
+        "api": {
+          "title": "API-Referenz",
+          "text": "Jeder Endpunkt der API, für Skripte und andere Programme."
+        }
+      }
+    },
+    "users": {
+      "title": "Nutzer",
+      "new": "Neues Konto",
+      "name": "Name",
+      "role": "Rolle",
+      "user": "Nutzer",
+      "admin": "Administrator: darf alles ändern",
+      "you": "(Sie)",
+      "last_login": "Letzte Anmeldung",
+      "actions": "Aktionen",
+      "create": "Konto anlegen",
+      "cancel": "Abbrechen",
+      "password": "Passwort setzen",
+      "password_of": "Neues Passwort für {user}",
+      "new_question": "Das Konto {user} anlegen?",
+      "password_question": "Ein neues Passwort für {user} setzen? Die anderen Sitzungen des Kontos werden abgemeldet.",
+      "delete": "Löschen",
+      "delete_title": "Konto löschen",
+      "delete_question": "Das Konto {user} löschen? Seine Zeitpläne und Vorlieben gehen mit.",
+      "two_factor_off": "Zwei-Faktor abschalten",
+      "two_factor_title": "Zwei-Faktor-Anmeldung abschalten",
+      "two_factor_question": "Die Zwei-Faktor-Anmeldung für {user} abschalten, etwa nach einem verlorenen Gerät? Das Konto meldet sich dann nur mit dem Passwort an, bis es sie neu einrichtet.",
+      "more": "Mehr zeigen",
+      "failed": "Die Konten konnten nicht geladen werden."
+    },
+    "audit": {
+      "title": "Audit-Log",
+      "command": "Befehl",
+      "command_example": "zum Beispiel del user",
+      "user": "Konto",
+      "way": "Weg",
+      "every_way": "Jeder Weg",
+      "ways": {
+        "cli": "Terminal",
+        "web": "Weboberfläche",
+        "api": "API",
+        "mcp": "MCP",
+        "schedule": "Zeitplan"
+      },
+      "created": "neu: {value}",
+      "removed": "entfernt: {value}",
+      "more": "Mehr zeigen",
+      "failed": "Das Audit-Log konnte nicht geladen werden."
+    },
+    "metrics": {
+      "title": "Metriken",
+      "vitals": "Core Web Vitals",
+      "vitals_hint": "Was die Browser an dieser Oberfläche gemessen haben: der Durchschnitt und wie oft eine Messung gut war, verbessert werden sollte oder schlecht war.",
+      "no_vitals": "Noch kein Browser hat seine Messungen gemeldet.",
+      "names": {
+        "LCP": "Größter Inhalt sichtbar",
+        "INP": "Antwort auf Eingaben",
+        "CLS": "Layout-Verschiebungen",
+        "FCP": "Erster Inhalt sichtbar",
+        "TTFB": "Erstes Byte"
+      },
+      "measured": "{count} Messungen, größte {largest}",
+      "ratings": "Bewertungen",
+      "rating": {
+        "good": "gut: {count}",
+        "needs-improvement": "verbesserungswürdig: {count}",
+        "poor": "schlecht: {count}"
+      },
+      "requests": "Anfragen",
+      "waits": "Wartezeiten der Datenbank",
+      "series": "Reihe",
+      "count": "Anzahl",
+      "average": "Durchschnitt",
+      "largest": "Größter Wert",
+      "ms": "{value} ms",
+      "failed": "Die Metriken konnten nicht geladen werden."
     },
     "feedback": {
       "close": "Schließen",
       "cancel": "Abbrechen",
+      "undo": "Rückgängig",
       "preview": "Was passieren wird",
       "nothing": "Es würde sich nichts ändern.",
       "password": "Ihr Passwort",
@@ -823,6 +997,7 @@
       "changed": "Jemand hat das inzwischen geändert. Laden Sie neu, um den aktuellen Stand zu sehen; Ihre Eingabe bleibt bis dahin stehen."
     },
     "error": {
+      "interface": "Auf dieser Seite ist ein Fehler aufgetreten. Im Log steht er unter der Fehler-ID {error_id}.",
       "network": "Der Server ist nicht erreichbar.",
       "unexpected": "Der Aufruf ist fehlgeschlagen (HTTP {status})."
     },
@@ -833,6 +1008,14 @@
       "hits": "Treffer",
       "none": "Nichts passt.",
       "view": "Ansicht"
+    },
+    "steps": {
+      "done": "erledigt"
+    },
+    "combobox": {
+      "show": "Optionen zeigen",
+      "none": "Nichts passt.",
+      "remove": "{option} entfernen"
     },
     "keys": {
       "title": "Tastenkürzel",
@@ -848,6 +1031,299 @@
     "update": {
       "available": "Eine neue Version des Programms läuft.",
       "reload": "Neu laden"
+    },
+    "status": {
+      "title": "Status",
+      "failed": "Der Status konnte nicht geladen werden.",
+      "system": "System",
+      "cores": "Kerne",
+      "quota": "CPU-Kontingent {quota}",
+      "web": "Web",
+      "workers": "{workers} von {by_cores} Workern, je bis zu {limit} Threads, jetzt {threads} Threads",
+      "web_stopped": "serve läuft nicht ({by_cores} Worker nach den Kernen)",
+      "memory": "Speicher",
+      "memory_used": "{used} von {limit} belegt, Druck {pressure} %",
+      "emergency": "Notbetrieb",
+      "emergency_off": "aus",
+      "emergency_stage": "Stufe {stage}",
+      "emergency_unknown": "unbekannt ohne serve",
+      "free": "{free} frei",
+      "writable": "beschreibbar",
+      "not_writable": "NICHT beschreibbar",
+      "same_device": "/storage mit den Sicherungen liegt auf demselben Datenträger wie /data; fällt er aus, sind auch die Sicherungen weg.",
+      "jobs": "Jobs",
+      "no_jobs": "Kein Job läuft oder wartet.",
+      "interrupted": "Unterbrochene Jobs",
+      "interrupted_hint": "Diese Jobs endeten, ohne fertig zu werden, zum Beispiel weil der Container stoppte.",
+      "all_jobs": "Alle Jobs",
+      "backup": "Letzte Sicherung",
+      "last_backup": "{name}, angelegt {time}, in {folder}",
+      "no_backup": "Es gibt noch keine Sicherung.",
+      "volumes": "Volumes"
+    },
+    "jobs": {
+      "title": "Jobs",
+      "one": "Job",
+      "title_of": "Job {job}: {what}",
+      "failed": "Die Jobs konnten nicht geladen werden.",
+      "none": "Kein Job passt.",
+      "state": "Zustand",
+      "every_state": "Jeder Zustand",
+      "ended_between": "Jobs, die zwischen {from} und {to} endeten",
+      "every_hour": "Jede Zeit zeigen",
+      "job": "Job",
+      "progress_column": "Fortschritt",
+      "progress": "{handled} von {total} Elementen",
+      "created": "Gestartet",
+      "updated": "Letzte Änderung",
+      "account": "Konto",
+      "terminal": "Terminal",
+      "actions": "Aktionen",
+      "stop": "Anhalten",
+      "resume": "Fortsetzen",
+      "retry": "Fehlgeschlagene wiederholen",
+      "resumed": "Job {job} steht wieder in der Warteschlange.",
+      "retried": "Die fehlgeschlagenen Elemente von Job {job} laufen noch einmal.",
+      "more": "Ältere Jobs zeigen",
+      "schedule": "Zeitplan",
+      "exit_code": "Exit-Code",
+      "failures": "Fehlgeschlagene Elemente",
+      "attempts": "Fehlgeschlagene Versuche davor",
+      "output": "Ausgabe",
+      "output_hidden": "Die Ausgabe sehen nur das Konto, das den Job gestartet hat, und Admins.",
+      "attempt": "Versuch {attempt}",
+      "details": "Angaben"
+    },
+    "schedules": {
+      "title": "Zeitpläne",
+      "failed": "Die Zeitpläne konnten nicht geladen werden.",
+      "new": "Neuer Zeitplan",
+      "new_title": "Neuer Zeitplan",
+      "edit_title": "{name} ändern",
+      "name": "Name",
+      "name_hint": "Kleinbuchstaben, Ziffern, - und _.",
+      "command": "Befehlszeile",
+      "command_hint": "Wie im Terminal, zum Beispiel: backup",
+      "when": "Wann er läuft",
+      "every_label": "Wiederholen",
+      "every": {
+        "minutes": "alle paar Minuten",
+        "hours": "alle paar Stunden",
+        "day": "täglich",
+        "week": "wöchentlich",
+        "month": "monatlich",
+        "custom": "als Cron-Ausdruck"
+      },
+      "minutes": "Alle wie viele Minuten",
+      "hours": "Alle wie viele Stunden",
+      "minute": "Zur Minute",
+      "weekday": "Wochentag",
+      "day": "Tag des Monats",
+      "day_hint": "In kürzeren Monaten entfällt ein Tag, den es nicht gibt.",
+      "time": "Uhrzeit",
+      "cron": "Cron-Ausdruck",
+      "cron_hint": "Fünf Felder: Minute, Stunde, Tag, Monat, Wochentag; Ortszeit.",
+      "save": "Speichern",
+      "confirm_title": "Der Befehl löscht Daten",
+      "confirm_question": "Jeder Lauf dieses Zeitplans würde löschen, was oben steht, und später, was dann da ist. Trotzdem speichern?",
+      "on": "an",
+      "off": "aus",
+      "enabled": "Läuft",
+      "run": "Jetzt ausführen",
+      "edit": "Ändern",
+      "delete": "Löschen",
+      "delete_title": "Zeitplan löschen",
+      "delete_question": "Den Zeitplan {name} löschen? Seine bisherigen Läufe bleiben in der Jobliste.",
+      "switched_on": "Der Zeitplan {name} läuft wieder.",
+      "switched_off": "Der Zeitplan {name} ist aus.",
+      "next": "Nächster Lauf {time}",
+      "not_planned": "Kein Lauf geplant",
+      "last": "Letzter Lauf {time}:",
+      "preset": "Vom Programm vorbelegt",
+      "owner": "Angelegt von {name}"
+    },
+    "backups": {
+      "title": "Sicherungen",
+      "failed": "Die Sicherungen konnten nicht geladen werden.",
+      "create": "Jetzt sichern",
+      "started": "Die Sicherung läuft als Job {job}.",
+      "verifying": "Die Sicherung wird als Job {job} geprüft.",
+      "restoring": "Die Wiederherstellung läuft als Job {job}; währenddessen zeigt die App einen Wartungshinweis.",
+      "running": {
+        "backup": "Eine Sicherung wird angelegt:",
+        "verify": "Eine Sicherung wird geprüft:",
+        "restore": "Eine Sicherung wird wiederhergestellt:"
+      },
+      "folder": "Sicherungen gehen nach",
+      "none": "Es gibt noch keine Sicherung.",
+      "name": "Sicherung",
+      "created": "Angelegt",
+      "version": "Version",
+      "size": "Größe",
+      "encrypted": "verschlüsselt",
+      "actions": "Aktionen",
+      "verify": "Prüfen",
+      "restore": "Wiederherstellen …",
+      "restore_title": "Sicherung wiederherstellen",
+      "restore_question": "Die Daten des Programms durch die Sicherung {name} ersetzen?",
+      "restore_now": "Jetzt wiederherstellen",
+      "restore_from": "Sicherung {name} der Version {version}, angelegt {time}",
+      "replaces": "ersetzt {file}",
+      "safety": "Vorher wird eine Sicherung des jetzigen Stands angelegt."
+    },
+    "charts": {
+      "title": "Die letzten 24 Stunden",
+      "none": "Noch keine Messungen: serve misst einmal pro Minute, solange es läuft.",
+      "show_table": "Daten als Tabelle zeigen",
+      "hide_table": "Tabelle verbergen",
+      "memory_title": "Speicher und Notbetrieb",
+      "memory": "Belegter Speicher",
+      "pressure": "Warten auf Speicher",
+      "stage": "Notbetrieb Stufe {stage}",
+      "load_title": "Jobs und Anfragen",
+      "jobs_axis": "Jobs",
+      "requests_axis": "Anfragen",
+      "running": "Laufende Jobs",
+      "waiting": "Wartende Jobs",
+      "requests": "Anfragen pro Minute",
+      "jobs_title": "Beendete Jobs pro Stunde",
+      "hour": "Stunde",
+      "finished": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "stopped": "Gestoppt",
+      "quarter": "Viertelstunde ab",
+      "memory_peak": "Speicher, höchstens",
+      "pressure_peak": "Warten auf Speicher, höchstens",
+      "stage_column": "Notbetrieb, höchste Stufe",
+      "running_peak": "Laufende Jobs, höchstens",
+      "waiting_peak": "Wartende Jobs, höchstens",
+      "requests_sum": "Anfragen",
+      "timeline_title": "Jobs der letzten 24 Stunden",
+      "slot": "Platz {slot}",
+      "job": "Job",
+      "slot_column": "Platz",
+      "from": "Beginn",
+      "to": "Ende",
+      "state": "Zustand",
+      "week_title": "Die nächsten 7 Tage",
+      "schedule": "Zeitplan",
+      "runs": "Läufe",
+      "next_runs": "Nächste Läufe"
+    },
+    "logview": {
+      "to_end": "Zum Ende"
+    },
+    "editor": {
+      "find": "Suchen",
+      "replace": "Ersetzen",
+      "next": "Weiter",
+      "previous": "Zurück",
+      "all": "Alle",
+      "match_case": "Groß-/Kleinschreibung",
+      "regexp": "Regulärer Ausdruck",
+      "by_word": "Ganze Wörter",
+      "replace_one": "Ersetzen",
+      "replace_all": "Alle ersetzen",
+      "close": "Schließen",
+      "current_match": "aktueller Treffer",
+      "on_line": "in Zeile",
+      "replaced": "$ Treffer ersetzt",
+      "replaced_on_line": "Treffer in Zeile $ ersetzt",
+      "go_to_line": "Gehe zu Zeile",
+      "go": "Los",
+      "folded": "Zeilen eingeklappt",
+      "unfolded": "Zeilen ausgeklappt",
+      "folded_code": "eingeklappte Zeilen",
+      "unfold": "Ausklappen",
+      "fold_line": "Zeilen einklappen",
+      "unfold_line": "Zeilen ausklappen",
+      "deleted": "Auswahl gelöscht",
+      "control_character": "Steuerzeichen",
+      "diagnostics": "Probleme",
+      "no_diagnostics": "Keine Probleme",
+      "completions": "Vorschläge"
+    },
+    "diff": {
+      "before": "Vorher",
+      "after": "Nachher",
+      "changes": "Änderungen",
+      "same": "Keine Änderungen.",
+      "removed": "entfernt: ",
+      "added": "hinzugefügt: "
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "pretitle": "Verwaltung",
+      "subject": "Einstellungen für",
+      "subject_help": "Die Werte des Programms gelten für alle; die einer Rolle oder eines Kontos gehen ihnen vor.",
+      "program": "Das Programm",
+      "role": "Rolle {role}",
+      "account": "Konto {name}",
+      "failed": "Die Einstellungen konnten nicht geladen werden.",
+      "default": "(der Standard)",
+      "on": "An",
+      "off": "Aus",
+      "fixed": "Die Umgebungsvariable {name} legt sie fest; sie geht einem gespeicherten Wert vor.",
+      "restart": "Sie wirkt nach einem Neustart des Containers.",
+      "save": "Speichern",
+      "to_default": "Zurück zum Standard",
+      "to_inherited": "Zurück zum geerbten Wert",
+      "saved": "Gespeichert: {key}.",
+      "undone": "{key} ist wieder wie vorher.",
+      "document": "Einstellungsdokument",
+      "document_help": "Alle Einstellungen als XML-Dokument in /storage/exports, für eine andere Installation oder als Sicherung von Hand.",
+      "export": "Exportieren",
+      "import": "Importieren",
+      "import_name": "Dokument",
+      "import_help": "Der Dateiname eines Dokuments in /storage/exports.",
+      "import_title": "Einstellungen importieren",
+      "import_question": "Die Einstellungen aus {name} übernehmen?",
+      "cli": "Im Terminal:"
+    },
+    "account": {
+      "title": "Mein Konto",
+      "preferences": "Vorlieben",
+      "preferences_saved": "Vorlieben gespeichert.",
+      "preferences_undone": "Ihre Vorlieben sind wieder wie vorher.",
+      "rules": "Mindestens 8 Zeichen, nicht nur Ziffern, kein gängiges Passwort und nicht ähnlich dem Benutzernamen.",
+      "strength": "Stärke: {level}",
+      "strength_0": "sehr schwach",
+      "strength_1": "schwach",
+      "strength_2": "mittel",
+      "strength_3": "stark",
+      "strength_4": "sehr stark",
+      "languages": {
+        "en": "English",
+        "de": "Deutsch"
+      }
+    },
+    "about": {
+      "title": "Über",
+      "version": "Version",
+      "license": "Lizenz",
+      "no_license": "keine angegeben",
+      "aquarium": "Aquarium",
+      "python": "Python",
+      "architecture": "Architektur",
+      "repository": "Repository",
+      "built_with": "Gebaut mit",
+      "template": "({license}, {copyright})",
+      "failed": "Die Angaben zum Programm konnten nicht geladen werden."
+    },
+    "two_factor": {
+      "title": "Anmeldung mit zweitem Faktor",
+      "on": "An",
+      "off": "Aus",
+      "intro_off": "Mit einem zweiten Faktor fragt die Anmeldung zusätzlich nach einem Code aus einer Authenticator-App auf Ihrem Handy.",
+      "intro_on": "Die Anmeldung fragt nach einem Code aus Ihrer Authenticator-App. Schalten Sie ihn nur aus, um ihn neu einzurichten, etwa auf einem neuen Handy.",
+      "set_up": "Einrichten",
+      "set_up_question": "Bestätigen Sie mit Ihrem Passwort, um die Anmeldung mit zweitem Faktor einzurichten.",
+      "continue": "Weiter",
+      "scan": "Scannen Sie den QR-Code mit einer Authenticator-App und geben Sie dann den angezeigten Code ein.",
+      "switch_off": "Ausschalten",
+      "off_title": "Anmeldung mit zweitem Faktor ausschalten",
+      "off_question": "Ab jetzt nur noch mit dem Passwort anmelden?",
+      "switched_off": "Die Anmeldung mit zweitem Faktor ist aus."
     }
   },
   "secret": {
@@ -872,6 +1348,9 @@
     "two_factor_off": "Die Zwei-Faktor-Anmeldung ist für {user} ausgeschaltet.",
     "recovery_codes": "Wiederherstellungscodes, jeder gilt einmal; bewahren Sie sie sicher auf, sie werden nur jetzt gezeigt:",
     "theme": "Darstellung von {user}: {theme}.",
+    "language": "Sprache von {user}: {language}.",
+    "own": "(vom Konto gewählt)",
+    "inherited": "(geerbt)",
     "themes": {
       "light": "hell",
       "dark": "dunkel",
@@ -890,7 +1369,26 @@
     "deleted": "Der Zeitplan {schedule} wurde gelöscht.",
     "would_deleted": "Der Zeitplan {schedule} würde gelöscht.",
     "queued": "Der Zeitplan {schedule} läuft jetzt als Job {job}.",
-    "preview": "Sein Befehl würde jetzt Folgendes tun:"
+    "preview": "Sein Befehl würde jetzt Folgendes tun:",
+    "timing": {
+      "minute": "jede Minute",
+      "minutes": "alle {count} Minuten",
+      "hour": "stündlich zur Minute {minute}",
+      "hours": "alle {count} Stunden zur Minute {minute}",
+      "day": "täglich um {time}",
+      "week": "wöchentlich am {weekday} um {time}",
+      "month": "monatlich am {day}. um {time}",
+      "custom": "Cron {cron}"
+    },
+    "weekday": {
+      "0": "Sonntag",
+      "1": "Montag",
+      "2": "Dienstag",
+      "3": "Mittwoch",
+      "4": "Donnerstag",
+      "5": "Freitag",
+      "6": "Samstag"
+    }
   },
   "offline": {
     "lost": "Keine Verbindung zum Programm – verbinde neu …",

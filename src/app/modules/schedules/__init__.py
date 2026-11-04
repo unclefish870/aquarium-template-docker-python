@@ -25,6 +25,8 @@ from app.modules.schedules.domain.schedule import (
     ScheduleNotFoundError,
     ScheduleReport,
     ScheduleSummary,
+    Timing,
+    timing,
 )
 
 __all__ = [
@@ -47,4 +49,6 @@ __all__ = [
     "ScheduleReport",
     "ScheduleStore",
     "ScheduleSummary",
+    "Timing",
+    "timing",
 ]

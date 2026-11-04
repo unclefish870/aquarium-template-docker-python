@@ -1,20 +1,63 @@
-// The tokens of ui.json as custom properties for the program's own partials (UI-11): the light values on :root, the
-// dark colours in the dark colour mode. A swatch class per colour lets the style guide show it without an inline
-// style (SEC-08).
+// The tokens of ui.json as custom properties (UI-11): the light values on :root, the dark colours in the dark colour
+// mode, which follows the account's theme and, without one, the device's setting (build/styles.ts). Tabler reads its
+// colours, surfaces, borders and focus ring from its own custom properties; here they take the tokens, on every
+// element with a colour mode of its own too, so that a dark sidebar in a light page gets the dark ones. A swatch
+// class per colour lets the style guide show it without an inline style (SEC-08).
 @use "sass:string";
 @use "aquarium:tokens" as t;
-@use "bootstrap" as bs;
+@use "config" as tb;
 
 :root {
   @each $name, $value in t.$light {
     --#{$name}: #{$value};
   }
+
+  --bs-body-color-rgb: #{tb.to-rgb(t.$color-text)};
+  --bs-body-bg-rgb: #{tb.to-rgb(t.$color-background)};
 }
 
-@include bs.color-mode(dark, true) {
+[data-bs-theme="dark"] {
   @each $name, $value in t.$dark {
     --#{$name}: #{$value};
   }
+
+  --bs-body-color-rgb: #{tb.to-rgb(t.$dark-color-text)};
+  --bs-body-bg-rgb: #{tb.to-rgb(t.$dark-color-background)};
+}
+
+:root,
+[data-bs-theme] {
+  --bs-primary: var(--color-accent);
+  --bs-primary-fg: var(--color-accent-text);
+  --bs-secondary: var(--color-muted);
+  --bs-secondary-fg: var(--color-accent-text);
+  --bs-muted: var(--color-muted);
+  --bs-secondary-color: var(--color-muted);
+  --bs-success: var(--color-ok);
+  --bs-success-fg: var(--color-accent-text);
+  --bs-info: var(--color-info);
+  --bs-info-fg: var(--color-accent-text);
+  --bs-warning: var(--color-warning);
+  --bs-warning-fg: var(--color-accent-text);
+  --bs-danger: var(--color-error);
+  --bs-danger-fg: var(--color-accent-text);
+  --bs-body-color: var(--color-text);
+  --bs-body-bg: var(--color-background);
+  --bs-bg-surface: var(--color-surface);
+  --bs-border-color: var(--color-border);
+  --bs-link-color: var(--color-accent);
+  --bs-focus-ring-color: var(--color-focus);
+  --bs-focus-ring-width: var(--outline);
+}
+
+// The box of a swatch in the style guide (UI-12), filled by its colour's class.
+.swatch {
+  display: inline-block;
+  width: calc(var(--space) * 2);
+  height: var(--space);
+  vertical-align: middle;
+  border: var(--line) solid var(--color-control);
+  border-radius: var(--radius);
 }
 
 @each $name, $value in t.$light {

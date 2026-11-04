@@ -1,5 +1,6 @@
 // Feedback and confirmation (UI-07): `notify()` shows a toast, `confirm()` a dialog that first shows what a dry
-// run found and, for a command marked `reauthenticate`, asks for the own password (SEC-09). Both are interface
+// run found and, for a command marked `reauthenticate`, asks for the own password (SEC-09). A toast of a change that
+// can be taken back carries its undo: AppFeedback.vue shows the button and runs it. Both are interface
 // state, so they live in a Pinia store (UI-08); AppFeedback.vue shows them. A command is run through them by
 // `runConfirmed()`.
 import { defineStore } from "pinia";
@@ -9,13 +10,20 @@ import { ApiError } from "../api/http";
 
 export type NoteKind = "success" | "info" | "warning" | "danger";
 
+/** Takes a change back; resolves to the message that says so. */
+export type Undo = () => Promise<string>;
+
 export interface Note {
   id: number;
   text: string;
   kind: NoteKind;
+  undo?: Undo;
 }
 
 /** What `confirm()` asks; every text already in the interface's language. */
+/** A line of a dry run: a sentence, or a value that changes, which the dialog shows word by word. */
+export type PreviewLine = string | { label: string; before: string; after: string };
+
 export interface ConfirmRequest {
   title: string;
   question: string;
@@ -24,7 +32,7 @@ export interface ConfirmRequest {
   /** Deleting or otherwise hard to undo: the button shows it. */
   danger?: boolean;
   /** Runs the dry run and says in lines what the command would do; the dialog shows them before it asks. */
-  preview?: () => Promise<readonly string[]>;
+  preview?: () => Promise<readonly PreviewLine[]>;
   /** The command needs a fresh confirmation of the own password, which the dialog asks for. */
   password?: boolean;
 }
@@ -38,9 +46,12 @@ export const useFeedback = defineStore("feedback", () => {
   const asking = shallowRef<Asking | null>(null);
   let next = 1;
 
-  /** Shows a short message that goes by itself; errors stay until closed. */
-  function notify(text: string, kind: NoteKind = "success"): void {
-    notes.value = [...notes.value, { id: next++, text, kind }];
+  /** Shows a short message that goes by itself; errors stay until closed. With `undo`, it offers to take it back. */
+  function notify(text: string, kind: NoteKind = "success", undo?: Undo): void {
+    notes.value = [
+      ...notes.value,
+      { id: next++, text, kind, ...(undo === undefined ? {} : { undo }) },
+    ];
   }
 
   function dismiss(id: number): void {
@@ -79,7 +90,7 @@ export async function runConfirmed<T>(
   info: CommandInfo,
   request: Omit<ConfirmRequest, "preview" | "password">,
   call: (flags: Confirmation) => Promise<T>,
-  describe: (dryRun: T) => readonly string[] = () => [],
+  describe: (dryRun: T) => readonly PreviewLine[] = () => [],
 ): Promise<T | null> {
   if (!info.confirm && !info.reauthenticate) {
     return call({});

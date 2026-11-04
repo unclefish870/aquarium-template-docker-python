@@ -1,37 +1,26 @@
-# How the program works (FMT-05): every setting with its default. Shipped with the program and replaced by updates;
-# users change the keys in user_overridable with `set`, stored in /data/settings/user_settings.xml (FMT-07).
-# Every key is documented in docs/configuration.md; a missing or unknown key stops the start (FMT-09).
+# How the program works (FMT-05): every setting with its default. Shipped with the program and replaced by updates.
+# The settings users change, with their defaults and environment variables, are in config/settings/settings.xml
+# instead (FMT-07); a key is in one of the two files, never in both. Every key is documented in docs/configuration.md;
+# a missing or unknown key stops the start (FMT-09).
 schema_version: 1
 
-# Keys users may change with `set` or on the settings page.
-user_overridable:
-  - log.level
-  - log.files
-  - ui.language
-  - web.allowed_hosts
-  - web.backup_key
-  - web.two_factor_admins     # aquarium:block two-factor
-
-# Environment variables that override a key (FMT-11, precedence: YAML < user settings < environment < arguments).
-environment:
-  log.level: LOG_LEVEL
-  web.allowed_hosts: WEB_ALLOWED_HOSTS
-  jobs.executor: JOBS_EXECUTOR          # aquarium:block parallel
-
 log:
-  level: info              # log level of services (serve, mcp) and of the log files; commands use -v and -q (LOG-04)
-  files: false             # also write /data/logs/app.log and error.log (LOG-08)
   file_max_bytes: 10000000 # size at which a log file is rotated
   file_count: 5            # rotated files kept per log file
   events_keep_days: 30     # how long the event table of the status page keeps an entry (LOG-09)
   audit_keep_days: 365     # how long the audit log keeps who changed what (LOG-14)
 
-ui:
-  language: en             # language of messages and pages; one of the files in config/frontend/i18n/ (UI-15)
-
 # Folders of processed data outside the program, mounted by the user (DAT-01, CTR-13), for example:
 #   photos: {path: /media/photos, read_only: true, purpose: "photos to import"}
 external_paths: {}
+
+# The folders of /storage, created at the first start, each with a marker file .aquarium (CTR-13). backups/ is fixed
+# and not listed; the program adds the folders it needs and may rename files/ (DAT-01).
+storage:
+  folders:
+    files: working data of the program
+    exports: exported settings and data
+    originals: copies of files before a job changes them, for undo job  # aquarium:block data-protection
 
 backup:
   keep:                    # the clean-up after each backup keeps the newest `last`, and the newest of each recent
@@ -45,14 +34,14 @@ backup:
 jobs:
   shutdown_grace: 45       # seconds a job may take to end at a stop or shutdown before it is killed (CTR-15)
   keep_days: 90            # how long an ended job stays in the job list, with its items and attempts (DAT-17)
-  executor: thread         # thread for I/O and external tools, process for CPU-bound Python code  aquarium:block parallel
+  output_keep_days: 14     # how long an ended job keeps what its process wrote; at most as long as the job (DAT-17)
 
 dump:
   keep: 5                  # the newest dumps in /data/dumps that the clean-up keeps (DAT-06, DAT-17)
 
 # aquarium:begin block data-protection
 protection:
-  originals: /backups/originals  # copies of files before a job changes them, for `undo job` (DAT-12)
+  originals: /storage/originals  # copies of files before a job changes them, for `undo job` (DAT-12)
 # aquarium:end block data-protection
 
 # aquarium:begin block tool-adapter
@@ -66,6 +55,7 @@ notifications:
     - unexpected_error     #   notification_urls, one per line (UI-16)
     - job_finished
     - backup_failed
+    - update_rolled_back
     - process_failed
     - memory_stage
     - schedule_failed
@@ -78,9 +68,4 @@ web:
                            #   the browser with the one-time code from the container log; terminal = only in a terminal
                            #   with a command (docs/operations.md); first_visit = the first visitor, without a
                            #   code (only on explicit request, with an ADR)
-  allowed_hosts: ""        # host names besides localhost and IP addresses, comma-separated (DNS rebinding, SEC-08),
-                           #   for example "nas.local,photos.example.org"
   max_request_bytes: 1000000  # the largest request body the server accepts (SEC-08)
-  backup_key: false        # backups hold the secret key that signs the logins (PLN-05); whoever can read such a backup
-                           #   could forge a login; without it a restore keeps the current key
-  two_factor_admins: false # administrators must sign in with a second factor (SEC-09)  aquarium:block two-factor

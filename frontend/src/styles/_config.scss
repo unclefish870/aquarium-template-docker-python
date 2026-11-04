@@ -1,0 +1,39 @@
+// Tabler's Sass settings from the tokens of ui.json (UI-11), set before any of Tabler's modules is loaded. Tabler
+// builds on its own Bootstrap 5.3 and derives hover, light and emphasis shades at runtime from its custom
+// properties; _properties.scss sets those from the tokens in both colour modes. Here are the values Tabler compiles
+// in. Every other partial loads Tabler's functions and mixins through this one.
+@use "aquarium:tokens" as t;
+
+@forward "pkg:@tabler/core/scss/config" with (
+  // Only the current names; no extra colours beside the theme colours, no colours of social networks (UI-06).
+  $enable-deprecated: false,
+  $enable-deprecation-messages: false,
+  $enable-extra-colors: false,
+  $social-colors: (),
+  // Colours
+  $primary: t.$color-accent,
+  $secondary: t.$color-muted,
+  $muted: t.$color-muted,
+  $success: t.$color-ok,
+  $info: t.$color-info,
+  $warning: t.$color-warning,
+  $danger: t.$color-error,
+  // Text on a coloured background needs 4.5:1 (WCAG 2.2, 1.4.3).
+  $min-contrast-ratio: 4.5,
+  // Shapes
+  $spacer: t.$space,
+  $border-width: t.$line,
+  $border-radius-sm: t.$radius-sm,
+  $border-radius: t.$radius,
+  $border-radius-lg: t.$radius-lg,
+  $border-radius-pill: t.$radius-pill,
+  $box-shadow-sm: t.$shadow-sm,
+  $box-shadow: t.$shadow,
+  $box-shadow-lg: t.$shadow-lg,
+  $focus-ring-width: t.$outline,
+  // Type
+  $font-family-sans-serif: t.$font,
+  $font-family-monospace: t.$font-mono,
+  $font-size-base: t.$font-size,
+  $line-height-base: t.$line-height
+);

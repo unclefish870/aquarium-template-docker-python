@@ -95,6 +95,10 @@ class QueueStore(Protocol):
         """Stores what the job's process used, for the demand of its command."""
         ...
 
+    def record_load(self, job: int, cpu_percent: float, rss: int) -> None:
+        """Stores what the running job uses now, for the job and status pages."""
+        ...
+
     def retry(self, job: int, failure: JobFailure, due: datetime) -> bool:
         """Keeps the failed attempt and queues the job again for its next one.
 

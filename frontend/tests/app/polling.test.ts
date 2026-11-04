@@ -1,7 +1,8 @@
-// Polling (UI-02): fast while something changes, twice as slow after every unchanged answer, paused in a hidden tab.
+// Polling (UI-02): fast while something changes, twice as slow after every unchanged answer, paused in a hidden tab;
+// reading again after a change, where a read that a newer one replaced is no error.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, shallowRef } from "vue";
-import { usePolling } from "../../src/app/polling";
+import { readAgain, usePolling } from "../../src/app/polling";
 
 let hidden = false;
 
@@ -90,5 +91,27 @@ describe("polling", () => {
     scope.stop();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(polled.asked).toEqual([]);
+  });
+});
+
+describe("readAgain", () => {
+  it("reads every named query, and a read a newer one aborted or a failed one is no error", async () => {
+    const asked: unknown[] = [];
+    const cache = {
+      invalidateQueries: vi.fn(async (filters?: { key?: readonly unknown[] }) => {
+        asked.push(filters?.key ?? "all");
+        if (filters?.key?.[1] === "session") {
+          throw new DOMException("signal is aborted without reason", "AbortError");
+        }
+        if (filters?.key?.[1] === "texts") {
+          throw new Error("failed");
+        }
+      }),
+    } as unknown as Parameters<typeof readAgain>[0];
+    await expect(
+      readAgain(cache, ["api", "session"], ["api", "texts"], ["api", "dir_job"]),
+    ).resolves.toBeUndefined();
+    await readAgain(cache);
+    expect(asked).toEqual([["api", "session"], ["api", "texts"], ["api", "dir_job"], "all"]);
   });
 });

@@ -178,6 +178,23 @@ def test_what_a_job_used_is_learned_for_its_command() -> None:
     assert (demand.cores, demand.memory) == (3.0, 4096)
 
 
+def test_what_a_running_job_uses_is_measured_every_few_seconds() -> None:
+    """UI-13: one measurement every LOAD_SECONDS, stored with the job."""
+    store, processes, clock, executor = _setup()
+    job = _backup(store)
+    executor.round()
+    process = processes.started[job]
+    process.using = (80.0, 2048)
+    executor.round()
+    clock.now += executor_module.LOAD_SECONDS - 0.1
+    executor.round()
+    assert store.summary(job).cpu is None  # type: ignore[union-attr]
+    clock.now += 0.1
+    executor.round()
+    summary = store.summary(job)
+    assert (summary.cpu, summary.memory) == (80.0, 2048)  # type: ignore[union-attr]
+
+
 def test_a_restore_that_gave_its_number_to_another_job_learns_nothing() -> None:
     store, processes, _, executor = _setup()
     job = _job(store, "restore")

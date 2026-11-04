@@ -1,0 +1,288 @@
+// The code editor, the diff view and the word diff (STK-02, UI-11): CodeMirror's parts in the tokens of ui.json, in
+// light and dark alike. CodeMirror writes its own small base theme; the rules here start with .code-editor, so that
+// they win over it. Highlighting comes by class (`tok-*`), each kind of token in a colour of the tokens; the start
+// check holds the status colours to 4.5:1 on the surface (UI-14).
+
+// Changed lines take a tint of the status colours.
+$added-bg: color-mix(in srgb, var(--color-ok) 16%, transparent);
+$removed-bg: color-mix(in srgb, var(--color-error) 14%, transparent);
+
+.code-editor {
+  border: var(--line) solid var(--color-control);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  overflow: hidden;
+
+  &.is-readonly,
+  .diff-view & {
+    border-color: var(--color-border);
+  }
+
+  &.is-invalid {
+    border-color: var(--color-error);
+  }
+
+  // One line, as a form's field: as high as an input, without the gutter of line numbers.
+  &.is-line {
+    .cm-editor {
+      min-height: 0;
+    }
+
+    .cm-gutters {
+      display: none;
+    }
+  }
+
+  &:has(.cm-focused) {
+    outline: var(--outline) solid var(--color-focus);
+    outline-offset: var(--line);
+  }
+
+  .cm-editor {
+    min-height: 6rem;
+    max-height: 32rem;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    font-size: var(--font-size);
+
+    &.cm-focused {
+      outline: none;
+    }
+  }
+
+  .cm-scroller {
+    font-family: var(--font-mono);
+    line-height: var(--line-height);
+  }
+
+  .cm-content {
+    caret-color: var(--color-text);
+  }
+
+  .cm-cursor {
+    border-inline-start-color: var(--color-text);
+  }
+
+  .cm-gutters {
+    color: var(--color-muted);
+    background-color: var(--color-background);
+    border-inline-end: var(--line) solid var(--color-border);
+  }
+
+  .cm-activeLine,
+  .cm-activeLineGutter {
+    background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
+  }
+
+  .cm-editor .cm-selectionBackground,
+  .cm-editor.cm-focused .cm-selectionBackground,
+  .cm-content ::selection {
+    background-color: color-mix(in srgb, var(--color-accent) 25%, transparent);
+  }
+
+  .cm-editor .cm-matchingBracket,
+  .cm-editor .cm-selectionMatch {
+    background-color: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  }
+
+  .cm-editor .cm-searchMatch {
+    background-color: color-mix(in srgb, var(--color-warning) 22%, transparent);
+    outline: var(--line) solid var(--color-warning);
+  }
+
+  .cm-placeholder {
+    color: var(--color-muted);
+  }
+
+  // Search panel and tooltips: Tabler's fields and buttons are not there, CodeMirror draws its own.
+  .cm-panels {
+    color: var(--color-text);
+    background-color: var(--color-background);
+    border-color: var(--color-border);
+  }
+
+  .cm-panel input[type="text"],
+  .cm-textfield {
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border: var(--line) solid var(--color-control);
+    border-radius: var(--radius-sm);
+  }
+
+  .cm-button {
+    color: var(--color-text);
+    background-image: none;
+    background-color: var(--color-surface);
+    border: var(--line) solid var(--color-control);
+    border-radius: var(--radius-sm);
+  }
+
+  .cm-tooltip {
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border: var(--line) solid var(--color-border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow);
+  }
+
+  .cm-tooltip-autocomplete > ul > li[aria-selected] {
+    color: var(--color-accent-text);
+    background-color: var(--color-accent);
+  }
+
+  // The server's problems: a wavy line under the place, the message in a tooltip.
+  .cm-lintRange-error {
+    background-image: none;
+    text-decoration: underline wavy var(--color-error);
+  }
+
+  .cm-lintRange-warning {
+    background-image: none;
+    text-decoration: underline wavy var(--color-warning);
+  }
+
+  .cm-diagnostic-error {
+    border-inline-start-color: var(--color-error);
+  }
+
+  .cm-diagnostic-warning {
+    border-inline-start-color: var(--color-warning);
+  }
+
+  // Diff: changed lines tinted, the changed words in them marked, removed text struck through.
+  .cm-changedLine,
+  .cm-merge-b .cm-changedLine,
+  .cm-inlineChangedLine {
+    background-color: $added-bg;
+  }
+
+  .cm-merge-a .cm-changedLine,
+  .cm-deletedChunk {
+    background-color: $removed-bg;
+  }
+
+  .cm-changedText,
+  .cm-merge-b .cm-changedText,
+  .cm-insertedLine {
+    background: color-mix(in srgb, var(--color-ok) 30%, transparent);
+  }
+
+  .cm-merge-a .cm-changedText,
+  .cm-deletedChunk .cm-deletedText,
+  .cm-deletedLine del {
+    background: color-mix(in srgb, var(--color-error) 28%, transparent);
+    text-decoration: line-through;
+  }
+
+  .cm-changeGutter {
+    width: 3px;
+  }
+
+  .cm-merge-b .cm-changedLineGutter,
+  .cm-changedLineGutter {
+    background-color: var(--color-ok);
+  }
+
+  .cm-merge-a .cm-changedLineGutter,
+  .cm-deletedLineGutter {
+    background-color: var(--color-error);
+  }
+
+  .cm-collapsedLines {
+    color: var(--color-muted);
+    background: var(--color-background);
+  }
+
+  .cm-mergeView .cm-editor {
+    max-height: none;
+  }
+
+  &.is-split .cm-mergeView {
+    max-height: 32rem;
+  }
+
+  .cm-mergeViewEditor + .cm-mergeViewEditor {
+    border-inline-start: var(--line) solid var(--color-border);
+  }
+
+  // Highlighting by kind of token (classHighlighter).
+  .tok-keyword,
+  .tok-operatorKeyword,
+  .tok-modifier,
+  .tok-controlKeyword,
+  .tok-definitionKeyword,
+  .tok-moduleKeyword {
+    color: var(--color-accent);
+  }
+
+  .tok-string,
+  .tok-string2,
+  .tok-inserted {
+    color: var(--color-ok);
+  }
+
+  .tok-number,
+  .tok-bool,
+  .tok-atom,
+  .tok-literal {
+    color: var(--color-warning);
+  }
+
+  .tok-propertyName,
+  .tok-attributeName,
+  .tok-labelName {
+    color: var(--color-info);
+  }
+
+  .tok-typeName,
+  .tok-className,
+  .tok-namespace,
+  .tok-macroName,
+  .tok-meta {
+    color: var(--color-palette-3);
+  }
+
+  .tok-comment,
+  .tok-punctuation {
+    color: var(--color-muted);
+  }
+
+  .tok-comment {
+    font-style: italic;
+  }
+
+  .tok-invalid,
+  .tok-deleted {
+    color: var(--color-error);
+  }
+
+  .tok-heading,
+  .tok-strong {
+    font-weight: 600;
+  }
+
+  .tok-emphasis {
+    font-style: italic;
+  }
+
+  .tok-link,
+  .tok-url {
+    color: var(--color-accent);
+    text-decoration: underline;
+  }
+}
+
+// A short value before and after, in the text's line.
+.word-diff {
+  del {
+    color: var(--color-error);
+    background-color: color-mix(in srgb, var(--color-error) 12%, transparent);
+    text-decoration: line-through;
+  }
+
+  ins {
+    color: var(--color-ok);
+    background-color: color-mix(in srgb, var(--color-ok) 12%, transparent);
+    text-decoration: none;
+  }
+}

@@ -13,7 +13,7 @@ from django.utils.html import format_html
 from app.entrypoints.cli import units
 from app.entrypoints.web.assets import through_dev_server
 from app.entrypoints.web.wsgi import site
-from app.modules.accounts import Theme
+from app.modules.accounts import Preferences, Theme
 
 register = template.Library()
 register.filter("size", units.size_text)
@@ -53,7 +53,11 @@ def icon(context: template.Context, name: str) -> str:
 
 
 def page_values(request: HttpRequest) -> dict[str, object]:
-    """What the base template shows on every page; a context processor (settings.py)."""
+    """What the base template shows on the islands and the style guide; a context processor.
+
+    The error and maintenance pages take the same values from memory alone, without one
+    (middleware.page_from_memory).
+    """
     web = site(request)
     user = getattr(request, "user", None)  # missing on a page the guard answered itself
     signed_in = bool(getattr(user, "is_authenticated", False))
@@ -61,10 +65,8 @@ def page_values(request: HttpRequest) -> dict[str, object]:
     return {
         "program": web.app.program,
         "language": web.translator.language,
-        "signed_in": signed_in,
-        "staff": signed_in and is_staff(user),
         # the account's theme; without one the page follows the device (UI-11)
-        "theme": theme(user) if signed_in else Theme.SYSTEM.value,
+        "theme": preferences(request).theme.value if signed_in else Theme.SYSTEM.value,
         "assets": web.assets.links(dev_server=dev_server),
     }
 
@@ -74,7 +76,6 @@ def is_staff(user: object) -> bool:
     return bool(getattr(user, "is_staff", False))
 
 
-def theme(user: object) -> str:
-    """The theme the account chose (UI-08); an unknown value counts as `system`."""
-    chosen = getattr(user, "theme", None)
-    return chosen if chosen in set(Theme) else Theme.SYSTEM.value
+def preferences(request: HttpRequest) -> Preferences:
+    """What the signed-in account chose (UI-08), or what its role or the program sets."""
+    return site(request).parts.preferences(request.user.get_username())

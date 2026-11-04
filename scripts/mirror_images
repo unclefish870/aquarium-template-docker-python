@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Copies the images the build starts from, by digest, into the registry named in their `mirror` (REL-04, SET-08,
+# CTR-02): the Debian base image ([base_image]) and uv ([uv]) of config/build/targets.toml.
+#
+#   scripts/mirror_images             shows what it would copy
+#   scripts/mirror_images --confirm   copies every architecture and checks that each digest stayed the same
+#
+# The copy goes registry to registry (docker buildx imagetools), so the index digest stays the same and switching
+# the Dockerfile to the mirror changes nothing in the image. The source packages and SBOMs that belong to the base
+# image go into the sources release (scripts/update_toolchain update, then upload). Writing to ghcr.io needs the
+# user's permission (GIT-10) and a gh token with write:packages (gh auth refresh -s write:packages).
+#
+# MIRROR_PREFIX=<registry/path> copies to <registry/path>/<name> instead, for example a local test registry.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+TARGETS=config/build/targets.toml
+
+value() {  # $1 = section, $2 = key
+  awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
+    inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' "$TARGETS"
+}
+
+# One line per image: source by digest, target, digest.
+images() {
+  local digest mirror
+  digest=$(value base_image index_digest)
+  mirror=$(value base_image mirror)
+  [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
+  echo "$(value base_image name):$(value base_image release)@$digest $mirror:$(value base_image release) $digest"
+  digest=$(value uv index_digest)
+  mirror=$(value uv mirror)
+  [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
+  echo "$(value uv image):$(value uv version)@$digest $mirror:$(value uv version) $digest"
+}
+
+list=$(images)
+if grep -qE '^[^ ]+ :' <<<"$list"; then
+  echo "mirror_images: a mirror is missing in $TARGETS" >&2
+  exit 1
+fi
+
+if [[ ${1:-} != --confirm ]]; then
+  [[ $# -eq 0 ]] || { echo "usage: scripts/mirror_images [--confirm]" >&2; exit 2; }
+  while read -r source target _; do
+    echo "mirror_images: would copy $source to $target" >&2
+  done <<<"$list"
+  echo "mirror_images: publishing needs the user's permission; then add --confirm (GIT-10)" >&2
+  exit 0
+fi
+
+if grep -q ' ghcr.io/' <<<"$list"; then
+  scopes=$(gh api --include user 2>/dev/null | tr -d '\r' | grep -i '^x-oauth-scopes:' || true)
+  [[ $scopes == *write:packages* ]] || {
+    echo "mirror_images: the gh token lacks write:packages; run: gh auth refresh -h github.com -s write:packages" >&2
+    exit 1
+  }
+  # The login goes into a temporary Docker configuration, so the gh token is not left in ~/.docker/config.json. It
+  # keeps the current context and finds buildx where it is installed (Docker Desktop and Homebrew put it elsewhere).
+  buildx=$(docker info --format '{{range .ClientInfo.Plugins}}{{if eq .Name "buildx"}}{{.Path}}{{end}}{{end}}')
+  [[ -n $buildx ]] || { echo "mirror_images: docker buildx is missing (CTR-01)" >&2; exit 1; }
+  context=$(docker context show)
+  contexts=${DOCKER_CONFIG:-$HOME/.docker}/contexts
+  DOCKER_CONFIG=$(mktemp -d)
+  export DOCKER_CONFIG
+  trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+  [[ ! -d $contexts ]] || ln -s "$contexts" "$DOCKER_CONFIG/contexts"
+  printf '{"currentContext": "%s", "cliPluginsExtraDirs": ["%s"]}\n' "$context" "$(dirname "$buildx")" \
+    >"$DOCKER_CONFIG/config.json"
+  gh auth token | docker login ghcr.io -u "$(gh api user --jq .login)" --password-stdin >/dev/null 2>&1 || {
+    echo "mirror_images: docker login to ghcr.io failed" >&2
+    exit 1
+  }
+fi
+while read -r source target digest; do
+  docker buildx imagetools create --tag "$target" "$source"
+  copied=$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}')
+  if [[ $copied != "$digest" ]]; then
+    echo "mirror_images: $target has digest $copied instead of $digest" >&2
+    exit 1
+  fi
+  echo "mirror_images: $target is $source, digest $digest" >&2
+done <<<"$list"

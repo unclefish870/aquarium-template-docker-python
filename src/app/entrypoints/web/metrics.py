@@ -4,8 +4,9 @@ The text format is the one Prometheus reads (`# TYPE` lines, one sample per line
 without a metrics library. The counters of requests and SQLite waits come from the program database,
 summed over every process (platform/metrics.py); the queue from the job table; cores, workers,
 threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what `/data`
-holds is measured at each call (DAT-17). The load test (QUA-14) reads it. Names start with the
-program's name, durations are in seconds.
+holds is measured at each call (DAT-17); the Core Web Vitals come from the browsers through
+`/api/v1/vitals`. The load test (QUA-14) reads it. Names start with the program's name, durations
+are in seconds.
 """
 
 import re
@@ -14,8 +15,7 @@ from collections.abc import Iterator
 from app.entrypoints.web.site import Site
 from app.modules.jobs import QueueFigures
 from app.platform import system
-from app.platform.meter import Tally, labels
-from app.platform.metrics import MetricStore
+from app.platform.meter import Tally, labels, parsed_labels
 from app.platform.serve_state import ServeState, read_state, state_path
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
@@ -38,8 +38,12 @@ def metrics_text(web: Site) -> str:
         state = read_state(state_path(web.app.paths.data))
     except OSError, ValueError:
         state = None
+    rows: dict[str, list[tuple[str, Tally]]] = {}
+    for (name, series_labels), tally in web.parts.metrics.store.read():
+        rows.setdefault(name, []).append((series_labels, tally))
     lines = [
-        *_counted(prefix, web.parts.metrics.store),
+        *_counted(prefix, rows),
+        *_vitals(prefix, rows.get("web_vital", [])),
         *_queue(prefix, web.parts.queue_figures()),
         *([] if state is None else _server(prefix, state)),
         *_data(prefix, system.part_sizes(web.app.paths.data)),
@@ -47,10 +51,7 @@ def metrics_text(web: Site) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _counted(prefix: str, store: MetricStore) -> Iterator[str]:
-    rows: dict[str, list[tuple[str, Tally]]] = {}
-    for (name, series_labels), tally in store.read():
-        rows.setdefault(name, []).append((series_labels, tally))
+def _counted(prefix: str, rows: dict[str, list[tuple[str, Tally]]]) -> Iterator[str]:
     for name, (metric, description) in _COUNTED.items():
         series = rows.get(name, [])
         base = f"{prefix}_{metric}"
@@ -66,6 +67,31 @@ def _counted(prefix: str, store: MetricStore) -> Iterator[str]:
         yield from (
             f"{base}_seconds_max{{{found}}} {_seconds(tally.max_ms)}" for found, tally in series
         )
+
+
+def _vitals(prefix: str, series: list[tuple[str, Tally]]) -> Iterator[str]:
+    """The web vitals in their own units: seconds, and the layout shift score as it is."""
+    values = [(found, tally, _vital_scale(found)) for found, tally in series]
+    base = f"{prefix}_web_vitals"
+    what = "Core Web Vitals the browsers measured, by metric and rating"
+    yield from _header(f"{base}_total", "counter", f"{what}.")
+    yield from (f"{base}_total{{{found}}} {tally.count}" for found, tally, _ in values)
+    yield from _header(
+        f"{base}_value_total", "counter", f"Values together: seconds, CLS its score. {what}."
+    )
+    yield from (
+        f"{base}_value_total{{{found}}} {tally.total_ms * scale:.6f}"
+        for found, tally, scale in values
+    )
+    yield from _header(f"{base}_value_max", "gauge", f"The largest value. {what}.")
+    yield from (
+        f"{base}_value_max{{{found}}} {tally.max_ms * scale:.6f}" for found, tally, scale in values
+    )
+
+
+def _vital_scale(series_labels: str) -> float:
+    """What turns a counted value into the unit of /metrics: CLS has no unit, the rest is ms."""
+    return 1.0 if parsed_labels(series_labels).get("name") == "CLS" else 0.001
 
 
 def _queue(prefix: str, figures: QueueFigures) -> Iterator[str]:

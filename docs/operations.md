@@ -51,11 +51,18 @@ allowed folders, is no program error: its message explains what to change, witho
 | `command_rejected` | info | a command was rejected because of its input, for example an invalid value |
 | `command_failed` | error | a command failed with a known error, with `error_id` |
 | `unexpected_error` | critical | an unexpected error, with `error_id` and traceback |
-| `settings_created` | info | the user settings file was created from its template |
-| `settings_migrated` | info | an older user settings file was migrated; `backup` names the copy of the old one |
+| `settings_migrated` | info | the start check gave stored values of a renamed setting its new key `renamed_to` |
 | `settings_changed` | info | `set` stored or reset a value |
-| `settings_key_ignored` | warning | a stored setting was ignored because it is unknown, not changeable or invalid |
-| `settings_damaged` | warning | the user settings file could not be read; it was kept as `kept_as` and recreated |
+| `settings_key_ignored` | warning | the start check found a stored setting it ignores, because it is unknown, not stored in that scope, or invalid; `scope` and `subject` say whose it is |
+| `settings_exported` | info | `export setting` wrote `values` values in effect to `file` |
+| `settings_imported` | info | `import setting` took over `values` values from `file`; `skipped` were left out |
+| `storage_set_up` | info | the empty storage was marked as this program's (`folder`) |
+| `storage_folder_created` | info | a folder of the storage was created with its marker (`folder`) |
+| `storage_accepted` | warning | another storage than the data belonged to was taken because `ACCEPT_NEW_STORAGE` is set |
+| `update_started` | info | the data of another version (`from_version`) is migrated to `version`, after the backup `backup` |
+| `update_finished` | info | every database is migrated; the data now belongs to `version` |
+| `update_rolled_back` | error | a migration of the update to `version` failed; the databases were put back (`reason`) |
+| `update_failed_mode` | critical | `serve` answers every request with 503 and the failed update until it is stopped |
 | `log_files_unavailable` | warning | the log files could not be opened; the program logs to stderr only (`reason`) |
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
 | `migration_applied` | info | a database migration was applied: `database`, `version` | |
@@ -89,6 +96,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `schedule_failed` | error | a run of a schedule ended failed, stopped by its time limit, or interrupted; notifies by default: `schedule`, `job`, `state`, `exit_code`, `error_id` | |
 | `job_interrupted` | info | the shutdown ended a job, or a worker process that started after a crash ended one its predecessor left (`exit_code` empty); it counts as interrupted: `job`, `exit_code` | |
 | `job_process_failed` | error | a job process ended without finishing or stopping its job, for example after a crash: `job`, `exit_code`, `reason` | |
+| `job_output_failed` | warning | the output of a job could not be kept, for example while the database stayed locked; the container's log still has it, the job runs on: `job`, `detail` | |
 | `job_undone` | info | `undo job` brought back the files of a job: `restored`, `removed` | <!-- aquarium:block data-protection --> |
 | `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
 | `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed` | |
@@ -102,7 +110,10 @@ allowed folders, is no program error: its message explains what to change, witho
 | `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
 | `memory_stage` | warning | the memory emergency mode changed to `stage` with `workers` web workers (`reason`, `used`, `limit`, `pressure`) | |
 | `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | |
-| `web_setup_code` | warning | no account exists yet: `code` is the one-time code for the first setup in the browser, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows; only in the container log, never in the event table or a backup | |
+| `browser_error` | error | the Vue app reported an error no view caught: `kind` (`vue`, `error`, `rejection`), the message as `error`, `stack`, `page`, the account `user`, and the `error_id` the app shows; addresses without query string | |
+| `browser_errors_dropped` | warning | more than 60 errors of browsers came in one minute; this process logs no more of them until the minute is over | |
+| `web_setup_code` | warning | no account exists yet: `code` is the one-time code for the first setup in the browser, which also offers to restore one of the `backups` found, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows; only in the container log, never in the event table or a backup | |
+| `setup_restore` | info | the setup page queued the restore of `backup` as `job`, because no account exists yet | |
 | `login_succeeded` | info | a browser signed in: `client`, with Django `user` | |
 | `login_failed` | warning | a wrong password, user name, one-time code or second factor: `client`, `form` (`login`, `setup`, `confirmation`, `second_factor`, `two_factor_setup`); every failure doubles the wait before the next attempt | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
@@ -121,7 +132,10 @@ The slots are shared fairly: interactive work before schedules, then the account
 turns; one account alone gets every slot. In the memory emergency mode new jobs start one at a time, at its last stage
 not at all. An identical job of the same account that still waits takes a second call instead of a new job. `backup`
 and `verify` that fail with exit code `4` (an outside tool or target) are tried twice more, after 1 and 5 minutes;
-`type job` lists the failed attempts. An account stops only its own jobs; administrators and the terminal stop every
+`type job` lists the failed attempts and what the job's process used: while it runs the share of a core and the
+memory of its process tree now (measured every 5 seconds), once it ended the average share and the peak; the job and
+status pages show the same, and the jobs page the jobs of the last day on the lanes of the slots in use at a time. An
+account stops only its own jobs; administrators and the terminal stop every
 job. The CLI queues the command and waits for its job: it shows the result and ends
 with the exit code as if the command ran at once, and Ctrl+C stops the job. Without `serve`, the CLI starts the job
 process itself. Before the program database is at the program's version, `backup`, `verify` and `restore` run at once,
@@ -152,9 +166,34 @@ shows its dry run and asks before the schedule is made. `dir schedule` shows the
 `dir job --schedule <name>` every run, `run schedule <name>` runs one now. The backup is the preset schedule `backup`,
 off at first (docs/backup.md). A failed run logs `schedule_failed` and notifies.
 
+## Volumes
+
+The container needs two volumes. `/data` holds the program's own data and must be local: on a network share the program
+refuses to start (on Unraid the cache pool under `appdata`). `/storage` holds the backups and your working data
+(docs/data.md) and may be a NAS share; put it on another disk than `/data`, so that the backups survive that disk.
+
+The first start sets up an empty `/storage`: a marker file `.aquarium` in it, which holds its identity, and one in
+each folder. `/data/storage.id` records which storage the data belongs to. At every start the program refuses, with a
+message that names the folder, a storage that is not mounted (`storage_not_mounted`: the share is missing, and the
+program would otherwise write into the container), not writable for the container's user (`storage_not_writable`),
+holds files but no marker, has a folder without its marker (`storage_marker_missing`), or is another storage than the
+data belongs to (`storage_changed`). After a deliberate move to a new storage, start once with
+`ACCEPT_NEW_STORAGE=true`; the program then takes it (`storage_accepted`). A new installation on the same storage
+finds the backups there (docs/backup.md).
+
+## Updates
+
+A new image starts on the data of the previous version: the program backs up first, then migrates (docs/backup.md,
+event `update_started`). If a migration fails, the databases are put back as they were (`update_rolled_back`, which
+notifies), and `serve` keeps running in an emergency mode (`update_failed_mode`): every request gets 503 with a page
+that names both versions and the backup, `health` reports unhealthy, and every command stops with exit code `6`. Put
+the previous image back; its data is unchanged.
+
 ## Health check
 
-`health` checks that `/data` is writable, the settings can be read, both processes of `serve` run (`processes`) and
+`health` checks that `/data` is writable, `/storage` is still the storage of the data (`storage`: it reads the
+marker files and writes nothing, so a NAS share that dropped out shows here before the next backup fails), the
+settings can be read, both processes of `serve` run (`processes`) and
 the web answers its own `/health` over HTTP within two seconds (`web`), so that a web that runs but hangs counts as
 unhealthy too. It prints `healthy`, or `unhealthy` with the failed checks, and exits with `0` or `1`; if the program
 cannot even start, the failed check is `start`. While `serve` starts it is unhealthy; Docker's start period covers that.
@@ -162,8 +201,8 @@ The container runs it as its Docker `HEALTHCHECK`. `/health` in the web runs the
 
 ## Status
 
-`status` shows version, platform, language, whether log files are on, and the free space of `/data` and `/backups`.
-It warns when `/backups` is on the same disk as `/data`, and shows what `/data` holds, largest first. Then the web server: the usable cores and the CPU quota,
+`status` shows version, platform, language, whether log files are on, and the free space of `/data` and `/storage`.
+It warns when `/storage`, which holds the backups, is on the same disk as `/data`, and shows what `/data` holds, largest first. Then the web server: the usable cores and the CPU quota,
 the web workers now and by the cores (2 to 4), the threads per worker at most and of all workers now, the memory in
 use against the limit with its pressure, and the stage of the memory emergency mode. Without `serve` it shows what
 the cores allow. `status --json` and `GET /api/v1/status` give the same, with the web server under `server`.
@@ -177,12 +216,23 @@ the cores allow. `status --json` and `GET /api/v1/status` give the same, with th
 - jobs waiting and running, and the finished runs per command with their time (`<program>_jobs`,
   `<program>_job_run*`),
 - cores, CPU quota, web workers, threads, memory and the stage of the emergency mode, as `serve` measured them,
-- what each entry of `/data` takes (`<program>_data_bytes`).
+- what each entry of `/data` takes (`<program>_data_bytes`),
+- the Core Web Vitals the browsers measured of the interface, by metric and rating: count, values together in
+  seconds (`CLS` its score) and the largest (`<program>_web_vitals_*`).
 
 Every process counts its own requests and waits and adds them to the table `metric` in the program database every five
 seconds, so the numbers are the sum over all web workers, the worker process and the jobs, and survive a restart. A
 process that is killed loses the counts of its last seconds. `/metrics` needs a signed-in administrator like every
-page; a monitoring tool that cannot sign in reads `status --json` instead.
+page; a monitoring tool that cannot sign in reads `status --json` instead. `dir metric` lists the counted series in a
+terminal, and the metrics view of the administration shows them with the web vitals first.
+
+## Audit log
+
+Every command that changes or deletes data is recorded: who, when, through which way (`cli`, `web`, `api`, `mcp`,
+`schedule`), with its arguments (secret ones masked) and its result. `set`, `import setting`, `edit preference` and
+the schedule commands add each value they changed, before and after. `dir audit` lists the entries, newest first,
+filtered with `--command "del user"`, `--user` and `--via`; the audit view of the administration shows the same, with
+the changes word by word or, for long values, in the diff view. `log.audit_keep_days` sets how long entries stay.
 
 The load test of the full gate (`scripts/load_test.py`) runs against the image: 16 users for 30 seconds, each polling
 the events with `after` and ETag, reading the status and the job list, changing a setting with the version it read and
@@ -223,15 +273,26 @@ visitor does it.
 
 The interface answers to `localhost` and to IP addresses. Other host names, for example `nas.local`, go into
 `web.allowed_hosts` (`set web.allowed_hosts nas.local` or `WEB_ALLOWED_HOSTS`, in effect after a restart); a request
-with an unknown name is refused (`request_rejected`). The status page shows the system, running and interrupted jobs,
-the last backup and the recent warnings and errors with their error IDs. During a restore every page shows a maintenance
+with an unknown name is refused (`request_rejected`). The app's first page, **Status** (`/app/`), shows the system
+(cores, web workers and threads, memory, the stage of the emergency mode, the free space of the volumes), the running,
+waiting and interrupted jobs, the last backup and where it went, and the recent warnings and errors with their error
+IDs.
+<!-- aquarium:begin block charts -->
+Below, charts show the last 24 hours: memory with the stages of the emergency mode, jobs and requests, minute by
+minute as the worker process measured them while `serve` ran (gaps where it did not), and the jobs that ended per hour
+by outcome; a bar leads to those jobs. Each chart shows its data as a table on request.
+<!-- aquarium:end block charts -->
+The pages **Jobs**, **Schedules** and **Backups** (administrators) do what `dir job`, `stop job`, `resume job`, `retry
+job`, the schedule commands, `backup`, `verify` and `restore` do; a restore shows what it would replace first. A job's
+page shows what its process wrote, while it runs too; only the job's account and administrators see that output, which
+the program keeps for `jobs.output_keep_days`. During a restore every page shows a maintenance
 page, which returns to where it was by itself once the restore is done. An unexpected error shows its error ID with a
 button that copies it; over plain HTTP, where browsers allow no copying, the button selects it.
 
 The interface has accounts. The first one is an administrator; administrators change the settings, make and restore
 backups, continue and stop jobs, see the recent events and manage the accounts. Everyone else sees the status page
-without the events, which name client addresses and accounts, and changes their own password on the settings page,
-after typing the current one. Accounts are managed with the program's commands, in the terminal as an administrator:
+without the events, which name client addresses and accounts, and changes their own password, theme and language on
+the page "My account" (from the account's menu), the password after typing the current one. Accounts are managed with the program's commands, in the terminal as an administrator:
 `docker exec -i <container> myprog new user <name> --admin` creates an account (the password is asked twice, or read
 from one line of standard input), `dir user` lists them, `edit password <name>` replaces a forgotten password and signs
 the account out everywhere, `del user <name>` deletes one, never the last administrator. With `terminal` this is how
@@ -254,16 +315,15 @@ with the key that signs the logins: after a restore without that key (`web.backu
 second factors are off (`two_factor_unreadable`) and the accounts set them up again.
 <!-- aquarium:end block two-factor -->
 
-On the status page, a filter above the recent events narrows them by text and level as you type; the counts and the
-table follow at once.
-
-The page **App** (`/app/`) shows the events by level and the newest one, and the events with the same filter. It
-switches between its views without loading a new page; a link to a view, or a reload, opens that view.
+On the page **Events** (administrators), a filter narrows the recent events by text and level as you type; the counts
+and the table follow at once. The app switches between its views without loading a new page; a link to a view, or a
+reload, opens that view.
 
 **Commands** in the app's bar, or Ctrl+K (⌘K on a Mac), open a search over the app's views and the commands they offer;
 the arrow keys choose, Enter opens. `?` shows every keyboard shortcut. The sun, moon or screen icon chooses the
 theme: light, dark, or as the device is set. The choice belongs to the account and follows it to every browser and
-every page after signing in; the sign-in pages follow the device. In the terminal `edit preference <name> --theme dark`
+every page after signing in; the sign-in, error and maintenance pages show the theme the app showed last in that
+browser, else the device's. In the terminal `edit preference <name> --theme dark`
 sets it.
 
 When the program cannot be reached, for example during a restart, the app says "No connection to the program –

@@ -60,7 +60,7 @@ class Volumes:
         (self.data / "settings").mkdir(parents=True)
         (self.data / "logs").mkdir()
         (self.data / "locks").mkdir()
-        (self.data / "settings" / "user_settings.xml").write_text(
+        (self.data / "settings" / "notes.xml").write_text(
             '<settings schemaVersion="1"/>', encoding="utf-8"
         )
         (self.data / "logs" / "app.log").write_text("log", encoding="utf-8")
@@ -84,7 +84,7 @@ class Volumes:
             self.source,
             self.create,
             PROGRAM,
-            supported={"program.sqlite": 2, "settings": 1},
+            supported={"program.sqlite": 2},
             jobs=self.jobs,
             maintenance=MaintenanceFlag(self.data / "locks"),
             migrate=lambda: self.migrated.append(True),
@@ -107,8 +107,8 @@ def test_a_backup_holds_the_data_without_logs_and_locks(
     assert report.created
     assert report.name == "myprog-1.4.0-backup-2026-10-19T14-30-01Z.tar.gz"
     manifest = volumes.archives.manifest(report.name)
-    assert [f.path for f in manifest.files] == ["program.sqlite", "settings/user_settings.xml"]
-    assert manifest.schemas == {"program.sqlite": 2, "settings": 1}
+    assert [f.path for f in manifest.files] == ["program.sqlite", "settings/notes.xml"]
+    assert manifest.schemas == {"program.sqlite": 2}
     assert manifest.reason == "manual"
     with tarfile.open(volumes.backups / report.name) as tar:
         names = tar.getnames()
@@ -148,6 +148,15 @@ def test_backups_in_the_same_second_get_their_own_names(volumes: Volumes) -> Non
     with pytest.raises(AdapterError) as raised:
         volumes.archives.write(first.name, volumes.archives.manifest(first.name), volumes.data)
     assert raised.value.message_key == "backup_exists"
+
+
+def test_a_backup_before_an_update_carries_the_version_of_the_data(volumes: Volumes) -> None:
+    report = volumes.create(reason="update", version="1.3.2")
+    assert report.name == "myprog-1.3.2-backup-2026-10-19T14-30-01Z.tar.gz"
+    assert volumes.archives.manifest(report.name).version == "1.3.2"
+    assert [b.version for b in volumes.archives.list()] == ["1.3.2"]
+    damaged = volumes.create(reason="update", version="1.3-2")  # no version name: the program's
+    assert damaged.name.startswith("myprog-1.4.0-backup-")
 
 
 def test_a_dry_run_names_the_backup_and_writes_nothing(volumes: Volumes) -> None:
@@ -210,10 +219,10 @@ def test_a_changed_file_fails_verification_and_restore(volumes: Volumes) -> None
     name = volumes.create().name
     _rewrite(
         volumes.backups / name,
-        lambda member, data: b"<x/>" if member.endswith("user_settings.xml") else data,
+        lambda member, data: b"<x/>" if member.endswith("notes.xml") else data,
     )
     report = VerifyBackup(volumes.archives)(name)
-    assert any("user_settings.xml" in problem for problem in report.problems)
+    assert any("notes.xml" in problem for problem in report.problems)
     assert report.exit_status() == 5
     with pytest.raises(BackupDamagedError):
         volumes.restore()(name, dry_run=False)
@@ -221,7 +230,7 @@ def test_a_changed_file_fails_verification_and_restore(volumes: Volumes) -> None
     with pytest.raises(BackupDamagedError):
         volumes.restore()(name, dry_run=True)
     preview = volumes.restore()(name, dry_run=True, verify=False)  # the web's preview
-    assert "settings/user_settings.xml" in preview.files
+    assert "settings/notes.xml" in preview.files
     with pytest.raises(BackupDamagedError):
         volumes.restore()(name, verify=False)  # a restore always checks
 
@@ -304,6 +313,31 @@ def test_a_failing_switch_puts_the_data_back(
     assert not [p for p in volumes.data.iterdir() if p.name.startswith(".restore-")]
 
 
+def test_an_entry_that_vanishes_before_it_is_moved_aside_is_no_failure(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SQLite removes the -shm of a database when its last connection closes, also mid-switch."""
+    name = volumes.create().name
+    side = volumes.data / "program.sqlite-shm"
+    listed, moved = LocalData._entries, Path.rename
+
+    def opened_meanwhile(self: LocalData) -> list[Path]:
+        side.write_bytes(b"")  # another thread of the process has the database open
+        return listed(self)
+
+    def closed_meanwhile(self: Path, target: Path) -> Path:
+        side.unlink(missing_ok=True)  # and closes it while the switch moves the first entry
+        return moved(self, target)
+
+    restore = volumes.restore()
+    monkeypatch.setattr(LocalData, "_entries", opened_meanwhile)
+    monkeypatch.setattr(Path, "rename", closed_meanwhile)
+    restore(name)
+    monkeypatch.undo()
+    assert volumes.notes() == ["kept"]
+    assert not [p for p in volumes.data.iterdir() if p.name.startswith(".restore-")]
+
+
 def test_a_full_disk_leaves_no_half_archive(
     volumes: Volumes, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
 ) -> None:
@@ -364,7 +398,7 @@ def test_a_restore_is_logged_and_names_the_running_jobs(
     }
     assert (report.version, report.files) == (
         "1.4.0",
-        ("program.sqlite", "settings/user_settings.xml"),
+        ("program.sqlite", "settings/notes.xml"),
     )
     volumes.jobs = Jobs(3, 5)
     with pytest.raises(BlockedError) as raised:
@@ -375,7 +409,9 @@ def test_a_restore_is_logged_and_names_the_running_jobs(
     )
 
 
-@pytest.mark.parametrize("name", ["", ".", "..", "a/b.tar.gz", "../x.tar.gz", "/backups/x.tar.gz"])
+@pytest.mark.parametrize(
+    "name", ["", ".", "..", "a/b.tar.gz", "../x.tar.gz", "/storage/backups/x.tar.gz"]
+)
 def test_only_file_names_in_the_backup_folder_are_accepted(volumes: Volumes, name: str) -> None:
     with pytest.raises(BackupNotFoundError) as raised:
         VerifyBackup(volumes.archives)(name)
@@ -384,7 +420,7 @@ def test_only_file_names_in_the_backup_folder_are_accepted(volumes: Volumes, nam
 
 def test_a_list_names_its_folder_and_a_sound_report_succeeds(volumes: Volumes) -> None:
     name = volumes.create().name
-    assert ListBackups(volumes.archives, "/backups")().folder == "/backups"
+    assert ListBackups(volumes.archives, "/storage/backups")().folder == "/storage/backups"
     assert VerifyBackup(volumes.archives)(name).exit_status() == 0
 
 
@@ -557,7 +593,7 @@ def test_an_archive_member_out_of_the_folder_is_refused(volumes: Volumes) -> Non
     _rewrite(
         volumes.backups / name,
         escape,
-        rename={"data/settings/user_settings.xml": "data/../escaped"},
+        rename={"data/settings/notes.xml": "data/../escaped"},
     )
     with pytest.raises(BackupDamagedError):
         volumes.archives.extract(name, volumes.data / "target")

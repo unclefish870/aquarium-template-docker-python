@@ -2,7 +2,7 @@
 // What went wrong in a form beyond its fields (UI-08): the server's message, or that the record changed in the
 // meantime (412), with a button to read it again; the input stays until then.
 import { BAlert, BButton } from "bootstrap-vue-next";
-import { useTexts } from "../app/session";
+import { useTexts } from "../texts";
 
 defineProps<{ failure: string | null; changed: boolean }>();
 const emit = defineEmits<{ reload: [] }>();
