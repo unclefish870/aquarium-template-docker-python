@@ -24,7 +24,6 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("manifest.webmanifest", public_files.app_manifest, name="app_manifest"),
     path("app-icons/<str:name>", public_files.app_icon, name="app_icon"),
     # aquarium:end block installable-app
-    path("styleguide", views.styleguide, name="styleguide"),
     path("", views.index, name="index"),
     path("login", islands.login, name="login"),
     path("setup", islands.setup, name="setup"),
@@ -47,6 +46,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path(openapi.VITALS_PATH[1:], api.vitals, name="api_vitals"),
     path(openapi.ERRORS_PATH[1:], api.browser_errors, name="api_errors"),
     path(openapi.ABOUT_PATH[1:], api.about, name="api_about"),
+    path(openapi.WORKBENCH_PATH[1:], api.workbench, name="api_workbench"),
     path(openapi.SIGN_IN_PATH[1:], sign_in.password, name="api_sign_in"),
     # aquarium:begin block two-factor
     path(openapi.SIGN_IN_CODE_PATH[1:], sign_in.code, name="api_sign_in_code"),

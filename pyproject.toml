@@ -14,6 +14,7 @@ authors = [{ name = "Andreas Manz [unclefish870]" }]
 dependencies = [
     "adaptive-concurrency==0.1.1",
     "apprise==2.0.1",
+    "brotli==1.2.1",
     "croniter==6.2.4",
     "cryptography==50.0.2",
     "defusedxml==0.7.1",
@@ -234,5 +235,5 @@ source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
 # Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json;
 # .git/, so that the copy counts as the dev checkout and the program skips the mount check of /storage (CTR-13).
-also_copy = ["config/", "data/", "scripts/", "frontend/src/styles/", ".git/"]
+also_copy = ["config/", "data/", "scripts/", "frontend/src/styles/", "frontend/package-lock.json", ".git/"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]

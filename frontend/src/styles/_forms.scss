@@ -33,3 +33,10 @@
     outline: none;
   }
 }
+
+// A range's focus: Bootstrap takes the outline away and rings only the thumb, a pseudo-element in a light shade; the
+// range shows the focus outline of every other control instead (UI-14).
+.form-range:focus-visible {
+  outline: var(--outline) solid var(--color-focus);
+  outline-offset: calc(var(--line) * 2);
+}

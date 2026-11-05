@@ -319,6 +319,9 @@ final image.
   the app's page, the stylesheet and `icons.svg`. WhiteNoise serves hashed files with
   `Cache-Control: max-age=315360000, public, immutable`; the browser's cache never keeps the app's page (`no-store`,
   SEC-08), only the service worker of the block `installable-app` keeps it as the app's shell (UI-05).
+- The build writes a Brotli and a gzip copy beside each built file, and beside each file of `static/vendor/`, where
+  the copy is at least 5% smaller; WhiteNoise sends Brotli, else gzip, as the browser accepts, and never compresses
+  per request.
 - No `data:` address in a built stylesheet: the build writes every image of one into a file of its own (SEC-08).
 - In development, `scripts/vue.py dev` starts Vite's dev server with hot reload and a proxy to Django, so cookie, CSRF
   and paths work as in production on one origin; ports only on `127.0.0.1`. The CSP is loosened for the dev server
@@ -339,7 +342,8 @@ the dev server": slow, and a second way to develop the interface.
 
 ## UI-11 Theme from `ui.json`
 
-**Rule.** Colours, fonts, spacing, radius, shadow, durations and blur live only in `config/frontend/ui.json`. The build
+**Rule.** Colours, fonts, spacing, radius, shadow, durations, blur, easing and the values of motion and effects
+(lifting, pressing, glass, spacing of patterns) live only in `config/frontend/ui.json`. The build
 turns them into Tabler's Sass variables, for what is compiled in, and into custom properties for both colour modes,
 which Tabler reads at runtime; Tabler derives its hover, light (`bg-*-lt`) and emphasis shades from them. The text on
 a state colour (buttons, `--bs-*-fg`) is always the token `color-accent-text`. The dark scheme is part of `ui.json`
@@ -351,12 +355,32 @@ invalid file. The contrast pairs: text on the background and the surface; every 
 `-muted`, `-ok`, `-info`, `-warning`, `-error`) as text on the background, the surface and its own light shade, and
 `color-accent-text` on it, each at least 4.5:1; borders of fields and the focus ring at least 3:1.
 
+The tokens of the template are a sample design, the starting value of every program: the design phase (PLN-16)
+replaces them with the program's own, the fonts included (STK-02).
+
+**The modern layer** (`frontend/src/styles/_modern.scss`) is the template's own finish on Tabler's parts, on tokens
+only (`ease-spring`, `duration-spring`, `lift`, `press`, `glass-blur`, `glass-opacity`, `dot-gap`, `stack-step`,
+`duration-shimmer`): frosted glass for the sticky header and the menu panel of narrow screens, with a solid surface
+where the browser has no `backdrop-filter`; a card that leads somewhere lifts with a gradient frame under the pointer;
+a pressed button gives way (`scale` of `press`); skeletons shimmer; a dot grid lies behind empty states and the centred
+page; toasts stack, newest in front, and fan out under the pointer or the focus. Lifting, pressing and stacking are
+CSS on the spring's curve (`ease-spring`). Glass is never so clear that text over it falls below its contrast:
+`glass-opacity` is chosen for the worst background, black or white. With reduced motion the layer moves nothing
+(UI-14). A program changes the layer only through its tokens. An effect the layer lacks comes in by STK-06: built on
+tokens in a partial of the program's own beside it, else the smallest maintained tool; either way with a workbench
+section (UI-12).
+
 **Why.** One source for the look (PRI-13). Tabler uses a state colour as text too (light shades, alerts, outline
-buttons), so each one is checked as text; the start check catches a broken file before a user sees it.
+buttons), so each one is checked as text; the start check catches a broken file before a user sees it. The modern
+layer gives every program the same current finish without a second styling system, and its tokens let a design
+direction change it without touching its rules.
 
 **Rejected alternatives.** "Hand-written theme CSS": the tokens would have a second source. "Tabler's theme settings
 or its themes stylesheet": a second source of the look beside `ui.json` (UI-06). "A text colour token beside each
-state colour": more tokens, and Tabler's parts would still write the state colour as text.
+state colour": more tokens, and Tabler's parts would still write the state colour as text. "Effects from a package
+(Animate.css, AOS, a glass kit) for what the layer covers": a second styling system beside Tabler (STK-01). "Grain from a noise image": a
+`data:` address the CSP refuses (SEC-08); the dot grid is drawn with CSS. "A spotlight that follows the pointer":
+JavaScript for a decoration.
 
 **Applies when.** Always.
 
@@ -365,16 +389,38 @@ state colour": more tokens, and Tabler's parts would still write the state colou
 ## UI-12 Design tokens and the workbench
 
 **Rule.** The design phase (PLN-16) ends with the chosen direction written as design tokens into `ui.json`. The
-workbench `/app/styleguide` (development mode only) shows every token in light and dark, the contrast pairs, and one
-section for every tool of the package (STK-03) with a live example and its rule of use. Playwright checks every
-section: no CSP violation, keyboard operation, labels and names, contrast; screenshots of the workbench are part of the
-interface tests. When a building block is pruned, its section goes with it.
+workbench `/app/styleguide` is the one style guide of the program, a view of the Vue app (UI-05) in development mode
+only. It shows every token in light and dark, the contrast pairs with WCAG's ratio and APCA's value (UI-14), and one
+section for every tool of the package with a visible part (STK-02, STK-03), each with its tool, its building block, its rule of use and a live
+example; an example that looks different in the two schemes is drawn twice, light and dark side by side. A table of
+contents and a search lead to a section.
+
+- **Development only:** only a build in the dev container has the workbench (the build switch `__WORKBENCH__` in
+  `frontend/vite.config.ts`); the image's bundle holds neither the workbench nor its development packages, and outside
+  development mode the program answers `/app/styleguide` with 404. Its data, the tokens and the contrast pairs as the
+  server checks them, come from `GET /api/v1/workbench`, which answers only in development mode (UI-18).
+- **Sections** are registered in `frontend/src/workbench/sections.ts`. The example of a building block lies in the
+  block's own folder (`Workbench<Name>.vue`) and its entry between the block's markers, so that pruning the block
+  removes both (BLK-03). Each section names the row of the purpose table it shows (`purpose`); a Vitest test checks
+  that every row of the interface table has a section, or stands in `WITHOUT_SECTION` as a tool without a visible
+  part (a building block not in the program is skipped).
+- **Demo data** comes from Faker with a fixed seed per example and a fixed reference date, in the language of the
+  interface, so that screenshots stay the same; a language without its Faker locale in
+  `frontend/src/workbench/demo.ts` falls back to English, and a program in another language adds its locale there.
+  Faker is a development package and never reaches the image.
+
+Playwright checks every section: no CSP violation, keyboard operation, labels and names, contrast; screenshots of the
+workbench are part of the interface tests. A new component or tool gets its section in the same step.
 
 **Why.** The workbench makes the design and every shipped tool visible and testable in one place; agents and users
-check new components against it.
+check new components against it. Inside the Vue app it shows the real components with the real stylesheet; built only
+into development, it costs the shipped program nothing.
 
 **Rejected alternatives.** "Design documentation as images": it drifts from the real components. "Test the tools only
-where the template's pages use them": tools used only by projects would be untested.
+where the template's pages use them": tools used only by projects would be untested. "A style guide as a Django page
+beside the app": a second place that shows the components in another frame than the one they run in. "The workbench
+in every build, only locked": Faker and the examples would ship in the image (SEC-13). "Random demo data": every
+screenshot would differ.
 
 **Applies when.** Always.
 
@@ -419,17 +465,31 @@ matters, with error IDs that point into the logs.
 sufficient contrast, no information conveyed by colour alone, motion only without `prefers-reduced-motion`; decorative
 icons carry `aria-hidden`, a button with only an icon carries `aria-label`; charts have `aria` and `decal` on and show
 their data as a table as well. Contrast
-is measured, not assumed: Playwright reads the colours actually drawn in the workbench, in light and dark, including
-focus and disabled states, and checks the WCAG ratio with its own calculation. WCAG 2.2 level AA, including a screen
+is measured, not assumed: Playwright takes every text of the workbench, in light and dark, against the pixels drawn
+behind it (tints, glass and every layer below) and checks the WCAG ratio with its own calculation; disabled controls
+are exempt, as in WCAG. WCAG 2.2 level AA, including a screen
 reader check, is decided by the user in planning (`accessibility`). Playwright tests cover keyboard paths, focus and
-labels.
+labels: Tab goes through every section of the workbench, each stop with a visible focus and a name.
+
+- **WCAG decides, APCA advises:** the workbench shows APCA's lightness contrast (Lc, computed with Color.js) beside
+  every WCAG ratio, with its level (body text from Lc 75, content text from 60, large text from 45). The ratios of
+  UI-11 are the gate; a pair that passes WCAG but stays below the Lc its text needs gets larger or heavier text, never a lower ratio.
+- **Reduced motion:** with the device's setting nothing slides, springs, lifts or shimmers; position, size and
+  transforms take their end at once and only a fade remains (`MotionConfig` of motion-v follows the setting, the CSS of
+  the modern layer and of the components checks the media query, SortableJS gets no animation).
+- **Every pointer action has a keyboard way:** what is dragged can be moved with the keyboard too. A list put in order
+  (block `sortable`) has a handle per entry, a toggle button: Space or Enter picks the entry up, the arrow keys, Home
+  and End move it, Space or Enter puts it down, Escape puts it back; every step is announced in a live region.
 
 **Why.** The baseline costs little when built in from the start. Measuring the drawn colours checks what the user
-really sees, however Bootstrap derives its shades.
+really sees, however Bootstrap derives its shades. APCA judges thin and small text more truthfully than WCAG 2, but it
+is a draft; as advice beside the WCAG gate it improves weak pairs without moving the bar.
 
 **Rejected alternatives.** "Accessibility later": retrofitting it means reworking every component. "Check only the
 token pairs": derived shades and glass surfaces would go unchecked. "AA for everyone": a significant effort that not
-every private tool needs.
+every private tool needs. "APCA as the gate": a draft standard would decide what passes, and WCAG 2 ratios that users
+and audits expect would no longer be guaranteed. "Drag and drop without a keyboard way": the order could not be
+changed without a pointer.
 
 **Applies when.** Always.
 
@@ -527,7 +587,8 @@ Expensive commands have a per-account limit (`calls_per_minute` in the catalog, 
 (`Location: /api/v1/jobs/<id>`), which tells the job's state and, once it ended, the command's result or error; a dry
 run answers at once. Endpoints that are no command (the confirmation,
 polling for events, the texts, the session the Vue app reads first, the page "About", the web vitals and the errors the
-browser reports, the OpenAPI document) get an additional schema in the same generator; a structural test checks that no JSON
+browser reports, the OpenAPI document, and in development mode the workbench's data, UI-12) get an additional schema in
+the same generator; a structural test checks that no JSON
 endpoint is without a schema.
 
 The own generator writes from the catalog: the OpenAPI document (`/api/openapi.json` behind the login, and

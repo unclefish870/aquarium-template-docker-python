@@ -30,6 +30,18 @@
     font-family: var(--font);
   }
 
+  // Swagger UI gives these a fixed grey and purple with a more specific rule, which keep 4.5:1 only in light, and
+  // the heading of the schemas its own font.
+  section.models h4,
+  .markdown code,
+  .renderedMarkdown code {
+    color: var(--color-text);
+  }
+
+  section.models h4 {
+    font-family: var(--font);
+  }
+
   .info,
   .scheme-container {
     margin: var(--space) 0;
@@ -95,10 +107,19 @@
     background: var(--color-background);
   }
 
+  // Its icons draw in `currentColor`, which its buttons leave black.
   .model-toggle::after,
   .arrow,
   svg:not(:root) {
+    color: var(--color-text);
     fill: var(--color-text);
+  }
+
+  // The open lock of a call without authorization: Swagger UI fades it to 40 %, below the 3:1 of a control (UI-14);
+  // its shape tells it from the closed one.
+  svg.unlocked {
+    color: var(--color-control);
+    opacity: 1;
   }
 
   .btn {

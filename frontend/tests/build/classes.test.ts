@@ -99,11 +99,13 @@ function words(text: string): string[] {
 
 describe("the classes of the interface", () => {
   const known = classesOfTheStylesheet(build().css);
-  // The stylesheets of building blocks, which their components import.
+  // The stylesheets of the workbench and of building blocks, which their components import.
   const blocks = [
+    "src/workbench/workbench.scss",
     "src/api-docs/swagger.scss", // aquarium:block api-docs
     "src/charts/charts.scss", // aquarium:block charts
     "src/logview/logview.scss", // aquarium:block logview
+    "src/sortable/sortable.scss", // aquarium:block sortable
   ];
   for (const block of blocks) {
     for (const name of classesOfTheStylesheet(build(block).css)) {

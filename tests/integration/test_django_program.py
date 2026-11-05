@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import quote
 
 import pytest
+from django.template.loader import render_to_string
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import StartOptions
@@ -86,11 +87,11 @@ def test_llms_txt_needs_no_login(web: WebFactory) -> None:
 
 def test_every_page_needs_the_login(web: WebFactory) -> None:
     browser = web()
-    for path in ("/", "/styleguide", "/app/", "/app/jobs"):
+    for path in ("/", "/app/", "/app/jobs", "/app/styleguide"):
         response = browser.client.get(path)
         assert response.status_code == 302, path
         assert response["Location"] == "/login?next=" + quote(path, safe=""), path
-    htmx = browser.client.get("/styleguide", HTTP_HX_REQUEST="true")
+    htmx = browser.client.get("/app/styleguide", HTTP_HX_REQUEST="true")
     assert (htmx.status_code, htmx["HX-Redirect"]) == (204, "/login")
     assert browser.client.get("/no-such-page")["Location"] == "/login?next=%2Fno-such-page"
     assert browser.client.head("/health").status_code == 200
@@ -241,9 +242,11 @@ def test_a_state_changing_request_without_the_token_is_refused(
 
 
 def test_htmx_sends_the_token_as_a_header(web: WebFactory) -> None:
+    """UI-03: a Django page a program adds on base.html sends it with every htmx request."""
     browser = web()
     browser.sign_in()
-    assert 'hx-headers=\'{"X-CSRFToken": "' in browser.text("/styleguide")
+    request = browser.client.get("/app/").wsgi_request
+    assert 'hx-headers=\'{"X-CSRFToken": "' in render_to_string("pages/base.html", request=request)
     response = browser.client.post("/logout", HTTP_X_CSRFTOKEN=browser.token())
     assert response.status_code == 302
 
@@ -323,8 +326,8 @@ def test_errors_show_only_their_id(web: WebFactory, events: pytest.LogCaptureFix
         def tokens(self) -> None:
             raise RuntimeError("secret detail")
 
-    browser.site.theme = Broken()  # type: ignore[assignment]  # the style guide reads it first
-    response = browser.client.get("/styleguide")
+    browser.site.theme = Broken()  # type: ignore[assignment]  # the app's manifest reads it
+    response = browser.client.get("/manifest.webmanifest")
     page = response.content.decode()
     assert response.status_code == 500
     assert "secret detail" not in page
@@ -726,9 +729,7 @@ def test_the_pages_link_the_hashed_files_of_vites_manifest(web: WebFactory, tmp_
     assert page.content.decode() == app
     assert page["Content-Type"] == "text/html; charset=utf-8"
     assert page["Cache-Control"] == "no-store"
-    assert '<use href="/static/build/vue/icons-DDDDDDDD.svg#circle-check">' in browser.text(
-        "/styleguide"
-    )
+    assert '<use href="/static/build/vue/icons-DDDDDDDD.svg#triangle-alert">' in missing
     assert browser.client.get("/theme.css").status_code == 404
 
 
@@ -754,14 +755,46 @@ def test_only_in_development_mode_the_dev_server_gets_its_sources_and_a_looser_c
     assert "@vite/client" not in refused.text
 
 
-def test_the_style_guide_exists_only_in_development_mode(web: WebFactory, tmp_path: Path) -> None:
+def test_only_in_development_mode_the_workbench_has_its_address_and_its_data(
+    web: WebFactory, tmp_path: Path
+) -> None:
+    """UI-12: /api/v1/workbench gives the tokens and the contrast pairs behind the login."""
     browser = web()
+    browser.site.assets = Assets(tmp_path)
+    assert browser.client.get("/api/v1/workbench").status_code == 401
     browser.sign_in()
-    assert "--color-focus" in browser.text("/styleguide")
+    build = tmp_path / "build" / "vue"
+    (build / ".vite").mkdir(parents=True)
+    (build / ".vite" / "manifest.json").write_text("{}", encoding="utf-8")
+    (build / "index.html").write_text("<head></head>", encoding="utf-8")
+    assert browser.client.get("/app/styleguide").status_code == 200
+    response = browser.client.get("/api/v1/workbench")
+    assert response["Cache-Control"] == "no-store"
+    data = response.json()
+    assert data["schema_version"] == 1
+    tokens = {token["name"]: token for token in data["tokens"]}
+    assert tokens["color-focus"]["dark"].startswith("#")
+    assert tokens["space"]["dark"] is None
+    pairs = {(pair["scheme"], pair["foreground"], pair["background"]) for pair in data["contrasts"]}
+    assert {("light", "color-text", "color-surface"), ("dark", "color-ok", "color-ok-lt")} <= pairs
+    assert set(data["contrasts"][0]) == {
+        "foreground",
+        "background",
+        "scheme",
+        "ratio",
+        "minimum",
+        "front",
+        "back",
+        "sufficient",
+    }
     paths = browser.site.app.paths
     image = AppPaths(tmp_path / "app", paths.data, paths.storage, paths.secrets)
     browser.site.app = replace(browser.site.app, paths=image)
-    assert browser.client.get("/styleguide").status_code == 404
+    missing = browser.client.get("/api/v1/workbench")
+    assert missing.status_code == 404
+    assert missing["Content-Type"] == "application/json"
+    assert browser.client.get("/app/styleguide").status_code == 404
+    assert browser.client.get("/app/").status_code == 200
 
 
 def _backup_failed() -> logging.LogRecord:

@@ -53,6 +53,8 @@ DEFINITION_PATH = "/api/v1/settings/definition"
 VITALS_PATH = "/api/v1/vitals"
 ERRORS_PATH = "/api/v1/errors"
 ABOUT_PATH = "/api/v1/about"
+# Only in development mode (UI-12); elsewhere 404.
+WORKBENCH_PATH = "/api/v1/workbench"
 # The sign-in islands' calls (UI-03), without a session.
 SIGN_IN_PATH = "/api/v1/sign-in"
 SIGN_IN_CODE_PATH = "/api/v1/sign-in/code"  # aquarium:block two-factor
@@ -76,6 +78,7 @@ EXTRA_PATHS = (
     VITALS_PATH,
     ERRORS_PATH,
     ABOUT_PATH,
+    WORKBENCH_PATH,
     SIGN_IN_PATH,
     SIGN_IN_CODE_PATH,  # aquarium:block two-factor
     SIGN_IN_ENROLL_PATH,  # aquarium:block two-factor
@@ -375,6 +378,61 @@ def _extra_schemas() -> dict[str, JsonSchema]:
                 "banner": {"type": "string", "description": "The ASCII banner, lines with LF."},
             },
             "required": ["schema_version", *program["required"], "banner"],
+        },
+        "Workbench": {
+            "type": "object",
+            "properties": {
+                "schema_version": {"type": "integer"},
+                "tokens": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "light": {"type": "string"},
+                            "dark": {
+                                "type": ["string", "null"],
+                                "description": "Only color tokens have a dark value.",
+                            },
+                        },
+                        "required": ["name", "light", "dark"],
+                        "additionalProperties": False,
+                    },
+                },
+                "contrasts": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "foreground": {"type": "string", "description": "The token in front."},
+                            "background": {"type": "string", "description": "The token behind."},
+                            "scheme": {"type": "string", "enum": ["light", "dark"]},
+                            "ratio": {"type": "number", "description": "WCAG 2, from 1 to 21."},
+                            "minimum": {"type": "number", "description": "The least ratio."},
+                            "front": {"type": "string", "description": "`#rrggbb`."},
+                            "back": {
+                                "type": "string",
+                                "description": "`#rrggbb`; for a light shade the blend that "
+                                "gives the weaker contrast.",
+                            },
+                            "sufficient": {"type": "boolean"},
+                        },
+                        "required": [
+                            "foreground",
+                            "background",
+                            "scheme",
+                            "ratio",
+                            "minimum",
+                            "front",
+                            "back",
+                            "sufficient",
+                        ],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["schema_version", "tokens", "contrasts"],
+            "additionalProperties": False,
         },
         "ErrorsLogged": {
             "type": "object",
@@ -817,6 +875,22 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                 "ASCII banner, for the page About (LIC-01).",
                 "tags": ["session"],
                 "responses": {"200": _ok("About", "The program."), "304": unchanged, **common},
+            }
+        },
+        WORKBENCH_PATH: {
+            "get": {
+                "operationId": "workbench",
+                "summary": "the design tokens and contrasts for the workbench",
+                "description": "Only in development mode, else 404: every design token of "
+                "`ui.json` in the light and the dark scheme, and every pair of colors the "
+                "interface puts on top of each other with its contrast, as the start check "
+                "computes it. The workbench of the Vue app (`/app/styleguide`) shows them (UI-12).",
+                "tags": ["session"],
+                "responses": {
+                    "200": _ok("Workbench", "The tokens and contrasts."),
+                    "404": _answer(HTTPStatus.NOT_FOUND, "Not in development mode."),
+                    **common,
+                },
             }
         },
         SESSION_PATH: {

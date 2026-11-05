@@ -23,6 +23,10 @@ const DJANGO = process.env.AQUARIUM_DEV_TARGET ?? "http://127.0.0.1:8080";
 const DEV_SERVER_HEADER = "X-Aquarium-Dev-Server";
 // The app's addresses, as Django's urls.py has them.
 const APP = "/app/";
+// The workbench (UI-12) with its development packages, Faker and Color.js, only in a build in the dev container,
+// which sets this variable (compose.dev.yaml). The image's stage `frontend` never does: its app has no workbench, so
+// no development package reaches a shipped program (SEC-13), and forgetting the variable leaves it out, too.
+const WORKBENCH = process.env.AQUARIUM_DEV_CONTAINER === "1";
 
 /** On the dev server, every address of the app gets the app's page with hot reload, as Django serves the built one. */
 function appPage(): Plugin {
@@ -57,6 +61,7 @@ export default defineConfig({
     __VUE_OPTIONS_API__: "false",
     __VUE_PROD_DEVTOOLS__: "false",
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false",
+    __WORKBENCH__: JSON.stringify(WORKBENCH),
   },
   base: BASE,
   css: {
@@ -106,9 +111,15 @@ export default defineConfig({
         chunkFileNames: "[name]-[hash].js",
         assetFileNames: "[name]-[hash][extname]",
         // Vue and the other packages in one file of their own, shared by every entry. Swagger UI (block api-docs),
-        // ECharts (block charts) and CodeMirror stay apart: only their pages load them.
+        // ECharts (block charts) and CodeMirror stay apart: only their pages load them. So does the workbench with
+        // its development packages, which the service worker leaves out.
         codeSplitting: {
           groups: [
+            // The workbench's development packages, which have no dependencies of their own: a group captures a
+            // module's dependencies too, and would take shared ones away from the app. The workbench's own files
+            // need no group; its view is loaded on use and gets a chunk of its own.
+            { name: "workbench-faker", test: /node_modules\/@faker-js\//, priority: 3 },
+            { name: "workbench", test: /node_modules\/colorjs\.io\//, priority: 3 },
             {
               name: "editor",
               test: /node_modules\/(@codemirror|@lezer|style-mod|crelt|w3c-keyname|@marijn)\//,
@@ -118,11 +129,9 @@ export default defineConfig({
             { name: "swagger", test: /node_modules\/swagger-ui-dist/, priority: 2 },
             // aquarium:end block api-docs
             // aquarium:begin block charts
-            {
-              name: "charts",
-              test: /node_modules\/(echarts|zrender|vue-echarts|tslib)\//,
-              priority: 2,
-            },
+            // ECharts and its renderer, which bring their helper tslib along. Not vue-echarts: the group would capture
+            // its dependency Vue, and every entry would load ECharts with it.
+            { name: "charts", test: /node_modules\/(echarts|zrender)\//, priority: 2 },
             // aquarium:end block charts
             // Split by the entries that load them, so that the islands load no package only the app needs.
             { name: "vendor", test: /node_modules/, priority: 1, entriesAware: true },

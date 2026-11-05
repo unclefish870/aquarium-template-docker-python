@@ -5,6 +5,8 @@ every address, so that a reload or a link to a view of the app works and the rou
 app reads everything else from the API: the account, the texts, the program (UI-18). Before the
 first build, a page says how to build it. Each answer names a nonce of its own in its content
 security policy and in a <meta> of the page, which CodeMirror puts on its style element (SEC-08).
+The workbench (UI-12) exists only in development mode; elsewhere its address answers 404, and the
+app of an image is built without it (workbench.py).
 
 With the block `installable-app` the build holds the service worker `sw.js`, served as /app/sw.js,
 so that its scope is the app. Without the block this address answers with a service worker that
@@ -12,13 +14,14 @@ removes itself, its caches and its hold on the pages, so that a browser that ins
 before the block was pruned gets every page from the server again.
 """
 
-from django.http import HttpRequest, HttpResponse, HttpResponseBase
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
 from django.middleware.csp import get_nonce
 from django.shortcuts import render
 from django.utils.html import escape
 from django.views.decorators.http import require_safe
 
 from app.entrypoints.web.public_files import cached_file
+from app.entrypoints.web.workbench import VIEW
 from app.entrypoints.web.wsgi import site
 
 JAVASCRIPT = "text/javascript; charset=utf-8"
@@ -42,8 +45,10 @@ self.addEventListener("activate", (event) => {
 @require_safe
 def page(request: HttpRequest, view: str = "") -> HttpResponse:
     """The same page for every view; the router shows the one in the address."""
-    del view  # the router reads it from the address
-    app = site(request).assets.links().app
+    web = site(request)
+    if view == VIEW and not web.app.paths.development:
+        raise Http404
+    app = web.assets.links().app
     if app is None:
         return render(request, "pages/vue_app.html")
     nonce = f'<meta name="csp-nonce" content="{escape(str(get_nonce(request)))}">\n</head>'

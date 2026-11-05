@@ -32,6 +32,7 @@ describe("the charts of the status page", () => {
     for (const option of options) {
       expect(option.aria).toEqual({ enabled: true, decal: { show: true } });
       expect((option.tooltip as { renderMode: string }).renderMode).toBe("richText");
+      expect(option.legend).toMatchObject({ show: true, top: 0 }); // several series
     }
     const memory = (options[0]?.series as { markArea: { data: unknown[] } }[])[0];
     expect(memory?.markArea.data).toHaveLength(1); // the minute at stage 2

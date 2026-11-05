@@ -17,6 +17,17 @@
   color: var(--color-accent-text);
 }
 
+// A link that is a button in the accent itself: Tabler lightens it, which takes it below 4.5:1 on the background.
+.btn-link {
+  color: var(--bs-btn-color);
+}
+
+// A step still to come is not disabled, only not reached yet: muted, not in Tabler's disabled colour, which keeps
+// only 2:1 (UI-14).
+.step-item.active ~ .step-item {
+  color: var(--color-muted);
+}
+
 // Stacked avatars show initials, not faces: each covers a quarter of the one before instead of Tabler's half, so that
 // the letters stay readable.
 .avatar-list-stacked .avatar:not(:first-child) {

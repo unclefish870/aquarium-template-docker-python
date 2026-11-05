@@ -40,7 +40,13 @@ const EMPHASIS: Readonly<Record<string, string>> = {
 
 const RGB = /^(color|background-color):rgb\((\d+),(\d+),(\d+)\)$/;
 
-// What ansi_up escapes, back to the characters: its text without markup needs no parser.
+// One piece of ansi_up's HTML: a span with its style and class, a link, or plain text; ansi_up writes nothing else
+// and never nests them. They are read with this pattern, not with DOMParser: Chrome reports every style attribute
+// of a parsed document as a violation of the CSP, even of a document that is never shown.
+const PIECE =
+  /<span(?: style="([^"]*)")?(?: class="([^"]*)")?>([^<]*)<\/span>|<a href="[^"]*">([^<]*)<\/a>|([^<]+)/g;
+
+// What ansi_up escapes, back to the characters.
 const ESCAPED: Readonly<Record<string, string>> = {
   "&amp;": "&",
   "&lt;": "<",
@@ -48,6 +54,11 @@ const ESCAPED: Readonly<Record<string, string>> = {
   "&quot;": '"',
   "&#x27;": "'",
 };
+
+/** A text of ansi_up with its escaped characters back. */
+function unescaped(text: string): string {
+  return text.replace(/&(amp|lt|gt|quot|#x27);/g, (entity) => ESCAPED[entity] ?? entity);
+}
 
 /** The terminal colour nearest to an RGB colour. */
 export function nearest(rgb: readonly number[]): string {
@@ -64,12 +75,12 @@ export function nearest(rgb: readonly number[]): string {
 }
 
 /** The classes of one span of ansi_up: its own, and those its styles stand for. */
-function classesOf(element: Element): string[] {
-  const classes = (element.getAttribute("class") ?? "")
+function classesOf(names: string, styles: string): string[] {
+  const classes = names
     .split(" ")
     .filter((name) => name !== "")
     .map((name) => name.replace("ansi-bright-", "ansi-"));
-  for (const style of (element.getAttribute("style") ?? "").split(";")) {
+  for (const style of styles.split(";")) {
     const found = RGB.exec(style);
     if (found !== null) {
       const colour = nearest([Number(found[2]), Number(found[3]), Number(found[4])]);
@@ -87,23 +98,11 @@ function classesOf(element: Element): string[] {
  */
 export function createReader(): (line: string) => Segment[] {
   const parser = new AnsiUp();
-  const html = new DOMParser();
-  return (line) => {
-    const written = parser.ansi_to_html(line);
-    if (!written.includes("<")) {
-      // No markup: ansi_up only escaped the text.
-      const text = written.replace(
-        /&(amp|lt|gt|quot|#x27);/g,
-        (entity) => ESCAPED[entity] ?? entity,
-      );
-      return text === "" ? [] : [{ text, classes: [] }];
-    }
-    const body = html.parseFromString(written, "text/html").body;
-    return [...body.childNodes]
-      .map((node) => ({
-        text: node.textContent ?? "",
-        classes: node instanceof Element && node.tagName === "SPAN" ? classesOf(node) : [],
+  return (line) =>
+    [...parser.ansi_to_html(line).matchAll(PIECE)]
+      .map(([, styles, names, span, link, plain]) => ({
+        text: unescaped(span ?? link ?? plain ?? ""),
+        classes: span === undefined ? [] : classesOf(names ?? "", styles ?? ""),
       }))
       .filter((segment) => segment.text !== "");
-  };
 }

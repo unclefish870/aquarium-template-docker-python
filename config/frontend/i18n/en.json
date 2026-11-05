@@ -747,45 +747,6 @@
       "copied": "Copied.",
       "selected": "The ID is selected; copy it with the keyboard."
     },
-    "styleguide": {
-      "title": "Style guide",
-      "intro": "Every design token of config/frontend/ui.json and every component of the interface. This page exists only in the dev container.",
-      "tokens": "Design tokens",
-      "token": "Token",
-      "value": "Value",
-      "dark": "Dark",
-      "contrast": "Contrast",
-      "contrast_intro": "Colors the interface puts on top of each other: text needs 4.5:1, borders of controls and the focus ring 3:1.",
-      "front": "In front",
-      "back": "Behind",
-      "scheme": "Scheme",
-      "ratio": "Ratio",
-      "minimum": "At least",
-      "result": "Result",
-      "sufficient": "sufficient",
-      "too_low": "too low",
-      "components": "Components",
-      "text": "Body text with a muted hint and code:",
-      "link": "A link",
-      "button": "Button",
-      "quiet": "Quiet button",
-      "danger": "Dangerous action",
-      "disabled": "Not available",
-      "field": "Text field",
-      "choice": "List",
-      "option": "An option",
-      "check": "Check box",
-      "hint": "A hint below a field.",
-      "message": "A neutral message.",
-      "message_ok": "A message that something worked.",
-      "message_error": "A message that something failed.",
-      "progress": "Progress",
-      "name": "Name",
-      "state": "State",
-      "row_ok": "a normal row",
-      "row_error": "a row with an error",
-      "icon": "An icon from icons.svg"
-    },
     "django": {
       "login": {
         "username": "User name",
@@ -1213,6 +1174,14 @@
     "logview": {
       "to_end": "To the end"
     },
+    "sortable": {
+      "handle": "Move {name}",
+      "how": "Press Space to pick up the entry, the arrow keys to move it, Space to put it down and Escape to cancel.",
+      "picked": "{name} picked up, position {position} of {count}.",
+      "moved": "{name} at position {position} of {count}.",
+      "dropped": "{name} put down at position {position} of {count}.",
+      "cancelled": "Move cancelled, {name} back at position {position} of {count}."
+    },
     "editor": {
       "find": "Find",
       "replace": "Replace",
@@ -1324,6 +1293,325 @@
       "off_title": "Switch off two-factor sign-in",
       "off_question": "Sign in with the password alone from now on?",
       "switched_off": "Two-factor sign-in is off."
+    },
+    "workbench": {
+      "title": "Workbench",
+      "intro": "Every design token, the contrast of the colors on top of each other, and every tool of the package with a live example and its rule of use. Only in the dev container.",
+      "contents": "Sections of the workbench",
+      "search": "Find a section",
+      "none": "No section has these words.",
+      "missing": "The server gave no tokens and contrast pairs: open the workbench from the program in the dev container.",
+      "light": "Light",
+      "dark": "Dark",
+      "rule": "Rule of use:",
+      "block": "building block {name}",
+      "group": {
+        "foundation": "Foundation",
+        "elements": "Elements",
+        "forms": "Forms",
+        "data": "Data",
+        "motion": "Motion",
+        "pages": "Pages",
+        "blocks": "Building blocks"
+      },
+      "token": {
+        "name": "Token"
+      },
+      "contrast": {
+        "intro": "Colors the interface puts on top of each other. WCAG 2.2 decides: text needs 4.5:1, the borders of controls, the focus ring and chart colors 3:1. APCA beside it shows how well a pair carries text: Lc 75 for body text, 60 for other text, 45 for large text, 30 for borders and spots.",
+        "front": "In front",
+        "back": "Behind",
+        "scheme": "Scheme",
+        "sample": "Sample",
+        "wcag": "WCAG",
+        "apca": "APCA",
+        "ratio": "{ratio}:1 (at least {minimum}:1)",
+        "lc": "Lc {lc}"
+      },
+      "level": {
+        "preferred": "any text",
+        "body": "body text",
+        "content": "other text",
+        "large": "large text",
+        "spot": "borders and spots",
+        "low": "too weak"
+      },
+      "section": {
+        "tokens": {
+          "title": "Design tokens",
+          "rule": "Every color, size and duration comes from config/frontend/ui.json, through its custom property; a component never writes a value of its own."
+        },
+        "contrast": {
+          "title": "Contrast",
+          "rule": "A new color pair joins the checked pairs of the start check; it passes WCAG in both schemes before it is used."
+        },
+        "typography": {
+          "title": "Fonts",
+          "rule": "The tokens font for text and headings and font-mono for code, commands and figures that line up; self-hosted, only the characters the program's languages need. Headings follow the page's order, one h1 per view."
+        },
+        "buttons": {
+          "title": "Buttons",
+          "rule": "One primary action per view; quiet buttons beside it; a dangerous action in the danger color and only behind a confirmation. An icon helps the name, never replaces it."
+        },
+        "forms": {
+          "title": "Fields",
+          "rule": "Every field has a visible label, a hint linked to it where it helps, and its error in words below it; the form says what failed before it is sent again."
+        },
+        "alerts": {
+          "title": "Messages",
+          "rule": "A message on the page for a state that lasts; the color repeats the words, an error says what to do. News that passes goes to a toast."
+        },
+        "icons": {
+          "title": "Icons",
+          "rule": "Lucide is the only icon set. An icon beside its words is hidden from screen readers; a button with an icon alone names itself with aria-label."
+        },
+        "theme": {
+          "title": "Theme",
+          "rule": "Light, dark or as the device is set, chosen in the bar and in the command palette; the choice is the account's and follows it to every browser. Without a choice the device's setting applies."
+        },
+        "focus": {
+          "title": "Focus ring",
+          "rule": "Every control shows the focus ring in the focus color when the keyboard reaches it; never remove it, never only change a color."
+        },
+        "status": {
+          "title": "States",
+          "rule": "A state in words on a light shade of its color; a dot in front for a state that goes on. The color only repeats the words."
+        },
+        "cards": {
+          "title": "Figures and tiles",
+          "rule": "StatCard for one figure with its label and a hint, its edge in a tone when it needs attention; TileCard for a tile that leads to a view."
+        },
+        "avatars": {
+          "title": "Avatars",
+          "rule": "Initials on a color of the palette, the same name always on the same color; a stack shows a few and counts the rest. No pictures."
+        },
+        "empty": {
+          "title": "Empty state",
+          "rule": "An empty list says why it is empty and offers the next step, instead of an empty table."
+        },
+        "skeleton": {
+          "title": "Loading",
+          "rule": "While content loads, skeleton lines stand in its place; no spinner for page content."
+        },
+        "steps": {
+          "title": "Steps",
+          "rule": "For a process in a fixed order, such as the setup: the current step marked, the done ones said for screen readers too."
+        },
+        "timeline": {
+          "title": "Timeline",
+          "rule": "What happened, newest first: a title, its time in the interface's language, a detail, an icon in a tone."
+        },
+        "keyvalue": {
+          "title": "Facts",
+          "rule": "Facts as label and value, in a grid or side by side; for a record's details, not for lists."
+        },
+        "feedback": {
+          "title": "Feedback and confirmation",
+          "rule": "notify() for news that passes, with undo where a change can be taken back; errors stay until closed. confirm() asks before a change, with the dry run's lines word by word."
+        },
+        "keys": {
+          "title": "Keyboard",
+          "rule": "The command palette finds every view and command one may use; ? lists every shortcut. Shortcuts are registered in one place and never fire while one types."
+        },
+        "form": {
+          "title": "Forms",
+          "rule": "useForm with the Zod schema the generator writes: the browser checks what the server checks, each error goes to its field, and what belongs to no field shows above the button. The server stays authoritative."
+        },
+        "inputs": {
+          "title": "Date, time, colour and range",
+          "rule": "The browser's own inputs for a date, a time, a colour and a value on a scale, each with its label; no picker library. A range says its value in words beside it."
+        },
+        "combobox": {
+          "title": "Searchable choice",
+          "rule": "ComboBox for a choice from a longer list, one value or several as tags; a short fixed list stays a plain select."
+        },
+        "setting": {
+          "title": "Setting",
+          "rule": "A setting as the settings page shows it: the widget the definition names, with the value's origin below it; the widget code opens the editor in its language."
+        },
+        "password": {
+          "title": "Password strength",
+          "rule": "A hint while one types a new password, loaded on use; the server's password rules decide."
+        },
+        "editor": {
+          "title": "Code editor",
+          "rule": "CodeEditor where a value is code or a longer text: the language loaded on use, the server's problems marked in the text, one line as a form's field."
+        },
+        "diff": {
+          "title": "Differences",
+          "rule": "DiffView shows what changes in a text or code, side by side where the screen is wide; WordDiff a short value word by word."
+        },
+        "table": {
+          "title": "Interactive table",
+          "rule": "TanStack Table for every table one sorts, filters or selects in: the head says the order (aria-sort) and shows it with an arrow. A table only to read stays a plain table."
+        },
+        "virtual": {
+          "title": "Long list",
+          "rule": "TanStack Virtual from about 200 rows: only the rows in view are drawn; the frame scrolls with the keyboard too."
+        },
+        "autoanimate": {
+          "title": "Moving lists",
+          "rule": "AutoAnimate for lists whose entries come and go; still with reduced motion."
+        },
+        "spring": {
+          "title": "Springs and gestures",
+          "rule": "motion-v only for motion on the spring: an element that comes and goes moving, or is pulled and springs back, on the one spring of components/motion.ts. A plain fade in and out is a Vue Transition, lifting and pressing the modern layer's CSS, lists AutoAnimate, a change of colour or opacity a CSS transition. With reduced motion nothing moves, it only fades. Never AnimatePresence mode popLayout or AnimateView."
+        },
+        "modern": {
+          "title": "Modern layer",
+          "rule": "The modern layer of styles/_modern.scss on Tabler, with tokens only: glass for the bar and the side panel, buttons that give way, tiles that lift with a gradient border, shimmering skeletons, a dot grid behind empty states and centred pages, toasts stacked into a deck. Nothing moves with reduced motion; text keeps its contrast."
+        },
+        "rolling": {
+          "title": "Rolling figures",
+          "rule": "A figure that changes rolls to its new value, in a StatCard or inside a sentence with RollingText; still with reduced motion."
+        },
+        "islands": {
+          "title": "Islands",
+          "rule": "Sign-in, setup and signed out are islands on a centred page of their own; they use the app's components and texts, never htmx."
+        },
+        "connection": {
+          "title": "Connection and new versions",
+          "rule": "The frame says \"no connection, reconnecting\" while the program cannot be reached, that a backup is being restored, and that a new version is there; a new version is offered, never loaded by itself, so that nothing typed is lost."
+        },
+        "tabs": {
+          "title": "Tabs in step",
+          "rule": "The app's tabs of one browser tell each other over a BroadcastChannel: signing out in one signs out every other, a changed preference makes them read the session again. A browser without it keeps the poll."
+        },
+        "charts": {
+          "title": "Charts",
+          "rule": "Every chart through ChartFrame: colors, fonts and the palette from the tokens, aria and decal patterns on, and the data as a table below."
+        },
+        "logview": {
+          "title": "Log and output",
+          "rule": "LogView shows a job's output as it came, ANSI colors on the tokens, errors marked by a rule; display only, never a shell."
+        },
+        "sortable": {
+          "title": "Ordering a list",
+          "rule": "SortableList where the user puts entries in an order that matters; dragged by a handle, the same with Space and the arrow keys, every step announced. Not for sorting by a column: that is the table's."
+        },
+        "qrcode": {
+          "title": "QR code",
+          "rule": "The QR code of the two-factor setup, drawn from the server's numbers, dark on light in either scheme, so that a phone reads it."
+        },
+        "installable": {
+          "title": "Installable app",
+          "rule": "The service worker keeps the app's shell in a secure context; a new version is offered, never loaded by itself."
+        },
+        "api_docs": {
+          "title": "API reference",
+          "rule": "Swagger UI only on the administration page API, for administrators; Try it out only in development mode."
+        }
+      },
+      "sample": {
+        "heading": "A heading",
+        "subheading": "A smaller heading",
+        "text": "Body text with a muted hint and a link:",
+        "hint": "A hint below a field.",
+        "link": "a link",
+        "fonts": "Text and headings: {font} · code and figures: {mono}",
+        "button": "Save",
+        "quiet": "Cancel",
+        "danger": "Delete",
+        "disabled": "Not available",
+        "field": "Text field",
+        "wrong": "Field with an error",
+        "error": "Enter at least two characters.",
+        "choice": "List",
+        "option": "Option {number}",
+        "check": "Check box",
+        "date": "Date",
+        "time": "Time",
+        "colour": "Colour",
+        "share": "Share: {share} %",
+        "message": "A neutral message.",
+        "message_ok": "A message that something worked.",
+        "message_warning": "A message that asks for care.",
+        "message_error": "A message that something failed, and what to do now.",
+        "download": "Download",
+        "search": "Search",
+        "tab": "Press Tab to move through the example.",
+        "running": "running",
+        "online": "online",
+        "jobs": "Jobs",
+        "today": "today",
+        "memory": "Memory",
+        "high": "higher than usual",
+        "tile": "A tile",
+        "new": "new",
+        "tile_text": "A tile leads to a view.",
+        "pull": "Pull me sideways",
+        "press": "Press me",
+        "stack": "Three toasts",
+        "stacked": "Toast {number} of three",
+        "lift": "Lifts under the pointer.",
+        "panel_show": "Show the panel",
+        "panel_hide": "Hide the panel",
+        "panel_text": "The panel comes from below and goes the same way.",
+        "empty": "No entries yet",
+        "empty_hint": "Entries appear here once there are some.",
+        "add": "Add",
+        "step": "Step {number}",
+        "steps": "Steps of the example",
+        "finished": "Job finished",
+        "failed": "Job failed",
+        "started": "Job started",
+        "name": "Name",
+        "city": "City",
+        "cities": "Cities",
+        "since": "Since",
+        "saved": "Saved.",
+        "undone": "Taken back.",
+        "notify": "Show a message",
+        "notify_error": "Show an error",
+        "ask": "Ask before deleting",
+        "confirm_title": "Delete the example?",
+        "confirm_question": "The example and its schedule go.",
+        "preview": "Deletes 1 example.",
+        "schedule": "Schedule",
+        "deleted": "Deleted.",
+        "kept": "Nothing changed.",
+        "copies": "Copies",
+        "refused": "The server refused it: try again.",
+        "setting_text": "Host name",
+        "setting_select": "Log level",
+        "setting_code": "Rules (YAML)",
+        "password": "New password",
+        "table": "Accounts of the example",
+        "names": "Names of the example",
+        "remove": "Remove {name}",
+        "waiting": "{count} jobs are waiting.",
+        "more": "More jobs",
+        "day": "Day {number}",
+        "series": "Series {number}",
+        "day_column": "Day",
+        "chart": "Jobs per day",
+        "output": "Output of the example",
+        "yaml": "Configuration",
+        "command": "Command",
+        "none": "none",
+        "secure": "Secure context",
+        "worker": "Service worker",
+        "update": "New version offered",
+        "yes": "yes",
+        "no": "no",
+        "offer": "Offer a new version",
+        "order": "Order of the example",
+        "lost": "No connection",
+        "restoring": "Restoring a backup",
+        "version": "New version",
+        "tell": "Tell the other tabs",
+        "heard_preferences": "Another tab changed a preference.",
+        "heard_signed_out": "Another tab signed out.",
+        "heard_none": "Nothing heard yet. Open the workbench in a second tab and press the button there."
+      },
+      "tone": {
+        "primary": "accent",
+        "secondary": "muted",
+        "success": "success",
+        "info": "information",
+        "warning": "warning",
+        "danger": "danger"
+      }
     }
   },
   "secret": {

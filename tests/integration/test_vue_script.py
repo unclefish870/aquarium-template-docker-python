@@ -1,10 +1,12 @@
 """scripts/vue.py installs the lock file only when needed and passes npm's result on."""
 
+import gzip
 import hashlib
 import signal
 import subprocess
 from pathlib import Path
 
+import brotli  # type: ignore[import-untyped]
 import pytest
 
 import vue
@@ -126,3 +128,30 @@ def test_dev_runs_serve_behind_the_dev_server_and_stops_it_when_that_ends(
     assert runs == [["npm", "run", "dev"]]
     assert started[0].signals == [signal.SIGTERM]
     assert started[0].waited
+
+
+def test_the_build_is_compressed_beside_its_files(
+    frontend: Path, npm_calls: list[tuple[str, ...]], tmp_path: Path
+) -> None:
+    """UI-10: Brotli and gzip copies that WhiteNoise serves; images and fonts stay as they are."""
+    out = tmp_path / "out"
+    (out / "assets").mkdir(parents=True)
+    script = b"export const answer = 42;\n" * 200
+    (out / "assets" / "app-1a2b3c4d.js").write_bytes(script)
+    (out / "icon.png").write_bytes(b"\x89PNG" + bytes(range(256)) * 8)
+    (out / "font.woff2").write_bytes(b"wOF2" + b"\0" * 2000)
+    (out / "tiny.txt").write_bytes(b"x")
+    assert _main(frontend, "build", "--out", str(out)) == 0
+    assert npm_calls[-1][:2] == ("run", "build")
+    built = out / "assets" / "app-1a2b3c4d.js"
+    assert brotli.decompress((out / "assets" / "app-1a2b3c4d.js.br").read_bytes()) == script
+    assert gzip.decompress(built.with_name(f"{built.name}.gz").read_bytes()) == script
+    compressed = sorted(path.name for path in out.rglob("*.br")) + sorted(
+        path.name for path in out.rglob("*.gz")
+    )
+    assert compressed == ["app-1a2b3c4d.js.br", "app-1a2b3c4d.js.gz"]
+
+
+def test_the_build_without_out_is_compressed_where_vite_writes_it() -> None:
+    config = (vue.FRONTEND / "vite.config.ts").read_text(encoding="utf-8")
+    assert f'outDir: "{vue.BUILT.as_posix()}"' in config

@@ -1,0 +1,167 @@
+// The modern layer (UI-11) on Tabler's ground, with tokens only: glass for the bar and the side panel, buttons that
+// give way when pressed, tiles that lift with a border in the accent's gradient, skeletons that shimmer, a fading dot
+// grid behind empty states and the centred pages, and toasts stacked into one deck that opens under the pointer or the
+// keyboard. Everything moves on the spring of components/motion.ts, as a CSS curve (`ease-spring`); with reduced motion
+// nothing moves or shimmers (UI-14), and the glass falls back to the plain surface where a browser cannot blur. A
+// mask counts only the alpha of its colours: `black` there is no colour of the look.
+
+// Glass: the bar stays at the top of the window and the view scrolls under it, frosted. The side panel of a narrow
+// screen lies over the view, frosted the same way. The sidebar of a wide screen has nothing behind it and stays plain.
+// The surface stays at `glass-opacity` (92 %): every text of the bar keeps 4.5:1 even over plain black or white.
+.app-header,
+.app-menu.offcanvas {
+  background-color: color-mix(in srgb, var(--color-surface) var(--glass-opacity), transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+}
+
+.app-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1020;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .app-header,
+  .app-menu.offcanvas {
+    background-color: var(--color-surface);
+  }
+}
+
+// A button gives way while it is pressed; Bootstrap's own transitions of colour and shadow stay.
+.btn {
+  transition:
+    color var(--duration) ease-in-out,
+    background-color var(--duration) ease-in-out,
+    border-color var(--duration) ease-in-out,
+    box-shadow var(--duration) ease-in-out,
+    transform var(--duration-spring) var(--ease-spring);
+
+  &:active:not(:disabled, .disabled) {
+    transform: scale(var(--press));
+  }
+}
+
+// A tile that leads somewhere lifts under the pointer and the keyboard's focus, its border drawn in the accent's
+// gradient (a second background behind the padding box, so that the radius stays).
+.card-link {
+  transition:
+    box-shadow var(--duration) ease-in-out,
+    transform var(--duration-spring) var(--ease-spring);
+
+  &:hover,
+  &:focus-visible {
+    border-color: transparent;
+    background:
+      linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
+      linear-gradient(135deg, var(--color-accent), var(--color-palette-3)) border-box;
+    transform: translateY(var(--lift));
+  }
+}
+
+// Skeletons shimmer: a lighter band runs over the grey lines instead of Bootstrap's pulse.
+.placeholder-glow .placeholder {
+  animation: placeholder-shimmer var(--duration-shimmer) linear infinite;
+  mask-image: linear-gradient(90deg, black 35%, color-mix(in srgb, black 45%, transparent) 50%, black 65%);
+  mask-size: 300% 100%;
+}
+
+@keyframes placeholder-shimmer {
+  from {
+    mask-position: 100% 0;
+  }
+
+  to {
+    mask-position: 0 0;
+  }
+}
+
+// A dot grid behind an empty state and the centred pages (sign-in, setup), fading towards the edges; the dots are as
+// light as a border, so that the text in front keeps its contrast.
+.empty,
+.page-center {
+  position: relative;
+  isolation: isolate;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    content: "";
+    background-image: radial-gradient(var(--color-border) 1px, transparent 1.5px);
+    background-size: var(--dot-gap) var(--dot-gap);
+    mask-image: radial-gradient(closest-side, black, transparent);
+  }
+}
+
+// On a centred page the card covers the middle; the dots show in a wide ring around it.
+.page-center::before {
+  mask-image: radial-gradient(closest-side, black 50%, transparent);
+}
+
+// Toasts stack into a deck: the newest in front, two older ones peeking out above it, smaller; the rest is behind
+// them. Under the pointer or with the focus inside, the deck opens into a column. Screen readers heard each toast as
+// it came; the keyboard reaches every one, which opens the deck.
+.feedback-toasts {
+  display: grid;
+  align-items: end;
+
+  > .toast {
+    position: relative;
+    grid-area: 1 / 1;
+    margin: 0;
+    transition:
+      transform var(--duration-spring) var(--ease-spring),
+      opacity var(--duration) ease;
+  }
+
+  // A transformed toast paints above one that is not; the order of the layers keeps the newest in front.
+  > .toast:last-child {
+    z-index: 3;
+  }
+
+  > .toast:nth-last-child(2) {
+    z-index: 2;
+    transform: translateY(calc(-1 * var(--stack-step))) scale(0.95);
+  }
+
+  > .toast:nth-last-child(3) {
+    z-index: 1;
+    transform: translateY(calc(-2 * var(--stack-step))) scale(0.9);
+  }
+
+  > .toast:nth-last-child(n + 4) {
+    z-index: 0;
+    opacity: 0;
+    transform: translateY(calc(-2 * var(--stack-step))) scale(0.9);
+  }
+
+  &:hover,
+  &:focus-within {
+    gap: var(--bs-toast-spacing);
+
+    > .toast {
+      grid-area: auto;
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .card-link,
+  .feedback-toasts > .toast {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+  }
+
+  .btn:active:not(:disabled, .disabled),
+  .card-link:hover,
+  .card-link:focus-visible {
+    transform: none;
+  }
+
+  .placeholder-glow .placeholder {
+    animation: none;
+  }
+}

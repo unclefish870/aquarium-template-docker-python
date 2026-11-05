@@ -10,7 +10,8 @@ import { readAgain } from "./polling";
 
 export type TabMessage = { kind: "signed-out" } | { kind: "preferences" };
 
-const CHANNEL = "app";
+/** The channel the app's tabs share; the workbench listens on it too. */
+export const CHANNEL = "app";
 /** How often and how many milliseconds apart a tab asks for the session after another one signed out. */
 export const SIGN_OUT_CHECKS = 10;
 export const SIGN_OUT_PAUSE = 300;

@@ -29,13 +29,14 @@ describe("the app", () => {
     expect(wrapper.find("h1").text()).toBe("Status");
     expect(wrapper.text()).toContain("Version 1.2.3");
     const links = wrapper.findAll(".navbar-nav a").map((link) => link.text());
-    // The last two are the account's menu.
+    // The last two are the account's menu; the workbench only in a build of the dev container, where the tests run.
     expect(links).toEqual([
       "Status",
       "Jobs",
       "Schedules",
       "Backups",
       "Administration",
+      ...(__WORKBENCH__ ? ["Workbench"] : []),
       "My account",
       "About",
     ]);
@@ -53,7 +54,14 @@ describe("the app", () => {
     const { wrapper, router } = await mountApp("/admin/events");
     expect(router.currentRoute.value.name).toBe("status");
     const links = wrapper.findAll(".navbar-nav a").map((link) => link.text());
-    expect(links).toEqual(["Status", "Jobs", "Schedules", "My account", "About"]);
+    expect(links).toEqual([
+      "Status",
+      "Jobs",
+      "Schedules",
+      ...(__WORKBENCH__ ? ["Workbench"] : []),
+      "My account",
+      "About",
+    ]);
     expect(wrapper.text()).not.toContain("Events by level");
   });
 

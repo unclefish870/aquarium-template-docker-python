@@ -97,6 +97,7 @@ def test_a_pair_below_its_minimum_is_not_sufficient() -> None:
         "light",
         4.5,
     )
+    assert (pair.front, pair.back) == ("#999999", "#ffffff")
     assert not pair.sufficient
 
 
@@ -151,3 +152,5 @@ def test_a_light_shade_counts_the_weaker_of_background_and_surface() -> None:
     }
     assert shaded["color-ok-lt"] < shaded["color-background"] < shaded["color-surface"]
     assert shaded["color-ok-lt"] == contrast("#00791b", "#e1ede4")  # 10 % on #fafafa
+    (badge,) = (pair for pair in contrasts(theme) if pair.background == "color-ok-lt")
+    assert (badge.front, badge.back) == ("#00791b", "#e1ede4")  # the colors of the weaker blend

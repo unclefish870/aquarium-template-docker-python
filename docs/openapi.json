@@ -8394,6 +8394,72 @@
           }
         ]
       }
+    },
+    "/api/v1/workbench": {
+      "get": {
+        "operationId": "workbench",
+        "summary": "the design tokens and contrasts for the workbench",
+        "description": "Only in development mode, else 404: every design token of `ui.json` in the light and the dark scheme, and every pair of colors the interface puts on top of each other with its contrast, as the start check computes it. The workbench of the Vue app (`/app/styleguide`) shows them (UI-12).",
+        "tags": [
+          "session"
+        ],
+        "responses": {
+          "200": {
+            "description": "The tokens and contrasts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workbench"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in development mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12302,6 +12368,100 @@
           "name",
           "files",
           "problems"
+        ],
+        "additionalProperties": false
+      },
+      "Workbench": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "light": {
+                  "type": "string"
+                },
+                "dark": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Only color tokens have a dark value."
+                }
+              },
+              "required": [
+                "name",
+                "light",
+                "dark"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "contrasts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "foreground": {
+                  "type": "string",
+                  "description": "The token in front."
+                },
+                "background": {
+                  "type": "string",
+                  "description": "The token behind."
+                },
+                "scheme": {
+                  "type": "string",
+                  "enum": [
+                    "light",
+                    "dark"
+                  ]
+                },
+                "ratio": {
+                  "type": "number",
+                  "description": "WCAG 2, from 1 to 21."
+                },
+                "minimum": {
+                  "type": "number",
+                  "description": "The least ratio."
+                },
+                "front": {
+                  "type": "string",
+                  "description": "`#rrggbb`."
+                },
+                "back": {
+                  "type": "string",
+                  "description": "`#rrggbb`; for a light shade the blend that gives the weaker contrast."
+                },
+                "sufficient": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "foreground",
+                "background",
+                "scheme",
+                "ratio",
+                "minimum",
+                "front",
+                "back",
+                "sufficient"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schema_version",
+          "tokens",
+          "contrasts"
         ],
         "additionalProperties": false
       }

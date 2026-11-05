@@ -53,7 +53,7 @@ def icon(context: template.Context, name: str) -> str:
 
 
 def page_values(request: HttpRequest) -> dict[str, object]:
-    """What the base template shows on the islands and the style guide; a context processor.
+    """What the base template shows on the islands and on pages a program adds; a context processor.
 
     The error and maintenance pages take the same values from memory alone, without one
     (middleware.page_from_memory).

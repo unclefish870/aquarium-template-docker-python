@@ -7,9 +7,11 @@ icons. Every answer is public and carries an `ETag` with `no-cache`.
 import re
 from pathlib import Path
 
+from django.template.loader import render_to_string
+
 from app.entrypoints.web.assets import Assets
 from app.entrypoints.web.vue_app_views import REMOVAL
-from web_client import WebFactory
+from web_client import Web, WebFactory
 
 
 def test_the_icon_is_public_and_asked_for_again_each_time(web: WebFactory) -> None:
@@ -47,12 +49,17 @@ def test_the_policy_names_worker_and_manifest(web: WebFactory) -> None:
     assert "manifest-src 'self'" in policy
 
 
+def _base_page(browser: Web) -> str:
+    """The base template as a Django page a program adds renders it for the signed-in account."""
+    return render_to_string("pages/base.html", request=browser.client.get("/app/").wsgi_request)
+
+
 def test_the_pages_follow_the_accounts_theme(web: WebFactory) -> None:
     """UI-11: an account's choice goes on <html>; without one the device decides."""
     browser = web()
     assert "data-bs-theme" not in browser.text("/login")
     browser.sign_in()
-    assert "data-bs-theme" not in browser.text("/styleguide")
+    assert "data-bs-theme" not in _base_page(browser)
     sent = browser.client.post(
         "/api/v1/edit/preference",
         {"theme": "dark"},
@@ -61,7 +68,7 @@ def test_the_pages_follow_the_accounts_theme(web: WebFactory) -> None:
     )
     assert sent.status_code == 200, sent.content
     assert sent.json()["theme"] == "dark"
-    assert re.search(r'<html lang="\w+" data-bs-theme="dark">', browser.text("/styleguide"))
+    assert re.search(r'<html lang="\w+" data-bs-theme="dark">', _base_page(browser))
     assert browser.client.get("/api/v1/session").json()["account"]["theme"] == "dark"
     other = browser.browser()
     other.sign_in("anna")

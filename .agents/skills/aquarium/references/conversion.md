@@ -82,7 +82,8 @@ kept or dropped; dropping one is the user's decision and becomes a non-goal. The
 (`migration`, PLN-05). A deviation that the user wants to keep is a rule deviation under PRI-05 and PRI-06, never a
 silent exception; a tool outside the package is never kept (STK-05) but replaced by the package tool for its purpose.
 The look of an existing interface is kept: colours, fonts and spacing go into `ui.json`, and the screens are rebuilt
-with the package (UI-05, UI-06) as close to the original as possible; a visible change is listed in the report and is
+with the package (UI-05, UI-06) as close to the original as possible, like a finished design in the design phase
+(PLN-16); where a rule stands in the way, the nearest allowed solution. A visible change is listed in the report and is
 the user's decision. A program without a web interface gets one (UI-01).
 
 **Why.** "Rebuild everything" wastes working code; "keep everything" keeps the problems. A report per rule makes the

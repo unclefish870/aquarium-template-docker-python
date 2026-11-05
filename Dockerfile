@@ -176,6 +176,9 @@ PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Pa
 from app.platform.settings_definition import load_definition, load_schema
 folder = Path("/app/config/settings")
 load_definition(folder / "settings.xml", load_schema(folder / "settings.xsd"))'
+# Brotli and gzip copies of the static files beside them, which WhiteNoise serves (UI-10); the Vue build has its own
+# from scripts/vue.py already.
+python3 -I -m whitenoise.compress -q /app/src/app/entrypoints/web/static/vendor
 python3 -I -m pip uninstall --yes --quiet pip
 rm -rf /opt/python/lib/python3.*/ensurepip/_bundled
 # Precompiled once; the program never writes bytecode at runtime (CTR-07).

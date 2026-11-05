@@ -111,6 +111,9 @@ check "the environment overrides a stored value" 0 '"source": "environment"' \
 check "an invalid environment value stops the start" 3 "LOG_LEVEL|log.level" app -e LOG_LEVEL=loud -- status
 check "the program directory is not writable, even without --read-only" 1 "Permission denied" \
   docker run --rm --network none --entrypoint python3 "$image" -c "open('/app/x', 'w')"
+check "the static files are compressed with Brotli and gzip beside them" 0 "" \
+  docker run --rm --network none --entrypoint sh "$image" -c 'cd /app/src/app/entrypoints/web/static &&
+    test -f vendor/htmx.min.js.br && test -f vendor/htmx.min.js.gz && ls build/vue/*.js.br build/vue/*.css.gz'
 check "Node.js, node_modules and the Vue sources stay out of the image" 1 "" \
   docker run --rm --network none --entrypoint sh "$image" \
   -c 'test -e /app/frontend || command -v node || find / -xdev -name node_modules | grep -q .'

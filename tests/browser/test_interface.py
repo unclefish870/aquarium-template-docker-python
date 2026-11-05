@@ -6,7 +6,7 @@ front of it for the tests of `scripts/vue.py dev`.
 Every page must load without a console error, which includes every violation of the CSP.
 """
 
-import base64  # aquarium:block two-factor
+import base64
 import json
 import os
 import re
@@ -186,7 +186,7 @@ def visitor(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]
 
 def _paths() -> list[str]:
     return [
-        "/styleguide",
+        "/app/styleguide",
         "/app/",
         "/app/jobs",
         "/app/schedules",
@@ -213,27 +213,49 @@ def test_every_page_loads_without_a_console_error_or_csp_violation(
         expect(page.locator("h1").first).to_be_visible()  # the app's after its first calls
 
 
-def test_every_page_links_the_one_hashed_stylesheet_which_browsers_keep(page: Page) -> None:
+def test_every_page_links_the_one_hashed_stylesheet_which_browsers_keep(visitor: Page) -> None:
     """UI-06, UI-10: one stylesheet from the build; its name changes with its content."""
-    page.goto("/styleguide")
-    links = page.locator("link[rel=stylesheet]").evaluate_all("links => links.map(l => l.href)")
+    visitor.goto("/login")
+    links = visitor.locator("link[rel=stylesheet]").evaluate_all("links => links.map(l => l.href)")
     assert len(links) == 1
     assert re.search(r"/static/build/vue/site-[\w-]{8}\.css$", links[0])
-    assert "immutable" in page.request.get(links[0]).headers["cache-control"]
-    htmx = page.request.get("/static/vendor/htmx.min.js")
+    assert "immutable" in visitor.request.get(links[0]).headers["cache-control"]
+    htmx = visitor.request.get("/static/vendor/htmx.min.js")
     assert "immutable" not in htmx.headers.get("cache-control", "")
 
 
-def test_the_icons_of_the_pages_come_from_icons_svg(page: Page) -> None:
+def test_the_built_files_come_compressed_as_the_browser_accepts_them(visitor: Page) -> None:
+    """UI-10: the Brotli copy of the build to a browser that takes it, gzip to one that takes only
+    that, the file itself to any other, each the same content."""
+    visitor.goto("/login")
+    stylesheet = visitor.locator("link[rel=stylesheet]").first.get_attribute("href") or ""
+    sent = {
+        accepted: visitor.request.get(stylesheet, headers={"Accept-Encoding": accepted})
+        for accepted in ("gzip, deflate, br, zstd", "gzip", "identity")
+    }
+    encodings = [answer.headers.get("content-encoding") for answer in sent.values()]
+    assert encodings == ["br", "gzip", None]
+    assert all("Accept-Encoding" in answer.headers["vary"] for answer in sent.values())
+    assert len({answer.body() for answer in sent.values()}) == 1
+
+
+@pytest.fixture
+def lost(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:
+    """A signed-in browser at an address that does not exist: its 404 is expected."""
+    yield from _page(browser, server, r"status of 404", storage_state=signed_in)
+
+
+def test_the_icons_of_the_pages_come_from_icons_svg(lost: Page) -> None:
     """UI-03, UI-14: a Lucide icon from the build's icons.svg, hidden from screen readers."""
-    page.goto("/styleguide")
+    page = lost
+    page.goto("/no-such-page")
     icon = page.locator("main svg.icon").first
     expect(icon).to_have_attribute("aria-hidden", "true")
     href = icon.locator("use").get_attribute("href")
     assert href is not None
-    assert href.endswith("#circle-check")
+    assert href.endswith("#triangle-alert")
     sprite = page.request.get(href.split("#")[0])
-    assert '<symbol id="circle-check"' in sprite.text()
+    assert '<symbol id="triangle-alert"' in sprite.text()
     assert "immutable" in sprite.headers["cache-control"]
     box = icon.bounding_box()
     assert box is not None
@@ -273,9 +295,10 @@ def test_the_app_page_allows_a_style_element_only_with_the_nonce_of_its_answer(
     assert opacities == ["0.5", "1"]
 
 
-def test_htmx_runs_under_the_csp(page: Page) -> None:
-    page.goto("/styleguide")
-    assert page.evaluate("typeof window.htmx") == "object"
+def test_htmx_runs_under_the_csp(lost: Page) -> None:
+    """UI-03: the Django pages but the islands have htmx, the maintenance page polls with it."""
+    lost.goto("/no-such-page")
+    assert lost.evaluate("typeof window.htmx") == "object"
 
 
 def test_the_first_tab_reaches_the_skip_link_with_a_visible_focus(visitor: Page) -> None:
@@ -335,7 +358,7 @@ def test_a_wrong_password_shows_its_error_and_the_wait_without_a_page_load(
 
 
 @pytest.mark.parametrize(
-    "path", ["/app/admin/settings", "/app/admin/audit", "/app/account", "/styleguide", "/login"]
+    "path", ["/app/admin/settings", "/app/admin/audit", "/app/account", "/app/styleguide", "/login"]
 )
 def test_every_field_has_a_label(page: Page, visitor: Page, path: str) -> None:
     page = visitor if path == "/login" else page
@@ -382,23 +405,360 @@ def test_the_colors_come_from_ui_json_in_both_schemes(
         base_url=server.base, storage_state=signed_in, color_scheme=scheme
     )
     page = context.new_page()
-    page.goto("/styleguide")
+    page.goto("/app/styleguide")
     body = page.evaluate("getComputedStyle(document.body).backgroundColor")
     text = page.evaluate("getComputedStyle(document.body).color")
     context.close()
     assert (body, text) == (_rgb(expected["color-background"]), _rgb(expected["color-text"]))
 
 
-def test_the_style_guide_shows_every_token_and_only_sufficient_contrasts(
+def test_the_workbench_shows_every_token_and_only_sufficient_contrasts(
     page: Page, server: Running, tmp_path: Path
 ) -> None:
-    page.goto("/styleguide")
+    """UI-12, UI-14: every token of ui.json; every checked pair passes in both schemes."""
+    page.goto("/app/styleguide")
+    tokens = page.locator("#tokens")
+    expect(tokens.locator("tbody tr")).to_have_count(len(server.theme.tokens))
     for name in server.theme.tokens:
-        assert page.get_by_text(f"--{name}", exact=True).count() == 1, name
-    assert page.locator("tr.table-danger code").count() == 0
-    shot = tmp_path / "styleguide.png"
+        assert tokens.get_by_text(f"--{name}", exact=True).count() == 1, name
+    contrast = page.locator("#contrast")
+    expect(contrast.locator(".bg-success-lt").first).to_be_visible()
+    assert contrast.locator(".bg-danger-lt").count() == 0
+    shot = tmp_path / "workbench.png"
     page.screenshot(path=shot, full_page=True)
     assert shot.read_bytes().startswith(b"\x89PNG")
+
+
+def test_the_workbench_draws_an_example_in_both_schemes_and_finds_a_section(
+    page: Page, server: Running
+) -> None:
+    """UI-12: light and dark side by side, whatever the page's own scheme; a search narrows."""
+    page.goto("/app/styleguide")
+    panes = page.locator("#buttons .workbench-pane")
+    expect(panes).to_have_count(2)
+    theme = server.theme
+    backgrounds = panes.evaluate_all("panes => panes.map(p => getComputedStyle(p).backgroundColor)")
+    assert backgrounds == [
+        _rgb(theme.tokens["color-background"]),
+        _rgb({**theme.tokens, **theme.dark}["color-background"]),
+    ]
+    sections = page.locator("main section.card")
+    search = page.get_by_label("Find a section")
+    search.fill("BButton")
+    expect(sections).to_have_count(1)
+    expect(sections.first).to_have_attribute("id", "buttons")
+    search.fill("no such words")
+    expect(sections).to_have_count(0)
+    expect(page.get_by_text("No section has these words.")).to_be_visible()
+
+
+_STYLES = "document.querySelectorAll('style').length"
+# Whether the knob stands off the middle of its track.
+_PULLED = "knob => /translateX\\((?!0px)/.test(knob.style.transform)"
+# Clicks the button and gives the panel three frames; without reduced motion it is still 8px low
+# then, its spring takes many more (the section's own `.card-body` is no `.card`).
+_PANEL_AFTER_THREE_FRAMES = """async button => {
+  button.click();
+  for (let frame = 0; frame < 3; frame += 1) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  return document.querySelector("#spring .card.card-body")?.style.transform ?? null;
+}"""
+
+
+def test_the_workbench_moves_on_a_spring_under_the_csp_without_a_style_element(page: Page) -> None:
+    """UI-12, SEC-08: motion-v springs a pulled knob back and lets a panel come and go."""
+    page.goto("/app/styleguide#spring")
+    section = page.locator("#spring")
+    knob = section.get_by_text("Pull me sideways")
+    expect(knob).to_be_visible()
+    styles = page.evaluate(_STYLES)
+    knob.scroll_into_view_if_needed()
+    box = knob.bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2 + 120, box["y"] + box["height"] / 2, steps=8)
+    page.wait_for_function(_PULLED, arg=knob.element_handle())
+    page.mouse.up()
+    page.wait_for_function(f"knob => !({_PULLED})(knob)", arg=knob.element_handle())
+    section.get_by_role("button", name="Show the panel").click()
+    panel = section.get_by_text("The panel comes from below and goes the same way.")
+    expect(panel).to_be_visible()
+    section.get_by_role("button", name="Hide the panel").click()
+    expect(panel).to_have_count(0)
+    assert page.evaluate(_STYLES) == styles  # a console error, a CSP violation too, fails the test
+
+
+def test_the_modern_layer_presses_stacks_and_frosts(page: Page) -> None:
+    """UI-11: a pressed button gives way, toasts stack newest in front and open under the pointer,
+    and the bar is frosted glass over the view."""
+    page.goto("/app/styleguide#modern")
+    header = page.locator(".app-header")
+    assert header.evaluate("e => getComputedStyle(e).position") == "sticky"
+    assert "blur" in header.evaluate("e => getComputedStyle(e).backdropFilter")
+    section = page.locator("#modern")
+    press = section.get_by_role("button", name="Press me").first
+    press.hover()
+    page.mouse.down()
+    page.wait_for_function(
+        "button => getComputedStyle(button).transform.startsWith('matrix(0.98')",
+        arg=press.element_handle(),
+    )
+    page.mouse.up()
+    section.get_by_role("button", name="Three toasts").first.click()
+    page.mouse.move(1, 1)
+    toasts = page.locator(".feedback-toasts > .toast")
+    expect(toasts).to_have_count(3)
+    expect(toasts.last).to_contain_text("Toast 3 of three")
+    layers = toasts.evaluate_all("toasts => toasts.map(t => getComputedStyle(t).zIndex)")
+    assert layers == ["1", "2", "3"]
+    behind = toasts.nth(1).element_handle()
+    smaller = "toast => getComputedStyle(toast).transform.startsWith('matrix(0.95')"
+    page.wait_for_function(smaller, arg=behind)
+    page.locator(".feedback-toasts").hover()
+    page.wait_for_function(
+        "deck => [...deck.children].every(t => getComputedStyle(t).transform === 'none')",
+        arg=page.locator(".feedback-toasts").element_handle(),
+    )
+
+
+def test_the_workbench_moves_nothing_with_reduced_motion(page: Page) -> None:
+    """UI-12, UI-14: with the device's reduced motion a coming panel is in place at once and only
+    fades, and a pressed button stays as it is."""
+    page.emulate_media(reduced_motion="reduce")
+    page.goto("/app/styleguide#spring")
+    show = page.locator("#spring").get_by_role("button", name="Show the panel")
+    moved = show.evaluate(_PANEL_AFTER_THREE_FRAMES)
+    assert moved is not None
+    assert moved in ("", "none") or re.fullmatch(r"translateY\(0(px)?\)", moved), moved
+    press = page.locator("#modern").get_by_role("button", name="Press me").first
+    press.hover()
+    page.mouse.down()
+    page.wait_for_timeout(100)
+    assert press.evaluate("button => getComputedStyle(button).transform") == "none"
+    page.mouse.up()
+
+
+# Every text of the page with the colour it is drawn in, the opacity of its ancestors taken in, and
+# its box in the page. Hidden texts are left out, so are disabled ones, which WCAG exempts.
+_TEXTS = """() => {
+  const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = color => {
+    probe.clearRect(0, 0, 1, 1);
+    probe.fillStyle = color;
+    probe.fillRect(0, 0, 1, 1);
+    return [...probe.getImageData(0, 0, 1, 1).data];
+  };
+  const hidden = "[aria-hidden=true], .visually-hidden, .visually-hidden-focusable:not(:focus), "
+    + "svg, :disabled, [aria-disabled=true]";
+  const texts = [];
+  const seen = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const element = node.parentElement;
+    if (!node.textContent.trim() || seen.has(element) || element.closest(hidden)) continue;
+    seen.add(element);
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    let opacity = 1;
+    for (let e = element; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
+    const empty = box.width < 1 || box.height < 1;
+    if (empty || style.visibility !== "visible" || opacity === 0) continue;
+    const [red, green, blue, alpha] = rgba(style.color);
+    const size = parseFloat(style.fontSize);
+    texts.push({
+      where: element.closest("section.card[id]")?.id
+        ?? element.closest("header, aside, main")?.localName,
+      text: node.textContent.trim().slice(0, 40),
+      color: [red, green, blue, (alpha / 255) * opacity],
+      minimum: size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5,
+      box: [box.left + scrollX, box.top + scrollY, box.width, box.height],
+    });
+  }
+  return texts;
+}"""
+# The texts below their minimum: each against the colour most of its box has in a screenshot of the
+# page, as the eye sees it, with tints, glass and every layer below (WCAG 2, UI-14). The glyphs'
+# own colour does not count as the background: on a gradient every shade is rare, and the text's
+# one colour would win; only when the box holds nothing else is it measured against itself.
+_TOO_FAINT = """async ([png, texts]) => {
+  const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(image, 0, 0);
+  const luminance = rgb => {
+    const [r, g, b] = rgb.map(v => v / 255).map(v =>
+      v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  return texts.flatMap(({ where, text, color, minimum, box }) => {
+    const [x, y] = box.slice(0, 2).map(v => Math.max(0, Math.floor(v)));
+    const width = Math.max(1, Math.min(Math.ceil(box[2]), canvas.width - x));
+    const height = Math.max(1, Math.min(Math.ceil(box[3]), canvas.height - y));
+    const pixels = context.getImageData(x, y, width, height).data;
+    const counts = new Map();
+    for (let i = 0; i < pixels.length; i += 4) {
+      const key = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2];
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const near = key => Math.abs((key >> 16) - color[0]) + Math.abs(((key >> 8) & 255) - color[1])
+      + Math.abs((key & 255) - color[2]) < 48;
+    const behind = [...counts].filter(([key]) => !near(key));
+    const most = (behind.length > 0 ? behind : [...counts])
+      .reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+    const back = [most >> 16, (most >> 8) & 255, most & 255];
+    const front = back.map((value, i) => color[i] * color[3] + value * (1 - color[3]));
+    const [light, dark] = [luminance(front), luminance(back)].sort((a, b) => b - a);
+    const ratio = (light + 0.05) / (dark + 0.05);
+    return ratio >= minimum ? [] : [`${where}: ${text} ${ratio.toFixed(2)}:1 on rgb(${back})`];
+  });
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize(
+    "shown",
+    [
+        ("/app/styleguide", "#tokens tbody tr"),
+        ("/app/admin/api", ".swagger-ui .opblock"),  # aquarium:block api-docs
+    ],
+)
+def test_every_text_of_the_workbench_keeps_its_contrast_as_drawn(
+    browser: Browser,
+    server: Running,
+    signed_in: Any,
+    scheme: Literal["light", "dark"],
+    shown: tuple[str, str],
+) -> None:
+    """UI-12, UI-14: every text of every section in both schemes, the bar and the sidebar on the
+    glass of the modern layer too, and the API's reference below its page header, measured by the
+    pixels of a screenshot of the whole page."""
+    pages = _page(
+        browser, server, storage_state=signed_in, color_scheme=scheme, reduced_motion="reduce"
+    )
+    page = next(pages)
+    path, ready = shown
+    page.goto(path)
+    expect(page.locator(ready).first).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    page.evaluate("document.fonts.ready.then(() => true)")
+    texts = page.evaluate(_TEXTS)
+    shot = page.screenshot(full_page=True, animations="disabled")
+    too_faint = page.evaluate(_TOO_FAINT, [base64.b64encode(shot).decode("ascii"), texts])
+    next(pages, None)
+    assert len(texts) > 100
+    assert too_faint == []
+
+
+# Where the focus is, two frames after it came (CodeMirror marks its focus in the next one): its
+# section, whether it shows (an outline or a ring on the element, on a CodeMirror field on the
+# field's wrapper), and its name from aria-labelledby, aria-label, a label, its text, title or alt.
+_FOCUS = """async () => {
+  for (let frame = 0; frame < 2; frame += 1) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+  const element = document.activeElement;
+  const ring = e => {
+    const style = getComputedStyle(e);
+    return (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0)
+      || style.boxShadow !== "none";
+  };
+  const field = element.closest(".code-editor");
+  const shown = ring(element) || (field !== null && ring(field));
+  const labelledBy = (element.getAttribute("aria-labelledby") ?? "").split(/\\s+/)
+    .map(id => document.getElementById(id)?.textContent ?? "").join(" ");
+  const labels = [...(element.labels ?? [])].map(label => label.textContent).join(" ");
+  const name = [labelledBy, element.getAttribute("aria-label"), labels, element.textContent,
+    element.getAttribute("title"), element.getAttribute("alt")].find(text => text?.trim());
+  return {
+    section: element.closest("main section.card[id]")?.id ?? null,
+    inMain: element.closest("main") !== null,
+    what: element.outerHTML.slice(0, 80),
+    shown,
+    named: Boolean(name),
+  };
+}"""
+# The sections with a control the keyboard can reach.
+_SECTIONS_WITH_CONTROLS = """() => [...document.querySelectorAll("main section.card[id]")]
+  .filter(section => [...section.querySelectorAll(
+      "a[href], button, input, select, textarea, [tabindex], [contenteditable=true]")]
+    .some(e => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0))
+  .map(section => section.id)"""
+
+
+def test_the_keyboard_goes_through_every_section_of_the_workbench_with_a_visible_focus(
+    page: Page,
+) -> None:
+    """UI-12, UI-14: Tab goes from the search through every section and out of the view again, no
+    example holds it; each stop shows its focus and has a name."""
+    page.goto("/app/styleguide")
+    expect(page.locator("#tokens tbody tr").first).to_be_visible()
+    controls = page.evaluate(_SECTIONS_WITH_CONTROLS)
+    page.get_by_label("Find a section").focus()
+    stops = []
+    for _ in range(1000):
+        page.keyboard.press("Tab")
+        stop = page.evaluate(_FOCUS)
+        if not stop["inMain"]:
+            break
+        stops.append(stop)
+    else:
+        pytest.fail("the focus never left the workbench")
+    reached = {stop["section"] for stop in stops}
+    assert controls
+    assert [section for section in controls if section not in reached] == []
+    assert [(stop["section"], stop["what"]) for stop in stops if not stop["shown"]] == []
+    assert [stop["what"] for stop in stops if not stop["named"]] == []
+
+
+# aquarium:begin block sortable
+_HANDLES = "list => [...list.querySelectorAll('.sortable-handle')].map(h => h.ariaLabel)"
+
+
+def test_the_workbench_orders_a_list_by_pointer_and_by_keyboard_under_the_csp(page: Page) -> None:
+    """UI-12, UI-14, SEC-08: SortableJS drags an entry by its handle without a style element; the
+    keyboard picks one up, moves it and puts it down, and a live region says every step."""
+    page.goto("/app/styleguide#sortable")
+    pane = page.locator("#sortable .workbench-pane").first
+    entries = pane.get_by_role("list")
+    expect(entries.get_by_role("listitem")).to_have_count(5)
+    styles = page.evaluate(_STYLES)
+    before = entries.evaluate(_HANDLES)
+    handles = entries.locator(".sortable-handle")
+    handles.first.scroll_into_view_if_needed()
+    handles.first.drag_to(entries.get_by_role("listitem").nth(3))
+    page.wait_for_function(
+        f"([list, first]) => ({_HANDLES})(list)[0] !== first",
+        arg=[entries.element_handle(), before[0]],
+    )
+    after = entries.evaluate(_HANDLES)
+    assert sorted(after) == sorted(before)
+    assert after.index(before[0]) > 0
+    live = pane.locator("[aria-live=assertive]")
+    expect(live).to_have_text(re.compile(r" put down at position \d of 5\.$"))
+    first = handles.first
+    name = first.get_attribute("aria-label")
+    first.focus()
+    page.keyboard.press("Space")
+    expect(first).to_have_attribute("aria-pressed", "true")
+    expect(live).to_have_text(re.compile(r" picked up, position 1 of 5\.$"))
+    page.keyboard.press("ArrowDown")
+    expect(live).to_have_text(re.compile(r" at position 2 of 5\.$"))
+    expect(page.locator(":focus")).to_have_attribute("aria-label", name or "")
+    page.keyboard.press("Space")
+    expect(live).to_have_text(re.compile(r" put down at position 2 of 5\.$"))
+    assert entries.evaluate(_HANDLES)[1] == name
+    assert page.evaluate(_STYLES) == styles  # a console error, a CSP violation too, fails the test
+
+
+# aquarium:end block sortable
 
 
 def test_the_app_switches_views_without_a_page_load_and_keeps_them_on_reload(page: Page) -> None:
@@ -711,7 +1071,7 @@ def test_the_theme_follows_the_account_across_pages_and_reloads(page: Page) -> N
         assert page.evaluate(
             "[...document.querySelectorAll('meta[name=theme-color]')].map((meta) => meta.content)"
         ) == ["#171717", "#171717"]
-        page.goto("/styleguide")
+        page.goto("/app/styleguide")
         expect(root).to_have_attribute("data-bs-theme", "dark")
     finally:
         page.goto("/app/")

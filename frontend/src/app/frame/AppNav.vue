@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The views of the app as the sidebar's list (UI-05), the same on a wide screen and in the side panel of a narrow
 // one. Each entry has its Lucide icon beside the name. Administrators have one more: the administration, whose tiles
-// lead to its views; the entry stays marked on each of them.
-import { Activity, Archive, CalendarClock, ListChecks, ShieldCheck } from "@lucide/vue";
+// lead to its views; the entry stays marked on each of them. A build of the dev container adds the workbench (UI-12).
+import { Activity, Archive, CalendarClock, ListChecks, Palette, ShieldCheck } from "@lucide/vue";
 import { BNavItem } from "bootstrap-vue-next";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
@@ -13,6 +13,7 @@ defineProps<{ admin: boolean }>();
 const { t } = useTexts();
 const route = useRoute();
 const administering = computed(() => route.name === "admin" || route.meta.area === "admin");
+const workbench = __WORKBENCH__;
 </script>
 
 <template>
@@ -36,6 +37,10 @@ const administering = computed(() => route.name === "admin" || route.meta.area =
     <BNavItem v-if="admin" :to="{ name: 'admin' }" :active="administering">
       <span class="nav-link-icon"><ShieldCheck class="icon" aria-hidden="true" /></span>
       <span class="nav-link-title">{{ t("vue.admin.title") }}</span>
+    </BNavItem>
+    <BNavItem v-if="workbench" :to="{ name: 'styleguide' }">
+      <span class="nav-link-icon"><Palette class="icon" aria-hidden="true" /></span>
+      <span class="nav-link-title">{{ t("vue.workbench.title") }}</span>
     </BNavItem>
   </ul>
 </template>

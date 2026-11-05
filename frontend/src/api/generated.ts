@@ -689,6 +689,25 @@ export type VerifyReport = {
   problems: string[];
 };
 
+export type Workbench = {
+  schema_version: number;
+  tokens: {
+    name: string;
+    light: string;
+    dark: string | null;
+  }[];
+  contrasts: {
+    foreground: string;
+    background: string;
+    scheme: "light" | "dark";
+    ratio: number;
+    minimum: number;
+    front: string;
+    back: string;
+    sufficient: boolean;
+  }[];
+};
+
 // --- Inputs, checked as the server checks them ----------------------------------
 
 export const activityInput = z.object({
@@ -1446,6 +1465,11 @@ export function vitals(
   return api.call("POST", "/api/v1/vitals", input, options);
 }
 
+/** the design tokens and contrasts for the workbench (`workbench`) */
+export function workbench(options?: CallOptions): Promise<Workbench> {
+  return api.call("GET", "/api/v1/workbench", {}, options);
+}
+
 // --- Query keys of Pinia Colada, for the reading calls ----------------------------
 
 export const keys = {
@@ -1488,6 +1512,7 @@ export const keys = {
     ["api", "type_file", input] as const,
   typeJob: (input: TypeJobInput) =>
     ["api", "type_job", input] as const,
+  workbench: () => ["api", "workbench"] as const,
 } as const;
 
 // --- What the catalog says of each command, for the interface -----------------------

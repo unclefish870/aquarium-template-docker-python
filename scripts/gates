@@ -51,8 +51,9 @@ full_code() {
 mutation() {
   echo "== mutation testing (QUA-11), at least $MUTATION_MINIMUM % killed"
   rm -rf mutants  # always from scratch: earlier results would hide tests that changed
-  # mutmut exits non-zero when mutants survive; the score below decides. A crash leaves no stats.
-  mutmut run >mutants.log 2>&1 || true
+  # mutmut exits non-zero when mutants survive; the score below decides. A crash leaves no stats. A mutant that
+  # crashes its process writes no core dump: there would be gigabytes of them in mutants/.
+  (ulimit -c 0 && mutmut run >mutants.log 2>&1) || true
   mutmut export-cicd-stats >/dev/null 2>&1 || { tail -20 mutants.log >&2; return 1; }
   local status=0
   python3 - "$MUTATION_MINIMUM" <<'EOF' || status=$?
@@ -72,8 +73,10 @@ print(f"{caught} of {total} mutants killed ({score:.1f} %)")
 sys.exit(0 if score >= float(sys.argv[1]) else 1)
 EOF
   rm -f mutants.log
+  # After a pass mutants/ goes: it holds a copy of .git/, which editors show as a second repository with every
+  # mutant as a change. After a failure it stays for `mutmut results` and `mutmut show`.
   case $status in
-    0) ;;
+    0) rm -rf mutants ;;
     2) return 1 ;;
     *) mutmut results; return 1 ;;
   esac

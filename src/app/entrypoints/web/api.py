@@ -14,6 +14,7 @@ from http import HTTPStatus
 
 from django.contrib.auth import update_session_auth_hash
 from django.http import (
+    Http404,
     HttpRequest,
     HttpResponse,
     HttpResponseBase,
@@ -48,6 +49,7 @@ from app.entrypoints.web.middleware import staff_only
 from app.entrypoints.web.models import Account
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.texts import is_staff, preferences
+from app.entrypoints.web.workbench import workbench_data
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError, new_error_id
 from app.kernel.events import Event
@@ -372,6 +374,21 @@ def about(request: HttpRequest) -> HttpResponseBase:
 
 
 @require_safe
+def workbench(request: HttpRequest) -> HttpResponseBase:
+    """The design tokens and the contrast pairs for the workbench (UI-12).
+
+    Only in development mode, else 404.
+    """
+    web = site(request)
+    if not web.app.paths.development:
+        raise Http404
+    body = {"schema_version": SCHEMA_VERSION, **workbench_data(web)}
+    response = JsonResponse(body, json_dumps_params=COMPACT)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@require_safe
 def session(request: HttpRequest) -> HttpResponseBase:
     """The signed-in account, the program and its mode, which the Vue app needs first (UI-05).
 
@@ -473,7 +490,7 @@ def _throttle(request: HttpRequest, web: Site, entry: Command) -> None:
 
 
 def _after(request: HttpRequest, entry: Command, outcome: object) -> None:
-    """What the web interface does after a command, as the pages do (views.py, pages.py).
+    """What the web interface does after a command, besides the command itself.
 
     A new own password keeps this session signed in; a new language every worker reads itself.
     """

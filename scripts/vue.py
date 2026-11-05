@@ -2,6 +2,7 @@
 """Installs, builds and checks the Vue frontend (UI-09, UI-10), from package-lock.json.
 
     scripts/dev scripts/vue.py build      build app, stylesheet and icons.svg into static/build/vue/
+                                          and compress each file with Brotli and gzip
     scripts/dev scripts/vue.py dev        serve behind Vite's dev server: http://localhost:5173/
     scripts/dev scripts/vue.py check      ESLint and vue-tsc (fast gates)
     scripts/dev scripts/vue.py test       Vitest (full gates)
@@ -36,6 +37,7 @@ import sys
 import tempfile
 import tomllib
 from collections.abc import Collection
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +48,8 @@ EXCEPTIONS = ROOT / "config" / "build" / "audit-exceptions.toml"
 INSTALLED = ".aquarium-lock"
 # How long `serve` may take to stop after the dev server ended (its children have 50 s, CTR-15).
 SERVE_STOP_SECONDS = 60
+# Where the build lands without --out: outDir of frontend/vite.config.ts, relative to the frontend.
+BUILT = Path("../src/app/entrypoints/web/static/build/vue")
 COMMANDS = {
     "build": [["run", "build"]],
     "check": [["run", "lint"], ["run", "typecheck"]],
@@ -79,6 +83,28 @@ def install(frontend: Path) -> None:
         quiet = ["--cache", cache, "--loglevel", "error"]
         npm(frontend, "ci", *quiet, "--ignore-scripts", "--no-audit", "--no-fund")
     marker.write_text(lock, encoding="utf-8")
+
+
+def compress(folder: Path) -> list[Path]:
+    """Writes a Brotli and a gzip copy beside every built file they make smaller (UI-10).
+
+    WhiteNoise serves the smallest copy the browser accepts, with `Content-Encoding`, and the file
+    itself to any other; compressed once here, a request costs nothing. Images, fonts and archives
+    are compressed already and stay as they are. Brotli at its best level takes a few seconds for
+    the whole build, so the files are compressed side by side.
+    """
+    import brotli  # type: ignore[import-untyped]  # noqa: F401, PLC0415 - else WhiteNoise writes only gzip
+    from whitenoise.compress import Compressor  # type: ignore[import-untyped]  # noqa: PLC0415
+
+    compressor = Compressor(quiet=True)
+    files = [
+        str(path)
+        for path in sorted(folder.rglob("*"))
+        if path.is_file() and compressor.should_compress(path.name)
+    ]
+    with ThreadPoolExecutor() as pool:
+        written = pool.map(compressor.compress, files)
+    return [Path(name) for names in written for name in names]
 
 
 def dev(frontend: Path) -> int:
@@ -204,6 +230,8 @@ def main(argv: list[str] | None = None) -> int:
     out = ["--", "--outDir", str(options.out.resolve())] if options.out else []
     for arguments in COMMANDS.get(options.command, []):
         npm(options.frontend, *arguments, *(out if options.command == "build" else []))
+    if options.command == "build":
+        compress(options.out or (options.frontend / BUILT).resolve())
     return 0
 
 

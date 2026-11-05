@@ -1,0 +1,36 @@
+// The list the user puts in order, on the tokens of ui.json (block sortable): the handle shows that it can be grabbed,
+// the entry that is picked up, by keyboard or pointer, is marked by a dashed outline and lifted, not by colour alone
+// (UI-14), and the place a dragged entry will land shows as its faded copy.
+
+.sortable-list {
+  .sortable-handle {
+    color: var(--color-muted);
+    cursor: grab;
+    // The browser must not scroll the page while a finger drags the handle.
+    touch-action: none;
+  }
+
+  .sortable-picked,
+  .sortable-chosen {
+    z-index: 2;
+    outline: var(--outline) dashed var(--color-focus);
+    outline-offset: calc(-1 * var(--outline));
+    box-shadow: var(--shadow);
+  }
+
+  .sortable-picked .sortable-handle {
+    color: var(--color-focus);
+  }
+
+  .sortable-chosen .sortable-handle {
+    cursor: grabbing;
+  }
+
+  .sortable-ghost {
+    opacity: 0.5;
+  }
+
+  .sortable-drag {
+    box-shadow: var(--shadow-lg);
+  }
+}

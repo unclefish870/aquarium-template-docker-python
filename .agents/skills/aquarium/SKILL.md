@@ -188,7 +188,9 @@ and reason.
    suggestions, plan changes, deviation log.
 3. Write a `docs/functional-spec.md` entry for every function (DOC-05), linked to its acceptance criteria.
 4. Plan the design phase as a step (PLN-16): two or three directions in `playground/design/`, chosen by the user as
-   equals, result in `records/design/`; it also confirms the building blocks of the interface (BLK-04).
+   equals, or one close to the user's model or finished design, built only with the package's means; the fonts asked
+   for; result and every deviation a rule forced in `records/design/`; it also confirms the building blocks of the
+   interface (BLK-04).
 5. Get explicit approval. Record every decision immediately in `records/decisions.md`.
 
 ## 9. Build

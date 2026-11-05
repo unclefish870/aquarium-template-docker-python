@@ -747,45 +747,6 @@
       "copied": "Kopiert.",
       "selected": "Die ID ist markiert; kopieren Sie sie mit der Tastatur."
     },
-    "styleguide": {
-      "title": "Styleguide",
-      "intro": "Jedes Design-Token aus config/frontend/ui.json und jede Komponente der Oberfläche. Diese Seite gibt es nur im Dev-Container.",
-      "tokens": "Design-Tokens",
-      "token": "Token",
-      "value": "Wert",
-      "dark": "Dunkel",
-      "contrast": "Kontrast",
-      "contrast_intro": "Farben, die die Oberfläche übereinanderlegt: Text braucht 4,5:1, Rahmen von Bedienelementen und der Fokusring 3:1.",
-      "front": "Vorne",
-      "back": "Dahinter",
-      "scheme": "Schema",
-      "ratio": "Verhältnis",
-      "minimum": "Mindestens",
-      "result": "Ergebnis",
-      "sufficient": "ausreichend",
-      "too_low": "zu gering",
-      "components": "Komponenten",
-      "text": "Fließtext mit einem gedämpften Hinweis und Code:",
-      "link": "Ein Link",
-      "button": "Schaltfläche",
-      "quiet": "Zurückhaltende Schaltfläche",
-      "danger": "Gefährliche Aktion",
-      "disabled": "Nicht verfügbar",
-      "field": "Textfeld",
-      "choice": "Liste",
-      "option": "Eine Auswahl",
-      "check": "Kontrollkästchen",
-      "hint": "Ein Hinweis unter einem Feld.",
-      "message": "Eine neutrale Meldung.",
-      "message_ok": "Eine Meldung, dass etwas geklappt hat.",
-      "message_error": "Eine Meldung, dass etwas fehlgeschlagen ist.",
-      "progress": "Fortschritt",
-      "name": "Name",
-      "state": "Zustand",
-      "row_ok": "eine normale Zeile",
-      "row_error": "eine Zeile mit einem Fehler",
-      "icon": "Ein Symbol aus icons.svg"
-    },
     "django": {
       "login": {
         "username": "Benutzername",
@@ -1213,6 +1174,14 @@
     "logview": {
       "to_end": "Zum Ende"
     },
+    "sortable": {
+      "handle": "{name} verschieben",
+      "how": "Drücke die Leertaste, um den Eintrag aufzunehmen, die Pfeiltasten, um ihn zu verschieben, die Leertaste, um ihn abzulegen, und Escape zum Abbrechen.",
+      "picked": "{name} aufgenommen, Position {position} von {count}.",
+      "moved": "{name} auf Position {position} von {count}.",
+      "dropped": "{name} abgelegt auf Position {position} von {count}.",
+      "cancelled": "Verschieben abgebrochen, {name} wieder auf Position {position} von {count}."
+    },
     "editor": {
       "find": "Suchen",
       "replace": "Ersetzen",
@@ -1324,6 +1293,325 @@
       "off_title": "Anmeldung mit zweitem Faktor ausschalten",
       "off_question": "Ab jetzt nur noch mit dem Passwort anmelden?",
       "switched_off": "Die Anmeldung mit zweitem Faktor ist aus."
+    },
+    "workbench": {
+      "title": "Werkbank",
+      "intro": "Jedes Design-Token, der Kontrast der Farben übereinander und jedes Werkzeug des Pakets mit einem Live-Beispiel und seiner Einsatzregel. Nur im Dev-Container.",
+      "contents": "Abschnitte der Werkbank",
+      "search": "Abschnitt finden",
+      "none": "Kein Abschnitt enthält diese Wörter.",
+      "missing": "Der Server lieferte keine Tokens und Kontrastpaare: Öffne die Werkbank aus dem Programm im Dev-Container.",
+      "light": "Hell",
+      "dark": "Dunkel",
+      "rule": "Einsatzregel:",
+      "block": "Baustein {name}",
+      "group": {
+        "foundation": "Grundlagen",
+        "elements": "Elemente",
+        "forms": "Formulare",
+        "data": "Daten",
+        "motion": "Bewegung",
+        "pages": "Seiten",
+        "blocks": "Bausteine"
+      },
+      "token": {
+        "name": "Token"
+      },
+      "contrast": {
+        "intro": "Farben, die die Oberfläche übereinanderlegt. Es entscheidet WCAG 2.2: Text braucht 4,5:1, die Ränder von Bedienelementen, der Fokusring und Diagrammfarben 3:1. APCA daneben zeigt, wie gut ein Paar Text trägt: Lc 75 für Fließtext, 60 für anderen Text, 45 für große Schrift, 30 für Ränder und Punkte.",
+        "front": "Vorne",
+        "back": "Dahinter",
+        "scheme": "Schema",
+        "sample": "Probe",
+        "wcag": "WCAG",
+        "apca": "APCA",
+        "ratio": "{ratio}:1 (mindestens {minimum}:1)",
+        "lc": "Lc {lc}"
+      },
+      "level": {
+        "preferred": "jeder Text",
+        "body": "Fließtext",
+        "content": "anderer Text",
+        "large": "große Schrift",
+        "spot": "Ränder und Punkte",
+        "low": "zu schwach"
+      },
+      "section": {
+        "tokens": {
+          "title": "Design-Tokens",
+          "rule": "Jede Farbe, Größe und Dauer kommt aus config/frontend/ui.json, über ihre Custom Property; eine Komponente schreibt nie einen eigenen Wert."
+        },
+        "contrast": {
+          "title": "Kontrast",
+          "rule": "Ein neues Farbpaar kommt zu den geprüften Paaren der Startprüfung; es besteht WCAG in beiden Schemata, bevor es benutzt wird."
+        },
+        "typography": {
+          "title": "Schriften",
+          "rule": "Das Token font für Text und Überschriften, font-mono für Code, Befehle und Zahlen, die untereinanderstehen; selbst ausgeliefert, nur die Zeichen, die die Sprachen des Programms brauchen. Überschriften folgen der Ordnung der Seite, ein h1 je Ansicht."
+        },
+        "buttons": {
+          "title": "Knöpfe",
+          "rule": "Eine Hauptaktion je Ansicht, zurückhaltende Knöpfe daneben; eine gefährliche Aktion in der Gefahrenfarbe und nur hinter einer Bestätigung. Ein Symbol hilft dem Namen, ersetzt ihn nie."
+        },
+        "forms": {
+          "title": "Felder",
+          "rule": "Jedes Feld hat eine sichtbare Beschriftung, wo es hilft einen verknüpften Hinweis, und seinen Fehler in Worten darunter; das Formular sagt, was fehlschlug, bevor es erneut gesendet wird."
+        },
+        "alerts": {
+          "title": "Meldungen",
+          "rule": "Eine Meldung auf der Seite für einen Zustand, der bleibt; die Farbe wiederholt die Worte, ein Fehler sagt, was zu tun ist. Vorübergehende Nachrichten gehen in einen Toast."
+        },
+        "icons": {
+          "title": "Symbole",
+          "rule": "Lucide ist der einzige Symbolsatz. Ein Symbol neben seinen Worten ist für Screenreader verborgen; ein Knopf nur mit Symbol nennt sich mit aria-label."
+        },
+        "theme": {
+          "title": "Farbschema",
+          "rule": "Hell, dunkel oder wie das Gerät eingestellt ist, gewählt in der Leiste und in der Befehlspalette; die Wahl gehört zum Konto und folgt ihm in jeden Browser. Ohne Wahl gilt die Einstellung des Geräts."
+        },
+        "focus": {
+          "title": "Fokusring",
+          "rule": "Jedes Bedienelement zeigt den Fokusring in der Fokusfarbe, wenn die Tastatur es erreicht; nie entfernen, nie nur eine Farbe ändern."
+        },
+        "status": {
+          "title": "Zustände",
+          "rule": "Ein Zustand in Worten auf einem hellen Ton seiner Farbe; ein Punkt davor für einen Zustand, der andauert. Die Farbe wiederholt nur die Worte."
+        },
+        "cards": {
+          "title": "Kennzahlen und Kacheln",
+          "rule": "StatCard für eine Zahl mit Beschriftung und Hinweis, ihr Rand in einem Ton, wenn sie Aufmerksamkeit braucht; TileCard für eine Kachel, die zu einer Ansicht führt."
+        },
+        "avatars": {
+          "title": "Avatare",
+          "rule": "Initialen auf einer Farbe der Palette, derselbe Name immer auf derselben Farbe; ein Stapel zeigt einige und zählt den Rest. Keine Bilder."
+        },
+        "empty": {
+          "title": "Leerer Zustand",
+          "rule": "Eine leere Liste sagt, warum sie leer ist, und bietet den nächsten Schritt an, statt einer leeren Tabelle."
+        },
+        "skeleton": {
+          "title": "Laden",
+          "rule": "Während Inhalt lädt, stehen Platzhalterzeilen an seiner Stelle; kein Kreisel für Seiteninhalt."
+        },
+        "steps": {
+          "title": "Schritte",
+          "rule": "Für einen Ablauf in fester Reihenfolge, etwa die Einrichtung: der aktuelle Schritt markiert, die erledigten auch für Screenreader genannt."
+        },
+        "timeline": {
+          "title": "Zeitleiste",
+          "rule": "Was geschah, das Neueste zuerst: ein Titel, seine Zeit in der Sprache der Oberfläche, ein Detail, ein Symbol in einem Ton."
+        },
+        "keyvalue": {
+          "title": "Angaben",
+          "rule": "Angaben als Beschriftung und Wert, im Raster oder nebeneinander; für die Einzelheiten eines Datensatzes, nicht für Listen."
+        },
+        "feedback": {
+          "title": "Rückmeldung und Bestätigung",
+          "rule": "notify() für vorübergehende Nachrichten, mit Rückgängig, wo sich eine Änderung zurücknehmen lässt; Fehler bleiben, bis man sie schließt. confirm() fragt vor einer Änderung, mit den Zeilen des Probelaufs Wort für Wort."
+        },
+        "keys": {
+          "title": "Tastatur",
+          "rule": "Die Befehlspalette findet jede Ansicht und jeden Befehl, den man nutzen darf; ? listet alle Tastenkürzel. Kürzel stehen an einer Stelle und lösen nie beim Tippen aus."
+        },
+        "form": {
+          "title": "Formulare",
+          "rule": "useForm mit dem Zod-Schema, das der Generator schreibt: Der Browser prüft, was der Server prüft, jeder Fehler geht an sein Feld, und was zu keinem Feld gehört, steht über dem Knopf. Der Server entscheidet."
+        },
+        "inputs": {
+          "title": "Datum, Uhrzeit, Farbe und Bereich",
+          "rule": "Die eigenen Felder des Browsers für ein Datum, eine Uhrzeit, eine Farbe und einen Wert auf einer Skala, jedes mit seiner Beschriftung; keine Auswahl-Bibliothek. Ein Bereich nennt seinen Wert daneben in Worten."
+        },
+        "combobox": {
+          "title": "Durchsuchbare Auswahl",
+          "rule": "ComboBox für eine Auswahl aus einer längeren Liste, ein Wert oder mehrere als Tags; eine kurze feste Liste bleibt ein einfaches Auswahlfeld."
+        },
+        "setting": {
+          "title": "Einstellung",
+          "rule": "Eine Einstellung, wie die Einstellungsseite sie zeigt: das Widget, das die Definition nennt, mit der Herkunft des Werts darunter; das Widget code öffnet den Editor in seiner Sprache."
+        },
+        "password": {
+          "title": "Passwortstärke",
+          "rule": "Ein Hinweis beim Tippen eines neuen Passworts, bei Bedarf geladen; es entscheiden die Passwortregeln des Servers."
+        },
+        "editor": {
+          "title": "Code-Editor",
+          "rule": "CodeEditor, wo ein Wert Code oder ein längerer Text ist: die Sprache bei Bedarf geladen, die Probleme des Servers im Text markiert, eine Zeile als Formularfeld."
+        },
+        "diff": {
+          "title": "Unterschiede",
+          "rule": "DiffView zeigt, was sich in einem Text oder Code ändert, nebeneinander, wo der Bildschirm breit ist; WordDiff einen kurzen Wert Wort für Wort."
+        },
+        "table": {
+          "title": "Interaktive Tabelle",
+          "rule": "TanStack Table für jede Tabelle, in der man sortiert, filtert oder auswählt: Der Kopf sagt die Reihenfolge (aria-sort) und zeigt sie mit einem Pfeil. Eine Tabelle nur zum Lesen bleibt eine einfache Tabelle."
+        },
+        "virtual": {
+          "title": "Lange Liste",
+          "rule": "TanStack Virtual ab etwa 200 Zeilen: Nur die sichtbaren Zeilen werden gezeichnet; der Rahmen scrollt auch mit der Tastatur."
+        },
+        "autoanimate": {
+          "title": "Bewegte Listen",
+          "rule": "AutoAnimate für Listen, deren Einträge kommen und gehen; still bei reduzierter Bewegung."
+        },
+        "spring": {
+          "title": "Federn und Gesten",
+          "rule": "motion-v nur für Bewegung auf der Feder: ein Element, das sich bewegend kommt und geht oder gezogen wird und zurückfedert, auf der einen Feder aus components/motion.ts. Einfaches Ein- und Ausblenden ist eine Vue-Transition, Anheben und Drücken CSS der Modern-Schicht, Listen AutoAnimate, Wechsel von Farbe oder Deckkraft ein CSS-Übergang. Bei reduzierter Bewegung bewegt sich nichts, es blendet nur. Nie AnimatePresence mit mode popLayout oder AnimateView."
+        },
+        "modern": {
+          "title": "Modern-Schicht",
+          "rule": "Die Modern-Schicht aus styles/_modern.scss auf Tabler, nur mit Tokens: Glas für Kopfleiste und Seitenfeld, Knöpfe, die nachgeben, Kacheln, die sich mit Verlaufsrahmen heben, schimmernde Skeletons, ein Punktraster hinter Leerzuständen und zentrierten Seiten, Toasts als Stapel. Bei reduzierter Bewegung bewegt sich nichts; Text behält seinen Kontrast."
+        },
+        "rolling": {
+          "title": "Rollende Zahlen",
+          "rule": "Eine Zahl, die sich ändert, rollt zu ihrem neuen Wert, in einer StatCard oder in einem Satz mit RollingText; still bei reduzierter Bewegung."
+        },
+        "islands": {
+          "title": "Inseln",
+          "rule": "Anmeldung, Einrichtung und Abgemeldet sind Inseln auf einer eigenen zentrierten Seite; sie nutzen die Komponenten und Texte der App, nie htmx."
+        },
+        "connection": {
+          "title": "Verbindung und neue Versionen",
+          "rule": "Der Rahmen sagt „keine Verbindung, verbinde neu“, solange das Programm nicht erreichbar ist, dass eine Sicherung wiederhergestellt wird und dass eine neue Version da ist; eine neue Version wird angeboten, nie von selbst geladen, damit nichts Getipptes verloren geht."
+        },
+        "tabs": {
+          "title": "Tabs im Gleichschritt",
+          "rule": "Die Tabs der App in einem Browser sagen einander über einen BroadcastChannel Bescheid: Abmelden in einem meldet alle anderen ab, eine geänderte Einstellung lässt sie die Sitzung neu lesen. Ein Browser ohne ihn fragt weiter regelmäßig nach."
+        },
+        "charts": {
+          "title": "Diagramme",
+          "rule": "Jedes Diagramm über ChartFrame: Farben, Schriften und die Palette aus den Tokens, aria und Musterfüllungen an, und die Daten als Tabelle darunter."
+        },
+        "logview": {
+          "title": "Log und Ausgabe",
+          "rule": "LogView zeigt die Ausgabe eines Jobs, wie sie kam, ANSI-Farben auf den Tokens, Fehler mit einem Strich markiert; nur Anzeige, nie eine Shell."
+        },
+        "sortable": {
+          "title": "Liste ordnen",
+          "rule": "SortableList, wo der Nutzer Einträge in eine Reihenfolge bringt, die zählt; gezogen am Griff, genauso mit Leertaste und Pfeiltasten, jeder Schritt angesagt. Nicht zum Sortieren nach einer Spalte: das kann die Tabelle."
+        },
+        "qrcode": {
+          "title": "QR-Code",
+          "rule": "Der QR-Code der Zwei-Faktor-Einrichtung, aus den Zahlen des Servers gezeichnet, dunkel auf hell in beiden Schemata, damit ein Handy ihn liest."
+        },
+        "installable": {
+          "title": "Installierbare App",
+          "rule": "Der Service Worker hält die Hülle der App in einem sicheren Kontext; eine neue Version wird angeboten, nie von selbst geladen."
+        },
+        "api_docs": {
+          "title": "API-Referenz",
+          "rule": "Swagger UI nur auf der Verwaltungsseite API, für Administratoren; Try it out nur im Entwicklungsmodus."
+        }
+      },
+      "sample": {
+        "heading": "Eine Überschrift",
+        "subheading": "Eine kleinere Überschrift",
+        "text": "Fließtext mit einem zurückhaltenden Hinweis und einem Link:",
+        "hint": "Ein Hinweis unter einem Feld.",
+        "link": "ein Link",
+        "fonts": "Text und Überschriften: {font} · Code und Zahlen: {mono}",
+        "button": "Speichern",
+        "quiet": "Abbrechen",
+        "danger": "Löschen",
+        "disabled": "Nicht verfügbar",
+        "field": "Textfeld",
+        "wrong": "Feld mit Fehler",
+        "error": "Gib mindestens zwei Zeichen ein.",
+        "choice": "Liste",
+        "option": "Option {number}",
+        "check": "Kontrollkästchen",
+        "date": "Datum",
+        "time": "Uhrzeit",
+        "colour": "Farbe",
+        "share": "Anteil: {share} %",
+        "message": "Eine neutrale Meldung.",
+        "message_ok": "Eine Meldung, dass etwas geklappt hat.",
+        "message_warning": "Eine Meldung, die zur Vorsicht mahnt.",
+        "message_error": "Eine Meldung, dass etwas fehlschlug, und was jetzt zu tun ist.",
+        "download": "Herunterladen",
+        "search": "Suchen",
+        "tab": "Drücke Tab, um durch das Beispiel zu gehen.",
+        "running": "läuft",
+        "online": "erreichbar",
+        "jobs": "Jobs",
+        "today": "heute",
+        "memory": "Speicher",
+        "high": "höher als sonst",
+        "tile": "Eine Kachel",
+        "new": "neu",
+        "tile_text": "Eine Kachel führt zu einer Ansicht.",
+        "pull": "Zieh mich zur Seite",
+        "press": "Drück mich",
+        "stack": "Drei Toasts",
+        "stacked": "Toast {number} von drei",
+        "lift": "Hebt sich unter dem Zeiger.",
+        "panel_show": "Feld zeigen",
+        "panel_hide": "Feld ausblenden",
+        "panel_text": "Das Feld kommt von unten und geht denselben Weg.",
+        "empty": "Noch keine Einträge",
+        "empty_hint": "Einträge erscheinen hier, sobald es welche gibt.",
+        "add": "Hinzufügen",
+        "step": "Schritt {number}",
+        "steps": "Schritte des Beispiels",
+        "finished": "Job beendet",
+        "failed": "Job fehlgeschlagen",
+        "started": "Job gestartet",
+        "name": "Name",
+        "city": "Ort",
+        "cities": "Orte",
+        "since": "Seit",
+        "saved": "Gespeichert.",
+        "undone": "Zurückgenommen.",
+        "notify": "Eine Nachricht zeigen",
+        "notify_error": "Einen Fehler zeigen",
+        "ask": "Vor dem Löschen fragen",
+        "confirm_title": "Beispiel löschen?",
+        "confirm_question": "Das Beispiel und sein Zeitplan werden gelöscht.",
+        "preview": "Löscht 1 Beispiel.",
+        "schedule": "Zeitplan",
+        "deleted": "Gelöscht.",
+        "kept": "Nichts geändert.",
+        "copies": "Kopien",
+        "refused": "Der Server hat abgelehnt: Versuche es erneut.",
+        "setting_text": "Hostname",
+        "setting_select": "Log-Stufe",
+        "setting_code": "Regeln (YAML)",
+        "password": "Neues Passwort",
+        "table": "Konten des Beispiels",
+        "names": "Namen des Beispiels",
+        "remove": "{name} entfernen",
+        "waiting": "{count} Jobs warten.",
+        "more": "Mehr Jobs",
+        "day": "Tag {number}",
+        "series": "Reihe {number}",
+        "day_column": "Tag",
+        "chart": "Jobs pro Tag",
+        "output": "Ausgabe des Beispiels",
+        "yaml": "Konfiguration",
+        "command": "Befehl",
+        "none": "keiner",
+        "secure": "Sicherer Kontext",
+        "worker": "Service Worker",
+        "update": "Neue Version angeboten",
+        "yes": "ja",
+        "no": "nein",
+        "offer": "Eine neue Version anbieten",
+        "order": "Reihenfolge des Beispiels",
+        "lost": "Keine Verbindung",
+        "restoring": "Sicherung wird wiederhergestellt",
+        "version": "Neue Version",
+        "tell": "Den anderen Tabs Bescheid sagen",
+        "heard_preferences": "Ein anderer Tab hat eine Einstellung geändert.",
+        "heard_signed_out": "Ein anderer Tab hat sich abgemeldet.",
+        "heard_none": "Noch nichts gehört. Öffne die Werkbank in einem zweiten Tab und drücke dort den Knopf."
+      },
+      "tone": {
+        "primary": "Akzent",
+        "secondary": "zurückhaltend",
+        "success": "Erfolg",
+        "info": "Information",
+        "warning": "Warnung",
+        "danger": "Gefahr"
+      }
     }
   },
   "secret": {

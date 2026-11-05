@@ -91,8 +91,6 @@ describe("styles", () => {
   it("writes the tokens as custom properties for the own partials", () => {
     expect(css).toContain(`--color-text: ${tokens.light["color-text"]};`);
     expect(css).toContain(`--radius-sm: ${tokens.light["radius-sm"]};`);
-    expect(css).toContain(".swatch-color-accent {");
-    expect(css).not.toContain(".swatch-space");
   });
 
   it("gives every custom property but the tokens the one prefix", () => {

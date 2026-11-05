@@ -5,10 +5,12 @@
 // of notify() and confirm(). The session is polled, so that a changed role, theme or program version shows without a
 // reload. The frame also holds what every view shares (STK-02): the account's theme on <html>, the keyboard shortcuts
 // with the command palette and their help, the notices for a lost connection and a new version, the error ID of an
-// error no view caught, and the step with the other tabs (tabs.ts).
+// error no view caught, the step with the other tabs (tabs.ts), and motion-v following the device's reduced motion
+// (components/motion.ts).
 import { useQuery } from "@pinia/colada";
 import { useTitle } from "@vueuse/core";
 import { BOffcanvas, BPlaceholder } from "bootstrap-vue-next";
+import { MotionConfig } from "motion-v";
 import { computed, provide, ref, watch, watchEffect } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { type Params, translate } from "../texts";
@@ -119,56 +121,58 @@ useShortcuts({
 </script>
 
 <template>
-  <div v-if="!ready" class="container py-4">
-    <AppNotices />
-    <div class="placeholder-glow" aria-busy="true">
-      <BPlaceholder cols="3" size="lg" class="mb-4" />
-      <BPlaceholder cols="7" />
-      <BPlaceholder cols="5" />
+  <MotionConfig reduced-motion="user">
+    <div v-if="!ready" class="container py-4">
+      <AppNotices />
+      <div class="placeholder-glow" aria-busy="true">
+        <BPlaceholder cols="3" size="lg" class="mb-4" />
+        <BPlaceholder cols="7" />
+        <BPlaceholder cols="5" />
+      </div>
     </div>
-  </div>
-  <div v-else-if="session.data.value !== undefined" class="page">
-    <a class="skip-link visually-hidden-focusable" href="#main">{{ t("web.skip") }}</a>
-    <aside class="navbar navbar-vertical navbar-expand-lg d-none d-lg-flex" data-bs-theme="dark">
-      <div class="container-fluid">
-        <RouterLink :to="{ name: 'status' }" class="navbar-brand">
-          {{ program }}
-        </RouterLink>
-        <nav class="navbar-collapse">
+    <div v-else-if="session.data.value !== undefined" class="page">
+      <a class="skip-link visually-hidden-focusable" href="#main">{{ t("web.skip") }}</a>
+      <aside class="navbar navbar-vertical navbar-expand-lg d-none d-lg-flex" data-bs-theme="dark">
+        <div class="container-fluid">
+          <RouterLink :to="{ name: 'status' }" class="navbar-brand">
+            {{ program }}
+          </RouterLink>
+          <nav class="navbar-collapse">
+            <AppNav :admin="admin" />
+          </nav>
+        </div>
+      </aside>
+      <BOffcanvas
+        v-model="menu"
+        :title="program"
+        lazy
+        class="app-menu"
+      >
+        <nav class="navbar">
           <AppNav :admin="admin" />
         </nav>
+      </BOffcanvas>
+      <div class="page-wrapper">
+        <AppHeader
+          :program="program"
+          :account="session.data.value.account.name"
+          :theme="theme"
+          :busy="choice.busy.value"
+          @menu="menu = true"
+          @palette="palette = true"
+          @choose="choice.choose"
+        />
+        <main id="main" class="page-body">
+          <div class="container-xl">
+            <AppNotices />
+            <RouterView />
+          </div>
+        </main>
+        <AppFooter :program="program" :version="session.data.value.program.version" />
       </div>
-    </aside>
-    <BOffcanvas
-      v-model="menu"
-      :title="program"
-      lazy
-      class="app-menu"
-    >
-      <nav class="navbar">
-        <AppNav :admin="admin" />
-      </nav>
-    </BOffcanvas>
-    <div class="page-wrapper">
-      <AppHeader
-        :program="program"
-        :account="session.data.value.account.name"
-        :theme="theme"
-        :busy="choice.busy.value"
-        @menu="menu = true"
-        @palette="palette = true"
-        @choose="choice.choose"
-      />
-      <main id="main" class="page-body">
-        <div class="container-xl">
-          <AppNotices />
-          <RouterView />
-        </div>
-      </main>
-      <AppFooter :program="program" :version="session.data.value.program.version" />
+      <AppFeedback />
+      <CommandPalette v-model="palette" :entries="entries" />
+      <ShortcutHelp v-model="help" />
     </div>
-    <AppFeedback />
-    <CommandPalette v-model="palette" :entries="entries" />
-    <ShortcutHelp v-model="help" />
-  </div>
+  </MotionConfig>
 </template>

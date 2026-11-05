@@ -1,11 +1,12 @@
 // The tokens of ui.json for the charts (block charts, UI-11): ECharts draws into a canvas, which no stylesheet
 // reaches, so the colours and fonts come from the custom properties of the page (src/styles/_properties.scss) and are
-// read again when the theme changes, on <html> or on the device. The base of every chart: aria with its description
-// and decal patterns on (UI-14), tooltips drawn into the canvas instead of HTML with inline styles (SEC-08), and no
-// animation with reduced motion.
+// read again when the theme changes, on <html> or on the device. Series take the palette's colours in order. The
+// base of every chart: aria with its description and decal patterns on (UI-14), tooltips drawn into the canvas
+// instead of HTML with inline styles (SEC-08), and no animation with reduced motion.
 import { useMutationObserver, usePreferredDark, usePreferredReducedMotion } from "@vueuse/core";
 import type { EChartsOption } from "echarts";
 import { type ComputedRef, computed, ref } from "vue";
+import { PALETTE_SIZE } from "../components/tone";
 
 /** The tokens a chart uses. */
 export interface ChartTokens {
@@ -19,9 +20,11 @@ export interface ChartTokens {
   error: string;
   focus: string;
   font: string;
+  /** The palette of ui.json: the colours of series that name none of their own, in order. */
+  palette: readonly string[];
 }
 
-const NAMES: Readonly<Record<keyof ChartTokens, string>> = {
+const NAMES: Readonly<Record<Exclude<keyof ChartTokens, "palette">, string>> = {
   text: "--color-text",
   muted: "--color-muted",
   surface: "--color-surface",
@@ -41,7 +44,10 @@ export function readTokens(root: HTMLElement = document.documentElement): ChartT
     key,
     style.getPropertyValue(name).trim(),
   ]);
-  return Object.fromEntries(entries) as unknown as ChartTokens;
+  const palette = Array.from({ length: PALETTE_SIZE }, (_, index) =>
+    style.getPropertyValue(`--color-palette-${index + 1}`).trim(),
+  );
+  return { ...Object.fromEntries(entries), palette } as unknown as ChartTokens;
 }
 
 /** The tokens, read again whenever the theme of the page or of the device changes. */
@@ -75,6 +81,7 @@ export function baseOption(tokens: ChartTokens, still: boolean): EChartsOption {
     aria: { enabled: true, decal: { show: true } },
     animation: !still,
     backgroundColor: "transparent",
+    color: [...tokens.palette],
     textStyle: { color: tokens.text, fontFamily: tokens.font },
     legend: { textStyle: { color: tokens.text }, inactiveColor: tokens.border },
     tooltip: {

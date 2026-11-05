@@ -3,7 +3,7 @@
 The design tokens are the only source of the look. The build turns them into the stylesheet
 (frontend/build/tokens.ts checks them the same way); the program checks the file again at start and
 refuses an invalid one, before a user sees a broken page. The colors the interface puts on top of
-each other are checked for sufficient contrast; the style guide shows the result.
+each other are checked for sufficient contrast; the workbench shows the result (workbench.py).
 """
 
 import re
@@ -77,6 +77,8 @@ class Contrast:
         scheme: `light` or `dark`.
         ratio: The contrast ratio, from 1 to 21.
         minimum: The least ratio the pair needs.
+        front: The color in front, `#rrggbb`.
+        back: The color behind it; for a light shade the blend that gives the weaker contrast.
     """
 
     foreground: str
@@ -84,6 +86,8 @@ class Contrast:
     scheme: str
     ratio: float
     minimum: float
+    front: str
+    back: str
 
     @property
     def sufficient(self) -> bool:
@@ -141,24 +145,29 @@ def contrasts(theme: Theme) -> list[Contrast]:
     if theme.dark:
         schemes.append(("dark", {**theme.tokens, **theme.dark}))
     return [
-        Contrast(front, back, scheme, ratio, minimum)
+        Contrast(front, back, scheme, contrast(values[front], color), minimum, values[front], color)
         for scheme, values in schemes
         for front, back, minimum in CHECKED
-        if (ratio := _contrast_in(values, front, back)) is not None
+        if (color := _behind(values, front, back)) is not None
     ]
 
 
-def _contrast_in(values: Mapping[str, str], front: str, back: str) -> float | None:
-    """The contrast of two tokens, `back` possibly a light shade; None when a token is missing."""
+def _behind(values: Mapping[str, str], front: str, back: str) -> str | None:
+    """The color behind `front`; None when a token is missing.
+
+    That is the token `back`, or for a light shade its blend over the background or the surface,
+    whichever gives the weaker contrast.
+    """
     if front not in values:
         return None
     if back in values:
-        return contrast(values[front], values[back])
+        return values[back]
     color = values.get(back.removesuffix(LIGHT))
     behind = [values[name] for name in ("color-background", "color-surface") if name in values]
     if not back.endswith(LIGHT) or color is None or not behind:
         return None
-    return min(contrast(values[front], _shade(color, under)) for under in behind)
+    shades = (_shade(color, under) for under in behind)
+    return min(shades, key=lambda shade: contrast(values[front], shade))
 
 
 def _shade(color: str, behind: str) -> str:

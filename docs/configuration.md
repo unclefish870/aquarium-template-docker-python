@@ -12,7 +12,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `config/settings/settings.xml` | the settings users change: type, default, limits, who changes them, label, environment variable; checked against `settings.xsd` | the developer | replaced |
 | `config/backend/logging.yaml` | log format and handlers | the developer | replaced |
 | `config/frontend/i18n/<language>.json` | every text users see | the developer, translators | replaced |
-| `config/frontend/ui.json` | the look of the web interface: colors (light and dark), spacing, radius, shadow, durations, blur and fonts as design tokens, built into the stylesheet (a change needs `scripts/vue.py build` or a new image) and checked at start; the dev container shows all of them on `/styleguide` | the developer | replaced | |
+| `config/frontend/ui.json` | the look of the web interface: colors (light and dark), spacing, radius, shadow, durations, blur, easing, the values of motion and effects, and fonts as design tokens, built into the stylesheet (a change needs `scripts/vue.py build` or a new image) and checked at start; the dev container shows all of them in the workbench `/app/styleguide` | the developer | replaced | |
 | `pyproject.toml`, `config/build/*.toml` | name, version, build | the developer | replaced |
 | `data/migrations/program/*.sql` | the schema of the program database, step by step | the developer | replaced; pending steps run at the next start, after a backup | |
 | `data/migrations/reference/*.sql`, `data/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | <!-- aquarium:block reference-db --> |

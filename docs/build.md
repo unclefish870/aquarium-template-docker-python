@@ -252,7 +252,7 @@ scripts), then runs the command:
 
 | Command | What it does |
 | --- | --- |
-| `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them |
+| `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them, and writes a Brotli and a gzip copy beside each file they make smaller |
 | `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
 | `scripts/dev scripts/vue.py check` | ESLint and `vue-tsc`; part of the fast gates, and of a commit that changes `frontend/` |
 | `scripts/dev scripts/vue.py test` | Vitest; part of the full gates |
@@ -278,6 +278,15 @@ refuses `data:` addresses. `icons.svg` holds the Lucide icons that the page temp
 `{% icon "name" %}` (`frontend/build/icons.ts`). The app takes the texts under `offline` of every i18n file into its
 build (`frontend/src/app/connection.ts`): it needs them to say that the program cannot be reached, when the API
 cannot deliver texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page.
+
+After Vite, `build` compresses every file of the build with Brotli and gzip (`.br` and `.gz` beside it, kept only when
+at least 5% smaller; pictures other than SVG, fonts and archives are left as they are). WhiteNoise sends Brotli, else
+gzip, as the browser accepts, with `Content-Encoding` and `Vary: Accept-Encoding`, and the file itself to any other browser, so a request
+costs no compression. The image's `build` stage compresses `static/vendor/` (htmx) the same way.
+
+Only a build in the dev container holds the workbench `/app/styleguide` and its development packages (Faker, Color.js):
+`vite.config.ts` sets `__WORKBENCH__` from `AQUARIUM_DEV_CONTAINER`, and the image's `frontend` stage builds without
+it. Faker and Color.js get chunks of their own, which only the workbench loads.
 <!-- aquarium:begin block installable-app -->
 
 With the installable app, `frontend/build/installable-app.ts` adds the service worker, which vite-plugin-pwa writes with

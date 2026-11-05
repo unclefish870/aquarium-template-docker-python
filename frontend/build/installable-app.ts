@@ -45,6 +45,10 @@ export function serviceWorker(base: string, app: string): Parameters<typeof Vite
       globIgnores: [
         // The Django pages' script: those pages always come from the server.
         "pages-*.js",
+        // The workbench and its development packages, only in a build of the dev container (UI-12): never offline.
+        "workbench-*",
+        "WorkbenchView-*",
+        "vendor~WorkbenchView-*",
         // Swagger UI, 1.5 MB that only the API page loads, with the images of its stylesheet (data-urls.ts names
         // them after it); it comes from the network then.
         "swagger-*", // aquarium:block api-docs

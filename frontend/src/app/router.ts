@@ -51,6 +51,7 @@ declare module "vue-router" {
       // aquarium:begin block api-docs
       api: RouteRecordInfo<"api", "/admin/api", NoParams, NoParams>;
       // aquarium:end block api-docs
+      styleguide: RouteRecordInfo<"styleguide", "/styleguide", NoParams, NoParams>;
     };
   }
 
@@ -189,6 +190,17 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         meta: { title: "vue.api.title", admin: true, area: "admin" },
       },
       // aquarium:end block api-docs
+      // The workbench (UI-12), only in a build of the dev container, whose server answers its address too.
+      ...(__WORKBENCH__
+        ? [
+            {
+              path: "/styleguide",
+              name: "styleguide" as const,
+              component: () => import("../workbench/WorkbenchView.vue"),
+              meta: { title: "vue.workbench.title" },
+            },
+          ]
+        : []),
       { path: "/:unknown(.*)*", redirect: { name: "status" } },
     ],
   });

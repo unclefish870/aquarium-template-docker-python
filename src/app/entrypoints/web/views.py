@@ -1,18 +1,16 @@
 """The pages `/health`, `/metrics`, `/llms.txt` and settings; sign-in: sign_in.py.
 
-Every page calls the use cases of the wired program, the same ones the CLI calls (CLI-01); what the
-settings page shows is in web/pages.py. Administrators (`is_staff`) change settings; everyone
-signed in changes their own password. Status, jobs, schedules and backups are pages of the Vue
-app (UI-13).
+Every page calls the use cases of the wired program, the same ones the CLI calls (CLI-01).
+Administrators (`is_staff`) change settings; everyone signed in changes their own password.
+Status, jobs, schedules and backups are pages of the Vue app (UI-13).
 """
 
 import logging
 
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
-from django.shortcuts import redirect, render
+from django.http import HttpRequest, HttpResponse, HttpResponseBase
+from django.shortcuts import redirect
 from django.views.decorators.http import require_safe
 
-from app.entrypoints.web import pages as shared
 from app.entrypoints.web.llms import llms_txt
 from app.entrypoints.web.metrics import CONTENT_TYPE as METRICS_TYPE
 from app.entrypoints.web.metrics import metrics_text
@@ -57,15 +55,6 @@ def llms(request: HttpRequest) -> HttpResponse:
     web = site(request)
     text = llms_txt(web.app.program, web.app.commands, web.translator)
     return HttpResponse(text, content_type="text/plain")
-
-
-@require_safe
-def styleguide(request: HttpRequest) -> HttpResponse:
-    """Every token and every component (UI-12); only in development mode, else 404."""
-    web = site(request)
-    if not web.app.paths.development:
-        raise Http404
-    return render(request, "pages/styleguide.html", shared.styleguide_page(web))
 
 
 @require_safe

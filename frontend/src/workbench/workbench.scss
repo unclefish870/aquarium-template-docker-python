@@ -1,0 +1,94 @@
+// The workbench (UI-12) on the tokens of ui.json: the contents stay in view beside the sections on a wide screen, and
+// an example drawn in both schemes sits in a pane of each, with the scheme's background and text, so that light and
+// dark compare side by side whatever the page's own scheme is.
+
+.workbench-contents {
+  position: sticky;
+  top: calc(var(--space) * 4);
+  max-height: calc(100vh - var(--space) * 6);
+  overflow-y: auto;
+}
+
+.workbench-pane {
+  height: 100%;
+  padding: var(--space);
+  color: var(--color-text);
+  background: var(--color-background);
+  border: var(--line) solid var(--color-border);
+  border-radius: var(--radius);
+
+  &[data-bs-theme="light"] {
+    color-scheme: light;
+  }
+
+  &[data-bs-theme="dark"] {
+    color-scheme: dark;
+  }
+}
+
+// A colour's box in the tables of tokens and contrast; the colour comes from its value.
+.workbench-swatch {
+  display: inline-block;
+  width: calc(var(--space) * 2);
+  height: var(--space);
+  vertical-align: middle;
+  border: var(--line) solid var(--color-control);
+  border-radius: var(--radius);
+}
+
+// A pair's sample: "Aa" in the front colour on the back colour.
+.workbench-sample {
+  display: inline-block;
+  min-width: calc(var(--space) * 3);
+  padding: 0 calc(var(--space) / 2);
+  text-align: center;
+  border: var(--line) solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+// The long list's frame: a fixed height that scrolls, its rows at the places TanStack Virtual gives them.
+.workbench-virtual {
+  height: 16rem;
+  overflow-y: auto;
+  border: var(--line) solid var(--color-border);
+  border-radius: var(--radius);
+
+  &:focus-visible {
+    outline: var(--outline) solid var(--color-focus);
+  }
+}
+
+.workbench-virtual-body {
+  position: relative;
+}
+
+.workbench-virtual-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2rem;
+  padding: 0 var(--space);
+  line-height: 2rem;
+}
+
+// The track of the motion example: a knob on it is pulled sideways and springs back to the middle.
+.workbench-track {
+  display: flex;
+  justify-content: center;
+  padding: var(--space);
+  background: var(--color-background);
+  border: var(--line) dashed var(--color-border);
+  border-radius: var(--radius-pill);
+}
+
+.workbench-knob {
+  padding: calc(var(--space) / 2) var(--space);
+  color: var(--color-accent-text);
+  cursor: grab;
+  user-select: none;
+  background: var(--color-accent);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow);
+  touch-action: pan-y;
+}

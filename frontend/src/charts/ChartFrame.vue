@@ -31,7 +31,14 @@ const table = ref(false);
 /** The parts of an axis the base styles; a chart's own part, such as a label's formatter, keeps the base's colour. */
 const AXIS_PARTS = ["axisLine", "axisTick", "axisLabel", "splitLine", "nameTextStyle"];
 
-/** The base and the chart's option, the chart's winning, axes merged one by one and part by part. */
+/** Whether the chart has more than one series; a single one is named by the caption, and needs no legend. */
+function several(option: EChartsOption): boolean {
+  const series = option.series;
+  return Array.isArray(series) && series.length > 1;
+}
+
+/** The base and the chart's option, the chart's winning, axes merged one by one and part by part. A legend shows
+ * only for several series, at the top unless the chart places it, never over the axis below. */
 const merged = computed<EChartsOption>(() => {
   const base = baseOption(tokens.value, still.value);
   const own = props.option(tokens.value);
@@ -50,7 +57,7 @@ const merged = computed<EChartsOption>(() => {
   return {
     ...base,
     ...own,
-    legend: { ...(base.legend as object), ...(own.legend as object) },
+    legend: { show: several(own), top: 0, ...(base.legend as object), ...(own.legend as object) },
     tooltip: { ...(base.tooltip as object), ...(own.tooltip as object) },
     xAxis: axes("xAxis"),
     yAxis: axes("yAxis"),

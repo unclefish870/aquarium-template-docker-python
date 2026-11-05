@@ -32,8 +32,8 @@ case.
 
 **Rule.** Every tool of the package has one row: purpose, tool, rule of use (when it is used), not for (when it is
 explicitly not used), and kind: **base** (always present, never pruned) or a **building block** (shipped and tested,
-removed when the program does not use it; BLK-02, STK-03). Every tool also has a section in the workbench (UI-12) and
-tests.
+removed when the program does not use it; BLK-02, STK-03). Every tool has tests, and every tool of the interface with
+a visible part a section in the workbench (UI-12).
 
 **Operation and backend**
 
@@ -45,7 +45,7 @@ tests.
 | Processes | one container; `serve` is PID 1 and supervises the web server and the worker process (UI-02) | the processes talk only through the database | base |
 | HTTP server | Granian (WSGI) (UI-02) | 2–4 workers by measured cores, up to 32 threads each | base |
 | Web framework | Django (UI-04) | its ORM only for accounts, sessions and sign-in protection | base |
-| Static files | WhiteNoise | hashed names `immutable`, `index.html` `no-cache` (UI-10) | base |
+| Static files | WhiteNoise, with Brotli and gzip copies written at build (`scripts/vue.py build`, the image's `build` stage) | hashed names `immutable`, `index.html` `no-store` (UI-10); never compressed per request | base |
 | Commands | the command catalog (CLI-02) | single source for CLI, API, MCP, schedules and the command palette | base |
 | HTTP API | generated from the catalog, `/api/v1/`, OpenAPI (UI-18) | long-running commands are jobs | base |
 | Generated code | own generator from the catalog: OpenAPI, TypeScript types, client, Zod schemas, query keys (UI-18) | not for hand-written endpoints without schema | base |
@@ -74,6 +74,7 @@ tests.
 | Program interface | Vue 3, TypeScript, Vue Router with typed routes, Pinia (UI-05) | Pinia only for interface state | base |
 | Build | Vite (UI-10) | hashed names and manifest; `dev` with hot reload in development | base |
 | Styling | Tabler's Sass with the Bootstrap 5.3 it ships, tokens from `ui.json` at build (UI-06, UI-11) | only the parts in `frontend/src/styles/_tabler.scss`; never Tabler's or Bootstrap's JavaScript, Tabler's icons, extra stylesheets or theme settings; utilities only for spacing, alignment and grid | base |
+| Modern finish | the modern layer `frontend/src/styles/_modern.scss` on tokens (UI-11): glass, lifting and pressing, gradient frame, shimmer, dot grid, stacked toasts | an effect it lacks comes in by STK-06: built on tokens in a partial of the program's own, else the smallest maintained tool | base |
 | Layout | Tabler's vertical sidebar, header, page header and body and footer as the app's frame (`frontend/src/app/frame/`); every view starts with `PageHeader` | no other of Tabler's layouts | base |
 | Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free licence, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
 | Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | own components only where neither has one | base |
@@ -85,21 +86,23 @@ tests.
 | Behaviour | VueUse 14.2 `core`; `integrations` only for `useSortable` and what BootstrapVueNext needs (UI-09) | `useFetch`, `useAxios`, `useEventSource` never; `useStorage` only for device comfort | base |
 | Code and longer text | CodeMirror 6 in the own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
 | Password strength | zxcvbn-ts with the common and German dictionaries, loaded on use (`PasswordStrength`) | a hint while one types; the server's password rules decide | base |
-| Motion | AutoAnimate for lists, Vue `<Transition>` for single elements, Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter) | off with `prefers-reduced-motion` | base |
+| Motion | AutoAnimate for lists; CSS for a single element (Vue `<Transition>` to fade in and out, a change of colour or opacity, lifting and pressing on `ease-spring`); motion-v (`frontend/src/components/motion.ts`) only for motion on the spring: an element that comes and goes moving (`AnimatePresence` with `exit`), or is pulled and springs back; Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter) | off with `prefers-reduced-motion` (`MotionConfig` around the app); never motion-v's `mode="popLayout"` or `AnimateView`, which write a `<style>` element | base |
 | Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on the error and maintenance pages | the only icon set | base |
 | Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
 | Keyboard navigation | command palette (Ctrl+K) from the views of the router, the catalog's commands they offer and the frame's actions, filtered by permission; shortcuts registered in one place, help with `?` | a command with arguments opens its view, the palette never runs it | base |
 | Theme | light, dark or system per account, stored on the server (`edit preference`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
 | Connection and new versions | the notice "no connection, reconnecting" while `/health` does not answer, and "new version, reload" when the session reports another version | never an automatic reload | base |
+| Tabs in step | a `BroadcastChannel` between the app's tabs of one browser (UI-05) | signing out and a changed preference reach the other tabs at once; a browser without it keeps the poll | base |
 | Loading state | skeletons: `SkeletonLines` on Bootstrap's placeholders | no spinners for page content | base |
 | Avatars | initials on a colour of the palette of `ui.json`: `InitialsAvatar`, `AvatarStack` | no pictures | base |
 | Installable app | web app manifest with icons and shortcuts; service worker from vite-plugin-pwa (Workbox) | only the app's shell: the build's files, and the page from the server first (its CSP nonce), the last one kept for offline; never API, sign-in or error pages; a new version on the user's reload; no Web Push; no second service worker | building block `installable-app` |
 | Date, time, colour, range input | native `<input>` elements | no picker library | base |
-| Contrast | measured in the browser over the workbench; start check of `ui.json` (UI-14) | – | base |
-| Workbench | the style guide `/app/styleguide`, development mode only (UI-12) | – | base |
+| Contrast | measured in the browser over the workbench, WCAG's ratio and APCA's Lc with Color.js; start check of `ui.json` (UI-14) | WCAG is the gate, APCA advises | base |
+| Workbench | the style guide `/app/styleguide`, only in a development build, with its data from `GET /api/v1/workbench` (UI-12) | never in the image's bundle | base |
+| Demo data | Faker with a fixed seed and reference date, development only (UI-12) | only for the workbench's examples and tests; never in program code or the image | base |
 | Charts | Apache ECharts with vue-echarts | every chart | building block `charts` |
-| Sorting by drag and drop | `useSortable` with sortablejs | always with a keyboard alternative | building block `sortable` |
+| Putting a list in order | `SortableList` on `useSortable` with SortableJS: dragged by a handle, the same with Space and the arrow keys, every step announced (UI-14) | an order the user decides that matters; not for sorting by a column, which is the table's | building block `sortable` |
 | Arrangeable dashboard | GridStack inside one wrapper component | layout per user on the server | building block `dashboard` |
 | Resizable panes | splitpanes | list and detail, log and controls | building block `panes` |
 | Log and output view | ansi_up inside TanStack Virtual | display only, never an interactive shell | building block `logview` |
@@ -143,8 +146,8 @@ carry charts, drag and drop and a dashboard it never uses.
 
 ## STK-03 Base and building blocks; the workbench proves every tool
 
-**Rule.** Every tool of the package is shipped, has a section in the workbench (UI-12) showing it with its rule of use,
-and is tested there (CSP, keyboard, labels, contrast in light and dark). The template's own pages use the base and,
+**Rule.** Every tool of the package is shipped and tested; every tool with a visible part has a section in the
+workbench (UI-12) showing it with its rule of use, and is tested there (CSP, keyboard, labels, contrast in light and dark). The template's own pages use the base and,
 where it fits, building blocks (`charts` on the status page, `tour` and `confetti` after setup, `two-factor` at
 sign-in, `logview` for job output). In planning, the agent records which building blocks the program needs
 (`building_blocks`, PLN-05); the setup step removes the others (SET-03), and the closing milestone removes those that

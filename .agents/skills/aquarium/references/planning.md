@@ -415,28 +415,48 @@ inbox may hold the user's only copy.
 
 ## PLN-16 Design phase
 
-**Rule.** Before the first screen of the Vue app is implemented, a design phase comes:
+**Rule.** Before the first screen of the Vue app is implemented, a design phase comes. The look the template ships is
+a sample design, only the starting value (UI-11); every program gets its own.
 
 1. Capture the user's style: wishes, examples, material in `inbox/`; when converting, the screenshots of the old
-   interface (CNV-02).
-2. Build two to three design directions as clickable prototypes in the playground (`playground/design/`, PLN-20), with
-   Bootstrap and the tokens (UI-06, UI-11).
-3. The user chooses one. The design direction is a preference: the directions are shown side by side as equals,
-   without a recommendation (PRI-09).
-4. Record the result in `records/design/`: the directions with screenshots, the choice and its reason.
-5. Write the design tokens into `ui.json`.
-6. Check the workbench (UI-12) with the new tokens, including the contrast measurement (UI-14).
-7. Then implement the interface; the prototypes are deleted with the playground topic.
+   interface (CNV-02). Ask whether the user brings a model or a finished design.
+2. Build the design as clickable prototypes in the playground (`playground/design/`, PLN-20), by one of three cases:
+   - **no model:** two to three directions; the user chooses one. The design direction is a preference: the
+     directions are shown side by side as equals, without a recommendation (PRI-09);
+   - **a model** (another program, a screenshot, a brand): one direction close to the model;
+   - **a finished design** of the user (drafts, a style guide): one prototype that rebuilds it as faithfully as
+     possible; a conversion keeps the old look this way (CNV-03).
+3. **Only with the package's means:** the tokens of `ui.json`, Tabler's approved parts, the template's components, the
+   tools of the package and own partials on tokens (UI-06, UI-11); never another library or a second way for
+   something the package covers (STK-05). What the package does not cover, an effect for instance, is added by STK-06:
+   built on tokens in a partial of the program's own, else the smallest maintained tool (UI-11).
+4. **Where a rule stands in the way** of an exact rebuild (contrast of 4.5:1 and 3:1, the CSP, accessibility, Lucide
+   as the only icon set), the agent takes the nearest allowed solution (a colour changed in lightness only, the most
+   similar Lucide icon), tells the user with the reason and records it.
+5. **Fonts:** Geist and Geist Mono are only the template's default. The agent asks which fonts the program uses,
+   recommending the default or the model's fonts; another font comes in by the rules of STK-02: self-hosted, under a
+   free licence (LIC-02), only the character sets the program's languages need, named in the tokens `font` and
+   `font-mono`, shown in the workbench, never from a font service.
+6. Record the result in `records/design/`: the directions or the model with screenshots, the choice and its reason,
+   and every deviation of item 4.
+7. Write the design tokens into `ui.json`.
+8. Check the workbench (UI-12) with the new tokens, including the contrast measurement (UI-14).
+9. Then implement the interface; the prototypes are deleted with the playground topic.
 
 The design phase is a planned step of the plan and also confirms which building blocks of the interface the program
 needs (BLK-04). The prototypes are playground code, never product code (PLN-14). Playwright lets the assistant see,
 test and check the accessibility of the interface.
 
 **Why.** Users judge an interface by seeing and clicking it, not by reading about it. Choosing between concrete
-directions early is cheaper than reworking a finished interface.
+directions early is cheaper than reworking a finished interface. A user who already has a look in mind wants that
+look, not a choice; building it with the package's means keeps the program maintainable, and naming every place where
+a rule wins keeps the result honest.
 
 **Rejected alternatives.** "Describe the design in words and build it": the user sees it for the first time when
-changing it is expensive. "One prototype only": the user has nothing to compare it with.
+changing it is expensive. "One prototype only, without a model": the user has nothing to compare it with. "Keep the
+sample design": every program would look the same. "Copy a model with its own CSS, framework or icons": a second
+styling system beside the package (STK-05). "Silently bend a rule to match the model": contrast or the CSP would be
+lost without the user knowing.
 
 **Applies when.** Every new program, and conversions whose interface is rebuilt.
 ---

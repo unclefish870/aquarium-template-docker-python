@@ -1,13 +1,13 @@
 // The tokens of ui.json as custom properties (UI-11): the light values on :root, the dark colours in the dark colour
 // mode, which follows the account's theme and, without one, the device's setting (build/styles.ts). Tabler reads its
 // colours, surfaces, borders and focus ring from its own custom properties; here they take the tokens, on every
-// element with a colour mode of its own too, so that a dark sidebar in a light page gets the dark ones. A swatch
-// class per colour lets the style guide show it without an inline style (SEC-08).
-@use "sass:string";
+// element with a colour mode of its own too, so that a dark sidebar in a light page gets the dark ones, and a light
+// example in the workbench (UI-12) beside a dark one gets the light ones.
 @use "aquarium:tokens" as t;
 @use "config" as tb;
 
-:root {
+:root,
+[data-bs-theme="light"] {
   @each $name, $value in t.$light {
     --#{$name}: #{$value};
   }
@@ -23,6 +23,9 @@
 
   --bs-body-color-rgb: #{tb.to-rgb(t.$dark-color-text)};
   --bs-body-bg-rgb: #{tb.to-rgb(t.$dark-color-background)};
+  // Tabler's dark headings `inherit` the custom property, which in a dark part of a light page (the sidebar, a
+  // workbench pane) is the light page's dark heading colour; they take the text colour, as on a dark page.
+  --bs-heading-color: var(--color-text);
 }
 
 :root,
@@ -46,24 +49,10 @@
   --bs-bg-surface: var(--color-surface);
   --bs-border-color: var(--color-border);
   --bs-link-color: var(--color-accent);
+  --bs-form-valid-color: var(--color-ok);
+  --bs-form-valid-border-color: var(--color-ok);
+  --bs-form-invalid-color: var(--color-error);
+  --bs-form-invalid-border-color: var(--color-error);
   --bs-focus-ring-color: var(--color-focus);
   --bs-focus-ring-width: var(--outline);
-}
-
-// The box of a swatch in the style guide (UI-12), filled by its colour's class.
-.swatch {
-  display: inline-block;
-  width: calc(var(--space) * 2);
-  height: var(--space);
-  vertical-align: middle;
-  border: var(--line) solid var(--color-control);
-  border-radius: var(--radius);
-}
-
-@each $name, $value in t.$light {
-  @if string.index($name, "color-") == 1 {
-    .swatch-#{$name} {
-      background: var(--#{$name});
-    }
-  }
 }

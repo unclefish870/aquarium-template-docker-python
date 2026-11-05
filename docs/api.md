@@ -129,7 +129,9 @@ mode; the Vue app reads it first. `GET /api/v1/settings/definition` returns the 
 (`config/settings/settings.xml`) as JSON, made from the definition on every call: the settings and account pages
 build their fields from it. `GET /api/v1/about` (every account) returns what the page "About" shows: the program's
 name, version, description, repository and license, the Aquarium template it is built with, Python, the architecture
-and the banner (`src/app/banner.txt`).
+and the banner (`src/app/banner.txt`). `GET /api/v1/workbench` answers only in development mode, behind the sign-in:
+the design tokens in light and dark and the checked contrast pairs for the workbench `/app/styleguide`; elsewhere
+it answers `404`.
 
 ## Web vitals
 

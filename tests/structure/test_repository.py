@@ -306,7 +306,8 @@ def test_output_and_parsers_stay_in_their_module(allowed: set[str], names: set[s
 def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> None:
     """UI-18: no JSON endpoint without a schema. Only the API answers JSON, its sign-in calls for
     the islands included; the integration test `test_every_json_endpoint_is_in_the_openapi_document`
-    matches its addresses and the document.
+    matches its addresses and the document. The workbench's data (UI-12) is one of them, though it
+    answers only in development mode.
     """
     allowed = {
         "src/app/entrypoints/web/api.py",
@@ -324,7 +325,7 @@ _LINT_CODE = re.compile(r"noqa: [A-Z0-9, ]*\bE\d{3}\b|\"E\d{3}\"")
 
 def test_django_renders_only_the_islands_the_error_pages_and_the_maintenance_page() -> None:
     """UI-03: everything else is the Vue app. `vue_app.html` stands in for the app's page before
-    the first build; the style guide still has a page of its own until the workbench shows it."""
+    the first build; the workbench is a view of the app (UI-12)."""
     templates = ROOT / "src" / "app" / "entrypoints" / "web" / "templates" / "pages"
     found = sorted(str(path.relative_to(templates)) for path in templates.rglob("*.html"))
     assert found == [
@@ -333,7 +334,6 @@ def test_django_renders_only_the_islands_the_error_pages_and_the_maintenance_pag
         "island.html",
         "maintenance.html",
         "panel.html",
-        "styleguide.html",
         "vue_app.html",
     ]
 

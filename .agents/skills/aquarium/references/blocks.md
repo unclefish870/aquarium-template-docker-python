@@ -55,7 +55,7 @@ stay; the agent recommends from the confirmed requirements.
 | `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |
 | `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in island and in the account | the user chooses two-factor sign-in (`two_factor`) |
 | `charts` | Apache ECharts with vue-echarts, imported per chart type, the canvas renderer and tooltips drawn into it (CSP, SEC-08), theme from `ui.json` in light and dark, `aria` and `decal` on, the data also as a table (UI-14), NOTICE in the license collection, the charts of the status page (UI-13) | the program shows charts |
-| `sortable` | sorting by drag and drop with `useSortable` and sortablejs | the program has lists the user orders |
+| `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | the program has lists the user orders |
 | `dashboard` | an arrangeable dashboard with GridStack in one wrapper component, layout per user | the user arranges tiles |
 | `panes` | resizable panes with splitpanes | screens with list and detail or log and controls side by side |
 | `logview` | log and output view with ansi_up inside TanStack Virtual: colours as classes on the tokens of `ui.json`, never HTML or inline styles, display only; a job's output on its page | the program shows tool or job output |

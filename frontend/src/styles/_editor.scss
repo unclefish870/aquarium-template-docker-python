@@ -3,9 +3,12 @@
 // they win over it. Highlighting comes by class (`tok-*`), each kind of token in a colour of the tokens; the start
 // check holds the status colours to 4.5:1 on the surface (UI-14).
 
-// Changed lines take a tint of the status colours.
-$added-bg: color-mix(in srgb, var(--color-ok) 16%, transparent);
-$removed-bg: color-mix(in srgb, var(--color-error) 14%, transparent);
+// Changed lines take a light tint of the status colours: the tokens' colours stand little above 4.5:1 on the surface,
+// and keep it only on a tint this light (UI-14). The changed words in them take a stronger one, with the text's colour.
+$added-bg: color-mix(in srgb, var(--color-ok) 8%, transparent);
+$removed-bg: color-mix(in srgb, var(--color-error) 8%, transparent);
+$added-words-bg: color-mix(in srgb, var(--color-ok) 20%, transparent);
+$removed-words-bg: color-mix(in srgb, var(--color-error) 20%, transparent);
 
 .code-editor {
   border: var(--line) solid var(--color-control);
@@ -164,13 +167,13 @@ $removed-bg: color-mix(in srgb, var(--color-error) 14%, transparent);
   .cm-changedText,
   .cm-merge-b .cm-changedText,
   .cm-insertedLine {
-    background: color-mix(in srgb, var(--color-ok) 30%, transparent);
+    background: $added-words-bg;
   }
 
   .cm-merge-a .cm-changedText,
   .cm-deletedChunk .cm-deletedText,
   .cm-deletedLine del {
-    background: color-mix(in srgb, var(--color-error) 28%, transparent);
+    background: $removed-words-bg;
     text-decoration: line-through;
   }
 
@@ -234,12 +237,13 @@ $removed-bg: color-mix(in srgb, var(--color-error) 14%, transparent);
     color: var(--color-info);
   }
 
+  // Not a colour of the palette: none keeps 4.5:1 on the tint of a changed line.
   .tok-typeName,
   .tok-className,
   .tok-namespace,
   .tok-macroName,
   .tok-meta {
-    color: var(--color-palette-3);
+    font-weight: 600;
   }
 
   .tok-comment,
@@ -270,10 +274,34 @@ $removed-bg: color-mix(in srgb, var(--color-error) 14%, transparent);
     color: var(--color-accent);
     text-decoration: underline;
   }
+
+  // The changed words in the text's colour, whatever kind of token they are: on their tint no token's colour keeps
+  // 4.5:1. After the highlighting, so that it wins over it.
+  .cm-changedText,
+  .cm-insertedLine,
+  .cm-deletedChunk .cm-deletedText,
+  .cm-deletedLine del {
+    &,
+    & * {
+      color: var(--color-text);
+    }
+  }
 }
 
-// A short value before and after, in the text's line.
+// A short value before and after, in the text's line. Each changed part is a small rounded field of its own, and a
+// removed part right before an added one keeps a gap to it, so that "0" and "30" never read as "030".
 .word-diff {
+  del,
+  ins {
+    padding: 0 0.15em;
+    border-radius: var(--radius-sm);
+  }
+
+  del + ins,
+  ins + del {
+    margin-inline-start: 0.2em;
+  }
+
   del {
     color: var(--color-error);
     background-color: color-mix(in srgb, var(--color-error) 12%, transparent);
