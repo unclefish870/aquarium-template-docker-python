@@ -15,7 +15,7 @@ from app.modules.accounts import (
     Preferences,
     Theme,
 )
-from app.modules.accounts.adapters.setting_preferences import SettingPreferences
+from app.modules.accounts.adapters.setting_preferences import Described, SettingPreferences
 from app.modules.accounts.domain.account import checked_name
 from conftest import logged
 from fakes.accounts import InMemoryAccountStore, InMemoryPreferences
@@ -207,13 +207,20 @@ def test_preferences_are_the_accounts_settings_and_inherit_from_its_role() -> No
     settings = FakeSettingsRepository({"ui.language": "en", "ui.theme": "system"})
     settings.store("ui.theme", "dark", scope="role", subject="user")
     forgotten: list[str] = []
+    reads: list[str] = []
+
+    def read(name: str) -> dict[str, Described]:
+        reads.append(name)
+        return {entry.key: entry for entry in settings.entries("user", name)}
+
     preferences = SettingPreferences(
-        lambda name, key: settings.describe(key, "user", name),
+        read,
         lambda name, key, value: settings.store(key, value, scope="user", subject=name),
         lambda name, key: settings.remove(key, scope="user", subject=name),
         forgotten.append,
     )
     assert preferences.get("anna") == Preferences(Theme.DARK, "en")  # from the role
+    assert reads == ["anna"]  # every request asks: one read for both
     assert preferences.own("anna") == frozenset()
     preferences.put("anna", Preferences(Theme.DARK, "de"))
     assert settings.values[("user", "anna")] == {"ui.language": "de"}  # only what differs

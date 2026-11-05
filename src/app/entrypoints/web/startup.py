@@ -80,18 +80,23 @@ def prepare(
     return None
 
 
-def ready(app: Application, secret_key: str, before_migration: Callable[[], object] | None) -> None:
+def ready(
+    app: Application,
+    secret_key: Callable[[], str],
+    before_migration: Callable[[], object] | None,
+) -> None:
     """Sets Django up for commands that use the accounts, unless it is set up for this program.
 
     `serve` and its web workers set Django up at their start; the CLI does it here, at the first
     user command, so that `new user` and the others work without `serve`. In the worker process
-    the schedules' thread and the clean-up may ask at once; the lock lets one set it up.
+    the schedules' thread and the clean-up may ask at once; the lock lets one set it up. Every
+    request asks too, so the key is fetched only when Django is set up.
     """
     with _READY:
         if settings.configured and settings.DATABASES["default"]["NAME"] == str(app.paths.web_db):
             tasks.install(app.queue)
             return
-        prepare(app, secret_key, before_migration)
+        prepare(app, secret_key(), before_migration)
 
 
 def migrate_restored() -> None:

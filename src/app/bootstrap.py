@@ -911,7 +911,7 @@ def _migrate(parts: _Parts, update: ProgramUpdate, before: Callable[[], object] 
 def _preferences(settings: SqliteSettingsRepository) -> setting_preferences.SettingPreferences:
     """The preferences of the accounts as their settings of scope `user` (FMT-07, UI-08)."""
     return setting_preferences.SettingPreferences(
-        lambda name, key: settings.describe(key, "user", name),
+        lambda name: {entry.key: entry for entry in settings.entries("user", name)},
         lambda name, key, value: settings.store(key, value, scope="user", subject=name),
         lambda name, key: settings.remove(key, scope="user", subject=name),
         settings.forget,

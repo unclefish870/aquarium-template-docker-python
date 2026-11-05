@@ -130,15 +130,28 @@ def secret_key(from_secret: str | None, path: Path) -> bytes:
                 detail=f"the key needs at least {MIN_SECRET_KEY} characters",
             )
         return from_secret.encode()
+    key = _stored_key(path)  # every request asks: read, write only at the first start
+    if key is not None:
+        return key
     try:
         with atomic_file(path, mode=0o640, exclusive=True) as file:
             file.write(secrets.token_hex(32).encode())
     except FileExistsError:
-        pass  # generated at an earlier start, or just now by another process
+        pass  # generated just now by another process
     except OSError as error:
         raise ConfigError("config_invalid", file=str(path), detail=str(error)) from error
+    key = _stored_key(path)
+    if key is None:
+        raise ConfigError("config_invalid", file=str(path), detail="the key file disappeared")
+    return key
+
+
+def _stored_key(path: Path) -> bytes | None:
+    """The key in the file; `None` if there is no file yet."""
     try:
         key = path.read_bytes().strip()
+    except FileNotFoundError:
+        return None
     except OSError as error:
         raise ConfigError("config_invalid", file=str(path), detail=str(error)) from error
     if not key:

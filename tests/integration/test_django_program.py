@@ -593,6 +593,19 @@ def test_a_fresh_database_is_migrated_without_a_backup(paths: AppPaths) -> None:
     assert paths.web_db.exists()
 
 
+def test_a_set_up_django_is_ready_without_fetching_the_secret_key(
+    web: WebFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every request asks whether Django is ready; the key is needed only to set it up."""
+    browser = web()
+
+    def fetched(*_: object) -> bytes:
+        raise AssertionError("the secret key was fetched")
+
+    monkeypatch.setattr("app.entrypoints.web.interface.secret_key", fetched)
+    DjangoInterface().ready(browser.site.app)
+
+
 def test_a_browser_that_was_too_slow_for_the_first_account_goes_to_the_login(
     web: WebFactory,
 ) -> None:

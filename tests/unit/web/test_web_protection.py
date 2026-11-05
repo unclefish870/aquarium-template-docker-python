@@ -1,5 +1,6 @@
 """The protections both web interfaces share, on their own (SEC-08, SEC-09)."""
 
+import os
 import re
 import stat
 from pathlib import Path
@@ -100,6 +101,21 @@ def test_the_secret_key_is_generated_once_and_kept(tmp_path: Path) -> None:
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
     assert protection.secret_key(None, path) == key
     assert protection.secret_key("", path) == key
+
+
+def test_a_stored_secret_key_is_only_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every request asks for the key; writing a file each time cost half the throughput."""
+    path = tmp_path / "web" / "secret_key"
+    key = protection.secret_key(None, path)
+    before = path.stat()
+    synced: list[int] = []
+    monkeypatch.setattr(os, "fsync", synced.append)
+    for _ in range(3):
+        assert protection.secret_key(None, path) == key
+    after = path.stat()
+    assert synced == []
+    assert sorted(item.name for item in path.parent.iterdir()) == ["secret_key"]
+    assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
 
 
 def test_an_empty_or_unreadable_key_file_stops_the_start(tmp_path: Path) -> None:

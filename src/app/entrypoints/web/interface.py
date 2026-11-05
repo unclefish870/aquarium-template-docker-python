@@ -60,8 +60,7 @@ class DjangoInterface:
         """Sets Django up for the user commands, once per process."""
         from app.entrypoints.web import startup  # noqa: PLC0415 - Django only when it is used
 
-        key = secret_key(app.secrets.read("web_secret_key"), app.paths.web / "secret_key")
-        startup.ready(app, key.decode(), self._before_migration)
+        startup.ready(app, lambda: _key(app), self._before_migration)
 
     def forget_sessions(self, app: Application) -> int:
         """Removes the sessions that ended, for the clean-up of the worker process (DAT-17)."""
@@ -95,11 +94,15 @@ class DjangoInterface:
             return ExitCode.USAGE
         from app.entrypoints.web import startup  # noqa: PLC0415 - Django only for manage
 
-        key = secret_key(app.secrets.read("web_secret_key"), app.paths.web / "secret_key")
-        newer = startup.prepare(app, key.decode(), self._before_migration, refuse_newer=False)
+        newer = startup.prepare(app, _key(app), self._before_migration, refuse_newer=False)
         if newer is not None:  # Django's own commands may be what repairs it
             output.error(app.translator.text(f"error.{newer.message_key}", **newer.params))
         return startup.manage(app.program.name, arguments, terminal)
+
+
+def _key(app: Application) -> str:
+    """The interface's secret key (SEC-08)."""
+    return secret_key(app.secrets.read("web_secret_key"), app.paths.web / "secret_key").decode()
 
 
 def _refusal(app: Application, command: str) -> str:

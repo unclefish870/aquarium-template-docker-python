@@ -6,6 +6,7 @@ of a signed-in account and the CSRF token as a header, against temporary volumes
 
 import json
 import logging
+import os
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -354,6 +355,18 @@ def test_during_a_restore_the_api_answers_503_as_json(web: WebFactory) -> None:
     response = _get(browser, "/api/v1/status")
     assert (response.status_code, response.headers["Retry-After"]) == (503, "5")
     assert _error(response)["exit_code"] == 7
+
+
+def test_reading_calls_sync_no_file(web: WebFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The calls the app makes most write no file: a key file written per call halved the
+    throughput once."""
+    browser = web()
+    browser.sign_in()
+    synced: list[int] = []
+    monkeypatch.setattr(os, "fsync", synced.append)
+    for path in ("/api/v1/status", "/api/v1/dir/job", "/api/v1/events", "/api/v1/set?key=ui.theme"):
+        assert browser.client.get(path).status_code == 200, path
+    assert synced == []
 
 
 def test_events_are_polled_with_after_and_unchanged_is_304(web: WebFactory) -> None:
