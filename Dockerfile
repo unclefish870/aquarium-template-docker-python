@@ -204,6 +204,10 @@ ENV PATH=/opt/tools/bin:/opt/node/bin:/opt/python/bin:$PATH \
     UV_NO_SYNC=1
 COPY --from=fetch /fetch/python-dev/ /opt/python/
 COPY --from=uv /uv /opt/tools/bin/uv
+# The bytecode of Python and the packages: the container runs with the host user's ID, which cannot write it below
+# /opt/python, so without it every process would compile Django and the others anew. Checked by time stamp, as a
+# package may still change here.
+RUN --network=none python3 -I -m compileall -q -j 0 /opt/python/lib
 # Debian packages of the other groups of [debian_packages]: git, and the browser's system libraries. User 1000 is
 # `dev`, the editor's remote user. compose.dev.yaml runs the container with the host user's ID, which may differ, so
 # the home directory (caches only) is writable for every ID.

@@ -1,7 +1,13 @@
 """Human output of the backup commands (building block `backup`)."""
 
 from app.entrypoints.cli.units import size_text, time_text
-from app.modules.backup import BackupList, BackupReport, RestoreReport, VerifyReport
+from app.modules.backup import (
+    BackupInfo,
+    BackupList,
+    BackupReport,
+    RestoreReport,
+    VerifyReport,
+)
 from app.platform.i18n import Translator
 
 # How many file names a restore preview shows before it only counts the rest.
@@ -36,12 +42,20 @@ def render_backup_list(backups: BackupList, t: Translator) -> list[str]:
         The lines for stdout.
     """
     lines = [
-        f"{time_text(info.created)}  {size_text(info.size):>10}  {info.name}"
+        f"{time_text(info.created)}  {size_text(info.size):>10}  {info.name}  ({_checked(info, t)})"
         for info in backups.backups
     ] or [t.text("backup.none", folder=backups.folder)]
     if backups.same_device:
         lines.append(t.text("backup.same_device"))
     return lines
+
+
+def _checked(info: BackupInfo, t: Translator) -> str:
+    """The last check of the archive, kept in the file cache (DAT-18), or that there is none."""
+    if info.checked is None:
+        return t.text("backup.unchecked")
+    key = "backup.checked_sound" if info.checked.sound else "backup.checked_damaged"
+    return t.text(key, time=time_text(info.checked.at))
 
 
 def render_verify(report: VerifyReport, t: Translator) -> list[str]:

@@ -19,6 +19,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform import locks
 from conftest import ROOT, Run
+from next_version import TAG, NextVersion
 
 type Cli = Callable[..., Run]
 MOMENT = "2026-10-22T09:30:00+00:00"
@@ -54,6 +55,34 @@ def test_backup_and_restore_bring_back_the_same_state(cli: Cli, paths: AppPaths)
     assert _notes(paths) == ["before"]
     assert "Sprache: de" in cli("status").stdout
     assert len(list(paths.backups.glob("*.tar.gz"))) == 2  # the backup and the safety backup
+
+
+def _versions(paths: AppPaths) -> dict[str, int]:
+    with closing(sqlite3.connect(paths.program_db)) as connection:
+        return dict(connection.execute("SELECT name, value FROM version").fetchall())
+
+
+def test_a_restore_makes_the_versions_jump(cli: Cli, paths: AppPaths) -> None:
+    """DAT-18: the restored data counts from older numbers, which this data used for other
+    values; a process that kept `settings` at that number would show the settings of before."""
+    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    name = json.loads(cli("backup", "--json").stdout)["name"]
+    assert cli("set", "ui.language", "en").code == ExitCode.SUCCESS
+    before = _versions(paths)
+    assert cli("restore", name, "--yes").code == ExitCode.SUCCESS
+    after = _versions(paths)
+    assert all(after[kind] >= before[kind] + 2**32 for kind in before), (before, after)
+    assert "Sprache: de" in cli("status").stdout
+
+
+def test_a_backup_from_before_the_first_start_restores_to_new_data(cli: Cli) -> None:
+    """BAK-04: such a backup holds no database; the restore creates a new one, also in a process
+    that had the replaced one open."""
+    name = json.loads(cli("backup", "--json").stdout)["name"]
+    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    run = cli("restore", name, "--yes")
+    assert run.code == ExitCode.SUCCESS, run.stderr
+    assert "Language: en" in cli("status").stdout
 
 
 def test_restore_brings_back_an_empty_data_volume(cli: Cli, paths: AppPaths) -> None:
@@ -127,11 +156,11 @@ def _run(paths: AppPaths, *argv: str) -> Run:
 
 
 def test_a_backup_is_made_before_a_migration(
-    program: AppPaths, events: pytest.LogCaptureFixture
+    program: AppPaths, events: pytest.LogCaptureFixture, later: NextVersion
 ) -> None:
     assert _run(program, "status").code == ExitCode.SUCCESS
     assert list(program.backups.glob("*.tar.gz")) == []  # a new database needs no backup
-    _update(program)
+    later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS
     (archive,) = program.backups.glob("*.tar.gz")
     created = next(r for r in events.records if r.msg is Event.BACKUP_CREATED)
@@ -140,19 +169,12 @@ def test_a_backup_is_made_before_a_migration(
     assert old["restored"] is False
     run = _run(program, "restore", archive.name, "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
-    with closing(sqlite3.connect(program.program_db)) as connection:  # migrated after the restore
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == _NEXT
+    assert TAG in _applied(program)  # migrated after the restore
 
 
-# The number of a migration one version later than this program.
-_NEXT = len(list((ROOT / "data" / "migrations" / "program").glob("*.sql"))) + 1
-
-
-def _update(program: AppPaths) -> Path:
-    """A program version with one more migration."""
-    step = program.migrations / "program" / f"{_NEXT:04d}_tag.sql"
-    step.write_text("CREATE TABLE tag (name TEXT);\n", encoding="utf-8")
-    return step
+def _applied(program: AppPaths) -> set[tuple[str, str]]:
+    with closing(sqlite3.connect(program.program_db)) as connection:
+        return set(connection.execute("SELECT app, name FROM django_migrations").fetchall())
 
 
 def _new_version(program: AppPaths, version: str = "99.0.0") -> None:
@@ -164,19 +186,14 @@ def _new_version(program: AppPaths, version: str = "99.0.0") -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _user_version(program: AppPaths) -> int:
-    with closing(sqlite3.connect(program.program_db)) as connection:
-        return int(connection.execute("PRAGMA user_version").fetchone()[0])
-
-
 def test_a_new_version_backs_up_first_and_records_itself(
-    program: AppPaths, events: pytest.LogCaptureFixture
+    program: AppPaths, events: pytest.LogCaptureFixture, later: NextVersion
 ) -> None:
     """DAT-04: the container never learns of an update; the version in /data tells it."""
     assert _run(program, "status").code == ExitCode.SUCCESS
     assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"
     _new_version(program)
-    _update(program)
+    later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS
     (archive,) = program.backups.glob("*.tar.gz")
     assert "-1.0.0-backup-" in archive.name  # named after the version of the data it holds
@@ -184,52 +201,54 @@ def test_a_new_version_backs_up_first_and_records_itself(
     assert [b["version"] for b in listing["backups"]] == ["1.0.0"]
     reasons = [vars(r)["reason"] for r in events.records if r.msg is Event.BACKUP_CREATED]
     assert reasons == ["update"]  # no second backup for the migration
-    assert _user_version(program) == _NEXT
+    assert TAG in _applied(program)
     assert program.program_version.read_text(encoding="utf-8") == "99.0.0\n"
     assert not program.update.exists()
     assert _run(program, "status").code == ExitCode.SUCCESS
     assert len(list(program.backups.glob("*.tar.gz"))) == 1  # the same version backs up nothing
 
 
-def test_a_failed_update_leaves_the_data_as_it_was(program: AppPaths) -> None:
+def test_a_failed_update_leaves_the_data_as_it_was(program: AppPaths, later: NextVersion) -> None:
     assert _run(program, "status").code == ExitCode.SUCCESS
-    before = _user_version(program)
+    before = _applied(program)
     _new_version(program)
-    step = program.migrations / "program" / f"{_NEXT:04d}_broken.sql"
-    step.write_text("CREATE TABLE tag (name TEXT);\nINSERT INTO missing VALUES (1);\n")
+    later.install("fakes.broken")
     run = _run(program, "status")
     assert run.code == ExitCode.VERSION
     assert "version 1.0.0" in run.stderr
-    assert _user_version(program) == before
+    assert _applied(program) == before
     with closing(sqlite3.connect(program.program_db)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "tag" not in tables
     assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"
     assert not program.update.exists()
     assert len(list(program.backups.glob("*.tar.gz"))) == 1  # the backup before the update stays
-    step.unlink()
+    later.remove()
     _new_version(program, "1.0.0")  # nothing to do: the previous version again
     assert _run(program, "status").code == ExitCode.SUCCESS
 
 
-def test_a_backup_from_a_newer_version_is_refused(program: AppPaths) -> None:
-    step = _update(program)
+def test_a_backup_from_a_newer_version_is_refused(program: AppPaths, later: NextVersion) -> None:
+    assert _run(program, "status").code == ExitCode.SUCCESS
+    later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS
     name = json.loads(_run(program, "backup", "--json").stdout)["name"]
-    step.unlink()  # back to the older program, with the newer database
+    later.remove()  # back to the older program, with the newer database
     assert _run(program, "status").code == ExitCode.VERSION
     run = _run(program, "restore", name, "--yes")
     assert run.code == ExitCode.VERSION
     assert "newer program version" in run.stderr
 
 
-def test_after_a_failed_update_the_older_program_rolls_back(program: AppPaths) -> None:
+def test_after_a_failed_update_the_older_program_rolls_back(
+    program: AppPaths, later: NextVersion
+) -> None:
     """REL-09: the backup before the migration brings the older program back to work."""
     assert _run(program, "status").code == ExitCode.SUCCESS
     _run(program, "set", "ui.language", "de")
-    step = _update(program)
+    later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS  # migrates, after a backup
-    step.unlink()  # the update is taken back: the older program with the newer database
+    later.remove()  # the update is taken back: the older program with the newer database
     listing = _run(program, "dir", "backup", "--json")
     assert listing.code == ExitCode.SUCCESS, listing.stderr
     (before,) = [b["name"] for b in json.loads(listing.stdout)["backups"]]

@@ -851,6 +851,28 @@ def test_a_service_logs_at_the_level_of_the_settings(calls: Calls) -> None:
     starter = Starter(_app(calls))
     terminal = Terminal(io.StringIO(), io.StringIO(), io.StringIO())
     main(["serve"], starter, terminal)
-    assert starter.options == StartOptions(None, None, finish_update=False)
+    assert starter.options == StartOptions(None, None, finish_update=False, django=False)
     main(["serve", "-v"], starter, terminal)
-    assert starter.options == StartOptions(None, logging.INFO, finish_update=False)
+    assert starter.options == StartOptions(None, logging.INFO, finish_update=False, django=False)
+
+
+@pytest.mark.parametrize(
+    ("argv", "django"),
+    [
+        (["status"], True),
+        (["shell"], True),
+        (["restore", "x.tar.gz"], True),
+        (["serve"], False),
+        (["health"], False),
+        (["--help"], False),
+        (["--version"], False),
+    ],
+)
+def test_django_is_set_up_for_every_command_but_serve_health_help_and_version(
+    calls: Calls, argv: list[str], *, django: bool
+) -> None:
+    """DAT-03: `serve` (PID 1) and the quick answers load no Django."""
+    starter = Starter(_app(calls))
+    main(argv, starter, Terminal(io.StringIO(), io.StringIO(), io.StringIO()))
+    assert starter.options is not None
+    assert starter.options.django is django

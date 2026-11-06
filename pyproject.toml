@@ -126,7 +126,8 @@ max-nested-blocks = 3
 # assert, docstrings, literal values and made-up passwords are the substance of tests
 "tests/**" = ["S101", "S105", "S106", "D", "PLR2004"]
 # Django writes the migrations (`manage makemigrations`); its long help texts stay as they are.
-"src/app/entrypoints/web/migrations/*" = ["E501", "D", "RUF012"]
+"src/app/**/migrations/*" = ["E501", "D", "RUF012"]
+"tests/fakes/*/migrations/*" = ["RUF012"]
 
 [tool.mypy]
 python_version = "3.14"

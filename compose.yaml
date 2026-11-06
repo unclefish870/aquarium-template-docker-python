@@ -13,8 +13,10 @@ services:
       additional_contexts:
         toolchain: ./toolchain
     read_only: true
+    # In memory: the cache the processes share (DAT-18, at most 32 MiB) and the tools' temporary files; it counts
+    # toward the container's memory.
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     cap_drop:
       - ALL
     security_opt:

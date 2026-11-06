@@ -285,7 +285,7 @@ def usable_values(
 
     Stored values of another version or a damaged database must not make the program unusable,
     so unknown keys, keys that may not be stored in the scope and invalid values are skipped; the
-    start check reports them once (`SqliteSettingsRepository.reconcile`).
+    start check reports them once (`DjangoSettingsRepository.reconcile`).
 
     Args:
         definition: The settings definition.

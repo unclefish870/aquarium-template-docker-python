@@ -226,7 +226,7 @@ class ThrottleStore(Protocol):
 
 
 class MemoryThrottleStore:
-    """The throttle's state in memory, for tests; the program keeps it in web.sqlite."""
+    """The throttle's state in memory, for tests; the program keeps it in its database."""
 
     def __init__(self) -> None:
         self._entries: dict[str, Failures] = {}
@@ -263,7 +263,7 @@ class LoginThrottle:
     factor count together.
 
     Args:
-        store: Where the state lives; web.sqlite in the program.
+        store: Where the state lives; the program's database in the program.
         clock: Seconds since 1970; a wall clock, because every process must agree.
         longest: The longest wait in seconds.
     """

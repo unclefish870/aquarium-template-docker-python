@@ -244,6 +244,7 @@ export const BACKUPS: BackupList = {
       version: "1.2.3",
       size: 2_500_000,
       encrypted: false,
+      checked: { at: "2026-10-29T03:00:00+00:00", sound: true, files: 12, problems: 0 },
     },
   ],
   same_device: false,

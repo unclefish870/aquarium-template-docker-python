@@ -16,6 +16,7 @@ from http import HTTPStatus
 from django.contrib.auth import authenticate
 from django.contrib.auth import login as sign_in
 from django.contrib.auth import logout as sign_out
+from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -24,11 +25,10 @@ from django.shortcuts import resolve_url
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST, require_safe
 
-from app.entrypoints.web.accounts import client
+from app.entrypoints.web.accounts import account_model, client
 from app.entrypoints.web.api import SCHEMA_VERSION, refusal, request_values
 from app.entrypoints.web.api_answers import COMPACT, error_json
 from app.entrypoints.web.api_calls import RequestError, exit_code_of
-from app.entrypoints.web.models import Account
 from app.entrypoints.web.protection import code_matches
 from app.entrypoints.web.serve import forget_setup_code
 from app.entrypoints.web.site import Site
@@ -142,7 +142,7 @@ def password(request: HttpRequest) -> HttpResponseBase:
     if wait:
         return _waiting(web, wait)
     account = authenticate(request, username=name, password=given)
-    if not isinstance(account, Account):
+    if not isinstance(account, AbstractUser):
         web.throttle.failed(address)
         logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "login"})
         wrong = web.translator.text("web.django.login.wrong")
@@ -157,7 +157,7 @@ def password(request: HttpRequest) -> HttpResponseBase:
     return _step("done", target)
 
 
-def _signed_in(request: HttpRequest, web: Site, account: Account) -> None:
+def _signed_in(request: HttpRequest, web: Site, account: AbstractUser) -> None:
     address = client(request)
     web.throttle.succeeded(address)
     request.session.pop(SIGN_OUT_KEY, None)  # why an earlier session ended
@@ -167,7 +167,7 @@ def _signed_in(request: HttpRequest, web: Site, account: Account) -> None:
 
 # aquarium:begin block two-factor
 def _second_step(
-    request: HttpRequest, web: Site, account: Account, target: str
+    request: HttpRequest, web: Site, account: AbstractUser, target: str
 ) -> JsonResponse | None:
     """The step after the right password: the code, or the setup an administrator must do first.
 
@@ -193,7 +193,7 @@ def _second_step(
     return None
 
 
-def _remember(request: HttpRequest, account: Account, target: str, *, enroll: bool) -> None:
+def _remember(request: HttpRequest, account: AbstractUser, target: str, *, enroll: bool) -> None:
     request.session[_PENDING] = {
         "user": account.username,
         "at": time.time(),
@@ -202,7 +202,7 @@ def _remember(request: HttpRequest, account: Account, target: str, *, enroll: bo
     }
 
 
-def _pending(request: HttpRequest, *, enroll: bool) -> tuple[Account, str] | None:
+def _pending(request: HttpRequest, *, enroll: bool) -> tuple[AbstractUser, str] | None:
     """The account between the two steps and where it goes, `None` once the wait is over."""
     pending = request.session.get(_PENDING)
     if not isinstance(pending, dict) or pending.get("enroll") is not enroll:
@@ -210,7 +210,7 @@ def _pending(request: HttpRequest, *, enroll: bool) -> tuple[Account, str] | Non
     at = pending.get("at")
     if not isinstance(at, float) or not 0 <= time.time() - at <= PENDING_SECONDS:
         return None
-    account = Account.objects.filter(username=pending.get("user"), is_active=True).first()
+    account = account_model().objects.filter(username=pending.get("user"), is_active=True).first()
     return None if account is None else (account, next_page(pending.get("next")))
 
 
@@ -220,7 +220,7 @@ def _expired(request: HttpRequest, web: Site) -> JsonResponse:
     return _wrong(HTTPStatus.UNAUTHORIZED, web.translator.text("web.two_factor.expired"))
 
 
-def _own(request: HttpRequest, account: Account) -> Requester:
+def _own(request: HttpRequest, account: AbstractUser) -> Requester:
     return Requester(account.username, admin=account.is_staff, session=request.session.session_key)
 
 
@@ -283,7 +283,7 @@ def enroll(request: HttpRequest) -> HttpResponseBase:
 # aquarium:end block two-factor
 def _setup_open(web: Site) -> RequestError | None:
     """Why the setup refuses: an account exists, or only the terminal creates the first one."""
-    if Account.objects.exists():
+    if account_model().objects.exists():
         return RequestError(HTTPStatus.CONFLICT, "api_setup_done")
     mode = web.app.settings.web.password_setup
     if mode == "terminal":
@@ -334,7 +334,7 @@ def setup(request: HttpRequest) -> HttpResponseBase:
     refused = _setup_code(request, web, values)
     if refused is not None:
         return refused
-    account = Account(username=_text(values, "username").strip())
+    account = account_model()(username=_text(values, "username").strip())
     account.is_staff = account.is_superuser = True
     refused_password = _new_password(account, _text(values, "password"))
     if refused_password is not None:
@@ -348,7 +348,7 @@ def setup(request: HttpRequest) -> HttpResponseBase:
     return _step("done", APP)
 
 
-def _new_password(account: Account, new: str) -> tuple[str, list[str]] | None:
+def _new_password(account: AbstractUser, new: str) -> tuple[str, list[str]] | None:
     """Sets `new` on the account, unsaved; returns the field and what speaks against it.
 
     The name must be valid, the password pass Django's password rules, whose messages these are.
@@ -365,10 +365,10 @@ def _new_password(account: Account, new: str) -> tuple[str, list[str]] | None:
     return None
 
 
-def _save_first(account: Account) -> bool:
+def _save_first(account: AbstractUser) -> bool:
     """Saves the first account; `False` if another browser was quicker."""
     with transaction.atomic():
-        if Account.objects.exists():
+        if account_model().objects.exists():
             return False
         account.save()
     return True
@@ -387,7 +387,7 @@ def setup_check(request: HttpRequest) -> HttpResponseBase:
     given = values.get("password")
     problems: list[str] = []
     try:
-        account = Account(username=name.strip() if isinstance(name, str) else "")
+        account = account_model()(username=name.strip() if isinstance(name, str) else "")
         validate_password(given if isinstance(given, str) else "", account)
     except ValidationError as error:
         problems = list(error.messages)
@@ -435,7 +435,7 @@ def setup_restored(request: HttpRequest, job: int) -> HttpResponseBase:
     During the restore itself every call answers 503 (maintenance); the island asks again.
     """
     web = site(request)
-    if Account.objects.exists():
+    if account_model().objects.exists():
         return _answer({"state": "done", "error": None})
     queue = web.app.queue
     queued = queue.store.get(job) if queue is not None else None

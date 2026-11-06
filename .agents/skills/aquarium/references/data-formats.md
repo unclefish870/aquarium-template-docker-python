@@ -138,8 +138,9 @@ settings page and the table in `docs/configuration.md` all come from the definit
 source.
 
 The values are program data in `program.sqlite`: the table `setting` holds scope, subject (empty, a role or an
-account), key and value, only where a value differs from the one below it, and `settings_version` a counter that every
-change raises in the same transaction; every process reads the values again when the counter moved. When the
+account), key and value, only where a value differs from the one below it, and the counter `settings` of the table
+`version` rises with every change in the same transaction; every process reads the values again when it moved
+(DAT-18). When the
 definition is loaded, every key must be a field of `Settings` with the same type, limits and choices, its default must
 fit, and its label must exist in the texts. The gate and the image build check the definition against the schema, so
 no image ships one the schema refuses; in the image it is read-only (`/app`, CTR-13). The start then checks it with its

@@ -8904,6 +8904,38 @@
                 },
                 "encrypted": {
                   "type": "boolean"
+                },
+                "checked": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "sound": {
+                          "type": "boolean"
+                        },
+                        "files": {
+                          "type": "integer"
+                        },
+                        "problems": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "sound",
+                        "files",
+                        "problems"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -8911,7 +8943,8 @@
                 "created",
                 "version",
                 "size",
-                "encrypted"
+                "encrypted",
+                "checked"
               ],
               "additionalProperties": false
             }

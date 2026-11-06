@@ -63,13 +63,13 @@ driver for every database": code most programs never use.
 | | Reference data (shipped) | User data (runtime) |
 | --- | --- | --- |
 | Content | translation tables, mappings, master data | everything the program creates for the user |
-| Source in the repository | CSV seeds in `data/seed/` plus SQL migrations for the schema; TinyDB seeds in TinyDB's native JSON | created on first start |
+| Source in the repository | CSV seeds in `data/seed/` plus Django migrations for the schema; TinyDB seeds in TinyDB's native JSON | created on first start |
 | File | `reference.sqlite`, built; `reference.tinydb`, the seed itself | `program.sqlite` / `program.tinydb` on `/data` |
 | Access | read-only (`?mode=ro`, `access_mode="r"`) | read and write |
 | On update | replaced completely | untouched, only pending migrations |
 
-The program database attaches the reference database with `ATTACH`; joins across both are possible. Both kinds exist only
-when the data needs them.
+The reference database is Django's read-only alias `reference`; a query that joins both attaches it (`ATTACH`,
+Spezial-SQL, DAT-14). Both kinds exist only when the data needs them.
 
 **Why.** Shipped data can be replaced by every update without touching anything the user created.
 
@@ -79,13 +79,15 @@ when the data needs them.
 
 ---
 
-## DAT-04 Migrations: `user_version`, backup first, automatic at start
+## DAT-04 Migrations: Django's, backup first, automatic at start
 
-**Rule.** Schema changes are numbered SQL migrations in `data/migrations/program/` and `data/migrations/reference/`
-(separate series); the version is stored in `PRAGMA user_version`. With Django, Django's migrations keep Django's
-database (`/data/web.sqlite`: accounts, sessions, the program's Django models); the tables of the blocks keep their SQL
-migrations in the program database. Pending migrations run automatically at start, after a backup made with the backup
-function (BAK).
+**Rule.** Schema changes are Django migrations, one series per app: each module with tables, each building block with
+tables and the platform are apps of their own, and pruning a block removes its app with its migrations (BLK-03). Every
+table lies in `/data/program.sqlite`, the reference database has its own series (DAT-09); Django records what ran in
+`django_migrations`. Pending migrations run automatically at start, one process at a time under a lock file, after a
+backup made with the backup function (BAK) when the database holds data. A database with migrations this version does
+not know comes from a newer version. Data from before the move into Django (`PRAGMA user_version` above 0, or a
+`web.sqlite`) and backups of it are refused with a clear message; they are not taken over.
 
 The container never learns that an update comes, so the program records in `/data` the version that last started on
 the data and compares it at every start. When it differs and data is there, the program makes a backup with the reason
@@ -105,17 +107,17 @@ Pending migrations without a new version get a backup with the reason `migration
 
 If the user refused the `backup` block, there is no backup before migrations and no rollback after an update (REL-09);
 the assistant says so when the block is refused, and the refusal ADR records it. A database from a newer program
-version is refused with exit code 6 (ARC-11). A migration that changes a table's constraints builds the
-table anew (create, copy, drop, rename) and starts with `PRAGMA foreign_keys = OFF;`, so that dropping the old table
-empties no table that refers to it; the keys are checked before the commit.
+version is refused with exit code 6 (ARC-11). A migration that changes a table's constraints lets Django's schema
+editor build the table anew; a data migration (`RunPython`) uses the historical models, never the program's code.
 
 **Why.** Users of containers update by pulling a new image; migrations must just work. The backup makes every
 migration reversible.
 
 **Rejected alternatives.** "Manual migration commands": users forget them, and the program then runs against an old
-schema. "Migrations without backup": a failed migration could lose data. "All migrations in one transaction": Django's
-database is migrated in another process. "Restore the backup archive automatically after a failure": slow, and it
-replaces all of `/data` where two database copies suffice.
+schema. "Migrations without backup": a failed migration could lose data. "SQL migrations of our own with `PRAGMA
+user_version`": a second migration system beside Django's for the same file; Django's carry the models' constraints.
+"Restore the backup archive automatically after a failure": slow, and it replaces all of `/data` where the database
+copies suffice.
 
 **Applies when.** Programs with a database.
 
@@ -123,9 +125,10 @@ replaces all of `/data` where two database copies suffice.
 
 ## DAT-05 Program data lives on the local `/data` volume
 
-**Rule.** All internal data lives on the volume mounted at `/data`: the databases (`program.sqlite`, `web.sqlite`,
+**Rule.** All internal data lives on the volume mounted at `/data`: the databases (`program.sqlite`,
 `program.tinydb`), generated keys, the program version that last started on the data (DAT-04), the record of the
-storage (CTR-13), optional log files (`/data/logs`, LOG-08), dumps and the instance lock. The reference database is built into the image and read-only at `/app/data` (DAT-09). `/data` must be a local volume; the program refuses to start on a network file
+storage (CTR-13), optional log files (`/data/logs`, LOG-08), dumps, the file cache (`/data/cache`, DAT-18) and the
+instance lock. The reference database is built into the image and read-only at `/app/data` (DAT-09). `/data` must be a local volume; the program refuses to start on a network file
 system (CTR-13). The program directory `/app` is read-only. Backups go to `/storage/backups` (BAK-05), working data
 to the other folders of `/storage` (DAT-01).
 
@@ -142,7 +145,9 @@ no gain for the program's own small data. "`/data` on the NAS": SQLite's locks a
 
 **Rule.** `myprog dump` writes the databases as CSV (FMT-08) to `/data/dumps/`. With `--reference` the same command
 writes the reference data back to `data/seed/` (development mode, from the repository only). Dumps and backups are
-separate: a dump is an export for people and other tools, a backup is the complete state for restoring (BAK).
+separate: a dump is an export for people and other tools, a backup is the complete state for restoring (BAK). A dump
+leaves Django's sessions out and writes `***` for the password hashes and for the secret and the recovery codes of
+the second factor: it is meant for people and agents, never a way to the secrets (SEC-05).
 
 **Why.** Users want their data in a form they can open anywhere; developers need the reference data as reviewable CSV.
 
@@ -184,8 +189,8 @@ memory.
 
 ## DAT-09 Seeds as CSV; the reference database is a build artifact
 
-**Rule.** The content of shipped databases is kept as CSV seeds in `data/seed/` and the schema as SQL migrations, so
-that every row is traceable in Git. The build creates `reference.sqlite` from them; it is never committed. Reference
+**Rule.** The content of shipped databases is kept as CSV seeds in `data/seed/` and the schema as the Django
+migrations of the app `reference`, so that every row is traceable in Git. The build creates `reference.sqlite` from them; it is never committed. Reference
 data is maintained only in development mode (directly in the database), then written back
 with `dump --reference` and committed. TinyDB seeds stay in TinyDB's native JSON format (FMT-03).
 
@@ -277,7 +282,8 @@ throughput, between 1 and the container's cores for processes (four times as man
 wrapper in `platform/parallel.py` is the only code that knows the package. The results are stored in batches that
 close after about two seconds. Exactly one writer for SQLite at a time: workers return their results and the job
 stores them per batch; a write a worker must make before a change, such as an undo log entry (DAT-12), is one short
-transaction of its own. The memory need of parallel processes is part of the measurement.
+transaction of its own. Each process of the pool sets Django up in its initializer, so that such a write goes through
+the ORM like every other. The memory need of parallel processes is part of the measurement.
 
 **Why.** Parallelism has costs (memory, complexity, SQLite contention) that are only worth paying when a measurement
 shows the gain.
@@ -324,7 +330,7 @@ user's own backups": many users have none.
 
 **Rule.** If working data lives in an external database (DAT-01), the template ships no driver: the agent adds it
 (STK-06), chosen by the license rules (LIC-02): for PostgreSQL, `pg8000` (BSD) is preferred; `psycopg` (LGPL) only
-after the user's decision (W3). The external database is never Django's database; Django keeps `web.sqlite`
+after the user's decision (W3). The external database is never Django's database; Django keeps the program database
 (UI-04). Credentials come from Docker secrets or the environment (SEC-05), never in the log and never in the internal
 backups. At start the program retries the connection with increasing waits and a limit, and reports a clear error with
 exit code 3 if the database stays unreachable. Backing up the external data is always offered (BAK-08).
@@ -341,21 +347,32 @@ code most programs never use.
 
 ## DAT-14 SQLite at its best
 
-**Rule.** SQLite is the internal database, used to the full:
+**Rule.** SQLite is the internal database, used to the full, through Django's ORM:
 
 - WAL mode, `busy_timeout` on every connection, `synchronous=FULL` (little writing, safety before speed),
-  `foreign_keys=ON`, `STRICT` tables, indexes for every query path,
-- short transactions; writes start with `BEGIN IMMEDIATE`, so concurrent writers wait instead of failing,
-- one connection per process or thread, never shared,
-- `PRAGMA optimize` regularly, a checkpoint at intervals and at shutdown, `integrity_check` with every backup,
+  `foreign_keys=ON`, a page cache of 2 MiB, a memory map of 256 MiB (its pages are shared by every process),
+  temporary tables in memory; indexes for every query path,
+- Django's tables are no `STRICT` tables: every status, number and yes/no column states its limits as a
+  `CheckConstraint`, which a structural test requires,
+- short transactions; every `atomic()` starts with `BEGIN IMMEDIATE`, so concurrent writers wait instead of failing,
+- warm connections: one per thread, never shared, kept open (`CONN_MAX_AGE=None`) so that SQLite's cache stays warm.
+  Every thread is a `ProgramThread`, which closes its connections when it ends and calls `unit()` before each round of
+  work; a structural test finds every other thread. A connection remembers the device and inode of its file and opens
+  the new file when a restore replaced it (BAK-04),
+- `PRAGMA optimize` and a checkpoint with the upkeep and at shutdown, `integrity_check` with every backup,
+- Spezial-SQL on Django's connection only where the ORM cannot express it: the fair order of the queue, upserts that
+  add or return, PRAGMAs, the checkpoint, the online backup, JSON, FTS5 and the dumps (DAT-06),
 - JSON functions and FTS5 may be used, FTS5 for derived search indexes (data search runs on the server, STK-02).
 
 **Why.** With several processes (UI-02), SQLite's locking and WAL decide whether the program stays correct under load;
-these settings make concurrent access safe and fast for the write volumes of self-hosted programs.
+these settings make concurrent access safe and fast for the write volumes of self-hosted programs. A connection opened
+for every request throws SQLite's cache away each time; a warm one keeps it.
 
 **Rejected alternatives.** "PostgreSQL or MySQL inside the container": a server process with its own memory, backup and
 upgrades for data that SQLite handles. "Redis or RocksDB for speed": a second store, not relational, and Django's
-accounts need SQL (STK-07). "`temp_store=MEMORY`": `/tmp` is already in memory.
+accounts need SQL (STK-07); the caches of DAT-18 need no server. "`STRICT` tables": Django creates its own tables;
+the constraints say what `STRICT` would, and more. "A connection per access": it lost the cache with every close and
+cost several connections per request.
 
 **Applies when.** Always.
 
@@ -441,16 +458,17 @@ entry the program creates in `/data` has a stated retention, in the tables of `d
 as `jobs.keep_days` or `log.events_keep_days`), a number (`dump.keep`, `log.file_count`), "with its parent" (a job's
 items, attempts, lock file and copies of the originals for `undo job`), "with the process", or bounded by its content
 (one row per command, text or schedule). A job's output goes after `jobs.output_keep_days` and with its job at the
-latest, and at most its newest 10 000 lines stay; the measured minutes of the status page keep one day (UI-13). A
-structural test refuses a table without one; an integration test refuses
+latest, and at most its newest 10 000 lines stay; the measured minutes of the status page keep one day (UI-13); the
+file cache keeps below `cache.files_max_mb` (DAT-18). A structural test refuses a table without one; an integration test refuses
 an entry of `/data` that is not on its list, and an entry of the list without its row in `docs/data.md`.
 
 The clean-up runs in the worker process with its upkeep, every ten minutes, and never touches working data
 (`/storage`, the external folders, an external database; DAT-01). It removes ended jobs after their time, and
 interrupted jobs nobody continued as long after their last change (waiting and running jobs stay, and the newest job
 of all, so that no number is handed out twice), the lock files
-of removed jobs, all but the newest dumps, ended sessions, and temporary files of killed processes once they are an
-hour old. It logs what it removed (`data_pruned`). `status` and `/metrics` show what each entry of `/data` takes.
+of removed jobs, all but the newest dumps, ended sessions, temporary files of killed processes once they are an
+hour old, and the entries of the file cache written longest ago beyond its limit. It logs what it removed
+(`data_pruned`). `status` and `/metrics` show what each entry of `/data` takes.
 
 **Why.** A program that runs for months on a NAS must not fill its volume with its own leftovers, unnoticed. A rule
 per table and per file decided when it is added is cheaper than a clean-up added after the disk is full.
@@ -462,3 +480,44 @@ size": a threshold that is hard to choose; the sizes are shown instead.
 
 **Applies when.** Always.
 
+---
+
+## DAT-18 Caches in three layers, never the only copy
+
+**Rule.** In front of the database stand three caches, each with its own reach and a bound:
+
+| Layer | Where | Holds | Kept current by |
+| --- | --- | --- | --- |
+| Process | Django's `LocMemCache` (`local`), in the memory of each process | what every request reads: the stored settings, the accounts and their roles, the OpenAPI document | the counters of the table `version` (`settings`, `accounts`, `sessions`): every change raises the counter of its kind in the same transaction; a request reads them once, in one query, and a value is kept per version |
+| Container | a SQLite file in `/tmp` (a `tmpfs`, `synchronous=OFF`), Django's cache `default` with a backend of its own | what every process of the container shares at once: the sessions (`cached_db`, SEC-08) and the counts of the API calls (UI-18) | `add` and `incr` are one statement each, atomic over every process; a session's entry names the counter `sessions`, which a change outside Django's session store raises; empty at every start of the container |
+| Files | JSON files in `/data/cache` (`platform/file_cache.py`) | what is expensive to compute and cheap to keep, such as the last check of each backup archive (BAK-03) | a key that names its source as it is: path, size, modification time and inode |
+
+- Records go to the database at once (ARC-01). Measurements and counts live in memory or in the container's cache,
+  and a thread writes them every few seconds and when the process ends: the counts of `/metrics` (LOG-13) and of the
+  API calls; the start of the container loads the API calls of the current minute back. One helper,
+  `kernel/background.py`, collects and writes for every such writer (the metrics, the API calls, the event table, a
+  job's output and item results, the activity of each minute): at intervals, at once when a batch is full, the rest
+  at the end, never during a restore (BAK-04).
+- No cache holds data only it has, except those counts until their thread writes them. A missing, emptied or damaged
+  entry is never an error: it is read or computed anew. A cache that cannot be read or written answers as an empty
+  one and is logged once per process (`cache_failed`).
+- Nothing is pickled: the container's cache and the files keep numbers and JSON, since a file can be replaced
+  (SEC-04).
+- Inside a transaction nothing is taken from the process's cache or put into it: what it read may be rolled back. A
+  restore raises every counter by a random amount, so that no value cached for the data before matches the restored
+  data.
+- Bounds (DAT-17): the process's cache 2000 entries, the container's cache 32 MiB in a `/tmp` of 128 MiB, the file
+  cache `cache.files_max_mb` (256). The file cache is never backed up and never replaced by a restore (BAK-02).
+
+**Why.** Without them, every signed-in request reads its session, its account, its role and the settings of its
+account before its own work. The versions keep the process's copies exactly as current as the database at the cost of
+one query; the shared file makes signing out count at once in every worker; the file cache spares reading gigabytes of
+archives to show a list.
+
+**Rejected alternatives.** "Redis, Valkey or Memcached": a server process in the container for what a file in memory
+does (STK-07). "Django's `FileBasedCache` or `diskcache`": they pickle, and a replaced file would run code (SEC-04).
+"Caches with a time to live instead of versions": until it runs out, a process shows old settings or keeps a session
+that was signed out. "Tell the other processes of every change": a channel of its own, and a command in another
+container cannot reach them; the version in the database reaches every process.
+
+**Applies when.** Always.

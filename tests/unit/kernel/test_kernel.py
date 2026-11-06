@@ -168,3 +168,24 @@ def test_exit_codes_are_fixed() -> None:
         "BLOCKED": 7,
         "ABORTED": 130,
     }
+
+
+def test_without_django_a_thread_and_its_rounds_do_nothing_more(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DAT-11: the hooks the platform installs; before that they do nothing, and raise nothing."""
+    from app.kernel import threads  # noqa: PLC0415 - only this test
+
+    monkeypatch.setattr(threads, "HOOKS", threads._Hooks())
+    threads.unit()
+    ran: list[str] = []
+    thread = threads.ProgramThread(target=lambda: ran.append("work"))
+    thread.start()
+    thread.join()
+    calls: list[str] = []
+    threads.install(lambda: calls.append("unit"), lambda: calls.append("ending"))
+    threads.unit()
+    thread = threads.ProgramThread(target=lambda: ran.append("again"))
+    thread.start()
+    thread.join()
+    assert (ran, calls) == (["work", "again"], ["unit", "ending"])

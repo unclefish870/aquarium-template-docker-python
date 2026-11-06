@@ -8,25 +8,23 @@ same events and a restart keeps them. The log itself stays the log (LOG-08).
 import json
 import logging
 import os
-import queue
 import sys
-import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any, Protocol
 
+from app.kernel.background import Batches
 from app.kernel.events import Event
-from app.platform.database import Database, DatabaseError
-from app.platform.files import parse_json
+from app.platform.database import Database
 from app.platform.log import context_fields, event_name
+from app.platform.orm import json_value, stored_datetime, translated
 
-# Most entries one write takes from the queue, so that a flood never holds the writer for long.
+# Most entries one write takes, so that a flood never holds the writer for long.
 _BATCH = 200
 # How long a flush or the end of the process waits for the writer.
 _WAIT_SECONDS = 30
-# Ends the writer thread once everything before it is stored.
-_STOP = object()
-_ERRORS = "('error', 'critical')"
+_ERRORS = ("error", "critical")
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +49,67 @@ class StoredEvent:
 
 
 class EventTable:
-    """Reads and writes the table `event`.
+    """Reads and writes the table `event` through Django's ORM."""
+
+    def add(self, entries: Sequence[StoredEvent]) -> None:
+        """Stores entries; their `id` is ignored, the table gives the next one."""
+        from django.db import transaction  # noqa: PLC0415 - Django is set up in this process
+
+        from app.platform.models import Event as Row  # noqa: PLC0415
+
+        rows = [
+            Row(
+                at=e.at,
+                level=e.level,
+                event=e.event,
+                error_id=e.error_id,
+                fields=json_value(e.fields),
+            )
+            for e in entries
+        ]
+        with translated(), transaction.atomic():
+            Row.objects.bulk_create(rows)
+
+    def latest(self, limit: int) -> list[StoredEvent]:
+        """Returns the newest errors and the newest other entries, up to `limit` each, newest first.
+
+        Errors are counted apart from the rest, so that a flood of warnings, such as refused
+        requests anyone can cause, never pushes an error out of sight.
+        """
+        from app.platform.models import Event as Row  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            newest = Row.objects.order_by("-id")
+            errors = list(newest.filter(level__in=_ERRORS)[:limit])
+            others = list(newest.exclude(level__in=_ERRORS)[:limit])
+        return sorted(map(_stored, [*errors, *others]), key=lambda e: e.id, reverse=True)
+
+    def after(self, event_id: int, limit: int) -> list[StoredEvent]:
+        """Returns the entries after an ID, oldest first, for polling (UI-02)."""
+        from app.platform.models import Event as Row  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            return [_stored(r) for r in Row.objects.filter(id__gt=event_id).order_by("id")[:limit]]
+
+    def prune(self, before: datetime) -> int:
+        """Removes the entries older than `before` (`log.events_keep_days`).
+
+        Returns:
+            How many were removed.
+        """
+        from app.platform.models import Event as Row  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            removed, _ = Row.objects.filter(at__lt=before).delete()
+        return removed
+
+
+class EventWriter:
+    """Adds entries to the table `event` without Django, for `serve` (PID 1) alone (LOG-09).
+
+    `serve` loads no Django; its own few events (its start and end, children it restarts, the
+    stages of the emergency mode) still belong on the status page. One `INSERT` in the form the
+    ORM stores, so that the entries read back like every other; a test compares them.
 
     Args:
         database: The program database.
@@ -67,79 +125,70 @@ class EventTable:
                 "INSERT INTO event (at, level, event, error_id, fields) VALUES (?, ?, ?, ?, ?)",
                 [
                     (
-                        e.at.astimezone(UTC).isoformat(),
+                        stored_datetime(e.at),
                         e.level,
                         e.event,
                         e.error_id,
-                        json.dumps(e.fields, ensure_ascii=False, sort_keys=True, default=str),
+                        json.dumps(json_value(e.fields), ensure_ascii=False),
                     )
                     for e in entries
                 ],
             )
 
-    def latest(self, limit: int) -> list[StoredEvent]:
-        """Returns the newest errors and the newest other entries, up to `limit` each, newest first.
 
-        Errors are counted apart from the rest, so that a flood of warnings, such as refused
-        requests anyone can cause, never pushes an error out of sight.
-        """
-        errors = self._select(f"WHERE level IN {_ERRORS} ORDER BY id DESC LIMIT ?", (limit,))
-        others = self._select(f"WHERE level NOT IN {_ERRORS} ORDER BY id DESC LIMIT ?", (limit,))
-        return sorted([*errors, *others], key=lambda entry: entry.id, reverse=True)
+def _stored(row: Any) -> StoredEvent:  # Any (QUA-02): Django's model, imported once it is set up
+    return StoredEvent(row.id, row.at, row.level, row.event, row.error_id, dict(row.fields))
 
-    def after(self, event_id: int, limit: int) -> list[StoredEvent]:
-        """Returns the entries after an ID, oldest first, for polling (UI-02)."""
-        return self._select("WHERE id > ? ORDER BY id LIMIT ?", (event_id, limit))
 
-    def prune(self, before: datetime) -> int:
-        """Removes the entries older than `before` (`log.events_keep_days`).
+class EventSink(Protocol):
+    """Where the handler writes: the table through the ORM, or `serve`'s own writer."""
 
-        Returns:
-            How many were removed.
-        """
-        with self._database.transaction() as connection:
-            cursor = connection.execute(
-                "DELETE FROM event WHERE at < ?", (before.astimezone(UTC).isoformat(),)
-            )
-            return cursor.rowcount
-
-    def _select(self, clause: str, parameters: tuple[int, ...]) -> list[StoredEvent]:
-        query = f"SELECT id, at, level, event, error_id, fields FROM event {clause}"  # noqa: S608
-        with self._database.connect() as connection:
-            return [
-                StoredEvent(id, datetime.fromisoformat(at), level, event, error_id, parse_json(f))
-                for id, at, level, event, error_id, f in connection.execute(query, parameters)
-            ]
+    def add(self, entries: Sequence[StoredEvent]) -> None:
+        """Stores entries."""
+        ...
 
 
 class EventTableHandler(logging.Handler):
     """Writes warnings and above, and the given events, to the event table.
 
-    The records go through a queue to a thread of their own: a log call inside a write
-    transaction then never waits for its own lock, and a slow disk never slows a request. A
-    record that cannot be stored is reported on stderr, never through logging, which would loop.
+    The records go to a writer in a thread of its own, right after each record (kernel/
+    background.py): a log call inside a write transaction then never waits for its own lock, and
+    a slow disk never slows a request. A record that cannot be stored is reported on stderr, never
+    through logging, which would loop.
 
     Args:
         table: The event table.
         events: Events kept at any level, for example the job events.
         left_out: Events never stored, whatever their level, for example one that carries a
             one-time code meant for the container log only.
+        paused: Tells whether a restore runs; meanwhile the records wait in the queue, and are
+            stored in the restored database afterwards (BAK-04).
     """
 
     def __init__(
-        self, table: EventTable, events: Iterable[Event] = (), left_out: Iterable[Event] = ()
+        self,
+        table: EventSink,
+        events: Iterable[Event] = (),
+        left_out: Iterable[Event] = (),
+        paused: Callable[[], bool] = lambda: False,
     ) -> None:
         super().__init__()
         self._table = table
         self._events = frozenset(events)
         self._left_out = frozenset(left_out)
+        self._paused = paused
         self._start()
 
     def _start(self) -> None:
         self._pid = os.getpid()
-        self._queue: queue.SimpleQueue[StoredEvent | threading.Event | object] = queue.SimpleQueue()
-        self._writer = threading.Thread(target=self._write, name="event-table", daemon=True)
-        self._writer.start()
+        self._batches = Batches(
+            "event-table",
+            self._store,
+            seconds=_WAIT_SECONDS,
+            size=_BATCH,
+            paused=self._paused,
+            at_once=True,
+        ).start()
 
     def emit(self, record: logging.LogRecord) -> None:
         """Queues the record if it is a warning or above, or one of the kept events."""
@@ -153,7 +202,7 @@ class EventTableHandler(logging.Handler):
             self._start()
         fields = context_fields(record)
         error_id = fields.pop("error_id", None)
-        self._queue.put(
+        self._batches.add(
             StoredEvent(
                 id=0,
                 at=datetime.fromtimestamp(record.created, UTC),
@@ -166,50 +215,23 @@ class EventTableHandler(logging.Handler):
 
     def flush(self) -> None:
         """Waits until every record queued so far is stored."""
-        if self._running():
-            done = threading.Event()
-            self._queue.put(done)
-            done.wait(_WAIT_SECONDS)
+        if os.getpid() == self._pid:
+            self._batches.flush(_WAIT_SECONDS)
 
     def close(self) -> None:
         """Stores what is queued and stops the writer; logging calls it at exit."""
-        if self._running():
-            self._queue.put(_STOP)
-            self._writer.join(_WAIT_SECONDS)
+        if os.getpid() == self._pid:
+            self._batches.stop(_WAIT_SECONDS)
         super().close()
 
-    def _running(self) -> bool:
-        return os.getpid() == self._pid and self._writer.is_alive()
-
-    def _write(self) -> None:
-        stop = False
-        while not stop:
-            item = self._queue.get()
-            batch: list[StoredEvent] = []
-            waiting: list[threading.Event] = []
-            while True:
-                if isinstance(item, StoredEvent):
-                    batch.append(item)
-                elif isinstance(item, threading.Event):
-                    waiting.append(item)
-                else:
-                    stop = True
-                if stop or len(batch) >= _BATCH:
-                    break
-                try:
-                    item = self._queue.get_nowait()
-                except queue.Empty:
-                    break
-            if batch:
-                self._store(batch)
-            for done in waiting:
-                done.set()
-
     def _store(self, batch: list[StoredEvent]) -> None:
+        """A batch that cannot be stored is lost; the error goes to stderr, never to logging."""
         try:
             self._table.add(batch)
-        except DatabaseError as error:
-            detail = error.params.get("detail", "")
+        except Exception as error:
+            params = getattr(error, "params", {})
+            detail = params.get("detail", "") if isinstance(params, dict) else ""
+            detail = detail or str(error)
             sys.stderr.write(
                 f"level=error event=event_table_failed entries={len(batch)} detail={detail!r}\n"
             )

@@ -241,7 +241,8 @@ per request": every request would wait for SQLite's write lock.
 
 **Rule.** Every command with `changes_data` or `deletes_data` is recorded in the audit table in `program.sqlite`: who,
 when, which command with which arguments (secret arguments masked), through which way (CLI, Vue app, API, MCP,
-schedule) and with which result. A command whose result names the values it changed (`audit_changes()`: `set`,
+schedule) and with which result. A dry run is not recorded, nor a call that only reads (without the arguments of
+`reads_without`, such as `set <key>`): reading takes no write lock. A command whose result names the values it changed (`audit_changes()`: `set`,
 `import setting`, `edit preference`, the schedule commands) adds each with its value before and after, so that "who
 changed this, from what to what?" has an answer. `dir audit` lists the entries, filtered by command, account and way;
 administrators see them in the audit view of the administration, short values word by word and long ones in the diff

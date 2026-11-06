@@ -27,6 +27,7 @@ from typing import Literal, cast
 
 from adaptive_concurrency import AdaptiveConfig, Controller, Observation, Setting
 
+from app.kernel import threads
 from app.kernel.events import Event
 
 type Kind = Literal["thread", "process"]
@@ -97,11 +98,17 @@ class PoolWorkers:
     Args:
         kind: `thread` or `process`.
         cores: The cores of the container (`platform.capacity`).
+        initialize: Runs once in each worker process, before its first item: Django's setup,
+            so that an item writes to the database like the job's own process (DAT-11). It
+            must be picklable, a function of a module with its arguments.
     """
 
-    def __init__(self, kind: Kind, cores: int) -> None:
+    def __init__(
+        self, kind: Kind, cores: int, initialize: Callable[[], object] | None = None
+    ) -> None:
         self._kind = kind
         self._cores = max(1, cores)
+        self._initialize = initialize
 
     def map[T, R](
         self, function: Callable[[T], R], items: Iterable[T], stop: Callable[[], bool]
@@ -111,7 +118,7 @@ class PoolWorkers:
         tuner = WorkerTuner(min(self._cores, maximum), maximum)
         timings: deque[tuple[Setting, float]] = deque()
         lock = threading.Lock()
-        with _pool(maximum, self._kind, function) as (executor, call):
+        with _pool(maximum, self._kind, function, self._initialize) as (executor, call):
             source = iter(items)
             running: deque[Future[R]] = deque()
             while True:
@@ -167,17 +174,17 @@ _END = object()
 
 @contextmanager
 def _pool[T, R](
-    count: int, kind: Kind, function: Callable[[T], R]
+    count: int, kind: Kind, function: Callable[[T], R], initialize: Callable[[], object] | None
 ) -> Iterator[tuple[Executor, Callable[[T], R]]]:
     """A thread pool, or a process pool, with the function each item is submitted to.
 
     Each process gets the function once when it starts, not with every item, ignores Ctrl+C,
     which the terminal sends to the whole process group (the job's own process decides when to
-    stop, DAT-10), and logs through this process (LOG-07).
+    stop, DAT-10), logs through this process (LOG-07) and runs `initialize`.
     """
     if kind == "thread":
         with ThreadPoolExecutor(count) as executor:
-            yield executor, function
+            yield executor, _in_unit(function)
         return
     context = multiprocessing.get_context("forkserver")
     queue = context.Queue()
@@ -190,7 +197,7 @@ def _pool[T, R](
             count,
             mp_context=context,
             initializer=_start_worker,
-            initargs=(queue, cast("Callable[[object], object]", function)),
+            initargs=(queue, cast("Callable[[object], object]", function), initialize),
         ) as executor:
             yield executor, _call  # type: ignore[misc]
     finally:
@@ -202,7 +209,9 @@ _FUNCTION: Callable[[object], object] | None = None
 
 
 def _start_worker(
-    queue: multiprocessing.Queue[logging.LogRecord], function: Callable[[object], object]
+    queue: multiprocessing.Queue[logging.LogRecord],
+    function: Callable[[object], object],
+    initialize: Callable[[], object] | None,
 ) -> None:
     """Runs once in each worker process."""
     global _FUNCTION  # noqa: PLW0603 - one function per worker process, set at its start
@@ -211,6 +220,8 @@ def _start_worker(
     root = logging.getLogger()
     root.handlers[:] = [_EventQueueHandler(queue)]
     root.setLevel(logging.DEBUG)
+    if initialize is not None:
+        initialize()
 
 
 def _call(item: object) -> object:
@@ -233,3 +244,17 @@ class _EventQueueHandler(logging.handlers.QueueHandler):
             copy.msg = copy.getMessage()
         copy.args = None
         return copy
+
+
+def _in_unit[T, R](function: Callable[[T], R]) -> Callable[[T], R]:
+    """Each item is a unit of work of its pool thread (DAT-14, kernel/threads.py).
+
+    A connection to a file a restore replaced is opened anew before the item; a pool thread is
+    no `ProgramThread`, its connections close when the thread ends.
+    """
+
+    def item(value: T) -> R:
+        threads.unit()
+        return function(value)
+
+    return item

@@ -190,7 +190,8 @@ in the CI": many times slower and less representative than native runners.
 
 **Rule.** The program lives in `/app`, which is read-only. Bytecode is precompiled in the build (`compileall`), and
 the program never writes bytecode at runtime. The container runs with a read-only root file system; data goes only to
-the volumes (CTR-13) and temporary files to a `tmpfs` at `/tmp`.
+the volumes (CTR-13) and temporary files, with the cache the processes share (DAT-18), to a `tmpfs` at `/tmp` with a
+size limit (128 MiB in `compose.yaml`); it counts toward the container's memory.
 
 **Why.** A read-only program cannot be modified by a compromised process, and every write that matters is visibly on a
 volume.

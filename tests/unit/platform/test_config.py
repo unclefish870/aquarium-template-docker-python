@@ -74,6 +74,7 @@ def test_every_single_value_key_is_known() -> None:
         "jobs.output_keep_days",
         "jobs.executor",  # aquarium:block parallel
         "dump.keep",
+        "cache.files_max_mb",
         "protection.originals",  # aquarium:block data-protection
         "tools.timeout_seconds",  # aquarium:block tool-adapter
         "notifications.timeout_seconds",  # aquarium:block notifications

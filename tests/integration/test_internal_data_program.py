@@ -64,6 +64,8 @@ def _set_arguments(value: str) -> str:
 
 def test_a_changing_command_is_audited_and_a_reading_one_is_not(cli: Cli, paths: AppPaths) -> None:
     assert cli("status").code == ExitCode.SUCCESS
+    assert cli("set", "log.level").code == ExitCode.SUCCESS  # reads only: no write lock
+    assert cli("set").code == ExitCode.SUCCESS
     assert cli("set", "log.level", "debug").code == ExitCode.SUCCESS
     refused = cli("set", "log.level", "loud")
     assert refused.code == ExitCode.CONFIGURATION
@@ -154,9 +156,6 @@ KNOWN_DATA = (
     "program.sqlite-wal",
     "program.sqlite-shm",
     "program.tinydb",  # aquarium:block tinydb
-    "web.sqlite",
-    "web.sqlite-wal",
-    "web.sqlite-shm",
     ".instance.lock",
     "storage.id",
     "program.version",
@@ -165,6 +164,7 @@ KNOWN_DATA = (
     "locks/",
     "dumps/",
     "logs/",
+    "cache/",
 )
 
 

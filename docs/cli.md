@@ -1022,7 +1022,7 @@ Starts a session; not available as an MCP tool.
 
 Run a Django administration command.
 
-Runs one of Django's maintenance commands for its database web.sqlite: migrate, showmigrations, check or clearsessions. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.
+Runs one of Django's maintenance commands for the program database: migrate, showmigrations, check or clearsessions. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.
 
 ```text
 aquarium manage [<arguments> ...]

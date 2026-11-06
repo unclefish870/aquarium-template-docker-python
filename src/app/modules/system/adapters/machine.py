@@ -6,7 +6,7 @@ from collections.abc import Callable
 from http import HTTPStatus
 from pathlib import Path
 
-from app.modules.system.adapters.sqlite_settings import peek_system_values
+from app.modules.system.adapters.django_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
 from app.platform import capacity, system
 from app.platform.serve_state import read_state

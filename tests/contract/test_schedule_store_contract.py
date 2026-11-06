@@ -13,9 +13,8 @@ from app.modules.schedules import (
     ScheduleNotFoundError,
     ScheduleStore,
 )
-from app.modules.schedules.adapters.sqlite_schedules import SqliteScheduleStore
-from app.platform.database import Database
-from conftest import ROOT
+from app.modules.schedules.adapters.django_schedules import DjangoScheduleStore
+from databases import program_database
 from fakes.schedules import InMemoryScheduleStore
 
 NOW = datetime(2026, 10, 28, 12, tzinfo=UTC)
@@ -25,11 +24,8 @@ NOW = datetime(2026, 10, 28, 12, tzinfo=UTC)
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> ScheduleStore:
     if request.param == "fake":
         return InMemoryScheduleStore()
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
-    real = SqliteScheduleStore(database, lambda: NOW)
+    program_database(tmp_path / "program.sqlite", tmp_path)
+    real = DjangoScheduleStore(lambda: NOW)
     real.remove("backup", version=None)  # the preset entry; its own test below
     return real
 
@@ -133,11 +129,8 @@ def test_each_run_is_reported_once(store: ScheduleStore) -> None:
 
 
 def test_the_backup_schedule_is_a_preset_entry_switched_off(tmp_path: Path) -> None:
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
-    preset = SqliteScheduleStore(database, lambda: NOW).get("backup")
+    program_database(tmp_path / "program.sqlite", tmp_path)
+    preset = DjangoScheduleStore(lambda: NOW).get("backup")
     assert preset is not None
     assert (preset.when, preset.line, preset.command, preset.owner, preset.enabled) == (
         "0 3 * * *",

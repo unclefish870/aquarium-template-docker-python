@@ -5,6 +5,7 @@ import json
 import shutil
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from conftest import ROOT, Run
+from next_version import TAG, NextVersion
 
 type Cli = Callable[..., Run]
 
@@ -39,21 +41,17 @@ def _run(paths: AppPaths, *argv: str) -> Run:
     return Run(code, stdout.getvalue(), stderr.getvalue())
 
 
-def test_the_start_migrates_the_user_database(
-    program: AppPaths, events: pytest.LogCaptureFixture
+def test_the_start_migrates_the_program_database(
+    program: AppPaths, events: pytest.LogCaptureFixture, later: NextVersion
 ) -> None:
-    (program.migrations / "program").mkdir(parents=True, exist_ok=True)
-    (program.migrations / "program" / "0099_note.sql").write_text(
-        "CREATE TABLE note (text TEXT);\n", encoding="utf-8"
-    )
     assert _run(program, "status").code == ExitCode.SUCCESS
-    connection = sqlite3.connect(program.program_db)
-    try:
-        version = connection.execute("PRAGMA user_version").fetchone()[0]
-    finally:
-        connection.close()
-    assert version == 99
-    assert Event.MIGRATION_APPLIED in [record.msg for record in events.records]
+    later.install()
+    assert _run(program, "status").code == ExitCode.SUCCESS
+    with closing(sqlite3.connect(program.program_db)) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
+    assert "tag" in tables
+    applied = [r for r in events.records if r.msg is Event.MIGRATION_APPLIED]
+    assert [getattr(r, "migration", None) for r in applied][-1] == "later.0001_tag"
 
 
 @pytest.mark.parametrize("argv", [("--help",), ("--version",), ("health",)])
@@ -65,18 +63,21 @@ def test_help_version_and_health_leave_the_database_alone(
 
 
 def test_a_database_from_a_newer_version_stops_the_start(cli: Cli, paths: AppPaths) -> None:
-    connection = sqlite3.connect(paths.program_db)
-    connection.execute("PRAGMA user_version = 999")
-    connection.close()
+    assert cli("status").code == ExitCode.SUCCESS
+    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
+        connection.execute(
+            "INSERT INTO django_migrations (app, name, applied) VALUES (?, ?, '')", TAG
+        )
     run = cli("status")
     assert run.code == ExitCode.VERSION
     assert "newer program version" in run.stderr
 
 
 def test_dump_writes_the_user_tables_to_a_new_folder(program: AppPaths) -> None:
-    (program.migrations / "program" / "0099_note.sql").write_text(
-        "CREATE TABLE note (text TEXT);\nINSERT INTO note VALUES ('Grüße');\n", encoding="utf-8"
-    )
+    assert _run(program, "status").code == ExitCode.SUCCESS
+    with closing(sqlite3.connect(program.program_db)) as connection, connection:
+        connection.execute("CREATE TABLE note (text TEXT)")
+        connection.execute("INSERT INTO note VALUES ('Grüße')")
     planned = json.loads(_run(program, "dump", "--dry-run", "--json").stdout)
     assert not planned["written"]
     assert not program.dumps.exists()

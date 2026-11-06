@@ -16,7 +16,9 @@ from app.kernel.errors import AdapterError, BlockedError, UnsupportedVersionErro
 from app.kernel.events import Event
 from app.kernel.program import ProgramInfo
 from app.modules.backup import (
+    BackupCheck,
     BackupDamagedError,
+    BackupInfo,
     BackupNotFoundError,
     CreateBackup,
     Keep,
@@ -28,6 +30,7 @@ from app.modules.backup.adapters.local_data import LocalData
 from app.modules.backup.adapters.program_state import MaintenanceFlag, NoRunningJobs
 from app.modules.backup.adapters.tar_archives import TarArchiveStore
 from app.platform import locks
+from app.platform.file_cache import FileCache
 from conftest import logged
 
 PROGRAM = ProgramInfo("myprog", "1.4.0", "3.14.8", "x86_64")
@@ -150,6 +153,20 @@ def test_backups_in_the_same_second_get_their_own_names(volumes: Volumes) -> Non
     assert raised.value.message_key == "backup_exists"
 
 
+def test_a_name_another_backup_took_meanwhile_moves_to_the_next_second(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """BAK-03: two backups in the same second chose the same name; the second one fails no more."""
+    first = volumes.create().name
+    real = volumes.archives.list
+    stale: list[tuple[BackupInfo, ...]] = [()]  # the listing before the first one was written
+    monkeypatch.setattr(volumes.archives, "list", lambda: stale.pop() if stale else real())
+    second = volumes.create()
+    assert second.created
+    assert second.name != first
+    assert len(list(volumes.backups.glob("*.tar.gz"))) == 2
+
+
 def test_a_backup_before_an_update_carries_the_version_of_the_data(volumes: Volumes) -> None:
     report = volumes.create(reason="update", version="1.3.2")
     assert report.name == "myprog-1.3.2-backup-2026-10-19T14-30-01Z.tar.gz"
@@ -233,6 +250,54 @@ def test_a_changed_file_fails_verification_and_restore(volumes: Volumes) -> None
     assert "settings/notes.xml" in preview.files
     with pytest.raises(BackupDamagedError):
         volumes.restore()(name, verify=False)  # a restore always checks
+
+
+def test_the_last_check_is_kept_until_the_archive_changes(volumes: Volumes) -> None:
+    """DAT-18: the list shows the last check without reading the archive again (file cache)."""
+    checks = FileCache(volumes.data / "cache", 1)
+    archives = TarArchiveStore(
+        volumes.backups, volumes.data, PROGRAM.name, checks=checks, now=volumes.clock
+    )
+    name = volumes.create().name
+    assert archives.list()[0].checked is None
+    VerifyBackup(archives)(name)
+    assert archives.list()[0].checked == BackupCheck(volumes.clock.now, True, 2, 0)
+    _rewrite(
+        volumes.backups / name,
+        lambda member, data: b"<x/>" if member.endswith("notes.xml") else data,
+    )
+    assert archives.list()[0].checked is None  # another archive under the same name
+    VerifyBackup(archives)(name)
+    damaged = archives.list()[0].checked
+    assert damaged is not None
+    assert (damaged.sound, damaged.problems) == (False, 1)
+
+
+def test_a_restore_never_trusts_the_kept_check(volumes: Volumes) -> None:
+    """DAT-18: a check the cache claims sound, also a forged one, never spares the restore's."""
+    checks = FileCache(volumes.data / "cache", 1)
+    volumes.archives = TarArchiveStore(
+        volumes.backups, volumes.data, PROGRAM.name, checks=checks, now=volumes.clock
+    )
+    name = volumes.create().name
+    VerifyBackup(volumes.archives)(name)
+    entry = next((volumes.data / "cache").rglob("*.json"))
+    kept = entry.read_text(encoding="utf-8")
+    _rewrite(
+        volumes.backups / name,
+        lambda member, data: b"<x/>" if member.endswith("notes.xml") else data,
+    )
+    info = (volumes.backups / name).stat()
+    key = f"backup-check:{name}:{info.st_size}:{info.st_mtime_ns}:{info.st_ino}"
+    checks.set(key, json.loads(kept)["value"])  # forged: the changed archive claims sound
+    checked = volumes.archives.list()[0].checked
+    assert checked is not None
+    assert checked.sound
+    with pytest.raises(BackupDamagedError):
+        volumes.restore()(name, verify=False)
+    assert volumes.notes() == ["kept"]
+    # The file cache is never backed up: nothing in it is needed to restore.
+    assert not any(f.path.startswith("cache/") for f in volumes.archives.manifest(name).files)
 
 
 def test_a_truncated_archive_is_damaged(volumes: Volumes) -> None:

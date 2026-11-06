@@ -6,7 +6,27 @@ without importing the store that writes into it.
 
 import re
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
+
+_UNMEASURED: ContextVar[bool] = ContextVar("unmeasured", default=False)
+
+
+@contextmanager
+def unmeasured() -> Iterator[None]:
+    """The transactions of the block are not counted, for writing the counts themselves."""
+    token = _UNMEASURED.set(True)
+    try:
+        yield
+    finally:
+        _UNMEASURED.reset(token)
+
+
+def measured() -> bool:
+    """Whether the waits of this thread's transactions count now."""
+    return not _UNMEASURED.get()
 
 
 @dataclass(slots=True)
@@ -57,11 +77,19 @@ def parsed_labels(text: str) -> dict[str, str]:
 
 
 class Meter:
-    """What this process measured since the last flush; any thread may add to it."""
+    """What this process measured since the last flush; any thread may add to it.
+
+    Handed to a worker process of the item pool, it arrives empty and counts on its own: what
+    that process measures stays there, as nothing writes its counts (DAT-11).
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._tallies: dict[Series, Tally] = {}
+
+    def __reduce__(self) -> tuple[type[Meter], tuple[()]]:
+        """A copy for another process: empty, with a lock of its own."""
+        return Meter, ()
 
     def add(self, name: str, series_labels: str, ms: float) -> None:
         """Counts one duration of a series."""

@@ -14,14 +14,14 @@ The format of a file tells who owns it and whether an update replaces it.
 | `config/frontend/i18n/<language>.json` | every text users see | the developer, translators | replaced |
 | `config/frontend/ui.json` | the look of the web interface: colors (light and dark), spacing, radius, shadow, durations, blur, easing, the values of motion and effects, and fonts as design tokens, built into the stylesheet (a change needs `scripts/vue.py build` or a new image) and checked at start; the dev container shows all of them in the workbench `/app/styleguide` | the developer | replaced | |
 | `pyproject.toml`, `config/build/*.toml` | name, version, build | the developer | replaced |
-| `data/migrations/program/*.sql` | the schema of the program database, step by step | the developer | replaced; pending steps run at the next start, after a backup | |
-| `data/migrations/reference/*.sql`, `data/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | <!-- aquarium:block reference-db --> |
-| `/data/program.sqlite` | the program's own data: jobs, events, audit log, mirrored catalog and texts, and your settings | the program | migrated, never replaced | |
+| `src/app/**/migrations/*.py` | the schema of the program database, Django's migrations per app | the developer | replaced; pending migrations run at the next start, after a backup | |
+| `src/app/platform/reference/migrations/*.py`, `data/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | <!-- aquarium:block reference-db --> |
+| `/data/program.sqlite` | the program's own data: accounts, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/data/program.tinydb` | program information without a fixed structure, for example tool descriptions | the program | never touched | <!-- aquarium:block tinydb --> |
 | `/storage` | the backups in `backups/`, your working data and what the program produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
 | `/data/program.version`, `/data/storage.id` | the version that last ran on the data, and which `/storage` the data belongs to (docs/operations.md) | the program | written by the program | |
 | `/data/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
-| `/data/web.sqlite` | Django's database: accounts, sessions, the sign-in throttle, the second factors | the program, through the web interface, the account commands and `manage migrate` | migrated at the next start of `serve` or `manage`, after a backup; never replaced; part of every backup | |
+| `/data/cache` | the file cache: results that are expensive to compute, such as the last check of each backup | the program | removed oldest first beyond `cache.files_max_mb`; never in a backup | |
 
 Your settings are stored in the program database; change them with `set`, `edit preference`, on the settings page of
 the app (administrators) or on the page "My account" (theme and language).
@@ -99,6 +99,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `jobs.keep_days` | whole number, at least 1 | `90` | days an ended job stays in the job list, and an interrupted one after its last change, with its items, attempts, output and lock file; with the block `data-protection` its copies of the originals go with it | |
 | `jobs.output_keep_days` | whole number, at least 1 | `14` | days an ended job keeps the output of its process; then the job page says it is gone; it goes with the job at the latest | |
 | `dump.keep` | whole number, at least 1 | `5` | the newest dumps in `/data/dumps` that the clean-up keeps | |
+| `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the file cache in `/data/cache` holds; the clean-up removes the oldest entries first | |
 | `protection.originals` | absolute path | `/storage/originals` | copies of files before a job changes them, for `undo job` | <!-- aquarium:block data-protection --> |
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | <!-- aquarium:block tool-adapter --> |
 | `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused` | the events that send a notification | <!-- aquarium:block notifications --> |

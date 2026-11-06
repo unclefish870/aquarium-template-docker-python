@@ -1,27 +1,21 @@
-"""Django's settings, translated from the program's `Settings` (FMT-13, UI-04).
+"""Django's settings of the web, translated from the program's `Settings` (FMT-13, UI-04).
 
-Django needs its settings as Python, but they hold no values of their own: every value comes from
-the wired program (app_config.yaml, the user settings, the environment, the paths), so the
-precedence of FMT-11 holds. `configure()` hands them to Django once per process.
+Every process with the program's database sets Django up with its core (platform/django_setup.py,
+built by bootstrap.py); the web adds its part here: middleware, templates, static files, cookies
+and the secret key. The values hold nothing of their own: every value comes from the wired program
+(app_config.yaml, the user settings, the environment, the paths), so the precedence of FMT-11
+holds.
 """
 
-import os
-import typing
-import zoneinfo
-from collections.abc import Mapping
-
-import django
-from django.conf import settings
-from django.db import connections
 from django.utils.csp import CSP
 
 from app.entrypoints.application import Application
 from app.entrypoints.web.assets import STATIC, immutable
 from app.entrypoints.web.protection import CONTENT_SECURITY_POLICY, allowed_hosts
-from app.kernel.settings import Language
+from app.platform.django_setup import PASSWORD_MINIMUM
 
-# Django's password rules (SEC-09).
-PASSWORD_MINIMUM = 8
+__all__ = ["PASSWORD_MINIMUM", "SECURITY_HEADERS", "web_settings"]
+
 # Django's own security headers (SEC-08), set explicitly, so that a test can name each.
 SECURITY_HEADERS: dict[str, object] = {
     "SECURE_CONTENT_TYPE_NOSNIFF": True,
@@ -36,18 +30,17 @@ SECURITY_HEADERS: dict[str, object] = {
     },
 }
 _PACKAGE = __package__ or "app.entrypoints.web"
-_VALIDATION = "django.contrib.auth.password_validation"
 
 
-def django_settings(app: Application, secret_key: str) -> dict[str, object]:
-    """Returns Django's settings for the wired program.
+def web_settings(app: Application, secret_key: str) -> dict[str, object]:
+    """Returns the web's part of Django's settings for the wired program.
 
     Args:
         app: The wired program.
         secret_key: Signs sessions, CSRF tokens and password reset links (SEC-08).
 
     Returns:
-        The settings, as `django.conf.settings.configure()` takes them.
+        The settings `platform.django_setup.extend()` adds to the core.
     """
     name = app.program.name
     web = app.settings.web
@@ -66,15 +59,6 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
             for host in sorted({"localhost", *allowed_hosts(web.allowed_hosts)})
             for scheme in ("https", "http")
             if ":" not in host
-        ],
-        # Django Tasks run as jobs of the program's queue.
-        "TASKS": {"default": {"BACKEND": f"{_PACKAGE}.tasks.QueueBackend", "QUEUES": []}},
-        "INSTALLED_APPS": [
-            f"{_PACKAGE}.apps.WebConfig",
-            "django.contrib.auth",
-            "django.contrib.contenttypes",
-            "django.contrib.sessions",
-            "django.contrib.staticfiles",
         ],
         # The headers first, so that the answers GuardMiddleware gives itself carry them too.
         "MIDDLEWARE": [
@@ -104,23 +88,9 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
                 },
             }
         ],
-        "DATABASES": databases(app),
-        "AUTH_USER_MODEL": "web.Account",
-        "AUTH_PASSWORD_VALIDATORS": [
-            {"NAME": f"{_VALIDATION}.UserAttributeSimilarityValidator"},
-            {
-                "NAME": f"{_VALIDATION}.MinimumLengthValidator",
-                "OPTIONS": {"min_length": PASSWORD_MINIMUM},
-            },
-            {"NAME": f"{_VALIDATION}.CommonPasswordValidator"},
-            {"NAME": f"{_VALIDATION}.NumericPasswordValidator"},
-        ],
-        # scrypt first; PBKDF2 still checks passwords hashed with Django's default.
-        "PASSWORD_HASHERS": [
-            "django.contrib.auth.hashers.ScryptPasswordHasher",
-            "django.contrib.auth.hashers.PBKDF2PasswordHasher",
-        ],
         "LOGIN_URL": "login",
+        # The signed-in account of each request from the process's cache (DAT-18).
+        "AUTHENTICATION_BACKENDS": ["app.modules.accounts.adapters.backend.CachedAccountBackend"],
         "SESSION_COOKIE_NAME": f"{name}_session",
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": "Lax",
@@ -130,11 +100,6 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
         **SECURITY_HEADERS,
         "DATA_UPLOAD_MAX_MEMORY_SIZE": web.max_request_bytes,
         "FILE_UPLOAD_MAX_MEMORY_SIZE": web.max_request_bytes,
-        "USE_I18N": True,
-        "LANGUAGE_CODE": app.settings.ui.language,
-        "LANGUAGES": [(code, code) for code in typing.get_args(Language.__value__)],
-        "USE_TZ": True,
-        "TIME_ZONE": _time_zone(),
         "STATIC_URL": "/static/",
         "STATICFILES_DIRS": [STATIC],
         # WhiteNoise serves the files where they are; the image needs no collectstatic step.
@@ -143,54 +108,4 @@ def django_settings(app: Application, secret_key: str) -> dict[str, object]:
         "WHITENOISE_AUTOREFRESH": app.paths.development,
         # Hashed files of the build never change under their name: browsers keep them (UI-10).
         "WHITENOISE_IMMUTABLE_FILE_TEST": immutable,
-        # The program's logging stays as logging.yaml sets it (LOG-02).
-        "LOGGING_CONFIG": None,
     }
-
-
-def databases(app: Application) -> dict[str, dict[str, object]]:
-    """Django's database: its own file, for accounts, sessions and sign-in protection."""
-    found: dict[str, dict[str, object]] = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": str(app.paths.web_db),
-            # One writer at a time waits instead of failing (DAT-11); SQLite at its best (DAT-14).
-            "OPTIONS": {
-                "timeout": 30,
-                "transaction_mode": "IMMEDIATE",
-                "init_command": (
-                    "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON"
-                ),
-            },
-        },
-    }
-    return found
-
-
-def configure(values: Mapping[str, object]) -> None:
-    """Hands the settings to Django and sets it up, once per process.
-
-    A second program in the same process, as the tests build one per test, keeps Django's apps
-    and takes the new values; its databases replace the old ones.
-
-    Args:
-        values: The settings of `django_settings()`.
-    """
-    if not settings.configured:
-        settings.configure(**values)
-        django.setup()
-        return
-    connections.close_all()
-    for name, value in values.items():
-        if name == "DATABASES":
-            # The connections share these dictionaries; they open the new files from now on.
-            for alias, database in typing.cast("dict[str, dict[str, object]]", value).items():
-                settings.DATABASES[alias].update(database)
-        else:
-            setattr(settings, name, value)
-
-
-def _time_zone() -> str:
-    """The container's time zone (`TZ`), in which Django shows times; `TZ` sets the process's."""
-    zone = os.environ.get("TZ", "")
-    return zone if zone in zoneinfo.available_timezones() else "UTC"

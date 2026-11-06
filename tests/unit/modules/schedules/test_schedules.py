@@ -340,6 +340,29 @@ def test_the_clock_loop_ticks_until_stopped_and_survives_an_error(
     assert logged(events, Event.SCHEDULE_REFUSED)["reason"] == "clock"
 
 
+def test_during_a_restore_the_clock_loop_leaves_the_database_alone(parts: Parts) -> None:
+    """BAK-04: the loop goes on, but no round reads or writes while the data is replaced."""
+    import threading  # noqa: PLC0415 - only this test
+
+    rounds = 0
+    stop = threading.Event()
+
+    def paused() -> bool:
+        nonlocal rounds
+        rounds += 1
+        if rounds == 3:
+            stop.set()
+        return True
+
+    clock = ScheduleClock(
+        parts.store, parts.cron, parts.lines, parts.runs,
+        owners=parts.owners, now=lambda: parts.now, paused=paused,
+    )  # fmt: skip
+    clock.tick = lambda: pytest.fail("a round ran during the restore")  # type: ignore[method-assign]
+    clock.run(stop, tick=0)
+    assert rounds == 3
+
+
 @pytest.mark.parametrize(
     ("cron", "expected"),
     [

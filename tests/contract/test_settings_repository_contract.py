@@ -7,12 +7,13 @@ import pytest
 from app.kernel.errors import ChangedMeanwhileError, NotFoundError, SettingsError
 from app.kernel.settings import Source
 from app.modules.system import SettingEntry, SettingsRepository
-from app.modules.system.adapters.sqlite_settings import (
-    SqliteSettingsRepository,
+from app.modules.system.adapters.django_settings import (
+    DjangoSettingsRepository,
     peek_system_values,
 )
 from app.platform.database import Database
 from conftest import shipped_config
+from databases import program_database
 from fakes.system import FakeSettingsRepository
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,10 +28,7 @@ def _role(name: str) -> str:
 
 
 def _database(tmp_path: Path) -> Database:
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
+    database = program_database(tmp_path / "program.sqlite", tmp_path)
     return database
 
 
@@ -54,9 +52,8 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsReposi
             overrides={"log.level": ("error", Source.ENVIRONMENT)},
             roles=ROLES,
         )
-    return SqliteSettingsRepository(
-        shipped_config(), _database(tmp_path), {"LOG_LEVEL": "error"}, {}, role_of=_role
-    )
+    _database(tmp_path)
+    return DjangoSettingsRepository(shipped_config(), {"LOG_LEVEL": "error"}, {}, role_of=_role)
 
 
 def test_entries_follow_the_definition_with_their_sources(repository: SettingsRepository) -> None:
@@ -178,10 +175,10 @@ def test_the_environment_fixes_a_value_for_every_preview(repository: SettingsRep
     assert repository.preview("log.level", "debug").source is Source.ENVIRONMENT
 
 
-def _real(tmp_path: Path) -> tuple[SqliteSettingsRepository, Database]:
+def _real(tmp_path: Path) -> tuple[DjangoSettingsRepository, Database]:
     database = _database(tmp_path)
-    repository = SqliteSettingsRepository(
-        shipped_config(), database, {}, {}, role_of=_role, accounts=lambda: tuple(ROLES)
+    repository = DjangoSettingsRepository(
+        shipped_config(), {}, {}, role_of=_role, accounts=lambda: tuple(ROLES)
     )
     return repository, database
 
@@ -235,8 +232,8 @@ def test_the_start_check_renames_removes_and_reports(
         {"ui.lang": "ui.language"},
         frozenset({"log.colour"}),
     )
-    repository = SqliteSettingsRepository(
-        type(config)(config.defaults, renamed), database, {}, {}, role_of=_role
+    repository = DjangoSettingsRepository(
+        type(config)(config.defaults, renamed), {}, {}, role_of=_role
     )
     repository.reconcile()
     assert repository.describe("ui.language").value == "de"

@@ -3,6 +3,12 @@
 An archive holds `manifest.json` first, then `SHA256SUMS`, then the files below `data/`, so that it
 can be checked without the program: `tar -xzf <archive> && sha256sum -c SHA256SUMS`. Archives are
 written and read as streams, which lets the encryption wrap them.
+
+`verify` reads the whole archive, which may take long for gigabytes; its result goes to the file
+cache (platform/file_cache.py) under the archive's name, size, modification time and inode, so
+that the listing shows the last check without reading the archive again. A changed or replaced
+archive has another key and counts as unchecked. A restore never trusts the cache: it checks
+every file while it extracts.
 """
 
 import hashlib
@@ -11,14 +17,16 @@ import json
 import os
 import tarfile
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import IO, Protocol
 
 from app.kernel.errors import AdapterError, AppError, ConfigError
 from app.modules.backup.domain.archive import (
     ENCRYPTED_SUFFIX,
+    BackupCheck,
     BackupDamagedError,
     BackupInfo,
     BackupName,
@@ -28,6 +36,7 @@ from app.modules.backup.domain.archive import (
     safe_path,
 )
 from app.platform import system
+from app.platform.file_cache import FileCache
 from app.platform.files import atomic_file, parse_json
 
 _CHUNK = 1 << 20
@@ -79,15 +88,26 @@ class TarArchiveStore:
         data: The data volume, for the same-disk warning.
         program: The program's name; archives of other programs are ignored.
         cipher: Encrypts archives whose name ends in `.enc`; `None` without the block.
+        checks: Keeps the result of each check; `None` keeps none.
+        now: The current time, for the time of a check.
     """
 
-    def __init__(
-        self, folder: Path, data: Path, program: str, cipher: StreamCipher | None = None
+    def __init__(  # noqa: PLR0913 - the parts of the store
+        self,
+        folder: Path,
+        data: Path,
+        program: str,
+        cipher: StreamCipher | None = None,
+        *,
+        checks: FileCache | None = None,
+        now: Callable[[], datetime] | None = None,
     ) -> None:
         self._folder = folder
         self._data = data
         self._program = program
         self._cipher = cipher
+        self._checks = checks
+        self._now = now
 
     def write(self, name: str, manifest: Manifest, folder: Path) -> int:
         """Writes the archive under a temporary name and renames it when it is complete."""
@@ -115,9 +135,15 @@ class TarArchiveStore:
         for path in entries:
             name = BackupName.parse(path.name, self._program)
             if name is not None and path.is_file():
+                info = path.stat()
                 found.append(
                     BackupInfo(
-                        path.name, name.created, name.version, path.stat().st_size, name.encrypted
+                        path.name,
+                        name.created,
+                        name.version,
+                        info.st_size,
+                        name.encrypted,
+                        self._checked(path, info),
                     )
                 )
         return tuple(sorted(found, key=lambda info: (info.created, info.name), reverse=True))
@@ -128,14 +154,48 @@ class TarArchiveStore:
             return _manifest(members)
 
     def verify(self, name: str) -> tuple[int, tuple[str, ...]]:
-        """Reads every member and compares it with `SHA256SUMS` and the manifest."""
+        """Reads every member and compares it with `SHA256SUMS` and the manifest.
+
+        The result is kept for the archive as it was when the check began.
+        """
+        path = self._folder / name
+        try:
+            before = path.stat()
+        except OSError:
+            before = None
         problems: list[str] = []
+        files = 0
         try:
             with self._members(name) as members:
-                return _check(members, problems), tuple(problems)
+                files = _check(members, problems)
         except BackupDamagedError as error:
             problems.append(f"{name}: {error.params.get('detail', 'damaged')}")
-        return 0, tuple(problems)
+        if before is not None and self._checks is not None and self._now is not None:
+            check = {
+                "at": self._now().isoformat(),
+                "sound": not problems,
+                "files": files,
+                "problems": len(problems),
+            }
+            self._checks.set(_check_key(path, before), check)
+        return files, tuple(problems)
+
+    def _checked(self, path: Path, info: os.stat_result) -> BackupCheck | None:
+        """The last check of the archive as it is now, from the cache; `None` without one."""
+        if self._checks is None:
+            return None
+        found = self._checks.get(_check_key(path, info))
+        if not isinstance(found, dict):
+            return None
+        try:  # a damaged entry is no check
+            return BackupCheck(
+                datetime.fromisoformat(str(found["at"])),
+                bool(found["sound"]),
+                int(found["files"]),
+                int(found["problems"]),
+            )
+        except KeyError, TypeError, ValueError:
+            return None
 
     def extract(self, name: str, folder: Path) -> Manifest:
         """Extracts the files and checks each against the manifest; any mismatch stops it."""
@@ -293,3 +353,8 @@ class _Plain:
 
     def close(self) -> None:
         self._raw.flush()
+
+
+def _check_key(path: Path, info: os.stat_result) -> str:
+    """The archive as it is: another size, time or file is another archive."""
+    return f"backup-check:{path.name}:{info.st_size}:{info.st_mtime_ns}:{info.st_ino}"

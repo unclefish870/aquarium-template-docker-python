@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The backups (BAK-01), for administrators: where they go, and a warning when that is the disk of /data (BAK-05);
-// every backup with its version and size; back up now, verify one, restore one. A restore shows first what it would
+// every backup with its version, its size and its last check, which the file cache keeps, so that the list never reads
+// the archives (DAT-14); back up now, verify one, restore one. A restore shows first what it would
 // replace and asks (UI-07); while it runs, the app shows the maintenance notice (BAK-04). One backup operation at a
 // time: while one waits or runs, the buttons wait too, and the page says which.
 import { Archive } from "@lucide/vue";
@@ -137,6 +138,9 @@ const bringBack = (name: string) =>
                 {{ t("vue.backups.size") }}
               </th>
               <th scope="col">
+                {{ t("vue.backups.checked") }}
+              </th>
+              <th scope="col">
                 <span class="visually-hidden">{{ t("vue.backups.actions") }}</span>
               </th>
             </tr>
@@ -152,6 +156,16 @@ const bringBack = (name: string) =>
               <td>{{ format(new Date(entry.created)) }}</td>
               <td>{{ entry.version }}</td>
               <td>{{ size(entry.size) }}</td>
+              <td>
+                <div v-if="entry.checked" class="d-flex flex-wrap align-items-center gap-2">
+                  <StatusBadge
+                    :tone="entry.checked.sound ? 'success' : 'danger'"
+                    :label="t(entry.checked.sound ? 'vue.backups.sound' : 'vue.backups.damaged')"
+                  />
+                  <span class="text-secondary">{{ format(new Date(entry.checked.at)) }}</span>
+                </div>
+                <span v-else class="text-secondary">{{ t("vue.backups.unchecked") }}</span>
+              </td>
               <td>
                 <div class="btn-list flex-nowrap justify-content-end">
                   <BButton

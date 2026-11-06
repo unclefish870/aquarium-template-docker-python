@@ -61,6 +61,7 @@ describe("the status page", () => {
     expect(text).toContain("Job 7: scan");
     expect(text).toContain("aquarium-2026-10-29T02-00-00Z.tar.gz");
     expect(text).toContain("/storage/backups");
+    expect(text).toContain("sound"); // its last check, from the file cache
   });
 
   it("warns when the backups share the disk of /data, and names the stage of the emergency mode", async () => {
@@ -293,6 +294,7 @@ describe("the backups", () => {
       }),
     );
     const { wrapper } = await mountApp("/backups");
+    expect(wrapper.text()).toContain("sound"); // the last check, without reading the archive
     await button(wrapper, "Back up now")?.trigger("click");
     await flushPromises();
     expect(made.map((call) => call.body)).toEqual([{}]);

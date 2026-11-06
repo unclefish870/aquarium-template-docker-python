@@ -17,6 +17,7 @@ from datetime import datetime
 
 from app.kernel.errors import AppError
 from app.kernel.events import Event
+from app.kernel.threads import unit
 from app.modules.schedules.application.ports.command_lines import CommandLines, Planned
 from app.modules.schedules.application.ports.cron import Cron
 from app.modules.schedules.application.ports.owners import Owners
@@ -43,6 +44,8 @@ class ScheduleClock:
         owners: Who the owners are now.
         now: The current time, with time zone.
         clock: Monotonic seconds, for the loop.
+        paused: Tells whether a restore runs; meanwhile the loop leaves the database alone
+            (BAK-04).
     """
 
     def __init__(  # noqa: PLR0913 - the ports it needs
@@ -55,6 +58,7 @@ class ScheduleClock:
         owners: Owners,
         now: Callable[[], datetime],
         clock: Callable[[], float] = time.monotonic,
+        paused: Callable[[], bool] = lambda: False,
     ) -> None:
         self._store = store
         self._cron = cron
@@ -63,13 +67,16 @@ class ScheduleClock:
         self._owners = owners
         self._now = now
         self._clock = clock
+        self._paused = paused
 
     def run(self, stop: threading.Event, tick: float = TICK_SECONDS) -> None:
         """Ticks until `stop` is set; meant for a thread of the worker process."""
         while not stop.is_set():
+            unit()
             started = self._clock()
             try:
-                self.tick()
+                if not self._paused():
+                    self.tick()
             except Exception:
                 logger.exception(Event.SCHEDULE_REFUSED, extra={"schedule": "", "reason": "clock"})
             stop.wait(max(0.0, tick - (self._clock() - started)))

@@ -66,6 +66,8 @@ class StartOptions:
             (DAT-04); off for the children of `serve`, which started after it.
         finish_update: Record the new version at the end of the start; off for `serve`, which
             records it once its preparing child has migrated Django's database too.
+        django: Set Django up for the program's database (DAT-03). Off for `serve` itself
+            (PID 1), `--help`, `--version` and `health`, which must stay quick and light.
     """
 
     language: str | None
@@ -77,6 +79,7 @@ class StartOptions:
     web_worker: bool = False
     manage_update: bool = True
     finish_update: bool = True
+    django: bool = True
 
 
 type Session = Callable[["Application", Terminal, Sequence[str]], ExitCode]
@@ -148,8 +151,9 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
     """Runs a command's use case; one that changes or deletes data goes to the audit log (LOG-14).
 
     Every entry point calls its use cases through this function, so that no way is missing from
-    the audit log. A dry run changes nothing and is not recorded. If the entry cannot be written,
-    the command's own result still counts, and the failure is logged.
+    the audit log. A dry run changes nothing and is not recorded, nor is a call that only reads,
+    such as `set <key>` (`reads_without`). If the entry cannot be written, the command's own
+    result still counts, and the failure is logged.
 
     Args:
         app: The wired program.
@@ -164,7 +168,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
     """
     if app.audit is None or not (command.changes_data or command.deletes_data):
         return call()
-    if arguments.get("dry_run") is True:
+    if arguments.get("dry_run") is True or command.only_reads(arguments):
         return call()
     code, error = ExitCode.UNEXPECTED, None
     changes: tuple[Change, ...] = ()

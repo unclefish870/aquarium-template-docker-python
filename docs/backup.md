@@ -15,8 +15,8 @@ folders or databases.
 | Command | What it does |
 | --- | --- |
 | `backup` | creates an archive in `/storage/backups` and removes older ones according to `backup.keep` |
-| `dir backup` | lists the archives, newest first |
-| `verify <name>` | checks every file of an archive against its checksums; exit code `5` if anything does not match |
+| `dir backup` | lists the archives, newest first, each with its last check |
+| `verify <name>` | checks every file of an archive against its checksums; exit code `5` if anything does not match; the result is kept in `/data/cache` until the archive changes, so that `dir backup`, the backups page and the status page show it without reading the archive again; a restore always checks every file itself |
 | `restore <name>` | shows what the archive brings back, asks, backs up the current state, then replaces the data |
 
 `restore` checks the whole archive before it changes anything, never removes the archive it restores, and refuses

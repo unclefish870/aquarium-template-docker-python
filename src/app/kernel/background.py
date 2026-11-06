@@ -1,0 +1,213 @@
+"""Writing in the background (DAT-18): one helper for everything a process writes at intervals.
+
+What a process measures or collects, it writes from a thread of its own, so that no request and no
+job waits for the database: the counts of `/metrics` and of the API calls, the event table, the
+output and the item results of a job, the activity of each minute.
+
+- `Batches` collects items any thread adds. Its thread writes what has gathered every `seconds`,
+  or at once after each add (`at_once`); the rest when it stops. A full batch (`size`) is written
+  in the thread that adds, so that a flood waits for the database instead of filling the memory.
+- `Periodic` does one step every `seconds`, or when `due` says, and once more when it stops.
+
+Both write nothing while `paused` says so, during a restore (BAK-04): the items wait and are
+written into the restored database. A write that fails keeps its items for the next try; a writer
+that would rather lose them catches its own error. Both run their thread as a `ProgramThread`:
+`unit()` before each write, the connections closed at its end (DAT-11).
+"""
+
+import threading
+import time
+from collections.abc import Callable, Sequence
+
+from app.kernel.threads import ProgramThread, unit
+
+# How often a paused writer looks whether the restore has ended.
+PAUSE_SECONDS = 0.5
+# How long `flush` and `stop` wait for the thread.
+WAIT_SECONDS = 30.0
+
+
+class Batches[T]:
+    """Collects items and writes them in batches from a thread of its own.
+
+    Args:
+        name: The thread's name.
+        write: Stores a batch; when it raises, the batch is kept for the next try.
+        seconds: The time between two writes; with `at_once`, the most an add waits.
+        size: The most items one write takes; this many waiting are written by the adding thread.
+        paused: Tells whether a restore runs; meanwhile nothing is written.
+        at_once: Writes right after each add, never in the adding thread: for a log handler,
+            which may be called inside a transaction of its own thread.
+    """
+
+    def __init__(  # noqa: PLR0913 - the parts of a writer
+        self,
+        name: str,
+        write: Callable[[list[T]], None],
+        *,
+        seconds: float,
+        size: int,
+        paused: Callable[[], bool] = lambda: False,
+        at_once: bool = False,
+    ) -> None:
+        self._name = name
+        self._write = write
+        self._seconds = seconds
+        self._size = size
+        self._paused = paused
+        self._at_once = at_once
+        self._items: list[T] = []
+        self._lock = threading.Lock()  # the items
+        self._writing = threading.Lock()  # one write at a time, in order
+        self._wake = threading.Condition(threading.Lock())
+        self._added = 0  # items added so far, to tell when a flush is done
+        self._written = 0
+        self._stopping = False
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> Batches[T]:
+        """Starts the thread, once; it ends with the process (daemon) or with `stop`."""
+        if self._thread is None:
+            self._thread = ProgramThread(target=self._run, name=self._name, daemon=True)
+            self._thread.start()
+        return self
+
+    def add(self, *items: T) -> None:
+        """Adds items; a full batch is written now, in this thread, unless `at_once`."""
+        with self._lock:
+            self._items.extend(items)
+            self._added += len(items)
+            full = len(self._items) >= self._size
+        if self._at_once:
+            with self._wake:
+                self._wake.notify()
+        elif full:
+            self.write_now()
+
+    def write_now(self) -> None:
+        """Writes everything waiting, in this thread; the write's error reaches the caller.
+
+        During a restore nothing is written.
+        """
+        with self._writing:
+            while not self._paused():
+                with self._lock:
+                    batch = self._items[: self._size]
+                if not batch:
+                    return
+                self._write(batch)
+                with self._lock:
+                    del self._items[: len(batch)]
+                    self._written += len(batch)
+
+    def flush(self, timeout: float = WAIT_SECONDS) -> None:
+        """Waits until the thread has written what was added so far, or `timeout` passed."""
+        if self._thread is None or not self._thread.is_alive():
+            return
+        with self._lock:
+            target = self._added
+        deadline = time.monotonic() + timeout
+        while self._written < target and time.monotonic() < deadline:
+            with self._wake:
+                self._wake.notify()
+            time.sleep(0.005)
+
+    def stop(self, timeout: float = WAIT_SECONDS) -> None:
+        """Ends the thread after it wrote the rest; a failed write keeps its items."""
+        self._stopping = True
+        with self._wake:
+            self._wake.notify()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def waiting(self) -> Sequence[T]:
+        """The items not written yet."""
+        with self._lock:
+            return tuple(self._items)
+
+    def _run(self) -> None:
+        failed = False
+        while True:
+            with self._wake:  # an add notifies under this lock: none is missed
+                ready = self._at_once and bool(self._items) and not self._paused() and not failed
+                if not self._stopping and not ready:
+                    self._wake.wait(PAUSE_SECONDS if self._paused() else self._seconds)
+            stopping = self._stopping
+            if stopping and self._items and self._paused():
+                time.sleep(PAUSE_SECONDS)  # the rest waits for the end of the restore
+            unit()
+            try:
+                self.write_now()
+            except Exception:  # kept; the next round waits first, never a loop at full speed
+                if stopping:
+                    return
+                failed = True
+                continue
+            failed = False
+            if stopping and (not self._items or not self._paused()):
+                return
+
+
+class Periodic:
+    """Does a step in a thread of its own, every `seconds`, and once more when it stops.
+
+    Args:
+        name: The thread's name.
+        step: The work; it handles its own errors, else the thread ends.
+        seconds: The time between two steps.
+        paused: Tells whether a restore runs; meanwhile the step is left out.
+        due: The seconds until the next step instead of `seconds`, for example the start of the
+            next minute.
+        first: Does the first step at once, not after the first wait.
+        final: Does one more step when it stops.
+    """
+
+    def __init__(  # noqa: PLR0913 - the parts of a step
+        self,
+        name: str,
+        step: Callable[[], object],
+        *,
+        seconds: float = 0.0,
+        paused: Callable[[], bool] = lambda: False,
+        due: Callable[[], float] | None = None,
+        first: bool = False,
+        final: bool = True,
+    ) -> None:
+        self._name = name
+        self._step = step
+        self._due = due or (lambda: seconds)
+        self._paused = paused
+        self._first = first
+        self._final = final
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> Periodic:
+        """Starts the thread, once; it ends with the process (daemon) or with `stop`."""
+        if self._thread is None:
+            self._thread = ProgramThread(target=self.run, args=(self._stop,), name=self._name)
+            self._thread.daemon = True
+            self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        """Ends the thread, then does the last step in this thread."""
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+        if self._final:
+            self.step()
+
+    def step(self) -> None:
+        """Does the step now, in this thread, unless a restore runs."""
+        if not self._paused():
+            self._step()
+
+    def run(self, stop: threading.Event) -> None:
+        """The loop, in the calling thread, until `stop` is set; `start` runs it in a thread."""
+        if self._first:
+            unit()
+            self.step()
+        while not stop.wait(self._due()):
+            unit()
+            self.step()

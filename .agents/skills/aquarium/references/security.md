@@ -186,19 +186,21 @@ django-cors-headers": Django's own policy covers the first, and the second opens
   own password without a name, setting up one's own second factor) is refused there with the command that names the
   account. The last administrator is never deleted. A new password signs out every other session of that account.
   Password and two-factor commands are never MCP tools (MCP-02).
-- **Sessions:** Django's sessions in `web.sqlite`, cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with
-  HTTPS, at most 24 hours. Signing out answers `Clear-Site-Data: "cache"`, so that the browser keeps no page of the
+- **Sessions:** Django's sessions in the program database, read from the container's shared cache (`cached_db`,
+  DAT-18): signing out counts at once in every worker, and a session the program ends in the database (a new password,
+  also from a command in a container of its own) raises the counter `sessions`, so that no cached copy outlives it.
+  Cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with HTTPS, at most 24 hours. Signing out answers `Clear-Site-Data: "cache"`, so that the browser keeps no page of the
   program; a session the program ends (a new password, a deleted account) keeps only its reason, which the API's
   `401` names (UI-03).
 - **Sign-in throttle:** failed sign-ins, password confirmations and second factors are slowed down with growing waits
-  per client address; the state lives in `web.sqlite` (it holds across restarts and processes, ARC-01), never in
-  memory.
+  per client address; the state lives in the program database (it holds across restarts and processes, ARC-01),
+  never in memory.
 - **Two-factor sign-in** (`two_factor`, PLN-05; block `two-factor`): if the user chooses it, TOTP after RFC 6238,
   implemented with the standard library (`hmac`), recovery codes, the setup QR code as SVG rendered on the server with
   `segno`; a code counts one step early or late and never twice; switched on per account in the Vue app, enforceable
   for administrators by `web.two_factor_admins` (off by default), in which case an administrator without one sets it
   up on the sign-in page before any session exists; the second step is on the sign-in island (UI-03), and the
-  right password does not reset the throttle's count of wrong codes. The secret lives only in `web.sqlite`, encrypted with a key derived from the secret key, never in the log;
+  right password does not reset the throttle's count of wrong codes. The secret lives only in the program database, encrypted with a key derived from the secret key, never in the log;
   after a restore without that key it cannot be decrypted, the second factor counts as off and the account sets it up
   again. Recovery codes are stored only as their SHA-256; each works once. The terminal and administrators switch off
   another account's second factor when its device is lost.

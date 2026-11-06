@@ -3,6 +3,7 @@
 import io
 import logging
 import os
+import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -20,6 +21,7 @@ from app.kernel.settings import LogSettings, Settings, UiSettings
 from app.platform.config import AppConfig, load_app_config
 from app.platform.log import context_fields
 from app.platform.settings_definition import Definition, load_definition, load_schema
+from next_version import NextVersion
 from web_client import WebFactory, web_factory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +69,35 @@ class Answer(io.StringIO):
 
     def isatty(self) -> bool:
         return True
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _temporary_files(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Temporary files, such as the shared caches (DAT-18), in pytest's folder, which it removes.
+
+    Child processes inherit `TMPDIR`, so that they find the cache of their parent.
+    """
+    folder = tmp_path_factory.mktemp("tmp")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TMPDIR", str(folder))
+        patch.setattr(tempfile, "tempdir", str(folder))
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _root_handlers() -> Iterator[None]:
+    """Takes back the root handlers a test added, so none of them outlives its test (LOG-12).
+
+    A started program adds its handlers to the root logger, the event table's among them. Left
+    there, it would store the warnings of later tests in whatever database those use.
+    """
+    root = logging.getLogger()
+    before, level = list(root.handlers), root.level
+    yield
+    for handler in [handler for handler in root.handlers if handler not in before]:
+        root.removeHandler(handler)
+        handler.close()
+    root.setLevel(level)
 
 
 @pytest.fixture
@@ -117,3 +148,13 @@ def events(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixtur
 def web(paths: AppPaths) -> WebFactory:
     """The Django interface of the wired program and a browser for it (web_client.py)."""
     return web_factory(paths)
+
+
+@pytest.fixture
+def later(monkeypatch: pytest.MonkeyPatch) -> Iterator[NextVersion]:
+    """The next version's migration, installed while the test runs (next_version.py)."""
+    installed = NextVersion(monkeypatch)
+    try:
+        yield installed
+    finally:
+        installed.remove()

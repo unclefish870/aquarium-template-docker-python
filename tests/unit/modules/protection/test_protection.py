@@ -10,11 +10,11 @@ import pytest
 
 from app.kernel.events import Event
 from app.modules.protection import JobStillRunningError, ProtectChange, UndoJob
+from app.modules.protection.adapters.django_undo_log import DjangoUndoLog
 from app.modules.protection.adapters.local_originals import LocalOriginals
-from app.modules.protection.adapters.sqlite_undo_log import SqliteUndoLog
 from app.modules.protection.domain.change import Change, undo_order
-from app.platform.database import Database
-from conftest import ROOT, logged
+from conftest import logged
+from databases import program_database
 
 
 class Jobs:
@@ -29,22 +29,19 @@ class Jobs:
 
 
 @pytest.fixture
-def protection(tmp_path: Path) -> tuple[SqliteUndoLog, LocalOriginals]:
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
+def protection(tmp_path: Path) -> tuple[DjangoUndoLog, LocalOriginals]:
+    database = program_database(tmp_path / "program.sqlite", tmp_path)
     with database.transaction() as connection:
         connection.execute(
             "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
             "VALUES (1, 'run_t', 't', '{}', 'cli', 'finished', '', '')"
         )
     now = lambda: datetime(2026, 10, 22, tzinfo=UTC)  # noqa: E731
-    return SqliteUndoLog(database, now), LocalOriginals(tmp_path / "originals")
+    return DjangoUndoLog(now), LocalOriginals(tmp_path / "originals")
 
 
 def test_undo_brings_back_the_state_before_the_job(
-    protection: tuple[SqliteUndoLog, LocalOriginals],
+    protection: tuple[DjangoUndoLog, LocalOriginals],
     tmp_path: Path,
     events: pytest.LogCaptureFixture,
 ) -> None:
@@ -78,14 +75,14 @@ def test_undo_brings_back_the_state_before_the_job(
     assert (again.restored, again.removed) == ((), ())
 
 
-def test_a_running_job_is_never_undone(protection: tuple[SqliteUndoLog, LocalOriginals]) -> None:
+def test_a_running_job_is_never_undone(protection: tuple[DjangoUndoLog, LocalOriginals]) -> None:
     log, originals = protection
     with pytest.raises(JobStillRunningError):
         UndoJob(log, originals, Jobs(1))(1)
 
 
 def test_a_file_changed_since_the_job_is_left_alone(
-    protection: tuple[SqliteUndoLog, LocalOriginals], tmp_path: Path
+    protection: tuple[DjangoUndoLog, LocalOriginals], tmp_path: Path
 ) -> None:
     log, originals = protection
     edited, untouched = tmp_path / "edited", tmp_path / "untouched"
@@ -106,7 +103,7 @@ def test_a_file_changed_since_the_job_is_left_alone(
 
 
 def test_a_change_without_a_recorded_result_is_undone(
-    protection: tuple[SqliteUndoLog, LocalOriginals], tmp_path: Path
+    protection: tuple[DjangoUndoLog, LocalOriginals], tmp_path: Path
 ) -> None:
     """The process stopped between the change and recording it: the job's content is assumed."""
     log, originals = protection
@@ -128,7 +125,7 @@ def test_a_missing_file_has_no_original(tmp_path: Path) -> None:
 
 
 def test_undo_is_logged_with_its_counts(
-    protection: tuple[SqliteUndoLog, LocalOriginals],
+    protection: tuple[DjangoUndoLog, LocalOriginals],
     tmp_path: Path,
     events: pytest.LogCaptureFixture,
 ) -> None:

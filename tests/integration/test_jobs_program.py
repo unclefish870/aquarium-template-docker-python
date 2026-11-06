@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -123,3 +124,20 @@ def test_failed_items_are_shown_and_retried(cli: Cli, photos: Path) -> None:
 def test_stop_and_type_of_unknown_jobs(cli: Cli) -> None:
     assert cli("type", "job", "7").code == ExitCode.INPUT
     assert "There is no job 7." in cli("stop", "job", "7").stderr
+
+
+# aquarium:begin block parallel
+def test_the_worker_processes_of_the_pool_write_the_undo_log(
+    cli: Cli, photos: Path, paths: AppPaths
+) -> None:
+    """DAT-11, DAT-12: with `jobs.executor=process` each item records its change first."""
+    for file in (photos / "a.jpg", photos / "2026" / "b.jpg"):
+        (file.parent / f"{file.name}.sha256").write_text("old\n", encoding="utf-8")
+    run = cli("run", "checksum", str(photos), "--yes", environ={"JOBS_EXECUTOR": "process"})
+    assert run.code == ExitCode.SUCCESS, run.stderr
+    with closing(sqlite3.connect(paths.program_db)) as connection:
+        changes = connection.execute("SELECT count(*) FROM undo_change").fetchone()[0]
+    assert changes == 2
+
+
+# aquarium:end block parallel

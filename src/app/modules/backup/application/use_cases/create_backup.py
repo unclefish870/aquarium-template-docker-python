@@ -5,10 +5,14 @@ import time
 from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 
-from app.kernel.errors import AppError
+from app.kernel.errors import AdapterError, AppError
 from app.kernel.events import Event
 from app.kernel.program import ProgramInfo
-from app.modules.backup.application.ports.backup_ports import ArchiveStore, DataSource
+from app.modules.backup.application.ports.backup_ports import (
+    ArchiveStore,
+    DataSource,
+    Snapshot,
+)
 from app.modules.backup.domain.archive import (
     BackupName,
     BackupReport,
@@ -19,6 +23,9 @@ from app.modules.backup.domain.archive import (
 from app.modules.backup.domain.retention import Keep, kept
 
 logger = logging.getLogger(__name__)
+
+# How often a backup takes the next second when another one wrote its name meanwhile.
+_NAME_TRIES = 10
 
 
 class CreateBackup:
@@ -85,15 +92,14 @@ class CreateBackup:
         started = time.monotonic()
         try:
             with self._source.snapshot() as snapshot:
-                manifest = Manifest(
-                    self._program.name,
-                    version,
-                    created,
-                    reason,
-                    snapshot.schemas,
-                    snapshot.files,
+                chosen = name
+                created, name, manifest, size = self._write(
+                    snapshot, version, reason, created, name
                 )
-                size = self._archives.write(name, manifest, snapshot.folder)
+                if name != chosen:  # the clean-up counts the archive under its new name
+                    removed = tuple(
+                        old for old in self._expired(extra=(name, created)) if old not in protect
+                    )
             for old in removed:
                 self._archives.delete(old)
         except AppError as error:
@@ -115,13 +121,47 @@ class CreateBackup:
         )
         return BackupReport(name, size, len(manifest.files), removed, created=True)
 
-    def _free_name(self, version: str) -> tuple[datetime, str]:
+    def _write(
+        self, snapshot: Snapshot, version: str, reason: Reason, created: datetime, name: str
+    ) -> tuple[datetime, str, Manifest, int]:
+        """Writes the archive; under the next free second if another backup took the name.
+
+        Two backups of the same second may choose the same name before either is written
+        (BAK-03); the second then puts the same copy under the next free one.
+
+        Returns:
+            The time and name it was written under, its manifest and its size.
+        """
+        for attempt in range(_NAME_TRIES):
+            manifest = Manifest(
+                self._program.name, version, created, reason, snapshot.schemas, snapshot.files
+            )
+            try:
+                return (
+                    created,
+                    name,
+                    manifest,
+                    self._archives.write(name, manifest, snapshot.folder),
+                )
+            except AdapterError as error:
+                if error.message_key != "backup_exists" or attempt + 1 == _NAME_TRIES:
+                    raise
+                created, name = self._free_name(version, after=created)
+        raise AssertionError  # pragma: no cover - the loop returns or raises
+
+    def _free_name(self, version: str, after: datetime | None = None) -> tuple[datetime, str]:
         """The time and name of the new archive; a second later if an archive has the name.
 
         A safety backup right after a backup would otherwise replace the one being restored.
+
+        Args:
+            version: The version the data belongs to.
+            after: A time whose name was taken meanwhile; the new one is later.
         """
         taken = {info.name for info in self._archives.list()}
         created = self._now().replace(microsecond=0)
+        if after is not None:
+            created = max(created, after + timedelta(seconds=1))
         while True:
             name = BackupName(self._program.name, version, created, self._encrypted)
             if str(name) not in taken:
@@ -130,6 +170,7 @@ class CreateBackup:
 
     def _expired(self, *, extra: tuple[str, datetime]) -> tuple[str, ...]:
         """The archives the clean-up removes once the new one exists."""
-        backups = [(b.name, b.created) for b in self._archives.list()] + [extra]
+        listed = {b.name: b.created for b in self._archives.list()}
+        backups = [*listed.items(), extra] if extra[0] not in listed else list(listed.items())
         stays = kept(backups, self._keep) | {extra[0]}  # even with a clock that went back
         return tuple(name for name, _ in backups if name not in stays)

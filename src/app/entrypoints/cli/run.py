@@ -98,6 +98,7 @@ def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None
         prepare_data=not peek and (command is None or command.prepares_data),
         check_volume=not peek and (command is None or command.checks_volume),
         finish_update=not service,
+        django=not peek and not service and command is not HEALTH,
     )
     if service and not peek:
         # `serve` is PID 1, for which the kernel ignores SIGTERM without a handler; from here on

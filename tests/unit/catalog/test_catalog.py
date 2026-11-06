@@ -15,11 +15,12 @@ from app.catalog.commands import (
     NEW_SCHEDULE,
     VERIFY,
 )
-from app.catalog.model import Command, Kind, asks_first, named
+from app.catalog.model import Command, Kind, Level, asks_first, named
 from app.catalog.schema import json_schema
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS, build_parser
 from app.entrypoints.cli.render import RENDERERS
 from app.kernel.exit_codes import ExitCode
+from app.platform.constraints import COMMAND_LEVELS
 
 FIXED_VERBS = {
     "dir", "type", "new", "edit", "del", "copy", "move", "ren", "find", "tree", "set", "backup",
@@ -175,3 +176,8 @@ def test_a_schedule_asks_first_only_for_a_command_that_deletes_data() -> None:
     assert not asks_first(EDIT_SCHEDULE, {"command": None}, COMMANDS)
     assert asks_first(DEL_SCHEDULE, {}, COMMANDS)  # asks always
     assert not asks_first(DIR_JOB, {}, COMMANDS)
+
+
+def test_the_mirror_of_the_catalog_knows_every_level() -> None:
+    """DAT-15: the table `command` limits its levels to the catalog's."""
+    assert set(COMMAND_LEVELS) == {level.value for level in Level}

@@ -104,7 +104,8 @@ nobody notices until a change breaks a distant module.
 | `app.entrypoints.*` | `app.catalog`, `app.kernel`, `app.platform`, the public interfaces of the modules |
 | `app.bootstrap` | everything |
 
-Each building block brings its own contracts (BLK-03). A contract is never weakened to make a gate green (AUT-08).
+Each building block brings its own contracts (BLK-03). A structural test keeps Django and SQLAlchemy in the adapters,
+the platform and the entry points (DAT-14). A contract is never weakened to make a gate green (AUT-08).
 
 **Why.** Rules that are only written down are broken under time pressure. A red gate is not.
 
@@ -179,7 +180,8 @@ AppError
 ```
 
 Projects extend it below these classes. Adapters translate foreign exceptions (for example `CalledProcessError`,
-`sqlite3.Error`) into their own. The core never sees a tool-specific exception.
+`sqlite3.Error`, Django's database errors through `platform/orm.py`) into their own. The core never sees a
+tool-specific exception.
 
 **Why.** Entry points can then map every error to a message and an exit code in one place, and use cases are
 independent of the libraries behind the adapters.

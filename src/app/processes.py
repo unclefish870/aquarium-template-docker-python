@@ -4,8 +4,9 @@ They build the program like the CLI does, with the paths their parent hands over
 environment (`AQUARIUM_PATHS`, read only here), so that they belong to the composition root like
 `__main__.py` (ARC-01).
 
-- `python -m app.processes prepare`: the first child of `serve`; it brings Django's database up to
-  date and makes the one-time setup code, then it ends, so that `serve` itself never loads Django.
+- `python -m app.processes prepare`: the first child of `serve`; it brings the program's database
+  up to date and makes the one-time setup code, then it ends, so that `serve` itself never loads
+  Django.
 - `web()`: Granian calls it once per web worker; it returns Django's WSGI application behind the
   limit of the request body (SEC-08).
 - `python -m app.processes`: the worker process; it runs the job executor, the clock loop of the
@@ -34,8 +35,10 @@ from app.entrypoints.cli.run import report_failure
 from app.entrypoints.jobs import run_job
 from app.entrypoints.web.limits import BodyLimit
 from app.entrypoints.web.serve import WebServer, read_setup_code
+from app.kernel.background import Periodic
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
+from app.kernel.threads import ProgramThread, unit
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +66,7 @@ def _serve(app: Application) -> WebServer:
 
 
 def prepare() -> int:
-    """`serve`'s first child: Django's database up to date and the setup code (CTR-15).
+    """`serve`'s first child: the program's database up to date and the setup code (CTR-15).
 
     An error is reported here, as a command reports it, and ends `serve` with its exit code.
     """
@@ -93,6 +96,8 @@ def web() -> WSGIApplication:
     application = serve.interface.application(site)
     serve.parts.metrics.start()
     atexit.register(serve.parts.metrics.flush)  # a killed worker loses its last seconds (LOG-13)
+    serve.parts.call_limit.start()
+    atexit.register(serve.parts.call_limit.flush)  # the counts of the API calls (UI-18)
     return BodyLimit(application, app.settings.web.max_request_bytes)
 
 
@@ -110,18 +115,19 @@ def work() -> None:
     threads = []
     if app.queue is not None:
         executor = app.queue.executor(None)
-        threads.append(threading.Thread(target=executor.run, args=(stop,), name="jobs"))
+        threads.append(ProgramThread(target=executor.run, args=(stop,), name="jobs"))
     clock = serve.parts.clock
     if clock is not None:
-        threads.append(threading.Thread(target=clock.run, args=(stop,), name="schedules"))
+        threads.append(ProgramThread(target=clock.run, args=(stop,), name="schedules"))
     measure = serve.parts.record_activity
-    threads.append(threading.Thread(target=every_minute, args=(measure, stop), name="activity"))
+    threads.append(ProgramThread(target=every_minute, args=(measure, stop), name="activity"))
     for thread in threads:
         thread.start()
     serve.parts.metrics.start()
     serve.parts.housekeeping()
     serve.parts.upkeep()
     while not stop.wait(UPKEEP_SECONDS):
+        unit()
         serve.parts.housekeeping()
         serve.parts.upkeep()
     for thread in threads:
@@ -137,13 +143,17 @@ def every_minute(
     A failing step is logged and the next minute tries again, so that a database locked for a
     while leaves a gap in the status page's chart, not an end.
     """
-    while True:
+
+    def guarded() -> None:
         try:
             step()
         except Exception as error:  # the database too; the next minute tries again
             logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
-        if stop.wait(MINUTE_SECONDS - clock() % MINUTE_SECONDS):
-            return
+
+    def due() -> float:
+        return MINUTE_SECONDS - clock() % MINUTE_SECONDS
+
+    Periodic("activity", guarded, due=due, first=True, final=False).run(stop)
 
 
 def job(arguments: Sequence[str]) -> int:

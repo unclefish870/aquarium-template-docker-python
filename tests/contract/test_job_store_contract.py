@@ -11,11 +11,11 @@ from typing import Protocol
 import pytest
 
 from app.modules.jobs import JobFailure, JobState, JobStore, QueueStore, Taken, Usage
-from app.modules.jobs.adapters.sqlite_jobs import SqliteJobStore
+from app.modules.jobs.adapters.django_jobs import DjangoJobStore
 from app.modules.jobs.domain.job import ItemResult, ItemState, JobRunningError
 from app.platform import locks
-from app.platform.database import Database
-from conftest import ROOT
+from app.platform.orm import stored_datetime
+from databases import on_its_database, program_database
 from fakes.jobs import InMemoryJobStore
 
 
@@ -32,13 +32,9 @@ def make_store(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[[], S
         if request.param == "fake":
             return InMemoryJobStore()
         folder = tmp_path / f"store-{next(made)}"
-        database = Database(
-            folder / "program.sqlite", ROOT / "data" / "migrations" / "program", folder
-        )
-        database.migrate()
-        return SqliteJobStore(
-            database, tmp_path / "locks", lambda: datetime(2026, 10, 22, tzinfo=UTC)
-        )
+        database = program_database(folder / "program.sqlite", folder)
+        store = DjangoJobStore(tmp_path / "locks", lambda: datetime(2026, 10, 22, tzinfo=UTC))
+        return on_its_database(store, database.path)
 
     return make
 
@@ -340,11 +336,8 @@ def test_a_held_job_cannot_be_held_twice(store: Store) -> None:
 
 
 def test_two_executors_never_take_the_same_job(tmp_path: Path) -> None:
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
-    store = SqliteJobStore(database, tmp_path / "locks", lambda: datetime(2026, 10, 22, tzinfo=UTC))
+    program_database(tmp_path / "program.sqlite", tmp_path)
+    store = DjangoJobStore(tmp_path / "locks", lambda: datetime(2026, 10, 22, tzinfo=UTC))
     jobs = {store.enqueue("backup", {"n": n}, task=None, actor=None, way="cli", time_limit=None).job
             for n in range(40)}  # fmt: skip
     taken: list[list[Taken]] = [[], [], [], []]
@@ -481,13 +474,10 @@ def test_jobs_interrupted_long_ago_go_like_ended_ones(tmp_path: Path) -> None:
     """DAT-17: an interrupted job nobody continued goes after `jobs.keep_days` from its last change;
     a job whose process holds its lock runs and stays, however old its last change is."""
     now = datetime(2026, 10, 29, tzinfo=UTC)
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
-    store = SqliteJobStore(database, tmp_path / "locks", lambda: now)
+    database = program_database(tmp_path / "program.sqlite", tmp_path)
+    store = DjangoJobStore(tmp_path / "locks", lambda: now)
     interrupted, running, recent, newest = (_new(store, None) for _ in range(4))
-    old = (now - timedelta(days=100)).isoformat(timespec="seconds")
+    old = stored_datetime(now - timedelta(days=100))
     with database.transaction() as connection:
         connection.execute(
             "UPDATE job SET status = 'running', updated = ? WHERE id IN (?, ?)",

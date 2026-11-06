@@ -1,0 +1,425 @@
+"""Django in every process that opens the program's database (DAT-03, DAT-11, DAT-14).
+
+The CLI, the shell, the worker process, every job process, the item pool, `serve`'s preparing
+child and the web workers set Django up once: its database, its apps, the password rules. The web
+part (middleware, templates, static files, the secret key) only the web adds, with `extend`
+(entrypoints/web/settings.py). `serve` itself (PID 1), `--help`, `--version` and `health` load no
+Django.
+
+The values hold nothing of their own: bootstrap.py builds them from the paths and the settings
+(FMT-11). Django is imported only inside the functions, so that importing this module costs
+nothing.
+
+The migrations of every app run at the start of every process that prepares the data, after a
+backup when the database holds data, one process at a time (DAT-04). Whether the data is up to
+date, newer than this version, or from before the move into Django, is told from the migration
+files and the table `django_migrations` alone, without Django: `serve` asks that too.
+"""
+
+import contextlib
+import functools
+import logging
+import os
+import re
+import sqlite3
+import sys
+import typing
+import zoneinfo
+from collections.abc import Callable, Mapping, Sequence
+from importlib.util import find_spec
+from pathlib import Path
+from typing import Any
+
+from app.kernel import threads
+from app.kernel.errors import UnsupportedVersionError
+from app.kernel.events import Event
+from app.kernel.paths import shared_cache_for
+from app.platform import locks, versions
+from app.platform.meter import Meter
+
+logger = logging.getLogger(__name__)
+
+# Django's password rules (SEC-09).
+PASSWORD_MINIMUM = 8
+_VALIDATION = "django.contrib.auth.password_validation"
+_PACKAGE = __package__ or "app.platform"
+BACKEND = f"{_PACKAGE}.sqlite_backend"
+# The most entries the process's own cache keeps: a few per account and kind (DAT-18).
+LOCAL_ENTRIES = 2000
+
+
+def core_settings(  # noqa: PLR0913 - one per part the program decides
+    database: Path,
+    *,
+    apps: Sequence[str],
+    user_model: str,
+    tasks_backend: str,
+    language: str,
+    languages: Sequence[str],
+    waits: Meter | None,
+    more_databases: Mapping[str, Mapping[str, object]] | None = None,
+    routers: Sequence[str] = (),
+    shared_cache: Path | None = None,
+) -> dict[str, object]:
+    """Django's settings every process needs, the web left out.
+
+    Args:
+        database: The program's database file.
+        apps: The installed apps: Django's, the program's per module and per building block.
+        user_model: The account model, `<app label>.<model>`.
+        tasks_backend: The backend of Django Tasks, the program's queue.
+        language: The language of Django's own messages, such as the password rules'.
+        languages: The languages the program offers.
+        waits: Counts the waits for the write lock (LOG-13); `None` counts nothing.
+        more_databases: Further database aliases, such as the read-only `reference`.
+        routers: Django's database routers, which send each app to its database.
+        shared_cache: The file of the cache every process of the container shares; by default
+            the one of the database's folder.
+
+    Returns:
+        The settings, as `django.conf.settings.configure()` takes them.
+    """
+    return {
+        "DEBUG": False,
+        "INSTALLED_APPS": list(apps),
+        "DATABASES": {
+            "default": {
+                "ENGINE": BACKEND,
+                "NAME": str(database),
+                "CONN_MAX_AGE": None,  # one warm connection per thread (DAT-14)
+                "OPTIONS": {"waits": waits},
+            },
+            **(more_databases or {}),
+        },
+        "DATABASE_ROUTERS": list(routers),
+        "CACHES": {
+            # The sessions and the counts of the API calls, shared by every process (DAT-18).
+            "default": {
+                "BACKEND": f"{_PACKAGE}.shared_cache.SharedCache",
+                "LOCATION": str(shared_cache or shared_cache_for(database.parent)),
+                "TIMEOUT": None,
+            },
+            # What every request needs, per version (platform/versions.py).
+            versions.LOCAL: {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "local",
+                "TIMEOUT": None,
+                "OPTIONS": {"MAX_ENTRIES": LOCAL_ENTRIES},
+            },
+        },
+        "AUTH_USER_MODEL": user_model,
+        # Django's sessions, read from the shared cache (platform/sessions.py).
+        "SESSION_ENGINE": f"{_PACKAGE}.sessions",
+        "AUTH_PASSWORD_VALIDATORS": [
+            {"NAME": f"{_VALIDATION}.UserAttributeSimilarityValidator"},
+            {
+                "NAME": f"{_VALIDATION}.MinimumLengthValidator",
+                "OPTIONS": {"min_length": PASSWORD_MINIMUM},
+            },
+            {"NAME": f"{_VALIDATION}.CommonPasswordValidator"},
+            {"NAME": f"{_VALIDATION}.NumericPasswordValidator"},
+        ],
+        # scrypt first; PBKDF2 still checks passwords hashed with Django's default.
+        "PASSWORD_HASHERS": [
+            "django.contrib.auth.hashers.ScryptPasswordHasher",
+            "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+        ],
+        # Django Tasks run as jobs of the program's queue.
+        "TASKS": {"default": {"BACKEND": tasks_backend, "QUEUES": []}},
+        "USE_I18N": True,
+        "LANGUAGE_CODE": language,
+        "LANGUAGES": [(code, code) for code in languages],
+        "USE_TZ": True,
+        "TIME_ZONE": time_zone(),
+        # The program's logging stays as logging.yaml sets it (LOG-02).
+        "LOGGING_CONFIG": None,
+    }
+
+
+def setup(values: Mapping[str, object]) -> None:
+    """Hands the settings to Django and sets it up, once per process.
+
+    A second program in the same process, as the tests build one per test, keeps Django's apps
+    and takes the new values; its database replaces the old one.
+
+    Args:
+        values: The settings of `core_settings()`.
+    """
+    import django  # noqa: PLC0415 - Django only when it is set up
+    from django.conf import settings  # noqa: PLC0415
+    from django.db import close_old_connections, connections  # noqa: PLC0415
+
+    if not settings.configured:
+        settings.configure(**values)
+        django.setup()
+        threads.install(close_old_connections, connections.close_all)
+        versions.connect()
+        return
+    connections.close_all()
+    extend(values)
+    _new_caches()
+
+
+def _new_caches() -> None:
+    """The caches of the program before go; the next use opens those of the new settings."""
+    from django.core.cache import caches  # noqa: PLC0415 - Django is set up
+
+    caches[versions.LOCAL].clear()
+    handler: Any = caches  # Any (QUA-02): its inner parts are not in the stubs
+    handler.__dict__.pop("settings", None)  # Django keeps them from their first use
+    handler._settings = None
+    handler._connections = type(handler._connections)()
+
+
+def extend(values: Mapping[str, object]) -> None:
+    """Adds or replaces settings of a Django that is set up, such as the web's part.
+
+    Before the first request or command that reads them: middleware is read when the WSGI
+    handler is built, templates at the first page.
+    """
+    from django.conf import settings  # noqa: PLC0415 - Django only when it is set up
+    from django.db import router  # noqa: PLC0415
+
+    for name, value in values.items():
+        if name == "DATABASES":
+            _databases(typing.cast("dict[str, dict[str, object]]", value))
+        else:
+            setattr(settings, name, value)
+    if "DATABASE_ROUTERS" in values:
+        router.__dict__.pop("routers", None)  # Django keeps them from their first use
+
+
+def _databases(databases: Mapping[str, Mapping[str, object]]) -> None:
+    """The connections share these dictionaries; they open the new files from now on."""
+    from django.conf import settings  # noqa: PLC0415 - Django is set up
+    from django.db import connections  # noqa: PLC0415
+
+    for alias, database in databases.items():
+        if alias not in settings.DATABASES:  # a new one, with Django's other keys
+            new = {**settings.DATABASES["default"], "OPTIONS": {}, **database}
+            settings.DATABASES[alias] = new
+            connections.settings[alias] = new
+        settings.DATABASES[alias].update(database)
+
+
+def is_set_up(database: Path) -> bool:
+    """Whether Django is set up in this process for this database."""
+    if "django.conf" not in sys.modules:
+        return False
+    from django.conf import settings  # noqa: PLC0415 - loaded already
+
+    return bool(settings.configured) and settings.DATABASES["default"]["NAME"] == str(database)
+
+
+def time_zone() -> str:
+    """The container's time zone (`TZ`), in which Django shows times; `TZ` sets the process's."""
+    zone = os.environ.get("TZ", "")
+    return zone if zone in zoneinfo.available_timezones() else "UTC"
+
+
+# The program's apps lie below this folder, each with `apps.py` beside its `migrations` folder.
+APP_ROOT = Path(__file__).resolve().parents[1]
+# Django's own apps with migrations in INSTALLED_APPS.
+_CONTRIB = ("auth", "contenttypes", "sessions")
+# Apps an earlier version had and this one dropped, with their tables: their migrations count as
+# known, and the next migration removes the tables (Django's admin, until M6).
+RETIRED = {"admin": ("django_admin_log",)}
+_LABEL = re.compile(r"""^\s*label\s*=\s*["'](\w+)["']""", re.MULTILINE)
+_NAME = re.compile(r"\d{4}_\w+")
+_REPLACES = re.compile(r"replaces\s*=\s*\[(.*?)\]", re.DOTALL)
+_PAIR = re.compile(r"\(\s*['\"](\w+)['\"]\s*,\s*['\"](\w+)['\"]\s*\)")
+type Migration = tuple[str, str]
+"""An app label and a migration's name, as `django_migrations` keeps them."""
+
+
+def own_migrations(root: Path = APP_ROOT) -> dict[str, Path]:
+    """The migration folders of the program's apps below `root`, by app label."""
+    found = {}
+    for folder in root.rglob("migrations"):
+        config = folder.parent / "apps.py"
+        match = _LABEL.search(config.read_text(encoding="utf-8")) if config.is_file() else None
+        if match is not None:
+            found[match[1]] = folder
+    return found
+
+
+@functools.cache
+def migration_files(root: Path = APP_ROOT) -> tuple[frozenset[Migration], frozenset[Migration]]:
+    """The migrations this version brings, read from the files without Django.
+
+    Returns:
+        The migration files, and every migration they stand for: also the ones a squashed
+        migration replaces.
+    """
+    folders = own_migrations(root)
+    spec = find_spec("django")
+    if spec is not None and spec.submodule_search_locations:
+        django = Path(next(iter(spec.submodule_search_locations)))
+        folders |= {app: django / "contrib" / app / "migrations" for app in _CONTRIB}
+    files: set[Migration] = set()
+    known: set[Migration] = set()
+    for app, folder in folders.items():
+        for path in folder.glob("*.py"):
+            if not _NAME.fullmatch(path.stem):
+                continue
+            files.add((app, path.stem))
+            for listed in _REPLACES.findall(path.read_text(encoding="utf-8")):
+                known.update(_PAIR.findall(listed))
+    return frozenset(files), frozenset(files | known)
+
+
+def applied_migrations(database: Path) -> frozenset[Migration]:
+    """The migrations recorded in the database, read without Django; none for a new one."""
+    if not database.is_file():
+        return frozenset()
+    uri = f"{database.as_uri()}?mode=ro"
+    with contextlib.closing(sqlite3.connect(uri, uri=True)) as connection:
+        try:
+            rows = connection.execute("SELECT app, name FROM django_migrations").fetchall()
+        except sqlite3.OperationalError:  # no migration ran yet
+            return frozenset()
+    return frozenset((str(app), str(name)) for app, name in rows)
+
+
+def known_migrations(root: Path | None = None) -> tuple[frozenset[Migration], frozenset[Migration]]:
+    """The migrations of this version: Django's graph once it is set up, else the files.
+
+    Returns:
+        The migrations, and every migration they stand for: also the ones a squashed one
+        replaces.
+    """
+    if root is None and _apps_ready():
+        from django.db.migrations.loader import MigrationLoader  # noqa: PLC0415 - set up
+
+        loader = MigrationLoader(None, ignore_no_migrations=True)
+        nodes = set(loader.graph.nodes)
+        known = set(nodes)
+        for migration in loader.replacements.values():
+            known.update(migration.replaces)
+        return frozenset(nodes), frozenset(known)
+    return migration_files(root or APP_ROOT)
+
+
+def _apps_ready() -> bool:
+    if "django.apps" not in sys.modules:
+        return False
+    from django.apps import apps  # noqa: PLC0415 - loaded already
+
+    return bool(apps.ready)
+
+
+def unknown_migrations(database: Path, root: Path | None = None) -> str:
+    """The applied migrations this version does not know, as text; empty when there are none.
+
+    A database with such migrations comes from a newer version (DAT-04).
+    """
+    _, known = known_migrations(root)
+    applied = applied_migrations(database)
+    unknown = {(app, name) for app, name in applied - known if app not in RETIRED}
+    return ", ".join(sorted(f"{app}.{name}" for app, name in unknown))
+
+
+def up_to_date(database: Path) -> bool:
+    """Whether every migration of this version is applied, none unknown, none of a dropped app."""
+    files, _ = known_migrations()
+    applied = applied_migrations(database)
+    retired = any(app in RETIRED for app, _ in applied)
+    return files <= applied and not retired and not unknown_migrations(database)
+
+
+def from_before_django(data: Path) -> bool:
+    """Whether the data comes from a version before the program's data moved into Django.
+
+    Such data had its own SQL migrations (`PRAGMA user_version` above 0) and Django's tables in a
+    file of their own, `web.sqlite`; it is not taken over (DAT-04).
+    """
+    if (data / "web.sqlite").exists():
+        return True
+    database = data / "program.sqlite"
+    if not database.is_file():
+        return False
+    uri = f"{database.as_uri()}?mode=ro"
+    with contextlib.closing(sqlite3.connect(uri, uri=True)) as connection:
+        version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+    return version > 0
+
+
+def migrate(lock: Path, before: Callable[[], object] | None) -> tuple[str, ...]:
+    """Applies this version's migrations to the program's database, one process at a time.
+
+    Django must be set up. Data from a newer version, or from before the move into Django, is
+    refused; nothing is changed then.
+
+    Args:
+        lock: The lock file the migrations hold, so that two processes never migrate at once.
+        before: Makes the backup first, when migrations are pending for a database that holds
+            data (DAT-04).
+
+    Returns:
+        The migrations applied, as `<app>.<name>`.
+
+    Raises:
+        UnsupportedVersionError: The data comes from a newer version, or from before.
+    """
+    from django.conf import settings  # noqa: PLC0415
+    from django.core.management import call_command  # noqa: PLC0415 - Django is set up
+    from django.db import connections  # noqa: PLC0415
+    from django.db.migrations.executor import MigrationExecutor  # noqa: PLC0415
+
+    database = Path(settings.DATABASES["default"]["NAME"])
+    if from_before_django(database.parent):
+        raise UnsupportedVersionError("data_too_old", folder=str(database.parent))
+    if up_to_date(database):  # the quick way, without loading every migration
+        return ()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with locks.held(lock):
+        executor = MigrationExecutor(connections["default"])
+        unknown = unknown_migrations(database)
+        if unknown:
+            raise UnsupportedVersionError(
+                "database_too_new", file=database.name, migrations=unknown
+            )
+        plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
+        retired = sorted({app for app, _ in executor.loader.applied_migrations} & RETIRED.keys())
+        if not plan and not retired:
+            return ()
+        if before is not None and executor.loader.applied_migrations:
+            before()
+        if plan:
+            call_command("migrate", interactive=False, verbosity=0)
+        applied = tuple(f"{m.app_label}.{m.name}" for m, _ in plan)
+        for name in applied:
+            logger.info(
+                Event.MIGRATION_APPLIED, extra={"database": database.name, "migration": name}
+            )
+        _retire(retired)
+    return applied
+
+
+def _retire(labels: Sequence[str]) -> None:
+    """Removes the tables and the migration records of the apps this version dropped."""
+    from django.db import connections  # noqa: PLC0415 - Django is set up
+
+    with connections["default"].cursor() as cursor:
+        for label in labels:
+            for table in RETIRED[label]:
+                cursor.execute(f'DROP TABLE IF EXISTS "{table}"')
+            cursor.execute("DELETE FROM django_migrations WHERE app = %s", [label])
+            logger.info(Event.MIGRATION_APPLIED, extra={"migration": f"{label} (removed)"})
+
+
+def migrate_restored(lock: Path) -> tuple[str, ...]:
+    """Migrates the database a restore just put in place, without a further backup (BAK-04).
+
+    This thread's connection to the replaced file is closed first; the other threads open the
+    restored file at their next use (the backend's identity guard). A backup made before the
+    first start holds no database: the migration creates it anew, the one time this process may.
+    """
+    from django.conf import settings  # noqa: PLC0415 - Django is set up
+    from django.db import connections  # noqa: PLC0415
+
+    from app.platform.sqlite_backend.base import forget  # noqa: PLC0415
+
+    connections.close_all()
+    forget(Path(settings.DATABASES["default"]["NAME"]))
+    return migrate(lock, None)

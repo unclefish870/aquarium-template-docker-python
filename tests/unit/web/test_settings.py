@@ -1,4 +1,8 @@
-"""Django's settings come from the program's settings and paths alone (FMT-13, SEC-08, SEC-09)."""
+"""Django's settings come from the program's settings and paths alone (FMT-13, SEC-08, SEC-09).
+
+The core every process sets up (platform/django_setup.py, built by bootstrap.py), and the web's
+part (entrypoints/web/settings.py).
+"""
 
 import logging
 from dataclasses import replace
@@ -7,19 +11,25 @@ from typing import cast
 import pytest
 from django.utils.csp import CSP
 
-from app.bootstrap import Bootstrap
+from app.bootstrap import Bootstrap, _django_core
 from app.entrypoints.application import Application, StartOptions
 from app.entrypoints.web import settings as django
 from app.entrypoints.web.protection import INLINE_STYLES
 from app.kernel.paths import AppPaths
+from app.platform import django_setup
+from app.platform.meter import Meter
 
 
 def _program(paths: AppPaths) -> Application:
     return Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))
 
 
+def _settings(app: Application, key: str) -> dict[str, object]:
+    return {**_django_core(app.paths, app.settings, Meter()), **django.web_settings(app, key)}
+
+
 def test_debug_is_off_and_the_protections_are_set(paths: AppPaths) -> None:
-    values = django.django_settings(_program(paths), "the key")
+    values = _settings(_program(paths), "the key")
     assert values["DEBUG"] is False
     assert values["SECRET_KEY"] == "the key"
     assert values["SESSION_COOKIE_HTTPONLY"] is True
@@ -59,7 +69,7 @@ def test_the_values_come_from_the_programs_settings(paths: AppPaths) -> None:
     web = replace(app.settings.web, max_request_bytes=1234, allowed_hosts="nas.local:8080, [::1]")
     ui = replace(app.settings.ui, language="de")
     app = replace(app, settings=replace(app.settings, web=web, ui=ui))
-    values = django.django_settings(app, "key")
+    values = _settings(app, "key")
     assert values["DATA_UPLOAD_MAX_MEMORY_SIZE"] == 1234
     assert values["FILE_UPLOAD_MAX_MEMORY_SIZE"] == 1234
     assert values["CSRF_TRUSTED_ORIGINS"] == [
@@ -71,7 +81,9 @@ def test_the_values_come_from_the_programs_settings(paths: AppPaths) -> None:
     assert values["LANGUAGE_CODE"] == "de"
     assert ("de", "de") in cast("list[tuple[str, str]]", values["LANGUAGES"])
     databases = cast("dict[str, dict[str, object]]", values["DATABASES"])
-    assert databases["default"]["NAME"] == str(paths.data / "web.sqlite")
+    assert databases["default"]["NAME"] == str(paths.data / "program.sqlite")
+    assert databases["default"]["ENGINE"] == "app.platform.sqlite_backend"
+    assert databases["default"]["CONN_MAX_AGE"] is None
 
 
 @pytest.mark.parametrize(("zone", "used"), [("Europe/Berlin", "Europe/Berlin"), ("", "UTC")])
@@ -79,9 +91,9 @@ def test_the_time_zone_is_the_containers(
     monkeypatch: pytest.MonkeyPatch, zone: str, used: str
 ) -> None:
     monkeypatch.setenv("TZ", zone)
-    assert django._time_zone() == used
+    assert django_setup.time_zone() == used
 
 
 def test_an_unknown_time_zone_falls_back_to_utc(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TZ", ":/etc/localtime")
-    assert django._time_zone() == "UTC"
+    assert django_setup.time_zone() == "UTC"

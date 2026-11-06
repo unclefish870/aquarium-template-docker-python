@@ -9,13 +9,13 @@ The code then reads the texts from the database; the catalog tables are for look
 
 import hashlib
 import json
-import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from pathlib import Path
 
 from app.platform import locks
-from app.platform.database import Database
+from app.platform.orm import translated
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,97 +39,111 @@ class CommandRow:
     arguments: tuple[tuple[str, str], ...]
 
 
-def mirror_catalog(database: Database, rows: Sequence[CommandRow], now: datetime) -> bool:
+def mirror_catalog(lock: Path, rows: Sequence[CommandRow], now: datetime) -> bool:
     """Loads the catalog into `command` and `command_argument` if it changed.
 
-    A command that left the catalog is kept with `current = 0`, so that rows referring to it stay
+    A command that left the catalog is kept with `current` off, so that rows referring to it stay
     valid.
+
+    Args:
+        lock: The migration lock; a start never loads while another one migrates.
+        rows: The catalog's commands.
+        now: The time of the load.
 
     Returns:
         Whether it was loaded now.
     """
+    from app.platform.models import Command, CommandArgument  # noqa: PLC0415 - Django is set up
+
     digest = _digest([asdict(row) for row in rows])
 
-    def fill(connection: sqlite3.Connection) -> None:
-        connection.execute("UPDATE command SET current = 0")
-        connection.execute("DELETE FROM command_argument")
-        for row in rows:
-            connection.execute(
-                "INSERT INTO command (key, name, level, changes_data, deletes_data, current) "
-                "VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT (key) DO UPDATE SET name = excluded.name, "
-                "level = excluded.level, changes_data = excluded.changes_data, "
-                "deletes_data = excluded.deletes_data, current = 1",
-                (row.key, row.name, row.level, row.changes_data, row.deletes_data),
-            )
-            connection.executemany(
-                "INSERT INTO command_argument (command, position, name, kind) VALUES (?, ?, ?, ?)",
-                [(row.key, n, name, kind) for n, (name, kind) in enumerate(row.arguments)],
-            )
+    def fill() -> None:
+        Command.objects.update(current=False)
+        CommandArgument.objects.all().delete()
+        Command.objects.bulk_create(
+            [
+                Command(
+                    key=row.key,
+                    name=row.name,
+                    level=row.level,
+                    changes_data=row.changes_data,
+                    deletes_data=row.deletes_data,
+                    current=True,
+                )
+                for row in rows
+            ],
+            update_conflicts=True,
+            unique_fields=["key"],
+            update_fields=["name", "level", "changes_data", "deletes_data", "current"],
+        )
+        CommandArgument.objects.bulk_create(
+            CommandArgument(command_id=row.key, position=n, name=name, kind=kind)
+            for row in rows
+            for n, (name, kind) in enumerate(row.arguments)
+        )
 
-    return _load(database, "catalog", digest, fill, now)
+    return _load(lock, "catalog", digest, fill, now)
 
 
-def mirror_texts(database: Database, texts: Mapping[str, Mapping[str, str]], now: datetime) -> bool:
+def mirror_texts(lock: Path, texts: Mapping[str, Mapping[str, str]], now: datetime) -> bool:
     """Loads the texts into `text` if they changed.
 
     Args:
-        database: The program database.
+        lock: The migration lock; a start never loads while another one migrates.
         texts: Per language code, the texts by dotted key, as `load_texts` reads them.
         now: The time of the load.
 
     Returns:
         Whether they were loaded now.
     """
+    from app.platform.models import Text  # noqa: PLC0415 - Django is set up
+
     digest = _digest(texts)
 
-    def fill(connection: sqlite3.Connection) -> None:
-        connection.execute("DELETE FROM text")
-        connection.executemany(
-            "INSERT INTO text (language, key, value) VALUES (?, ?, ?)",
-            [(lang, key, value) for lang, keyed in texts.items() for key, value in keyed.items()],
+    def fill() -> None:
+        Text.objects.all().delete()
+        Text.objects.bulk_create(
+            Text(language=language, key=key, value=value)
+            for language, keyed in texts.items()
+            for key, value in keyed.items()
         )
 
-    return _load(database, "texts", digest, fill, now)
+    return _load(lock, "texts", digest, fill, now)
 
 
-def read_texts(database: Database) -> dict[str, dict[str, str]]:
+def read_texts() -> dict[str, dict[str, str]]:
     """Returns the texts as the code uses them, per language code by dotted key."""
+    from app.platform.models import Text  # noqa: PLC0415 - Django is set up
+
     texts: dict[str, dict[str, str]] = {}
-    with database.connect() as connection:
-        for language, key, value in connection.execute(
-            "SELECT language, key, value FROM text ORDER BY language, key"
-        ):
+    with translated():
+        rows = Text.objects.order_by("language", "key").values_list("language", "key", "value")
+        for language, key, value in rows:
             texts.setdefault(language, {})[key] = value
     return texts
 
 
-def _load(
-    database: Database,
-    name: str,
-    digest: str,
-    fill: Callable[[sqlite3.Connection], None],
-    now: datetime,
-) -> bool:
-    if _loaded_digest(database, name) == digest:
+def _load(lock: Path, name: str, digest: str, fill: Callable[[], None], now: datetime) -> bool:
+    from django.db import transaction  # noqa: PLC0415 - Django is set up
+
+    from app.platform.models import Shipped  # noqa: PLC0415
+
+    if _loaded_digest(name) == digest:
         return False
-    # The migration lock, so that a start never loads while another one migrates.
-    with locks.held(database.migration_lock), database.transaction() as connection:
-        row = connection.execute("SELECT digest FROM shipped WHERE name = ?", (name,)).fetchone()
-        if row is not None and row[0] == digest:
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with locks.held(lock), translated(), transaction.atomic():
+        if _loaded_digest(name) == digest:
             return False  # another process loaded it meanwhile
-        fill(connection)
-        connection.execute(
-            "INSERT INTO shipped (name, digest, loaded) VALUES (?, ?, ?) ON CONFLICT (name) "
-            "DO UPDATE SET digest = excluded.digest, loaded = excluded.loaded",
-            (name, digest, now.isoformat()),
-        )
+        fill()
+        Shipped.objects.update_or_create(name=name, defaults={"digest": digest, "loaded": now})
     return True
 
 
-def _loaded_digest(database: Database, name: str) -> str | None:
-    with database.connect() as connection:
-        row = connection.execute("SELECT digest FROM shipped WHERE name = ?", (name,)).fetchone()
-    return None if row is None else str(row[0])
+def _loaded_digest(name: str) -> str | None:
+    from app.platform.models import Shipped  # noqa: PLC0415 - Django is set up
+
+    with translated():
+        return Shipped.objects.filter(name=name).values_list("digest", flat=True).first()
 
 
 def _digest(value: object) -> str:

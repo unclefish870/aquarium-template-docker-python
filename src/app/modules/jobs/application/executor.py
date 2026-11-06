@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.kernel.events import Event
+from app.kernel.threads import unit
 from app.modules.jobs.application.ports.capacity import Capacity
 from app.modules.jobs.application.ports.processes import JobProcess, JobProcesses
 from app.modules.jobs.application.ports.queue_store import QueueStore, Taken
@@ -119,6 +120,7 @@ class JobExecutor:
             self._failsafe(self.end_left_behind)
             self._failsafe(self.requeue_interrupted)
             while not stop.is_set():
+                unit()
                 self._failsafe(self.round)
                 stop.wait(tick)
         finally:
@@ -275,7 +277,7 @@ class JobExecutor:
                 entry.asked = now
                 if self._queue.stop_requested(entry.job.id):
                     self._end(entry, "stop")
-            if now - entry.measured >= LOAD_SECONDS:
+            if now - entry.measured >= LOAD_SECONDS and not self._paused():
                 entry.measured = now
                 self._measure(entry)
 

@@ -25,3 +25,14 @@ def slow_square(number: int) -> int:
     """Squares after a pause, so that a signal arrives while items are in flight."""
     time.sleep(0.05)
     return number * number
+
+
+def django_database(_number: int) -> str:
+    """The database the worker process's Django is set up for; empty without Django."""
+    import sys  # noqa: PLC0415 - a worker process imports this module by name
+
+    if "django.conf" not in sys.modules:
+        return ""
+    from django.conf import settings  # noqa: PLC0415
+
+    return str(settings.DATABASES["default"]["NAME"]) if settings.configured else ""

@@ -19,8 +19,9 @@ from app.modules.backup.domain.archive import ManifestFile
 from app.platform import locks
 from app.platform.files import parse_json, write_atomic
 
-# Never backed up or replaced: lock files belong to the running processes.
-_ALWAYS_EXCLUDED = frozenset({"locks"})
+# Never backed up or replaced: lock files belong to the running processes, the file cache holds
+# nothing that cannot be computed again (DAT-14).
+_ALWAYS_EXCLUDED = frozenset({"locks", "cache"})
 _RESTORE_PREFIX = ".restore-"
 _STAGING_PREFIX = ".staging-"
 # SQLite's own files beside a database; the snapshot of the database contains their content.

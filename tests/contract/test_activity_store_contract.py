@@ -6,9 +6,8 @@ from pathlib import Path
 import pytest
 
 from app.modules.system import ActivityStore, Measurement
-from app.modules.system.adapters.sqlite_activity import SqliteActivity
-from app.platform.database import Database
-from conftest import ROOT
+from app.modules.system.adapters.django_activity import DjangoActivity
+from databases import program_database
 from fakes.system import InMemoryActivity
 
 NOON = datetime(2026, 10, 29, 12, tzinfo=UTC)
@@ -18,11 +17,8 @@ NOON = datetime(2026, 10, 29, 12, tzinfo=UTC)
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> ActivityStore:
     if request.param == "fake":
         return InMemoryActivity()
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
-    return SqliteActivity(database)
+    program_database(tmp_path / "program.sqlite", tmp_path)
+    return DjangoActivity()
 
 
 def _measured(requests_total: int, stage: int | None = 0) -> Measurement:

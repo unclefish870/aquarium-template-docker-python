@@ -55,7 +55,8 @@ a visible part a section in the workbench (UI-12).
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | building block `parallel` |
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
-| Internal data | SQLite (`program.sqlite`, `web.sqlite`) | the program's own information first in the database | base |
+| Internal data | SQLite (`program.sqlite`) through Django's ORM, migrations per app (DAT-04, DAT-14) | the program's own information first in the database | base |
+| Caches | Django's cache framework: `LocMemCache` per process, a SQLite file in `/tmp` per container, JSON files in `/data/cache` (DAT-18) | copies only, never pickled; kept current by versions | base |
 | Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | building block `tinydb` |
 | Reference data | reference database from CSV seeds (DAT-09) | – | building block `reference-db` |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |

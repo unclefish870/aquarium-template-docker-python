@@ -26,7 +26,6 @@ database. `status` and `/metrics` show how much each entry takes.
 | --- | --- | --- |
 | `program.sqlite` | the program database, with its `-wal` and `-shm` | its tables as listed below |
 | `program.tinydb` | the program's documents in TinyDB | bounded by its content: only the start, a migration or an administrator's command writes it | <!-- aquarium:block tinydb -->
-| `web.sqlite` | accounts, sessions and the sign-in throttle of the web interface, with its `-wal` and `-shm` | accounts until `del user`; sessions until they end, removed by the clean-up; failed sign-ins one hour |
 | `.instance.lock` | the lock of the running `serve` | one file |
 | `program.version` | the version that last started on this data; another one at the start means an update, which backs up first | one file |
 | `update/` | copies of the databases while an update migrates them, with the list of the databases that were there; removed when it is done, put back when it fails | during an update |
@@ -37,6 +36,7 @@ database. `status` and `/metrics` show how much each entry takes.
 | `locks/` | lock files of migrations, updates, the data and each job | a job's lock file with its job |
 | `dumps/` | the CSV dumps of `dump` | the newest `dump.keep` (5) |
 | `logs/` | `app.log` and `error.log` with their lock files, if `log.files` is on | `log.file_count` (5) files of `log.file_max_bytes` each |
+| `cache/` | the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive; one JSON file per entry; a missing or damaged entry is computed again; never in a backup and never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first |
 
 Temporary files a killed process left behind, the halves of an atomic write or of the volume check, are removed once
 they are an hour old. With the block `data-protection`, the copies of the originals for `undo job` live in
@@ -46,11 +46,12 @@ they are an hour old. With the block `data-protection`, the copies of the origin
 
 | File | Content | Access |
 | --- | --- | --- |
-| `/data/program.sqlite` | the program's own data: jobs, events, the audit log, the API call counts, and the catalog and texts mirrored from the files at start | read and write |
+| `/data/program.sqlite` | the program's own data: accounts and sessions, settings, jobs, schedules, events, the audit log, the API call counts, and the catalog and texts mirrored from the files at start | read and write |
 | `/app/data/reference.sqlite` | data shipped with the program, for example mappings and master data | read only |
 
-The program database attaches the reference database as `reference`, so that one query can join both. An update replaces
-the reference database completely and never touches the program database except for pending migrations.
+Django reads the reference database through an alias of its own, `reference`, read only; a query that joins both
+attaches it. An update replaces the reference database completely and never touches the program database except for
+pending migrations.
 
 ### Tables
 
@@ -69,18 +70,22 @@ the reference database completely and never touches the program database except 
 | `audit` | program | who changed what, when, through which way and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days | |
 | `api_call` | program | how often each account called an expensive API command in the current minute | the current minute | |
 | `setting` | program | the values users stored for the settings of `config/settings/settings.xml`: scope, subject (a role or an account), key and value; only those that differ from what applies anyway | until changed back with `set --reset`; an account's values go with the account | |
-| `settings_version` | program | one row: the version of the stored settings, which every change raises; the processes read the settings again when it moved | always one row | |
+| `version` | program | one counter per kind of what the processes keep in memory, `settings`, `accounts` and `sessions`; every change raises its counter in the same transaction, and a process reads anew when it moved; a restore makes them jump | one row per kind | |
 | `activity` | program | the program's last day, one row per minute: memory in use and its limit, memory pressure, the stage of the emergency mode, jobs running and waiting, requests; the status page draws it (UI-13) | 24 hours; each minute removes the older rows | |
 | `metric` | program | the counters of `/metrics`: requests per URL pattern, method and status, the waits for SQLite's write lock and the Core Web Vitals the browsers reported, summed over every process (LOG-13) | one row per series; only its counts grow | |
+| `web_account` | program | an account: name, password hash (scrypt), role (`is_staff`), when it joined and last signed in (UI-04) | until `del user` | |
+| `web_signinthrottle` | program | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
+| `web_twofactor` | program | an account's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its account | <!-- aquarium:block two-factor --> |
 | `undo_change` | program | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | <!-- aquarium:block data-protection --> |
 | `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | <!-- aquarium:block reference-db --> |
 
-## Django's database
+## Django and the tables
 
-`/data/web.sqlite` belongs to the web interface: the accounts (`web_account`), their groups and permissions, the
-sessions, the sign-in throttle (`web_signinthrottle`) and, with two-factor sign-in, the encrypted second factors
-(`web_twofactor`). Django's migrations keep it up to date at the start of `serve` and `manage`, after a backup. The
-program's own tables stay in the program database.
+Every table belongs to a Django app: one per module with tables (`jobs`, `schedules`, `system`, `accounts`), one per
+building block with tables (`protection`, `two_factor`) and `platform` for what every module shares. The program reads
+and writes them through Django's ORM; the few queries the ORM cannot express, such as the fair order of the queue or
+the counts that add up, are SQL on Django's connection. The web interface's tables keep their names (`web_account`,
+`web_signinthrottle`, `web_twofactor`). Each thread keeps its connection open, so that SQLite's cache stays warm.
 
 ```mermaid
 erDiagram
@@ -118,28 +123,38 @@ erDiagram
 
 ## Migrations
 
-The schema of a database changes in numbered steps, `data/migrations/program/0001_<name>.sql` and so on. The database
-records its step in `PRAGMA user_version`. At every start the program applies the steps it has not applied yet, each
-in one transaction, and, with the `backup` block, after a backup of the data. A database from a newer program version
-is refused with exit code `6`: update the program, or restore an older backup with `restore`, which works on any
-version. Numbers may have gaps, for example after a building block was removed; a block added back later gets new
-numbers after the last one.
+The schema changes in Django's migrations, one series per app (`migrations/` beside each app's `models.py`); Django
+records in the table `django_migrations` which ran. At every start the program applies the pending ones, one process at
+a time, and, with the `backup` block, after a backup of the data. A database with migrations this version does not
+know is refused with exit code `6`: update the program, or restore an older backup with `restore`, which works on any
+version. Data from a version before the program's data moved into Django (a `web.sqlite` beside the program database)
+is refused with a clear message; it is not taken over. Removing a building block removes its app with its migrations.
+
+## Caches
+
+Three caches stand in front of the database, each holding copies only (DAT-18). Each process keeps what every request
+reads, the settings, the accounts and their roles, in its own memory, under the version of the table `version` it read
+them at; every change raises that version, so that every process reads anew. The processes of one container share a
+SQLite file in `/tmp` for the sessions and the counts of the API calls; it lives in memory and starts empty with the
+container, and the sessions stay in the database. `/data/cache` keeps results that are expensive to compute, such as
+the last check of each backup, as JSON files below `cache.files_max_mb`. An empty or removed cache is never an error.
 
 ## Dumps
 
 `dump` writes every table as a CSV file to a new folder below `/data/dumps`, for spreadsheets and other tools: UTF-8
-with a byte order mark, commas, a header row. An empty field is NULL. All tables come from one consistent read. A dump
-is an export; a backup is the complete state for restoring.
+with a byte order mark, commas, a header row. An empty field is NULL. All tables come from one consistent read. The
+sessions are left out, and the password hashes and the secret and recovery codes of the second factor are written as
+`***`. A dump is an export; a backup is the complete state for restoring.
 <!-- aquarium:begin block reference-db -->
 
 ## Reference data
 
-The reference data lives in the repository as CSV files in `data/seed/`, one per table, and the schema as migrations
-in `data/migrations/reference/`. The image build turns them into `reference.sqlite`; the file is never committed. In
-the dev container the program builds it when it is missing or older than a seed, unless the database was changed
-directly since its last build: then it keeps the database and warns (`reference_kept`). To change reference data,
-change the CSV file, or change the database directly and write it back with `dump --reference`; then commit the CSV
-files.
+The reference data lives in the repository as CSV files in `data/seed/`, one per table, and the schema as Django
+migrations of the app `reference` (`src/app/platform/reference/migrations/`). The image build turns them into
+`reference.sqlite`; the file is never committed. In the dev container the program builds it when it is missing or older
+than a seed, unless the database was changed directly since its last build: then it keeps the database and warns
+(`reference_kept`). To change reference data, change the CSV file, or change the database directly and write it back
+with `dump --reference`; then commit the CSV files.
 <!-- aquarium:end block reference-db -->
 <!-- aquarium:begin block tinydb -->
 

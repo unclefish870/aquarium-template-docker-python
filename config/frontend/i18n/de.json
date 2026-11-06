@@ -221,7 +221,7 @@
     },
     "manage": {
       "summary": "einen Django-Verwaltungsbefehl ausführen",
-      "description": "Führt einen der Wartungsbefehle von Django für seine Datenbank web.sqlite aus: migrate, showmigrations, check oder clearsessions. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Konten werden mit new user, edit password und del user verwaltet.",
+      "description": "Führt einen der Wartungsbefehle von Django für die Programmdatenbank aus: migrate, showmigrations, check oder clearsessions. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Konten werden mit new user, edit password und del user verwaltet.",
       "arguments": {
         "arguments": "der Django-Befehl und seine Argumente"
       }
@@ -497,6 +497,9 @@
     "same_device": "Warnung: /storage mit den Sicherungen liegt auf derselben Platte wie /data. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /storage auf einer anderen Platte oder einer NAS-Freigabe ein.",
     "sound": "{name} ist in Ordnung: {files} Dateien passen zu ihren Prüfsummen.",
     "damaged": "{name} ist beschädigt:",
+    "checked_sound": "in Ordnung, geprüft {time}",
+    "checked_damaged": "beschädigt, geprüft {time}",
+    "unchecked": "nicht geprüft",
     "restore_preview": "{name}, angelegt von Version {version} am {created}:",
     "restore_files": "Sie holt {count} Dateien zurück:",
     "restore_replaced": "Sie ersetzt oder entfernt {count} Dateien auf /data. Vorher wird der jetzige Stand gesichert.",
@@ -560,6 +563,7 @@
     "backup_password_missing": "Sicherungen werden verschlüsselt (backup.encrypt), oder diese Sicherung ist es, aber das Docker-Secret backup_password fehlt.",
     "backup_password_wrong": "Die Sicherung kann nicht entschlüsselt werden: Das Passwort im Docker-Secret backup_password ist falsch, oder die Sicherung ist beschädigt.",
     "backup_too_new": "Die Sicherung stammt von einer neueren Programmversion ({file} hat Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie zuerst das Programm.",
+    "backup_too_old": "Die Sicherung stammt von einer Version, bevor das Programm alle Daten in einer Datenbank hielt; sie kann nicht wiederhergestellt werden. Stellen Sie eine Sicherung dieser oder einer neueren Version wieder her.",
     "backup_unreadable": "{path} kann für die Sicherung nicht gelesen werden.",
     "backup_unwritable": "Die Sicherung kann nicht nach {folder} geschrieben werden. Prüfen Sie den freien Platz und ob die Nutzer-ID des Containers dort schreiben darf.",
     "changed_meanwhile": "Der Datensatz wurde inzwischen geändert (Version {current}, nicht {version}); lesen Sie ihn neu.",
@@ -580,7 +584,8 @@
     "data_volume_not_writable": "Das Programm kann im Datenordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
     "data_volume_unsafe": "Der Datenordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /data auf ein lokales Volume.",
     "database_failed": "Die Datenbank {file} kann nicht verwendet werden: {detail}",
-    "database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion (Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
+    "database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
+    "data_too_old": "Die Daten in {folder} stammen von einer Version, bevor das Programm alle Daten in einer Datenbank hielt; sie werden nicht übernommen. Beginnen Sie mit einem leeren Datenvolume oder stellen Sie eine Sicherung dieser oder einer neueren Version wieder her.",
     "documents_damaged": "Die Dokumentdatei {file} ist beschädigt oder kann nicht gelesen werden.",
     "documents_read_only": "Die Dokumentdatei {file} wird mit dem Programm ausgeliefert und kann nicht geändert werden.",
     "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
@@ -644,7 +649,6 @@
     "two_factor_own_account": "Die Zwei-Faktor-Anmeldung wird in der Weboberfläche eingerichtet, die Ihr Konto kennt.",
     "unexpected": "Ein unerwarteter Fehler ist aufgetreten. {log_hint}",
     "usage": "Falscher Aufruf: {detail}",
-    "web_database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
     "schedule_not_found": "Es gibt keinen Zeitplan {schedule}.",
     "schedule_exists": "Einen Zeitplan {schedule} gibt es schon.",
     "schedule_name_invalid": "{name} ist kein Name für einen Zeitplan: Kleinbuchstaben, Ziffern, - und _, höchstens 64.",
@@ -1130,7 +1134,11 @@
       "restore_now": "Jetzt wiederherstellen",
       "restore_from": "Sicherung {name} der Version {version}, angelegt {time}",
       "replaces": "ersetzt {file}",
-      "safety": "Vorher wird eine Sicherung des jetzigen Stands angelegt."
+      "safety": "Vorher wird eine Sicherung des jetzigen Stands angelegt.",
+      "checked": "Geprüft",
+      "sound": "in Ordnung",
+      "damaged": "beschädigt",
+      "unchecked": "noch nicht geprüft"
     },
     "charts": {
       "title": "Die letzten 24 Stunden",

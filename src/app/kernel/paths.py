@@ -1,5 +1,7 @@
 """All program paths in one object (ARC-12); user paths checked against allowed roots (SEC-03)."""
 
+import hashlib
+import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -99,9 +101,14 @@ class AppPaths:
         return self.data / "program.sqlite"
 
     @property
-    def migrations(self) -> Path:
-        """The SQL migrations, one folder per database: `user/` and `reference/` (DAT-04)."""
-        return self.program / "data" / "migrations"
+    def file_cache(self) -> Path:
+        """The file cache: what is expensive to compute and cheap to keep (DAT-18)."""
+        return self.data / "cache"
+
+    @property
+    def shared_cache(self) -> Path:
+        """The cache every process of the container shares, in memory under `/tmp` (DAT-18)."""
+        return shared_cache_for(self.data)
 
     @property
     def dumps(self) -> Path:
@@ -136,11 +143,6 @@ class AppPaths:
     def web(self) -> Path:
         """The generated secret key (SEC-08)."""
         return self.data / "web"
-
-    @property
-    def web_db(self) -> Path:
-        """Django's database: accounts and sessions (UI-04)."""
-        return self.data / "web.sqlite"
 
     def allowed_roots(self, *, writable: bool) -> tuple[Path, ...]:
         """Returns the roots user paths may lie in (SEC-03).
@@ -180,3 +182,13 @@ class AppPaths:
 
 def _inside_any(path: Path, roots: Iterable[Path]) -> bool:
     return any(path.is_relative_to(root.resolve()) for root in roots)
+
+
+def shared_cache_for(data: Path) -> Path:
+    """The shared cache of a data folder: in `/tmp` (`TMPDIR`), named after the folder.
+
+    Two programs, or two tests, with different data never share a cache; in the container the
+    data is always `/data`.
+    """
+    digest = hashlib.sha256(str(data).encode()).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / f"cache-{digest}.sqlite"

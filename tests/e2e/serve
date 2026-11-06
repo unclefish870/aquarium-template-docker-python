@@ -28,7 +28,7 @@ serve() {  # name [docker run options…]: starts `serve` on fresh volumes as co
   shift
   volumes+=("$name-data" "$name-storage")
   containers+=("$name")
-  docker run -d --name "$name" --read-only --tmpfs /tmp --network none --cap-drop ALL \
+  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$name-data:/data" -v "$name-storage:/storage" "$@" "$image" serve \
     >/dev/null
 }

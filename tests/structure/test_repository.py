@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections import Counter
 from collections.abc import Callable
@@ -259,6 +260,25 @@ def test_kernel_domain_and_application_use_only_the_standard_library(folder: Pat
                 assert top == "app" or top in sys.stdlib_module_names, f"{path}: {name}"
 
 
+def test_django_only_in_adapters_the_platform_and_the_entry_points() -> None:
+    """ARC-05, DAT-03: the program's data goes through Django's ORM below the ports; the kernel,
+    the modules' domain and application layers, the catalog and the composition root never
+    import Django or SQLAlchemy."""
+    found = []
+    for path in sorted((ROOT / "src/app").rglob("*.py")):
+        relative = path.relative_to(ROOT / "src/app")
+        allowed = relative.parts[0] in {"platform", "entrypoints"} or (
+            relative.parts[0] == "modules" and relative.parts[2:3] == ("adapters",)
+        )
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom) and node.level == 0:
+                names = [node.module or ""]
+            if not allowed and any(n.split(".")[0] in {"django", "sqlalchemy"} for n in names):
+                found.append(str(relative))
+    assert found == []
+
+
 def test_every_module_is_in_the_independence_contract() -> None:
     """ARC-04: a new module is bound by the contracts from its first file."""
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -446,3 +466,95 @@ def test_every_command_has_its_use_case_and_every_use_case_its_command(tmp_path:
     app = Bootstrap(paths, {}).start(StartOptions(None, 30))
     assert set(app.actions) == {command.key for command in COMMANDS if not command.session}
     assert set(app.sessions) == {command.key for command in COMMANDS if command.session}
+
+
+def _thread_uses(tree: ast.Module) -> list[tuple[int, str]]:
+    """Where a module starts a thread or derives one: `threading.Thread(...)`, a subclass."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in {"threading.Thread", "Thread"}:
+            found.append((node.lineno, "threading.Thread(...)"))
+        if isinstance(node, ast.ClassDef):
+            bases = {ast.unparse(base) for base in node.bases}
+            if bases & {"threading.Thread", "Thread"}:
+                found.append((node.lineno, f"class {node.name}(threading.Thread)"))
+            if "ProgramThread" in bases and any(
+                isinstance(item, ast.FunctionDef) and item.name == "run" for item in node.body
+            ):
+                found.append((node.lineno, f"{node.name}.run skips closing; use work"))
+    return found
+
+
+def test_every_thread_closes_its_database_connections() -> None:
+    """DAT-11, DAT-14: a thread is a `ProgramThread`, or its line says it uses no database."""
+    helper = ROOT / "src/app/kernel/threads.py"
+    found = []
+    for path in sorted((ROOT / "src").rglob("*.py")):
+        if path == helper:
+            continue
+        source = path.read_text(encoding="utf-8")
+        lines = source.splitlines()
+        for number, use in _thread_uses(ast.parse(source)):
+            if "# no database" not in lines[number - 1]:
+                found.append(f"{path.relative_to(ROOT)}:{number}: {use}")
+    assert found == []
+
+
+def test_the_thread_check_finds_a_plain_thread_and_a_skipped_closing() -> None:
+    source = (
+        "import threading\n"
+        "t = threading.Thread(target=print)\n"
+        "class A(threading.Thread): ...\n"
+        "class B(ProgramThread):\n"
+        "    def run(self): ...\n"
+    )
+    assert sorted(line for line, _ in _thread_uses(ast.parse(source))) == [2, 3, 4]
+
+
+# The columns that hold one of a few words.
+_STATUS_COLUMNS = frozenset({"status", "state", "level", "way", "scope", "stream"})
+# Number columns without limits, with the reason.
+_UNBOUNDED = {
+    ("audit", "exit_code"): "an exit code; a signal's is negative",
+    ("job", "exit_code"): "an exit code; a signal's is negative",
+    ("job_attempt", "exit_code"): "an exit code; a signal's is negative",
+    ("job_item", "exit_code"): "an exit code; a signal's is negative",
+}
+
+
+def test_every_status_number_and_yes_no_column_has_its_limits() -> None:
+    """DAT-14: Django's tables are no `STRICT` tables; their limits are constraints (B1)."""
+    from databases import schema_copy  # noqa: PLC0415 - only this test
+
+    schema_copy(Path(tempfile.mkdtemp()) / "program.sqlite")  # sets Django up, migrated
+    from django.apps import apps  # noqa: PLC0415 - set up above
+    from django.db import models  # noqa: PLC0415
+
+    positive = (models.PositiveIntegerField, models.PositiveBigIntegerField)
+    missing = []
+    for model in apps.get_models():
+        if not model.__module__.startswith("app."):
+            continue
+        table = model._meta.db_table
+        named = {constraint.name for constraint in model._meta.constraints}
+        for field in model._meta.concrete_fields:
+            if field.primary_key or field.is_relation or isinstance(field, positive):
+                continue
+            needs = isinstance(field, models.BooleanField | models.IntegerField | models.FloatField)
+            if not (needs or field.column in _STATUS_COLUMNS):
+                continue
+            if f"{table}_{field.column}" not in named and (table, field.column) not in _UNBOUNDED:
+                missing.append(f"{table}.{field.column}")
+    assert missing == []
+
+
+def test_no_table_is_created_outside_the_migrations() -> None:
+    """DAT-04: the schema comes from Django's migrations alone; the reference database's SQL
+    stays until it moves (B3). The shared cache in `/tmp` holds no data of the program (DAT-18)."""
+    found = []
+    for path in (ROOT / "src").rglob("*.py"):
+        if "migrations" in path.parts or path.name == "shared_cache.py":
+            continue
+        if re.search(r"CREATE\s+(TABLE|INDEX)", path.read_text(encoding="utf-8"), re.IGNORECASE):
+            found.append(str(path.relative_to(ROOT)))
+    assert found == []

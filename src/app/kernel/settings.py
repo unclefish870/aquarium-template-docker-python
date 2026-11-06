@@ -128,6 +128,13 @@ class DumpSettings:
     keep: Positive
 
 
+@dataclass(frozen=True, slots=True)
+class CacheSettings:
+    """The file cache in `/data/cache` (DAT-18): the clean-up keeps it below `files_max_mb`."""
+
+    files_max_mb: Positive
+
+
 # aquarium:begin block data-protection
 @dataclass(frozen=True, slots=True)
 class ProtectionSettings:
@@ -189,6 +196,7 @@ class Settings:
     backup: BackupSettings
     jobs: JobSettings
     dump: DumpSettings
+    cache: CacheSettings
     protection: ProtectionSettings  # aquarium:block data-protection
     tools: ToolSettings  # aquarium:block tool-adapter
     notifications: NotificationSettings  # aquarium:block notifications

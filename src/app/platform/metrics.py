@@ -13,12 +13,13 @@ duration in milliseconds.
 """
 
 import logging
-import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 
+from app.kernel.background import Periodic
 from app.kernel.events import Event
-from app.platform.database import Database, DatabaseError
-from app.platform.meter import Meter, Series, Tally
+from app.platform.database import DatabaseError
+from app.platform.meter import Meter, Series, Tally, unmeasured
+from app.platform.orm import translated
 
 logger = logging.getLogger(__name__)
 
@@ -27,14 +28,11 @@ FLUSH_SECONDS = 5.0
 
 
 class MetricStore:
-    """The table `metric` in the program database (migration 0010).
+    """The table `metric` in the program database.
 
-    Args:
-        database: The program database.
+    Adding is Spezial-SQL on Django's connection: the ORM has no upsert that adds to the stored
+    counts (`count = count + excluded.count`). Reading goes through the ORM.
     """
-
-    def __init__(self, database: Database) -> None:
-        self._database = database
 
     def add(self, tallies: Mapping[Series, Tally]) -> None:
         """Adds counts to the stored ones, in one transaction.
@@ -42,6 +40,8 @@ class MetricStore:
         Raises:
             DatabaseError: SQLite fails, or the table is missing (an older database).
         """
+        from django.db import connection, transaction  # noqa: PLC0415 - Django is set up
+
         if not tallies:
             return
         rows = [
@@ -49,9 +49,10 @@ class MetricStore:
             for (name, series_labels), t in tallies.items()
         ]
         # Not measured itself: the flush would otherwise always have something to write.
-        with self._database.transaction(measured=False) as connection:
-            connection.executemany(
-                "INSERT INTO metric (name, labels, count, total_ms, max_ms) VALUES (?, ?, ?, ?, ?)"
+        with translated(), unmeasured(), transaction.atomic(), connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO metric (name, labels, count, total_ms, max_ms)"
+                " VALUES (%s, %s, %s, %s, %s)"
                 " ON CONFLICT (name, labels) DO UPDATE SET count = count + excluded.count,"
                 " total_ms = total_ms + excluded.total_ms,"
                 " max_ms = max(max_ms, excluded.max_ms)",
@@ -64,51 +65,57 @@ class MetricStore:
         Raises:
             DatabaseError: SQLite fails, or the table is missing.
         """
-        with self._database.connect() as connection:
-            rows = connection.execute(
-                "SELECT name, labels, count, total_ms, max_ms FROM metric ORDER BY name, labels"
-            ).fetchall()
+        from app.platform.models import Metric  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            rows = list(
+                Metric.objects.order_by("name", "labels").values_list(
+                    "name", "labels", "count", "total_ms", "max_ms"
+                )
+            )
         for name, series_labels, count, total_ms, max_ms in rows:
             yield (name, series_labels), Tally(count, total_ms, max_ms)
 
 
 class Flusher:
-    """Writes a meter into the store every `FLUSH_SECONDS`, in a thread of its own.
+    """Writes a meter into the store every `FLUSH_SECONDS`, in a thread of its own (DAT-14).
 
     Args:
         meter: What the process counts.
         store: Where the counts go.
         seconds: The time between two writes.
+        paused: Tells whether a restore runs; meanwhile the counts stay in the meter (BAK-04).
     """
 
-    def __init__(self, meter: Meter, store: MetricStore, seconds: float = FLUSH_SECONDS) -> None:
+    def __init__(
+        self,
+        meter: Meter,
+        store: MetricStore,
+        seconds: float = FLUSH_SECONDS,
+        paused: Callable[[], bool] = lambda: False,
+    ) -> None:
         self.meter = meter
         self.store = store
-        self._seconds = seconds
-        self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._periodic = Periodic("metrics", self._write, seconds=seconds, paused=paused)
 
     def start(self) -> None:
         """Starts the thread, once; it ends with the process (daemon) or with `stop`."""
-        if self._thread is None:
-            self._thread = threading.Thread(target=self._run, name="metrics", daemon=True)
-            self._thread.start()
+        self._periodic.start()
 
     def stop(self) -> None:
         """Ends the thread and writes what is left."""
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join()
-        self.flush()
+        self._periodic.stop()
 
     def flush(self) -> None:
-        """Writes what was counted; on an error the counts are lost and the error is logged."""
+        """Writes what was counted; on an error the counts are lost and the error is logged.
+
+        During a restore nothing is written: the counts wait for the restored database.
+        """
+        self._periodic.step()
+
+    def _write(self) -> None:
         taken = self.meter.take()
         try:
             self.store.add(taken)
         except DatabaseError as error:
             logger.warning(Event.METRICS_FAILED, extra={"detail": str(error)})
-
-    def _run(self) -> None:
-        while not self._stop.wait(self._seconds):
-            self.flush()

@@ -9,10 +9,10 @@ from app.kernel.errors import AdapterError, ConfigError, InvocationError, NotFou
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import Source
 from app.modules.system import ExportSettings, ImportSettings, StoredValue
-from app.modules.system.adapters.sqlite_settings import SqliteSettingsRepository
+from app.modules.system.adapters.django_settings import DjangoSettingsRepository
 from app.modules.system.adapters.xml_settings_documents import XmlSettingsDocuments
-from app.platform.database import Database
 from conftest import shipped_config
+from databases import on_its_database, program_database
 
 ROOT = Path(__file__).resolve().parents[4]
 NOW = datetime(2026, 11, 2, 12, 30, tzinfo=UTC)
@@ -24,19 +24,16 @@ class Installation:
 
     def __init__(self, folder: Path, roles: dict[str, str], environ: dict[str, str]) -> None:
         folder.mkdir()
-        self.database = Database(
-            folder / "program.sqlite", ROOT / "data" / "migrations" / "program", folder
-        )
-        self.database.migrate()
+        self.database = program_database(folder / "program.sqlite", folder)
         self.roles = roles
-        self.settings = SqliteSettingsRepository(
+        repository = DjangoSettingsRepository(
             shipped_config(),
-            self.database,
             environ,
             {"ui.language": "de"},  # --lang de for this call only
             role_of=self._role,
             accounts=lambda: tuple(self.roles),
         )
+        self.settings = on_its_database(repository, self.database.path)
         self.exports = folder / "exports"
         self.exports.mkdir()
         self.documents = XmlSettingsDocuments(

@@ -8,8 +8,10 @@ passwords count in the same sign-in throttle as failed sign-ins.
 import logging
 import time
 from dataclasses import dataclass
+from typing import cast
 
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.models import AbstractUser
 from django.http import HttpRequest
 
 from app.entrypoints.web.site import Site
@@ -21,6 +23,11 @@ logger = logging.getLogger(__name__)
 # How long a confirmation counts.
 CONFIRMATION_SECONDS = 300
 _CONFIRMED_AT = "aquarium_confirmed_at"
+
+
+def account_model() -> type[AbstractUser]:
+    """The accounts module's model, through Django: the web imports no adapter (ARC-05)."""
+    return cast("type[AbstractUser]", get_user_model())
 
 
 @dataclass(frozen=True, slots=True)

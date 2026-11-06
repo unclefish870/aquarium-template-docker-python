@@ -10,21 +10,21 @@ from pathlib import Path
 import pytest
 
 from app.modules.jobs import JobNotFoundError, OutputStore
-from app.modules.jobs.adapters.sqlite_jobs import SqliteJobStore
-from app.modules.jobs.adapters.sqlite_output import SqliteJobOutput
+from app.modules.jobs.adapters.django_jobs import DjangoJobStore
+from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.platform.database import Database
-from conftest import ROOT
+from app.platform.orm import stored_datetime
+from databases import program_database
 from fakes.jobs import InMemoryJobOutput, InMemoryJobStore
 
 NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
 
-type Stores = tuple[InMemoryJobStore | SqliteJobStore, OutputStore]
+type Stores = tuple[InMemoryJobStore | DjangoJobStore, OutputStore]
 _SEQ = itertools.count(1)
 
 
 def _database(folder: Path) -> Database:
-    database = Database(folder / "program.sqlite", ROOT / "data" / "migrations" / "program", folder)
-    database.migrate()
+    database = program_database(folder / "program.sqlite", folder)
     return database
 
 
@@ -36,15 +36,13 @@ def make(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[[int], Stor
         if request.param == "fake":
             store = InMemoryJobStore()
             return store, InMemoryJobOutput(store, kept)
-        database = _database(tmp_path)
-        return SqliteJobStore(database, tmp_path / "locks", lambda: NOW), SqliteJobOutput(
-            database, kept
-        )
+        _database(tmp_path)
+        return DjangoJobStore(tmp_path / "locks", lambda: NOW), DjangoJobOutput(kept)
 
     return made
 
 
-def _job(store: InMemoryJobStore | SqliteJobStore) -> int:
+def _job(store: InMemoryJobStore | DjangoJobStore) -> int:
     """A new job; different arguments, so that no waiting job takes the call."""
     arguments = {"call": next(_SEQ)}
     return store.enqueue("dump", arguments, task=None, actor="anna", way="api", time_limit=None).job
@@ -90,14 +88,14 @@ def test_lines_of_a_job_that_is_gone_are_dropped(make: Callable[[int], Stores]) 
 
 def test_the_output_of_jobs_that_ended_long_ago_goes_and_says_so(tmp_path: Path) -> None:
     database = _database(tmp_path)
-    store = SqliteJobStore(database, tmp_path / "locks", lambda: NOW)
-    output = SqliteJobOutput(database)
+    store = DjangoJobStore(tmp_path / "locks", lambda: NOW)
+    output = DjangoJobOutput()
     old, recent, running = _job(store), _job(store), _job(store)
     for job in (old, recent, running):
         output.append(job, [("stdout", f"line of {job}")])
     with closing(sqlite3.connect(database.path)) as connection, connection:
         for job, days in ((old, 20), (recent, 5)):
-            ended = (NOW - timedelta(days=days)).isoformat(timespec="seconds")
+            ended = stored_datetime(NOW - timedelta(days=days))
             connection.execute(
                 "UPDATE job SET status = 'finished', ended = ? WHERE id = ?", (ended, job)
             )

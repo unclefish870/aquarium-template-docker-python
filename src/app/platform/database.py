@@ -1,39 +1,31 @@
-"""SQLite for the program's own data (DAT-03, DAT-04), building block `program-db`.
+"""SQLite for what the ORM does not do (DAT-03, DAT-06, DAT-14), building block `program-db`.
 
-Each database is one file. Its schema comes from numbered SQL migrations, `0001_jobs.sql` and so on,
-and its version is `PRAGMA user_version`. Numbers may have gaps, for example after a building block
-was removed; a migration whose number is not above the version is never applied again.
-
-Every connection is short-lived and used by one thread; there is exactly one writer at a time
-(DAT-11), which `BEGIN IMMEDIATE` makes wait instead of fail. SQLite at its best (DAT-14): WAL,
-`synchronous=FULL`, foreign keys, `STRICT` tables, `PRAGMA optimize` when a connection closes and a
-checkpoint at intervals and at shutdown.
+Django's ORM keeps the program's data (platform/django_setup.py); its migrations make the schema.
+This module stays for Spezial-SQL without Django: `serve`'s own events (it loads no Django), the
+checkpoint at its end, and the dumps, which read every table with the reference database attached
+as `reference`. Each connection here is short-lived and used by one thread; a write transaction
+starts with `BEGIN IMMEDIATE`, so that it waits for the one writer instead of failing (DAT-11).
 """
 
 import logging
 import os
-import re
 import sqlite3
 import stat
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from app.kernel.errors import AdapterError, ConfigError, UnsupportedVersionError
-from app.kernel.events import Event
-from app.platform import locks
+from app.kernel.errors import AdapterError
 from app.platform.files import write_csv
+from app.platform.log import MASK
 from app.platform.meter import Meter, labels
 
 logger = logging.getLogger(__name__)
 
-_MIGRATION = re.compile(r"(\d{4})_[a-z0-9_]+\.sql")
-# The first statement of a migration that builds a table anew (`Database._migration`).
 # How long a checkpoint waits for readers, while new writers wait for it (`checkpoint`).
 CHECKPOINT_WAIT_SECONDS = 1.0
-_REBUILD = re.compile(r"PRAGMA\s+foreign_keys\s*=\s*OFF\s*;?", re.IGNORECASE)
 # How long a connection waits for another writer before it gives up (DAT-11).
 _BUSY_TIMEOUT_MS = 30_000
 
@@ -42,53 +34,13 @@ class DatabaseError(AdapterError):
     """SQLite failed: a damaged file, a full disk, a locked database (ARC-09)."""
 
 
-@dataclass(frozen=True, slots=True)
-class Migration:
-    """One numbered SQL file.
-
-    Attributes:
-        version: Its number; the database has this `user_version` after it.
-        path: The file.
-    """
-
-    version: int
-    path: Path
-
-
-def read_migrations(folder: Path) -> tuple[Migration, ...]:
-    """Returns the migrations of one database in order; a missing folder means none.
-
-    Args:
-        folder: For example data/migrations/program.
-
-    Returns:
-        The migrations, lowest number first.
-
-    Raises:
-        ConfigError: A file is not named `NNNN_name.sql`, or two share a number.
-    """
-    if not folder.is_dir():
-        return ()
-    found: dict[int, Migration] = {}
-    for path in sorted(folder.iterdir()):
-        match = _MIGRATION.fullmatch(path.name)
-        if match is None:
-            raise ConfigError("config_invalid", file=str(path), detail="not named NNNN_name.sql")
-        version = int(match[1])
-        if version == 0 or version in found:
-            raise ConfigError("config_invalid", file=str(path), detail=f"number {version} taken")
-        found[version] = Migration(version, path)
-    return tuple(found[version] for version in sorted(found))
-
-
 class Database:
-    """One SQLite database file with its migrations.
+    """One SQLite database file, for Spezial-SQL without Django.
 
     Args:
         path: The database file.
-        migrations: The folder of its migrations.
         locks: The folder of lock files; migrations of processes sharing the volume run one at a
-            time.
+            time (`migration_lock`).
         reference: The reference database, attached read-only as `reference` (DAT-03).
         wal: Write-ahead logging, so that readers never wait for the writer. Off for a database
             that is opened read-only, which WAL would need write access for.
@@ -96,10 +48,9 @@ class Database:
             (LOG-13); `None` counts nothing.
     """
 
-    def __init__(  # noqa: PLR0913 - one per part of the database
+    def __init__(
         self,
         path: Path,
-        migrations: Path,
         locks: Path,
         *,
         reference: Path | None = None,
@@ -107,12 +58,12 @@ class Database:
         waits: Meter | None = None,
     ) -> None:
         self.path = path
-        self._migrations = migrations
         self._locks = locks
         self._reference = reference
         self._wal = wal
         self._waits = waits
         self._shared = False
+        self._opened = False
 
     @property
     def migration_lock(self) -> Path:
@@ -139,10 +90,14 @@ class Database:
             if self._wal and not self._shared:  # once per process; a read-only one is never made
                 shared_file(self.path)
                 self._shared = True
-            # A URI, so that the reference database can be attached read-only.
+            # A URI, so that the reference database can be attached read-only. A file this object
+            # opened once is never created anew: a restore switches the files, and an empty
+            # database with a write-ahead log of its own beside the restored one would spoil it.
+            uri = self.path.as_uri() + ("?mode=rw" if self._opened and self._wal else "")
             connection = sqlite3.connect(
-                self.path.as_uri(), uri=True, autocommit=True, timeout=_BUSY_TIMEOUT_MS / 1000
+                uri, uri=True, autocommit=True, timeout=_BUSY_TIMEOUT_MS / 1000
             )
+            self._opened = True
             try:
                 connection.execute("PRAGMA foreign_keys = ON")
                 if self._wal:
@@ -193,100 +148,6 @@ class Database:
         if self._wal:
             with self._translated():
                 checkpoint(self.path)
-
-    def version(self) -> int:
-        """Returns the schema version; 0 for a database that does not exist yet."""
-        if not self.path.exists():
-            return 0
-        with self.connect() as connection:
-            return int(connection.execute("PRAGMA user_version").fetchone()[0])
-
-    def latest(self) -> int:
-        """Returns the version this program's migrations lead to."""
-        migrations = read_migrations(self._migrations)
-        return migrations[-1].version if migrations else 0
-
-    def pending(self) -> tuple[Migration, ...]:
-        """Returns the migrations not applied yet.
-
-        Raises:
-            UnsupportedVersionError: The database comes from a newer program version (DAT-04).
-        """
-        version, migrations = self.version(), read_migrations(self._migrations)
-        latest = migrations[-1].version if migrations else 0
-        if version > latest:
-            raise UnsupportedVersionError(
-                "database_too_new", file=str(self.path), version=version, supported=latest
-            )
-        return tuple(m for m in migrations if m.version > version)
-
-    def migrate(self, before: Callable[[], object] | None = None) -> tuple[Migration, ...]:
-        """Applies the pending migrations, each in its own transaction (DAT-04).
-
-        Args:
-            before: Called once before the first migration of a database that already holds
-                data, for the backup that makes the migration reversible.
-
-        Returns:
-            The migrations applied.
-
-        Raises:
-            UnsupportedVersionError: The database comes from a newer program version.
-            DatabaseError: A migration fails; it is rolled back and the later ones are not applied.
-        """
-        with locks.held(self.migration_lock):
-            pending = self.pending()
-            if pending and before is not None and self.version() > 0:
-                before()
-            for migration in pending:
-                self._apply(migration)
-            return pending
-
-    def _apply(self, migration: Migration) -> None:
-        script = migration.path.read_text(encoding="utf-8")
-        statements = list(_statements(script))
-        rebuild = bool(statements and _REBUILD.fullmatch(_without_comments(statements[0])))
-        try:
-            with self._migration(rebuild=rebuild) as connection:
-                for statement in statements[1:] if rebuild else statements:
-                    connection.execute(statement)
-                if rebuild and connection.execute("PRAGMA foreign_key_check").fetchone():
-                    raise sqlite3.IntegrityError(f"{migration.path.name} breaks a foreign key")
-                connection.execute(f"PRAGMA user_version = {migration.version:d}")
-        except DatabaseError as error:
-            raise DatabaseError(
-                "migration_failed",
-                file=str(migration.path),
-                detail=error.params.get("detail", ""),
-            ) from error
-        logger.info(
-            Event.MIGRATION_APPLIED,
-            extra={"database": self.path.name, "version": migration.version},
-        )
-
-    @contextmanager
-    def _migration(self, *, rebuild: bool) -> Iterator[sqlite3.Connection]:
-        """The transaction of one migration; for a rebuild without foreign keys (DAT-04).
-
-        SQLite changes a table's constraints only by building it anew: a migration that starts
-        with `PRAGMA foreign_keys = OFF;` creates the new table, copies the rows, drops the old one
-        and renames the new one, so that no `ON DELETE CASCADE` empties the tables that refer to
-        it. The keys are checked before the commit.
-        """
-        if not rebuild:
-            with self.transaction() as connection:
-                yield connection
-            return
-        with self.connect() as connection:
-            connection.execute("PRAGMA foreign_keys = OFF")  # only outside a transaction
-            connection.execute("BEGIN IMMEDIATE")
-            try:
-                yield connection
-            except BaseException:
-                if connection.in_transaction:
-                    connection.execute("ROLLBACK")
-                raise
-            connection.execute("COMMIT")
 
     def tables(self, schema: str = "main") -> tuple[str, ...]:
         """Returns the names of the tables of the database or of the attached reference database.
@@ -371,6 +232,8 @@ def checkpoint(path: Path) -> None:
 
     Emptying the log waits for the readers of the moment, a `dump` for example, and new writers
     wait with it; so it waits a second at most and otherwise tries again at the next interval.
+    First SQLite's statistics are brought up to date (`PRAGMA optimize`), which the warm
+    connections of Django never do themselves (DAT-14).
 
     Raises:
         sqlite3.Error: SQLite fails.
@@ -378,36 +241,8 @@ def checkpoint(path: Path) -> None:
     if not path.exists():
         return
     with closing(sqlite3.connect(path, timeout=CHECKPOINT_WAIT_SECONDS)) as connection:
+        connection.execute("PRAGMA optimize")
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-
-
-def _statements(script: str) -> Iterator[str]:
-    """Splits a migration into its statements, so that each runs inside the one transaction.
-
-    `executescript` would commit on its own; `sqlite3.complete_statement` finds where a statement
-    ends, also with semicolons inside strings or triggers.
-    """
-    statement = ""
-    for line in script.splitlines(keepends=True):
-        statement += line
-        if sqlite3.complete_statement(statement):
-            if statement.strip():
-                yield statement
-            statement = ""
-    if statement.strip() and not _only_comments(statement):
-        yield statement
-
-
-def _without_comments(text: str) -> str:
-    return " ".join(
-        line.strip()
-        for line in text.splitlines()
-        if line.strip() and not line.strip().startswith("--")
-    )
-
-
-def _only_comments(text: str) -> bool:
-    return all(not line.strip() or line.strip().startswith("--") for line in text.splitlines())
 
 
 def _identifier(name: str) -> str:
@@ -415,8 +250,21 @@ def _identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+@dataclass(frozen=True, slots=True)
+class Secrets:
+    """What a dump never shows (DAT-06, SEC-05): whole tables, and columns written as `***`.
+
+    Attributes:
+        tables: Tables left out, such as the sessions.
+        columns: Columns masked, by table, such as the accounts' password hashes.
+    """
+
+    tables: frozenset[str] = frozenset()
+    columns: Mapping[str, frozenset[str]] = field(default_factory=dict)
+
+
 def dump_tables(
-    database: Database, targets: Sequence[tuple[str, Path]]
+    database: Database, targets: Sequence[tuple[str, Path]], secrets: Secrets | None = None
 ) -> dict[tuple[str, str], int]:
     """Writes every table as `<table>.csv`, sorted by primary key (DAT-06, FMT-08).
 
@@ -427,10 +275,12 @@ def dump_tables(
         database: The database.
         targets: Per schema, `main` or the attached `reference`, the folder its files go to;
             files of the same name are replaced.
+        secrets: Tables left out and columns masked.
 
     Returns:
         The number of rows per schema and table.
     """
+    secrets = secrets or Secrets()
     counts = {}
     with database.connect() as connection:
         connection.execute("BEGIN")
@@ -439,14 +289,26 @@ def dump_tables(
                 (schema, folder, t)
                 for schema, folder in targets
                 for t in _tables(connection, schema)
+                if t not in secrets.tables
             ]
             for schema, folder, table in pairs:
                 cursor = _sorted_rows(connection, table, schema)
                 header = [str(column[0]) for column in cursor.description]
-                counts[schema, table] = write_csv(folder / f"{table}.csv", header, cursor)
+                rows = _masked(cursor, header, secrets.columns.get(table, frozenset()))
+                counts[schema, table] = write_csv(folder / f"{table}.csv", header, rows)
         finally:
             connection.execute("ROLLBACK")
     return counts
+
+
+def _masked(
+    rows: Iterable[Sequence[object]], header: Sequence[str], masked: frozenset[str]
+) -> Iterable[Sequence[object]]:
+    """The rows with the values of the masked columns written as `***`."""
+    if not masked:
+        return rows
+    hidden = [name in masked for name in header]
+    return ([MASK if hide else v for hide, v in zip(hidden, row, strict=True)] for row in rows)
 
 
 def _tables(connection: sqlite3.Connection, schema: str) -> tuple[str, ...]:

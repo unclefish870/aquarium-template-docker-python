@@ -16,14 +16,14 @@ import selectors
 import signal
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from itertools import batched
 from pathlib import Path
 from typing import IO
 
+from app.kernel.background import Batches
 from app.kernel.events import Event
+from app.kernel.threads import ProgramThread
 from app.modules.jobs.application.ports.output_store import Stream
 from app.modules.jobs.domain.job import OUTPUT_LINE_CHARS
 
@@ -141,13 +141,14 @@ def _own_streams() -> dict[Stream, IO[bytes]]:
     return {"stdout": sys.stdout.buffer, "stderr": sys.stderr.buffer}
 
 
-class OutputReader(threading.Thread):
+class OutputReader(ProgramThread):
     """Reads a job process's stdout and stderr until both close.
 
-    Every chunk goes on to `passes` at once. The lines go to `record` in batches; a line ends at a
-    line break, its last carriage return shows only what a terminal would (a progress bar's last
-    state), and a longer line is cut into pieces of `OUTPUT_LINE_CHARS`. The pipes are always
-    drained, whatever the store does, so that a job never blocks on a full pipe.
+    Every chunk goes on to `passes` at once. The lines go to `record` in batches (kernel/
+    background.py); a line ends at a line break, its last carriage return shows only what a
+    terminal would (a progress bar's last state), and a longer line is cut into pieces of
+    `OUTPUT_LINE_CHARS`. The pipes are always drained, whatever the store does, so that a job
+    never blocks on a full pipe.
 
     Args:
         job: The job.
@@ -169,25 +170,23 @@ class OutputReader(threading.Thread):
         self._record = record
         self._passes = dict(passes)
         self._partial: dict[Stream, bytes] = dict.fromkeys(self._pipes, b"")
-        self._batch: list[tuple[Stream, str]] = []
+        self._lines = Batches(
+            f"job-{job}-lines", self._store, seconds=OUTPUT_FLUSH_SECONDS, size=OUTPUT_BATCH
+        )
         self._failed = False
 
-    def run(self) -> None:
+    def work(self) -> None:
         """Reads until both pipes are closed, then stores the rest."""
-        flushed = time.monotonic()
-        with selectors.DefaultSelector() as selector:
-            for name, pipe in self._pipes.items():
-                os.set_blocking(pipe.fileno(), False)
-                selector.register(pipe, selectors.EVENT_READ, name)
-            while selector.get_map():
-                self._read_ready(selector)
-                now = time.monotonic()
-                if len(self._batch) >= OUTPUT_BATCH or (
-                    self._batch and now - flushed >= OUTPUT_FLUSH_SECONDS
-                ):
-                    self._flush()
-                    flushed = now
-        self._flush()
+        self._lines.start()
+        try:
+            with selectors.DefaultSelector() as selector:
+                for name, pipe in self._pipes.items():
+                    os.set_blocking(pipe.fileno(), False)
+                    selector.register(pipe, selectors.EVENT_READ, name)
+                while selector.get_map():
+                    self._read_ready(selector)
+        finally:
+            self._lines.stop()
 
     def _read_ready(self, selector: selectors.BaseSelector) -> None:
         """Reads the pipes that have data, waiting at most until the next batch is due."""
@@ -229,16 +228,15 @@ class OutputReader(threading.Thread):
     def _line(self, stream: Stream, raw: bytes) -> None:
         text = raw.decode("utf-8", errors="replace").removesuffix("\r").rsplit("\r", 1)[-1]
         if not text:
-            self._batch.append((stream, ""))
+            self._lines.add((stream, ""))
             return
         for start in range(0, len(text), OUTPUT_LINE_CHARS):
-            self._batch.append((stream, text[start : start + OUTPUT_LINE_CHARS]))
+            self._lines.add((stream, text[start : start + OUTPUT_LINE_CHARS]))
 
-    def _flush(self) -> None:
-        batch, self._batch = self._batch, []
+    def _store(self, batch: list[tuple[Stream, str]]) -> None:
+        """A batch that cannot be stored is lost, so that the pipes keep flowing; logged once."""
         try:
-            for part in batched(batch, OUTPUT_BATCH, strict=False):
-                self._record(self._job, part)
+            self._record(self._job, batch)
         except Exception as error:  # the database, for example locked too long; the log has it
             if not self._failed:
                 self._failed = True

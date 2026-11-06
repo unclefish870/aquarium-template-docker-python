@@ -84,7 +84,9 @@ class NotificationHandler(logging.Handler):
         self._program = program
         self._timeout = timeout
         self._queue: queue.Queue[tuple[str, str] | None] = queue.Queue(_QUEUE_SIZE)
-        self._thread = threading.Thread(target=self._send_all, name="notifications", daemon=True)
+        self._thread = threading.Thread(  # no database
+            target=self._send_all, name="notifications", daemon=True
+        )
         self._thread.start()
 
     def emit(self, record: logging.LogRecord) -> None:

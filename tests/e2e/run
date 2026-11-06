@@ -21,7 +21,7 @@ app() {  # [docker run options --] command…
     while [[ $1 != -- ]]; do options+=("$1"); shift; done
     shift
   fi
-  docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$data:/data" -v "$storage:/storage" "${options[@]}" "$image" "$@"
 }
 
@@ -166,12 +166,12 @@ restored_into_a_new_installation() {  # BAK-04: a fresh /data on the same /stora
 }
 
 fresh_app() {  # command…: the program on a new, empty data volume with the same storage
-  docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$fresh:/data" -v "$storage:/storage" "$image" "$@"
 }
 
 without_storage() {  # CTR-13: without /storage the program would write its backups into the container
-  docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$data:/data" "$image" status --lang en
 }
 
@@ -185,7 +185,7 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   local container=$run_id-job code job
   docker run --rm --network none -v "$storage:/storage" --entrypoint sh "$image" -c \
     'mkdir -p /storage/many && cd /storage/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
-  docker run -d --name "$container" --read-only --tmpfs /tmp --network none --cap-drop ALL \
+  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
     --cpus 1 -v "$data:/data" -v "$storage:/storage" "$image" \
     run checksum /storage/many --yes >/dev/null
   for _ in $(seq 100); do  # until the job runs, at most 10 seconds
@@ -215,10 +215,10 @@ check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_
 
 django_account() {  # new user creates the first account in Django's database, read-only and as any user
   echo "e2e password phrase" | app -i --user 4321:0 -- new user admin --admin >/dev/null \
-    && exists /data/web.sqlite && app manage check && app dir user --lang en
+    && exists /data/program.sqlite && ! exists /data/web.sqlite && app manage check && app dir user --lang en
 }
 
-check "new user creates the first account in Django's database" 0 "admin .*administrator" django_account
+check "new user creates the first account in the program database" 0 "admin .*administrator" django_account
 check "manage refuses createsuperuser" 2 "new user <name> --admin" app manage createsuperuser
 
 if ((failures > 0)); then

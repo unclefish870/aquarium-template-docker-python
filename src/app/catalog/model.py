@@ -1,5 +1,6 @@
 """The shape of a catalog entry (CLI-02): what parser, shell, MCP server and docs need."""
 
+import builtins
 import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -173,6 +174,14 @@ class Command:
     def paged(self) -> bool:
         """Whether the command lists in pages, with `--after` and `--limit`: every `dir`."""
         return self.verb == "dir"
+
+    def only_reads(self, arguments: Mapping[str, builtins.object]) -> bool:  # `object` is a field
+        """Whether this call only reads: none of the arguments of `reads_without` is given.
+
+        Such a call, `set <key>` for example, changes nothing and is not audited (LOG-14).
+        """
+        given = [arguments.get(a.parameter) for a in self.arguments if a.name in self.reads_without]
+        return bool(given) and all(value is None or value is False for value in given)
 
 
 def named(line: str, commands: Sequence[Command]) -> Command | None:

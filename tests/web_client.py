@@ -23,18 +23,17 @@ from app.kernel.paths import AppPaths
 from app.modules.jobs import JobList
 
 if TYPE_CHECKING:
+    from django.contrib.auth.models import AbstractUser
     from django.test.client import _MonkeyPatchedWSGIResponse as Response
-
-    from app.entrypoints.web.models import Account
 
 PASSWORD = "correct horse battery"
 CODE = "ABCD-EFGH"
 
 
-def account_model() -> type[Account]:
-    from app.entrypoints.web.models import Account  # noqa: PLC0415 - after setup
+def account_model() -> type[AbstractUser]:
+    from app.entrypoints.web.accounts import account_model as model  # noqa: PLC0415 - after setup
 
-    return Account
+    return model()
 
 
 @dataclass
@@ -119,7 +118,7 @@ def web_factory(paths: AppPaths) -> WebFactory:
         app = program(paths, environ or {}, **settings)
         session = app.sessions["serve"]
         assert isinstance(session, WebServer)
-        interface = DjangoInterface(lambda: app.actions["backup"](reason="migration"))
+        interface = DjangoInterface()
         code = CODE if app.settings.web.password_setup == "code" else None
         site = WebServer(session.parts, interface).site(app, code)
         interface.application(site)

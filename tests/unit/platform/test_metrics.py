@@ -11,17 +11,13 @@ from app.kernel.events import Event
 from app.platform.database import Database
 from app.platform.meter import Meter, Tally, labels, parsed_labels
 from app.platform.metrics import Flusher, MetricStore
-from conftest import ROOT, logged
+from conftest import logged
+from databases import empty_database, program_database
 
 
 @pytest.fixture
 def database(tmp_path: Path) -> Database:
-    database = Database(
-        tmp_path / "program.sqlite",
-        ROOT / "data" / "migrations" / "program",
-        tmp_path / "locks",
-    )
-    database.migrate()
+    database = program_database(tmp_path / "program.sqlite", tmp_path / "locks")
     return database
 
 
@@ -62,8 +58,9 @@ def test_threads_never_lose_a_count() -> None:
     assert meter.take()[("request", "a")].count == 8000
 
 
-def test_the_store_adds_the_counts_of_every_process(database: Database) -> None:
-    store = MetricStore(database)
+@pytest.mark.usefixtures("database")
+def test_the_store_adds_the_counts_of_every_process() -> None:
+    store = MetricStore()
     store.add({("request", "a"): Tally(2, 20.0, 15.0)})
     store.add({("request", "a"): Tally(1, 30.0, 30.0), ("sqlite_wait", "b"): Tally(1, 2.0, 2.0)})
     assert list(store.read()) == [
@@ -77,11 +74,8 @@ def test_flushing_in_any_split_sums_to_the_same(
     tmp_path_factory: pytest.TempPathFactory, durations: list[tuple[str, float]]
 ) -> None:
     folder = tmp_path_factory.mktemp("metrics")
-    database = Database(
-        folder / "p.sqlite", ROOT / "data" / "migrations" / "program", folder / "locks"
-    )
-    database.migrate()
-    store, meter = MetricStore(database), Meter()
+    program_database(folder / "p.sqlite", folder / "locks")
+    store, meter = MetricStore(), Meter()
     expected: dict[str, Tally] = {}
     for number, (series, ms) in enumerate(durations):
         meter.add("request", series, ms)
@@ -99,36 +93,47 @@ def test_flushing_in_any_split_sums_to_the_same(
 
 def test_each_write_transaction_counts_its_wait_but_not_the_flush(tmp_path: Path) -> None:
     meter = Meter()
-    database = Database(
-        tmp_path / "p.sqlite", ROOT / "data" / "migrations" / "program", tmp_path / "l", waits=meter
-    )
-    database.migrate()
-    meter.take()  # the migrations' own transactions
+    database = program_database(tmp_path / "p.sqlite", tmp_path / "l", waits=meter)
+    meter.take()  # nothing counted before
     with database.transaction() as connection:
         connection.execute("SELECT 1")
-    flusher = Flusher(meter, MetricStore(database))
+    flusher = Flusher(meter, MetricStore())
     flusher.flush()
     flusher.flush()  # the first flush wrote, but counted no wait of its own
-    ((series, tally),) = MetricStore(database).read()
+    ((series, tally),) = MetricStore().read()
     assert series == ("sqlite_wait", 'database="p"')
     assert tally.count == 1
 
 
-def test_the_flusher_writes_at_intervals_and_when_it_stops(database: Database) -> None:
+@pytest.mark.usefixtures("database")
+def test_the_flusher_writes_at_intervals_and_when_it_stops() -> None:
     meter = Meter()
-    flusher = Flusher(meter, MetricStore(database), seconds=0.05)
+    flusher = Flusher(meter, MetricStore(), seconds=0.05)
     flusher.start()
     meter.add("request", "a", 1.0)
     flusher.stop()
-    assert [tally.count for _, tally in MetricStore(database).read()] == [1]
+    assert [tally.count for _, tally in MetricStore().read()] == [1]
 
 
 def test_a_store_that_cannot_be_written_loses_the_counts_and_says_so(
     tmp_path: Path, events: pytest.LogCaptureFixture
 ) -> None:
-    unmigrated = Database(tmp_path / "old.sqlite", tmp_path / "none", tmp_path / "locks")
+    empty_database(tmp_path / "old.sqlite")
     meter = Meter()
     meter.add("request", "a", 1.0)
-    Flusher(meter, MetricStore(unmigrated)).flush()
+    Flusher(meter, MetricStore()).flush()
     assert "metric" in str(logged(events, Event.METRICS_FAILED)["detail"])
     assert meter.take() == {}
+
+
+@pytest.mark.usefixtures("database")
+def test_during_a_restore_the_counts_wait_in_the_meter() -> None:
+    """BAK-04: nothing writes while the database is being replaced."""
+    restoring = True
+    flusher = Flusher(Meter(), MetricStore(), paused=lambda: restoring)
+    flusher.meter.add("request", "a", 5.0)
+    flusher.flush()
+    assert list(flusher.store.read()) == []
+    restoring = False
+    flusher.flush()
+    assert [(name, tally.count) for (name, _), tally in flusher.store.read()] == [("request", 1)]

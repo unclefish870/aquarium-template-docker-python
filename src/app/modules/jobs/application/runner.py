@@ -8,14 +8,13 @@ transaction and a stop or a kill loses little work, with no setting. A stop, req
 are finished first.
 """
 
-import contextlib
 import logging
-import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from types import TracebackType
 
+from app.kernel.background import Batches
 from app.kernel.errors import AppError, new_error_id
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -268,22 +267,20 @@ class _Batches:
     """Stores a job's results in batches, from the job's thread and from a thread of its own.
 
     The own thread stores what came in every few seconds, so that a finished item is saved even
-    while the next one runs for hours. At the end, also after an error, the rest is stored.
+    while the next one runs for hours; a full batch is stored by the job's thread. At the end,
+    also after an error, the rest is stored in the job's thread, which hears of a failure.
     """
 
     def __init__(self, store: JobStore, job: int, seconds: float) -> None:
         self._store = store
         self._job = job
-        self._lock = threading.Lock()
-        self._batch: list[ItemResult] = []
-        self._done = threading.Event()
-        self._thread = threading.Thread(
-            target=self._every, args=(seconds,), name=f"job-{job}-batches", daemon=True
+        self._batches = Batches(
+            f"job-{job}-batches", self._store_batch, seconds=seconds, size=MAX_BATCH
         )
         self.failures: list[ItemFailure] = []
 
     def __enter__(self) -> _Batches:
-        self._thread.start()
+        self._batches.start()
         return self
 
     def __exit__(
@@ -292,33 +289,20 @@ class _Batches:
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        self._done.set()
-        self._thread.join()
+        self._batches.stop()  # a failed write keeps its batch
         self.flush()
 
     def add(self, result: ItemResult) -> None:
         """Adds a result; a full batch is stored at once."""
-        with self._lock:
-            self._batch.append(result)
-            if len(self._batch) >= MAX_BATCH:
-                self._store_batch()
+        self._batches.add(result)
 
     def flush(self) -> None:
-        """Stores the results so far in one transaction."""
-        with self._lock:
-            self._store_batch()
+        """Stores the results so far, in this thread."""
+        self._batches.write_now()
 
-    def _store_batch(self) -> None:
-        if self._batch:
-            self._store.record(self._job, self._batch)  # on an error the batch stays
-            self.failures += _failures(self._batch)
-            self._batch = []
-
-    def _every(self, seconds: float) -> None:
-        while not self._done.wait(seconds):
-            # A failed write keeps the batch; the last flush, in the job's thread, reports it.
-            with contextlib.suppress(Exception):
-                self.flush()
+    def _store_batch(self, batch: list[ItemResult]) -> None:
+        self._store.record(self._job, batch)  # on an error the batch stays
+        self.failures += _failures(batch)
 
 
 class _StopCheck:

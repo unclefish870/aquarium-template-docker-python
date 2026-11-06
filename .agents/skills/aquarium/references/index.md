@@ -20,7 +20,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change |
 | [interfaces.md](interfaces.md) | UI | UI-01–UI-18 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
 | [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, the settings definition, a stored setting or an export is created or changed |
-| [persistence.md](persistence.md) | DAT | DAT-01–DAT-17 | when the program stores or processes data |
+| [persistence.md](persistence.md) | DAT | DAT-01–DAT-18 | when the program stores or processes data |
 | [backup.md](backup.md) | BAK | BAK-01–BAK-09 | when the `backup` block is kept (the default) and for the mandatory item `backup` |
 | [quality.md](quality.md) | QUA | QUA-01–QUA-15 | throughout the build and at every milestone check |
 | [logging.md](logging.md) | LOG | LOG-01–LOG-14 | throughout the build |
@@ -285,7 +285,7 @@ Total: 287 rules in 24 files.
 | DAT-01 | Program data inside, working data outside |
 | DAT-02 | Recommending where working data lives |
 | DAT-03 | Reference data and user data are separate |
-| DAT-04 | Migrations: `user_version`, backup first, automatic at start |
+| DAT-04 | Migrations: Django's, backup first, automatic at start |
 | DAT-05 | Program data lives on the local `/data` volume |
 | DAT-06 | Dumps |
 | DAT-07 | TinyDB for document-like program information, with one writer |
@@ -299,6 +299,7 @@ Total: 287 rules in 24 files.
 | DAT-15 | Database first for the program's own information |
 | DAT-16 | Schedules |
 | DAT-17 | Internal data has a bound |
+| DAT-18 | Caches in three layers, never the only copy |
 
 ## Backup and restore (BAK) – [backup.md](backup.md)
 

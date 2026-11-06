@@ -84,6 +84,8 @@ class WebParts:
         activity: The measured minutes after a given one, for the status page.
         preferences: What an account chose for itself, or what its role or the program sets.
         second_factor: The sign-in's second step; `None` without two-factor sign-in.
+        record_events: Adds the event table to the log (LOG-09); `serve` calls it once its
+            preparing child migrated the database, every other process has it from its start.
     """
 
     registry: SecretRegistry
@@ -100,6 +102,7 @@ class WebParts:
     activity: Callable[[datetime | None], ActivityList]
     preferences: Callable[[str], Preferences]
     second_factor: SecondFactorCheck | None = None
+    record_events: Callable[[], None] = lambda: None
 
 
 class Site:

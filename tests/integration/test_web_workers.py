@@ -12,11 +12,13 @@ import json
 import os
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,7 +27,7 @@ import pytest
 from app.entrypoints.web.serve import PATHS_VARIABLE
 from app.platform.serve_state import read_state, state_path
 from conftest import ROOT
-from load_test import Browser
+from load_test import PASSWORD, Browser
 
 PARALLEL = 16
 REQUESTS = 120
@@ -132,6 +134,22 @@ def test_a_session_from_one_worker_is_known_to_every_worker(
     assert set(statuses) == {200}
 
 
+def test_signing_out_in_one_worker_counts_at_once_in_every_worker(
+    serving: Serving, admin: Browser
+) -> None:
+    """DAT-18: the sessions are in the cache every worker shares; none keeps a copy of its own."""
+    assert admin.request("GET", "/api/v1/session").status == 200  # the account is set up
+    user = Browser(serving.base)
+    assert user.sign_in().status == 200
+    statuses = _spread(serving, lambda _n: user.request("GET", "/api/v1/session").status)
+    assert set(statuses) == {200}
+    copy = Browser(serving.base)
+    copy._cookies.update(user._cookies)
+    assert user.request("POST", "/logout").status in {200, 302}
+    statuses = _spread(serving, lambda _n: copy.request("GET", "/api/v1/session").status)
+    assert set(statuses) == {401}
+
+
 def test_a_failed_sign_in_slows_down_the_next_on_every_worker(serving: Serving) -> None:
     attacker = Browser(serving.base)
     assert attacker.sign_in(password="wrong").status == 401
@@ -210,3 +228,64 @@ def test_a_new_language_applies_in_every_worker_at_once(serving: Serving, admin:
         assert set(languages) == {"de"}
     finally:
         change("en")
+
+
+def _finished(admin: Browser, job: int) -> None:
+    """Waits for the job; during a restore the API answers 503 (maintenance)."""
+    deadline = time.monotonic() + 120
+    state = "queued"
+    while state in {"queued", "running"}:
+        assert time.monotonic() < deadline, f"job {job} still {state}"
+        time.sleep(0.2)
+        answer = admin.request("GET", f"/api/v1/jobs/{job}")
+        if answer.status == 200:
+            state = answer.json()["job"]["state"]
+    assert state == "finished", f"job {job} {state}"
+
+
+def _accounts(admin: Browser) -> tuple[str, ...]:
+    answer = admin.request("GET", "/api/v1/dir/user")
+    assert answer.status == 200, answer.status
+    return tuple(account["name"] for account in answer.json()["accounts"])
+
+
+def _log_level(admin: Browser) -> str:
+    answer = admin.request("GET", "/api/v1/set?key=log.level")
+    assert answer.status == 200, answer.status
+    return str(answer.json()["entries"])  # without the version, which a restore makes jump
+
+
+def test_after_a_restore_every_worker_uses_the_restored_database(
+    serving: Serving, admin: Browser
+) -> None:
+    """BAK-04, DAT-14: warm connections of the web workers and the worker process.
+
+    The web workers and the worker process keep their connections open; the restore replaces
+    the file under them. Each one opens the restored file at its next use, and nothing writes
+    into the replaced one or puts a write-ahead log of its own beside the restored one.
+    """
+    _finished(admin, admin.request("POST", "/api/v1/backup", body={}).json()["job"])
+    backups = admin.request("GET", "/api/v1/dir/backup").json()["backups"]
+    name = max(backups, key=lambda backup: backup["created"])["name"]
+    before = _log_level(admin)
+    read = admin.request("GET", "/api/v1/set?key=log.level")
+    body = {"key": "log.level", "value": "debug"}
+    headers = {"If-Match": read.headers["etag"]}
+    assert admin.request("POST", "/api/v1/set", body=body, headers=headers).status == 200
+    assert set(_spread(serving, lambda _n: _log_level(admin))) != {before}
+    assert admin.request("POST", "/api/v1/confirmation", body={"password": PASSWORD}).status == 204
+    later = {"name": "later", "password": "not in the backup 1"}
+    assert admin.request("POST", "/api/v1/new/user", body=later).status == 200
+    # Every worker reads the accounts through its warm connection now.
+    assert set(_spread(serving, lambda _n: _accounts(admin))) == {("admin", "later")}
+    restore = {"name": name, "confirm": True}
+    _finished(admin, admin.request("POST", "/api/v1/restore", body=restore).json()["job"])
+    assert set(_spread(serving, lambda _n: _log_level(admin))) == {before}
+    assert set(_spread(serving, lambda _n: _accounts(admin))) == {("admin",)}
+    time.sleep(7)  # the workers' counts and events of the last seconds are written
+    with closing(sqlite3.connect(serving.data / "program.sqlite")) as connection:
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        restored = connection.execute(
+            "SELECT count(*) FROM event WHERE event = 'backup_restored'"
+        ).fetchone()[0]
+    assert restored == 1  # the restore's own event, written after the switch

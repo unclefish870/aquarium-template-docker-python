@@ -65,18 +65,20 @@ allowed folders, is no program error: its message explains what to change, witho
 | `update_failed_mode` | critical | `serve` answers every request with 503 and the failed update until it is stopped |
 | `log_files_unavailable` | warning | the log files could not be opened; the program logs to stderr only (`reason`) |
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
-| `migration_applied` | info | a database migration was applied: `database`, `version` | |
+| `migration_applied` | info | a database migration was applied: `database`, and `migration` (Django's, `<app>.<name>`) or `version` (the reference database's) | |
 | `account_deleted` | info | an account was deleted with `del user`: `user`, `signed_out` | |
 | `two_factor_enabled` | info | an account switched its second factor on: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the account sets it up again: `user` | <!-- aquarium:block two-factor --> |
 | `recovery_code_used` | info | an account signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
 | `shipped_loaded` | info | the catalog or the texts changed and were loaded into the program database: `loaded` | |
-| `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `jobs`, `dumps`, `leftovers` (temporary files of killed processes) and `sessions` | |
+| `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `dumps`, `leftovers` (temporary files of killed processes), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions` | |
 | `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
 | `upkeep_failed` | warning | the regular upkeep of the databases failed; the worker process tries again later: `detail` | |
 | `executor_failed` | error | a round of the job executor failed, for example on a database that stayed locked; the next round tries again, with the traceback under the error ID | |
 | `metrics_failed` | warning | a process could not write its counters for `/metrics`; the counts of those seconds are lost: `detail` | |
+| `call_counts_failed` | warning | a process could not write the counts of the API calls into the program database; it tries again in five seconds, and the counts stay in the shared cache meanwhile: `detail` | |
+| `cache_failed` | warning | the cache the processes share in `/tmp` could not be read or written, once per process; it answers as an empty one until it works again, so sessions are read from the database and the API calls are counted in the program database instead: `file`, `detail` | |
 | `dump_written` | info | `dump` wrote CSV files: `folder`, `tables`, `rows` | |
 | `reference_built` | info | the reference database was built from its seeds: `rows` | <!-- aquarium:block reference-db --> |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `dump --reference` saves the changes | <!-- aquarium:block reference-db --> |
@@ -118,7 +120,6 @@ allowed folders, is no program error: its message explains what to change, witho
 | `login_failed` | warning | a wrong password, user name, one-time code or second factor: `client`, `form` (`login`, `setup`, `confirmation`, `second_factor`, `two_factor_setup`); every failure doubles the wait before the next attempt | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
 | `account_created` | info | an account was created, on the setup page or with `new user`: `user`, `staff` | |
-| `web_migration_applied` | info | a migration of Django's database `/data/web.sqlite` was applied: `migration` | |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
 ## Jobs
@@ -242,7 +243,7 @@ every request. Measured with two web workers (`--cpus 2`):
 
 | Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
 | --- | --- | --- | --- |
-| x86-64 | 200 | 0.30 s (job list) | 1 s |
+| x86-64 | 228 | 0.43 s (job list) | 1 s |
 | ARM64 | 208 | 0.25 s (job list) | 1 s |
 
 ## Web interface
@@ -300,8 +301,8 @@ the first account is created. In the web interface and the API these commands ne
 which counts for five minutes; wrong attempts wait like failed sign-ins, and the waits are kept in the database,
 across restarts and for every process. `manage` runs only Django's maintenance commands `migrate`, `showmigrations`,
 `check` and `clearsessions`; every other one, `createsuperuser` and `changepassword` too, is refused with the command to
-use instead. Accounts, sessions and the sign-in throttle are kept in `/data/web.sqlite`, whose migrations run at the
-start of `serve` and `manage`, after a backup.
+use instead. Accounts, sessions and the sign-in throttle are kept in the program database, whose migrations run at
+the start, after a backup.
 <!-- aquarium:begin block two-factor -->
 
 With two-factor sign-in, an account sets up its second factor in the web interface: `new two-factor` shows a QR code

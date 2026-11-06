@@ -39,6 +39,9 @@ jobs:
 dump:
   keep: 5                  # the newest dumps in /data/dumps that the clean-up keeps (DAT-06, DAT-17)
 
+cache:
+  files_max_mb: 256        # the most /data/cache holds; the clean-up removes the oldest entries first (DAT-18)
+
 # aquarium:begin block data-protection
 protection:
   originals: /storage/originals  # copies of files before a job changes them, for `undo job` (DAT-12)

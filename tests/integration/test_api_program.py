@@ -20,8 +20,6 @@ from app.entrypoints.web.openapi import EXTRA_PATHS
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.platform.audit import AuditLog
-from app.platform.database import Database
-from conftest import ROOT
 from web_client import PASSWORD, Web, WebFactory, account_model
 
 if TYPE_CHECKING:
@@ -60,9 +58,8 @@ def _confirm(browser: Web, password: str = PASSWORD) -> Response:
     return _post(browser, "/api/v1/confirmation", {"password": password})
 
 
-def _audit(paths: AppPaths) -> list[tuple[str | None, str, str, dict[str, object], int]]:
-    database = Database(paths.program_db, ROOT / "data" / "migrations" / "program", paths.locks)
-    newest_first = AuditLog(database, lambda: datetime.now(UTC)).latest(100)
+def _audit() -> list[tuple[str | None, str, str, dict[str, object], int]]:
+    newest_first = AuditLog(lambda: datetime.now(UTC)).latest(100)
     return [
         (entry.actor, entry.way, entry.command, dict(entry.arguments), entry.exit_code)
         for entry in reversed(newest_first)
@@ -209,9 +206,7 @@ def test_a_body_must_be_one_json_object(web: WebFactory) -> None:
     assert (form.status_code, listed.status_code) == (415, 400)
 
 
-def test_a_setting_changes_only_with_the_version_it_was_read_at(
-    web: WebFactory, paths: AppPaths
-) -> None:
+def test_a_setting_changes_only_with_the_version_it_was_read_at(web: WebFactory) -> None:
     browser = web()
     browser.sign_in()
     read = _get(browser, "/api/v1/set", key="log.level")
@@ -229,7 +224,7 @@ def test_a_setting_changes_only_with_the_version_it_was_read_at(
     assert done.headers["ETag"] != version
     again = _post(browser, "/api/v1/set", change, if_match=version)
     assert again.status_code == 412  # another change came first
-    assert _audit(paths)[-1][:3] == ("anna", "api", "set")
+    assert _audit()[-1][:3] == ("anna", "api", "set")
 
 
 def test_the_reading_form_of_set_takes_no_value(web: WebFactory) -> None:
@@ -291,7 +286,7 @@ def test_deleting_needs_a_dry_run_or_confirm_and_a_fresh_password(web: WebFactor
     assert gone.status_code == 404
 
 
-def test_a_secret_goes_only_in_the_body_and_never_back(web: WebFactory, paths: AppPaths) -> None:
+def test_a_secret_goes_only_in_the_body_and_never_back(web: WebFactory) -> None:
     browser = web()
     browser.sign_in()
     assert _confirm(browser).status_code == 204
@@ -299,7 +294,7 @@ def test_a_secret_goes_only_in_the_body_and_never_back(web: WebFactory, paths: A
     created = _post(browser, "/api/v1/new/user", new)
     assert created.status_code == 200
     assert "another horse battery" not in created.content.decode()
-    assert _audit(paths)[-1][3]["password"] == "***"
+    assert _audit()[-1][3]["password"] == "***"
     browser.sign_in("carla", "another horse battery")
     queried = _get(browser, "/api/v1/edit/password", password="x")
     assert queried.status_code == 405
@@ -385,7 +380,7 @@ def test_events_are_polled_with_after_and_unchanged_is_304(web: WebFactory) -> N
     assert unchanged.status_code == 304
 
 
-def test_a_long_command_answers_202_with_its_job(web: WebFactory, paths: AppPaths) -> None:
+def test_a_long_command_answers_202_with_its_job(web: WebFactory) -> None:
     browser = web()
     browser.sign_in()
     queued = _post(browser, "/api/v1/backup")
@@ -405,12 +400,10 @@ def test_a_long_command_answers_202_with_its_job(web: WebFactory, paths: AppPath
     assert body["result"]["name"].endswith(".tar.gz")
     unchanged = browser.client.get(queued["Location"], HTTP_IF_NONE_MATCH=done["ETag"])
     assert unchanged.status_code == 304
-    assert [(way, command) for _, way, command, _, _ in _audit(paths)] == [("api", "backup")]
+    assert [(way, command) for _, way, command, _, _ in _audit()] == [("api", "backup")]
 
 
-def test_an_account_continues_only_its_own_jobs_of_commands_it_may_run(
-    web: WebFactory, paths: AppPaths
-) -> None:
+def test_an_account_continues_only_its_own_jobs_of_commands_it_may_run(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     browser.sign_in()
     dump = _post(browser, "/api/v1/dump").json()["job"]
@@ -424,7 +417,7 @@ def test_an_account_continues_only_its_own_jobs_of_commands_it_may_run(
     browser.sign_in()
     assert _post(browser, "/api/v1/resume/job", {"job": dump}).status_code == 202
     # The job keeps its account; the audit log names who continued it.
-    assert ("anna", "api", "resume_job") in {(a, w, c) for a, w, c, _, _ in _audit(paths)}
+    assert ("anna", "api", "resume_job") in {(a, w, c) for a, w, c, _, _ in _audit()}
 
 
 def test_the_dry_run_of_a_long_command_answers_at_once(web: WebFactory) -> None:
@@ -496,7 +489,7 @@ def test_a_schedule_changes_only_with_the_version_and_asks_before_it_deletes(
     on = {"name": "sums", "enabled": "yes"}
     again = _post(browser, "/api/v1/edit/schedule", on, if_match=done.headers["ETag"])
     assert again.status_code == 200
-    assert _audit(paths)[-1][:3] == ("anna", "api", "edit_schedule")
+    assert _audit()[-1][:3] == ("anna", "api", "edit_schedule")
 
 
 # aquarium:end block example
@@ -597,11 +590,7 @@ def test_a_backup_is_made_verified_and_restored_after_the_confirmation(
     restored = _post(browser, "/api/v1/restore", {"name": backup["name"], "confirm": True})
     assert restored.status_code == 202
     browser.wait()
-    # Django closes its connection after each request of the server; the next one opens the
-    # restored file. Django's test client keeps it open, so the test closes it.
-    from django.db import connections  # noqa: PLC0415 - after setup
-
-    connections.close_all()
+    # The connection of this thread stays open; its next use opens the restored file (DAT-14).
     assert not account_model().objects.filter(username="later").exists()
 
 

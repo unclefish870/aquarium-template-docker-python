@@ -1,4 +1,4 @@
-"""Adapter: the second factors in Django's database, web.sqlite (SEC-09, block `two-factor`).
+"""Adapter: the second factors in the program's database (SEC-09, block `two-factor`).
 
 The TOTP secret is encrypted with AES-GCM under a key derived from the web interface's secret key
 and bound to the account's name. After a restore without that key (`web.backup_key` off)
@@ -110,7 +110,7 @@ class DjangoTwoFactorStore:
 
 
 def _model() -> Any:  # Any (QUA-02): the model is looked up by name, not imported
-    """The model `web.TwoFactor`; adapters never import the entry points (ARC-05)."""
+    """The model `two_factor.TwoFactor`, of the building block's own app."""
     from django.apps import apps
 
-    return apps.get_model("web", "TwoFactor")
+    return apps.get_model("two_factor", "TwoFactor")

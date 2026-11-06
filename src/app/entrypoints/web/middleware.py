@@ -215,9 +215,9 @@ def _to_login(request: HttpRequest) -> HttpResponse:
         response = http_error(401, site(request).translator.text("web.error.401"))
         response[SIGNED_OUT_HEADER] = signed_out_reason(request)
         return response
-    from app.entrypoints.web.models import Account  # noqa: PLC0415 - after setup
+    from app.entrypoints.web.accounts import account_model  # noqa: PLC0415 - after setup
 
-    if not Account.objects.exists():
+    if not account_model().objects.exists():
         return redirect(request, "setup")
     target = resolve_url("login")
     if request.method in {"GET", "HEAD"} and not request.headers.get("HX-Request"):
@@ -277,7 +277,7 @@ def page_from_memory(
 ) -> HttpResponse:
     """An error or the maintenance page (UI-03), from what the program holds in memory alone.
 
-    No database and no session: the pages show when /data/web.sqlite fails too, and during a
+    No database and no session: the pages show when /data/program.sqlite fails too, and during a
     restore. Django's context processors read the session, so none runs; the page knows the
     program, the language and the build's files, names no account, and follows the device's
     theme (its script takes the one the app showed last).

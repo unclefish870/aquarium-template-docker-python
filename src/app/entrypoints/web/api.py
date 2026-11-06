@@ -13,6 +13,8 @@ from datetime import datetime
 from http import HTTPStatus
 
 from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.models import AbstractUser
+from django.core.cache import caches
 from django.http import (
     Http404,
     HttpRequest,
@@ -46,7 +48,6 @@ from app.entrypoints.web.api_calls import (
 )
 from app.entrypoints.web.browser_errors import LogBudget, parse_errors
 from app.entrypoints.web.middleware import staff_only
-from app.entrypoints.web.models import Account
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.texts import is_staff, preferences
 from app.entrypoints.web.workbench import workbench_data
@@ -60,6 +61,7 @@ from app.platform.event_table import StoredEvent
 from app.platform.files import parse_json, parse_received_json
 from app.platform.meter import labels
 from app.platform.system import read_banner
+from app.platform.versions import LOCAL
 
 logger = logging.getLogger(__name__)
 
@@ -416,10 +418,20 @@ def session(request: HttpRequest) -> HttpResponseBase:
 
 @require_safe
 def document(request: HttpRequest) -> HttpResponseBase:
-    """The OpenAPI document of this program (UI-18)."""
+    """The OpenAPI document of this program (UI-18), built once per process and language.
+
+    It follows from the catalog and the texts alone, which change only with the program; the
+    process keeps it in its own cache (DAT-18).
+    """
     web = site(request)
-    body = openapi.document(web.app.program, web.app.commands, web.translator)
-    return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
+    translator = web.translator
+
+    def build() -> bytes:
+        body = openapi.document(web.app.program, web.app.commands, translator)
+        return JsonResponse(body, json_dumps_params=COMPACT).content
+
+    content = caches[LOCAL].get_or_set(f"openapi:{translator.language}", build, None)
+    return _conditional(request, HttpResponse(content, content_type="application/json"))
 
 
 def refusal(web: Site, refused: RequestError) -> JsonResponse:
@@ -496,7 +508,7 @@ def _after(request: HttpRequest, entry: Command, outcome: object) -> None:
     """
     if entry.key == "edit_password" and isinstance(outcome, AccountReport) and outcome.changed:
         account = request.user
-        if isinstance(account, Account) and account.username == outcome.name:
+        if isinstance(account, AbstractUser) and account.username == outcome.name:
             account.refresh_from_db()  # the use case changed the password on another instance
             update_session_auth_hash(request, account)
 

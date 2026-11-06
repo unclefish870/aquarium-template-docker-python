@@ -221,7 +221,7 @@
     },
     "manage": {
       "summary": "run a Django administration command",
-      "description": "Runs one of Django's maintenance commands for its database web.sqlite: migrate, showmigrations, check or clearsessions. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.",
+      "description": "Runs one of Django's maintenance commands for the program database: migrate, showmigrations, check or clearsessions. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.",
       "arguments": {
         "arguments": "the Django command and its arguments"
       }
@@ -497,6 +497,9 @@
     "same_device": "Warning: /storage, which holds the backups, is on the same disk as /data. If that disk fails, the backups are lost with it. Mount /storage on another disk or a NAS share.",
     "sound": "{name} is sound: {files} files match their checksums.",
     "damaged": "{name} is damaged:",
+    "checked_sound": "sound, checked {time}",
+    "checked_damaged": "damaged, checked {time}",
+    "unchecked": "not checked",
     "restore_preview": "{name}, made by version {version} on {created}:",
     "restore_files": "It brings back {count} files:",
     "restore_replaced": "It replaces or removes {count} files on /data. A backup of the current state is made first.",
@@ -560,6 +563,7 @@
     "backup_password_missing": "Backups are encrypted (backup.encrypt), or this backup is, but the Docker secret backup_password is missing.",
     "backup_password_wrong": "The backup cannot be decrypted: the password in the Docker secret backup_password is wrong, or the backup is damaged.",
     "backup_too_new": "The backup comes from a newer program version ({file} has schema {version}; this version knows up to {supported}). Update the program first.",
+    "backup_too_old": "The backup comes from a version before the program kept all its data in one database; it cannot be restored. Restore a backup made with this version or a newer one.",
     "backup_unreadable": "{path} cannot be read for the backup.",
     "backup_unwritable": "The backup cannot be written to {folder}. Check the free space and that the user ID of the container may write there.",
     "changed_meanwhile": "The record was changed in the meantime (version {current}, not {version}); read it again.",
@@ -580,7 +584,8 @@
     "data_volume_not_writable": "The program cannot write in the data folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
     "data_volume_unsafe": "The data folder {folder} ({type}) fails the self-test: its file locks or shared memory do not work, which can damage the databases. Put /data on a local volume.",
     "database_failed": "The database {file} cannot be used: {detail}",
-    "database_too_new": "The database {file} comes from a newer program version (schema {version}; this version knows up to {supported}). Update the program or restore an older backup.",
+    "database_too_new": "The database {file} comes from a newer program version: it holds migrations this version does not know ({migrations}). Update the program or restore an older backup.",
+    "data_too_old": "The data in {folder} comes from a version before the program kept all its data in one database; it is not taken over. Start with an empty data volume, or restore a backup made with this version or a newer one.",
     "documents_damaged": "The document file {file} is damaged or cannot be read.",
     "documents_read_only": "The document file {file} is shipped with the program and cannot be changed.",
     "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /data.",
@@ -644,7 +649,6 @@
     "two_factor_own_account": "Two-factor sign-in is set up in the web interface, which knows your account.",
     "unexpected": "An unexpected error occurred. {log_hint}",
     "usage": "Wrong invocation: {detail}",
-    "web_database_too_new": "The database {file} comes from a newer program version: it holds migrations this version does not know ({migrations}). Update the program or restore an older backup.",
     "schedule_not_found": "There is no schedule {schedule}.",
     "schedule_exists": "A schedule {schedule} exists already.",
     "schedule_name_invalid": "{name} is no schedule name: lower-case letters, digits, - and _, at most 64.",
@@ -1130,7 +1134,11 @@
       "restore_now": "Restore now",
       "restore_from": "Backup {name} of version {version}, made {time}",
       "replaces": "replaces {file}",
-      "safety": "A backup of the current state is made first."
+      "safety": "A backup of the current state is made first.",
+      "checked": "Checked",
+      "sound": "sound",
+      "damaged": "damaged",
+      "unchecked": "not checked yet"
     },
     "charts": {
       "title": "The last 24 hours",

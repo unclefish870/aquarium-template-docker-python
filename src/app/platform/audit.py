@@ -5,17 +5,14 @@ The entry points record every command with `changes_data` or `deletes_data` thro
 all land in the same table. Secret arguments are masked before they reach it.
 """
 
-import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
+from typing import cast
 
 from app.kernel.changes import Change
-from app.platform.database import Database
-from app.platform.files import parse_json
-
-_SELECT = "SELECT id, at, actor, way, command, arguments, exit_code, error, changes FROM audit"
+from app.platform.orm import json_value, translated
 
 
 class Way(StrEnum):
@@ -56,15 +53,13 @@ class AuditEntry:
 
 
 class AuditLog:
-    """Reads and writes the table `audit`.
+    """Reads and writes the table `audit` through Django's ORM.
 
     Args:
-        database: The program database.
         now: The clock.
     """
 
-    def __init__(self, database: Database, now: Callable[[], datetime]) -> None:
-        self._database = database
+    def __init__(self, now: Callable[[], datetime]) -> None:
         self._now = now
 
     def record(  # noqa: PLR0913 - one value per column
@@ -79,20 +74,20 @@ class AuditLog:
         changes: Sequence[Change] = (),
     ) -> None:
         """Adds an entry for a command that just ended."""
-        with self._database.transaction() as connection:
-            connection.execute(
-                "INSERT INTO audit (at, actor, way, command, arguments, exit_code, error, changes) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    self._now().astimezone(UTC).isoformat(),
-                    actor,
-                    way.value,
-                    command,
-                    json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str),
-                    exit_code,
-                    error,
-                    json.dumps([asdict(change) for change in changes], ensure_ascii=False),
-                ),
+        from django.db import transaction  # noqa: PLC0415 - Django is set up in this process
+
+        from app.platform.models import Audit  # noqa: PLC0415
+
+        with translated(), transaction.atomic():
+            Audit.objects.create(
+                at=self._now(),
+                actor=actor,
+                way=way.value,
+                command_id=command,
+                arguments=json_value(arguments),
+                exit_code=exit_code,
+                error=error,
+                changes=[asdict(change) for change in changes],
             )
 
     def latest(
@@ -107,35 +102,37 @@ class AuditLog:
         """Returns the newest entries, newest first.
 
         Args:
-            limit: How many at most.
+            limit: How many at most; a negative one means all.
             before: Only entries with a smaller ID, for the next page.
             command: Only this command key.
             actor: Only this account's.
             way: Only those that came this way.
         """
-        conditions = {
-            "id < ?": before,
-            "command = ?": command,
-            "actor = ?": actor,
-            "way = ?": None if way is None else way.value,
-        }
-        used = {condition: value for condition, value in conditions.items() if value is not None}
-        where = f"WHERE {' AND '.join(used)} " if used else ""
-        query = f"{_SELECT} {where}ORDER BY id DESC LIMIT ?"
-        with self._database.connect() as connection:
+        from app.platform.models import Audit  # noqa: PLC0415 - Django is set up
+
+        rows = Audit.objects.order_by("-id")
+        if before is not None:
+            rows = rows.filter(id__lt=before)
+        if command is not None:
+            rows = rows.filter(command_id=command)
+        if actor is not None:
+            rows = rows.filter(actor=actor)
+        if way is not None:
+            rows = rows.filter(way=way.value)
+        with translated():
             return [
                 AuditEntry(
-                    row[0],
-                    datetime.fromisoformat(row[1]),
-                    row[2],
-                    Way(row[3]),
-                    row[4],
-                    parse_json(row[5]),
-                    row[6],
-                    row[7],
-                    tuple(Change(**change) for change in parse_json(row[8])),
+                    row.id,
+                    row.at,
+                    row.actor,
+                    Way(row.way),
+                    row.command_id,
+                    dict(cast("dict[str, object]", row.arguments)),
+                    row.exit_code,
+                    row.error,
+                    tuple(_change(c) for c in cast("list[dict[str, str | None]]", row.changes)),
                 )
-                for row in connection.execute(query, (*used.values(), limit))
+                for row in (rows if limit < 0 else rows[:limit])
             ]
 
     def prune(self, before: datetime) -> int:
@@ -144,8 +141,12 @@ class AuditLog:
         Returns:
             How many were removed.
         """
-        with self._database.transaction() as connection:
-            cursor = connection.execute(
-                "DELETE FROM audit WHERE at < ?", (before.astimezone(UTC).isoformat(),)
-            )
-            return cursor.rowcount
+        from app.platform.models import Audit  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            removed, _ = Audit.objects.filter(at__lt=before).delete()
+        return removed
+
+
+def _change(stored: Mapping[str, str | None]) -> Change:
+    return Change(str(stored["subject"]), stored["before"], stored["after"])

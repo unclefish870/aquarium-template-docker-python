@@ -142,7 +142,13 @@ def test_the_threat_model_is_read_by_the_pointer_check() -> None:
 
 
 def test_every_database_table_is_documented() -> None:
-    """DOC-10: every table the migrations create has a row in docs/data.md."""
+    """DOC-10: every table of the models and the reference migrations has a row in docs/data.md.
+
+    Django's own tables (auth, sessions, migrations) are Django's documentation's.
+    """
+    models = [path.read_text(encoding="utf-8") for path in (ROOT / "src").rglob("models.py")]
+    modelled = {m.group(1) for text in models for m in re.finditer(r'db_table = "(\w+)"', text)}
+    assert {"job", "event", "web_account"} <= modelled
     scripts = [
         path.read_text(encoding="utf-8") for path in (ROOT / "data" / "migrations").rglob("*.sql")
     ]
@@ -155,7 +161,7 @@ def test_every_database_table_is_documented() -> None:
         for text in scripts
         for match in re.finditer(r"ALTER TABLE (\w+) RENAME TO", text)
     }
-    created -= renamed
+    created = (created - renamed) | modelled
     for language, part in parts(ROOT / "docs" / "data.md").items():
         tables = section(part, "Tables", language)
         assert created <= set(re.findall(r"^\| `([^`]+)` \|", tables, re.MULTILINE))

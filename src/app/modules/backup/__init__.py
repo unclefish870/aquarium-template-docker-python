@@ -18,6 +18,7 @@ from app.modules.backup.application.use_cases.create_backup import CreateBackup
 from app.modules.backup.application.use_cases.restore_backup import RestoreBackup
 from app.modules.backup.application.use_cases.show_backups import ListBackups, VerifyBackup
 from app.modules.backup.domain.archive import (
+    BackupCheck,
     BackupDamagedError,
     BackupInfo,
     BackupList,
@@ -33,6 +34,7 @@ from app.modules.backup.domain.retention import Keep
 
 __all__ = [
     "ArchiveStore",
+    "BackupCheck",
     "BackupDamagedError",
     "BackupInfo",
     "BackupList",

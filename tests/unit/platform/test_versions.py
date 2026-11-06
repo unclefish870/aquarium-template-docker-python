@@ -1,0 +1,101 @@
+"""The versions of what a process keeps in memory, and its own cache (DAT-18)."""
+
+from pathlib import Path
+
+import pytest
+from django.db import connection, transaction
+from django.test.utils import CaptureQueriesContext
+
+from app.platform import versions
+from databases import program_database
+
+
+@pytest.fixture(autouse=True)
+def _database(tmp_path: Path) -> None:
+    program_database(tmp_path / "program.sqlite")
+
+
+def _reads(action: object) -> int:
+    with CaptureQueriesContext(connection) as captured:
+        assert callable(action)
+        action()
+    return len(captured.captured_queries)
+
+
+def test_a_request_reads_the_versions_once() -> None:
+    assert _reads(lambda: [versions.current(k) for k in versions.KINDS]) == 3  # outside one
+    versions.request_started()
+    try:
+        assert _reads(lambda: [versions.current(k) for k in versions.KINDS * 2]) == 1
+        versions.raise_version(versions.SETTINGS)  # a change reads them anew
+        assert _reads(lambda: versions.current(versions.SETTINGS)) == 1
+    finally:
+        versions.request_finished()
+
+
+def test_a_value_is_built_once_per_version() -> None:
+    built: list[int] = []
+
+    def build() -> int:
+        built.append(len(built))
+        return len(built)
+
+    assert versions.cached(versions.SETTINGS, "value", build) == 1
+    assert versions.cached(versions.SETTINGS, "value", build) == 1
+    assert versions.cached(versions.ACCOUNTS, "value", build) == 2  # another kind
+    versions.raise_version(versions.SETTINGS)
+    assert versions.cached(versions.SETTINGS, "value", build) == 3
+    assert versions.cached(versions.ACCOUNTS, "value", build) == 2  # its kind did not change
+
+
+def test_inside_a_transaction_nothing_is_cached() -> None:
+    """What a transaction reads may be rolled back: neither taken from the cache nor put in it."""
+    before = versions.current(versions.SETTINGS)
+    assert versions.cached(versions.SETTINGS, "rows", lambda: "committed") == "committed"
+    with pytest.raises(RuntimeError), transaction.atomic():
+        versions.raise_version(versions.SETTINGS)
+        assert versions.cached(versions.SETTINGS, "rows", lambda: "rolled back") == "rolled back"
+        raise RuntimeError
+    assert versions.current(versions.SETTINGS) == before
+    assert versions.cached(versions.SETTINGS, "rows", lambda: "read anew") == "committed"
+    versions.raise_version(versions.SETTINGS)
+    assert versions.cached(versions.SETTINGS, "rows", lambda: "read anew") == "read anew"
+
+
+def test_a_restore_makes_every_version_jump() -> None:
+    """A restored database counts from older numbers; none may meet one this process saw."""
+    before = {kind: versions.current(kind) for kind in versions.KINDS}
+    versions.jump()
+    for kind in versions.KINDS:
+        assert versions.current(kind) >= before[kind] + 2**32
+
+
+def test_signing_out_removes_the_session_also_under_a_newer_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DAT-18: another process raised `sessions` while this request ran, and a parallel request
+    of the same session cached it under the new version; signing out removes that copy too."""
+    from django.conf import settings  # noqa: PLC0415 - set up by the fixture
+    from django.core.cache import caches  # noqa: PLC0415
+
+    from app.platform.sessions import SessionStore  # noqa: PLC0415
+
+    cache = caches["default"]
+    # The web's part of the settings: the session data is signed with it.
+    monkeypatch.setattr(settings._wrapped, "SECRET_KEY", "a key for this test only")
+    versions.request_started()
+    try:
+        session = SessionStore()
+        session["_auth_user_id"] = "1"
+        session.save()
+        key = session.session_key
+        old = versions.current(versions.SESSIONS)
+        with connection.cursor() as cursor:  # another process, unseen by this request
+            cursor.execute("UPDATE version SET value = value + 1 WHERE name = 'sessions'")
+        newer = f"session:{old + 1}:{key}"
+        cache.set(newer, {"_auth_user_id": "1"}, 60)
+        session.delete()
+        assert cache.get(newer) is None
+        assert cache.get(f"session:{old}:{key}") is None
+    finally:
+        versions.request_finished()

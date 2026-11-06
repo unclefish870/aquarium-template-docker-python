@@ -189,6 +189,23 @@ def check_restorable(manifest: Manifest, program: str, supported: Mapping[str, i
 
 
 @dataclass(frozen=True, slots=True)
+class BackupCheck:
+    """The last `verify` of an archive as it is now (BAK-03).
+
+    Attributes:
+        at: When it was checked, in UTC.
+        sound: Every file matched its checksum.
+        files: How many files were checked.
+        problems: How many problems were found.
+    """
+
+    at: datetime
+    sound: bool
+    files: int
+    problems: int
+
+
+@dataclass(frozen=True, slots=True)
 class BackupInfo:
     """One archive in /storage/backups.
 
@@ -198,6 +215,7 @@ class BackupInfo:
         version: The program version its data belongs to.
         size: The archive's size in bytes.
         encrypted: Whether it is encrypted (BAK-07).
+        checked: Its last check, if the archive did not change since; `None` before one.
     """
 
     name: str
@@ -205,6 +223,7 @@ class BackupInfo:
     version: str
     size: int
     encrypted: bool
+    checked: BackupCheck | None = None
 
 
 @dataclass(frozen=True, slots=True)

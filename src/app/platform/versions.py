@@ -1,0 +1,157 @@
+"""What a process keeps in its memory, and the versions that keep every process current (DAT-18).
+
+Every request needs the stored settings, its session and the signed-in account. A process keeps
+the settings and the accounts in its own cache (Django's cache `local`, a LocMemCache), the
+sessions in the cache of the container (platform/shared_cache.py), each under the version that was
+current when it was read. The table `version` holds one counter per kind; every change raises
+the counter of its kind in the same transaction, so that the next look in any process misses the
+cache and reads anew.
+Nothing has to tell the other processes, and nothing in the cache is ever the only copy.
+
+Within one web request the counters are read once, in one query; outside a request at every
+look. Inside a transaction nothing is taken from the cache or put into it: what the transaction
+reads may still be rolled back.
+
+A restore puts an older database in place, whose counters may meet numbers that stood for other
+data in this process; `jump` raises them by a random amount, so that a number never comes back.
+
+Django is imported inside the functions: the models import `KINDS` from here.
+"""
+
+import secrets
+import threading
+from collections.abc import Callable
+from typing import cast
+
+KINDS = ("settings", "accounts", "sessions")
+"""What the counters stand for: the stored settings (FMT-07), the accounts and their sessions
+(UI-04)."""
+SETTINGS, ACCOUNTS, SESSIONS = KINDS
+# Django's cache alias of the process's own cache.
+LOCAL = "local"
+# The least and the most a restore adds to a counter.
+_JUMP = (2**32, 2**40)
+_MISSING = object()
+
+
+class _Request(threading.local):
+    """The counters one request has read; `None` outside a request."""
+
+    versions: dict[str, int] | None = None
+    active = False
+
+
+_REQUEST = _Request()
+
+
+def request_started(**_signal: object) -> None:
+    """Django's signal `request_started`: the counters are read at the first look."""
+    _REQUEST.active = True
+    _REQUEST.versions = None
+
+
+def request_finished(**_signal: object) -> None:
+    """Django's signal `request_finished`: the next look reads again."""
+    _REQUEST.active = False
+    _REQUEST.versions = None
+
+
+def connect() -> None:
+    """Connects the two signals; once per process, when Django is set up."""
+    from django.core.signals import (  # noqa: PLC0415 - Django is set up
+        request_finished as finished,
+    )
+    from django.core.signals import (  # noqa: PLC0415
+        request_started as started,
+    )
+
+    started.connect(request_started, dispatch_uid="versions_started")
+    finished.connect(request_finished, dispatch_uid="versions_finished")
+
+
+def current(kind: str) -> int:
+    """The counter of a kind as the database says now, or as this request read it.
+
+    Raises:
+        DatabaseError: The database cannot be read.
+    """
+    from django.db import connection  # noqa: PLC0415 - Django is set up
+
+    if connection.in_atomic_block or not _REQUEST.active:
+        return _read()[kind]
+    if _REQUEST.versions is None:
+        _REQUEST.versions = _read()
+    return _REQUEST.versions[kind]
+
+
+def latest(kind: str) -> int:
+    """The counter of a kind as the database says now, also inside a request."""
+    return _read()[kind]
+
+
+def cached[T](kind: str, key: str, build: Callable[[], T]) -> T:
+    """The value under `key` as of the current version of its kind; built once per version.
+
+    Args:
+        kind: The kind whose changes make the value old, one of `KINDS`.
+        key: Names the value within its kind.
+        build: Reads the value from the database.
+
+    Returns:
+        The value, a copy each time (the cache keeps it pickled).
+    """
+    from django.core.cache import caches  # noqa: PLC0415 - Django is set up
+    from django.db import connection  # noqa: PLC0415
+
+    if connection.in_atomic_block:
+        return build()
+    name = f"{kind}:{current(kind)}:{key}"
+    cache = caches[LOCAL]
+    value = cache.get(name, _MISSING)
+    if value is _MISSING:
+        value = build()
+        cache.set(name, value, None)
+    return cast("T", value)
+
+
+def raise_version(kind: str) -> int:
+    """Raises the counter of a kind, as part of the change that called it.
+
+    Returns:
+        The new value.
+    """
+    from django.db import connection  # noqa: PLC0415 - Django is set up
+
+    from app.platform.orm import translated  # noqa: PLC0415
+
+    _REQUEST.versions = None
+    with translated(), connection.cursor() as cursor:
+        # Spezial-SQL: the ORM cannot return the new value of an update.
+        cursor.execute(
+            "UPDATE version SET value = value + 1 WHERE name = %s RETURNING value", [kind]
+        )
+        row = cursor.fetchone()
+    return -1 if row is None else int(row[0])
+
+
+def jump() -> None:
+    """Raises every counter by a random amount, after a restore (BAK-04)."""
+    from django.db import connection, transaction  # noqa: PLC0415 - Django is set up
+
+    from app.platform.orm import translated  # noqa: PLC0415
+
+    _REQUEST.versions = None
+    low, high = _JUMP
+    with translated(), transaction.atomic(), connection.cursor() as cursor:
+        for kind in KINDS:
+            step = low + secrets.randbelow(high - low)
+            cursor.execute("UPDATE version SET value = value + %s WHERE name = %s", [step, kind])
+
+
+def _read() -> dict[str, int]:
+    from app.platform.models import Version  # noqa: PLC0415 - Django is set up
+    from app.platform.orm import translated  # noqa: PLC0415
+
+    with translated():
+        found = dict(Version.objects.values_list("name", "value"))
+    return {kind: int(found.get(kind, -1)) for kind in KINDS}

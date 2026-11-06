@@ -36,7 +36,8 @@ removing it also removes the backup before migrations.
 - settings, job status and login data (they live in the databases),
 - generated keys stored on `/data`.
 
-Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the read-only reference
+Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
+`/data/cache`, whatever `backup.exclude` says (DAT-18; a restore leaves it alone too), the read-only reference
 database (it ships with the program), the record of which storage the data belongs to (it belongs to the installation,
 CTR-13), the working data on `/storage` and external data (BAK-08). A backup and a `dump` (DAT-06) stay separate.
 
@@ -65,7 +66,10 @@ restore, takes the next free second. It contains:
 - the backed-up files.
 
 `manifest.json` and `SHA256SUMS` are generated from the same data; a test checks they agree. `manifest.json` is a
-listed format exception (FMT-03).
+listed format exception (FMT-03). `verify` reads every file against its checksum and keeps the result in the file
+cache (DAT-18) for the archive as it is (name, size, modification time, inode): `dir backup`, the backups page and the
+status page show the last check without reading the archive again, and a changed archive counts as unchecked. A
+restore never trusts that result; it checks every file itself (BAK-04).
 
 **Why.** The manifest lets the program decide whether and how to restore; `SHA256SUMS` lets anyone verify a backup
 with standard tools, even when the program is gone. Both follow established practice (for example Home Assistant,
@@ -87,7 +91,9 @@ proprietary archive format": unreadable without the program.
 3. refuses while jobs are running (exit code 7) and puts the web interface into maintenance mode,
 4. makes a safety copy of the current state with the backup function,
 5. restores atomically through a temporary directory, then switches over,
-6. migrates backups from older versions afterwards (DAT-04) and refuses backups from newer versions (exit code 6).
+6. migrates backups from older versions afterwards (DAT-04) and refuses backups from newer versions (exit code 6),
+7. raises every counter of the table `version` by a random amount, so that no process keeps a cached value of the data
+   before (DAT-18); the web workers and the worker process open the restored file at their next use (DAT-14).
 
 A new installation restores the same way. As long as no account exists and `/storage/backups` holds backups (a new
 computer, a lost `/data`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore

@@ -38,6 +38,8 @@ class Event(StrEnum):
     UPKEEP_FAILED = "upkeep_failed"
     EXECUTOR_FAILED = "executor_failed"
     METRICS_FAILED = "metrics_failed"
+    CACHE_FAILED = "cache_failed"
+    CALL_COUNTS_FAILED = "call_counts_failed"
     DUMP_WRITTEN = "dump_written"
     REFERENCE_BUILT = "reference_built"  # aquarium:block reference-db
     REFERENCE_KEPT = "reference_kept"  # aquarium:block reference-db
@@ -84,7 +86,6 @@ class Event(StrEnum):
     TWO_FACTOR_DISABLED = "two_factor_disabled"  # aquarium:block two-factor
     TWO_FACTOR_UNREADABLE = "two_factor_unreadable"  # aquarium:block two-factor
     RECOVERY_CODE_USED = "recovery_code_used"  # aquarium:block two-factor
-    WEB_MIGRATION_APPLIED = "web_migration_applied"
     # A message from a library that does not log Aquarium events; the formatter keeps its text.
     EXTERNAL_MESSAGE = "external_message"
 

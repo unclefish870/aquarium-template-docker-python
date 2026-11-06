@@ -265,6 +265,16 @@ const volumes = computed(() =>
               })
             }}
           </p>
+          <p class="mb-0 mt-2 d-flex flex-wrap align-items-center gap-2">
+            <template v-if="newest.checked">
+              <StatusBadge
+                :tone="newest.checked.sound ? 'success' : 'danger'"
+                :label="t(newest.checked.sound ? 'vue.backups.sound' : 'vue.backups.damaged')"
+              />
+              <span class="text-secondary">{{ format(new Date(newest.checked.at)) }}</span>
+            </template>
+            <span v-else class="text-secondary">{{ t("vue.backups.unchecked") }}</span>
+          </p>
         </div>
         <EmptyState v-else :icon="Archive" :title="t('vue.status.no_backup')" />
       </section>

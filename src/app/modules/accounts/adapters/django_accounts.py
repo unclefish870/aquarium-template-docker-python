@@ -1,4 +1,4 @@
-"""Adapter: the accounts in Django's database, web.sqlite (UI-04, SEC-09).
+"""Adapter: the accounts in the program's database, through Django (UI-04, SEC-09).
 
 Django's own accounts, hashers (scrypt first), password rules and sessions; nothing of the
 program's accounts lives anywhere else. Django is set up by `ready` before the first use, in the
@@ -11,6 +11,7 @@ from typing import Any
 
 from app.kernel.errors import DomainError
 from app.modules.accounts.domain.account import SIGN_OUT_KEY, AccountSummary, SignOut
+from app.platform.versions import SESSIONS, raise_version
 
 # Django is imported inside the methods, once `ready` set it up: importing its models earlier
 # fails, and every other command would load it for nothing.
@@ -94,30 +95,39 @@ class DjangoAccountStore:
     def set_password(self, name: str, password: str) -> None:
         """Replaces the password; Django hashes it."""
         self._ready()
+        from django.db import transaction
+
         account = _accounts().objects.get(username=name)
         account.set_password(password)
-        account.save(update_fields=["password"])
+        with transaction.atomic():  # with the version `accounts` (platform/versions.py)
+            account.save(update_fields=["password"])
 
     def end_sessions(self, name: str, keep: str | None = None, *, reason: SignOut) -> int:
         """Ends the account's sessions except `keep`; returns how many.
 
         An ended session holds nothing but its reason, under `SIGN_OUT_KEY`: its browser is
-        signed out, and the web interface tells it why (UI-03). It expires as any session.
+        signed out, and the web interface tells it why (UI-03). It expires as any session. The
+        sessions are changed in the database, not through Django's session store: the version
+        `sessions` makes every cached session old.
         """
         self._ready()
         from django.contrib.sessions.models import Session
+        from django.db import transaction
 
         account = _accounts().objects.filter(username=name).first()
         if account is None:
             return 0
         ended = 0
-        for session in Session.objects.filter(expire_date__gt=datetime.now(UTC)):
-            if session.session_key == keep:
-                continue
-            if session.get_decoded().get("_auth_user_id") == str(account.pk):
-                session.session_data = Session.objects.encode({SIGN_OUT_KEY: reason.value})
-                session.save(update_fields=["session_data"])
-                ended += 1
+        with transaction.atomic():  # the sessions with their version
+            for session in Session.objects.filter(expire_date__gt=datetime.now(UTC)):
+                if session.session_key == keep:
+                    continue
+                if session.get_decoded().get("_auth_user_id") == str(account.pk):
+                    session.session_data = Session.objects.encode({SIGN_OUT_KEY: reason.value})
+                    session.save(update_fields=["session_data"])
+                    ended += 1
+            if ended:  # the cached sessions are old now, in every container (platform/sessions.py)
+                raise_version(SESSIONS)
         return ended
 
     def delete(self, name: str) -> None:

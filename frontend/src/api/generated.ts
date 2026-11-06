@@ -94,6 +94,12 @@ export type BackupList = {
     version: string;
     size: number;
     encrypted: boolean;
+    checked: {
+      at: string;
+      sound: boolean;
+      files: number;
+      problems: number;
+    } | null;
   }[];
   same_device: boolean;
   next: string | null;

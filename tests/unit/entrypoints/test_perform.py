@@ -17,12 +17,12 @@ from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import LogSettings, UiSettings
 from app.platform.audit import AuditEntry, AuditLog, Way
-from app.platform.database import Database
 from app.platform.i18n import Translator
 from app.platform.log import MASK
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.shipped import CommandRow, mirror_catalog
-from conftest import ROOT, logged, settings_with, shipped_definition
+from conftest import logged, settings_with, shipped_definition
+from databases import empty_database, program_database
 
 NOW = datetime(2026, 10, 26, 12, tzinfo=UTC)
 EDIT = Command(
@@ -59,13 +59,10 @@ class Changed:
 
 @pytest.fixture
 def audit(tmp_path: Path) -> AuditLog:
-    database = Database(
-        tmp_path / "program.sqlite", ROOT / "data" / "migrations" / "program", tmp_path
-    )
-    database.migrate()
+    database = program_database(tmp_path / "program.sqlite", tmp_path)
     rows = [CommandRow(c.key, c.name, "admin", c.changes_data, False, ()) for c in (EDIT, LIST)]
-    mirror_catalog(database, rows, NOW)
-    return AuditLog(database, lambda: NOW)
+    mirror_catalog(database.migration_lock, rows, NOW)
+    return AuditLog(lambda: NOW)
 
 
 def _app(audit: AuditLog | None) -> Application:
@@ -157,7 +154,8 @@ def test_the_audit_log_filters_and_pages_newest_first(audit: AuditLog) -> None:
 def test_an_unwritable_audit_log_never_fails_the_command(
     tmp_path: Path, events: pytest.LogCaptureFixture
 ) -> None:
-    broken = AuditLog(Database(tmp_path / "empty.sqlite", tmp_path / "none", tmp_path), lambda: NOW)
+    empty_database(tmp_path / "empty.sqlite")  # no tables
+    broken = AuditLog(lambda: NOW)
     assert (
         perform(_app(broken), EDIT, lambda: "done", way=Way.CLI, actor=None, arguments={}) == "done"
     )

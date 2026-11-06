@@ -1,5 +1,6 @@
 """Parallel workers: order, stop, streaming, tuning and logging from processes (DAT-11)."""
 
+import functools
 import logging
 import multiprocessing
 import os
@@ -7,12 +8,19 @@ import signal
 import threading
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 
+from app.bootstrap import _django_core
 from app.kernel.events import Event
+from app.kernel.paths import AppPaths
+from app.platform import django_setup
 from app.platform.parallel import PoolWorkers, WorkerTuner, ceiling
-from fakes.workers import log_and_square, slow_square, square
+from conftest import ROOT, shipped_config
+from fakes.workers import django_database, log_and_square, slow_square, square
+
+_SETTINGS = shipped_config().defaults
 
 
 @pytest.mark.parametrize("kind", ["thread", "process"])
@@ -119,3 +127,12 @@ def test_ctrl_c_to_the_process_group_spares_the_worker_processes() -> None:
         results.append(result)
     assert 0 < len(results) < 40
     assert results == [n * n for n in range(len(results))]
+
+
+def test_each_worker_process_runs_the_initializer_first(tmp_path: Path) -> None:
+    """DAT-11: a worker process sets Django up for the program's database, like the job's."""
+    paths = AppPaths(ROOT, tmp_path, tmp_path, tmp_path)
+    setup = functools.partial(django_setup.setup, _django_core(paths, _SETTINGS, None))
+    found = set(PoolWorkers("process", 2, setup).map(django_database, range(4), lambda: False))
+    assert found == {str(paths.program_db)}
+    assert set(PoolWorkers("process", 2).map(django_database, range(2), lambda: False)) == {""}

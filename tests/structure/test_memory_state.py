@@ -12,6 +12,10 @@ from conftest import ROOT
 
 # Module-level names that are changed at run time, by file, with the reason.
 ALLOWED = {
+    ("src/app/entrypoints/web/startup.py", "_KEYED"): (
+        "the database files for which the secret key was handed to Django's settings in this "
+        "process, like the settings themselves"
+    ),
     ("src/app/entrypoints/web/tasks.py", "_queue"): (
         "the queue of the one program Django was set up for in this process, like Django's "
         "settings; nothing about users or jobs is kept in it"

@@ -95,7 +95,7 @@ hear the reason and the wait once; nothing on the page moves.
 
 **Error and maintenance pages.** Django templates with **htmx, always**, even where plain HTML would do; htmx is never
 removed from them. They are rendered from memory alone: no database, no session, no account, so that they show in full
-when `/data/web.sqlite` fails and during a restore (BAK-04). They look as close to the app as they can: the islands'
+when the program database fails and during a restore (BAK-04). They look as close to the app as they can: the islands'
 frame and the theme the app showed last in this browser. The maintenance page polls `/health` with htmx, whose answer
 reloads the page once the restore is over; a 500 names its error ID with a copy button; every error page leads back to
 the app. htmx is vendored (version, license and checksum in `targets.toml`) and runs with `allowEval = false`. One base
@@ -123,7 +123,7 @@ already names.
 | Topic | Django |
 | --- | --- |
 | Accounts | Django's accounts with two roles: `is_staff` is the administrator; every account may run commands of the levels `read` and `operate`, administrators also `admin` (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir user`, `new user`, `edit password`, `del user`), in the CLI, the Vue app and the API (SEC-09) |
-| ORM | only for accounts, sessions and sign-in protection, in `/data/web.sqlite` with Django migrations; the program's own tables stay in the program database with SQL migrations (DAT-04) |
+| ORM | every table of the program: accounts, sessions and sign-in protection, the tables of the modules, of the blocks and of the platform, in `/data/program.sqlite` with Django migrations per app (DAT-04); the adapters use it below the ports, Spezial-SQL only where the ORM cannot (DAT-14) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
 | Static files | WhiteNoise (UI-10) |
@@ -582,8 +582,8 @@ Lists are paged with a cursor (`after`, `limit` with a default of 100 and a maxi
 CLI-06). A record that several people may change carries a **version** stored with it; the result names it, the
 answer sends it as `ETag`, a change needs it as `If-Match` (428 without, 412 when the record moved on), and the
 adapter compares and writes in one step. Reading answers carry an `ETag` and answer `304` to `If-None-Match`.
-Expensive commands have a per-account limit (`calls_per_minute` in the catalog, counted in the program database,
-`429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
+Expensive commands have a per-account limit (`calls_per_minute` in the catalog, counted in the container's shared
+cache and written to the program database every few seconds, DAT-18; `429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
 (`Location: /api/v1/jobs/<id>`), which tells the job's state and, once it ended, the command's result or error; a dry
 run answers at once. Endpoints that are no command (the confirmation,
 polling for events, the texts, the session the Vue app reads first, the page "About", the web vitals and the errors the

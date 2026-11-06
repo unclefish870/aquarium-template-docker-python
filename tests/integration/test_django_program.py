@@ -7,6 +7,7 @@ on, against temporary volumes and a Django database of its own.
 import json
 import logging
 import re
+import shutil
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
@@ -21,7 +22,6 @@ from django.template.loader import render_to_string
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import StartOptions
 from app.entrypoints.jobs import store_events
-from app.entrypoints.web import startup
 from app.entrypoints.web.assets import DEV_SERVER_HEADER, Assets
 from app.entrypoints.web.interface import DjangoInterface
 from app.entrypoints.web.protection import INLINE_STYLES
@@ -31,8 +31,12 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.requester import Requester
 from app.modules.accounts import AccountReport
+from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
+from app.modules.accounts.domain.account import SignOut
 from app.modules.backup import BackupReport
 from app.modules.jobs import JobList
+from app.platform import django_setup, shared_cache
+from app.platform.shared_cache import SharedCache
 from conftest import Run, logged
 from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client
 
@@ -74,8 +78,9 @@ def test_health_reports_an_unwritable_data_volume(
     finally:
         paths.data.chmod(0o700)
     assert (response.status_code, response.content) == (503, b"unhealthy\n")
-    # The event of the failed check cannot be stored either; that goes to stderr, never an error.
-    assert "event=event_table_failed" in capfd.readouterr().err
+    # The event of the failed check is stored through the open database files, or, when they are
+    # closed, reported on stderr (test_event_table.py); never an error.
+    assert "Traceback" not in capfd.readouterr().err
 
 
 def test_llms_txt_needs_no_login(web: WebFactory) -> None:
@@ -200,9 +205,7 @@ def test_the_api_tells_why_a_browser_is_signed_out(web: WebFactory) -> None:
     expired, changed, removed = browser.browser(), browser.browser(), browser.browser()
     for one in (expired, changed, removed):
         one.sign_in("ben")
-    from django.contrib.sessions.models import Session  # noqa: PLC0415 - after setup
-
-    Session.objects.filter(session_key=expired.client.session.session_key).delete()
+    expired.client.session.delete()  # as when it ran out: gone from the database and the cache
     assert reason(expired) == "expired"
     anna = Requester("anna", admin=True)
     browser.site.call(
@@ -216,6 +219,43 @@ def test_the_api_tells_why_a_browser_is_signed_out(web: WebFactory) -> None:
     # The next sign-in forgets the reason of the ended session.
     changed.sign_in("ben", "another long phrase")
     assert "aquarium_signed_out" not in changed.client.session
+
+
+def test_sessions_ended_in_another_container_sign_the_browser_out(web: WebFactory) -> None:
+    """DAT-18: a command in a container of its own changes the database, not this cache."""
+    browser = web(accounts=("anna", "ben"))
+    ben = browser.browser()
+    ben.sign_in("ben")
+    assert ben.client.get("/api/v1/session").status_code == 200  # now in the shared cache
+    from django.core.cache import caches  # noqa: PLC0415 - after setup
+
+    shared = caches["default"]
+    elsewhere = SharedCache(str(browser.site.app.paths.data / "elsewhere.sqlite"), {})
+    caches["default"] = elsewhere  # the other container's cache
+    try:
+        assert DjangoAccountStore(lambda: None).end_sessions("ben", reason=SignOut.PASSWORD) == 1
+    finally:
+        caches["default"] = shared
+    answer = ben.client.get("/api/v1/session")
+    assert (answer.status_code, answer["X-Aquarium-Signed-Out"]) == (401, "password")
+
+
+def test_caches_that_are_emptied_or_removed_are_never_an_error(web: WebFactory) -> None:
+    """DAT-18: every layer holds copies only; a request reads what is missing anew."""
+    browser = web(accounts=("ben",))
+    ben = browser.browser()
+    ben.sign_in("ben")
+    assert ben.client.get("/api/v1/session").status_code == 200
+    from django.core.cache import caches  # noqa: PLC0415 - after setup
+
+    paths = browser.site.app.paths
+    caches["local"].clear()  # the process's own
+    shared = cast("SharedCache", caches["default"])
+    shared_cache.remove(shared.path)  # the container's
+    shutil.rmtree(paths.file_cache, ignore_errors=True)  # the files'
+    assert ben.client.get("/api/v1/session").status_code == 200  # the session from the database
+    assert ben.client.get("/api/v1/dir/job").status_code == 200
+    assert shared.path.exists()  # opened anew
 
 
 def test_an_error_page_replaces_the_whole_page_also_for_htmx(web: WebFactory) -> None:
@@ -397,7 +437,7 @@ def test_the_maintenance_page_asks_health_until_the_restore_is_done(web: WebFact
 def test_the_error_and_maintenance_pages_show_in_full_without_a_database(
     web: WebFactory, paths: AppPaths, tmp_path: Path
 ) -> None:
-    """UI-03: a broken /data/web.sqlite still gets the error page in the program's look; the
+    """UI-03: a broken /data/program.sqlite still gets the error page in the program's look; the
     pages read neither the database nor the session, only what the program holds in memory."""
     browser = web()
     browser.sign_in()
@@ -413,7 +453,9 @@ def test_the_error_and_maintenance_pages_show_in_full_without_a_database(
     from django.db import connections  # noqa: PLC0415 - Django's, set up by the fixture
 
     connections.close_all()
-    paths.web_db.write_bytes(b"no database here " * 256)
+    paths.program_db.write_bytes(b"no database here " * 256)
+    for companion in ("-wal", "-shm"):  # other threads keep theirs open: the pages in the log
+        paths.program_db.with_name(paths.program_db.name + companion).unlink(missing_ok=True)
     broken = client(browser.site)
     broken.raise_request_exception = False  # as a browser sees it
     broken.cookies = browser.client.cookies  # the session of the signed-in browser
@@ -572,25 +614,23 @@ def test_pending_migrations_of_a_database_with_data_run_after_a_backup(
     from django.core.management import call_command  # noqa: PLC0415 - after setup
 
     browser = web()
+    lock = paths.locks / "program.sqlite.migrate.lock"
     asked: list[str] = []
-    startup.prepare(browser.site.app, "key", lambda: asked.append("up to date"))
+    assert django_setup.migrate(lock, lambda: asked.append("up to date")) == ()
     assert asked == []  # nothing pending: no backup
     call_command("migrate", "sessions", "zero", verbosity=0)
     backups = set(paths.backups.iterdir())
-    startup.prepare(browser.site.app, "key", browser.site.app.actions["backup"])
+    applied = django_setup.migrate(lock, browser.site.app.actions["backup"])
+    assert applied == ("sessions.0001_initial",)
     assert len(set(paths.backups.iterdir()) - backups) == 1
-    migrations = [record for record in events.records if record.msg is Event.WEB_MIGRATION_APPLIED]
-    assert [getattr(record, "migration", None) for record in migrations][-1] == (
-        "sessions.0001_initial"
-    )
+    migrations = [record for record in events.records if record.msg is Event.MIGRATION_APPLIED]
+    assert getattr(migrations[-1], "migration", None) == "sessions.0001_initial"
 
 
 def test_a_fresh_database_is_migrated_without_a_backup(paths: AppPaths) -> None:
-    app = Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))
-    asked: list[str] = []
-    startup.prepare(app, "key", lambda: asked.append("fresh"))
-    assert asked == []
-    assert paths.web_db.exists()
+    Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))
+    assert django_setup.up_to_date(paths.program_db)
+    assert list(paths.backups.glob("*.tar*")) == []
 
 
 def test_a_set_up_django_is_ready_without_fetching_the_secret_key(
@@ -622,31 +662,48 @@ def test_manage_refuses_djangos_own_server(cli: Callable[..., Run]) -> None:
     assert "would start Django's own server" in refused.stderr
 
 
-def test_a_database_from_a_newer_version_is_refused(web: WebFactory, paths: AppPaths) -> None:
-    browser = web()
-    with closing(sqlite3.connect(paths.web_db)) as connection, connection:
+def test_a_database_from_a_newer_version_is_refused(
+    cli: Callable[..., Run], paths: AppPaths
+) -> None:
+    """DAT-04: an older version never works on data a newer one migrated."""
+    assert cli("status").code == ExitCode.SUCCESS
+    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
         connection.execute(
-            "INSERT INTO django_migrations (app, name, applied) VALUES ('web', '9999_later', '')"
+            "INSERT INTO django_migrations (app, name, applied) VALUES ('jobs', '9999_later', '')"
         )
-    with pytest.raises(UnsupportedVersionError) as refused:
-        startup.prepare(browser.site.app, "key", None)
-    assert refused.value.params["migrations"] == "web.9999_later"
-    warned = startup.prepare(browser.site.app, "key", None, refuse_newer=False)
-    assert warned is not None
-    assert warned.params == refused.value.params
+    refused = cli("status")
+    assert refused.code == ExitCode.VERSION
+    assert "jobs.9999_later" in refused.stderr
+    with pytest.raises(UnsupportedVersionError) as error:
+        django_setup.migrate(paths.locks / "program.sqlite.migrate.lock", None)
+    assert error.value.params["migrations"] == "jobs.9999_later"
+
+
+@pytest.mark.parametrize("old", ["web.sqlite", "program.sqlite"])
+def test_data_from_before_the_move_into_django_is_refused(
+    cli: Callable[..., Run], paths: AppPaths, old: str
+) -> None:
+    """DAT-04: data of the SQL migrations and of web.sqlite is not taken over."""
+    with closing(sqlite3.connect(paths.data / old)) as connection, connection:
+        connection.execute("PRAGMA user_version = 16")
+    refused = cli("status")
+    assert refused.code == ExitCode.VERSION
+    assert "before the program kept all its data in one database" in refused.stderr
 
 
 def test_the_tables_of_djangos_former_admin_are_removed(web: WebFactory, paths: AppPaths) -> None:
-    browser = web()
-    with closing(sqlite3.connect(paths.web_db)) as connection, connection:
+    web()
+    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
         connection.execute("CREATE TABLE django_admin_log (id INTEGER PRIMARY KEY)")
         connection.execute(
             "INSERT INTO django_migrations (app, name, applied) VALUES ('admin', '0001', '')"
         )
     backups: list[str] = []
-    assert startup.prepare(browser.site.app, "key", lambda: backups.append("made")) is None
+    django_setup.migrate(
+        paths.locks / "program.sqlite.migrate.lock", lambda: backups.append("made")
+    )
     assert backups == ["made"]
-    with closing(sqlite3.connect(paths.web_db)) as connection:
+    with closing(sqlite3.connect(paths.program_db)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
         admin = connection.execute("SELECT * FROM django_migrations WHERE app = 'admin'").fetchall()
     assert "django_admin_log" not in tables
@@ -656,10 +713,10 @@ def test_the_tables_of_djangos_former_admin_are_removed(web: WebFactory, paths: 
 def test_manage_runs_djangos_commands_with_the_words_after_it(
     cli: Callable[..., Run], paths: AppPaths
 ) -> None:
-    shown = cli("manage", "showmigrations", "web")
+    shown = cli("manage", "showmigrations", "accounts")
     assert shown.code == 0, shown.stderr
-    assert "[X] 0002_sign_in_protection" in shown.stdout
-    assert paths.web_db.exists()
+    assert "[X] 0001_initial" in shown.stdout
+    assert paths.program_db.exists()
     helped = cli("manage", "migrate", "--help")
     assert (helped.code, "--noinput" in helped.stdout) == (0, True)
     for refused in ("createsuperuser", "changepassword", "no-such-command"):

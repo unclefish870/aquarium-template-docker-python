@@ -1,10 +1,11 @@
 """`serve`: the container's main process, until `docker stop` or Ctrl+C (UI-02, CTR-15).
 
 `serve` is PID 1. It holds the instance lock and runs a short-lived child first, which brings
-Django's database up to date and makes the one-time setup code, so that PID 1 itself never loads
-Django. Then it measures the usable cores and supervises two child processes: Granian with Django
-(the web) and the worker process (the clock loop and the job runner). The web workers build their
-`Site` through the factory in app/processes.py; the framework, Django, comes as an `Interface`.
+the program's database up to date and makes the one-time setup code, so that PID 1 itself never
+loads Django. Then it measures the usable cores and supervises two child processes: Granian with
+Django (the web) and the worker process (the clock loop and the job runner). The web workers build
+their `Site` through the factory in app/processes.py; the framework, Django, comes as an
+`Interface`.
 
 The children find the program's paths in `AQUARIUM_PATHS`; the program itself never reads it, so
 that a variable set by hand cannot move the data (app/processes.py).
@@ -124,18 +125,19 @@ class WebServer:
 
     def _serve(self, app: Application, state_file: Path) -> ExitCode:
         environ = children_environ(app.paths)
-        # Django's migrations and the setup code, once, before any worker (CTR-15).
+        # The migrations and the setup code, once, before any worker (CTR-15).
         prepared = self._run_child(prepare_command(), environ)
         update = app.update
         if prepared != ExitCode.SUCCESS:
-            if update is not None and update.running:  # Django's migrations of an update failed
-                failed = update.fail(f"web database, exit code {prepared}")
+            if update is not None and update.running:  # the migrations of an update failed
+                failed = update.fail(f"migrations, exit code {prepared}")
                 return serve_update_failed(
                     app.paths.config / "frontend" / "i18n", failed, self.port, state_file
                 )
             return _exit_code(prepared)  # the child reported why
         if update is not None:
             update.finish()
+        self.parts.record_events()  # the database is migrated now (LOG-09)
         cores, quota = self._cores()
         workers = capacity.web_workers(cores)
         port = self.port
@@ -175,12 +177,16 @@ class WebServer:
         return ExitCode.SUCCESS if healthy else ExitCode.UNEXPECTED
 
     def prepare(self, app: Application) -> None:
-        """The preparing child's work: Django's database up to date, the secret key, the code.
+        """The preparing child's work: the database up to date, the secret key, the code.
 
         Raises:
-            AppError: Django's database comes from a newer version, or a migration fails.
+            AppError: The database comes from a newer version, or a migration fails.
         """
+        from app.platform import shared_cache  # noqa: PLC0415 - Django, which `serve` never loads
+
+        shared_cache.remove(app.paths.shared_cache)  # every start begins with an empty one
         self.interface.application(self.site(app))
+        self.parts.call_limit.load()  # the counts of this minute survive a restart (UI-18)
         self._write_setup_code(app)
 
     def site(self, app: Application, setup_code: str | None = None) -> Site:

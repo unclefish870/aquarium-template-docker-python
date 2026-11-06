@@ -8,7 +8,7 @@ from pathlib import Path
 
 from app.kernel.paths import AppPaths
 from app.modules.system.domain.dump import DumpedTable, DumpReport
-from app.platform.database import Database, dump_tables
+from app.platform.database import Database, Secrets, dump_tables
 from app.platform.reference import mark_built  # aquarium:block reference-db
 
 # The name of a dump folder; the clean-up removes nothing else in /data/dumps.
@@ -23,15 +23,22 @@ class SqliteDumper:
         paths: The program paths.
         now: The current time, with time zone; names the dump folder.
         keep: How many of the newest dumps the clean-up keeps (`dump.keep`, DAT-17).
+        secrets: Tables a dump leaves out and columns it masks (SEC-05).
     """
 
     def __init__(
-        self, database: Database, paths: AppPaths, now: Callable[[], datetime], keep: int
+        self,
+        database: Database,
+        paths: AppPaths,
+        now: Callable[[], datetime],
+        keep: int,
+        secrets: Secrets | None = None,
     ) -> None:
         self._database = database
         self._paths = paths
         self._now = now
         self._keep = keep
+        self._secrets = secrets or Secrets()
 
     @property
     def development(self) -> bool:
@@ -45,6 +52,7 @@ class SqliteDumper:
             DumpedTable(name, table, self._database.count(table, schema), place / f"{table}.csv")
             for name, schema, place in self._databases(folder, reference=reference)
             for table in self._database.tables(schema)
+            if table not in self._secrets.tables
         )
         return DumpReport(folder, tables, written=False)
 
@@ -52,10 +60,11 @@ class SqliteDumper:
         """Writes the CSV files; a dump folder is new for every dump."""
         folder = self._folder(reference=reference)
         databases = self._databases(folder, reference=reference)
-        counts = dump_tables(self._database, [(schema, place) for _, schema, place in databases])
+        targets = [(schema, place) for _, schema, place in databases]
+        counts = dump_tables(self._database, targets, self._secrets)
         # aquarium:begin block reference-db
         if reference:  # the seeds and the database agree now
-            mark_built(self._paths.reference_db, self._paths.migrations / "reference", folder)
+            mark_built(self._paths.reference_db, folder)
         # aquarium:end block reference-db
         tables = tuple(
             DumpedTable(name, table, rows, place / f"{table}.csv")
