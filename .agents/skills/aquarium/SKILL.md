@@ -71,7 +71,8 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     in the development environment install only with consent and only if the project cannot do it otherwise. The host
     needs a Linux environment with Docker and Git. (PRI-15, CTR-01, CTR-05, AUT-09)
 14. Modular monolith: business modules with domain, application and adapters; other modules only through the public
-    interface; import-linter enforces it. (ARC-02–ARC-05)
+    interface; import-linter enforces it. Entry points stay thin: a program function is a use case and a catalog
+    command, never a route or a view of its own. (ARC-02–ARC-05, ARC-13)
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
 16. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
 17. The CLI is complete; one command catalog generates CLI, shell, MCP tools, the HTTP API with OpenAPI and the
@@ -81,13 +82,14 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     sign-in and signed out, and Django's error and maintenance pages with htmx. The look is Tabler's Sass on the
     tokens of `ui.json`, used through the template's
     components; never Tabler's or Bootstrap's JavaScript. `serve` supervises Granian and the worker process; no shared
-    state in memory; all background work and schedules go through the one queue. (UI-01–UI-07, CTR-15, ARC-01,
-    DAT-10, DAT-16)
+    state in memory; all background work and schedules go through the one queue; every upload and download goes
+    through `transfer`. (UI-01–UI-07, UI-19, CTR-15, ARC-01, DAT-10, DAT-16)
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
-20. Internal data on the local `/config` volume, working data outside (`/data` or an external database); backup is
-    always part of the program; everything internal has a stated retention and the upkeep removes what is old.
-    (DAT-01, DAT-02, DAT-05, DAT-17, BAK-01)
+20. Internal data on the local `/config` volume through its one writer, working data outside (`/data`, external paths
+    or an external database), reached only through the file arm and the database arm; every place is in the data map;
+    backup is always part of the program; everything internal has a stated retention and the upkeep removes what is
+    old. (DAT-01, DAT-02, DAT-05, DAT-13, DAT-17, ARC-14, BAK-01)
 21. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
     never in Git, image, records or logs. (SEC-05, SEC-06)
 22. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.

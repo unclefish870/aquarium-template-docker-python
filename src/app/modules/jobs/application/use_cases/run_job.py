@@ -5,12 +5,12 @@ import logging
 from collections.abc import Mapping
 from dataclasses import replace
 
-from app.kernel.errors import DomainError
+from app.kernel.errors import AppError, DomainError, new_error_id
 from app.kernel.events import Event
 from app.modules.jobs.application.ports.job_store import JobStore
-from app.modules.jobs.application.ports.task import Task
+from app.modules.jobs.application.ports.task import JobEnding, Task
 from app.modules.jobs.application.runner import JobRunner, plain, preview
-from app.modules.jobs.domain.job import JobNotFoundError, JobReport, JobState
+from app.modules.jobs.domain.job import EndedRun, JobNotFoundError, JobReport, JobState
 
 logger = logging.getLogger(__name__)
 
@@ -58,12 +58,20 @@ class RunItems:
         tasks: Every task of the program, by name.
         store: The job table.
         runner: Processes the items.
+        endings: What a task does once every item of a job is through, by the task's name.
     """
 
-    def __init__(self, tasks: Mapping[str, Task], store: JobStore, runner: JobRunner) -> None:
+    def __init__(
+        self,
+        tasks: Mapping[str, Task],
+        store: JobStore,
+        runner: JobRunner,
+        endings: Mapping[str, JobEnding] | None = None,
+    ) -> None:
         self._tasks = tasks
         self._store = store
         self._runner = runner
+        self._endings = endings or {}
 
     def __call__(self, job: int) -> JobReport:
         """Lists the job's items if it has not got them all yet, then processes the pending ones.
@@ -89,7 +97,39 @@ class RunItems:
         with self._store.share_data():
             logger.info(Event.JOB_STARTED, extra={"job": job, "task": task.name})
             report = self._runner.run(job, task, self._store.arguments(job))
+            self._end(job, task.name, report)
         return replace(report, interrupted=others)
+
+    def _end(self, job: int, task: str, report: JobReport) -> None:
+        """Calls the task's ending once every item is through; a failing one leaves the job."""
+        ending = self._endings.get(task)
+        if ending is None or report.state not in {JobState.FINISHED, JobState.FAILED}:
+            return
+        summary = self._store.summary(job)
+        if summary is None:  # pragma: no cover - this process holds the job
+            return
+        run = EndedRun(
+            job,
+            task,
+            self._store.arguments(job),
+            summary.actor,
+            summary.started or summary.created,
+            summary.ended or summary.updated,  # the table fills `ended` once the process ends
+            summary.counts,
+        )
+        try:
+            ending(run)
+        except AppError as error:
+            logger.warning(
+                Event.JOB_END_NOT_RECORDED,
+                extra={"job": job, "task": task, "error": error.message_key},
+            )
+        except Exception:
+            logger.error(
+                Event.JOB_END_NOT_RECORDED,
+                exc_info=True,
+                extra={"job": job, "task": task, "error_id": new_error_id()},
+            )
 
 
 def interrupted(store: JobStore, task: str) -> tuple[int, ...]:

@@ -42,6 +42,17 @@ version = "0.13.6"
 # The Aquarium copy, kept with the same digest by scripts/mirror_images (SET-08).
 mirror = "ghcr.io/unclefish870/aquarium-template-docker-python/uv"
 index_digest = "sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0"
+# aquarium:begin block external-db
+
+[postgres]
+# The PostgreSQL server of the Compose profile `postgres` by digest (CTR-02), from its official image. Forced duplicate
+# of the image of the service `db` in compose.yaml, kept equal by a consistency test.
+image = "postgres"
+version = "18.6-trixie"
+# The Aquarium copy, kept with the same digest by scripts/mirror_images (SET-08).
+mirror = "ghcr.io/unclefish870/aquarium-template-docker-python/postgres"
+index_digest = "sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42"
+# aquarium:end block external-db
 
 [toolchain]
 # Where the build takes the files below (REL-01, REL-03). `from = "source"`: directly from the vendor's URL in the
@@ -71,7 +82,7 @@ snapshot = "20261021T000000Z"
 # Packages per group, resolved with their dependencies against each architecture's base image; a later group gets only
 # what the earlier ones do not bring. The browser's list is Playwright's nativeDeps for debian13 (chromium) plus
 # fonts, so that text renders; check it on Playwright updates (the ldd gate in the full gates catches a gap).
-runtime = ["ca-certificates"]
+runtime = ["ca-certificates", "libpq5"]
 git = ["git"]
 chromium-headless-shell = [
     "libasound2t64", "libatk-bridge2.0-0t64", "libatk1.0-0t64", "libatspi2.0-0t64", "libcairo2", "libcups2t64",

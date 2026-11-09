@@ -647,14 +647,16 @@ def test_a_set_up_django_is_ready_without_fetching_the_secret_key(
     DjangoInterface().ready(browser.site.app)
 
 
-def test_a_browser_that_was_too_slow_for_the_first_account_goes_to_the_login(
-    web: WebFactory,
-) -> None:
-    web()  # with its account
-    from app.entrypoints.web import sign_in  # noqa: PLC0415 - after setup
-
-    assert sign_in._save_first(account_model()(username="second")) is False
-    assert not account_model().objects.filter(username="second").exists()
+def test_the_setups_account_comes_from_the_catalog_into_the_audit_log(web: WebFactory) -> None:
+    """LOG-14: `new user` makes the first account too, so that the audit log knows it."""
+    browser = web(accounts=(), password_setup="first_visit")
+    form = {"username": "anna", "password": PASSWORD}
+    assert browser.call("/api/v1/setup/check", form).json()["problems"] == []  # a dry run
+    assert browser.call("/api/v1/setup", form).json()["next"] == "/app/"
+    with closing(sqlite3.connect(browser.site.app.paths.core_db)) as connection:
+        rows = connection.execute("SELECT actor, way, command, arguments FROM audit").fetchall()
+    arguments = '{"admin": true, "first": true, "name": "anna", "password": "***"}'
+    assert rows == [("(setup)", "web", "new_user", arguments)]
 
 
 def test_manage_refuses_djangos_own_server(cli: Callable[..., Run]) -> None:
@@ -776,11 +778,11 @@ def test_without_the_code_nothing_is_restored(web: WebFactory) -> None:
 
 
 def test_the_setup_is_open_until_an_account_exists(web: WebFactory) -> None:
-    web(accounts=())
-    interface = DjangoInterface()
-    assert interface.needs_setup()
+    """The module `accounts` answers, not Django's tables."""
+    browser = web(accounts=())
+    assert not browser.site.parts.accounts_exist()
     account_model().objects.create_user("anna", password=PASSWORD)
-    assert not interface.needs_setup()
+    assert browser.site.parts.accounts_exist()
 
 
 def test_the_pages_link_the_hashed_files_of_vites_manifest(web: WebFactory, tmp_path: Path) -> None:

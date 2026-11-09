@@ -1,5 +1,6 @@
 """What bootstrap.py hands to the entry points: the wired program and the terminal it talks to."""
 
+import inspect
 import logging
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -69,6 +70,9 @@ class StartOptions:
             records it once its preparing child has migrated Django's database too.
         django: Set Django up for the core database (DAT-03). Off for `serve` itself
             (PID 1), `--help`, `--version` and `health`, which must stay quick and light.
+        external_migrations: Migrate the databases outside /config at the start too, such as the
+            external one (DAT-13). Off for the web workers, the worker process and the job
+            processes: `serve`'s preparing child or the command that started them did it.
     """
 
     language: str | None
@@ -81,6 +85,7 @@ class StartOptions:
     manage_update: bool = True
     finish_update: bool = True
     django: bool = True
+    external_migrations: bool = True
 
 
 type Session = Callable[["Application", Terminal, Sequence[str]], ExitCode]
@@ -199,6 +204,43 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
             error=error,
             changes=changes,
         )
+
+
+def call_command(  # noqa: PLR0913 - what `perform` needs of the call
+    app: Application,
+    key: str,
+    args: Sequence[object] = (),
+    kwargs: Mapping[str, object] | None = None,
+    *,
+    way: Way,
+    actor: str | None = None,
+) -> object:
+    """Calls the use case of the catalog command `key` through `perform`, for the audit log.
+
+    The one way for an entry point that has the arguments ready, such as the web's `Site.call`,
+    `serve` or a schedule's dry run; the CLI and the job process call `perform` themselves.
+
+    Args:
+        app: The wired program.
+        key: The command's key, for example `dir_backup`.
+        args: The use case's positional arguments.
+        kwargs: The use case's keyword arguments.
+        way: How the command reached the program.
+        actor: The account; `None` in a terminal or for the program itself.
+
+    Returns:
+        The use case's result.
+    """
+    action, named = app.actions[key], dict(kwargs or {})
+    arguments = inspect.signature(action).bind(*args, **named).arguments
+    return perform(
+        app,
+        app.command_by_key(key),
+        lambda: action(*args, **named),
+        way=way,
+        actor=actor,
+        arguments=arguments,
+    )
 
 
 def _audit(  # noqa: PLR0913 - one value per column

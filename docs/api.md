@@ -132,7 +132,8 @@ hold the whole file. `PATCH` on that address appends a piece of at most `transfe
 (`Content-Type: application/offset+octet-stream`), whole or not at all; `HEAD` tells where the upload stands, `DELETE`
 cancels it. Every request carries `Tus-Resumable: 1.0.0` and, where it changes something, the CSRF token. After the
 last piece the purpose takes the file; `GET` on the upload's address then answers `UploadInfo` with the purpose's
-`result`, for example `{"backup": "<name>"}`, which `restore` takes. An upload belongs to the account that began it;
+`result`, for example `{"backup": "<name>"}`, which `restore` takes. A purpose that writes the file into the working
+data names its SHA-256 there, computed while it was written, as the example's `files` does (`{"file": …, "sha256": …}`). An upload belongs to the account that began it;
 one that gets no piece for `transfer.unfinished_hours` is removed. The largest upload is `transfer.max_upload_gb`.
 
 `GET /api/v1/downloads/<purpose>/<key>` sends a file as a stream, for example `/api/v1/downloads/backup/<name>`: a

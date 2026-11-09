@@ -54,6 +54,12 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
         "log.level": "LOG_LEVEL",
         "web.allowed_hosts": "WEB_ALLOWED_HOSTS",
         "jobs.executor": "JOBS_EXECUTOR",  # aquarium:block parallel
+        "external_db.host": "DB_HOST",  # aquarium:block external-db
+        "external_db.port": "DB_PORT",  # aquarium:block external-db
+        "external_db.name": "DB_NAME",  # aquarium:block external-db
+        "external_db.user": "DB_USER",  # aquarium:block external-db
+        "external_db.dialect": "DB_DIALECT",  # aquarium:block external-db
+        "external_db.migrate": "DB_MIGRATE",  # aquarium:block external-db
     }
 
 
@@ -86,6 +92,14 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "tools.timeout_seconds",  # aquarium:block tool-adapter
         "notifications.events",  # aquarium:block notifications
         "notifications.timeout_seconds",  # aquarium:block notifications
+        "external_db.host",  # aquarium:block external-db
+        "external_db.port",  # aquarium:block external-db
+        "external_db.name",  # aquarium:block external-db
+        "external_db.user",  # aquarium:block external-db
+        "external_db.dialect",  # aquarium:block external-db
+        "external_db.migrate",  # aquarium:block external-db
+        "external_db.pool_size",  # aquarium:block external-db
+        "external_db.max_overflow",  # aquarium:block external-db
         "web.password_setup",
         "web.allowed_hosts",
         "web.max_request_bytes",

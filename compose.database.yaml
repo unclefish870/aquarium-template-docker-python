@@ -1,0 +1,66 @@
+# The program's own external database (DAT-13): the password as a Docker secret for the program, and, in the profile
+# `postgres`, a PostgreSQL server beside it. Switched on in .env (.env.example):
+#
+#   COMPOSE_FILE=compose.yaml:compose.database.yaml   the program reads the password; DB_HOST names the server
+#   COMPOSE_PROFILES=postgres                         and the server runs beside it: DB_HOST=db
+#
+# The password lives in .secrets/db_password, never in .env (SEC-05). Without Swarm, Docker mounts the file as it is:
+# it must be readable for the containers' users (chmod 644), the folder .secrets/ keeps it from other users of the host
+# (chmod 700). The server has no published port and sits in a network of its own without a way out; its data stay in
+# the volume `database`, and the program's backups export them (BAK-02).
+
+services:
+  app:
+    secrets:
+      - db_password
+    networks:
+      - default
+      - database
+    depends_on:
+      db:
+        condition: service_healthy
+        # Without the profile the program starts against the server DB_HOST names.
+        required: false
+
+  db:
+    profiles: [postgres]
+    # By digest from its official image, mirrored by scripts/mirror_images (config/build/targets.toml [postgres]).
+    image: postgres:18.6-trixie@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /var/run/postgresql:size=1m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      POSTGRES_DB: ${DB_NAME:-aquarium}
+      POSTGRES_USER: ${DB_USER:-aquarium}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - database:/var/lib/postgresql
+    networks:
+      - database
+    healthcheck:
+      test: [CMD-SHELL, pg_isready --quiet --username "$$POSTGRES_USER" --dbname "$$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  database:
+
+secrets:
+  db_password:
+    file: ./.secrets/db_password

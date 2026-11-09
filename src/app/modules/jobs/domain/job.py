@@ -115,6 +115,29 @@ class Counts:
 
 
 @dataclass(frozen=True, slots=True)
+class EndedRun:
+    """A job whose items are all through, for a task that records its runs (`JobEnding`).
+
+    Attributes:
+        job: The job.
+        task: Its task.
+        arguments: The arguments it was started with.
+        actor: The account that queued it, only its name; `None` in a terminal.
+        started: When its process started this run.
+        ended: When its last item was through.
+        counts: Items per state; none is pending.
+    """
+
+    job: int
+    task: str
+    arguments: Mapping[str, ArgumentValue] = field(hash=False)
+    actor: str | None
+    started: datetime
+    ended: datetime
+    counts: Counts
+
+
+@dataclass(frozen=True, slots=True)
 class JobSummary:
     """One job in `dir job`.
 

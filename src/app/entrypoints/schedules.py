@@ -10,12 +10,13 @@ import shlex
 from collections.abc import Callable
 
 from app.catalog.model import Kind, Level
-from app.entrypoints.application import Application
+from app.entrypoints.application import Application, call_command
 from app.entrypoints.cli.parser import UsageError, build_parser, global_options
 from app.entrypoints.cli.render import RENDERERS
 from app.kernel.errors import InvocationError
 from app.modules.jobs import QueueStore, SubmitJob
 from app.modules.schedules import LastRun, Planned
+from app.platform.audit import Way
 
 
 class CatalogLines:
@@ -71,7 +72,8 @@ class CatalogLines:
         command = app.command_by_key(planned.command)
         if not command.dry_run:
             return ()
-        result = app.actions[command.key](**planned.arguments, dry_run=True)
+        arguments = {**planned.arguments, "dry_run": True}
+        result = call_command(app, command.key, kwargs=arguments, way=Way.SCHEDULE)
         return tuple(RENDERERS[command.key](result, app.translator))
 
 

@@ -7,6 +7,9 @@
 /inbox/
 .secrets/
 
+# The user's values for compose.yaml on this machine (.env.example), never committed
+/.env
+
 # Personal, machine-local agent notes
 CLAUDE.local.md
 

@@ -53,6 +53,31 @@
     </setting>
   </group>
   <!-- aquarium:end block parallel -->
+  <!-- aquarium:begin block external-db -->
+  <group name="external_db" label="settings.group.external_db">
+    <setting key="external_db.host" type="string" default="" scopes="" restart="true" env="DB_HOST"
+             pattern="([A-Za-z0-9.\-]+)?"
+             label="settings.label.external_db.host" help="settings.help.external_db.host"/>
+    <setting key="external_db.port" type="int" default="5432" min="1" max="65535" scopes="" restart="true"
+             env="DB_PORT" label="settings.label.external_db.port" help="settings.help.external_db.port"/>
+    <setting key="external_db.name" type="string" default="" scopes="" restart="true" env="DB_NAME"
+             pattern="([A-Za-z0-9_\-]+)?"
+             label="settings.label.external_db.name" help="settings.help.external_db.name"/>
+    <setting key="external_db.user" type="string" default="" scopes="" restart="true" env="DB_USER"
+             pattern="([A-Za-z0-9_\-]+)?"
+             label="settings.label.external_db.user" help="settings.help.external_db.user"/>
+    <setting key="external_db.dialect" type="enum" default="postgresql+psycopg" scopes="" restart="true"
+             env="DB_DIALECT" label="settings.label.external_db.dialect"
+             help="settings.help.external_db.dialect">
+      <choice>postgresql+psycopg</choice>
+    </setting>
+    <setting key="external_db.migrate" type="enum" default="start" scopes="" restart="true" env="DB_MIGRATE"
+             label="settings.label.external_db.migrate" help="settings.help.external_db.migrate">
+      <choice>start</choice>
+      <choice>command</choice>
+    </setting>
+  </group>
+  <!-- aquarium:end block external-db -->
   <!-- aquarium:begin block example -->
   <group name="example" label="settings.group.example">
     <setting key="example.skip_hidden" type="bool" default="false" scopes="system"

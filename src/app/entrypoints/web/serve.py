@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Protocol
 from wsgiref.types import WSGIApplication
 
-from app.entrypoints.application import Application, Terminal
+from app.entrypoints.application import Application, Terminal, call_command
 from app.entrypoints.web import granian_log
 from app.entrypoints.web.protection import new_setup_code, secret_key
 from app.entrypoints.web.site import Site, WebParts
@@ -34,6 +34,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.modules.backup import BackupList
 from app.platform import capacity, locks
+from app.platform.audit import Way
 from app.platform.capacity import EmergencyMode, Memory
 from app.platform.serve_state import ServeState, state_path
 
@@ -62,10 +63,6 @@ class Interface(Protocol):
 
     def application(self, web: Site) -> WSGIApplication:
         """Builds the WSGI application of the site; Django also brings its database up to date."""
-        ...
-
-    def needs_setup(self) -> bool:
-        """Tells whether the first administrator account is still missing."""
         ...
 
 
@@ -206,7 +203,7 @@ class WebServer:
         files = app.files
         path = files.relative(app.paths.web / SETUP_CODE)
         files.remove(path)
-        if app.settings.web.password_setup != "code" or not self.interface.needs_setup():  # noqa: S105
+        if app.settings.web.password_setup != "code" or self.parts.accounts_exist():  # noqa: S105
             return
         code = new_setup_code()
         files.write(path, code.encode("ascii"), mode=0o640)
@@ -220,7 +217,7 @@ def _backups(app: Application) -> int:
     `dir backup` reads them through the file arm (DAT-01); none when they cannot be read.
     """
     try:
-        listing = app.actions["dir_backup"]()
+        listing = call_command(app, "dir_backup", way=Way.WEB)
     except AppError:
         return 0
     return len(listing.backups) if isinstance(listing, BackupList) else 0

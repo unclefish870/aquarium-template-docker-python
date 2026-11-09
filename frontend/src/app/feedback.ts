@@ -24,6 +24,13 @@ export interface Note {
 /** A line of a dry run: a sentence, or a value that changes, which the dialog shows word by word. */
 export type PreviewLine = string | { label: string; before: string; after: string };
 
+/** A narrower way of the same command, which the dialog offers as a checkbox beside the question. */
+export interface ConfirmOption {
+  label: string;
+  /** Whether the dialog offers it; asked once the dry run is there, which may tell. */
+  offered: () => boolean;
+}
+
 export interface ConfirmRequest {
   title: string;
   question: string;
@@ -35,10 +42,17 @@ export interface ConfirmRequest {
   preview?: () => Promise<readonly PreviewLine[]>;
   /** The command needs a fresh confirmation of the own password, which the dialog asks for. */
   password?: boolean;
+  option?: ConfirmOption;
+}
+
+/** The answer to a dialog: yes or no, and whether the option was chosen. */
+export interface Answer {
+  yes: boolean;
+  chosen: boolean;
 }
 
 export interface Asking extends ConfirmRequest {
-  answer: (yes: boolean) => void;
+  answer: (yes: boolean, chosen?: boolean) => void;
 }
 
 export const useFeedback = defineStore("feedback", () => {
@@ -58,33 +72,40 @@ export const useFeedback = defineStore("feedback", () => {
     notes.value = notes.value.filter((note) => note.id !== id);
   }
 
-  /** Asks; `true` once the user confirmed (and the password was right), `false` when they cancelled. */
-  function confirm(request: ConfirmRequest): Promise<boolean> {
+  /** Asks; `yes` once the user confirmed (and the password was right), with the option they chose. */
+  function ask(request: ConfirmRequest): Promise<Answer> {
     asking.value?.answer(false);
     return new Promise((resolve) => {
       asking.value = {
         ...request,
-        answer: (yes) => {
+        answer: (yes, chosen = false) => {
           asking.value = null;
-          resolve(yes);
+          resolve({ yes, chosen: yes && chosen });
         },
       };
     });
   }
 
-  return { notes, asking, notify, dismiss, confirm };
+  /** Asks; `true` once the user confirmed (and the password was right), `false` when they cancelled. */
+  async function confirm(request: ConfirmRequest): Promise<boolean> {
+    return (await ask(request)).yes;
+  }
+
+  return { notes, asking, notify, dismiss, ask, confirm };
 });
 
-/** The flags a confirmed command is called with (UI-18). */
+/** The flags a confirmed command is called with (UI-18); `chosen` is the dialog's option, for the caller. */
 export interface Confirmation {
   dry_run?: boolean;
   confirm?: boolean;
+  chosen?: boolean;
 }
 
 /**
  * Runs a command as the catalog asks (UI-07): a command with `confirm` first as a dry run, whose result
  * `describe` turns into the dialog's lines, then, once confirmed, with `confirm`; a command marked
- * `reauthenticate` after the own password. Returns the result, or `null` when the user cancelled.
+ * `reauthenticate` after the own password. An option of the request comes back as `chosen` in the flags of the
+ * confirmed call. Returns the result, or `null` when the user cancelled.
  */
 export async function runConfirmed<T>(
   info: CommandInfo,
@@ -96,11 +117,14 @@ export async function runConfirmed<T>(
     return call({});
   }
   const preview = info.confirm ? async () => describe(await call({ dry_run: true })) : undefined;
-  const yes = await useFeedback().confirm({ ...request, preview, password: info.reauthenticate });
-  if (!yes) {
+  const answer = await useFeedback().ask({ ...request, preview, password: info.reauthenticate });
+  if (!answer.yes) {
     return null;
   }
-  return call(info.confirm ? { confirm: true } : {});
+  return call({
+    ...(info.confirm ? { confirm: true } : {}),
+    ...(answer.chosen ? { chosen: true } : {}),
+  });
 }
 
 /** The text to show for a failed call: the server's message, or what went wrong on the way. */

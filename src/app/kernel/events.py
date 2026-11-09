@@ -28,6 +28,7 @@ class Event(StrEnum):
     LOG_FILES_UNAVAILABLE = "log_files_unavailable"
     SECRET_FROM_ENVIRONMENT = "secret_from_environment"  # noqa: S105 - an event name, no secret
     MIGRATION_APPLIED = "migration_applied"
+    EXTERNAL_DB_NOT_MIGRATED = "external_db_not_migrated"  # aquarium:block external-db
     UPDATE_STARTED = "update_started"
     UPDATE_FINISHED = "update_finished"
     UPDATE_ROLLED_BACK = "update_rolled_back"
@@ -49,6 +50,7 @@ class Event(StrEnum):
     JOB_STARTED = "job_started"
     JOB_FINISHED = "job_finished"
     JOB_ITEM_FAILED = "job_item_failed"
+    JOB_END_NOT_RECORDED = "job_end_not_recorded"
     JOB_STOP_REQUESTED = "job_stop_requested"
     JOB_TIME_LIMIT = "job_time_limit"
     JOB_RETRY = "job_retry"

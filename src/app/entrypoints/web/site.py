@@ -4,7 +4,6 @@ bootstrap.py builds `WebParts`; `serve` turns them into a `Site`, which every re
 framework reaches.
 """
 
-import inspect
 import logging
 import threading
 from collections.abc import Callable, Iterator
@@ -14,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from app.entrypoints.application import Application, perform
+from app.entrypoints.application import Application, call_command, perform
 from app.entrypoints.web.assets import STATIC, Assets
 from app.entrypoints.web.protection import LoginThrottle, allowed_hosts
 from app.entrypoints.web.theme import Theme, load_theme
@@ -24,7 +23,7 @@ from app.kernel.events import Event
 from app.kernel.requester import Requester
 from app.modules.accounts import Preferences
 from app.modules.jobs import CONTINUING, QueueFigures
-from app.modules.system import ActivityList
+from app.modules.system import ActivityList, ConnectionStatus
 from app.modules.transfer import (
     AppendToUpload,
     CancelUpload,
@@ -115,6 +114,9 @@ class WebParts:
         record_events: Adds the event table to the log (LOG-09); `serve` calls it once its
             preparing child migrated the database, every other process has it from its start.
         transfer: Uploads and downloads; `None` where the program offers none, as in tests.
+        connections: Probes the connections to services outside the program, for `/metrics`.
+        accounts_exist: Tells whether any account exists (module `accounts`): until then the
+            pages lead to the first setup (PLN-05).
     """
 
     registry: SecretRegistry
@@ -133,6 +135,8 @@ class WebParts:
     second_factor: SecondFactorCheck | None = None
     record_events: Callable[[], None] = lambda: None
     transfer: TransferParts | None = None
+    connections: Callable[[], tuple[ConnectionStatus, ...]] = lambda: ()
+    accounts_exist: Callable[[], bool] = lambda: True
 
 
 class Site:
@@ -232,16 +236,8 @@ class Site:
             if requester is None:
                 raise TypeError(f"{key} needs the requester")
             kwargs["requester"] = requester
-        action = self.app.actions[key]
-        arguments = inspect.signature(action).bind(*args, **kwargs).arguments
-        outcome = perform(
-            self.app,
-            command,
-            lambda: action(*args, **kwargs),
-            way=way,
-            actor=None if requester is None else requester.account,
-            arguments=arguments,
-        )
+        actor = None if requester is None else requester.account
+        outcome = call_command(self.app, key, args, kwargs, way=way, actor=actor)
         if not isinstance(outcome, result):
             raise TypeError(f"{key} returned {type(outcome).__name__}, not {result.__name__}")
         return outcome

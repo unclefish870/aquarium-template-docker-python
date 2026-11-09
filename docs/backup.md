@@ -9,7 +9,17 @@ consistent snapshot, also while the program writes (the settings are in them), a
 there. A file that disappears while the backup runs is left out. Not included: Docker secrets, the key that signs the
 backups, the shipped reference database, the record of which `/data` the data belongs to, the copies and notes of an
 update (`/config/update/`, `update.partial/`, `update.failed`), the working data on `/data`,
-and data in external folders or databases.
+and data in external folders or in a database another system owns.
+<!-- aquarium:begin block external-db -->
+
+With an external database of its own (docs/data.md), every backup has a second part: all its tables with their
+sequences and the revisions it is at, read in one transaction, so that every table shows the same moment. The
+database must be reachable: while it is away, a backup fails and says so, the backup before an update too, so that an
+update never migrates without a backup of both parts. The export is made on `/config` first, like the rest, and needs
+room there as large as the database's tables. Not covered: a table without a primary key keeps no order of its rows;
+a foreign key on its own table, or a cycle of them, must be `DEFERRABLE`; types of extensions (PostGIS) and large
+objects are not supported.
+<!-- aquarium:end block external-db -->
 
 ## Commands
 
@@ -19,6 +29,7 @@ and data in external folders or databases.
 | `dir backup` | lists the archives, newest first, each with its last check |
 | `verify <name>` | checks the signature and every file of an archive against its checksums and names the key that signed it; exit code `5` if anything does not match; the result is kept in `/config/cache` until the archive changes, so that `dir backup`, the backups page and the status page show it without reading the archive again; a restore always checks every file itself |
 | `restore <name>` | shows what the archive brings back, asks, backs up the current state, then replaces the data; with `backup.signature: strict`, `--signed-by <fingerprint>` confirms the key of a backup another key signed |
+| `restore <name> --internal-only` | restores only `/config` and leaves the external database as it is (External data) | <!-- aquarium:block external-db --> |
 
 `restore` checks the whole archive and its signature before it changes anything, never removes the archive it
 restores, and refuses archives of a newer program version (exit code `6`); an older archive is migrated after the
@@ -155,5 +166,13 @@ encrypted, and can be checked only with the program.
 
 ## External data
 
-The backup covers only the program's own data. Data in external folders or databases needs a backup of its own,
-through the external system or through the program; the plan records which one.
+The backup covers the program's own data, with its own external database. The working data on `/data`, external
+folders and databases another system owns need a backup of their own, through the external system or through the
+program; the plan records which one.
+<!-- aquarium:begin block external-db -->
+
+A restore brings both parts back together, because the database's revisions must fit the program's. When the
+database cannot be reached and the program has to run again at once, `restore <name> --internal-only` (on the
+backups page the check box "Only the data on /config") restores `/config` alone; the database keeps what it holds and is migrated
+at the next start.
+<!-- aquarium:end block external-db -->

@@ -22,6 +22,7 @@ from app.modules.system import (
     AuditRecord,
     ChangedValue,
     CheckResult,
+    ConnectionStatus,  # aquarium:block external-db
     DataPart,
     HealthReport,
     JobHour,
@@ -263,6 +264,25 @@ def test_status_lists_the_volumes() -> None:
     ]
 
 
+# aquarium:begin block external-db
+def test_status_names_the_external_database_and_whether_it_answers() -> None:
+    report = StatusReport(
+        "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, SERVING, (), QUIET_DAY, None
+    )
+    connections = (
+        ConnectionStatus("external_db", None, configured=False, reachable=None, seconds=None),
+        ConnectionStatus("external_db", "app on db:5432", True, reachable=True, seconds=0.0042),
+        ConnectionStatus("external_db", "app on db:5432", True, reachable=False, seconds=None),
+    )
+    lines = render.render_status(replace(report, connections=connections), T)
+    assert [line for line in lines if line.startswith("External database")] == [
+        "External database: none set up",
+        "External database app on db:5432: reachable, answered in 4 ms",
+        "External database app on db:5432: NOT reachable; only the commands that need it fail",
+    ]
+
+
+# aquarium:end block external-db
 def test_status_without_serve_shows_what_the_cores_allow() -> None:
     server = replace(
         SERVING,

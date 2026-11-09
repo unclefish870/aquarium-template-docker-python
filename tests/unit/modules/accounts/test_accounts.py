@@ -58,6 +58,22 @@ def test_a_new_account_is_checked(
     assert refused.value.message_key == key
 
 
+def test_the_first_account_is_created_only_while_none_exists(store: InMemoryAccountStore) -> None:
+    """PLN-05: the setup page's account; the check and the creation refuse once one exists."""
+    empty = InMemoryAccountStore()
+    create = CreateAccount(empty)
+    assert create("anna", "a long phrase", admin=True, first=True, requester=ANNA).changed
+    for dry_run in (True, False):
+        with pytest.raises(DomainError) as refused:
+            create("ben", "a long phrase", first=True, requester=ANNA, dry_run=dry_run)
+        assert refused.value.message_key == "accounts_exist"
+    with pytest.raises(DomainError) as raced:  # another setup was quicker than the check
+        empty.create("ben", "a long phrase", admin=True, first=True)
+    assert raced.value.message_key == "accounts_exist"
+    assert create("ben", "a long phrase", requester=ANNA).changed  # without `first` as before
+    assert store.accounts()  # the shared store holds accounts already
+
+
 def test_only_administrators_create_and_delete(store: InMemoryAccountStore) -> None:
     with pytest.raises(NotAllowedError):
         CreateAccount(store)("cara", "cara's phrase", requester=BEN)

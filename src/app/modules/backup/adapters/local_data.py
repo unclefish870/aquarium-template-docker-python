@@ -9,7 +9,7 @@ import shutil
 import sqlite3
 import stat
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,7 +40,8 @@ ALWAYS_EXCLUDED = frozenset(
 )
 _RESTORE_PREFIX = ".restore-"
 _JOURNAL = f"{_RESTORE_PREFIX}journal"
-_STAGING_PREFIX = ".staging-"
+# The folders a backup is assembled in; one left by a killed process is removed after a day.
+STAGING_PREFIX = ".staging-"
 # SQLite's own files beside a database; the snapshot of the database contains their content.
 _SQLITE_COMPANIONS = ("-wal", "-shm", "-journal")
 _SQLITE_HEADER = b"SQLite format 3\x00"
@@ -82,7 +83,7 @@ class LocalData:
     @contextmanager
     def snapshot(self) -> Iterator[Snapshot]:
         """Copies the data into a staging folder; SQLite through its backup API."""
-        folder = self._staging / f"{_STAGING_PREFIX}{secrets.token_hex(4)}"
+        folder = self._staging / f"{STAGING_PREFIX}{secrets.token_hex(4)}"
         try:
             folder.mkdir(parents=True)
             files, schemas = [], {}
@@ -121,12 +122,13 @@ class LocalData:
         finally:
             self._writer.remove_tree(name)
 
-    def replace(self, folder: Path) -> None:
+    def replace(self, folder: Path, commit: Callable[[], object] | None = None) -> None:
         """Moves the current entries aside and the restored ones in, with a journal.
 
         The journal names every step before the first one is taken. On an error, or after the
         process was killed in between (`recover`), the switch is rolled back from it: the
-        original entries are deleted only once the new ones are all in place.
+        original entries are deleted only once the new ones are all in place and `commit` has
+        run. A failing `commit` rolls the switch back as well and raises its own error.
 
         Raises:
             AdapterError: A step failed; the data is as before, or the next start puts it back.
@@ -160,6 +162,15 @@ class LocalData:
             except OSError as second:  # the journal stays; the next start finishes the roll-back
                 raise AdapterError("restore_interrupted", detail=str(second)) from error
             raise AdapterError("restore_failed", detail=str(error)) from error
+        if commit is not None:
+            try:
+                commit()
+            except BaseException as error:  # also an interruption: /config must match the rest
+                try:
+                    self._roll_back(journal)
+                except OSError as second:
+                    raise AdapterError("restore_interrupted", detail=str(second)) from error
+                raise
         files.remove(_JOURNAL, missing_ok=False)
         files.remove_tree(aside)
 
@@ -194,7 +205,7 @@ class LocalData:
 
     def _stale(self, old: float) -> list[Path]:
         found = []
-        for entry in self._staging.glob(f"{_STAGING_PREFIX}*"):
+        for entry in self._staging.glob(f"{STAGING_PREFIX}*"):
             with contextlib.suppress(FileNotFoundError):  # another process removed it meanwhile
                 if entry.stat().st_mtime < old:
                     found.append(entry)

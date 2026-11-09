@@ -18,7 +18,6 @@ from django.utils.http import urlencode
 from django.views.decorators.http import require_safe
 
 from app.catalog.model import MAX_INTEGER
-from app.entrypoints.web.accounts import account_model
 from app.entrypoints.web.openapi import SIGN_OUT_REASONS
 from app.entrypoints.web.settings import PASSWORD_MINIMUM
 from app.entrypoints.web.sign_in import APP, backups, next_page, other_keys
@@ -67,7 +66,7 @@ def _island(
 def login(request: HttpRequest) -> HttpResponseBase:
     """The sign-in (SEC-09): name and password, then the second factor if there is one."""
     target = next_page(request.GET.get("next"))
-    if not account_model().objects.exists():
+    if not site(request).parts.accounts_exist():
         return redirect("setup")
     if request.user.is_authenticated:
         return redirect(target)
@@ -83,9 +82,9 @@ def setup(request: HttpRequest) -> HttpResponseBase:
     that another key signed, to confirm (BAK-03); `?job=` follows a restore that runs, after a
     reload too.
     """
-    if account_model().objects.exists():
-        return redirect("login")
     web = site(request)
+    if web.parts.accounts_exist():
+        return redirect("login")
     job = request.GET.get("job", "")
     names = [backup.name for backup in backups(web)]
     start = {

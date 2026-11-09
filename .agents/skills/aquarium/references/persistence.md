@@ -22,10 +22,18 @@ user chooses; a program that needs a database for its working data uses an exter
 database for its working data keeps them as files under `/data`, written atomically. On `/data` they have
 folders of their own, listed with their purpose under `data.folders` in `app_config.yaml`: the template brings
 `files/` (the working data), `exports/` (exported settings and data) and `originals/` (DAT-12); a program adds the
-folders it needs or renames `files/`. Only `backups/` is fixed and not listed (BAK-05). The program writes only to
-`/config`, `/data` and `/tmp`; a structural test checks that `/config` holds only the known files after
-example data was written (QUA-13), and the review checks what a test cannot see. External services are not part of the
-template.
+folders it needs or renames `files/`. Only `backups/` is fixed and not listed (BAK-05). Folders another program owns
+(a photo library, a share of scans) are external paths: the agent adds each one under `external_paths` in
+`app_config.yaml` with its purpose and `read_only`, as a volume in `compose.yaml` whose host folder the user chooses in
+`.env` (`config/build/environment.toml`, CTR-12), and as an entry of the data map. The program never cleans up an
+external path, writes there only where it is not `read_only`, and holds no lock across programs.
+
+The program reaches its data only through the engine and the arms (ARC-14), working data also for reading, and
+writes nowhere else but `/tmp`. Every place where it keeps something is an entry of the data map,
+`config/build/data_map.toml` (kind, owner, purpose, retention, backup); a new place is added there first, a module's
+own files on `/config` only in `program/<module>/`. An integration test refuses a file on `/config` that the map does
+not name, structural tests compare the map with `data.folders`, `external_paths` and what a backup leaves out
+(QUA-13), and the review checks what a test cannot see. External services are not part of the template.
 
 **Why.** The program's own data is small and must move with the program (backup, restore, update). Working data is
 often large, valuable on its own and needed without the program; tying it to one container makes it hostage to that
@@ -42,8 +50,9 @@ update, whether it needs it or not.
 
 **Rule.** For the mandatory item `working_data` (PLN-05) the assistant asks which working data the program processes and
 recommends where they live: files under `/data` (a local volume or a NAS share), or, when the program needs a
-database for them, an external database, recommended PostgreSQL. The user decides. The template ships no driver; the
-agent adds the chosen one (DAT-13, STK-06). If the user chooses an external service, the assistant helps install and
+database for them, an external database, recommended PostgreSQL. The user decides. The template brings the database
+arm for PostgreSQL as the block `external-db` (DAT-13); without an external database it is pruned. If the user
+chooses an external service, the assistant helps install and
 configure it; installations on the user's systems follow AUT-09. Whether the program also backs up the working data is
 offered and decided by the user (BAK-08).
 
@@ -51,7 +60,8 @@ offered and decided by the user (BAK-08).
 planning time is cheap; moving data later is not.
 
 **Rejected alternatives.** "Wait until the user asks": by then the program stores everything in `/config`. "Ship a
-driver for every database": code most programs never use.
+driver for every database": code most programs never use; other databases are a deviation (AUT-08) with their own
+tests.
 
 **Applies when.** Planning.
 ---
@@ -151,7 +161,10 @@ copies suffice.
 **Rule.** All internal data lives on the volume mounted at `/config`: the databases (`core.sqlite`, `program.sqlite`,
 `program.tinydb`), generated keys, the program version that last started on it (DAT-04), the record of the
 data volume (CTR-13), optional log files (`/config/logs`, LOG-08), dumps, the file cache (`/config/cache`, DAT-18) and the
-instance lock. The reference database is built into the image and read-only at `/app/reference` (DAT-09). `/config` must be a local volume; the program refuses to start on a network file
+instance lock. Django writes the databases; every other file goes through one writer, `ConfigFiles`
+(`platform/config_files.py`, ARC-14): paths relative to the volume, atomic with `fsync` of file and folder, no symbolic
+link followed, and before a large write a check that `config.reserve_mb` stays free, so that a full volume stops one
+write with a message instead of breaking the databases. The reference database is built into the image and read-only at `/app/reference` (DAT-09). `/config` must be a local volume; the program refuses to start on a network file
 system (CTR-13). The program directory `/app` is read-only. Backups go to `/data/backups` (BAK-05), working data
 to the other folders of `/data` (DAT-01).
 
@@ -266,7 +279,10 @@ with `dump --reference` and committed. TinyDB seeds stay in TinyDB's native JSON
   `enqueue()`, deferred with `run_after`, moved forward with `priority`, read with `get_result()`; the program's
   backend makes each call a job of this queue. The task calls use cases; its arguments and return value are JSON.
 - A job table with a status per item: pending, done, failed with error text. Every operation per item is atomic and
-  idempotent; progress is committed per batch in one transaction.
+  idempotent; progress is committed per batch in one transaction. A task may bring a `JobEnding` (port of `jobs`,
+  handed over in `bootstrap.py` by the task's name), which records the run once all items are through, failed ones
+  too, for example in the program's external database; `resume job` calls it at the end of a continued job. If it
+  fails, the job stays finished and the log says `job_end_not_recorded`.
 - **Shutdown:** on SIGTERM (`docker stop`) the worker process takes no new jobs; running jobs get
   `jobs.shutdown_grace` (CTR-15), then they are stopped and marked interrupted. Jobs that tolerate it are queued again
   at the next start; `myprog resume job <id>` continues the others, and the status page asks.
@@ -349,23 +365,53 @@ user's own backups": many users have none.
 
 ---
 
-## DAT-13 External databases: drivers by license, connection and retry
+## DAT-13 External databases: the database arm with SQLAlchemy
 
-**Rule.** If working data lives in an external database (DAT-01), the template ships no driver: the agent adds it
-(STK-06), chosen by the license rules (LIC-02): for PostgreSQL, `pg8000` (BSD) is preferred; `psycopg` (LGPL) only
-after the user's decision (W3). The external database is never Django's database; Django keeps the core database
-(UI-04). Credentials come from Docker secrets or the environment (SEC-05), never in the log and never in the internal
-backups. At start the program retries the connection with increasing waits and a limit, and reports a clear error with
-exit code 3 if the database stays unreachable. Backing up the external data is always offered (BAK-08).
+**Rule.** Working data in a database live in an external one, never in Django's: Django keeps `core.sqlite` and
+`program.sqlite` (UI-04). The template brings the database arm as the block `external-db` (ARC-14): SQLAlchemy 2 with
+the driver `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5`, and Alembic for migrations; PostgreSQL is the supported
+database (`docs/data.md` lists it).
+
+- **Connection:** from parts, never a URL with the password in it: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` in
+  `.env` (SEC-05), the password as the Docker secret `db_password`. Without `DB_HOST` the arm is silent: nothing
+  connects, SQLAlchemy is not imported, the status says no external database is set up. The program's account is
+  never a superuser. Each process keeps a small pool (`external_db.pool_size`, `max_overflow`), checks a connection
+  before use and replaces it after 30 minutes; `docs/operations.md` sets processes × (`pool_size` + `max_overflow`)
+  against the server's `max_connections`.
+- **Away is not broken:** connecting is retried with `stamina`; a database that stays away fails only the commands that
+  need it (exit code 4) with an error that names host and database, never user or password. `health` stays healthy,
+  status and `/metrics` name the database's state.
+- **Own database: models, revisions, migrations.** Tables are SQLAlchemy models on the arm's declarative base, each
+  module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them cleanly. Alembic keeps one
+  chain of revisions; a revision is written as "expand first, remove later" (add a column, move the data, drop the old
+  one in a later version) and has no way back: a failed migration is rolled back by the database. At the start, after
+  the SQLite files and inside the same update guard (DAT-04), the program migrates with `external_db.migrate: start`
+  (only on PostgreSQL, under an advisory lock); with `command`, `migrate external` does it, and until then the commands
+  that need the database fail with `external_db_outdated` (exit code 6). A stamp in `/config` lets a start without
+  changes skip the connection.
+- **Foreign database:** a database another system owns is read with SQLAlchemy Core and reflection behind a port
+  (reference: `sql_foreign_catalog.py` of the example module). The agent adds its connection as a second
+  `ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, without the check of
+  revisions; the adapter reads on PostgreSQL in a read-only transaction. A foreign database is never migrated and never
+  backed up.
+- **Where the code lives:** SQLAlchemy and Alembic only in `platform/external_db/` and the modules' adapters named
+  `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its business data
+  first, then the core: there is no transaction across both. Contract tests run against SQLite in memory in the fast
+  gate, the e2e test `tests/e2e/database` against a real PostgreSQL in the full gate.
+- **Backup:** the own database is the second part of every backup (BAK-02); a foreign one never.
 
 **Why.** External databases start in their own time, especially after a NAS reboot; a program that fails on the first
-attempt fails every morning. Driver licenses matter because the driver is shipped in the image.
+attempt fails every morning. One arm with one tool keeps connections, migrations and backups the same in every program,
+and a silent arm costs a program without a database nothing.
 
-**Rejected alternatives.** "psycopg by default": weak copyleft in every image without need. "Fail immediately if the
-database is down": breaks every restart of the whole system. "A connector kit for every database in the template":
-code most programs never use.
+**Rejected alternatives.** "`pg8000` instead of `psycopg`": it stays the fallback for a program to which the LGPL of
+an imported library matters (LIC-02); `psycopg` uses Debian's `libpq5`, whose security updates and SBOM come with the
+other system packages (CTR-05). "`psycopg-binary`": its own copies of libpq, OpenSSL and Kerberos, outside Debian's
+updates. "Django's ORM for the external database too": Django's database is the program's own, and a second one in
+Django ties the working data to the web framework. "Migrate every database at every start": a foreign database
+belongs to another system; on databases without transactional DDL a failed migration leaves half a schema.
 
-**Applies when.** The program uses an external database.
+**Applies when.** The program keeps working data in an external database.
 ---
 
 ## DAT-14 SQLite at its best
@@ -483,7 +529,7 @@ items, attempts, lock file and copies of the originals for `undo job`), "with th
 (one row per command, text or schedule). A job's output goes after `jobs.output_keep_days` and with its job at the
 latest, and at most its newest 10 000 lines stay; the measured minutes of the status page keep one day (UI-13); the
 file cache keeps below `cache.files_max_mb` (DAT-18). A structural test refuses a table without one; an integration test refuses
-an entry of `/config` that is not on its list, and an entry of the list without its row in `docs/data.md`.
+an entry of `/config` that the data map (DAT-01) does not name, and `docs/data.md` shows the map's tables, generated.
 
 The clean-up runs in the worker process with its upkeep, every ten minutes, and never touches working data
 (`/data`, the external folders, an external database; DAT-01). It removes ended jobs after their time, and

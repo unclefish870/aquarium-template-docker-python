@@ -132,6 +132,10 @@
         "reference": "stattdessen die Referenzdaten zurück nach reference/seed schreiben (nur im Dev-Container)"
       }
     },
+    "migrate_external": {
+      "summary": "die externe Datenbank migrieren",
+      "description": "Spielt die Revisionen dieser Version ein, die der externen Datenbank des Programms fehlen, alle in einer Transaktion und nach einer Sicherung; --dry-run nennt sie nur. Der Start tut das selbst, außer external_db.migrate steht auf command."
+    },
     "dir_job": {
       "summary": "die Jobs auflisten",
       "description": "Listet die Jobs auf, die neuesten zuerst, mit ihrem Zustand und wie viele Elemente erledigt, übersprungen, fehlgeschlagen und offen sind. Ein unterbrochener Job ist einer, dessen Prozess endete, ohne ihn abzuschließen, etwa nach einem Absturz; resume job setzt ihn fort.",
@@ -211,6 +215,14 @@
         "name": "die Ausnahme"
       }
     },
+    "dir_checksum-run": {
+      "summary": "die festgehaltenen Läufe von run checksum auflisten",
+      "description": "Listet die Läufe von run checksum, die die externe Datenbank festhält, die neuesten zuerst: Ordner, Dateien, geschriebene Prüfsummendateien, Fehler, wer ihn gestartet hat und wann. Ohne externe Datenbank hält run checksum keinen fest. Beispielbefehl des Templates.",
+      "arguments": {
+        "limit": "nur so viele Läufe zeigen",
+        "after": "nach diesem Cursor weitermachen: next der Seite davor"
+      }
+    },
     "backup": {
       "summary": "die Daten des Programms sichern",
       "description": "Legt in /data/backups ein Archiv mit allem an, was dem Programm auf /config gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Das Archiv entsteht erst vollständig auf /config, wird dann nach /data/backups kopiert und zurückgelesen; solange /data nicht erreichbar ist, wartet es auf /config und wird später ausgeliefert. Danach werden ältere Sicherungen nach backup.keep entfernt."
@@ -233,11 +245,12 @@
     },
     "restore": {
       "summary": "eine Sicherung wiederherstellen",
-      "description": "Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /config. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert. Eine veränderte Sicherung wird verweigert. Eine Sicherung, die ein anderer Schlüssel als der dieser Installation signiert hat, etwa eine von vor dem Verlust von /config, wird mit einer Warnung wiederhergestellt; mit backup.signature: strict wird ihr Fingerabdruck vorher bestätigt: das Ja bestätigt ihn, mit --yes --signed-by, und mit dem Docker-Secret backup_signing_key nur --signed-by.",
+      "description": "Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /config. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert. Eine veränderte Sicherung wird verweigert. Eine Sicherung, die ein anderer Schlüssel als der dieser Installation signiert hat, etwa eine von vor dem Verlust von /config, wird mit einer Warnung wiederhergestellt; mit backup.signature: strict wird ihr Fingerabdruck vorher bestätigt: das Ja bestätigt ihn, mit --yes --signed-by, und mit dem Docker-Secret backup_signing_key nur --signed-by. Eine Sicherung mit der externen Datenbank bringt auch sie zurück, in einer Transaktion, die erst festgeschrieben wird, wenn /config ersetzt ist; --internal-only lässt sie, wie sie ist.",
       "arguments": {
         "name": "der Dateiname der Sicherung in /data/backups; - liest die Sicherung von der Standardeingabe (mit --yes), zum Beispiel docker exec -i <Container> app restore - --yes < sicherung.tar.gz",
         "from": "eine Sicherungsdatei in /data oder einem externen Ordner, die statt einer aus /data/backups wiederhergestellt wird, zum Beispiel eine von Hand auf die Freigabe kopierte",
-        "signed-by": "der Fingerabdruck des Schlüssels, der die Sicherung signiert hat, wenn es nicht der Schlüssel dieser Installation ist; status zeigt den dieser Installation"
+        "signed-by": "der Fingerabdruck des Schlüssels, der die Sicherung signiert hat, wenn es nicht der Schlüssel dieser Installation ist; status zeigt den dieser Installation",
+        "internal-only": "nur die Daten auf /config; die externe Datenbank bleibt, wie sie ist, zum Beispiel wenn sie nicht erreichbar ist"
       }
     },
     "serve": {
@@ -367,7 +380,8 @@
       "web": "Weboberfläche",
       "jobs": "Jobs",
       "transfer": "Hoch- und Herunterladen",
-      "example": "Beispielmodul"
+      "example": "Beispielmodul",
+      "external_db": "Externe Datenbank"
     },
     "label": {
       "log": {
@@ -392,6 +406,14 @@
       "example": {
         "skip_hidden": "Versteckte Dateien überspringen",
         "extensions": "Dateiendungen"
+      },
+      "external_db": {
+        "host": "Datenbankserver",
+        "port": "Port des Datenbankservers",
+        "name": "Datenbank",
+        "user": "Datenbankkonto",
+        "dialect": "Art der Datenbank",
+        "migrate": "Datenbank migrieren"
       }
     },
     "help": {
@@ -417,6 +439,14 @@
       "example": {
         "skip_hidden": "run checksum lässt Dateien und Ordner aus, deren Name mit einem Punkt beginnt.",
         "extensions": "run checksum nimmt nur Dateien mit diesen Endungen auf, ohne Punkt, zum Beispiel jpg, png; leer nimmt jede Datei auf."
+      },
+      "external_db": {
+        "host": "Hostname des Servers der eigenen externen Datenbank des Programms, zum Beispiel db; leer, wenn das Programm keine hat. Nur die Umgebungsvariable setzt ihn; das Passwort ist das Docker-Secret db_password.",
+        "port": "Der Port, an dem der Datenbankserver lauscht.",
+        "name": "Die Datenbank des Programms auf dem Server.",
+        "user": "Das Konto, mit dem sich das Programm verbindet; ihm gehören die Tabellen des Programms, nie ein Superuser.",
+        "dialect": "Mit welcher Datenbank und welchem Treiber das Programm spricht: postgresql+psycopg für PostgreSQL.",
+        "migrate": "start migriert die Tabellen des Programms bei jedem Start, in einer Transaktion, die ein Fehler zurückrollt (nur PostgreSQL); command überlässt es einem Administrator mit migrate external."
       }
     },
     "unit": {
@@ -439,6 +469,13 @@
     "same_device": "Warnung: /data liegt auf derselben Platte wie /config; eine ausfallende Platte nimmt die Sicherungen mit.",
     "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
     "data": "/config belegt {total}: {parts}",
+    "connection": "{name} {target}: erreichbar, Antwort in {ms} ms",
+    "connection_unreachable": "{name} {target}: NICHT erreichbar; nur die Befehle, die sie brauchen, scheitern",
+    "connection_none": "{name}: keine eingerichtet",
+    "migrations": {
+      "outdated": "ihren Tabellen fehlen Migrationen dieser Version: migrate external",
+      "too_new": "ihre Tabellen stammen von einer neueren Version"
+    },
     "cores": "Kerne: {cores} (CPU-Quote: {quota})",
     "no_quota": "keine",
     "web": "Web: {workers} von {by_cores} Workern, je bis {limit} Threads, jetzt {threads} Threads",
@@ -450,7 +487,10 @@
     "last_day_none": "Letzte 24 Stunden: nichts gemessen; serve misst einmal pro Minute, solange es läuft",
     "jobs_day": "In den letzten 24 Stunden beendete Jobs: {finished} fertig, {failed} fehlgeschlagen, {stopped} gestoppt",
     "backup_key": "Signaturschlüssel der Sicherungen: {fingerprint} (notieren Sie ihn: nach dem Verlust von /config fragt eine Wiederherstellung danach)",
-    "backup_key_unreadable": "Signaturschlüssel der Sicherungen: nicht lesbar; die nächste Sicherung nennt das Problem"
+    "backup_key_unreadable": "Signaturschlüssel der Sicherungen: nicht lesbar; die nächste Sicherung nennt das Problem",
+    "connection_name": {
+      "external_db": "Externe Datenbank"
+    }
   },
   "audit": {
     "none": "Das Audit-Log ist leer.",
@@ -481,6 +521,17 @@
       "deleted": "Die Ausnahme {exclusion} wurde gelöscht.",
       "would_deleted": "Die Ausnahme {exclusion} würde gelöscht."
     }
+  },
+  "checksum_run": {
+    "none": "Es ist noch kein Lauf von run checksum festgehalten.",
+    "line": "{started}  {folder}  {files} Datei(en), {changed} geschrieben, {failed} fehlgeschlagen, von {account} (Job {job})",
+    "terminal": "dem Terminal"
+  },
+  "migrate_external": {
+    "applied": "{database} migriert:",
+    "planned": "Würde {database} migrieren:",
+    "revision": "{revision}  {message}",
+    "current": "{database} ist aktuell; es gibt nichts zu migrieren."
   },
   "dump": {
     "written": "Geschrieben nach {folder}:",
@@ -542,6 +593,7 @@
     "removed": "{name} entfernt (backup.keep).",
     "would_remove": "Würde {name} entfernen (backup.keep).",
     "waiting": "Sie wartet auf /config: /data ist gerade nicht erreichbar. Sie wird ausgeliefert, sobald /data wieder da ist, ohne Ihr Zutun; bis dahin bleiben die älteren Sicherungen.",
+    "external_created": "Sie enthält auch die externe Datenbank: {tables} Tabellen.",
     "waiting_marker": "wartet auf /data",
     "none": "Es gibt keine Sicherungen in {folder}.",
     "same_device": "Warnung: /data mit den Sicherungen liegt auf derselben Platte wie /config. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /data auf einer anderen Platte oder einer NAS-Freigabe ein.",
@@ -555,11 +607,14 @@
     "restore_preview": "{name}, angelegt von Version {version} am {created}:",
     "restore_files": "Sie holt {count} Dateien zurück:",
     "restore_replaced": "Sie ersetzt oder entfernt {count} Dateien auf /config. Vorher wird der jetzige Stand gesichert.",
+    "restore_external": "Sie ersetzt die externe Datenbank {database}: {count} Tabellen, in einer Transaktion, die ein Fehler zurücknimmt; vorher wird ihr jetziger Stand gesichert.",
+    "restore_external_kept": "Sie lässt die externe Datenbank, wie sie ist (--internal-only).",
     "restore_other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; ein Ja bestätigt ihn.",
     "restore_other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert; der Stand davor bleibt in einer Sicherung.",
     "other_key": "anderer Schlüssel",
     "restored": "{name} wiederhergestellt: {files} Dateien.",
     "safety": "Der Stand vor der Wiederherstellung liegt in {name}.",
+    "restored_external": "Die externe Datenbank {database} wurde ersetzt: {count} Tabellen.",
     "more": "… und {count} weitere"
   },
   "notification": {
@@ -596,6 +651,7 @@
     "account_name_invalid": "{user} ist kein gültiger Kontoname: bis zu 150 Buchstaben, Ziffern und @ . + - _.",
     "account_needed": "Das Terminal hat kein eigenes Konto; nennen Sie eines: {command}",
     "account_unknown": "Es gibt kein Konto {user}.",
+    "accounts_exist": "Es gibt schon ein Konto; die Ersteinrichtung ist erledigt.",
     "api_administrators_only": "Nur Admins dürfen diesen Befehl aufrufen.",
     "api_argument_choice": "Das Argument {name} muss einer dieser Werte sein: {choices}.",
     "api_argument_invalid": "Das Argument {name} hat den falschen Typ oder steht doppelt da.",
@@ -657,6 +713,7 @@
     "exclusion_exists": "Eine Ausnahme {exclusion} gibt es schon.",
     "exclusion_name_invalid": "{name} ist kein Name für eine Ausnahme: Kleinbuchstaben, Ziffern, - und _, höchstens 64.",
     "exclusion_pattern_invalid": "{pattern} ist kein Muster für eine Ausnahme: ein relatives Glob-Muster mit höchstens 256 Zeichen, etwa *.raw oder cache/**.",
+    "foreign_table_invalid": "Der fremden Datenbank fehlt {missing} in ihrer Tabelle {table}; ihr System hat sie vielleicht geändert.",
     "id": "Fehler-ID {error_id}",
     "instance_running": "Eine andere Instanz des Programms arbeitet schon mit den Daten in {folder}; es darf nur eine laufen (CTR-15).",
     "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
@@ -740,7 +797,18 @@
     "upload_busy": "Eine andere Anfrage ergänzt diesen Upload gerade; versuchen Sie es gleich noch einmal.",
     "upload_name_invalid": "Der Upload braucht einen Dateinamen mit höchstens 255 Zeichen ohne Steuerzeichen.",
     "upload_length_missing": "Der Upload braucht seine Größe in Upload-Length.",
-    "upload_offset_missing": "Ein Stück eines Uploads braucht Upload-Offset und Content-Length."
+    "upload_offset_missing": "Ein Stück eines Uploads braucht Upload-Offset und Content-Length.",
+    "external_db_incomplete": "Die externe Datenbank braucht außer DB_HOST auch {missing}.",
+    "external_db_missing": "Dafür braucht es die externe Datenbank, aber es ist keine eingerichtet: DB_HOST ist leer.",
+    "external_db_unavailable": "Die externe Datenbank {database} auf {host} ist nicht erreichbar. Das Programm arbeitet weiter; versuchen Sie es erneut, sobald sie wieder da ist.",
+    "external_db_refused": "Die externe Datenbank {database} hat eine Anweisung abgelehnt ({detail}).",
+    "external_db_outdated": "Der externen Datenbank {database} fehlen {pending} Migration(en) dieser Version. Ein Administrator spielt sie mit migrate external ein, sonst der nächste Start.",
+    "backup_external_missing": "Die Sicherung {name} enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Richten Sie sie ein oder stellen Sie nur die Daten auf /config wieder her: restore {name} --internal-only",
+    "external_backup_unsupported": "Die externe Datenbank kann nicht gesichert werden: Die Sicherung ihrer Tabellen braucht PostgreSQL, nicht {dialect}.",
+    "external_backup_failed": "Die externe Datenbank {database} konnte nicht exportiert werden: Sie hat eine Anweisung abgelehnt ({detail}).",
+    "external_restore_failed": "Die externe Datenbank {database} konnte nicht wiederhergestellt werden und ist wie vorher: Sie hat eine Anweisung abgelehnt ({detail}).",
+    "external_backup_mismatch": "Der Teil der Sicherung mit der externen Datenbank {database} passt nicht zu seinen Migrationen ({detail}); die Datenbank ist wie vorher.",
+    "external_table_name": "Die Tabelle {table} der externen Datenbank hat einen Namen, den keine Datei einer Sicherung haben kann: Benennen Sie sie um."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -765,6 +833,7 @@
     "import": "Daten von außen übernehmen",
     "export": "Daten nach außen geben",
     "dump": "eine Datenbank als CSV ausgeben",
+    "migrate": "eine Datenbank auf die Revisionen dieser Version bringen",
     "health": "Zustand für den Health-Check",
     "status": "Übersicht über den Zustand des Programms",
     "serve": "den Web-Server starten",
@@ -1109,7 +1178,13 @@
       "backup": "Letzte Sicherung",
       "last_backup": "{name}, angelegt {time}, in {folder}",
       "no_backup": "Es gibt noch keine Sicherung.",
-      "volumes": "Volumes"
+      "volumes": "Volumes",
+      "connections": "Verbindungen",
+      "connection_reachable": "erreichbar, {ms} ms",
+      "connection_unreachable": "nicht erreichbar",
+      "connection_none": "keine eingerichtet",
+      "migrations_outdated": "Migrationen fehlen: migrate external",
+      "migrations_too_new": "von einer neueren Version"
     },
     "jobs": {
       "title": "Jobs",
@@ -1220,6 +1295,9 @@
       "restore_from": "Sicherung {name} der Version {version}, angelegt {time}",
       "replaces": "ersetzt {file}",
       "safety": "Vorher wird eine Sicherung des jetzigen Stands angelegt.",
+      "external": "ersetzt die externe Datenbank {database}: {count} Tabellen",
+      "external_kept": "die externe Datenbank bleibt, wie sie ist",
+      "internal_only": "Nur die Daten auf /config; die externe Datenbank lassen, wie sie ist",
       "other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat diese Sicherung signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; die Wiederherstellung bestätigt ihn.",
       "other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat diese Sicherung signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert.",
       "other_key_badge": "anderer Schlüssel",

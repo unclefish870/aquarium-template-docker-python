@@ -51,12 +51,23 @@ JOB_NICENESS = 10
 
 
 def _program(
-    console_level: int | None = None, job: int | None = None, *, web: bool = False
+    console_level: int | None = None,
+    job: int | None = None,
+    *,
+    web: bool = False,
+    preparing: bool = False,
 ) -> Application:
     os.umask(0o007)  # as __main__.py (CTR-13)
-    # The parent checked the config volume before it started its children.
+    # The parent checked the config volume before it started its children; only the preparing
+    # child migrates the databases outside /config, the others start after it.
     options = StartOptions(
-        None, console_level, check_volume=False, job=job, web_worker=web, manage_update=False
+        None,
+        console_level,
+        check_volume=False,
+        job=job,
+        web_worker=web,
+        manage_update=False,
+        external_migrations=preparing,
     )
     return Bootstrap(paths_from(os.environ)).start(options)
 
@@ -72,7 +83,7 @@ def prepare() -> int:
     """
     signal.signal(signal.SIGTERM, _interrupted)  # a migration rolls back, the backup cleans up
     try:
-        app = _program()
+        app = _program(preparing=True)
         try:
             _serve(app).prepare(app)
         except Exception as error:

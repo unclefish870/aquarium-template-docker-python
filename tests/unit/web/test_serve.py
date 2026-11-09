@@ -21,6 +21,7 @@ from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 import granian
 import pytest
 
+from app import processes
 from app.bootstrap import Bootstrap, paths_from
 from app.entrypoints.application import Application, StartOptions, Terminal
 from app.entrypoints.web import granian_log, serve
@@ -40,6 +41,7 @@ from app.kernel.errors import BlockedError, UpdateFailedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.kernel.requester import TERMINAL
 from app.modules.system.adapters.machine import ServeProbe
 from app.platform import locks
 from app.platform.serve_state import state_path
@@ -53,18 +55,14 @@ def _answer(_environ: WSGIEnvironment, start_response: StartResponse) -> Iterabl
 
 
 class FakeInterface:
-    """A framework whose first setup is open or done."""
+    """A framework that answers every request alike."""
 
-    def __init__(self, *, setup: bool = True) -> None:
-        self.setup = setup
+    def __init__(self) -> None:
         self.sites: list[Site] = []
 
     def application(self, web: Site) -> WSGIApplication:
         self.sites.append(web)
         return _answer
-
-    def needs_setup(self) -> bool:
-        return self.setup
 
 
 def _program(paths: AppPaths, **web: Any) -> Application:
@@ -293,7 +291,8 @@ def test_after_the_setup_no_code_is_logged_and_an_old_one_is_removed(
     app = _program(paths)
     (paths.web).mkdir(parents=True, exist_ok=True)
     (paths.web / serve.SETUP_CODE).write_text("OLD1-CODE", encoding="ascii")
-    _serve(app, FakeInterface(setup=False))
+    app.actions["new_user"]("anna", "a long phrase for anna", admin=True, requester=TERMINAL)
+    _serve(app)
     assert not [record for record in events.records if record.msg is Event.WEB_SETUP_CODE]
     assert read_setup_code(app) is None
 
@@ -365,6 +364,26 @@ def test_the_program_itself_never_takes_its_paths_from_the_environment(paths: Ap
     """Only the children of `serve` read `AQUARIUM_PATHS` (app/processes.py), and tests."""
     environ = {PATHS_VARIABLE: serve.paths_variable(paths)}
     assert Bootstrap(environ=environ)._paths == AppPaths.container()
+
+
+def test_only_the_preparing_child_migrates_the_databases_outside_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DAT-13: the web workers, the worker and the job processes start after it migrated them."""
+    started: list[StartOptions] = []
+
+    def start(_bootstrap: Bootstrap, options: StartOptions) -> Application:
+        started.append(options)
+        return cast("Application", None)
+
+    monkeypatch.setattr(Bootstrap, "start", start)
+    monkeypatch.setattr(os, "umask", lambda _mask: 0o007)  # this process keeps its own
+    processes._program(preparing=True)
+    processes._program(web=True)
+    processes._program()
+    processes._program(None, 7)
+    assert [options.external_migrations for options in started] == [True, False, False, False]
+    assert {options.manage_update for options in started} == {False}
 
 
 def test_the_worker_process_measures_at_the_start_of_every_minute(

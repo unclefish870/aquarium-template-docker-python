@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Mapping
 from typing import Protocol
 
-from app.modules.jobs.domain.job import ArgumentValue, ItemContext, ItemOutcome
+from app.modules.jobs.domain.job import ArgumentValue, EndedRun, ItemContext, ItemOutcome
 
 
 class Task(Protocol):
@@ -32,5 +32,24 @@ class Task(Protocol):
 
         Raises:
             AppError: The item failed; the job goes on with the next one.
+        """
+        ...
+
+
+class JobEnding(Protocol):
+    """What a task does once every item of a job is through, for example a record of the run.
+
+    A business module provides it beside its task; bootstrap.py hands it to `RunItems` by the
+    task's name. It runs in the job process after the job finished, also with failed items, and
+    not for a stopped or interrupted job, whose `resume job` calls it at its end. It is not
+    picklable work: it never goes to the workers. When it fails, the job stays finished and the
+    log says `job_end_not_recorded`.
+    """
+
+    def __call__(self, run: EndedRun, /) -> None:
+        """Records the end of the run.
+
+        Raises:
+            AppError: It could not, for example because its database is away.
         """
         ...

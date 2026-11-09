@@ -2,8 +2,8 @@
 // The dialog of confirm() (UI-07): what the dry run found, then the question; for a command marked
 // `reauthenticate` with the own password, which goes to POST /api/v1/confirmation first (SEC-09). Wrong
 // passwords count in the sign-in throttle; the server's message says how long to wait. A value the command changes
-// shows before and after, word by word.
-import { BAlert, BButton, BFormGroup, BFormInput, BModal, BPlaceholder } from "bootstrap-vue-next";
+// shows before and after, word by word. An option of the request shows as a checkbox once the dry run offers it.
+import { BAlert, BButton, BFormCheckbox, BFormGroup, BFormInput, BModal, BPlaceholder } from "bootstrap-vue-next";
 import { computed, ref, shallowRef, useId, watch } from "vue";
 import { confirmation, confirmationInput } from "../api/generated";
 import WordDiff from "../components/WordDiff.vue";
@@ -16,6 +16,7 @@ const { t } = useTexts();
 const id = useId();
 const lines = shallowRef<readonly PreviewLine[] | null>(null);
 const failed = ref<string | null>(null);
+const chosen = ref(false);
 const form = useForm(confirmationInput, { password: "" }, (values) => confirmation(values));
 
 const asking = computed(() => feedback.asking);
@@ -23,10 +24,12 @@ const asking = computed(() => feedback.asking);
 const ready = computed(
   () => asking.value !== null && (asking.value.preview === undefined || lines.value !== null),
 );
+const offered = computed(() => ready.value && failed.value === null && asking.value?.option?.offered() === true);
 
 watch(asking, async (now) => {
   lines.value = null;
   failed.value = null;
+  chosen.value = false;
   form.reset({ password: "" });
   if (now?.preview === undefined) {
     return;
@@ -51,7 +54,7 @@ async function yes(): Promise<void> {
   if (now.password && !(await form.send())) {
     return;
   }
-  now.answer(true);
+  now.answer(true, offered.value && chosen.value);
 }
 
 function closed(shown: boolean): void {
@@ -95,9 +98,12 @@ function closed(shown: boolean): void {
           <BPlaceholder cols="6" />
         </p>
       </section>
-      <p :class="{ 'mb-0': !asking.password }">
+      <p :class="{ 'mb-0': !asking.password && !offered }">
         {{ asking.question }}
       </p>
+      <BFormCheckbox v-if="offered && asking.option" v-model="chosen" :class="{ 'mb-3': asking.password }">
+        {{ asking.option.label }}
+      </BFormCheckbox>
       <form
         v-if="asking.password"
         :id="`${id}-form`"

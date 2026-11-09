@@ -79,7 +79,16 @@ Linux file names are case-sensitive; the program never assumes otherwise.
 through the secrets reader (`app.platform`) from Docker secrets: `/run/secrets/<name>`, or the file named in
 `<NAME>_FILE`. A plain environment variable is only a fallback, documented as less safe. The templates for Compose,
 Unraid and TrueNAS mount secrets as read-only files under `/run/secrets/<name>`, which works on every deployment
-target.
+target. Without Swarm a Compose secret is a bind mount with the host file's permissions: the file is readable for the
+container's user (`644`) in a folder only its owner opens (`.secrets/`, `700`); `docs/security.md` says so.
+
+A file `.env` beside `compose.yaml` holds only harmless values: where the volumes are, address and port, the time
+zone, the parts of a database connection without its password (DAT-13). Every variable it may hold is listed in
+`config/build/environment.toml` with its help, type and default; `.env.example` shows the same list, `compose.yaml`
+runs without `.env` (`${NAME:-default}`), and `.env` is in `.gitignore` and `.dockerignore`. Structural tests compare
+the Compose files, `.env.example` and the list, refuse a name that sounds like a secret (`PASS`, `SECRET`, `TOKEN`,
+`KEY` …) and a value that looks like one, refuse `env_file:`, and check a local `.env` by the same rules. A value
+reaches Compose only, never the container as a file.
 
 **Why.** Environment variables appear in `docker inspect`, process listings and crash reports; files under
 `/run/secrets` do not.
@@ -87,7 +96,8 @@ target.
 **Rejected alternatives.** "Secrets in YAML": they would be committed sooner or later. "Environment variables by
 default": too visible.
 
-**Applies when.** Every secret the program needs (database passwords, API tokens, notification URLs, backup password).
+**Applies when.** Every secret the program needs (database passwords, API tokens, notification URLs, backup password,
+the key that signs the backups).
 
 ---
 
@@ -153,7 +163,7 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
 | Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/config`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
-| Large and slow uploads | an own WSGI middleware refuses a request body above the limit from YAML with `413` before Django reads it; Django's limits on top; large uploads go straight to `/data`; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
+| Large and slow uploads | an own WSGI middleware refuses a request body above the limit from YAML with `413` before Django reads it; Django's limits on top; files come only through the module `transfer` (STK-02), in pieces of at most `transfer.chunk_mb`, each for a purpose with its own rights, size limit (`transfer.max_upload_gb`) and a check of the free space; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
 | Server information | no response header names a version (Granian's own error responses say `server: granian`, without version) |
 | Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10; the icon, the service worker and the manifest: `no-cache` with `ETag`) |
 | Offline copies | the service worker of `installable-app` keeps only the app's shell; API answers, the sign-in and the error pages never go into a cache, so signing out leaves no data in the browser (UI-05) |

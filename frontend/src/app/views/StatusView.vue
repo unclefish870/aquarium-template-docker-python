@@ -78,6 +78,30 @@ const volumes = computed(() =>
     }`,
   })),
 );
+
+// The connections to services outside the program, such as its external database: where, whether it answers, and
+// for a database the program migrates whether its tables belong to this version.
+const connections = computed(() =>
+  (report.data.value?.connections ?? []).map((connection) => {
+    const answered = connection.reachable === true && connection.seconds !== null;
+    const behind = connection.migrations === "outdated" || connection.migrations === "too_new";
+    const tone: Tone = !connection.configured ? "secondary" : !answered ? "danger" : behind ? "warning" : "success";
+    return {
+      key: connection.name,
+      label: t(`status.connection_name.${connection.name}`),
+      value: !connection.configured
+        ? t("vue.status.connection_none")
+        : !answered
+          ? t("vue.status.connection_unreachable")
+          : behind
+            ? t(`vue.status.migrations_${connection.migrations}`)
+            : t("vue.status.connection_reachable", { ms: format(Math.round((connection.seconds ?? 0) * 1000)) }),
+      target: connection.target,
+      tone,
+    };
+  }),
+);
+const connection = (key: string) => connections.value.find((item) => item.key === key);
 </script>
 
 <template>
@@ -239,6 +263,22 @@ const volumes = computed(() =>
             <template #value="{ item }">
               <code class="d-block">{{ item.key }}</code>
               {{ item.value }}
+            </template>
+          </KeyValueGrid>
+        </div>
+      </section>
+
+      <section v-if="connections.length > 0" aria-labelledby="connections-title" class="card">
+        <div class="card-header">
+          <h2 id="connections-title" class="card-title">
+            {{ t("vue.status.connections") }}
+          </h2>
+        </div>
+        <div class="card-body">
+          <KeyValueGrid :items="connections">
+            <template #value="{ item }">
+              <code v-if="connection(item.key)?.target" class="d-block">{{ connection(item.key)?.target }}</code>
+              <StatusBadge :tone="connection(item.key)?.tone ?? 'secondary'" :label="String(item.value)" dot />
             </template>
           </KeyValueGrid>
         </div>

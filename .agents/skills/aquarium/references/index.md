@@ -14,11 +14,11 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [closing-milestone.md](closing-milestone.md) | FIN | FIN-01–FIN-12 | together with `review.md`, `documentation.md`, `git-workflow.md` and `security.md` |
 | [git-workflow.md](git-workflow.md) | GIT | GIT-01–GIT-12 | when writing the plan, during the build and in the closing milestone |
 | [review.md](review.md) | REV | REV-01–REV-05 | at every milestone check and in the closing milestone |
-| [architecture.md](architecture.md) | ARC | ARC-01–ARC-12 | when writing the plan (module cut) and throughout the build |
+| [architecture.md](architecture.md) | ARC | ARC-01–ARC-14 | when writing the plan (module cut) and throughout the build |
 | [blocks.md](blocks.md) | BLK | BLK-01–BLK-05 | for the start round, discovery, the plan and the setup step |
 | [cli.md](cli.md) | CLI | CLI-01–CLI-11 | whenever a command is planned, added or changed |
 | [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change |
-| [interfaces.md](interfaces.md) | UI | UI-01–UI-18 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
+| [interfaces.md](interfaces.md) | UI | UI-01–UI-19 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
 | [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, the settings definition, a stored setting or an export is created or changed |
 | [persistence.md](persistence.md) | DAT | DAT-01–DAT-18 | when the program stores or processes data |
 | [backup.md](backup.md) | BAK | BAK-01–BAK-09 | when the `backup` block is kept (the default) and for the mandatory item `backup` |
@@ -30,7 +30,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 288 rules in 24 files.
+Total: 291 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -198,6 +198,8 @@ Total: 288 rules in 24 files.
 | ARC-10 | Errors at the entry point: message, error ID, exit code |
 | ARC-11 | Fixed exit codes |
 | ARC-12 | Repository layout |
+| ARC-13 | Entry points are thin; program functions come through the catalog |
+| ARC-14 | Engine and arms: one writer inside, two arms outside |
 
 ## Building blocks (BLK) – [blocks.md](blocks.md)
 
@@ -258,6 +260,7 @@ Total: 288 rules in 24 files.
 | UI-16 | Notifications: optional block, service provided by the user |
 | UI-17 | `/llms.txt` for every program |
 | UI-18 | HTTP API generated from the catalog |
+| UI-19 | Uploads and downloads only through `transfer` |
 
 ## Data formats (FMT) – [data-formats.md](data-formats.md)
 
@@ -294,7 +297,7 @@ Total: 288 rules in 24 files.
 | DAT-10 | Jobs: one queue, child processes, resumable |
 | DAT-11 | Parallelism: measure, don't assume |
 | DAT-12 | Protecting user data in mutating operations |
-| DAT-13 | External databases: drivers by license, connection and retry |
+| DAT-13 | External databases: the database arm with SQLAlchemy |
 | DAT-14 | SQLite at its best |
 | DAT-15 | Database first for the program's own information |
 | DAT-16 | Schedules |

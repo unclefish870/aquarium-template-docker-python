@@ -64,29 +64,42 @@ class CreateAccount:
     def __init__(self, store: AccountStore) -> None:
         self._store = store
 
-    def __call__(
+    def __call__(  # noqa: PLR0913 - the command's arguments, and `first` for the setup page
         self,
         name: str,
         password: str,
         *,
         admin: bool = False,
+        first: bool = False,
         requester: Requester,
         dry_run: bool = False,
     ) -> AccountReport:
         """Creates the account after checking its name and password.
 
+        Args:
+            name: The new account's name.
+            password: Its password.
+            admin: An administrator.
+            first: Only while no account exists: the first setup on the web page (PLN-05). The
+                catalog leaves it out, so neither the CLI nor the API can set it.
+            requester: Who asks.
+            dry_run: Only check.
+
         Raises:
             NotAllowedError: The requester is no administrator.
-            DomainError: The name is invalid or taken, or the password breaks the rules.
+            DomainError: The name is invalid or taken, the password breaks the rules, or with
+                `first` an account exists already (`accounts_exist`).
         """
         _admin_only(requester)
+        if first and self._store.accounts(limit=1):
+            raise DomainError("accounts_exist")
         name = checked_name(name)
         if self._store.get(name) is not None:
             raise DomainError("account_exists", user=name)
         self._store.check_password(name, password)
         if dry_run:
             return AccountReport(name, admin, changed=False)
-        created = self._store.create(name, password, admin=admin)
+        created = self._store.create(name, password, admin=admin, first=first)
         return AccountReport(created.name, created.admin, changed=True)
 
 

@@ -17,9 +17,6 @@ from django.contrib.auth import authenticate
 from django.contrib.auth import login as sign_in
 from django.contrib.auth import logout as sign_out
 from django.contrib.auth.models import AbstractUser
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
-from django.db import transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
 from django.shortcuts import resolve_url
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -33,11 +30,12 @@ from app.entrypoints.web.protection import code_matches
 from app.entrypoints.web.serve import forget_setup_code
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
-from app.kernel.errors import AppError
+from app.kernel.errors import AppError, DomainError
 from app.kernel.events import Event
 from app.kernel.requester import Requester
 from app.modules.accounts import (
     SIGN_OUT_KEY,
+    AccountReport,
     two_factor,  # aquarium:block two-factor
 )
 from app.modules.backup import BackupInfo, BackupList, RestoreReport
@@ -285,7 +283,7 @@ def enroll(request: HttpRequest) -> HttpResponseBase:
 # aquarium:end block two-factor
 def _setup_open(web: Site) -> RequestError | None:
     """Why the setup refuses: an account exists, or only the terminal creates the first one."""
-    if account_model().objects.exists():
+    if web.parts.accounts_exist():
         return RequestError(HTTPStatus.CONFLICT, "api_setup_done")
     mode = web.app.settings.web.password_setup
     if mode == "terminal":
@@ -345,44 +343,38 @@ def setup(request: HttpRequest) -> HttpResponseBase:
     refused = _setup_code(request, web, values)
     if refused is not None:
         return refused
-    account = account_model()(username=_text(values, "username").strip())
-    account.is_staff = account.is_superuser = True
-    refused_password = _new_password(account, _text(values, "password"))
-    if refused_password is not None:
-        field, problems = refused_password
-        return _wrong(HTTPStatus.BAD_REQUEST, " ".join(problems), field)
-    if not _save_first(account):
-        return refusal(web, RequestError(HTTPStatus.CONFLICT, "api_setup_done"))
+    try:
+        report = _first_account(web, values, dry_run=False)
+    except DomainError as error:
+        return _account_refused(web, error)
     web.setup_code = None
     forget_setup_code(web.app)
-    sign_in(request, account)
+    sign_in(request, account_model().objects.get(username=report.name))
     return _step("done", APP)
 
 
-def _new_password(account: AbstractUser, new: str) -> tuple[str, list[str]] | None:
-    """Sets `new` on the account, unsaved; returns the field and what speaks against it.
-
-    The name must be valid, the password pass Django's password rules, whose messages these are.
-    """
-    try:
-        account.full_clean(exclude=["password"])
-    except ValidationError as error:
-        return "username", list(error.messages)
-    try:
-        validate_password(new, account)
-    except ValidationError as error:
-        return "password", list(error.messages)
-    account.set_password(new)
-    return None
+def _first_account(web: Site, values: Values, *, dry_run: bool) -> AccountReport:
+    """`new user` from the catalog for the first administrator, only while none exists."""
+    return web.call(
+        AccountReport,
+        "new_user",
+        _text(values, "username"),
+        _text(values, "password"),
+        admin=True,
+        first=True,
+        dry_run=dry_run,
+        requester=SETUP,
+        confirmed=True,  # the setup's code, or the open first visit, stands for the confirmation
+    )
 
 
-def _save_first(account: AbstractUser) -> bool:
-    """Saves the first account; `False` if another browser was quicker."""
-    with transaction.atomic():
-        if account_model().objects.exists():
-            return False
-        account.save()
-    return True
+def _account_refused(web: Site, error: DomainError) -> JsonResponse:
+    """The setup's answer when `new user` refuses: the field to correct, or another was quicker."""
+    if error.message_key in {"accounts_exist", "account_exists"}:
+        return refusal(web, RequestError(HTTPStatus.CONFLICT, "api_setup_done"))
+    text, _ = web.failure(error)
+    field = "password" if error.message_key == "password_invalid" else "username"
+    return _wrong(HTTPStatus.BAD_REQUEST, text, field)
 
 
 @require_POST
@@ -393,25 +385,22 @@ def setup_check(request: HttpRequest) -> HttpResponseBase:
     closed = _setup_open(web)
     if closed is not None:
         return refusal(web, closed)
-    values = request_values(request, "POST")
-    name = values.get("username")
-    given = values.get("password")
-    problems: list[str] = []
     try:
-        account = account_model()(username=name.strip() if isinstance(name, str) else "")
-        validate_password(given if isinstance(given, str) else "", account)
-    except ValidationError as error:
-        problems = list(error.messages)
-    return _answer({"problems": problems})
+        _first_account(web, request_values(request, "POST"), dry_run=True)
+    except DomainError as error:
+        if error.message_key != "password_invalid":
+            return _account_refused(web, error)  # the page keeps the rules' sentence
+        problems = error.params.get("problems", ())
+        return _answer({"problems": list(problems) if isinstance(problems, tuple) else []})
+    return _answer({"problems": []})
 
 
 def backups(web: Site) -> tuple[BackupInfo, ...]:
     """The backups the setup can restore, newest first; none when they cannot be read."""
     try:
-        listing = web.app.actions["dir_backup"]()
+        return web.call(BackupList, "dir_backup").backups
     except AppError:
         return ()
-    return listing.backups if isinstance(listing, BackupList) else ()
 
 
 def other_keys(web: Site, names: Iterable[str]) -> dict[str, str]:
@@ -427,10 +416,10 @@ def other_keys(web: Site, names: Iterable[str]) -> dict[str, str]:
     found = {}
     for name in names:
         try:
-            preview = web.app.actions["restore"](name=name, dry_run=True, verify=False)
+            preview = web.call(RestoreReport, "restore", name=name, dry_run=True, verify=False)
         except AppError:
             continue
-        if isinstance(preview, RestoreReport) and preview.confirm_key:
+        if preview.confirm_key:
             found[name] = preview.signer
     return found
 

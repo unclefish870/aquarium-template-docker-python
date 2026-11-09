@@ -1,0 +1,75 @@
+# The values a user may set in a file .env beside compose.yaml: where the program keeps its volumes, its address and
+# port, its time zone. Read by the structural tests (tests/structure/test_environment.py); .env.example shows the same
+# list to the user. A value goes into .env only when it is harmless: never a password, token or key, they are Docker
+# secrets (SEC-05). The values reach Compose only, never the container as a file (no `env_file:`).
+#
+# Each entry: `help` says what it does, `type` how its value is checked (see the test), and either `default`, which
+# compose.yaml uses in `${NAME:-default}` and .env.example shows as `NAME=default`, or `example` for a variable of
+# Compose itself, which .env.example shows commented out as `# NAME=example`.
+
+[variable.TZ]
+help = "Time zone of the program, an IANA name such as Europe/Berlin"
+type = "timezone"
+default = "Etc/UTC"
+
+[variable.HOST_BIND]
+help = "Address of the host the web interface listens on; 0.0.0.0 makes it reachable from the network"
+type = "address"
+default = "127.0.0.1"
+
+[variable.HOST_PORT]
+help = "Port of the host for the web interface"
+type = "port"
+default = "8080"
+
+[variable.CONFIG_PATH]
+help = "The program's own data (/config): a Docker volume name or a folder on a local disk"
+type = "volume"
+default = "config"
+
+[variable.DATA_PATH]
+help = "The data volume (/data) with every backup: a Docker volume name or a folder, also on a NAS share"
+type = "volume"
+default = "data"
+
+[variable.COMPOSE_PROJECT_NAME]
+help = "Name of the Compose project, the prefix of containers and volumes; by default the folder's name"
+type = "project"
+example = "aquarium"
+# aquarium:begin block external-db
+
+[variable.COMPOSE_FILE]
+help = "With compose.database.yaml the program reads the password of its external database (.secrets/db_password)"
+type = "files"
+example = "compose.yaml:compose.database.yaml"
+
+[variable.COMPOSE_PROFILES]
+help = "postgres: a PostgreSQL server runs beside the program (needs COMPOSE_FILE above and DB_HOST=db)"
+type = "profiles"
+example = "postgres"
+
+[variable.DB_HOST]
+help = "Host of the program's own external database; empty: none, the database arm stays silent"
+type = "host"
+default = ""
+
+[variable.DB_PORT]
+help = "Port of the external database"
+type = "port"
+default = "5432"
+
+[variable.DB_NAME]
+help = "Name of the external database"
+type = "name"
+default = "aquarium"
+
+[variable.DB_USER]
+help = "User of the external database; the password is the Docker secret db_password"
+type = "name"
+default = "aquarium"
+
+[variable.DB_MIGRATE]
+help = "start: the program migrates its tables at every start; command: only `migrate external` does"
+type = "name"
+default = "start"
+# aquarium:end block external-db

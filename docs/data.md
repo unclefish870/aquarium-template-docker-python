@@ -16,6 +16,27 @@ tests check that the program keeps nothing anywhere else, that `data.folders` an
 a backup leaves out exactly what it says. A new place is added there first. A module keeps files on `/config` only in
 its own folder `program/<module>/`, with its own entry.
 
+<!-- aquarium:begin block external-db -->
+## The external database
+
+The program supports one kind of external database: **PostgreSQL** (SQLAlchemy's dialect `postgresql+psycopg`,
+tested against PostgreSQL 18). It holds working data in tables of the program's own, and it belongs to the program
+alone: a restore replaces everything in its schema. How to set it up: docs/operations.md, External database.
+
+- **Tables and revisions.** The modules' tables are SQLAlchemy models; each change of them is an Alembic revision in
+  `src/app/platform/external_db/migrations/versions/` (`scripts/external_migration.py` writes one from the models,
+  in the dev container). A revision only goes forward and widens first: a new column comes, the data move, and the old
+  column goes in a later version, so that the previous version still runs on the data until the update.
+- **Migrations.** At every start, after the program's own databases, the program brings the external database to the
+  revisions of its version (`external_db.migrate: start`, PostgreSQL migrates in one transaction); with `command`
+  only `migrate external` does it, and until then the commands that need the database fail with
+  `external_db_outdated`. A database from a newer version is refused.
+- **Away.** While the database cannot be reached, the program runs on: the status page, `status` and `/metrics` name
+  it, `health` stays healthy, and only the commands that need it fail (exit code `4`).
+- **A database another system owns** is only read, never migrated and never backed up; the program reads its tables
+  as they are.
+
+<!-- aquarium:end block external-db -->
 ### What /config holds
 
 Nothing the program keeps for itself grows without bound (DAT-17): the clean-up of the worker process, every ten
@@ -33,6 +54,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `program.tinydb` | the program's documents in TinyDB | bounded by its content: only the start, a migration or an administrator's command writes it | yes | <!-- aquarium:block tinydb -->
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
+| `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
 | `update/` | copies of the databases while an update migrates them, with the list of the databases that were there; removed when it is done, put back when it fails | during an update | no |
 | `update.partial/` | the copies while they are made; renamed to `update/` once complete, removed at the next start if a stop cut it off | while copying | no |
 | `update.failed` | the two versions and the backup of a failed update, so that trying it again does not back up again | until an update succeeds | no |

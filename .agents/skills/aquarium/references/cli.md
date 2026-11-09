@@ -109,6 +109,7 @@ Linux background.
 | `undo` | – | reverse the recorded changes of a job (data protection, DAT-12) |
 | `import`, `export` | – | take data in from outside; give data out |
 | `dump` | – | write a database as CSV |
+| `migrate` | – | bring a database outside `/config` to the revisions of this version (`migrate external`, DAT-13) |
 | `health`, `status` | Linux/Docker | state for the health check (exit code and a short line only); overview like the status page |
 | `serve`, `shell`, `mcp`, `manage` | – | web server, interactive shell, MCP server, Django's maintenance commands (UI-04) |
 

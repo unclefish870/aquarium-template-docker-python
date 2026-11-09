@@ -76,6 +76,103 @@ describe("the status page", () => {
     expect(wrapper.find(".badge.bg-warning-lt").text()).toBe("stage 2");
   });
 
+  it("shows the connections to services outside the program only when there are any", async () => {
+    const { wrapper } = await mountApp("/");
+    expect(wrapper.find("#connections-title").exists()).toBe(false);
+  });
+
+  // aquarium:begin block external-db
+  it("names the external database and how fast it answered", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        connections: [
+          {
+            name: "external_db",
+            target: "aquarium on db:5432",
+            configured: true,
+            reachable: true,
+            seconds: 0.0042,
+            migrations: "current",
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#connections-title").element.closest(".card");
+    expect(card?.textContent).toContain("External database");
+    expect(card?.textContent).toContain("aquarium on db:5432");
+    expect(card?.querySelector(".badge.bg-success-lt")?.textContent).toContain("reachable, 4 ms");
+  });
+
+  it("marks a connection that does not answer", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        connections: [
+          {
+            name: "external_db",
+            target: "aquarium on db:5432",
+            configured: true,
+            reachable: false,
+            seconds: null,
+            migrations: null,
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#connections-title").element.closest(".card");
+    expect(card?.querySelector(".badge.bg-danger-lt")?.textContent).toContain("not reachable");
+  });
+
+  it("warns when the tables of the external database lack migrations", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        connections: [
+          {
+            name: "external_db",
+            target: "aquarium on db:5432",
+            configured: true,
+            reachable: true,
+            seconds: 0.003,
+            migrations: "outdated",
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#connections-title").element.closest(".card");
+    expect(card?.querySelector(".badge.bg-warning-lt")?.textContent).toContain(
+      "lacks migrations: migrate external",
+    );
+    expect(card?.querySelector(".badge.bg-success-lt")).toBeNull();
+  });
+
+  it("says when the program has no external database", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        connections: [
+          {
+            name: "external_db",
+            target: null,
+            configured: false,
+            reachable: null,
+            seconds: null,
+            migrations: null,
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#connections-title").element.closest(".card");
+    expect(card?.textContent).toContain("none set up");
+    expect(card?.querySelector("code")).toBeNull();
+  });
+  // aquarium:end block external-db
+
   it("shows an empty state, not a blank space, when no job runs", async () => {
     const { wrapper } = await mountApp("/");
     expect(wrapper.find(".empty .empty-title").text()).toBe("No job runs or waits.");
@@ -286,6 +383,9 @@ describe("the backups", () => {
       signer: "3f2a 91bc",
       other_key: false,
       confirm_key: false,
+      external: false,
+      external_database: null,
+      external_tables: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -317,6 +417,68 @@ describe("the backups", () => {
     ]);
   });
 
+  it("with the external database offer to leave it as it is, and only then", async () => {
+    const preview: RestoreReport = {
+      schema_version: 1,
+      name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
+      version: "1.2.3",
+      created: "2026-10-29T02:00:00+00:00",
+      files: ["core.sqlite"],
+      replaced: [],
+      safety_backup: null,
+      restored: false,
+      signer: "3f2a 91bc",
+      other_key: false,
+      confirm_key: false,
+      external: true,
+      external_database: "aquarium on db:5432",
+      external_tables: ["ledger", "note"],
+    };
+    const restores: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/restore", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        restores.push(body);
+        return body.dry_run === true
+          ? HttpResponse.json(preview)
+          : HttpResponse.json({ schema_version: 1, job: 12 }, { status: 202 });
+      }),
+    );
+    const option = () => document.querySelector<HTMLInputElement>(".modal input[type=checkbox]");
+    const { wrapper } = await mountApp("/backups");
+    await button(wrapper, "Restore …")?.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() =>
+      expect(dialogText()).toContain(
+        "replaces the external database aquarium on db:5432: 2 tables",
+      ),
+    );
+    expect(dialogText()).toContain("leave the external database as it is");
+    (await dialogButton("Restore now")).click();
+    await vi.waitFor(() => expect(restores).toHaveLength(2));
+    expect(restores[1]).toEqual({ name: preview.name, confirm: true }); // both parts by default
+
+    await button(wrapper, "Restore …")?.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() => expect(option()).not.toBeNull());
+    option()?.click();
+    (await dialogButton("Restore now")).click();
+    await vi.waitFor(() => expect(restores).toHaveLength(4));
+    expect(restores[3]).toEqual({ name: preview.name, confirm: true, internal_only: true });
+
+    preview.external = false;
+    preview.external_database = null;
+    preview.external_tables = [];
+    await button(wrapper, "Restore …")?.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() =>
+      expect(dialogText()).toContain("A backup of the current state is made first."),
+    );
+    expect(option()).toBeNull(); // no such part: nothing to leave out
+    expect(dialogText()).not.toContain("external database");
+    (await dialogButton("Cancel")).click();
+  });
+
   it("with strict, show another key's fingerprint in the preview, and the confirmation confirms it", async () => {
     const preview: RestoreReport = {
       schema_version: 1,
@@ -330,6 +492,9 @@ describe("the backups", () => {
       signer: "3f2a 91bc",
       other_key: true,
       confirm_key: true,
+      external: false,
+      external_database: null,
+      external_tables: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -363,6 +528,9 @@ describe("the backups", () => {
       signer: "3f2a 91bc",
       other_key: true,
       confirm_key: false,
+      external: false,
+      external_database: null,
+      external_tables: [],
     };
     const restores: Record<string, unknown>[] = [];
     server.use(

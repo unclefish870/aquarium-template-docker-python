@@ -3,6 +3,7 @@
 import logging
 import time
 from collections.abc import Callable, Collection
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 
 from app.kernel.errors import AdapterError, AppError
@@ -11,6 +12,8 @@ from app.kernel.program import ProgramInfo
 from app.modules.backup.application.ports.backup_ports import (
     ArchiveStore,
     DataSource,
+    ExternalData,
+    ExternalSnapshot,
     Snapshot,
 )
 from app.modules.backup.domain.archive import (
@@ -32,7 +35,11 @@ class CreateBackup:
     """Backs up everything the program owns on /config into one archive in /data/backups.
 
     The archive is made whole on /config, then delivered; while /data cannot be reached it waits
-    there, the report says so, and the clean-up of old archives waits too.
+    there, the report says so, and the clean-up of old archives waits too. A program with its own
+    external database backs it up in the same archive, as its second part (BAK-02): exported after
+    the files of /config, since a unit of work writes its business data before the core, so that
+    the export never lacks what the copy of the core refers to. Without the database at hand the
+    backup fails; the backup before an update too, which then waits for it.
 
     Args:
         source: The data.
@@ -41,6 +48,7 @@ class CreateBackup:
         keep: How many of the newest backups the clean-up keeps (`backup.keep`).
         now: The current time, in UTC.
         encrypted: Whether the archives are encrypted (BAK-07).
+        external: The program's own external database; `None` without the database arm.
     """
 
     def __init__(  # noqa: PLR0913 - the parts of one backup, all needed
@@ -52,6 +60,7 @@ class CreateBackup:
         now: Callable[[], datetime],
         *,
         encrypted: bool = False,
+        external: ExternalData | None = None,
     ) -> None:
         self._source = source
         self._archives = archives
@@ -59,6 +68,7 @@ class CreateBackup:
         self._keep = keep
         self._now = now
         self._encrypted = encrypted
+        self._external = external
 
     def __call__(
         self,
@@ -67,6 +77,7 @@ class CreateBackup:
         reason: Reason = "manual",
         protect: Collection[str] = (),
         version: str | None = None,
+        internal_only: bool = False,
     ) -> BackupReport:
         """Runs `backup`; also used before a migration and before a restore.
 
@@ -77,6 +88,8 @@ class CreateBackup:
             version: The version the data belongs to when it is not this program's: before an
                 update the previous one, so that going back finds its backup by name (BAK-03).
                 Unknown or no version name: this program's.
+            internal_only: Leave the external database out, for the safety backup of a restore
+                that leaves it as it is.
 
         Returns:
             The new archive and the old ones removed.
@@ -89,17 +102,24 @@ class CreateBackup:
             version = self._program.version
         created, name = self._free_name(version)
         removed = tuple(old for old in self._expired(extra=(name, created)) if old not in protect)
+        external = self._external
+        if external is not None and (internal_only or not external.present):
+            external = None
         count, size = self._source.size()
-        if dry_run:
-            return BackupReport(name, size, count, removed, created=False)
         started = time.monotonic()
         try:
+            if external is not None:  # a database that cannot be reached fails the backup now
+                size += external.size()
+            if dry_run:
+                return BackupReport(name, size, count, removed, created=False)
             # The snapshot and the archive both on /config, before the archive is delivered.
             self._archives.ensure_space(2 * size)
-            with self._source.snapshot() as snapshot:
+            with ExitStack() as stack:
+                snapshot = stack.enter_context(self._source.snapshot())
+                exported = None if external is None else stack.enter_context(external.export())
                 chosen = name
                 created, name, manifest, size = self._write(
-                    snapshot, version, reason, created, name
+                    (snapshot, exported), version, reason, created, name
                 )
                 if name != chosen:  # the clean-up counts the archive under its new name
                     removed = tuple(
@@ -110,11 +130,14 @@ class CreateBackup:
                 for old in removed:
                     self._archives.delete(old)
         except AppError as error:
+            if dry_run:  # nothing was attempted
+                raise
             logger.error(
                 Event.BACKUP_FAILED,
                 extra={"backup": name, "reason": reason, "error": error.message_key},
             )
             raise
+        tables = None if manifest.external is None else len(manifest.external.tables)
         logger.info(
             Event.BACKUP_CREATED,
             extra={
@@ -125,7 +148,8 @@ class CreateBackup:
                 "removed": len(removed) if delivered else 0,
                 "waiting": not delivered,
                 "ms": round((time.monotonic() - started) * 1000),
-            },
+            }
+            | ({} if tables is None else {"external_tables": tables}),
         )
         return BackupReport(
             name,
@@ -134,29 +158,51 @@ class CreateBackup:
             removed if delivered else (),
             created=True,
             waiting=not delivered,
+            external_tables=tables,
         )
 
     def _write(
-        self, snapshot: Snapshot, version: str, reason: Reason, created: datetime, name: str
+        self,
+        parts: tuple[Snapshot, ExternalSnapshot | None],
+        version: str,
+        reason: Reason,
+        created: datetime,
+        name: str,
     ) -> tuple[datetime, str, Manifest, int]:
         """Writes the archive; under the next free second if another backup took the name.
 
         Two backups of the same second may choose the same name before either is written
         (BAK-03); the second then puts the same copy under the next free one.
 
+        Args:
+            parts: The copy of /config, and the export of the external database if there is one.
+            version: The version the data belongs to.
+            reason: Why the backup is made.
+            created: The time of its name.
+            name: Its name.
+
         Returns:
             The time and name it was written under, its manifest and its size.
         """
+        snapshot, exported = parts
+        external = None if exported is None else exported.part
+        folder = None if exported is None else exported.folder
         for attempt in range(_NAME_TRIES):
             manifest = Manifest(
-                self._program.name, version, created, reason, snapshot.schemas, snapshot.files
+                self._program.name,
+                version,
+                created,
+                reason,
+                snapshot.schemas,
+                snapshot.files,
+                external,
             )
             try:
                 return (
                     created,
                     name,
                     manifest,
-                    self._archives.write(name, manifest, snapshot.folder),
+                    self._archives.write(name, manifest, snapshot.folder, folder),
                 )
             except AdapterError as error:
                 if error.message_key != "backup_exists" or attempt + 1 == _NAME_TRIES:

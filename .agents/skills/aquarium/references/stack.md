@@ -56,6 +56,11 @@ a visible part a section in the workbench (UI-12).
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
 | Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM, migrations per app (DAT-04, DAT-14) | the program's own information first in the database | base |
+| Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
+| Working files | the file arm (`platform/file_arm/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
+| External database | SQLAlchemy 2 (ORM for the own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/external_db/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
+| Retries on the way out | `stamina` (file arm, database arm) | growing waits with a limit, then an error after ARC-09 | base |
+| Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
 | Caches | Django's cache framework: `LocMemCache` per process, a SQLite file in `/tmp` per container, JSON files in `/config/cache` (DAT-18) | copies only, never pickled; kept current by versions | base |
 | Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | building block `tinydb` |
 | Reference data | reference database from CSV seeds (DAT-09) | – | building block `reference-db` |

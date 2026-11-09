@@ -74,12 +74,24 @@ def test_a_name_is_taken_once(store: tuple[AccountStore, SignIn]) -> None:
     assert taken.value.message_key == "account_exists"
 
 
+def test_the_first_account_is_created_only_while_none_exists(
+    store: tuple[AccountStore, SignIn],
+) -> None:
+    accounts, _ = store
+    assert accounts.create("anna", "a long phrase for anna", admin=True, first=True).admin
+    with pytest.raises(DomainError) as refused:
+        accounts.create("ben", "a long phrase for ben", admin=True, first=True)
+    assert refused.value.message_key == "accounts_exist"
+    assert [a.name for a in accounts.accounts()] == ["anna"]
+
+
 @pytest.mark.parametrize("password", ["short", "anna"])
 def test_weak_passwords_are_refused(store: tuple[AccountStore, SignIn], password: str) -> None:
     accounts, _ = store
     with pytest.raises(DomainError) as refused:
         accounts.check_password("anna", password)
     assert refused.value.message_key == "password_invalid"
+    assert refused.value.params["problems"]  # each reason, for the setup page's list
     accounts.check_password("anna", "a long phrase for anna")
 
 

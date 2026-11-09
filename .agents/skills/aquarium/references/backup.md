@@ -15,8 +15,8 @@ by default five), which runs after each backup without asking (CLI-07) and never
 back. The backup before an update and before migrations (DAT-04) uses the
 same function.
 SQLite databases are copied with SQLite's online backup API and checked with `integrity_check` (DAT-14). In the Vue
-app the backups page (administrators only) offers the same functions, and the status page shows the last backup and
-where it went (UI-13).
+app the backups page (administrators only) offers the same functions and uploads and downloads backups through the
+module `transfer` (STK-02), and the status page shows the last backup and where it went (UI-13).
 
 **Why.** Users of self-hosted programs rarely plan backups until they need one. A built-in, tested backup with a safe
 restore is the cheapest insurance a program can offer.
@@ -35,13 +35,19 @@ removing it also removes the backup before migrations.
 - SQLite databases, as a consistent snapshot through the SQLite backup API,
 - TinyDB files,
 - settings, job status and login data (they live in the databases),
-- generated keys stored on `/config`.
+- generated keys stored on `/config`, except the key that signs the backups (BAK-03),
+- with an external database of the program's own (DAT-13), that database as the **second part**: every table of the
+  program's models, its sequences and its Alembic revisions, read in one transaction `REPEATABLE READ, READ ONLY`, so
+  that all tables come from the same moment, as JSON lines in `external/` of the archive and listed in the manifest.
+  Only PostgreSQL. The database belongs to the program alone: a restore replaces everything in its schema. Not
+  covered, and named in `docs/backup.md`: tables without a primary key keep no order, a foreign key on its own table
+  or a cycle of them needs `DEFERRABLE`, types of extensions and large objects.
 
 Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
 `/config/cache`, whatever `backup.exclude` says (DAT-18; a restore leaves it alone too), the read-only reference
 database (it ships with the program), the record of which data volume the config volume belongs to (it belongs to the installation,
 CTR-13), the folders of a running or failed update (DAT-04; restored, they would put their old copies over the restored
-databases at the next start, so a restore leaves them alone too), the working data on `/data` and external data (BAK-08). A backup and a `dump` (DAT-06) stay separate.
+databases at the next start, so a restore leaves them alone too), the working data on `/data`, external paths and foreign databases (BAK-08). A backup and a `dump` (DAT-06) stay separate.
 
 **Why.** A restore must bring back a working program, not just its data files. Copying a live SQLite file can capture
 a half-written transaction; the backup API cannot.
@@ -64,8 +70,21 @@ restore, takes the next free second. It contains:
 - `manifest.json`: program name, the version the data belongs to, creation time (UTC), the reason (`manual`,
   `scheduled`, `update`, `migration`, `restore`), the schema version of every database, and every file with size and
   SHA-256,
-- `SHA256SUMS`, so that the archive can be checked without the program (`sha256sum -c`),
+- `SHA256SUMS`, so that the archive can be checked without the program (`sha256sum -c`); it covers `manifest.json` too,
+- `SHA256SUMS.sig`, the Ed25519 signature of `SHA256SUMS`, and `backup_signing.pub`, the public key that checks it,
 - the backed-up files.
+
+**Signature.** The private key is made at the first start in `/config/keys/backup_signing.key` (`0640`, like the web's
+secret key) and is never backed up and never on the data volume: in an unencrypted archive on the NAS, anyone who can
+read the share could sign a changed one. As the Docker secret `backup_signing_key` it survives the loss of `/config`.
+Every read of an archive checks the signature and the checksums; a missing or wrong signature is a damaged archive
+(exit code 5). The key's **fingerprint** (SHA-256 of the public key, in groups) is shown by `status`, the status page and
+the setup page, and `docs/backup.md` names the `openssl` commands that check an archive without the program. An archive
+another key signed (a new installation after the loss of `/config`, or a stranger) is handled by
+`backup.signature`: `soft` (the default) restores it after the safety copy and warns (`backup_other_key`, a
+notification); `strict` asks for its fingerprint first (the preview in the terminal, `--signed-by <fingerprint>` for
+scripts, a check box on the setup page) and, with the key as a Docker secret, refuses it unless `--signed-by` names it.
+No setting locks a user out: a refusal names the way to restore.
 
 `manifest.json` and `SHA256SUMS` are generated from the same data; a test checks they agree. `manifest.json` is a
 listed format exception (FMT-03). `verify` reads every file against its checksum and keeps the result in the file
@@ -78,7 +97,9 @@ with standard tools, even when the program is gone. Both follow established prac
 Paperless). Named after the version of its data, the backup before an update shows which version to go back to.
 
 **Rejected alternatives.** "A database dump as the backup": loses non-database files and schema information. "A
-proprietary archive format": unreadable without the program.
+proprietary archive format": unreadable without the program. "Checksums without a signature": anyone who can write to
+the share can change an archive and its checksums together. "The signing key in the backup": it would travel with the
+archives it is meant to protect.
 
 **Applies when.** Always.
 
@@ -96,6 +117,13 @@ proprietary archive format": unreadable without the program.
 6. migrates backups from older versions afterwards (DAT-04) and refuses backups from newer versions (exit code 6),
 7. raises every counter of the table `version` by a random amount, so that no process keeps a cached value of the data
    before (DAT-18); the web workers and the worker process open the restored file at their next use (DAT-14).
+
+The archive is taken into `/config/inbox/` first, through the file arm from `/data/backups`, from anywhere in `/data`
+or an external path (`restore --from <file>`), from the standard input (`restore -`, with `--yes` or `--dry-run`) or as
+an upload through `transfer` (the backups page, the setup page); its signature and every checksum are checked there
+before anything changes (BAK-03). With an external database both parts are restored together, since the database's
+revisions must fit the program's; `--internal-only` (also in the API and on the backups page) restores `/config` alone,
+for when the database cannot be reached.
 
 A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
 computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
@@ -117,8 +145,12 @@ terminal": the users who need it most are the ones without a terminal at hand.
 ## BAK-05 Backup location and the same-disk warning
 
 **Rule.** Every backup goes to the fixed folder `backups/` of the data volume `/data`, which may be a NAS share
-(CTR-13): every archive is written as a temporary file, renamed when complete, and its checksum is read back. Only the
-backup function writes there; no other command may (SEC-03). The assistant recommends placing `/data` on another
+(CTR-13). It is made whole on `/config` first, in the outbox `/config/outbox/backups/` (snapshot, archive, signature,
+with a check of the free space); then the file arm copies it to `/data/backups` as a part file, renames it when
+complete and reads its checksum back. The newest delivered backup stays in the outbox as the one local copy, for a
+restore while `/data` is away. If `/data` cannot be reached, the backup waits in the outbox: `backup`, `dir backup`,
+`status` and the status page say so, the worker delivers it once `/data` is back, and the clean-up waits too. Only the
+backup function writes to `backups/`; no other command may (SEC-03). The assistant recommends placing `/data` on another
 disk or a NAS share, and warns if it is on the same disk as `/config`. Where the program can detect that both volumes
 are on the same device, it shows the warning on the status page and in `status`.
 
@@ -153,7 +185,7 @@ so the schedule belongs inside it.
 
 **Rule.** For personal, financial or health data the assistant recommends encrypting backups; the user decides. The
 `backup-encryption` block encrypts the archive with AES-GCM through `cryptography`; the password comes from a Docker
-secret (SEC-05). `verify` and `restore` of an encrypted backup need the same password. The documentation states that a
+secret (SEC-05). The archive is signed first, then encrypted (BAK-03). `verify` and `restore` of an encrypted backup need the same password. The documentation states that a
 lost password means a lost backup.
 
 **Why.** Backups often leave the protected system (NAS share, cloud). Encryption keeps sensitive data safe there.
@@ -167,10 +199,10 @@ unencrypted backup of harmless data. "Password in YAML": it would sit next to th
 
 ## BAK-08 Backing up external data is always offered
 
-**Rule.** If the program processes data in an external system (DAT-01), for example a PostgreSQL database, the
-assistant always offers a backup of that data too, and the user decides how: through the program (for example with the
-database's own dump tool as a bundled tool, called through a tool adapter) or through the external system's own
-backup.
+**Rule.** The program's own external database is part of every backup (BAK-02). For the other data outside the
+program, the working data on `/data`, external paths and foreign databases (DAT-01), the assistant always offers a
+backup too, and the user decides how: through the program (for example with a tool of the external system, called
+through a tool adapter) or through the external system's own backup. The plan records the answer (PLN-05).
 
 **Why.** The program's own backup is worthless if the data it processes is gone. Users assume "backup" covers
 everything unless they are told otherwise.
@@ -184,8 +216,9 @@ everything unless they are told otherwise.
 ## BAK-09 Backup tests
 
 **Rule.** Tests cover: the round trip (backup, restore, identical state), error cases (damaged archive, wrong
-checksum, wrong password, newer version, running jobs, full disk), property-based tests for the manifest (QUA-12), and
-an end-to-end test in the container with real volumes.
+checksum, missing or wrong signature, another key in both modes, wrong password, newer version, running jobs, full
+disk, `/data` away), property-based tests for the manifest (QUA-12), and end-to-end tests in the container with real
+volumes; with an external database, the round trip of both parts against a real PostgreSQL (`tests/e2e/database`).
 
 **Why.** An untested backup is a hope, not a backup. The error cases are where restores fail in practice.
 

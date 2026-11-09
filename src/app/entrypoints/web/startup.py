@@ -82,13 +82,6 @@ def clear_expired_sessions() -> int:
     return removed
 
 
-def accounts_exist() -> bool:
-    """Tells whether any account exists."""
-    from app.entrypoints.web.accounts import account_model  # noqa: PLC0415 - after setup
-
-    return account_model().objects.exists()
-
-
 def manage(program: str, arguments: Sequence[str], terminal: Terminal) -> ExitCode:
     """Runs a Django administration command with the terminal's streams.
 

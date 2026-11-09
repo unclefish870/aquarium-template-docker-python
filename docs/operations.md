@@ -65,7 +65,8 @@ allowed folders, is no program error: its message explains what to change, witho
 | `update_failed_mode` | critical | `serve` answers every request with 503 and the failed update until it is stopped |
 | `log_files_unavailable` | warning | the log files could not be opened; the program logs to stderr only (`reason`) |
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
-| `migration_applied` | info | a database migration was applied: `database`, and `migration` (Django's, `<app>.<name>`) or `version` (the reference database's) | |
+| `migration_applied` | info | a database migration was applied: `database`, and `migration` (Django's, `<app>.<name>`; the external database's revision, `0001`) or `version` (the reference database's) | |
+| `external_db_not_migrated` | warning | the start could not migrate the external database (`database`), which is `unavailable` or `too_new`; the program goes on, the commands that need it fail | <!-- aquarium:block external-db --> |
 | `account_deleted` | info | an account was deleted with `del user`: `user`, `signed_out` | |
 | `two_factor_enabled` | info | an account switched its second factor on: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
@@ -88,6 +89,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `job_started` | info | the job process of an item job started on its items: `job`, `task` | |
 | `job_finished` | info | a job ended: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | |
 | `job_item_failed` | warning | an item of a job failed and the job went on: `item`, `error`; unexpected errors at level error with `error_id` | |
+| `job_end_not_recorded` | warning | a finished job's task could not record its end (`task`, `error`), for example its database was away; the job stays finished; unexpected errors at level error with `error_id` | |
 | `job_stop_requested` | info | `stop job` asked a job to stop | |
 | `job_time_limit` | warning | a job ran longer than the time limit of its command and is stopped: `job`, `seconds` | |
 | `job_retry` | warning | a job failed with exit code 4 and is tried again after a pause: `job`, `command`, `attempt`, `seconds`, `error`, `error_id` | |
@@ -196,10 +198,43 @@ times over: the snapshot, the new archive and the local copy, less after compres
 first and stops with `config_volume_full` before it copies anything. While `/data` cannot be reached, a backup waits in
 the outbox (`outbox_waiting`) and the worker delivers it as soon as `/data` is back.
 
+<!-- aquarium:begin block external-db -->
+## External database
+
+The program's own external database (docs/data.md) is switched on in `.env` (copy `.env.example`):
+
+- **With the PostgreSQL server of `compose.database.yaml`:** `COMPOSE_FILE=compose.yaml:compose.database.yaml`,
+  `COMPOSE_PROFILES=postgres`, `DB_HOST=db`; `DB_NAME` and `DB_USER` name the database and its account, which the
+  server creates at its first start. The server runs with the program, without a published port, in a network of its
+  own, and keeps its data in the volume `database`.
+- **With a server you already run:** only `COMPOSE_FILE=compose.yaml:compose.database.yaml` and `DB_HOST`, `DB_PORT`,
+  `DB_NAME`, `DB_USER` of that server. Give the program an account of its own that owns its database, never a
+  superuser.
+
+The program migrates its tables at every start. With `DB_MIGRATE=command` it leaves that to an administrator's
+`migrate external` and refuses to work on tables of an older version until then.
+
+The password is the Docker secret `db_password`, never a value of `.env`: write it into `.secrets/db_password`. Docker
+mounts it as it is, so the file must be readable for the containers (`chmod 644`) and the folder `.secrets/` closed to
+other users of the host (`chmod 700`). On Unraid and in Portainer, where `.env` and Compose files are not used, set the
+same variables in the container's template or stack and the secret as a file below `/run/secrets` (docs/configuration.md,
+Secrets).
+
+Each process of the program (the web workers, the worker process, every job process) keeps up to
+`external_db.pool_size` connections open and opens up to `external_db.max_overflow` more for a moment. All of them
+together may reach processes × (`pool_size` + `max_overflow`); keep that below the server's `max_connections`
+(PostgreSQL: 100 by default), with room for other clients.
+
+While the database cannot be reached, the program runs on: `status`, the status page and `/metrics` name it, `health`
+stays healthy, and only the commands that need it fail (`external_db_unavailable`, exit code `4`). A backup needs it
+(docs/backup.md): start the database before an update, so that the backup before the update can export it. Each
+backup also needs room on `/config` for the export of the database's tables.
+
+<!-- aquarium:end block external-db -->
 ## Updates
 
 A new image starts on the config volume of the previous version: the program backs up first, then migrates (docs/backup.md,
-event `update_started`). If a migration fails, the databases are put back as they were (`update_rolled_back`, which
+event `update_started`); the external database is migrated last, under the same guard (docs/data.md). If a migration fails, the databases are put back as they were (`update_rolled_back`, which
 notifies), and `serve` keeps running in an emergency mode (`update_failed_mode`): every request gets 503 with a page
 that names both versions and the backup, `health` reports unhealthy, and every command stops with exit code `6`. Put
 the previous image back; its data is unchanged.
@@ -217,7 +252,7 @@ The container runs it as its Docker `HEALTHCHECK`. `/health` in the web runs the
 
 ## Status
 
-`status` shows version, platform, language, whether log files are on, and the free space of `/config` and `/data`.
+`status` shows version, platform, language, whether log files are on, and the free space of `/config`, `/data` and each external path.
 It warns when `/data`, which holds the backups, is on the same disk as `/config`, and shows what `/config` holds, largest first. Then the web server: the usable cores and the CPU quota,
 the web workers now and by the cores (2 to 4), the threads per worker at most and of all workers now, the memory in
 use against the limit with its pressure, and the stage of the memory emergency mode. Without `serve` it shows what

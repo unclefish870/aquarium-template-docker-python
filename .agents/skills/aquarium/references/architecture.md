@@ -18,8 +18,9 @@ application/   use_cases/ + ports/         use cases and the Protocols they need
 adapters/      persistence/ tools/ ...     implement the ports
 ```
 
-The driving side is shared by all modules: `entrypoints/` (CLI, shell, web, MCP) call use cases. `bootstrap.py` is the
-composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the use cases and hands
+The driving side is shared by all modules: `entrypoints/` (CLI, shell, web, MCP) call use cases through the catalog
+and stay thin (ARC-13). The driven side reaches data only through the writer of `/config` and the two arms (ARC-14).
+`bootstrap.py` is the composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the use cases and hands
 the result to the entry point. Only `bootstrap.py` knows every part.
 
 The program runs in several processes (UI-02, CTR-15). No state that must hold for all users lives in a process's
@@ -101,11 +102,11 @@ nobody notices until a change breaks a distant module.
 | `app.modules.<m>.application` | its own `domain`, `app.kernel`, the public interface of declared modules |
 | `app.modules.<m>.adapters` | its own `application.ports` and `domain`, `app.kernel`, `app.platform`, third-party libraries |
 | `app.catalog` | `app.kernel`, the public interfaces of the modules |
-| `app.entrypoints.*` | `app.catalog`, `app.kernel`, `app.platform`, the public interfaces of the modules |
+| `app.entrypoints.*` | `app.catalog`, `app.kernel`, `app.platform`, from the public interfaces of the modules only what a use case returns (ARC-13) |
 | `app.bootstrap` | everything |
 
-Each building block brings its own contracts (BLK-03). A structural test keeps Django and SQLAlchemy in the adapters,
-the platform and the entry points (DAT-14). A contract is never weakened to make a gate green (AUT-08).
+Each building block brings its own contracts (BLK-03). Structural tests keep Django and SQLAlchemy in the adapters,
+the platform and the entry points (DAT-14), and each tool of the arms in its arm (ARC-14). A contract is never weakened to make a gate green (AUT-08).
 
 **Why.** Rules that are only written down are broken under time pressure. A red gate is not.
 
@@ -245,7 +246,8 @@ every program would need its own handling.
 src/app/
   bootstrap.py              composition root
   kernel/                   errors, exit codes, log events, Settings, AppPaths
-  platform/                 config loaders, logging, i18n, secrets reader, system services
+  platform/                 config loaders, logging, i18n, secrets reader, system services, the writer of /config,
+                            the file arm (file_arm/) and the database arm (external_db/, ARC-14)
   catalog/                  command catalog (CLI-02)
   entrypoints/              cli/ shell/ web/ (Django, API, serve) mcp/
   modules/<name>/           domain/ application/ adapters/
@@ -281,3 +283,79 @@ would mix. "Configurable program paths": every tool and test would need to read 
 mounted at `/data`, not the path (CTR-13).
 
 **Applies when.** Always.
+
+---
+
+## ARC-13 Entry points are thin; program functions come through the catalog
+
+**Rule.** An entry point (Django view, API handler, CLI, shell, MCP tool, job, schedule) does four things: it takes the
+input, calls a use case through the catalog, shows the result and translates errors (ARC-10). Everything else is the
+module's: the business checks in the domain, the work in the use case (`application/use_cases/`, the name stays "use
+case", there is no `services.py`, ARC-08). Django forms and serializers check only the form of the input; templates and
+Vue pages call no logic, they show what the use case returned.
+
+A program function is always a use case and a catalog command (CLI-02), never a route or a view of its own: `urls.py`
+makes one address per catalog command (UI-18), and the CLI, the HTTP API and MCP follow from the same entry, so the
+interfaces stay equal (CLI-01). Every call goes through `perform` (`Site.call`, `call_command`), which writes the audit
+log (LOG-14). Structural tests (`tests/structure/test_entry_points.py`, each with its counterproof) enforce it:
+
+| Check | What it refuses |
+| --- | --- |
+| Fixed routes | any route besides the template's and the catalog's, and URL configurations elsewhere |
+| Only results from modules | importing a use case, a store or a function from a module: entry points take dataclasses, enums, errors, protocols and constants |
+| Calls through `perform` | `app.actions` outside the one function of each call path, also kept in a variable first |
+| Fixed web parts | any field of `WebParts` besides the template's |
+| No parsing or calculating | `csv`, `decimal`, `fractions`, `statistics`, `sqlalchemy` and the libraries the project adds under `[tool.app.entry_points]` in `pyproject.toml` |
+
+The template names its exceptions in the tests, each with its reason. Imported from their module: uploads and
+downloads in pieces (module `transfer`), the job process and the clock (module `jobs`). Handed in by `bootstrap.py` as
+the fixed fields of `WebParts`: the sign-in (Django's session, the second factor, the password confirmation, whether an
+account exists) and the process infrastructure (clock, upkeep, metrics, call limit). A program adds none, neither an
+import nor a field; the library the program parses with goes into the list of forbidden imports. `re`, `json` and `math` stay allowed for the
+form of input and output, never for the program's own work.
+
+**Why.** Logic in a view is bound to one interface: the CLI, the API and MCP lack it, its tests need a browser, and the
+next variant of the program (other pages, a worker, another interface) has to write it again. A use case behind the
+catalog is reached by every interface at once and tested without any.
+
+**Rejected alternatives.** "Stricter complexity limits for the entry points": they warn late and are dodged with helper
+functions in the same file; a function that has no route cannot hold logic at all. "A `services.py` beside the views":
+a second pattern for the use case (ARC-08). "Write the rule down and trust the review": an agent under time pressure
+puts the parser where the request arrives.
+
+**Applies when.** Always.
+
+---
+
+## ARC-14 Engine and arms: one writer inside, two arms outside
+
+**Rule.** The program has an engine and two arms, and no other way to data:
+
+| Part | Where | Tool | Only here |
+| --- | --- | --- | --- |
+| Engine | `/config` | Django's ORM for `core.sqlite` and `program.sqlite`, `ConfigFiles` (`platform/config_files.py`) for every other file | the program's own data (DAT-01, DAT-05) |
+| File arm | `/data` and the external paths | `platform/file_arm/` with fsspec, boltons (atomic writes) and pathvalidate (names) | working files (DAT-01) |
+| Database arm | the external database | `platform/external_db/` with SQLAlchemy and Alembic (block `external-db`) | working data in a database (DAT-13) |
+
+Modules reach the arms only through ports: `FileArea` (`app.kernel.files`) for files, their own ports for the database
+(ARC-06); `domain/` and `application/` never see a path or a driver. The guarantees are the ports', not the libraries':
+atomic writes with `fsync` of the file and the folder, never following a symbolic link, paths relative to the area
+(no absolute path, no `..`, names checked), the checksum of what was written, retries with `stamina` on the way out.
+Every place where the program keeps something is an entry of the data map, `config/build/data_map.toml` (DAT-17);
+a new place is added there first.
+
+Structural tests check each boundary: no call writes, moves or removes a file outside `ConfigFiles` and the file arm
+(`test_writers.py`, exceptions named with their reason); the folders of working data are read only in the file arm and
+where the program is wired, also for reading (`test_working_data_paths.py`); fsspec, boltons and pathvalidate stay in
+the file arm, SQLAlchemy and Alembic in the database arm and the SQL adapters of the modules (`adapters/sql_*.py`), and
+Django never enters either of them (`test_repository.py`).
+
+**Why.** Every writer of its own makes its own mistakes: a missing `fsync`, a followed symbolic link, a full disk that
+breaks the databases. One writer per side gets them right once, and the tests keep every agent on that path.
+
+**Rejected alternatives.** "Each module writes its files with `pathlib`": the guarantees would be as good as the
+weakest module. "One arm for everything, the database as files": a database needs transactions and migrations.
+"An object store client (obstore, S3) in the template": no guarantees on local disks that the arm would not have to add
+anyway; S3 is not part of Aquarium.
+
+**Applies when.** Always; the database arm when the program has an external database.

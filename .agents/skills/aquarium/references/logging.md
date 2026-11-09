@@ -190,7 +190,9 @@ could land on a different worker with different events.
 ## LOG-11 No secrets in logs
 
 **Rule.** Logs never contain passwords, tokens, secret keys or the contents of secret files. A logging filter masks
-known secret values and fields. Logs stay local; the program never transmits them.
+known secret values and fields. An error of an external database names only its kind (the driver's error class or
+its SQLSTATE) with host and database, never the account, the password, the statement or the values (DAT-13). Logs
+stay local; the program never transmits them.
 
 **Why.** Logs are copied into bug reports, forums and support chats. A secret in a log is a published secret.
 

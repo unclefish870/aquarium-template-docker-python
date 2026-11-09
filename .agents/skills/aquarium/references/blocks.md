@@ -52,6 +52,8 @@ stay; the agent recommends from the confirmed requirements.
 | `parallel` | parallel processing inside a job and the benchmark script | parallelism is considered (`data_amount`) |
 | `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`) |
 | `tool-adapter` | calling an external program through `subprocess` | the program uses an external program |
+| `external-db` | the database arm (DAT-13): SQLAlchemy, Alembic, `psycopg` (LGPL, LIC-02) on Debian's `libpq5`, its revisions, `migrate external`, the second part of the backup, `compose.database.yaml` with PostgreSQL in the profile `postgres`, the e2e test against PostgreSQL | the program keeps working data in an external database (`working_data`); keeping it is the user's decision for the LGPL driver |
+| `example-db` | the example's own table in the external database (`dir checksum-run`) and a reader of a foreign database by reflection, the reference for both (ARC-08) | goes with `example` in the setup step, or with `external-db` |
 | `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |
 | `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in island and in the account | the user chooses two-factor sign-in (`two_factor`) |
 | `charts` | Apache ECharts with vue-echarts, imported per chart type, the canvas renderer and tooltips drawn into it (CSP, SEC-08), theme from `ui.json` in light and dark, `aria` and `decal` on, the data also as a table (UI-14), NOTICE in the license collection, the charts of the status page (UI-13) | the program shows charts |

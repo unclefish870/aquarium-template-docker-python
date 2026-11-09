@@ -11,6 +11,7 @@ import tempfile
 import tomllib
 from collections import Counter
 from collections.abc import Callable
+from importlib.metadata import packages_distributions
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -134,14 +135,50 @@ def _check_markers(name: str, text: str) -> None:
     assert open_block is None, f"{name}: block {open_block} not closed"
 
 
+def _modules_that_go(blocks: set[str]) -> set[str]:
+    """The import names of the packages only these blocks need; pruning removes them (BLK-03)."""
+    owners = [
+        BLOCKS["core"],
+        *(block for name, block in BLOCKS["block"].items() if name not in blocks),
+    ]
+    kept = {
+        package
+        for owner in owners
+        for key in ("requirements", "requirements_dev")
+        for package in owner.get(key, [])
+    }
+    gone = {
+        package for name in blocks for package in BLOCKS["block"][name].get("requirements", [])
+    } - kept
+    return {
+        module
+        for module, distributions in packages_distributions().items()
+        if {distribution.lower().replace("_", "-") for distribution in distributions} & gone
+    }
+
+
+def _imports(root: Path) -> set[str]:
+    """The top-level modules every Python file of the copy imports."""
+    found: set[str] = set()
+    for path in root.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                found |= {alias.name.split(".")[0] for alias in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                found.add(node.module.split(".")[0])
+    return found
+
+
 PRUNINGS = sorted({tuple(sorted(with_dependents({name, "example"}))) for name in BLOCKS["block"]})
 
 
 @pytest.mark.parametrize("blocks", PRUNINGS, ids="+".join)
 def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]) -> None:
     """BLK-05 ahead of scripts/prune: removing blocks, `example` as every project does, leaves
-    valid files, no unused import and only known events (QUA-13)."""
+    valid files, no unused import, no import of a package that goes with them, and only known
+    events (QUA-13)."""
     root = pruned(tmp_path, set(blocks))
+    assert not _imports(root) & _modules_that_go(set(blocks))
     checks: dict[str, Callable[[str], object]] = {
         ".py": ast.parse,
         ".yaml": lambda text: list(yaml.compose_all(text)),  # Compose has tags of its own
@@ -277,6 +314,72 @@ def test_django_only_in_adapters_the_platform_and_the_entry_points() -> None:
             if not allowed and any(n.split(".")[0] in {"django", "sqlalchemy"} for n in names):
                 found.append(str(relative))
     assert found == []
+
+
+# The database arm's packages stay in the arm and in the adapters `modules/*/adapters/sql_*.py`,
+# which never use Django; the arm itself is wired by bootstrap.py and used by adapters only (DAT-13,
+# ARC-05).
+_DATABASE_PACKAGES = {"sqlalchemy", "alembic", "psycopg"}
+_DATABASE_ARM: tuple[str, ...] = ()
+_DATABASE_ARM = ("platform/external_db/",)  # aquarium:block external-db
+_ARM_MODULE: tuple[str, ...] = ()
+_ARM_MODULE = ("app.platform.external_db",)  # aquarium:block external-db
+
+
+def _database_arm_findings(relative: str, names: set[str]) -> list[str]:
+    """What a file below src/app imports against the boundaries of the database arm."""
+    tops = {name.split(".")[0] for name in names}
+    adapter = PurePosixPath(relative).full_match("modules/*/adapters/*.py")
+    sql_adapter = PurePosixPath(relative).full_match("modules/*/adapters/sql_*.py")
+    in_arm = relative.startswith(_DATABASE_ARM)
+    found = []
+    if tops & _DATABASE_PACKAGES and not (sql_adapter or in_arm):
+        found.append(f"{relative}: {sorted(tops & _DATABASE_PACKAGES)}")
+    if (sql_adapter or in_arm) and "django" in tops:
+        found.append(f"{relative}: django")
+    arm = {name for name in names if name.startswith(_ARM_MODULE)} if _ARM_MODULE else set()
+    if arm and not (adapter or in_arm or relative == "bootstrap.py"):
+        found.append(f"{relative}: {sorted(arm)}")
+    return found
+
+
+def _absolute_imports(path: Path) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            names.add(node.module or "")
+    return names
+
+
+def test_the_database_arm_stays_in_its_place() -> None:
+    found = [
+        finding
+        for path in sorted((ROOT / "src/app").rglob("*.py"))
+        for finding in _database_arm_findings(
+            path.relative_to(ROOT / "src/app").as_posix(), _absolute_imports(path)
+        )
+    ]
+    assert found == []
+
+
+def test_the_database_arm_check_finds_each_breach() -> None:
+    assert _database_arm_findings("modules/example/adapters/sql_runs.py", {"sqlalchemy.orm"}) == []
+    assert _database_arm_findings("modules/example/adapters/django_runs.py", {"sqlalchemy"})
+    assert _database_arm_findings("entrypoints/cli/run.py", {"psycopg"})
+    assert _database_arm_findings("modules/example/domain/run.py", {"alembic.op"})
+    assert _database_arm_findings("modules/example/adapters/sql_runs.py", {"django.db"})
+    assert _database_arm_findings("modules/system/adapters/sqlite_dump.py", {"sqlalchemy"})
+    # aquarium:begin block external-db
+    assert _database_arm_findings("platform/external_db/model.py", {"sqlalchemy"}) == []
+    assert _database_arm_findings("platform/external_db/model.py", {"django"})
+    assert _database_arm_findings("entrypoints/web/views.py", {"app.platform.external_db.health"})
+    assert _database_arm_findings("bootstrap.py", {"app.platform.external_db.health"}) == []
+    assert (
+        _database_arm_findings("modules/system/adapters/x.py", {"app.platform.external_db"}) == []
+    )
+    # aquarium:end block external-db
 
 
 def test_every_module_is_in_the_independence_contract() -> None:

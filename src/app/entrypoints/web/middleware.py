@@ -218,9 +218,7 @@ def _to_login(request: HttpRequest) -> HttpResponse:
         response = http_error(401, site(request).translator.text("web.error.401"))
         response[SIGNED_OUT_HEADER] = signed_out_reason(request)
         return response
-    from app.entrypoints.web.accounts import account_model  # noqa: PLC0415 - after setup
-
-    if not account_model().objects.exists():
+    if not site(request).parts.accounts_exist():
         return redirect(request, "setup")
     target = resolve_url("login")
     if request.method in {"GET", "HEAD"} and not request.headers.get("HX-Request"):

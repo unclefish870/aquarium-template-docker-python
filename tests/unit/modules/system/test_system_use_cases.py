@@ -15,11 +15,12 @@ from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.requester import TERMINAL, Requester
-from app.kernel.settings import LogSettings, Source, UiSettings
+from app.kernel.settings import ExternalPath, LogSettings, Source, UiSettings
 from app.modules.system import (
     ActivityList,
     CheckHealth,
     CheckResult,
+    ConnectionStatus,
     DataPart,
     JobHour,
     ManageSettings,
@@ -94,6 +95,53 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
     shown = ShowStatus(program, lambda: settings, paths, shared, SERVER, **_history())
     assert shown().same_device is True
+
+
+def test_show_status_lists_the_external_paths_after_the_volumes() -> None:
+    external = {
+        "photos": ExternalPath(Path("/mnt/photos"), read_only=False, purpose="photos to sort"),
+        "archive": ExternalPath(Path("/mnt/archive"), read_only=True, purpose="old scans"),
+    }
+    paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"), external)
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("en", "system"))
+    volumes = FakeVolumes(
+        {Path("/mnt/photos"): 500, Path("/mnt/archive"): 700},
+        writable={Path("/mnt/photos"), Path("/mnt/archive")},
+    )
+    program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
+    report = ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())()
+    assert report.volumes[2:] == (
+        VolumeStatus("photos", Path("/mnt/photos"), 500, writable=True),
+        # The mount allows writing, but the setting forbids it.
+        VolumeStatus("archive", Path("/mnt/archive"), 700, writable=False),
+    )
+
+
+class _Connection:
+    def __init__(self, status: ConnectionStatus) -> None:
+        self._status = status
+        self.asked = 0
+
+    def status(self) -> ConnectionStatus:
+        self.asked += 1
+        return self._status
+
+
+def test_show_status_probes_each_connection_once() -> None:
+    paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("en", "system"))
+    mail = _Connection(ConnectionStatus("mail", "smtp:25", True, reachable=True, seconds=0.01))
+    queue = _Connection(ConnectionStatus("queue", None, False, reachable=None, seconds=None))
+    program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
+    volumes = FakeVolumes({}, writable=set())
+    show = ShowStatus(
+        program, lambda: settings, paths, volumes, SERVER, connections=(mail, queue), **_history()
+    )
+    report = show()
+    assert report.connections == (mail.status(), queue.status())
+    assert (mail.asked, queue.asked) == (2, 2)  # once by the status, once by this test
+    none = ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())
+    assert none().connections == ()
 
 
 NOW = datetime(2026, 10, 29, 12, 30, tzinfo=UTC)

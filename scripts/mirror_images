@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Copies the images the build starts from, by digest, into the registry named in their `mirror` (REL-04, SET-08,
-# CTR-02): the Debian base image ([base_image]) and uv ([uv]) of config/build/targets.toml.
+# Copies the images the build and compose.yaml start from, by digest, into the registry named in their `mirror`
+# (REL-04, SET-08, CTR-02): every section of config/build/targets.toml with a mirror, such as the Debian base image
+# ([base_image]) and uv ([uv]).
 #
 #   scripts/mirror_images             shows what it would copy
 #   scripts/mirror_images --confirm   copies every architecture and checks that each digest stayed the same
@@ -32,6 +33,12 @@ images() {
   mirror=$(value uv mirror)
   [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
   echo "$(value uv image):$(value uv version)@$digest $mirror:$(value uv version) $digest"
+  # aquarium:begin block external-db
+  digest=$(value postgres index_digest)
+  mirror=$(value postgres mirror)
+  [[ -z ${MIRROR_PREFIX:-} ]] || mirror=$MIRROR_PREFIX/${mirror##*/}
+  echo "$(value postgres image):$(value postgres version)@$digest $mirror:$(value postgres version) $digest"
+  # aquarium:end block external-db
 }
 
 list=$(images)

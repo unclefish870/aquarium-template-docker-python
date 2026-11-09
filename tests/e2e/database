@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# End-to-end tests of the database arm (DAT-02) against a real PostgreSQL server: the image as it ships, then the
+# PostgreSQL tests of the test suite (tests/integration/test_external_db_backup.py) in the dev image.
+#
+#   tests/e2e/database <image>    on the host; scripts/gates full runs it after tests/e2e/serve
+#
+# The server is the pinned image of compose.database.yaml (config/build/targets.toml [postgres]), hardened like there,
+# in an internal network of its own without a way out. A user name of its own and a fresh random password let the
+# checks find them if they leak. Containers, network, volumes and the password file are removed at the end.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+image=${1:?usage: tests/e2e/database <image>}
+run_id=aquarium-e2e-db-$$
+network=$run_id
+server=$run_id-server
+config=$run_id-config
+data=$run_id-data
+database=$run_id-database
+secrets=$(mktemp -d)
+failures=0
+cleanup() {
+  docker rm --force "$server" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  docker volume rm --force "$config" "$data" "$database" >/dev/null
+  rm -rf "$secrets"
+}
+trap cleanup EXIT
+
+value() {  # $1 = section, $2 = key of config/build/targets.toml
+  awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
+    inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' config/build/targets.toml
+}
+
+user=e2e_owner_$$
+password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
+printf '%s\n' "$password" >"$secrets/db_password"
+chmod 644 "$secrets/db_password"  # readable for the containers' users, the folder is the host user's alone
+
+docker network create --internal "$network" >/dev/null
+docker run -d --name "$server" --network "$network" --network-alias db --user 999:999 --read-only \
+  --tmpfs /tmp:size=64m --tmpfs /var/run/postgresql:size=1m --cap-drop ALL --security-opt no-new-privileges:true \
+  -e POSTGRES_DB=aquarium -e POSTGRES_USER="$user" -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password \
+  -v "$secrets/db_password:/run/secrets/db_password:ro" -v "$database:/var/lib/postgresql" \
+  "$(value postgres image):$(value postgres version)@$(value postgres index_digest)" >/dev/null
+# Over TCP: while it sets the database up, the server listens on its socket only.
+for _ in $(seq 120); do
+  docker exec "$server" pg_isready --quiet --host 127.0.0.1 --username "$user" --dbname aquarium && break
+  sleep 0.5
+done
+
+app() {  # command…: the program in the server's network, with the password as Docker secret
+  docker run --rm --read-only --tmpfs /tmp:size=128m --network "$network" --cap-drop ALL \
+    --security-opt no-new-privileges:true -v "$config:/config" -v "$data:/data" \
+    -v "$secrets/db_password:/run/secrets/db_password:ro" -e DB_HOST=db -e DB_NAME=aquarium -e DB_USER="$user" \
+    "$image" "$@"
+}
+
+check() {  # name expected-exit-code expected-output-pattern command…
+  local name=$1 expected=$2 pattern=$3 output code=0
+  shift 3
+  output=$("$@" 2>&1) || code=$?
+  if [[ $code -eq $expected && $output =~ $pattern ]]; then
+    echo "ok    $name"
+  else
+    echo "FAIL  $name: exit $code (expected $expected), output:" >&2
+    echo "$output" | sed 's/^/      /' >&2
+    failures=$((failures + 1))
+  fi
+}
+
+checksum_kept() {  # the run of `run checksum` lands in the external database
+  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
+    'mkdir -p /data/few && echo a > /data/few/a && echo b > /data/few/b'
+  app run checksum /data/few --yes --lang en >/dev/null || return 1
+  app dir checksum-run --lang en
+}
+
+nothing_in_the_log() {  # LOG-11: the log files were written and name neither password nor user
+  docker run --rm --network none -v "$config:/config:ro" --entrypoint sh "$image" -c \
+    'test -s /config/logs/app.log && ! grep -rqF -e "$1" -e "$2" /config/logs' check "$password" "$user"
+}
+
+postgres_tests() {  # the suite's PostgreSQL tests, none skipped
+  local output
+  output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
+    -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@db/postgres" \
+    -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 -w /app "$(docker compose -f compose.dev.yaml config --images dev)" \
+    pytest -q -p no:randomly -p no:cacheprovider tests/integration/test_external_db_backup.py 2>&1) || {
+    echo "$output"
+    return 1
+  }
+  echo "$output" | tail -1
+  ! grep -q SKIPPED <<<"$output"
+}
+
+check "log files on" 0 "" app set log.files true
+check "the start migrates the external database" 0 "External database" app status --lang en
+check "run checksum keeps its run in the external database" 0 "/data/few" checksum_kept
+check "a backup takes the external database along" 0 "external database too: 1 tables" app backup --lang en
+check "the log names neither password nor user" 0 "" nothing_in_the_log
+check "the PostgreSQL tests of the suite pass against the server" 0 "[0-9]+ passed" postgres_tests
+
+if ((failures > 0)); then
+  echo "e2e database: $failures failed" >&2
+  exit 1
+fi
+echo "e2e database: all passed"

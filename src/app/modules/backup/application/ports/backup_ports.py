@@ -11,6 +11,7 @@ from app.modules.backup.domain.archive import (
     ArchiveCheck,
     ArchiveHeader,
     BackupInfo,
+    ExternalPart,
     Manifest,
     ManifestFile,
 )
@@ -67,10 +68,16 @@ class DataSource(Protocol):
         """Returns the paths a restore would replace or remove, below /config."""
         ...
 
-    def replace(self, folder: Path) -> None:
+    def replace(self, folder: Path, commit: Callable[[], object] | None = None) -> None:
         """Replaces the data with the content of a folder, switching over in one step each.
 
         If a step fails, the data is put back as it was (BAK-04).
+
+        Args:
+            folder: The restored data.
+            commit: Runs once everything is in place, before the old data is deleted, such as the
+                commit of the external database's restore; if it fails, the data is put back too
+                and its error raised.
         """
         ...
 
@@ -83,16 +90,89 @@ class DataSource(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class ExternalSnapshot:
+    """The export of the program's own external database in a staging folder.
+
+    Attributes:
+        folder: The staging folder; its content becomes `external/` in the archive.
+        part: Its files with size and SHA-256, and the revisions the database recorded.
+    """
+
+    folder: Path
+    part: ExternalPart
+
+
+class ExternalData(Protocol):
+    """The program's own external database, the second part of a backup (BAK-02).
+
+    A foreign database, which another system owns, is never part of a backup.
+    """
+
+    @property
+    def present(self) -> bool:
+        """Whether the program has one; without it a backup has no second part."""
+        ...
+
+    @property
+    def shown(self) -> str:
+        """The database and where it is, for messages; never the user or the password."""
+        ...
+
+    def size(self) -> int:
+        """Estimates the size of its export in bytes, for the space on /config.
+
+        Raises:
+            AppError: It cannot be reached, or its kind of database has no export.
+        """
+        ...
+
+    def export(self) -> AbstractContextManager[ExternalSnapshot]:
+        """Exports every table in one reading transaction, removed when the block ends.
+
+        Raises:
+            AppError: It cannot be reached, or its kind of database has no export.
+        """
+        ...
+
+    def check(self, part: ExternalPart) -> None:
+        """Refuses an export with migrations this version does not know, before anything changes.
+
+        Raises:
+            UnsupportedVersionError: It comes from a newer program version (exit code 6).
+        """
+        ...
+
+    def restore(self, folder: Path, part: ExternalPart) -> AbstractContextManager[None]:
+        """Replaces the database with an export in one transaction, committed when the block ends.
+
+        The tables are rebuilt to the export's revisions, loaded, and migrated to this version's;
+        an error in the block rolls all of it back, so that the database stays as it was.
+
+        Args:
+            folder: The export's files, extracted from the archive.
+            part: What the manifest says about them.
+
+        Raises:
+            AppError: It cannot be reached, or the export does not fit its revisions.
+        """
+        ...
+
+
 class ArchiveStore(Protocol):
     """The archives in /data/backups, made on /config first and delivered there (the outbox)."""
 
-    def write(self, name: str, manifest: Manifest, folder: Path) -> int:
+    def write(
+        self, name: str, manifest: Manifest, folder: Path, external: Path | None = None
+    ) -> int:
         """Writes an archive atomically on /config, signed with this installation's key.
 
         Args:
             name: The file name.
             manifest: Its manifest; `SHA256SUMS` is made from it and signed.
             folder: The files, as `config/` in the archive.
+            external: The export of the external database, as `external/`, when the manifest
+                has that part.
 
         Returns:
             Its size.
@@ -186,8 +266,13 @@ class ArchiveStore(Protocol):
         """Checks the signature and every file against `SHA256SUMS` and the manifest."""
         ...
 
-    def extract(self, name: str, folder: Path) -> ArchiveHeader:
+    def extract(self, name: str, folder: Path, external: Path | None = None) -> ArchiveHeader:
         """Extracts the files of an archive into a folder and checks them on the way.
+
+        Args:
+            name: The archive.
+            folder: Where the files of `config/` go.
+            external: Where the export of the external database goes; `None` only checks it.
 
         Returns:
             The manifest and the signing key's fingerprint, read from the archive as extracted.

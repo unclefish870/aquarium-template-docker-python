@@ -1606,6 +1606,165 @@
         ]
       }
     },
+    "/api/v1/dir/checksum-run": {
+      "get": {
+        "operationId": "dir_checksum-run",
+        "summary": "list the kept runs of run checksum",
+        "description": "Lists the runs of run checksum that the external database keeps, newest first: folder, files, checksum files written, failures, who started it and when. Without an external database run checksum keeps none. Example command of the template.",
+        "tags": [
+          "checksum-run"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "show only this many runs",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "continue after this cursor: next of the page before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecksumRunList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "dir checksum-run",
+          "level": "read",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": true,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/dir/exclusion": {
       "get": {
         "operationId": "dir_exclusion",
@@ -4488,6 +4647,159 @@
         }
       }
     },
+    "/api/v1/migrate/external": {
+      "post": {
+        "operationId": "migrate_external",
+        "summary": "migrate the external database",
+        "description": "Applies the revisions of this version that the program's external database lacks, all in one transaction, after a backup; --dry-run names them. The start does this itself unless external_db.migrate is command.",
+        "tags": [
+          "external"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalMigrationReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "migrate external",
+          "level": "admin",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4
+          ],
+          "schedulable": false,
+          "options": []
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/new/exclusion": {
       "post": {
         "operationId": "new_exclusion",
@@ -5216,7 +5528,7 @@
       "post": {
         "operationId": "restore",
         "summary": "restore a backup",
-        "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by.",
+        "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.",
         "tags": [
           "restore"
         ],
@@ -5238,6 +5550,11 @@
                   "signed_by": {
                     "type": "string",
                     "description": "the fingerprint of the key that signed the backup, when it is not this installation's key; status shows this installation's"
+                  },
+                  "internal_only": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "only the data on /config; the external database stays as it is, for example when it cannot be reached"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -5419,6 +5736,10 @@
             },
             {
               "name": "--signed-by",
+              "choices": []
+            },
+            {
+              "name": "--internal-only",
               "choices": []
             }
           ]
@@ -10395,6 +10716,16 @@
           },
           "waiting": {
             "type": "boolean"
+          },
+          "external_tables": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -10404,7 +10735,88 @@
           "files",
           "removed",
           "created",
-          "waiting"
+          "waiting",
+          "external_tables"
+        ],
+        "additionalProperties": false
+      },
+      "ChecksumRunList": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "job": {
+                  "type": "integer"
+                },
+                "folder": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "integer"
+                },
+                "changed": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "started": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ended": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "account": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "job",
+                "folder",
+                "files",
+                "changed",
+                "failed",
+                "started",
+                "ended",
+                "account"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "runs",
+          "next"
         ],
         "additionalProperties": false
       },
@@ -10711,6 +11123,46 @@
           "exclusion",
           "changed",
           "removed"
+        ],
+        "additionalProperties": false
+      },
+      "ExternalMigrationReport": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "database": {
+            "type": "string"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "revision",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "database",
+          "revisions",
+          "applied"
         ],
         "additionalProperties": false
       },
@@ -12169,6 +12621,25 @@
           },
           "confirm_key": {
             "type": "boolean"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "external_database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "external_tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -12182,7 +12653,10 @@
           "restored",
           "signer",
           "other_key",
-          "confirm_key"
+          "confirm_key",
+          "external",
+          "external_database",
+          "external_tables"
         ],
         "additionalProperties": false
       },
@@ -13797,6 +14271,73 @@
           },
           "waiting_backups": {
             "type": "integer"
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "target": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "configured": {
+                  "type": "boolean"
+                },
+                "reachable": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "seconds": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "migrations": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "current",
+                        "outdated",
+                        "too_new"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "target",
+                "configured",
+                "reachable",
+                "seconds",
+                "migrations"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -13813,7 +14354,8 @@
           "data",
           "last_day",
           "backup_key",
-          "waiting_backups"
+          "waiting_backups",
+          "connections"
         ],
         "additionalProperties": false
       },

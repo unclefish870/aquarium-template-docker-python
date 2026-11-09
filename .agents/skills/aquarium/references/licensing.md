@@ -97,7 +97,8 @@ tool legal.
 **Rule.** `THIRD_PARTY_NOTICES.md` is generated: component, version, SPDX identifier, how it is included, source
 location, changes. It covers Python packages, npm packages, the tools and files in `targets.toml`, the Debian runtime
 packages, the Rust components of bundled binaries (from their SBOM) and the Aquarium template itself (LIC-01). NOTICE
-files of Apache-2.0 components go into the image's license collection. The license audit (an own script over `uv.lock`
+files of Apache-2.0 components go into the image's license collection, and so do the license text and source reference
+of every weak-copyleft library (LIC-02), for example `psycopg` (LGPL-3.0) of the block `external-db`. The license audit (an own script over `uv.lock`
 with `importlib.metadata`, `package-lock.json` and `targets.toml`) runs in the full gates and blocks the release
 workflow if a component's class is not allowed or its decision is missing. Published images come with an SBOM (syft)
 and with the base image's source packages and SBOM (REL-04). The license table is drafted in the plan (`dependencies`).

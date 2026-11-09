@@ -5,6 +5,7 @@
 // replace and asks (UI-07); while it runs, the app shows the maintenance notice (BAK-04). One backup operation at a
 // time: while one waits or runs, the buttons wait too, and the page says which. A backup from elsewhere, such as
 // another computer, is uploaded here and then restored the same way; each backup downloads (module `transfer`).
+// A backup with the program's external database replaces it too; the dialog offers to leave it as it is (BAK-02).
 import { Archive } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton } from "bootstrap-vue-next";
@@ -75,6 +76,11 @@ function replaced(report: RestoreReport): string[] {
   return [
     t("vue.backups.restore_from", { name: report.name, version: report.version, time: format(new Date(report.created)) }),
     ...report.replaced.map((file) => t("vue.backups.replaces", { file })),
+    ...(report.external_database
+      ? [t("vue.backups.external", { database: report.external_database, count: report.external_tables.length })]
+      : report.external
+        ? [t("vue.backups.external_kept")]
+        : []),
     t("vue.backups.safety"),
     ...(report.confirm_key
       ? [t("vue.backups.other_key", { fingerprint: report.signer })]
@@ -84,10 +90,12 @@ function replaced(report: RestoreReport): string[] {
   ];
 }
 
-// A backup another key signed shows that key's fingerprint in the preview; the yes confirms it (BAK-03).
+// A backup another key signed shows that key's fingerprint in the preview; the yes confirms it (BAK-03). One with
+// the external database offers to restore only /config (`internal_only`).
 const bringBack = (name: string) =>
   start(async () => {
     let signedBy: string | undefined;
+    let external = false;
     const answer = await runConfirmed(
       commands.restore,
       {
@@ -95,13 +103,21 @@ const bringBack = (name: string) =>
         question: t("vue.backups.restore_question", { name }),
         action: t("vue.backups.restore_now"),
         danger: true,
+        option: { label: t("vue.backups.internal_only"), offered: () => external },
       },
-      (flags) => restore({ name, ...flags, ...("confirm" in flags && signedBy ? { signed_by: signedBy } : {}) }),
+      ({ chosen, ...flags }) =>
+        restore({
+          name,
+          ...flags,
+          ...("confirm" in flags && signedBy ? { signed_by: signedBy } : {}),
+          ...(chosen ? { internal_only: true } : {}),
+        }),
       (preview) => {
         if (!("replaced" in preview)) {
           return [];
         }
         signedBy = preview.confirm_key ? preview.signer : undefined;
+        external = preview.external;
         return replaced(preview);
       },
     );

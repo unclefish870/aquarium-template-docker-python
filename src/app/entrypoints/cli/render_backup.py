@@ -28,6 +28,8 @@ def render_backup(report: BackupReport, t: Translator) -> list[str]:
     lines = [t.text(key, name=report.name, files=report.files, size=size_text(report.size))]
     removed = "backup.removed" if report.created else "backup.would_remove"
     lines += [t.text(removed, name=name) for name in report.removed]
+    if report.external_tables is not None:
+        lines.append(t.text("backup.external_created", tables=report.external_tables))
     if report.waiting:
         lines.append(t.text("backup.waiting"))
     return lines
@@ -107,6 +109,7 @@ def render_restore(report: RestoreReport, t: Translator) -> list[str]:
         if len(report.files) > _SHOWN:
             lines.append("  " + t.text("backup.more", count=len(report.files) - _SHOWN))
         lines.append(t.text("backup.restore_replaced", count=len(report.replaced)))
+        lines += _external(report, t)
         if report.confirm_key:
             lines.append(t.text("backup.restore_other_key", fingerprint=report.signer))
         elif report.other_key:
@@ -116,6 +119,22 @@ def render_restore(report: RestoreReport, t: Translator) -> list[str]:
         t.text("backup.restored", name=report.name, files=len(report.files)),
         t.text("backup.safety", name=report.safety_backup),
     ]
+    if report.external_database is not None:
+        lines.append(
+            t.text(
+                "backup.restored_external",
+                database=report.external_database,
+                count=len(report.external_tables),
+            )
+        )
     if report.other_key:
         lines.append(t.text("backup.restore_other_key_soft", fingerprint=report.signer))
     return lines
+
+
+def _external(report: RestoreReport, t: Translator) -> list[str]:
+    """What a restore does with the external database: replace it, or leave it as it is."""
+    if report.external_database is not None:
+        count = len(report.external_tables)
+        return [t.text("backup.restore_external", database=report.external_database, count=count)]
+    return [t.text("backup.restore_external_kept")] if report.external else []

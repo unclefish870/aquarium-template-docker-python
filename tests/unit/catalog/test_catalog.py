@@ -25,7 +25,7 @@ from app.platform.constraints import COMMAND_LEVELS
 FIXED_VERBS = {
     "dir", "type", "new", "edit", "del", "copy", "move", "ren", "find", "tree", "set", "backup",
     "restore", "verify", "run", "stop", "resume", "retry", "import", "export", "dump", "health",
-    "status", "serve", "shell", "mcp", "manage", "undo",
+    "status", "serve", "shell", "mcp", "manage", "undo", "migrate",
 }  # fmt: skip
 FORBIDDEN_VERBS = {
     "ls",

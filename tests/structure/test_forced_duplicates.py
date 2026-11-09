@@ -32,6 +32,15 @@ def test_dockerfile_uv_image_is_the_pinned_one() -> None:
     assert match.group(1) == f"{uv['image']}:{uv['version']}@{uv['index_digest']}"
 
 
+# aquarium:begin block external-db
+def test_the_postgres_image_of_compose_is_the_pinned_one() -> None:
+    pinned = _toml("config/build/targets.toml")["postgres"]
+    compose = (ROOT / "compose.database.yaml").read_text(encoding="utf-8")
+    images = re.findall(r"^    image: (\S+)$", compose, re.MULTILINE)
+    assert images == [f"{pinned['image']}:{pinned['version']}@{pinned['index_digest']}"]
+
+
+# aquarium:end block external-db
 def test_the_lock_file_covers_exactly_the_architectures_of_targets() -> None:
     """PLN-02: uv.lock is resolved, with wheels, for exactly the architectures the build makes."""
     chosen = _toml("config/build/targets.toml")["toolchain"]["architectures"]

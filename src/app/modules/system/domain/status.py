@@ -2,19 +2,21 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from app.modules.system.domain.activity import LastDay
 
 
 @dataclass(frozen=True, slots=True)
 class VolumeStatus:
-    """One volume of the container.
+    """One volume of the container, or one of the external paths (DAT-01).
 
     Attributes:
-        name: `config` or `data`.
+        name: `config`, `data` or the name of an external path.
         path: Where it is mounted.
         free_bytes: Free space, `None` if the folder is missing.
-        writable: Whether the program can write there.
+        writable: Whether the program can write there; never for an external path set
+            `read_only`.
     """
 
     name: str
@@ -34,6 +36,29 @@ class DataPart:
 
     name: str
     size: int
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionStatus:
+    """A connection of the program to a service outside it, such as its external database.
+
+    Attributes:
+        name: What it connects to; its label is the text `status.connection_name.<name>`.
+        target: Where, for example `aquarium on db:5432`; never a user or a password.
+        configured: The program has this connection; without it the rest is `None`.
+        reachable: The service answered now.
+        seconds: How long connecting and the answer took; `None` when it failed.
+        migrations: For a database the program migrates: whether its tables are `current`, lack
+            migrations of this version (`outdated`) or come from a newer one (`too_new`); `None`
+            for other connections and while it cannot be read.
+    """
+
+    name: str
+    target: str | None
+    configured: bool
+    reachable: bool | None
+    seconds: float | None
+    migrations: Literal["current", "outdated", "too_new"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +108,7 @@ class StatusReport:
             loss of `/config` a restore asks for it (BAK-03); `None` when the key cannot be read.
         waiting_backups: Backups made on `/config` that wait for `/data` to be reached (the
             outbox); the worker delivers them, but until then they are not on the NAS.
+        connections: The connections to services outside the program, each probed now.
     """
 
     program: str
@@ -98,3 +124,4 @@ class StatusReport:
     last_day: LastDay
     backup_key: str | None
     waiting_backups: int = 0
+    connections: tuple[ConnectionStatus, ...] = ()

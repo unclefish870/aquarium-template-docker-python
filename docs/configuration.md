@@ -89,6 +89,12 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `web.two_factor_admins` | `true`, `false` | `false` | system | – | at the next start | Administrators must sign in with a second factor; one without it sets it up right after signing in. | <!-- aquarium:block two-factor --> |
 | `transfer.max_upload_gb` | whole number, 1 to 10000, in GB | `10` | system | – | at once | The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config. | |
 | `jobs.executor` | `thread`, `process` | `thread` | only the environment | `JOBS_EXECUTOR` | at the next start | Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it. | <!-- aquarium:block parallel --> |
+| `external_db.host` | text matching `([A-Za-z0-9.\-]+)?` | empty | only the environment | `DB_HOST` | at the next start | Host name of the server of the program's own external database, for example db; empty when the program has none. Only its environment variable sets it; the password is the Docker secret db_password. | <!-- aquarium:block external-db --> |
+| `external_db.port` | whole number, 1 to 65535 | `5432` | only the environment | `DB_PORT` | at the next start | The port the database server listens on. | <!-- aquarium:block external-db --> |
+| `external_db.name` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_NAME` | at the next start | The program's database on the server. | <!-- aquarium:block external-db --> |
+| `external_db.user` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_USER` | at the next start | The account the program connects as; it owns the program's tables, never a superuser. | <!-- aquarium:block external-db --> |
+| `external_db.dialect` | `postgresql+psycopg` | `postgresql+psycopg` | only the environment | `DB_DIALECT` | at the next start | Which database and driver the program speaks to: postgresql+psycopg for PostgreSQL. | <!-- aquarium:block external-db --> |
+| `external_db.migrate` | `start`, `command` | `start` | only the environment | `DB_MIGRATE` | at the next start | start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL only); command leaves it to an administrator's migrate external. | <!-- aquarium:block external-db --> |
 | `example.skip_hidden` | `true`, `false` | `false` | system | – | at once | run checksum leaves out files and folders whose names start with a dot. | <!-- aquarium:block example --> |
 | `example.extensions` | a list separated by commas of text matching `[A-Za-z0-9_\-]+` | empty | system | – | at once | run checksum includes only files with these extensions, without the dot, for example jpg, png; empty includes every file. | <!-- aquarium:block example --> |
 <!-- end generated -->
@@ -122,6 +128,8 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | <!-- aquarium:block tool-adapter --> |
 | `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused` | the events that send a notification | <!-- aquarium:block notifications --> |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | <!-- aquarium:block notifications --> |
+| `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
+| `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator account is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
 | `web.max_request_bytes` | whole number, at least 1 | `1000000` | the largest request body the web server accepts | |
 
@@ -139,6 +147,14 @@ external_paths:
 Commands read paths only below `/config`, `/data` and these folders, and write only below `/data` (not in
 `backups/`, which only the backup commands write) and the folders that are not read-only.
 
+## Values for Compose: .env
+
+A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone and,
+with an external database, where that database is (`.env.example` shows every variable with its default;
+`config/build/environment.toml` explains each). It holds only values that may be seen: never a password, a token or
+a key, which are secrets (below). Without `.env` the defaults apply. The tests refuse a variable that is not listed, a
+value of the wrong kind, and anything that looks like a secret, also in your own `.env`.
+
 ## Secrets
 
 Passwords, tokens and URLs with credentials never stand in a file of the program. The program reads each one from the
@@ -148,6 +164,7 @@ only a fallback, because `docker inspect` shows it.
 | Secret | Used for |
 | --- | --- |
 | `backup_password` | the password of encrypted backups (`backup.encrypt`); a lost password means a lost backup | <!-- aquarium:block backup-encryption --> |
+| `db_password` | the password of the program's own external database (docs/operations.md, External database) | <!-- aquarium:block external-db --> |
 | `backup_signing_key` | the Ed25519 private key (PEM) that signs the backups; without it the program generates one at the first start in `/config/keys/backup_signing.key`; with it a new installation restores its own backups without asking for the key's fingerprint | |
 | `notification_urls` | the Apprise URLs of the notification services, one per line | <!-- aquarium:block notifications --> |
 | `web_secret_key` | signs the session cookies and CSRF tokens of the web interface, at least 32 characters; without it the program generates one at the first start in `/config/web/secret_key` | |

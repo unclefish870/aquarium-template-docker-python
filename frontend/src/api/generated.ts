@@ -115,6 +115,23 @@ export type BackupReport = {
   removed: string[];
   created: boolean;
   waiting: boolean;
+  external_tables: number | null;
+};
+
+export type ChecksumRunList = {
+  schema_version: number;
+  runs: {
+    id: number;
+    job: number;
+    folder: string;
+    files: number;
+    changed: number;
+    failed: number;
+    started: string;
+    ended: string;
+    account: string | null;
+  }[];
+  next: string | null;
 };
 
 export type DumpReport = {
@@ -178,6 +195,16 @@ export type ExclusionReport = {
   };
   changed: boolean;
   removed: boolean;
+};
+
+export type ExternalMigrationReport = {
+  schema_version: number;
+  database: string;
+  revisions: {
+    revision: string;
+    message: string;
+  }[];
+  applied: boolean;
 };
 
 export type FileEntry = {
@@ -422,6 +449,9 @@ export type RestoreReport = {
   signer: string;
   other_key: boolean;
   confirm_key: boolean;
+  external: boolean;
+  external_database: string | null;
+  external_tables: string[];
 };
 
 export type RestoreState = {
@@ -688,6 +718,14 @@ export type StatusReport = {
   };
   backup_key: string | null;
   waiting_backups: number;
+  connections: {
+    name: string;
+    target: string | null;
+    configured: boolean;
+    reachable: boolean | null;
+    seconds: number | null;
+    migrations: "current" | "outdated" | "too_new" | null;
+  }[];
 };
 
 export type Texts = {
@@ -821,6 +859,12 @@ export const dirBackupInput = z.object({
 });
 export type DirBackupInput = z.infer<typeof dirBackupInput>;
 
+export const dirChecksumRunInput = z.object({
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirChecksumRunInput = z.infer<typeof dirChecksumRunInput>;
+
 export const dirExclusionInput = z.object({
   limit: z.number().int().min(0).max(1000).optional(),
   after: z.string().optional(),
@@ -932,6 +976,11 @@ export const jobOutputInput = z.object({
 });
 export type JobOutputInput = z.infer<typeof jobOutputInput>;
 
+export const migrateExternalInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type MigrateExternalInput = z.infer<typeof migrateExternalInput>;
+
 export const newExclusionInput = z.object({
   name: z.string(),
   pattern: z.string(),
@@ -966,6 +1015,7 @@ export const restoreInput = z.object({
   name: z.string().optional(),
   from_: z.string().optional(),
   signed_by: z.string().optional(),
+  internal_only: z.boolean().optional(),
   dry_run: z.boolean().optional(),
   confirm: z.boolean().optional(),
 });
@@ -1195,6 +1245,14 @@ export function dirBackup(
   return api.call("GET", "/api/v1/dir/backup", input, options);
 }
 
+/** list the kept runs of run checksum (`dir checksum-run`) */
+export function dirChecksumRun(
+  input: DirChecksumRunInput = {},
+  options?: CallOptions,
+): Promise<ChecksumRunList> {
+  return api.call("GET", "/api/v1/dir/checksum-run", input, options);
+}
+
 /** list the exclusions of run checksum (`dir exclusion`) */
 export function dirExclusion(
   input: DirExclusionInput = {},
@@ -1328,6 +1386,14 @@ export function jobOutput(
 ): Promise<JobOutput> {
   const { job, ...query } = input;
   return api.call("GET", `/api/v1/jobs/${encodeURIComponent(String(job))}/output`, query, options);
+}
+
+/** migrate the external database (`migrate external`) */
+export function migrateExternal(
+  input: MigrateExternalInput = {},
+  options?: CallOptions,
+): Promise<ExternalMigrationReport> {
+  return api.call("POST", "/api/v1/migrate/external", input, options);
 }
 
 /** leave files out of run checksum (`new exclusion`) */
@@ -1593,6 +1659,8 @@ export const keys = {
     ["api", "dir_audit", input] as const,
   dirBackup: (input: DirBackupInput = {}) =>
     ["api", "dir_backup", input] as const,
+  dirChecksumRun: (input: DirChecksumRunInput = {}) =>
+    ["api", "dir_checksum-run", input] as const,
   dirExclusion: (input: DirExclusionInput = {}) =>
     ["api", "dir_exclusion", input] as const,
   dirFile: (input: DirFileInput) =>
@@ -1721,6 +1789,16 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
+  dirChecksumRun: {
+    command: "dir checksum-run",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirExclusion: {
     command: "dir exclusion",
@@ -1852,6 +1930,16 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  migrateExternal: {
+    command: "migrate external",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
   newExclusion: {
     command: "new exclusion",
     level: "operate",
@@ -1900,7 +1988,7 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: false,
-    options: [{ name: "--from", choices: [] }, { name: "--signed-by", choices: [] }],
+    options: [{ name: "--from", choices: [] }, { name: "--signed-by", choices: [] }, { name: "--internal-only", choices: [] }],
   },
   resumeJob: {
     command: "resume job",

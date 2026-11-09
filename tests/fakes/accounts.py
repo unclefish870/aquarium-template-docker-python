@@ -28,9 +28,15 @@ class InMemoryAccountStore:
 
     def check_password(self, name: str, password: str) -> None:
         if len(password) < 8 or password == name:
-            raise DomainError("password_invalid", detail="too short or the name")
+            raise DomainError(
+                "password_invalid", detail="too short or the name", problems=("too short",)
+            )
 
-    def create(self, name: str, password: str, *, admin: bool) -> AccountSummary:
+    def create(
+        self, name: str, password: str, *, admin: bool, first: bool = False
+    ) -> AccountSummary:
+        if first and self.passwords:
+            raise DomainError("accounts_exist")
         if name in self.passwords:
             raise DomainError("account_exists", user=name)
         self.passwords[name] = password

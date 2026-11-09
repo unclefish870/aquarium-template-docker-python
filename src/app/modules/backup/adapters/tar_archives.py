@@ -2,7 +2,9 @@
 
 An archive holds `manifest.json` first, then `SHA256SUMS` (of `manifest.json` and of every file),
 its Ed25519 signature `SHA256SUMS.sig` and the public key `backup_signing.pub`, then the files below
-`config/`, so that it can be checked without the program: `tar -xzf <archive>`, then
+`config/`, and with the program's own external database its export below `external/` (BAK-02).
+It is packed with gzip at level 9, always, also when that takes longer than the copy. It can be
+checked without the program: `tar -xzf <archive>`, then
 `openssl pkeyutl -verify -pubin -inkey backup_signing.pub -rawin -in SHA256SUMS -sigfile
 SHA256SUMS.sig` and `sha256sum -c SHA256SUMS`. Every read checks the signature; whose key signed,
 the fingerprint tells, and the restore decides whether to trust it. Archives are written and read
@@ -32,6 +34,7 @@ from app.kernel.files import FileArea, FileInfo, FileMissingError
 from app.modules.backup.application.ports.backup_ports import ArchiveFile
 from app.modules.backup.domain.archive import (
     ENCRYPTED_SUFFIX,
+    EXTERNAL,
     MANIFEST,
     PUBLIC_KEY,
     SIGNATURE,
@@ -55,6 +58,8 @@ from app.platform.files import parse_json
 from app.platform.outbox import Outbox
 
 _CHUNK = 1 << 20
+# Every archive is packed with the highest level, whatever it costs in time (BAK-03).
+GZIP_LEVEL = 9
 # How long an archive taken into the inbox waits for its restore.
 _INBOX_KEPT = 24 * 3600
 # How every plain archive begins; an encrypted one does not (BAK-07).
@@ -161,14 +166,16 @@ class TarArchiveStore:
         self._shown = shown
         self._areas = areas or {}
 
-    def write(self, name: str, manifest: Manifest, folder: Path) -> int:
+    def write(
+        self, name: str, manifest: Manifest, folder: Path, external: Path | None = None
+    ) -> int:
         """Writes the archive in the outbox under a temporary name, renamed when complete."""
         if self._on_shelf(name) is not None:
             raise AdapterError("backup_exists", name=name)
         try:
             with self._outbox.writing(name) as raw:
                 stream = self._encrypting(name, raw)
-                _write_tar(stream, manifest, folder, self._signer)
+                _write_tar(stream, manifest, (folder, external), self._signer)
                 stream.close()
         except FileExistsError as error:
             raise AdapterError("backup_exists", name=name) from error
@@ -332,20 +339,29 @@ class TarArchiveStore:
             self._checks.set(_check_key(name, *before), check)
         return ArchiveCheck(files, tuple(problems), signer if not problems else None)
 
-    def extract(self, name: str, folder: Path) -> ArchiveHeader:
+    def extract(self, name: str, folder: Path, external: Path | None = None) -> ArchiveHeader:
         """Extracts the files and checks each against the signed manifest; any mismatch stops it.
 
         An archive only on /data is fetched into the inbox on /config first. The signature is
-        checked again: the archive may have changed since `verify`.
+        checked again: the archive may have changed since `verify`. Without a folder for the
+        export of the external database, its files are only checked.
         """
         with self._fetched(name), self._members(name) as members:
             header = _header(members)
-            expected = {f"config/{f.path}": f for f in header.manifest.files}
+            expected = dict(header.manifest.members())
             for member, content in members:
                 entry = expected.pop(member.name, None)
                 if entry is None or not safe_path(entry.path) or not member.isfile():
                     raise BackupDamagedError("backup_damaged", detail=member.name)
-                _extract(member, content, entry, self._files.below(self._files.relative(folder)))
+                target = external if member.name.startswith(f"{EXTERNAL}/") else folder
+                if target is not None:
+                    _extract(
+                        member, content, entry, self._files.below(self._files.relative(target))
+                    )
+                elif _mismatch(
+                    member, content, entry
+                ):  # left out of this restore, checked all the same
+                    raise BackupDamagedError("backup_damaged", detail=member.name)
             if expected:
                 raise BackupDamagedError("backup_damaged", detail=f"{min(expected)} missing")
         return header
@@ -525,19 +541,26 @@ class TarArchiveStore:
         return self._cipher.reader(raw)
 
 
-def _write_tar(stream: Writer, manifest: Manifest, folder: Path, signer: Signer) -> None:
+def _write_tar(
+    stream: Writer, manifest: Manifest, folders: tuple[Path, Path | None], signer: Signer
+) -> None:
+    """Writes the archive: the first members, then `config/` and `external/` from their folders."""
     text = manifest.text()
     sums = manifest.sha256sums(text).encode("utf-8")
     signature, public = signer.sign(sums)
+    config, external = folders
     with tarfile.open(  # type: ignore[call-overload]  # not /config: the outbox's stream
-        fileobj=stream, mode="w|gz"
+        fileobj=stream, mode="w|gz", compresslevel=GZIP_LEVEL
     ) as tar:
         _add(tar, MANIFEST, text)
         _add(tar, SUMS, sums)
         _add(tar, SIGNATURE, signature)
         _add(tar, PUBLIC_KEY, public)
-        for file in manifest.files:
-            tar.add(folder / file.path, arcname=f"config/{file.path}", recursive=False)
+        for member, file in manifest.members():
+            source = config if not member.startswith(f"{EXTERNAL}/") else external
+            if source is None:  # pragma: no cover - the use case passes the export with its part
+                raise ValueError(member)
+            tar.add(source / file.path, arcname=member, recursive=False)
 
 
 def _check(
@@ -552,7 +575,7 @@ def _check(
     """
     manifest, raw = _read_manifest(members)
     signer = _signed(members, manifest, raw, problems)
-    expected = {f"config/{f.path}": f for f in manifest.files}
+    expected = dict(manifest.members())
     checked = 0
     for member, content in members:
         problem = _mismatch(member, content, expected.pop(member.name, None))

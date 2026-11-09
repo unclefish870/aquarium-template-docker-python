@@ -249,8 +249,16 @@ loaders, the backup manifest, import formats.
   linked by `index.html` has a hashed name and is in the manifest (UI-10),
 - **state:** no module-level mutable state in `entrypoints/` and `modules/` that would have to hold for all users,
   except caches with a reason recorded in the test (ARC-01),
-- **data:** after writing example data, `/config` holds only the known files (DAT-01); every Debian package the image
-  adds to the base image belongs to the group `runtime` or its dependencies (CTR-05).
+- **data:** every place the program keeps something is in the data map, and after writing example data `/config`
+  holds nothing the map does not name (DAT-01); files are written, moved and removed only by the writer of `/config`
+  and the file arm, working data are read only through the file arm, and each tool of the arms stays in its arm
+  (ARC-14); a module's settings live in its own section with its own dataclass, never in the kernel's `Settings`
+  (FMT-07); every Debian package the image adds to the base image belongs to the group `runtime` or its dependencies
+  (CTR-05),
+- **entry points:** no route besides the template's and the catalog's, from the modules only what a use case returns,
+  use cases only through `perform`, no parsing or calculating libraries (ARC-13),
+- **environment:** the Compose files, `.env.example` and `config/build/environment.toml` agree, and no value of `.env`
+  is a secret (SEC-05).
 
 **Why.** These rules are about the repository, not the code, and they would erode silently without a test.
 

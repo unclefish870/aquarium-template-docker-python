@@ -27,6 +27,10 @@ OWN_WRITERS = {
     "src/app/platform/system.py": "the probe whether a folder can be written",
     "src/app/platform/reference/__init__.py": "the reference database, built in the image (DAT-09)",
     "src/app/modules/backup/adapters/local_data.py": "the snapshot of a backup, in /config/outbox",
+    # aquarium:begin block external-db
+    "src/app/modules/backup/adapters/external_data.py": "the export's folder, in /config/outbox",
+    "src/app/platform/external_db/backup.py": "the files of an export, in its folder",
+    # aquarium:end block external-db
 }
 MARK = "# not /config:"
 

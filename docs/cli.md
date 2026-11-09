@@ -39,6 +39,7 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `verify` | verify a backup |
 | `restore` | restore a backup |
 | `dump` | write a database as CSV |
+| `migrate` | bring a database to the revisions of this version |
 | `type` | show one object completely |
 | `stop` | cancel a running job |
 | `resume` | continue a job |
@@ -345,10 +346,10 @@ Output with `--json`: schema version 1; `aquarium verify --help --json` shows th
 
 Restore a backup.
 
-Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by.
+Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by. A backup with the external database brings it back too, in one transaction that commits only once /config is replaced; --internal-only leaves it as it is.
 
 ```text
-aquarium restore [<name>] [--from <path>] [--signed-by <text>]
+aquarium restore [<name>] [--from <path>] [--signed-by <text>] [--internal-only]
 ```
 
 | Argument | Meaning |
@@ -356,6 +357,7 @@ aquarium restore [<name>] [--from <path>] [--signed-by <text>]
 | `<name>` | the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i \<container\> app restore - --yes \< backup.tar.gz |
 | `--from` | a backup file in /data or an external folder to restore instead of one in /data/backups, such as one copied to the share by hand |
 | `--signed-by` | the fingerprint of the key that signed the backup, when it is not this installation's key; status shows this installation's |
+| `--internal-only` | only the data on /config; the external database stays as it is, for example when it cannot be reached |
 
 Examples:
 
@@ -363,6 +365,7 @@ Examples:
 aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --dry-run
 aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --yes
 aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --yes --signed-by 3f2a91bc…
+aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --yes --internal-only
 aquarium restore --from /data/files/myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --dry-run
 aquarium restore - --yes
 ```
@@ -400,6 +403,29 @@ Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `7`. Permission level: `admin`.
 Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium dump --help --json` shows the schema.
+
+### `migrate external`
+
+Migrate the external database.
+
+Applies the revisions of this version that the program's external database lacks, all in one transaction, after a backup; --dry-run names them. The start does this itself unless external_db.migrate is command.
+
+```text
+aquarium migrate external
+```
+
+Examples:
+
+```text
+aquarium migrate external --dry-run
+aquarium migrate external
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium migrate external --help --json` shows the schema.
 
 ### `dir job`
 
@@ -729,6 +755,32 @@ Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium del exclusion --help --json` shows the schema.
+
+### `dir checksum-run`
+
+List the kept runs of run checksum.
+
+Lists the runs of run checksum that the external database keeps, newest first: folder, files, checksum files written, failures, who started it and when. Without an external database run checksum keeps none. Example command of the template.
+
+```text
+aquarium dir checksum-run [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--limit` | show only this many runs |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir checksum-run
+aquarium dir checksum-run --limit 10 --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium dir checksum-run --help --json` shows the schema.
 
 ### `dir user`
 

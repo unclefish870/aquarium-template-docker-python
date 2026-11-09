@@ -23,6 +23,7 @@ from app.modules.backup import (
 
 # aquarium:begin block example
 from app.modules.example import (
+    ChecksumRunList,  # aquarium:block example-db
     ExclusionList,
     ExclusionReport,
     FileEntry,
@@ -44,6 +45,7 @@ from app.modules.system import (
     AuditList,
     AuditWay,
     DumpReport,
+    ExternalMigrationReport,  # aquarium:block external-db
     HealthReport,
     MetricList,
     MetricName,
@@ -255,11 +257,13 @@ RESTORE = Command(
         Argument("name", Kind.TEXT, positional=True),
         Argument("from", Kind.PATH),
         Argument("signed-by", Kind.TEXT),
+        Argument("internal-only", Kind.FLAG),  # aquarium:block external-db
     ),
     examples=(
         f"restore {_BACKUP_EXAMPLE} --dry-run",
         f"restore {_BACKUP_EXAMPLE} --yes",
         f"restore {_BACKUP_EXAMPLE} --yes --signed-by 3f2a91bc…",
+        f"restore {_BACKUP_EXAMPLE} --yes --internal-only",  # aquarium:block external-db
         f"restore --from /data/files/{_BACKUP_EXAMPLE} --dry-run",
         "restore - --yes",
     ),
@@ -488,7 +492,20 @@ DEL_EXCLUSION = Command(
     confirm=True,
 )
 
+
 # aquarium:end block example
+# aquarium:begin block example-db
+# The example's own table in the external database (DAT-13): the kept runs of `run checksum`.
+DIR_CHECKSUM_RUN = Command(
+    verb="dir",
+    object="checksum-run",
+    arguments=(_LIMIT, _AFTER),
+    examples=("dir checksum-run", "dir checksum-run --limit 10 --json"),
+    result=ChecksumRunList,
+    exit_codes=(*_COMMON, ExitCode.TOOL),
+    level=Level.READ,
+)
+# aquarium:end block example-db
 # Accounts (SEC-09): passwords are secret arguments, never on the command line; in the web
 # interface and the API the account confirms its own password first; the terminal counts as
 # an administrator.
@@ -697,6 +714,21 @@ SERVE = Command(
     service=True,
 )
 
+# aquarium:begin block external-db
+# The external database's revisions, when `external_db.migrate` is `command` or the database was
+# away at the start (DAT-13); the start migrates it otherwise.
+MIGRATE_EXTERNAL = Command(
+    verb="migrate",
+    object="external",
+    arguments=(),
+    examples=("migrate external --dry-run", "migrate external"),
+    result=ExternalMigrationReport,
+    exit_codes=(*_COMMON, ExitCode.TOOL),
+    level=Level.ADMIN,
+    changes_data=True,
+)
+
+# aquarium:end block external-db
 MANAGE = Command(
     verb="manage",
     object=None,
@@ -723,6 +755,7 @@ COMMANDS: tuple[Command, ...] = (
     VERIFY,
     RESTORE,
     DUMP,
+    MIGRATE_EXTERNAL,  # aquarium:block external-db
     DIR_JOB,
     TYPE_JOB,
     STOP_JOB,
@@ -735,6 +768,7 @@ COMMANDS: tuple[Command, ...] = (
     DIR_EXCLUSION,  # aquarium:block example
     NEW_EXCLUSION,  # aquarium:block example
     DEL_EXCLUSION,  # aquarium:block example
+    DIR_CHECKSUM_RUN,  # aquarium:block example-db
     DIR_USER,
     NEW_USER,
     EDIT_PASSWORD,

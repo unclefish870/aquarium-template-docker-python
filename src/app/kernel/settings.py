@@ -195,6 +195,38 @@ class ToolSettings:
 
 
 # aquarium:end block tool-adapter
+# aquarium:begin block external-db
+@dataclass(frozen=True, slots=True)
+class ExternalDbSettings:
+    """The program's own external database (DAT-13), reached through the database arm.
+
+    The connection comes from the environment only; the password is the Docker secret
+    `db_password` (SEC-05). Without a host the arm stays silent: nothing connects, and the
+    status says that no external database is set up.
+
+    Attributes:
+        host: The database server; empty when the program has no external database.
+        port: Its port.
+        name: The database on the server.
+        user: The account the program connects as; never a superuser.
+        dialect: The SQLAlchemy dialect and driver.
+        migrate: When the program migrates it: at every `start` (PostgreSQL only), or only on
+            `command` (`migrate external`).
+        pool_size: The connections each process keeps open.
+        max_overflow: The connections a process may open on top for a moment.
+    """
+
+    host: str
+    port: Annotated[int, AtLeast(1), AtMost(65535)]
+    name: str
+    user: str
+    dialect: Literal["postgresql+psycopg"]
+    migrate: Literal["start", "command"]
+    pool_size: Positive
+    max_overflow: Count
+
+
+# aquarium:end block external-db
 @dataclass(frozen=True, slots=True)
 class WebSettings:
     """The web interface (UI-02, SEC-08, SEC-09).
@@ -257,5 +289,6 @@ class Settings:
     protection: ProtectionSettings  # aquarium:block data-protection
     tools: ToolSettings  # aquarium:block tool-adapter
     notifications: NotificationSettings  # aquarium:block notifications
+    external_db: ExternalDbSettings  # aquarium:block external-db
     web: WebSettings
     modules: ModuleSettings

@@ -28,15 +28,25 @@ class AccountStore(Protocol):
 
         Raises:
             DomainError: The password is too short, too common, only digits or too close to the
-                name (`password_invalid`).
+                name (`password_invalid`); `problems` holds each reason.
         """
         ...
 
-    def create(self, name: str, password: str, *, admin: bool) -> AccountSummary:
+    def create(
+        self, name: str, password: str, *, admin: bool, first: bool = False
+    ) -> AccountSummary:
         """Creates an account with a checked password.
 
+        Args:
+            name: The account's name.
+            password: The checked password.
+            admin: Whether it is an administrator.
+            first: Only while no account exists, in the same transaction as the check, so that
+                of two first setups at once only one succeeds.
+
         Raises:
-            DomainError: The name is taken (`account_exists`).
+            DomainError: The name is taken (`account_exists`), or with `first` an account exists
+                already (`accounts_exist`).
         """
         ...
 

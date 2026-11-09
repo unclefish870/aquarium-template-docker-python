@@ -13,6 +13,7 @@ from app.kernel.errors import DomainError, UnsupportedVersionError
 from app.modules.backup import (
     BackupDamagedError,
     BackupName,
+    ExternalPart,
     Manifest,
     ManifestFile,
 )
@@ -113,6 +114,11 @@ def test_the_manifest_reads_back_and_agrees_with_sha256sums(
         lambda d: d.update(created="yesterday"),
         lambda d: d["schemas"].update(x="1"),
         lambda d: d["files"].append({"path": "a", "size": -1, "sha256": "x"}),
+        lambda d: d.pop("external"),
+        lambda d: d.update(external={"revisions": "0001", "files": []}),
+        lambda d: d.update(external={"revisions": [1], "files": []}),
+        lambda d: d.update(external={"files": []}),
+        lambda d: d.update(external=[]),
     ],
 )
 def test_a_broken_manifest_is_damaged(change: object) -> None:
@@ -124,6 +130,34 @@ def test_a_broken_manifest_is_damaged(change: object) -> None:
         "backup_damaged",
         {"detail": "manifest.json"},
     )
+
+
+def test_the_export_of_the_external_database_is_a_second_part() -> None:
+    """BAK-02: its files are `external/…` in the archive, after `config/…`, in SHA256SUMS too."""
+    part = ExternalPart(
+        ("0002",),
+        (
+            ManifestFile("ledger.jsonl", 10, "e1"),
+            ManifestFile("sequences.json", 2, "e2"),
+            ManifestFile("alembic.json", 3, "e3"),
+        ),
+    )
+    manifest = Manifest("p", "1", MOMENT, "manual", {}, (ManifestFile("a.txt", 1, "c"),), part)
+    assert Manifest.from_document(json.loads(manifest.text())) == manifest
+    assert part.tables == ("ledger",)
+    assert [name for name, _ in manifest.members()] == [
+        "config/a.txt",
+        "external/ledger.jsonl",
+        "external/sequences.json",
+        "external/alembic.json",
+    ]
+    assert manifest.sha256sums(b"").endswith(
+        "c  config/a.txt\ne1  external/ledger.jsonl\ne2  external/sequences.json\n"
+        "e3  external/alembic.json\n"
+    )
+    without = Manifest("p", "1", MOMENT, "manual", {}, ())
+    assert without.document()["external"] is None
+    assert Manifest.from_document(without.document()).external is None
 
 
 def test_paths_must_stay_inside_the_folder() -> None:

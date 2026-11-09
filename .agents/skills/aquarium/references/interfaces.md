@@ -434,7 +434,8 @@ screenshot would differ.
   executor measures every 5 seconds with `psutil`), the queue, and the interrupted jobs to continue,
 - recent events and errors with their error IDs, from the event table (polling, UI-02),
 - system status: measured cores and quota, Granian workers and threads, memory, the stage of the memory emergency
-  mode, the free space of the volumes,
+  mode, the free space of the volumes and of each external path (DAT-01; one set `read_only` never counts as
+  writable),
 - the last backup and where it went (BAK), with a warning when that is the disk of `/config`,
 - when `charts` is kept, the last 24 hours: memory with the stages of the emergency mode, and jobs and requests, minute
   by minute as the worker process measured them (`GET /api/v1/activity`, a missing minute stays a gap), and the jobs
@@ -618,3 +619,41 @@ tree of dependencies for what the catalog generator already knows. "Hand-written
 CLI. "Swagger UI on a route of its own": a second interface outside the Vue app.
 
 **Applies when.** Always.
+
+---
+
+## UI-19 Uploads and downloads only through `transfer`
+
+**Rule.** Every file the browser sends or receives goes through the module `transfer`, also a small one: uploads in
+pieces after the tus protocol (they continue after a broken line and a reload), downloads as streams that continue
+with `Range`. Nothing else in the program takes a file from a request (`request.FILES`) or answers with one
+(`FileResponse`, `StreamingHttpResponse`); structural tests refuse it outside `entrypoints/web/transfer.py`, and
+`tus-js-client` outside `frontend/src/transfer/upload.ts`.
+
+A module that takes or gives files registers a **purpose** in `bootstrap.py` and leaves `transfer` as it is:
+
+| Purpose | Fields |
+| --- | --- |
+| `UploadPurpose` | `name` (in the API), `access` (`Access.ADMIN` or `Access.ACCOUNT`), `take` (gets the complete, checked file and answers what the browser learns), `max_bytes` (below `transfer.max_upload_gb`), `suffixes`, `setup` (also before the first account) |
+| `DownloadPurpose` | `name`, `access`, `open` (finds the file by its key, as a stream with its size) |
+
+`take` is the use case's port: it writes the file through the file arm (ARC-14) and answers its SHA-256 from that
+write, never by reading the file again; the purpose `files` of the example module is the reference (ARC-08), the
+backups the first purpose of the template. Pieces lie in `/config/inbox/` until the upload is complete; the free space
+is checked before an upload starts and for every piece, an upload that got no piece for `transfer.unfinished_hours` is
+removed (DAT-17), and only the account that started an upload continues or sees it. On its pages the program uses the
+components of `frontend/src/transfer/`: `UploadZone` (drop zone and file choice, progress, pause, cancel, continue) and
+`DownloadButton`; the workbench shows both (UI-12). The CLI takes a file by its path in `/data` or an external path,
+or from the standard input, never through `transfer`.
+
+**Why.** Large files over a NAS's network break off; a form upload starts again from the first byte and holds the whole
+body in a request. One module with one protocol gets the pieces, the limits, the rights and the free space right once,
+and every purpose a program adds inherits it.
+
+**Rejected alternatives.** "A form field and `request.FILES` for small files": two ways for the same thing, and the
+small file becomes large later. "A tus or Range package for Django": none is maintained well enough (R12); the parts of
+the protocols the program needs are small. "Downloads as links to a static folder": no rights per purpose, and the
+file would have to be copied there first.
+
+**Applies when.** Every upload and download of the program.
+

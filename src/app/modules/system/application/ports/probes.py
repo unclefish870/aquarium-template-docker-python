@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Protocol
 
-from app.modules.system.domain.status import ServerStatus
+from app.modules.system.domain.status import ConnectionStatus, ServerStatus
 
 
 class HealthProbe(Protocol):
@@ -44,4 +44,12 @@ class ServerProbe(Protocol):
 
     def server(self) -> ServerStatus:
         """Reads the state of `serve`, or measures the container when `serve` does not run."""
+        ...
+
+
+class ConnectionProbe(Protocol):
+    """A connection to a service outside the program, for the status (CLI-04, UI-13)."""
+
+    def status(self) -> ConnectionStatus:
+        """Probes the connection once, without trying again; never raises."""
         ...

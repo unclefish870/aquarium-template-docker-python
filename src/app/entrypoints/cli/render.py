@@ -16,6 +16,9 @@ from app.entrypoints.cli.render_backup import (
     render_verify,
 )
 from app.entrypoints.cli.render_data import render_dump
+from app.entrypoints.cli.render_external_db import (  # aquarium:block external-db
+    render_migrate_external,  # aquarium:block external-db
+)  # aquarium:block external-db
 from app.entrypoints.cli.render_jobs import (
     render_job,
     render_job_list,
@@ -34,6 +37,8 @@ from app.kernel.settings import Source
 
 # aquarium:begin block example
 from app.modules.example import (
+    ChecksumRun,  # aquarium:block example-db
+    ChecksumRunList,  # aquarium:block example-db
     Exclusion,
     ExclusionList,
     ExclusionReport,
@@ -43,6 +48,7 @@ from app.modules.example import (
 
 # aquarium:end block example
 from app.modules.system import (
+    ConnectionStatus,
     HealthReport,
     LastDay,
     ServerStatus,
@@ -163,7 +169,22 @@ def render_status(report: StatusReport, t: Translator) -> list[str]:
         parts = ", ".join(f"{part.name} {units.size_text(part.size)}" for part in report.data)
         total = units.size_text(sum(part.size for part in report.data))
         lines.append(t.text("status.data", total=total, parts=parts))
+    lines += [_connection_line(connection, t) for connection in report.connections]
     return [*lines, *_server_lines(report.server, t), *_last_day_lines(report.last_day, t)]
+
+
+def _connection_line(connection: ConnectionStatus, t: Translator) -> str:
+    """One connection to a service outside the program: not set up, reachable or not."""
+    name = t.text(f"status.connection_name.{connection.name}")
+    if not connection.configured:
+        return t.text("status.connection_none", name=name)
+    if not connection.reachable or connection.seconds is None:
+        return t.text("status.connection_unreachable", name=name, target=connection.target)
+    milliseconds = round(connection.seconds * 1000)
+    line = t.text("status.connection", name=name, target=connection.target, ms=milliseconds)
+    if connection.migrations not in {None, "current"}:
+        line += "; " + t.text(f"status.migrations.{connection.migrations}")
+    return line
 
 
 def _last_day_lines(day: LastDay, t: Translator) -> list[str]:
@@ -292,6 +313,36 @@ def render_exclusion(report: ExclusionReport, t: Translator) -> list[str]:
 
 
 # aquarium:end block example
+# aquarium:begin block example-db
+def render_checksum_run_list(runs: ChecksumRunList, t: Translator) -> list[str]:
+    """`dir checksum-run`: one line per kept run, newest first.
+
+    Args:
+        runs: The result of `dir checksum-run`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    if not runs.runs:
+        return [t.text("checksum_run.none")]
+    return [_checksum_run_line(run, t) for run in runs.runs]
+
+
+def _checksum_run_line(run: ChecksumRun, t: Translator) -> str:
+    return t.text(
+        "checksum_run.line",
+        started=units.time_text(run.started),
+        folder=run.folder,
+        files=run.files,
+        changed=run.changed,
+        failed=run.failed,
+        account=run.account or t.text("checksum_run.terminal"),
+        job=run.job,
+    )
+
+
+# aquarium:end block example-db
 
 
 RENDERERS: dict[str, Renderer] = {
@@ -307,6 +358,7 @@ RENDERERS: dict[str, Renderer] = {
     "verify": render_verify,
     "restore": render_restore,
     "dump": render_dump,
+    "migrate_external": render_migrate_external,  # aquarium:block external-db
     "dir_job": render_job_list,
     "type_job": render_job,
     "stop_job": render_stop,
@@ -319,6 +371,7 @@ RENDERERS: dict[str, Renderer] = {
     "dir_exclusion": render_exclusion_list,  # aquarium:block example
     "new_exclusion": render_exclusion,  # aquarium:block example
     "del_exclusion": render_exclusion,  # aquarium:block example
+    "dir_checksum-run": render_checksum_run_list,  # aquarium:block example-db
     "dir_user": render_account_list,
     "new_user": lambda report, t: render_account(report, t, "created"),
     "edit_password": lambda report, t: render_account(report, t, "password"),

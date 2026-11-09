@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import time  # aquarium:block two-factor
 import typing
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -73,6 +73,7 @@ from app.modules.backup import (
     ArchiveFile,
     CreateBackup,
     DeliverBackups,
+    ExternalData,
     ListBackups,
     RestoreBackup,
     RunningJobs,
@@ -83,6 +84,11 @@ from app.modules.backup.adapters import (
     program_state,
     tar_archives,
 )
+
+# aquarium:begin block external-db
+from app.modules.backup.adapters.external_data import ExternalDatabasePart
+
+# aquarium:end block external-db
 from app.modules.backup.domain.archive import ENCRYPTED_SUFFIX, SUFFIX
 from app.modules.example import (  # aquarium:block example
     ChecksumFiles,  # aquarium:block example
@@ -90,9 +96,11 @@ from app.modules.example import (  # aquarium:block example
     DeleteExclusion,  # aquarium:block example
     ExampleSettings,  # aquarium:block example
     FileToSend,  # aquarium:block example
+    ListChecksumRuns,  # aquarium:block example-db
     ListExclusions,  # aquarium:block example
     ListFiles,  # aquarium:block example
     OpenFile,  # aquarium:block example
+    RecordChecksumRun,  # aquarium:block example-db
     SaveFile,  # aquarium:block example
     ShowFile,  # aquarium:block example
 )  # aquarium:block example
@@ -101,7 +109,9 @@ from app.modules.example.adapters.django_exclusions import (  # aquarium:block e
     DjangoExclusionStore,  # aquarium:block example
 )  # aquarium:block example
 from app.modules.example.adapters.sha256sum import Sha256sumTool  # aquarium:block example
+from app.modules.example.adapters.sql_run_history import SqlRunHistory  # aquarium:block example-db
 from app.modules.jobs import (
+    JobEnding,
     JobExecutor,
     JobRunner,
     ListJobs,
@@ -143,11 +153,14 @@ from app.modules.schedules import (
 from app.modules.schedules.adapters.django_schedules import DjangoScheduleStore
 from app.modules.system import (
     CheckHealth,
+    ConnectionProbe,
     DumpData,
     ExportSettings,
+    HealthProbe,
     ImportSettings,
     JobHour,
     ManageSettings,
+    MigrateExternal,  # aquarium:block external-db
     RecordActivity,
     ShowActivity,
     ShowAudit,
@@ -161,6 +174,12 @@ from app.modules.system.adapters.django_settings import (
     DjangoSettingsRepository,
     peek_system_values,
 )
+
+# aquarium:begin block external-db
+from app.modules.system.adapters.external_db_migrations import ExternalDatabaseSchema
+from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
+
+# aquarium:end block external-db
 from app.modules.system.adapters.machine import (
     AreaProbe,
     DatabaseProbe,
@@ -206,6 +225,16 @@ from app.platform.data_volume import (
 from app.platform.database import Database, Secrets
 from app.platform.encryption import AesGcmCipher  # aquarium:block backup-encryption
 from app.platform.event_table import EventTable, EventTableHandler, EventWriter
+
+# aquarium:begin block external-db
+from app.platform.external_db.backup import ExternalBackup
+from app.platform.external_db.connection import SECRET as EXTERNAL_DB_SECRET
+from app.platform.external_db.connection import ExternalDatabase
+from app.platform.external_db.health import ExternalDatabaseProbe
+from app.platform.external_db.migration import STAMP as EXTERNAL_DB_STAMP
+from app.platform.external_db.migration import ExternalMigrations
+
+# aquarium:end block external-db
 from app.platform.file_arm import areas as file_areas
 from app.platform.file_arm.area import LocalArea
 from app.platform.file_cache import FileCache
@@ -296,7 +325,12 @@ def kept_out_of_backups(paths: AppPaths, settings: Settings) -> tuple[str, ...]:
     (CTR-13, BAK-03): anyone who reads an archive could sign with its key. The web interface's
     secret key goes into backups only with `web.backup_key`.
     """
-    own = (paths.data_record.name, str(KEY_FILE))
+    own: tuple[str, ...] = (paths.data_record.name, str(KEY_FILE))
+    # aquarium:begin block external-db
+    # What this installation's external database was found up to date with: on another machine,
+    # or after `--internal-only`, the next start has to look at the database itself.
+    own += (EXTERNAL_DB_STAMP,)
+    # aquarium:end block external-db
     return own + (() if settings.web.backup_key else ("web/secret_key",))
 
 
@@ -387,18 +421,6 @@ class Bootstrap:
             **transfer,
             "dir_audit": ShowAudit(DjangoAuditTrail(AuditLog(_now))),
             "dir_metric": ShowMetrics(DjangoMetricReader(MetricStore())),
-            "health": CheckHealth(
-                [
-                    WritableFolderProbe("config_volume", paths.config),
-                    DataVolumeProbe(paths.data, paths.data_record),
-                    SettingsProbe(paths.core_db),
-                    DatabaseProbe("program_database", paths.program_db),
-                    ServeProbe(state_path(paths.config)),
-                    # A web worker's own /health must not ask the web again.
-                    *([] if options.web_worker else [WebProbe(state_path(paths.config))]),
-                ],
-                optional=[AreaProbe(a) for root, a in working.areas.items() if root != paths.data],
-            ),
         }
         translator = Translator(texts, settings.ui.language)
         parts = _Parts(
@@ -453,6 +475,41 @@ class Bootstrap:
     ) -> None:
         """Adds the use cases and sessions of the building blocks (BLK-02), marked per block."""
         paths, settings, database = parts.paths, parts.settings, parts.database
+        # What lies outside the program: `health` shows these probes, but the program's health does
+        # not depend on them; the status and /metrics probe the connections to services.
+        optional: list[HealthProbe] = [
+            AreaProbe(area) for root, area in parts.areas.items() if root != paths.data
+        ]
+        connections: list[ConnectionProbe] = []
+        # Migrations of databases outside /config: after the SQLite files, under the same update.
+        later: list[Callable[[Callable[[], object] | None], object]] = []
+        # aquarium:begin block external-db
+        external_db = ExternalDatabase(
+            settings.external_db,
+            lambda: parts.secrets.read(EXTERNAL_DB_SECRET),
+            # Late: the migrations need the connection, which checks its tables through them.
+            ready=lambda connection: external_migrations.require_current(connection),  # noqa: PLW0108
+        )
+        external_migrations = ExternalMigrations(
+            external_db, stamp=paths.config / EXTERNAL_DB_STAMP, files=parts.files
+        )
+        connections.append(ExternalDatabaseConnection(external_db, external_migrations))
+        if external_db.configured:
+            optional.append(ExternalDatabaseProbe(external_db))
+        later.append(external_migrations.at_start)
+        # aquarium:end block external-db
+        actions["health"] = CheckHealth(
+            [
+                WritableFolderProbe("config_volume", paths.config),
+                DataVolumeProbe(paths.data, paths.data_record),
+                SettingsProbe(paths.core_db),
+                DatabaseProbe("program_database", paths.program_db),
+                ServeProbe(state_path(paths.config)),
+                # A web worker's own /health must not ask the web again.
+                *([] if parts.options.web_worker else [WebProbe(state_path(paths.config))]),
+            ],
+            optional,
+        )
         dumper = SqliteDumper(
             database,
             paths,
@@ -499,12 +556,14 @@ class Bootstrap:
             ),
             now=_now,
             waiting_backups=lambda: len(archives.waiting()),
+            connections=connections,
         )
         # What goes with a removed job elsewhere (DAT-17); the copies of `undo job`.
         with_jobs: Callable[[tuple[int, ...]], object] = _nothing
         runner = JobRunner(jobs, self._workers(paths, settings), SignalInterruption())
         tasks: dict[str, Task] = {}  # by name
         runs: dict[str, Task] = {}  # by the key of its `run` command
+        endings: dict[str, JobEnding] = {}  # what a task does once a job's items are through
         actions |= {
             "dir_job": ListJobs(jobs),
             "type_job": ShowJob(jobs, jobs, output),
@@ -530,6 +589,11 @@ class Bootstrap:
         tasks[checksum.name] = runs["run_checksum"] = checksum
         actions["run_checksum"] = RunJob(checksum, jobs, runner)
         # aquarium:end block example
+        # aquarium:begin block example-db
+        history = SqlRunHistory(external_db)  # keeps nothing without an external database
+        endings[checksum.name] = RecordChecksumRun(history)
+        actions["dir_checksum-run"] = ListChecksumRuns(history)
+        # aquarium:end block example-db
         running: RunningJobs = program_state.NoRunningJobs()
         running = _OtherJobs(jobs, parts.options.job)
         # The manifest tells no schema version: Django's migrations do (DjangoInterface).
@@ -564,6 +628,11 @@ class Bootstrap:
         if parts.options.prepare_data:
             data.recover()  # before anything reads the data
             signing_key.prepare()  # at the first start, so that no reading call writes it
+        # The program's own external database is the second part of every backup (BAK-02).
+        external: ExternalData | None = None
+        # aquarium:begin block external-db
+        external = ExternalDatabasePart(ExternalBackup(external_db), paths.config / OUTBOX)
+        # aquarium:end block external-db
         backup = CreateBackup(
             data,
             archives,
@@ -571,6 +640,7 @@ class Bootstrap:
             settings.backup.keep,
             _now,
             encrypted=settings.backup.encrypt,  # aquarium:block backup-encryption
+            external=external,
         )
         after_restore: list[Callable[[], object]] = [
             lambda: django_setup.migrate_restored(database.migration_lock),
@@ -587,7 +657,7 @@ class Bootstrap:
         admin_commands = frozenset(c.key for c in COMMANDS if c.level is Level.ADMIN)
         submit = SubmitJob(jobs, jobs, runs, admin_commands)
         parts.wired.queue = self._queue(
-            parts, jobs, (submit, RunItems(tasks, jobs, runner)), maintenance, output
+            parts, jobs, (submit, RunItems(tasks, jobs, runner, endings)), maintenance, output
         )
         restore = RestoreBackup(
             archives,
@@ -601,6 +671,7 @@ class Bootstrap:
             strict=settings.backup.signature == "strict",
             migrate=lambda: [step() for step in after_restore],
             check=DjangoInterface.check_restored,
+            external=external,
         )
         uploads.append(
             UploadPurpose(
@@ -631,6 +702,7 @@ class Bootstrap:
             sessions,
             parts,
             transfer=transfer[0],
+            connections=connections,
             restoring=maintenance.is_active,
             clock=_wire_schedules(
                 actions, parts, QueueRuns(submit, jobs, lambda: _app(parts)), maintenance.is_active
@@ -660,6 +732,11 @@ class Bootstrap:
         )
         # Notifications first, so that a failing backup or migration at the start notifies.
         self._notifications(parts)  # aquarium:block notifications
+        # aquarium:begin block external-db
+        actions["migrate_external"] = MigrateExternal(
+            ExternalDatabaseSchema(external_migrations, migration_backup)
+        )
+        # aquarium:end block external-db
         if parts.options.prepare_data:
             database = parts.database
             parts.wired.update = ProgramUpdate(
@@ -675,7 +752,7 @@ class Bootstrap:
                 ),
                 files=parts.files,
             )
-            _migrate(parts, parts.wired.update, migration_backup)
+            _migrate(parts, parts.wired.update, migration_backup, later)
 
     def _queue(
         self,
@@ -941,6 +1018,13 @@ DUMP_SECRETS = Secrets(
 MODULE_SETTINGS: Mapping[str, type] = {
     "example": ExampleSettings,  # aquarium:block example
 }
+# The model files of the modules' tables in the external database (DAT-13); a new revision
+# compares them with the newest one (scripts/external_migration.py).
+# aquarium:begin block external-db
+EXTERNAL_MODELS: tuple[str, ...] = (
+    "app.modules.example.adapters.sql_models",  # aquarium:block example-db
+)
+# aquarium:end block external-db
 # The Django apps (DAT-03): one per module with tables, one per building block with tables, the
 # platform's shared tables, the web's templates, and Django's own.
 DJANGO_APPS: tuple[str, ...] = (
@@ -1217,11 +1301,17 @@ def _nothing(_jobs: tuple[int, ...]) -> None:
     """Nothing else belongs to a removed job without the block `data-protection`."""
 
 
-def _migrate(parts: _Parts, update: ProgramUpdate, before: Callable[[], object] | None) -> None:
+def _migrate(
+    parts: _Parts,
+    update: ProgramUpdate,
+    before: Callable[[], object] | None,
+    later: Sequence[Callable[[Callable[[], object] | None], object]] = (),
+) -> None:
     """Migrates both databases, guarded by the update when the version changed (DAT-04).
 
     Django's migrations of every app, after a backup if the data exists; data from a newer
-    version is refused.
+    version is refused. Then the databases outside /config (`later`), such as the external one:
+    when one of them fails, the update puts the SQLite files back as well.
 
     Raises:
         UpdateFailedError: A migration of an update failed; the databases were put back.
@@ -1231,7 +1321,10 @@ def _migrate(parts: _Parts, update: ProgramUpdate, before: Callable[[], object] 
         update.begin()
     try:
         if options.django:  # `serve` itself (PID 1) leaves them to its preparing child
-            django_setup.migrate(parts.database.migration_lock, None if update.running else before)
+            first = None if update.running else before
+            django_setup.migrate(parts.database.migration_lock, first)
+            for step in later if options.external_migrations else ():
+                step(first)
     except UnsupportedVersionError:  # an older version on newer data: no update, a refusal
         if update.running:
             update.fail("older version")
@@ -1361,6 +1454,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     clean: Callable[[], dict[str, int]],
     activity: tuple[RecordActivity, ShowActivity],
     transfer: TransferParts | None = None,
+    connections: Sequence[ConnectionProbe] = (),
 ) -> None:
     """Adds `serve`, `manage` and the user commands, whose accounts live in Django (UI-02, UI-04).
 
@@ -1374,6 +1468,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         clean: Removes the program's old data and counts what went (DAT-17).
         activity: Measures the minute, and reads the last day back (UI-13).
         transfer: Uploads and downloads (module `transfer`).
+        connections: The connections to services outside the program, for `/metrics`.
     """
     django = DjangoInterface()
 
@@ -1412,6 +1507,8 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         # `serve` itself adds the event table once its preparing child migrated the database.
         _nothing_more if parts.options.django else lambda: _record_events(parts),
         transfer,
+        lambda: tuple(connection.status() for connection in connections),
+        lambda: bool(accounts.accounts(limit=1)),
     )
     sessions["manage"] = django.manage
     sessions["serve"] = WebServer(web, django, port=parts.port)

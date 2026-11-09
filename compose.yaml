@@ -3,6 +3,13 @@
 #   docker compose up --build              web container, permanently
 #   docker compose run --rm app <command>  one command in a container of its own
 #
+# The values a user adapts on their machine come from a file .env beside this one, never committed: .env.example lists
+# them, config/build/environment.toml explains them, and without .env the defaults below apply. Never a secret there:
+# secrets are Docker secrets (SEC-05).
+# aquarium:begin block external-db
+# With the program's own external database: compose.database.yaml, switched on in .env (COMPOSE_FILE).
+# aquarium:end block external-db
+#
 # The deployment templates in deploy/ use the same settings (CTR-12).
 
 services:
@@ -23,17 +30,27 @@ services:
       - no-new-privileges:true
     environment:
       TZ: ${TZ:-Etc/UTC}
+      # aquarium:begin block external-db
+      # Where the program's own external database is (DAT-13); without a host it stays silent. Its password is the
+      # Docker secret db_password of compose.database.yaml.
+      DB_HOST: ${DB_HOST:-}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-aquarium}
+      DB_USER: ${DB_USER:-aquarium}
+      # start: the program migrates its tables at every start; command: only `migrate external` does.
+      DB_MIGRATE: ${DB_MIGRATE:-start}
+      # aquarium:end block external-db
     volumes:
       # The program's own data, on a local disk (CTR-13).
-      - config:/config
+      - ${CONFIG_PATH:-config}:/config
       # The data volume the user provides, also on a NAS share; it holds every backup in backups/ (CTR-13).
-      - data:/data
+      - ${DATA_PATH:-data}:/data
     # On `docker stop` a job finishes its current items and saves its state (DAT-10), and the web interface lets its
     # operations end; serve.py counts on these 60 seconds.
     stop_grace_period: 60s
     # The image's command is `serve`.
     ports:
-      - 127.0.0.1:8080:8080
+      - ${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8080}:8080
     restart: unless-stopped
 
 volumes:

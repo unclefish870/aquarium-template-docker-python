@@ -59,12 +59,6 @@ class DjangoInterface:
 
         return startup.clear_expired_sessions()
 
-    def needs_setup(self) -> bool:
-        """Tells whether no account exists yet; the first one is the administrator."""
-        from app.entrypoints.web import startup  # noqa: PLC0415 - Django only for serve
-
-        return not startup.accounts_exist()
-
     @staticmethod
     def manage(app: Application, terminal: Terminal, arguments: Sequence[str]) -> ExitCode:
         """The session `manage`: one of Django's administration commands, after the migrations.

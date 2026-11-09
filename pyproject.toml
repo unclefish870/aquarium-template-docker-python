@@ -13,6 +13,7 @@ authors = [{ name = "Andreas Manz [unclefish870]" }]
 # What the program needs at runtime; the building blocks of each package are in config/build/blocks.toml.
 dependencies = [
     "adaptive-concurrency==0.1.1",
+    "alembic==1.20.1",
     "apprise==2.0.1",
     "boltons==26.2.0",
     "brotli==1.2.1",
@@ -25,8 +26,10 @@ dependencies = [
     "mcp==2.3.0",
     "pathvalidate==3.3.1",
     "psutil==7.2.2",
+    "psycopg==3.3.7",
     "pyyaml==6.0.3",
     "segno==1.6.6",
+    "sqlalchemy==2.1.8",
     "stamina==26.1.0",
     "tinydb==4.9.0",
     "tzdata==2026.5",
@@ -87,6 +90,12 @@ languages = ["en"]
 description_en = "Aquarium: rule set and template for building larger Python programs as Docker containers with any AI tool."
 topics = ["agent-skills", "ai-agents", "docker", "homelab", "nas", "python", "self-hosted", "template"]
 homepage = ""
+
+# What the entry points never import (ARC-13): they take the input, call the use case through the catalog and show
+# the result; parsing and calculating belong to the domain. Add the libraries of the program's own work here, such as
+# a spreadsheet or bank statement parser (tests/structure/test_entry_points.py).
+[tool.app.entry_points]
+forbidden_imports = ["csv", "decimal", "fractions", "statistics", "sqlalchemy"]
 
 [tool.ruff]
 line-length = 100

@@ -99,6 +99,7 @@ export const STATUS: StatusReport = {
   same_device: false,
   backup_key: "3f2a 91bc 0d4e 77a1",
   waiting_backups: 0,
+  connections: [],
   server: {
     running: true,
     cores: 4,

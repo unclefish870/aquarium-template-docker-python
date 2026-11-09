@@ -21,6 +21,12 @@ MANIFEST = "manifest.json"
 SUMS = "SHA256SUMS"
 SIGNATURE = "SHA256SUMS.sig"
 PUBLIC_KEY = "backup_signing.pub"
+# The folders of the two parts in the archive: the files of /config, and the export of the program's
+# own external database, which only a program with one has (BAK-02).
+CONFIG = "config"
+EXTERNAL = "external"
+# The export holds one file per table with this suffix, beside its sequences and revisions.
+TABLE_SUFFIX = ".jsonl"
 _STAMP = "%Y-%m-%dT%H-%M-%SZ"
 # A PEP 440 version has no hyphen, so `photo-sorter-1.0.0-…` never counts as a backup of `photo`.
 _VERSION = r"[0-9][0-9A-Za-z.+!]*"
@@ -79,6 +85,28 @@ class ManifestFile:
 
 
 @dataclass(frozen=True, slots=True)
+class ExternalPart:
+    """The second part of a backup: the program's own external database (BAK-02).
+
+    Attributes:
+        revisions: The migrations the database recorded when it was exported; a restore refuses
+            one this version does not know.
+        files: Its files below `external/`: one `<table>.jsonl` per table, the state of the
+            sequences and the revisions.
+    """
+
+    revisions: tuple[str, ...]
+    files: tuple[ManifestFile, ...]
+
+    @property
+    def tables(self) -> tuple[str, ...]:
+        """The tables it holds, by their files."""
+        return tuple(
+            f.path.removesuffix(TABLE_SUFFIX) for f in self.files if f.path.endswith(TABLE_SUFFIX)
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Manifest:
     """What `manifest.json` records about a backup (BAK-03).
 
@@ -88,7 +116,9 @@ class Manifest:
         created: When, in UTC.
         reason: Why it was made.
         schemas: The schema version of every database, by file.
-        files: Every file in the backup, sorted by path.
+        files: Every file of /config in the backup, sorted by path.
+        external: The program's own external database; `None` for a program without one, and
+            for a backup that left it out.
     """
 
     program: str
@@ -97,6 +127,7 @@ class Manifest:
     reason: Reason
     schemas: Mapping[str, int] = field(hash=False)
     files: tuple[ManifestFile, ...]
+    external: ExternalPart | None = None
 
     # Any (QUA-02): the JSON document of manifest.json, a listed format exception (FMT-03).
     def document(self) -> dict[str, Any]:
@@ -108,7 +139,13 @@ class Manifest:
             "created": self.created.isoformat(),
             "reason": self.reason,
             "schemas": dict(sorted(self.schemas.items())),
-            "files": [{"path": f.path, "size": f.size, "sha256": f.sha256} for f in self.files],
+            "files": [_file_entry(f) for f in self.files],
+            "external": None
+            if self.external is None
+            else {
+                "revisions": list(self.external.revisions),
+                "files": [_file_entry(f) for f in self.external.files],
+            },
         }
 
     @classmethod
@@ -121,10 +158,8 @@ class Manifest:
         try:
             if not isinstance(document, dict) or document["format"] != MANIFEST_FORMAT:
                 raise TypeError
-            files = tuple(
-                ManifestFile(_text(f["path"]), _number(f["size"]), _text(f["sha256"]))
-                for f in document["files"]
-            )
+            files = _files(document["files"])
+            external = _external(document["external"])
             schemas = {_text(key): _number(value) for key, value in document["schemas"].items()}
             created = datetime.fromisoformat(_text(document["created"]))
             reason = document["reason"]
@@ -137,6 +172,7 @@ class Manifest:
                 reason,
                 schemas,
                 files,
+                external,
             )
         except (KeyError, TypeError, ValueError, AttributeError) as error:
             raise BackupDamagedError("backup_damaged", detail="manifest.json") from error
@@ -146,7 +182,7 @@ class Manifest:
         return (json.dumps(self.document(), indent=2) + "\n").encode("utf-8")
 
     def sha256sums(self, manifest: bytes) -> str:
-        """Returns `SHA256SUMS`: manifest.json first, then the files of the same entries.
+        """Returns `SHA256SUMS`: manifest.json first, then the files of /config, then the export.
 
         A path with a backslash or a line break is escaped, and its line starts with a
         backslash, as `sha256sum` writes it.
@@ -155,7 +191,34 @@ class Manifest:
             manifest: manifest.json as the archive holds it.
         """
         first = _sums_line(hashlib.sha256(manifest).hexdigest(), MANIFEST)
-        return first + "".join(_sums_line(f.sha256, f"config/{f.path}") for f in self.files)
+        return first + "".join(_sums_line(f.sha256, member) for member, f in self.members())
+
+    def members(self) -> tuple[tuple[str, ManifestFile], ...]:
+        """Every file by its name in the archive: `config/…`, then `external/…`."""
+        files = [(f"{CONFIG}/{f.path}", f) for f in self.files]
+        if self.external is not None:
+            files += [(f"{EXTERNAL}/{f.path}", f) for f in self.external.files]
+        return tuple(files)
+
+
+def _file_entry(file: ManifestFile) -> dict[str, object]:
+    return {"path": file.path, "size": file.size, "sha256": file.sha256}
+
+
+def _files(entries: object) -> tuple[ManifestFile, ...]:
+    if not isinstance(entries, list):
+        raise TypeError
+    return tuple(
+        ManifestFile(_text(f["path"]), _number(f["size"]), _text(f["sha256"])) for f in entries
+    )
+
+
+def _external(document: object) -> ExternalPart | None:
+    if document is None:
+        return None
+    if not isinstance(document, dict) or not isinstance(document["revisions"], list):
+        raise TypeError
+    return ExternalPart(tuple(map(_text, document["revisions"])), _files(document["files"]))
 
 
 def _sums_line(digest: str, path: str) -> str:
@@ -335,6 +398,8 @@ class BackupReport:
         created: Whether the archive was written; `False` for a dry run.
         waiting: It is written on /config but waits for the data volume, which cannot be reached
             now; the worker delivers it later (the outbox).
+        external_tables: How many tables of the program's own external database it holds;
+            `None` without that part.
     """
 
     name: str
@@ -343,6 +408,7 @@ class BackupReport:
     removed: tuple[str, ...]
     created: bool
     waiting: bool = False
+    external_tables: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,6 +452,10 @@ class RestoreReport:
             confirmed: with `backup.signature: soft` it restores with a warning.
         confirm_key: With `strict`, the restore needs that fingerprint confirmed: the preview
             shows it, and a yes or `--signed-by` confirms it.
+        external: The backup holds the program's own external database (BAK-02).
+        external_database: The external database the restore replaces, as messages name it;
+            `None` when it stays as it is: the backup has no such part, or `--internal-only`.
+        external_tables: The tables it brings back into that database.
     """
 
     name: str
@@ -398,6 +468,9 @@ class RestoreReport:
     signer: str = ""
     other_key: bool = False
     confirm_key: bool = False
+    external: bool = False
+    external_database: str | None = None
+    external_tables: tuple[str, ...] = ()
 
     def confirmed(self) -> dict[str, object]:
         """What a yes to this preview adds to the restore: the fingerprint it showed (CLI-07)."""

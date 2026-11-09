@@ -63,6 +63,17 @@ purpose = "the version that last started on this config volume; another one at t
 kept = "one file"
 backup = true
 
+# aquarium:begin block external-db
+[[place]]
+name = "external_db.revision"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed"
+kept = "one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's"
+backup = false
+# aquarium:end block external-db
+
 [[place]]
 name = "update/"
 kind = "config-folder"

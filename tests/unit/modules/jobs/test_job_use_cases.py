@@ -5,16 +5,17 @@ the items in the job process.
 """
 
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
-from app.kernel.errors import DomainError, NotAllowedError, ToolExecutionError
+from app.kernel.errors import AdapterError, DomainError, NotAllowedError, ToolExecutionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.jobs import (
+    EndedRun,
     JobNotFoundError,
     JobNotRunningError,
     JobReport,
@@ -198,6 +199,78 @@ def test_resume_continues_with_the_pending_items_only() -> None:
     assert report.state is JobState.FINISHED
     assert report.counts.done == len(ITEMS)
     assert task.seen == []
+
+
+def _ending(
+    store: InMemoryJobStore,
+    task: FakeTask,
+    ending: Callable[[EndedRun], None],
+    interruption: FakeInterruption | None = None,
+    job: int | None = None,
+) -> JobReport:
+    """Processes a job, or resumes one, with an ending for its task."""
+    job = job or _submit(store, task, folder="/data")
+    assert store.take(job) is not None
+    try:
+        run = RunItems({task.name: task}, store, _runner(store, interruption), {task.name: ending})
+        return run(job)
+    finally:
+        store.release(job)
+
+
+def test_the_ending_of_a_task_hears_of_every_job_whose_items_are_through() -> None:
+    store, ended = InMemoryJobStore(), list[EndedRun]()
+    task = FakeTask(ITEMS, skip=["/data/a"], fail={"/data/b": DomainError("x")})
+    report = _ending(store, task, ended.append)
+    assert report.state is JobState.FAILED  # failed items, but every item is through
+    (run,) = ended
+    summary = store.summary(1)
+    assert summary is not None
+    assert (run.job, run.task, dict(run.arguments), run.actor) == (
+        1,
+        "fake",
+        {"folder": "/data"},
+        None,
+    )
+    assert (run.started, run.ended) == (summary.started, summary.ended)
+    assert (run.counts.done, run.counts.skipped, run.counts.failed) == (5, 1, 1)
+
+
+def test_a_stopped_job_ends_only_once_its_resume_is_through() -> None:
+    store, interruption, ended = InMemoryJobStore(), FakeInterruption(), list[EndedRun]()
+    task = FakeTask(ITEMS, during=lambda item: interruption.fire() if item == "/data/b" else None)
+    assert _ending(store, task, ended.append, interruption).state is JobState.STOPPED
+    assert ended == []
+    _submit(store, task, "resume_job", job=1)
+    assert _ending(store, FakeTask(ITEMS), ended.append, job=1).state is JobState.FINISHED
+    assert [(run.job, run.counts.done) for run in ended] == [(1, len(ITEMS))]
+
+
+def test_a_failing_ending_leaves_the_job_finished_and_is_logged(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    def away(_run: EndedRun) -> None:
+        raise AdapterError("tool_failed", tool="sha256sum")
+
+    store = InMemoryJobStore()
+    report = _ending(store, FakeTask(ITEMS), away)
+    assert report.state is JobState.FINISHED
+    assert report.exit_status() == ExitCode.SUCCESS
+    assert logged(events, Event.JOB_END_NOT_RECORDED) == {
+        "job": 1,
+        "task": "fake",
+        "error": "tool_failed",
+    }
+
+    def broken(_run: EndedRun) -> None:
+        raise RuntimeError("bug")
+
+    events.clear()
+    assert _ending(InMemoryJobStore(), FakeTask(ITEMS), broken).state is JobState.FINISHED
+    (record,) = [r for r in events.records if r.msg is Event.JOB_END_NOT_RECORDED]
+    assert record.levelname == "ERROR"
+    assert record.exc_info is not None
+    assert vars(record)["error_id"]
 
 
 def test_resume_hands_the_stored_arguments_to_the_task() -> None:

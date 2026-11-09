@@ -6,7 +6,8 @@ summed over every process (platform/metrics.py); the queue from the job table; c
 threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what
 `/config` holds is measured at each call (DAT-17); the Core Web Vitals come from the browsers
 through `/api/v1/vitals`. The load test (QUA-14) reads it. Names start with the program's name,
-durations are in seconds.
+durations are in seconds. The connections to services outside the program, such as the external
+database, are probed at each call.
 """
 
 import re
@@ -14,6 +15,7 @@ from collections.abc import Iterator
 
 from app.entrypoints.web.site import Site
 from app.modules.jobs import QueueFigures
+from app.modules.system import ConnectionStatus
 from app.platform import system
 from app.platform.meter import Tally, labels, parsed_labels
 from app.platform.serve_state import ServeState, read_state, state_path
@@ -47,6 +49,7 @@ def metrics_text(web: Site) -> str:
         *_queue(prefix, web.parts.queue_figures()),
         *([] if state is None else _server(prefix, state)),
         *_config(prefix, system.part_sizes(web.app.paths.config)),
+        *_connections(prefix, web.parts.connections()),
     ]
     return "\n".join(lines) + "\n"
 
@@ -131,6 +134,19 @@ def _config(prefix: str, sizes: dict[str, int]) -> Iterator[str]:
     yield from (
         f"{prefix}_config_bytes{{{labels(part=name)}}} {size}" for name, size in sizes.items()
     )
+
+
+def _connections(prefix: str, connections: tuple[ConnectionStatus, ...]) -> Iterator[str]:
+    configured = [connection for connection in connections if connection.configured]
+    if not configured:
+        return
+    up = f"{prefix}_connection_up"
+    yield from _header(up, "gauge", "A service outside the program answers (1) or not (0).")
+    yield from (f"{up}{{{labels(name=c.name)}}} {1 if c.reachable else 0}" for c in configured)
+    answered = [c for c in configured if c.reachable and c.seconds is not None]
+    seconds = f"{prefix}_connection_seconds"
+    yield from _header(seconds, "gauge", "How long connecting to it and its answer took.")
+    yield from (f"{seconds}{{{labels(name=c.name)}}} {c.seconds:.6f}" for c in answered)
 
 
 def _header(name: str, kind: str, description: str) -> Iterator[str]:

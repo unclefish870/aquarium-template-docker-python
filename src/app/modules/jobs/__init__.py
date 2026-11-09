@@ -11,7 +11,7 @@ from app.modules.jobs.application.ports.job_store import JobStore
 from app.modules.jobs.application.ports.output_store import OutputStore
 from app.modules.jobs.application.ports.processes import JobProcess, JobProcesses
 from app.modules.jobs.application.ports.queue_store import Enqueued, QueueStore, Taken
-from app.modules.jobs.application.ports.task import Task
+from app.modules.jobs.application.ports.task import JobEnding, Task
 from app.modules.jobs.application.ports.workers import Interruption, Workers
 from app.modules.jobs.application.runner import JobRunner, SequentialWorkers
 from app.modules.jobs.application.slots import Demand, Supply
@@ -25,6 +25,7 @@ from app.modules.jobs.domain.job import (
     CommandRuns,
     Counts,
     EndedHour,
+    EndedRun,
     ItemContext,
     ItemFailure,
     ItemOutcome,
@@ -57,6 +58,7 @@ __all__ = [
     "Counts",
     "Demand",
     "EndedHour",
+    "EndedRun",
     "Enqueued",
     "Interruption",
     "ItemContext",
@@ -65,6 +67,7 @@ __all__ = [
     "ItemState",
     "JobAttempt",
     "JobDetails",
+    "JobEnding",
     "JobExecutor",
     "JobFailure",
     "JobList",

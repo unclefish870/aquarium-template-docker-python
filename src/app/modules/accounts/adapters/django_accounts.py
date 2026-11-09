@@ -72,13 +72,18 @@ class DjangoAccountStore:
         try:
             validate_password(password, user=_accounts()(username=name))
         except ValidationError as error:
-            raise DomainError("password_invalid", detail=" ".join(error.messages)) from error
+            raise DomainError(
+                "password_invalid", detail=" ".join(error.messages), problems=tuple(error.messages)
+            ) from error
 
-    def create(self, name: str, password: str, *, admin: bool) -> AccountSummary:
+    def create(
+        self, name: str, password: str, *, admin: bool, first: bool = False
+    ) -> AccountSummary:
         """Creates the account; an administrator is `is_staff` and `is_superuser`.
 
         Raises:
-            DomainError: The name was taken in the meantime (`account_exists`).
+            DomainError: The name was taken in the meantime (`account_exists`), or with `first`
+                an account exists already (`accounts_exist`).
         """
         self._ready()
         from django.db import IntegrityError, transaction
@@ -87,6 +92,8 @@ class DjangoAccountStore:
         account.set_password(password)
         try:
             with transaction.atomic():
+                if first and _accounts().objects.exists():
+                    raise DomainError("accounts_exist")
                 account.save()
         except IntegrityError as error:
             raise DomainError("account_exists", user=name) from error

@@ -11,14 +11,15 @@
 # the dev stage (complete, including packages that also run at runtime, and the packages they pull in). A direct
 # dependency in pyproject.toml stays in [project] dependencies while a remaining block needs it at runtime, otherwise
 # in the dev group while one needs it in the dev stage, otherwise it is removed (uv remove), and uv.lock follows.
-# Toolchain entries stay while a remaining block lists them. "npm" lists the packages of frontend/package.json a
-# block needs; a package stays while a remaining block lists it, and package-lock.json follows it.
+# Toolchain entries stay while a remaining block lists them; "toolchain" names tools, Debian groups and single packages
+# of the Debian group `runtime`. "npm" lists the packages of frontend/package.json a block needs; a package stays
+# while a remaining block lists it, and package-lock.json follows it.
 
 [core]
 # always present, never pruned (BLK-01): the program with its web interface, API, MCP, jobs, schedules and backup
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
-    ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
+    ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "reference/README.md",
     "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
     "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
@@ -78,7 +79,7 @@ files = [
     "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
     "tests/unit/modules/system/test_serve_probe.py",
     "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py",
-    "tests/integration/test_program.py", "tests/e2e/**", "tests/structure/**", "toolchain/README.md",
+    "tests/integration/test_program.py", "tests/e2e/run", "tests/e2e/serve", "tests/structure/**", "toolchain/README.md",
     "toolchain/.dockerignore", "src/app/platform/database.py", "src/app/platform/django_setup.py",
     "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/shared_cache.py",
     "src/app/platform/sessions.py", "src/app/platform/file_cache.py",
@@ -123,7 +124,10 @@ files = [
     "src/app/entrypoints/cli/render_jobs.py", "src/app/entrypoints/jobs.py", "tests/fakes/jobs.py",
     "tests/unit/modules/jobs/**", "tests/contract/test_job_store_contract.py", "tests/integration/test_queue_program.py",
     "tests/fakes/tasks.py", "tests/integration/test_django_tasks_program.py",
-    "src/app/modules/backup/**", "src/app/entrypoints/cli/render_backup.py",
+    "src/app/modules/backup/*.py", "src/app/modules/backup/domain/**", "src/app/modules/backup/application/**",
+    "src/app/modules/backup/adapters/__init__.py", "src/app/modules/backup/adapters/local_data.py",
+    "src/app/modules/backup/adapters/program_state.py", "src/app/modules/backup/adapters/tar_archives.py",
+    "src/app/entrypoints/cli/render_backup.py",
     "docs/backup.md", "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
     "src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
     "tests/integration/test_django_program.py", "tests/integration/test_public_files_program.py",
@@ -158,7 +162,7 @@ requirements_dev = [
     "typing-extensions", "urllib3", "virtualenv"
 ]
 toolchain = [
-    "chromium-headless-shell", "git", "gitleaks", "node", "python", "syft"
+    "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "node", "python", "syft"
 ]
 npm = [
     "@biomejs/biome", "@codemirror/autocomplete", "@codemirror/commands", "@codemirror/lang-json",
@@ -177,7 +181,12 @@ npm = [
 [block.example]
 # the reference business module (ARC-08); removed in the setup step
 files = [
-    "src/app/modules/example/**", "tests/fakes/files.py", "tests/fakes/exclusions.py",
+    "src/app/modules/example/*.py", "src/app/modules/example/domain/**", "src/app/modules/example/application/**",
+    "src/app/modules/example/adapters/__init__.py", "src/app/modules/example/adapters/apps.py",
+    "src/app/modules/example/adapters/area_files.py", "src/app/modules/example/adapters/django_exclusions.py",
+    "src/app/modules/example/adapters/models.py", "src/app/modules/example/adapters/sha256sum.py",
+    "src/app/modules/example/adapters/migrations/**", "tests/fakes/files.py", "tests/fakes/exclusions.py",
+    "tests/fakes/external_tables.py",
     "tests/unit/modules/example/**", "tests/contract/test_file_store_contract.py",
     "tests/contract/test_exclusion_store_contract.py", "tests/integration/test_example_program.py",
     "tests/integration/test_jobs_program.py",
@@ -328,6 +337,51 @@ identifiers = ["app.platform.notify", "NotificationHandler", "_notifications"]
 requirements = [
     "apprise", "certifi", "charset-normalizer", "click", "idna", "markdown", "oauthlib", "pyyaml", "requests",
     "requests-oauthlib", "urllib3"
+]
+
+[block.external-db]
+# the database arm: the program's own external database through SQLAlchemy, psycopg and libpq (DAT-13); silent and
+# never loaded while DB_HOST is empty
+files = [
+    "compose.database.yaml", "src/app/platform/external_db/*.py", "src/app/platform/external_db/migrations/*.py",
+    "src/app/platform/external_db/migrations/script.py.mako", "src/app/platform/external_db/migrations/versions/__init__.py",
+    "src/app/modules/system/adapters/external_db_status.py",
+    "src/app/modules/system/adapters/external_db_migrations.py",
+    "src/app/modules/system/application/ports/external_schema.py",
+    "src/app/modules/system/application/use_cases/migrate_external.py",
+    "src/app/modules/system/domain/external_db.py", "src/app/entrypoints/cli/render_external_db.py",
+    "src/app/modules/backup/adapters/external_data.py",
+    "scripts/external_migration.py", "tests/unit/platform/test_external_db.py",
+    "tests/unit/platform/test_external_db_migration.py", "tests/integration/test_external_db_program.py",
+    "tests/integration/test_external_db_backup.py", "tests/e2e/database",
+]
+requirements = ["alembic", "mako", "markupsafe", "psycopg", "sqlalchemy"]
+toolchain = ["libpq5"]
+texts = [
+    "settings.group.external_db", "settings.label.external_db", "settings.help.external_db",
+    "status.connection_name.external_db", "error.external_db_incomplete", "error.external_db_missing",
+    "error.external_db_unavailable", "error.external_db_refused", "error.external_db_outdated", "error.external_backup_failed",
+    "error.external_backup_mismatch", "error.external_backup_unsupported", "error.external_restore_failed",
+    "error.external_table_name", "command.restore.arguments.internal-only", "command.migrate_external", "migrate_external",
+    "verb.migrate", "status.migrations", "vue.status.migrations_outdated", "vue.status.migrations_too_new",
+]
+identifiers = [
+    "app.platform.external_db", "external_db", "ExternalDatabase", "ExternalDbSettings", "db_password", "DB_HOST",
+]
+
+[block.example-db]
+# the example's own table in the external database, the kept runs of `run checksum` (`dir checksum-run`), and a
+# reader of a foreign database by reflection (DAT-13); goes with the example or with the database arm
+files = [
+    "src/app/modules/example/adapters/sql_*.py", "src/app/platform/external_db/migrations/versions/0001_*.py",
+    "tests/contract/test_run_history_contract.py", "tests/contract/test_foreign_catalog_contract.py",
+    "tests/integration/test_example_db_program.py",
+]
+requires = ["example", "external-db"]
+texts = ["command.dir_checksum-run", "checksum_run", "error.foreign_table_invalid"]
+identifiers = [
+    "SqlRunHistory", "sql_run_history", "sql_models", "RecordChecksumRun", "ListChecksumRuns", "ChecksumRunList",
+    "dir_checksum-run", "dir checksum-run", "DIR_CHECKSUM_RUN", "checksum_run",
 ]
 
 [pointer.claude]

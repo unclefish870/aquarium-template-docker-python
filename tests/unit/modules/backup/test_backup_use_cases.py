@@ -8,15 +8,16 @@ import sqlite3
 import subprocess
 import tarfile
 import threading
-from collections.abc import Callable
-from contextlib import closing
+import zlib
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app.kernel.errors import AdapterError, BlockedError, UnsupportedVersionError
+from app.kernel.errors import AdapterError, BlockedError, ConfigError, UnsupportedVersionError
 from app.kernel.events import Event
 from app.kernel.program import ProgramInfo
 from app.modules.backup import (
@@ -27,10 +28,14 @@ from app.modules.backup import (
     BackupOtherKeyError,
     CreateBackup,
     DeliverBackups,
+    ExternalPart,
+    ExternalSnapshot,
     ListBackups,
+    ManifestFile,
     RestoreBackup,
     VerifyBackup,
 )
+from app.modules.backup.adapters import tar_archives
 from app.modules.backup.adapters.local_data import LocalData
 from app.modules.backup.adapters.program_state import MaintenanceFlag, NoRunningJobs
 from app.modules.backup.adapters.tar_archives import TarArchiveStore
@@ -96,6 +101,15 @@ class Volumes:
         self.create = CreateBackup(self.source, self.archives, PROGRAM, keep, self.clock)
         self.migrated: list[bool] = []
         self.jobs = Jobs()
+        self.external: ExternalTables | None = None
+
+    def with_external(self, external: ExternalTables) -> ExternalTables:
+        """The program has its own external database from now on."""
+        self.external = external
+        self.create = CreateBackup(
+            self.source, self.archives, PROGRAM, 10, self.clock, external=external
+        )
+        return external
 
     def restore(self, *, strict: bool = False) -> RestoreBackup:
         return RestoreBackup(
@@ -109,6 +123,7 @@ class Volumes:
             key=self.key,
             strict=strict,
             migrate=lambda: self.migrated.append(True),
+            external=self.external,
         )
 
     def notes(self) -> list[str]:
@@ -889,9 +904,9 @@ def test_an_archive_replaced_after_its_check_is_refused(volumes: Volumes, tmp_pa
     archives = volumes.archives
     extract = archives.extract
 
-    def swapped(archive: str, folder: Path) -> object:
+    def swapped(archive: str, folder: Path, external: Path | None = None) -> object:
         (volumes.backups / archive).write_bytes(forged.read_bytes())
-        return extract(archive, folder)
+        return extract(archive, folder, external)
 
     archives.extract = swapped  # type: ignore[method-assign,assignment]
     with pytest.raises(BackupOtherKeyError):
@@ -1037,3 +1052,284 @@ def test_a_backup_that_does_not_fit_on_the_config_volume_is_refused_before_any_c
     assert raised.value.message_key == "config_volume_full"
     assert [p for p in (volumes.config / "outbox").rglob("*") if p.is_file()] == []
     assert list(volumes.backups.iterdir()) == []
+
+
+class ExternalTables:
+    """The program's own external database as a fake: tables of rows, exported as JSON files.
+
+    The restore commits only when its block ends without an error, as the transaction does.
+    """
+
+    def __init__(self, staging: Path, *, revisions: tuple[str, ...] = ("0001",)) -> None:
+        self.staging = staging
+        self.tables: dict[str, list[str]] = {"run": ["first", "second"], "note": []}
+        self.revisions = revisions
+        self.known = {"0001"}
+        self.present = True
+        self.shown = "aquarium on db:5432"
+        self.failing: Exception | None = None
+        self.commit_failing: Exception | None = None
+        self.restores: list[str] = []  # "committed", "rolled back" or "commit failed"
+
+    def size(self) -> int:
+        if self.failing is not None:
+            raise self.failing
+        return 100
+
+    @contextmanager
+    def export(self) -> Iterator[ExternalSnapshot]:
+        folder = self.staging / f".staging-fake-{len(list(self.staging.glob('*')))}"
+        folder.mkdir(parents=True)
+        names = []
+        for table, rows in self.tables.items():
+            (folder / f"{table}.jsonl").write_text(json.dumps(rows), encoding="utf-8")
+            names.append(f"{table}.jsonl")
+        (folder / "alembic.json").write_text(json.dumps(self.revisions), encoding="utf-8")
+        files = tuple(
+            ManifestFile(n, (folder / n).stat().st_size, _digest(folder / n))
+            for n in (*names, "alembic.json")
+        )
+        try:
+            yield ExternalSnapshot(folder, ExternalPart(self.revisions, files))
+        finally:
+            shutil.rmtree(folder)
+
+    def check(self, part: ExternalPart) -> None:
+        unknown = [r for r in part.revisions if r not in self.known]
+        if unknown:
+            raise UnsupportedVersionError(
+                "database_too_new", file=self.shown, migrations=", ".join(unknown)
+            )
+
+    @contextmanager
+    def restore(self, folder: Path, part: ExternalPart) -> Iterator[None]:
+        loaded = {
+            table: json.loads((folder / f"{table}.jsonl").read_text(encoding="utf-8"))
+            for table in part.tables
+        }
+        try:
+            yield
+        except BaseException:
+            self.restores.append("rolled back")
+            raise
+        if self.commit_failing is not None:
+            self.restores.append("commit failed")
+            raise self.commit_failing
+        self.tables = loaded
+        self.restores.append("committed")
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.fixture
+def external(volumes: Volumes) -> ExternalTables:
+    return volumes.with_external(ExternalTables(volumes.config / "outbox"))
+
+
+@pytest.mark.usefixtures("external")
+def test_a_backup_holds_the_external_database_as_its_second_part(
+    volumes: Volumes, events: pytest.LogCaptureFixture
+) -> None:
+    """BAK-02: after the files of /config, signed and checked like them."""
+    report = volumes.create()
+    assert report.external_tables == 2
+    manifest = volumes.archives.manifest(report.name)
+    assert manifest.external is not None
+    assert manifest.external.revisions == ("0001",)
+    assert manifest.external.tables == ("run", "note")
+    with tarfile.open(volumes.backups / report.name) as tar:
+        names = tar.getnames()
+        sums = tar.extractfile("SHA256SUMS").read().decode()  # type: ignore[union-attr]
+    assert names[4:] == [
+        "config/core.sqlite",
+        "config/settings/notes.xml",
+        "external/run.jsonl",
+        "external/note.jsonl",
+        "external/alembic.json",
+    ]
+    assert "  external/run.jsonl\n" in sums
+    assert VerifyBackup(volumes.archives, volumes.key)(report.name).files == 5
+    assert logged(events, Event.BACKUP_CREATED)["external_tables"] == 2
+    assert [p.name for p in (volumes.config / "outbox").glob(".staging-*")] == []
+
+
+def test_without_the_external_database_set_up_a_backup_has_no_second_part(
+    volumes: Volumes, external: ExternalTables, events: pytest.LogCaptureFixture
+) -> None:
+    external.present = False
+    report = volumes.create()
+    assert report.external_tables is None
+    assert volumes.archives.manifest(report.name).external is None
+    assert "external_tables" not in logged(events, Event.BACKUP_CREATED)
+
+
+def test_an_external_database_that_fails_fails_the_backup(
+    volumes: Volumes, external: ExternalTables, events: pytest.LogCaptureFixture
+) -> None:
+    """The backup before an update too: it waits for the database rather than leave it out."""
+    external.failing = AdapterError("backup_unreadable", path="aquarium on db:5432")
+    with pytest.raises(AdapterError):
+        volumes.create(reason="update", version="1.3.0")
+    assert logged(events, Event.BACKUP_FAILED)["error"] == "backup_unreadable"
+    assert list(volumes.backups.iterdir()) == []
+    with pytest.raises(AdapterError):
+        volumes.create(dry_run=True)
+
+
+def test_a_restore_brings_back_both_parts_and_commits_once_config_is_switched(
+    volumes: Volumes, external: ExternalTables, events: pytest.LogCaptureFixture
+) -> None:
+    name = volumes.create().name
+    external.tables = {"run": ["later"], "note": ["x"]}
+    preview = volumes.restore()(name, dry_run=True)
+    assert (preview.external, preview.external_database) == (True, "aquarium on db:5432")
+    assert preview.external_tables == ("run", "note")
+    assert external.restores == []
+    report = volumes.restore()(name)
+    assert external.tables == {"run": ["first", "second"], "note": []}
+    assert external.restores == ["committed"]
+    assert report.external_database == "aquarium on db:5432"
+    safety = volumes.archives.manifest(report.safety_backup or "").external
+    assert safety is not None  # the state before, with the database
+    assert safety.tables == ("run", "note")
+    assert logged(events, Event.BACKUP_RESTORED)["external_tables"] == 2
+
+
+def test_internal_only_leaves_the_external_database_as_it_is(
+    volumes: Volumes, external: ExternalTables
+) -> None:
+    name = volumes.create().name
+    with closing(sqlite3.connect(volumes.database)) as connection, connection:
+        connection.execute("INSERT INTO note VALUES ('later')")
+    external.tables = {"run": ["later"]}
+    external.failing = AdapterError("backup_unreadable", path="aquarium on db:5432")
+    preview = volumes.restore()(name, dry_run=True, internal_only=True)
+    assert (preview.external, preview.external_database, preview.external_tables) == (
+        True,
+        None,
+        (),
+    )
+    report = volumes.restore()(name, internal_only=True)
+    assert volumes.notes() == ["kept"]
+    assert external.tables == {"run": ["later"]}
+    assert external.restores == []
+    # The safety backup leaves the database out too: it may be away, and it stays as it is.
+    assert volumes.archives.manifest(report.safety_backup or "").external is None
+
+
+def test_a_backup_with_the_external_database_needs_one_to_restore_it(
+    volumes: Volumes, external: ExternalTables
+) -> None:
+    name = volumes.create().name
+    external.present = False
+    with pytest.raises(ConfigError) as raised:
+        volumes.restore()(name, dry_run=True)
+    assert raised.value.message_key == "backup_external_missing"
+    volumes.external = None  # a program without the database arm
+    with pytest.raises(ConfigError):
+        volumes.restore()(name)
+    assert volumes.restore()(name, internal_only=True).restored
+
+
+def test_a_backup_from_a_newer_external_database_is_refused_before_anything_changes(
+    volumes: Volumes, external: ExternalTables
+) -> None:
+    external.revisions = ("0002",)
+    name = volumes.create().name
+    with pytest.raises(UnsupportedVersionError) as raised:
+        volumes.restore()(name, dry_run=True)
+    assert raised.value.message_key == "database_too_new"
+    with pytest.raises(UnsupportedVersionError):
+        volumes.restore()(name)
+    assert len(list(volumes.backups.iterdir())) == 1  # no safety backup either
+    assert volumes.restore()(name, internal_only=True).restored
+
+
+def test_a_failing_switch_of_config_rolls_the_external_database_back(
+    volumes: Volumes, external: ExternalTables, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = volumes.create().name
+    external.tables = {"run": ["later"]}
+
+    def broken(*_args: object, **_kwargs: object) -> None:
+        raise AdapterError("restore_failed", detail="disk full")
+
+    monkeypatch.setattr(LocalData, "replace", broken)
+    with pytest.raises(AdapterError):
+        volumes.restore()(name)
+    assert external.tables == {"run": ["later"]}
+    assert external.restores == ["rolled back"]
+
+
+def test_a_failing_external_restore_leaves_config_as_it_was(
+    volumes: Volumes, external: ExternalTables, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = volumes.create().name
+    with closing(sqlite3.connect(volumes.database)) as connection, connection:
+        connection.execute("INSERT INTO note VALUES ('later')")
+
+    @contextmanager
+    def refused(*_args: object) -> Iterator[None]:
+        if external.present:  # the database refuses the export
+            raise AdapterError("external_restore_failed", database="aquarium", detail="DataError")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(external, "restore", refused)
+    with pytest.raises(AdapterError):
+        volumes.restore()(name)
+    assert volumes.notes() == ["kept", "later"]
+    assert volumes.migrated == []
+
+
+@pytest.mark.parametrize("internal_only", [False, True])
+def test_a_changed_export_is_refused_also_when_it_is_left_out(
+    volumes: Volumes, external: ExternalTables, internal_only: bool
+) -> None:
+    name = volumes.create().name
+    _rewrite(
+        volumes.backups / name,
+        lambda member, data: b'["forged"]' if member == "external/run.jsonl" else data,
+    )
+    report = VerifyBackup(volumes.archives, volumes.key)(name)
+    assert [p.split(":")[0] for p in report.problems] == ["external/run.jsonl"]
+    with pytest.raises(BackupDamagedError):
+        volumes.restore()(name, internal_only=internal_only)
+    assert external.restores == []
+
+
+def test_every_archive_is_packed_with_the_highest_gzip_level(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Always level 9, set by the program, not left to tarfile's default (BAK-03)."""
+    levels: list[int] = []
+    real = zlib.compressobj
+
+    def recording(level: int = -1, *args: Any, **kwargs: Any) -> Any:
+        levels.append(level)
+        return real(level, *args, **kwargs)
+
+    monkeypatch.setattr(zlib, "compressobj", recording)
+    volumes.create()
+    assert levels == [9]
+    assert tar_archives.GZIP_LEVEL == 9
+
+
+def test_a_failing_commit_of_the_external_database_puts_config_back(
+    volumes: Volumes, external: ExternalTables
+) -> None:
+    """The commit follows the switch of /config: if it fails, /config returns to its state."""
+    name = volumes.create().name
+    with closing(sqlite3.connect(volumes.database)) as connection, connection:
+        connection.execute("INSERT INTO note VALUES ('later')")
+    before = volumes.notes()
+    external.tables = {"run": ["later"]}
+    external.commit_failing = AdapterError("external_restore_failed", detail="connection lost")
+    with pytest.raises(AdapterError) as raised:
+        volumes.restore()(name)
+    assert raised.value.message_key == "external_restore_failed"
+    assert external.restores == ["commit failed"]
+    assert external.tables == {"run": ["later"]}
+    assert volumes.notes() == before
+    assert [p.name for p in volumes.config.glob(".restore-*")] == []
