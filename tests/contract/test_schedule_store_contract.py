@@ -14,7 +14,7 @@ from app.modules.schedules import (
     ScheduleStore,
 )
 from app.modules.schedules.adapters.django_schedules import DjangoScheduleStore
-from databases import program_database
+from databases import core_database
 from fakes.schedules import InMemoryScheduleStore
 
 NOW = datetime(2026, 10, 28, 12, tzinfo=UTC)
@@ -24,7 +24,7 @@ NOW = datetime(2026, 10, 28, 12, tzinfo=UTC)
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> ScheduleStore:
     if request.param == "fake":
         return InMemoryScheduleStore()
-    program_database(tmp_path / "program.sqlite", tmp_path)
+    core_database(tmp_path / "core.sqlite", tmp_path)
     real = DjangoScheduleStore(lambda: NOW)
     real.remove("backup", version=None)  # the preset entry; its own test below
     return real
@@ -36,8 +36,8 @@ def _schedule(name: str = "nightly", **changes: object) -> Schedule:
 
 
 def test_a_new_schedule_is_stored_at_version_one(store: ScheduleStore) -> None:
-    added = store.add(_schedule(arguments={"path": "/storage/x", "flag": True}))
-    assert added == _schedule(arguments={"path": "/storage/x", "flag": True}, version=1)
+    added = store.add(_schedule(arguments={"path": "/data/x", "flag": True}))
+    assert added == _schedule(arguments={"path": "/data/x", "flag": True}, version=1)
     assert store.get("nightly") == added
     assert store.get("missing") is None
     with pytest.raises(ScheduleExistsError):
@@ -129,7 +129,7 @@ def test_each_run_is_reported_once(store: ScheduleStore) -> None:
 
 
 def test_the_backup_schedule_is_a_preset_entry_switched_off(tmp_path: Path) -> None:
-    program_database(tmp_path / "program.sqlite", tmp_path)
+    core_database(tmp_path / "core.sqlite", tmp_path)
     preset = DjangoScheduleStore(lambda: NOW).get("backup")
     assert preset is not None
     assert (preset.when, preset.line, preset.command, preset.owner, preset.enabled) == (

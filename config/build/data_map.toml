@@ -1,0 +1,221 @@
+# The data map (DAT-01, DAT-17): every place the program keeps something, and the only place where a new one is
+# added. docs/data.md shows it (scripts/generate_docs.py), the test that /config holds only known files reads it,
+# and structural tests compare it with data.folders, external_paths and what a backup leaves out.
+#
+# One [[place]] per place:
+#   name     the file or folder as it is called in its place; a folder ends with "/"
+#   kind     database | config-file | config-folder | data-folder | external-path | external-db
+#   where    /config, /data, external_paths.<key> or external-db
+#   module   kernel, or the module that owns the place
+#   purpose  what it holds, for docs/data.md
+#   kept     how long, or what bounds it (DAT-17)
+#   backup   whether a backup holds it, with the default settings
+#
+# A module keeps files on /config only in its own folder program/<module>/, with its own entry here. A building
+# block's places stand between `aquarium:begin block <name>` and `aquarium:end block <name>`.
+
+# ---- /config: the program's own data ----
+
+[[place]]
+name = "core.sqlite"
+kind = "database"
+where = "/config"
+module = "kernel"
+purpose = "the core database, with its `-wal` and `-shm`"
+kept = "its tables as listed below"
+backup = true
+
+[[place]]
+name = "program.sqlite"
+kind = "database"
+where = "/config"
+module = "kernel"
+purpose = "the program database, with its `-wal` and `-shm`; there even while no module keeps data in it"
+kept = "its tables as listed below"
+backup = true
+
+# aquarium:begin block tinydb
+[[place]]
+name = "program.tinydb"
+kind = "database"
+where = "/config"
+module = "kernel"
+purpose = "the program's documents in TinyDB"
+kept = "bounded by its content: only the start, a migration or an administrator's command writes it"
+backup = true
+# aquarium:end block tinydb
+
+[[place]]
+name = ".instance.lock"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the lock of the running `serve`"
+kept = "one file"
+backup = false
+
+[[place]]
+name = "program.version"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the version that last started on this config volume; another one at the start means an update, which backs up first"
+kept = "one file"
+backup = true
+
+[[place]]
+name = "update/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "copies of the databases while an update migrates them, with the list of the databases that were there; removed when it is done, put back when it fails"
+kept = "during an update"
+backup = false
+
+[[place]]
+name = "update.partial/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "the copies while they are made; renamed to `update/` once complete, removed at the next start if a stop cut it off"
+kept = "while copying"
+backup = false
+
+[[place]]
+name = "update.failed"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the two versions and the backup of a failed update, so that trying it again does not back up again"
+kept = "until an update succeeds"
+backup = false
+
+[[place]]
+name = "data.id"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the identity of the data volume the config volume belongs to (`/data/.aquarium`); a restore keeps the current one"
+kept = "one file"
+backup = false
+
+[[place]]
+name = "web/secret_key"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the secret key of the web interface, made at the first start; none with the Docker secret `web_secret_key`; in a backup only with `web.backup_key`, otherwise a restore keeps the current one"
+kept = "one file"
+backup = false
+
+[[place]]
+name = "web/setup_code"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the one-time code of the first setup, made anew at every start while the setup is open"
+kept = "until the first account exists"
+backup = true
+
+[[place]]
+name = "keys/backup_signing.key"
+kind = "config-file"
+where = "/config"
+module = "kernel"
+purpose = "the private key that signs the backups, made at the first start; none with the Docker secret `backup_signing_key`; a restore keeps the current one"
+kept = "one file"
+backup = false
+
+[[place]]
+name = "locks/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "lock files of migrations, updates, the data and each job"
+kept = "a job's lock file with its job"
+backup = false
+
+[[place]]
+name = "dumps/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "the CSV dumps of `dump`"
+kept = "the newest `dump.keep` (5)"
+backup = false
+
+[[place]]
+name = "outbox/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "backups and exports, made whole and signed here before the file arm delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away"
+kept = "a waiting file until it is delivered; one sent backup; no sent export"
+backup = false
+
+[[place]]
+name = "inbox/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "an archive a restore fetched from `/data`, checked and extracted from here, so that a restore never depends on a share that may go away meanwhile"
+kept = "during a restore"
+backup = false
+
+[[place]]
+name = "logs/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "`app.log` and `error.log` with their lock files, if `log.files` is on"
+kept = "`log.file_count` (5) files of `log.file_max_bytes` each"
+backup = false
+
+[[place]]
+name = "cache/"
+kind = "config-folder"
+where = "/config"
+module = "kernel"
+purpose = "the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore"
+kept = "at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first"
+backup = false
+
+# ---- /data: the working data ----
+
+[[place]]
+name = "files/"
+kind = "data-folder"
+where = "/data"
+module = "kernel"
+purpose = "the working data: what you enter or upload and what the program produces from it"
+kept = "until you or a command removes it"
+backup = false
+
+[[place]]
+name = "exports/"
+kind = "data-folder"
+where = "/data"
+module = "kernel"
+purpose = "exported settings and data, delivered from the outbox"
+kept = "until you remove them"
+backup = false
+
+# aquarium:begin block data-protection
+[[place]]
+name = "originals/"
+kind = "data-folder"
+where = "/data"
+module = "protection"
+purpose = "copies of files before a job changes them, for `undo job` (`protection.originals`)"
+kept = "with their job: `jobs.keep_days` (90) days after it ended"
+backup = false
+# aquarium:end block data-protection
+
+[[place]]
+name = "backups/"
+kind = "data-folder"
+where = "/data"
+module = "kernel"
+purpose = "the backups of `/config` as signed archives; the one fixed folder of the data volume"
+kept = "the newest `backup.keep` (5)"
+backup = false

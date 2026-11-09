@@ -2,14 +2,18 @@
 // The setup of the first account, an administrator (UI-03, PLN-05), as the program's setting allows: with the one-time
 // code from the container log step by step, the code first; on the first visit at once; or only in a terminal, which
 // the page then names. While the password is typed, the server's password rules say what it still lacks and the
-// strength shows, as on the account page. When backups lie in /storage/backups, a backup can be restored instead
-// (BAK-04); the page then follows the restore and opens the sign-in once the backup's accounts are there.
+// strength shows, as on the account page. When backups lie in /data/backups, a backup can be restored instead
+// (BAK-04); the page then follows the restore and opens the sign-in once the backup's accounts are there. A new
+// installation has a new signing key: a backup another key signed shows that key's fingerprint, and a check box
+// confirms it (BAK-03). A backup from elsewhere is uploaded on the page (module `transfer`), with the one-time code
+// in each request, and restored the same way: its preview names another key's fingerprint, which is confirmed first.
 import { ArchiveRestore, Check, KeyRound, UserPlus, X } from "@lucide/vue";
-import { BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
+import { BButton, BFormCheckbox, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, nextTick, onScopeDispose, reactive, ref, useId, watch } from "vue";
 import PasswordStrength from "../components/PasswordStrength.vue";
 import StepsBar from "../components/StepsBar.vue";
 import { useTexts } from "../texts";
+import UploadZone from "../transfer/UploadZone.vue";
 import { browser } from "./browser";
 import { type Failure, failure, islandCalls } from "./calls";
 import type { SetupStart } from "./start";
@@ -27,7 +31,22 @@ const LOGIN = "/login";
 
 type Step = "code" | "account" | "restoring";
 const step = ref<Step>(props.start.mode === "code" ? "code" : "account");
-const form = reactive({ code: "", username: "", password: "", repeat: "", backup: props.start.backups[0] ?? "" });
+const form = reactive({
+  code: "",
+  username: "",
+  password: "",
+  repeat: "",
+  backup: props.start.backups[0] ?? "",
+  confirmed: false,
+});
+// The fingerprint of the chosen backup's key when it is not this installation's; a new choice asks again.
+const otherKey = computed(() => props.start.other_keys[form.backup]);
+watch(
+  () => form.backup,
+  () => {
+    form.confirmed = false;
+  },
+);
 const wrong = reactive<{ code?: string; username?: string; password?: string; repeat?: string }>({});
 const message = ref<string | null>(null);
 const wait = ref<{ seconds: number; turn: number } | null>(null);
@@ -121,9 +140,44 @@ const create = () =>
 
 const restore = () =>
   send(async () => {
-    const queued = await calls.setupRestore({ code: code(), backup: form.backup });
+    const signed = otherKey.value === undefined ? {} : { signed_by: otherKey.value };
+    const queued = await calls.setupRestore({ code: code(), backup: form.backup, ...signed });
     follow(queued.job);
   });
+
+// The upload of a backup sends the one-time code with each piece; once complete, the backup restores by its upload.
+const setupCode = (): Record<string, string> => {
+  const given = code();
+  return given === undefined ? {} : { "Aquarium-Setup-Code": given };
+};
+
+// An uploaded backup that another key signed waits for its fingerprint to be confirmed; any other restores at once.
+const uploaded = ref<{ upload: string; signedBy: string } | null>(null);
+const uploadConfirmed = ref(false);
+
+const restoreUploaded = (_result: Record<string, string>, upload: string) =>
+  send(async () => {
+    const preview = await calls.setupPreview({ code: code(), upload });
+    if (preview.signed_by === null) {
+      await restoreUpload(upload);
+      return;
+    }
+    uploadConfirmed.value = false;
+    uploaded.value = { upload, signedBy: preview.signed_by };
+  });
+
+const restoreConfirmed = () =>
+  send(async () => {
+    if (uploaded.value !== null) {
+      await restoreUpload(uploaded.value.upload, uploaded.value.signedBy);
+    }
+  });
+
+async function restoreUpload(upload: string, signedBy?: string): Promise<void> {
+  const signed = signedBy === undefined ? {} : { signed_by: signedBy };
+  const queued = await calls.setupRestore({ code: code(), upload, ...signed });
+  follow(queued.job);
+}
 
 // --- A restore that runs ----------------------------------------------------------------------------------------------
 let polling: ReturnType<typeof setTimeout> | undefined;
@@ -332,11 +386,54 @@ const command = (words: string) => `docker exec -it <container> ${props.start.pr
                   required
                 />
               </BFormGroup>
-              <BButton type="submit" variant="secondary" :disabled="busy || locked">
+              <template v-if="otherKey">
+                <p class="mb-0">
+                  {{ t("web.django.setup.restore_other_key") }}
+                </p>
+                <code>{{ otherKey }}</code>
+                <BFormCheckbox v-model="form.confirmed" required>
+                  {{ t("web.django.setup.restore_confirm_key") }}
+                </BFormCheckbox>
+              </template>
+              <BButton type="submit" variant="secondary" :disabled="busy || locked || (otherKey !== undefined && !form.confirmed)">
                 <ArchiveRestore class="icon" aria-hidden="true" /> {{ t("web.django.setup.restore_submit") }}
               </BButton>
             </form>
           </template>
+          <div class="hr-text">
+            {{ t("web.or") }}
+          </div>
+          <section class="vstack gap-3">
+            <h2 class="h6 mb-0">
+              {{ t("web.django.setup.upload_title") }}
+            </h2>
+            <p class="mb-0">
+              {{ t("web.django.setup.upload_intro") }}
+            </p>
+            <form v-if="uploaded !== null" class="vstack gap-3" @submit.prevent="restoreConfirmed">
+              <p class="mb-0">
+                {{ t("web.django.setup.restore_other_key") }}
+              </p>
+              <code>{{ uploaded.signedBy }}</code>
+              <BFormCheckbox v-model="uploadConfirmed" required>
+                {{ t("web.django.setup.restore_confirm_key") }}
+              </BFormCheckbox>
+              <BButton type="submit" variant="secondary" :disabled="busy || locked || !uploadConfirmed">
+                <ArchiveRestore class="icon" aria-hidden="true" /> {{ t("web.django.setup.restore_submit") }}
+              </BButton>
+            </form>
+            <UploadZone
+              v-else
+              purpose="backup"
+              :csrf-cookie="start.csrf_cookie"
+              endpoint="/api/v1/setup/uploads"
+              :headers="setupCode"
+              :label="t('web.django.setup.upload_label')"
+              accept=".gz,.enc"
+              :disabled="busy || locked"
+              @done="restoreUploaded"
+            />
+          </section>
         </template>
       </template>
     </div>

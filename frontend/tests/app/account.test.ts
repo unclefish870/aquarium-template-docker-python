@@ -3,7 +3,7 @@
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PreferencesReport } from "../../src/api/generated";
+import type { SettingsView } from "../../src/api/generated";
 import { strength } from "../../src/components/password";
 import { answers, MEMBER, server } from "../server";
 import { enabled, mountApp as mounted, unmountAll } from "./mount";
@@ -23,30 +23,43 @@ async function submit(field: { element: Element } | undefined): Promise<void> {
   await flushPromises();
 }
 
-const PREFERENCES: PreferencesReport = {
+/** The account's preferences as `set --user <itself>` shows them: its own theme, the inherited language. */
+const PREFERENCES: SettingsView = {
   schema_version: 1,
-  name: "ben",
-  theme: "dark",
-  language: "en",
-  own: ["theme"],
+  entries: [
+    { key: "ui.language", value: "en", default: "en", source: "default" },
+    { key: "ui.theme", value: "dark", default: "system", source: "user" },
+  ],
   changed: false,
-  before: null,
+  version: 3,
+  before: [],
 };
 
 function preferences() {
   const sent: Record<string, unknown>[] = [];
+  const asked: string[] = [];
+  const versions: (string | null)[] = [];
   server.use(
-    http.get("/api/v1/edit/preference", () => HttpResponse.json(PREFERENCES)),
-    http.post("/api/v1/edit/preference", async ({ request }) => {
-      sent.push((await request.json()) as Record<string, unknown>);
+    http.get("/api/v1/set", ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return HttpResponse.json(PREFERENCES);
+    }),
+    http.post("/api/v1/set", async ({ request }) => {
+      const body = (await request.json()) as { key: string; value?: string };
+      sent.push(body);
+      versions.push(request.headers.get("If-Match"));
+      const before = PREFERENCES.entries.find((entry) => entry.key === body.key);
+      const after = { ...before, value: body.value ?? before?.default, source: "user" };
       return HttpResponse.json({
         ...PREFERENCES,
+        entries: [after],
         changed: true,
-        before: { theme: PREFERENCES.theme, language: PREFERENCES.language },
+        version: 4,
+        before: [before],
       });
     }),
   );
-  return sent;
+  return { sent, asked, versions };
 }
 
 describe("the account page", () => {
@@ -124,20 +137,25 @@ describe("the account page", () => {
   });
 
   it("chooses a preference, and goes back to the inherited one", async () => {
-    const sent = preferences();
+    server.use(answers.session(MEMBER));
+    const { sent, asked, versions } = preferences();
     const { wrapper } = await mountApp("/account");
+    expect(asked).toContain("?user=ben"); // its own, as everyone may read them
     const [theme, language] = wrapper.findAll("select");
     expect((theme?.element as HTMLSelectElement).value).toBe("dark");
     expect(wrapper.text()).toContain("(chosen by the account)");
     expect(wrapper.text()).toContain("(inherited)");
     await language?.setValue("de");
-    await vi.waitFor(() => expect(sent).toEqual([{ language: "de" }]));
+    await vi.waitFor(() =>
+      expect(sent).toEqual([{ key: "ui.language", value: "de", user: "ben" }]),
+    );
     const back = wrapper
       .findAll("button")
       .find((button) => button.text() === "Back to the inherited value");
     await back?.trigger("click");
     await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]).toEqual({ inherit: "theme" });
+    expect(sent[1]).toEqual({ key: "ui.theme", reset: true, user: "ben" });
+    expect(versions).toEqual(['"3"', '"3"']); // the version the page read
   });
 });
 
@@ -145,7 +163,7 @@ describe("the undo of a preference", () => {
   const undo = async () => (await enabled(".toast button", "Undo")).click();
 
   it("sets the account's own value again, or lets it inherit again", async () => {
-    const sent = preferences();
+    const { sent, versions } = preferences();
     const { wrapper } = await mountApp("/account");
     const [theme, language] = wrapper.findAll("select");
     await theme?.setValue("light");
@@ -155,11 +173,12 @@ describe("the undo of a preference", () => {
     await undo();
     await vi.waitFor(() => expect(sent).toHaveLength(4));
     expect(sent).toEqual([
-      { theme: "light" },
-      { theme: "dark" },
-      { language: "de" },
-      { inherit: "language" },
+      { key: "ui.theme", value: "light", user: "ada" },
+      { key: "ui.theme", value: "dark", user: "ada" },
+      { key: "ui.language", value: "de", user: "ada" },
+      { key: "ui.language", reset: true, user: "ada" },
     ]);
+    expect(versions).toEqual(['"3"', '"4"', '"3"', '"4"']); // an undo at the version its change left
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("Your preferences are as before again."),
     );

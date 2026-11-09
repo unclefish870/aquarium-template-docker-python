@@ -5,8 +5,7 @@ checks it). Django keeps one connection per thread and keeps it open (DAT-14); a
 without closing it leaves it open for the rest of the process. `ProgramThread` closes its
 connections when it ends, and a loop calls `unit()` before each round of work, so that a
 connection to a file a restore replaced is opened anew. The threads of the item pool
-(platform/parallel.py) run each item as such a unit; their connections close when the pool ends
-its threads.
+(platform/parallel.py) run each item as such a unit and call `ending()` when they end.
 
 The kernel imports nothing of the program, and Django even less: what `unit` and `ending` do,
 the platform installs when it sets Django up (platform/django_setup.py); without Django they do
@@ -39,6 +38,11 @@ def unit() -> None:
     HOOKS.unit()
 
 
+def ending() -> None:
+    """When a thread ends: closes its connections; for a pool that starts its own threads."""
+    HOOKS.ending()
+
+
 def install(unit: Callable[[], None], ending: Callable[[], None]) -> None:
     """Sets what threads do before each unit of work and when they end (platform only)."""
     HOOKS.unit = unit
@@ -56,7 +60,7 @@ class ProgramThread(threading.Thread):
         try:
             self.work()
         finally:
-            HOOKS.ending()
+            ending()
 
     def work(self) -> None:
         """The thread's work: the target it was given, or a subclass's own."""

@@ -7,7 +7,7 @@ import pytest
 
 from app.modules.system import ActivityStore, Measurement
 from app.modules.system.adapters.django_activity import DjangoActivity
-from databases import program_database
+from databases import core_database
 from fakes.system import InMemoryActivity
 
 NOON = datetime(2026, 10, 29, 12, tzinfo=UTC)
@@ -17,7 +17,7 @@ NOON = datetime(2026, 10, 29, 12, tzinfo=UTC)
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> ActivityStore:
     if request.param == "fake":
         return InMemoryActivity()
-    program_database(tmp_path / "program.sqlite", tmp_path)
+    core_database(tmp_path / "core.sqlite", tmp_path)
     return DjangoActivity()
 
 

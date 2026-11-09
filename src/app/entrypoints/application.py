@@ -15,6 +15,7 @@ from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import Settings
 from app.platform.audit import AuditLog, Way
+from app.platform.config_files import MEGABYTE, ConfigFiles
 from app.platform.database import DatabaseError
 from app.platform.i18n import Translator
 from app.platform.log import MASK
@@ -51,12 +52,12 @@ class StartOptions:
         console_level: The level of the stderr log for this call (LOG-04); `None` for a service
             without `-v` or `-q`, which logs at `log.level`.
         peek_settings: Read the user settings without creating, repairing or migrating them, for
-            `--help` and `--version`, which must work even without a writable `/data`.
+            `--help` and `--version`, which must work even without a writable `/config`.
         prepare_data: Bring the program's data up to date: back up before an update, apply
             pending database migrations (DAT-04). Off for `--help`, `--version` and the
             commands that work on data of any version (`Command.prepares_data`); they read the
             settings without changing them.
-        check_volume: Check the data volume (CTR-13). Off for `--help`, `--version`, `health`
+        check_volume: Check the config volume (CTR-13). Off for `--help`, `--version`, `health`
             and the children of `serve`, which checked it before it started them.
         job: The job this process runs, in a job process (DAT-10); its own lock does not count
             as a running job, so that a restore can run as one.
@@ -66,7 +67,7 @@ class StartOptions:
             (DAT-04); off for the children of `serve`, which started after it.
         finish_update: Record the new version at the end of the start; off for `serve`, which
             records it once its preparing child has migrated Django's database too.
-        django: Set Django up for the program's database (DAT-03). Off for `serve` itself
+        django: Set Django up for the core database (DAT-03). Off for `serve` itself
             (PID 1), `--help`, `--version` and `health`, which must stay quick and light.
     """
 
@@ -102,11 +103,11 @@ class Application:
         config_sources: The files and variables the settings came from, for the `run_started` event.
         definition: The settings users change (FMT-07), for the settings page.
         secrets: The secrets reader; values it reads are masked in every log (SEC-05, LOG-11).
-        audit: The audit log (LOG-14); `None` while the program database is not prepared, for
+        audit: The audit log (LOG-14); `None` while the core database is not prepared, for
             `--help` and `--version`.
-        queue: The queue (DAT-10); `None` while the program database is not prepared.
+        queue: The queue (DAT-10); `None` while the core database is not prepared.
         update: The guard of this start's migrations (DAT-04); `serve` finishes it once Django's
-            database is migrated too. `None` while the program database is not prepared.
+            database is migrated too. `None` while the core database is not prepared.
     """
 
     program: ProgramInfo
@@ -122,6 +123,11 @@ class Application:
     audit: AuditLog | None = field(default=None, hash=False)
     queue: JobQueue | None = field(default=None, hash=False)
     update: ProgramUpdate | None = field(default=None, hash=False)
+
+    @property
+    def files(self) -> ConfigFiles:
+        """The writer of the config volume, with the reserve in effect (DAT-05)."""
+        return ConfigFiles(self.paths.config, reserve=self.settings.config.reserve_mb * MEGABYTE)
 
     def command(self, verb: str, obj: str | None) -> Command | None:
         """Returns the command with this verb and object, if it exists."""

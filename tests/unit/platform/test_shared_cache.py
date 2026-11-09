@@ -1,9 +1,13 @@
 """The cache every process of the container shares, a SQLite file in `/tmp` (DAT-18)."""
 
+import gc
+import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -95,6 +99,37 @@ def test_a_broken_file_answers_as_an_empty_cache(
         cache.incr("calls")
     failed = [r for r in events.records if r.msg is Event.CACHE_FAILED]
     assert len(failed) == 1  # once per process
+
+
+def test_a_connection_closes_when_its_thread_ends_or_its_file_is_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The test keeps each connection, so that only the cache itself can have closed it."""
+    opened: list[sqlite3.Connection] = []
+    connect = sqlite3.connect
+
+    def recorded(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        opened.append(connect(*args, **kwargs))
+        return opened[-1]
+
+    monkeypatch.setattr(sqlite3, "connect", recorded)
+    path = tmp_path / "cache.sqlite"
+    cache = _cache(path)
+    thread = threading.Thread(target=cache.set, args=("text", "a"))
+    thread.start()
+    thread.join()
+    gc.collect()
+    cache.set("text", "b")
+    shared_cache.remove(path)
+    assert cache.get("text") is None  # opened anew
+    assert len(opened) == 3
+    for closed in opened[:2]:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            closed.execute("SELECT 1")
+    del cache
+    gc.collect()
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[2].execute("SELECT 1")
 
 
 def test_a_removed_file_starts_empty(tmp_path: Path) -> None:

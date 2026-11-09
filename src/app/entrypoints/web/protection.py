@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.kernel.errors import ConfigError
-from app.platform.files import atomic_file
+from app.platform.config_files import ConfigFiles
 
 # The two inline styles the interface needs, by the SHA-256 of their fixed text: Number-Flow's
 # stylesheet in the shadow DOM of a rolling figure, and the style element of the list of
@@ -106,14 +106,15 @@ def _without_port(host: str) -> str:
     return host
 
 
-def secret_key(from_secret: str | None, path: Path) -> bytes:
+def secret_key(from_secret: str | None, path: Path, files: ConfigFiles) -> bytes:
     """Returns the key that signs session cookies and CSRF tokens (SEC-08).
 
     Args:
         from_secret: The Docker secret `web_secret_key`, if given.
-        path: Where the key generated at the first start is kept, `/data/web/secret_key`;
+        path: Where the key generated at the first start is kept, `/config/web/secret_key`;
             readable only by the program's user and group, in backups only with
             `web.backup_key`.
+        files: The writer of the config volume, which holds `path`.
 
     Returns:
         The key.
@@ -134,8 +135,9 @@ def secret_key(from_secret: str | None, path: Path) -> bytes:
     if key is not None:
         return key
     try:
-        with atomic_file(path, mode=0o640, exclusive=True) as file:
-            file.write(secrets.token_hex(32).encode())
+        files.write(
+            files.relative(path), secrets.token_hex(32).encode(), mode=0o640, exclusive=True
+        )
     except FileExistsError:
         pass  # generated just now by another process
     except OSError as error:
@@ -263,7 +265,7 @@ class LoginThrottle:
     factor count together.
 
     Args:
-        store: Where the state lives; the program's database in the program.
+        store: Where the state lives; the core database in the program.
         clock: Seconds since 1970; a wall clock, because every process must agree.
         longest: The longest wait in seconds.
     """

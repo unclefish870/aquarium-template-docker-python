@@ -89,7 +89,11 @@ def test_limit_keeps_the_first_entries(limit: int, expected: list[str]) -> None:
     assert _names(arrange([C, B, A], SortKey.NAME, reverse=False, limit=limit)[0]) == expected
 
 
-names = st.text(st.characters(codec="utf-8", exclude_characters="/\x00"), min_size=1, max_size=12)
+names = st.text(
+    st.characters(codec="utf-8", exclude_characters="/\x00"),
+    min_size=1,
+    max_size=12,
+).filter(lambda name: name not in {".", ".."})  # a path step, never a file's name
 
 
 @given(

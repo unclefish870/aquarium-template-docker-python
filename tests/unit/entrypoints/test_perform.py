@@ -22,7 +22,7 @@ from app.platform.log import MASK
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.shipped import CommandRow, mirror_catalog
 from conftest import logged, settings_with, shipped_definition
-from databases import empty_database, program_database
+from databases import core_database, empty_database
 
 NOW = datetime(2026, 10, 26, 12, tzinfo=UTC)
 EDIT = Command(
@@ -59,7 +59,7 @@ class Changed:
 
 @pytest.fixture
 def audit(tmp_path: Path) -> AuditLog:
-    database = program_database(tmp_path / "program.sqlite", tmp_path)
+    database = core_database(tmp_path / "core.sqlite", tmp_path)
     rows = [CommandRow(c.key, c.name, "admin", c.changes_data, False, ()) for c in (EDIT, LIST)]
     mirror_catalog(database.migration_lock, rows, NOW)
     return AuditLog(lambda: NOW)

@@ -7,6 +7,7 @@ import pytest
 
 import documents
 import generate_docs
+from app.bootstrap import MODULE_SETTINGS
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.platform.config import setting_keys, yaml_only_keys
@@ -30,10 +31,21 @@ def test_the_command_reference_is_generated_from_the_catalog() -> None:
     assert (ROOT / "docs" / "cli.md").read_text(encoding="utf-8") == generate_docs.render()
 
 
+def test_a_plain_text_shows_word_for_word_in_markdown() -> None:
+    plain = generate_docs._plain
+    assert plain("such as *.raw or **/x") == r"such as \*.raw or \*\*/x"
+    assert plain("settings-<time>.xml | `a` [b] \\") == r"settings-\<time\>.xml \| \`a\` \[b\] \\"
+    assert plain("web.backup_key") == "web.backup_key"
+
+
 def test_the_table_of_the_settings_users_change_is_generated_from_their_definition() -> None:
     assert (ROOT / "docs" / "configuration.md").read_text(
         encoding="utf-8"
     ) == generate_docs.render_settings()
+
+
+def test_the_tables_of_what_the_program_keeps_are_generated_from_the_data_map() -> None:
+    assert (ROOT / "docs" / "data.md").read_text(encoding="utf-8") == generate_docs.render_data()
 
 
 def test_the_openapi_document_is_generated_from_the_catalog() -> None:
@@ -61,7 +73,7 @@ def test_every_setting_and_environment_variable_is_documented() -> None:
     environment = shipped_definition().environment()
     path = ROOT / "docs" / "configuration.md"
     for documented in _table_names(path, "Settings"):
-        assert documented == {*setting_keys(), *yaml_only_keys()}
+        assert documented == {*setting_keys(MODULE_SETTINGS), *yaml_only_keys(MODULE_SETTINGS)}
     for part in parts(path).values():
         for key, variable in environment.items():
             assert re.search(rf"^\| `{re.escape(key)}` \|.*\| `{variable}` \|", part, re.MULTILINE)
@@ -112,7 +124,7 @@ def test_the_template_documents_are_english() -> None:
 
 # Places the documents name that the template does not ship: the project fills them.
 NOT_SHIPPED = {
-    "data/seed/reference.tinydb",  # the shipped documents of a project with the block tinydb
+    "reference/seed/reference.tinydb",  # the shipped documents of a project with the block tinydb
     "scripts/update_standards",  # follows before the first release
 }
 
@@ -149,19 +161,7 @@ def test_every_database_table_is_documented() -> None:
     models = [path.read_text(encoding="utf-8") for path in (ROOT / "src").rglob("models.py")]
     modelled = {m.group(1) for text in models for m in re.finditer(r'db_table = "(\w+)"', text)}
     assert {"job", "event", "web_account"} <= modelled
-    scripts = [
-        path.read_text(encoding="utf-8") for path in (ROOT / "data" / "migrations").rglob("*.sql")
-    ]
-    created = {
-        match.group(1) for text in scripts for match in re.finditer(r"CREATE TABLE (\w+)", text)
-    }
-    # A table built anew under another name and renamed afterwards (Database._migration).
-    renamed = {
-        match.group(1)
-        for text in scripts
-        for match in re.finditer(r"ALTER TABLE (\w+) RENAME TO", text)
-    }
-    created = (created - renamed) | modelled
+    created = modelled
     for language, part in parts(ROOT / "docs" / "data.md").items():
         tables = section(part, "Tables", language)
         assert created <= set(re.findall(r"^\| `([^`]+)` \|", tables, re.MULTILINE))

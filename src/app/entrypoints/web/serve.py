@@ -1,7 +1,7 @@
 """`serve`: the container's main process, until `docker stop` or Ctrl+C (UI-02, CTR-15).
 
 `serve` is PID 1. It holds the instance lock and runs a short-lived child first, which brings
-the program's database up to date and makes the one-time setup code, so that PID 1 itself never
+the core database up to date and makes the one-time setup code, so that PID 1 itself never
 loads Django. Then it measures the usable cores and supervises two child processes: Granian with
 Django (the web) and the worker process (the clock loop and the job runner). The web workers build
 their `Site` through the factory in app/processes.py; the framework, Django, comes as an
@@ -28,10 +28,11 @@ from app.entrypoints.web.protection import new_setup_code, secret_key
 from app.entrypoints.web.site import Site, WebParts
 from app.entrypoints.web.supervisor import Child, Supervisor
 from app.entrypoints.web.update_failed import serve_update_failed
-from app.kernel.errors import BlockedError
+from app.kernel.errors import AppError, BlockedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.modules.backup import BackupList
 from app.platform import capacity, locks
 from app.platform.capacity import EmergencyMode, Memory
 from app.platform.serve_state import ServeState, state_path
@@ -112,8 +113,8 @@ class WebServer:
         """Supervises the web and the worker process until SIGTERM or Ctrl+C."""
         with locks.held(app.paths.instance_lock, wait=False) as mine:
             if not mine:
-                raise BlockedError("instance_running", folder=str(app.paths.data))
-            state_file = state_path(app.paths.data)
+                raise BlockedError("instance_running", folder=str(app.paths.config))
+            state_file = state_path(app.paths.config)
             # From now on `health` sees that `serve` starts, and is unhealthy until both children
             # run; without the file it would take the container for one without `serve`.
             with contextlib.suppress(OSError):  # the supervisor tries again every round
@@ -121,7 +122,7 @@ class WebServer:
             try:
                 return self._serve(app, state_file)
             finally:
-                state_file.unlink(missing_ok=True)
+                state_file.unlink(missing_ok=True)  # not /config: the state file in /tmp
 
     def _serve(self, app: Application, state_file: Path) -> ExitCode:
         environ = children_environ(app.paths)
@@ -132,7 +133,7 @@ class WebServer:
             if update is not None and update.running:  # the migrations of an update failed
                 failed = update.fail(f"migrations, exit code {prepared}")
                 return serve_update_failed(
-                    app.paths.config / "frontend" / "i18n", failed, self.port, state_file
+                    app.paths.shipped_config / "frontend" / "i18n", failed, self.port, state_file
                 )
             return _exit_code(prepared)  # the child reported why
         if update is not None:
@@ -192,7 +193,7 @@ class WebServer:
     def site(self, app: Application, setup_code: str | None = None) -> Site:
         """Builds the shared state of the interface; the secret key is made at the first start."""
         from_secret = app.secrets.read("web_secret_key")
-        key = secret_key(from_secret, app.paths.web / "secret_key")
+        key = secret_key(from_secret, app.paths.web / "secret_key", app.files)
         return Site(app, self.parts, key, setup_code)
 
     def _write_setup_code(self, app: Application) -> None:
@@ -200,20 +201,29 @@ class WebServer:
 
         The code is a warning in the container log, where Unraid, TrueNAS and Portainer show it,
         or an error when `log.level` hides warnings, so that it always shows; it is valid until the
-        setup is done or the program restarts. The web workers read it from a file on /data.
+        setup is done or the program restarts. The web workers read it from a file on /config.
         """
-        path = app.paths.web / SETUP_CODE
-        path.unlink(missing_ok=True)
+        files = app.files
+        path = files.relative(app.paths.web / SETUP_CODE)
+        files.remove(path)
         if app.settings.web.password_setup != "code" or not self.interface.needs_setup():  # noqa: S105
             return
         code = new_setup_code()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(code, encoding="ascii")
-        path.chmod(0o640)
+        files.write(path, code.encode("ascii"), mode=0o640)
         level = max(logging.WARNING, logging.getLogger().getEffectiveLevel())
-        # The setup page also offers to restore one of them, for example on a new computer.
-        backups = len(list(app.paths.backups.glob("*.tar.gz*")))
-        logger.log(level, Event.WEB_SETUP_CODE, extra={"code": code, "backups": backups})
+        logger.log(level, Event.WEB_SETUP_CODE, extra={"code": code, "backups": _backups(app)})
+
+
+def _backups(app: Application) -> int:
+    """How many backups the setup page offers to restore, for example on a new computer.
+
+    `dir backup` reads them through the file arm (DAT-01); none when they cannot be read.
+    """
+    try:
+        listing = app.actions["dir_backup"]()
+    except AppError:
+        return 0
+    return len(listing.backups) if isinstance(listing, BackupList) else 0
 
 
 def read_setup_code(app: Application) -> str | None:
@@ -226,7 +236,7 @@ def read_setup_code(app: Application) -> str | None:
 
 def forget_setup_code(app: Application) -> None:
     """Removes the one-time code once the first account exists."""
-    (app.paths.web / SETUP_CODE).unlink(missing_ok=True)
+    app.files.remove(app.files.relative(app.paths.web / SETUP_CODE))
 
 
 def children_environ(paths: AppPaths) -> dict[str, str]:
@@ -267,9 +277,9 @@ def paths_variable(paths: AppPaths) -> str:
     return json.dumps(
         {
             "program": str(paths.program),
-            "data": str(paths.data),
+            "config": str(paths.config),
             "secrets": str(paths.secrets),
-            "storage": str(paths.storage),
+            "data": str(paths.data),
         }
     )
 

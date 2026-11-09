@@ -33,6 +33,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo, Standards
+from app.kernel.requester import TERMINAL
 from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import CheckResult, HealthReport, SettingEntry, SettingsView
 from app.platform.i18n import Translator, load_texts
@@ -147,9 +148,10 @@ def note_renderer(monkeypatch: pytest.MonkeyPatch) -> None:
 def _app(
     calls: Calls, results: dict[str, object] | None = None, *, language: str = "en"
 ) -> Application:
-    results = {"set": VIEW, "health": HealthReport((CheckResult("data_volume", healthy=True),))} | (
-        results or {}
-    )
+    results = {
+        "set": VIEW,
+        "health": HealthReport((CheckResult("config_volume", healthy=True),)),
+    } | (results or {})
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
@@ -241,7 +243,7 @@ def test_help_json_describes_the_whole_catalog(calls: Calls) -> None:
         "de": "Einstellungen anzeigen und ändern",
         "en": "show and change settings",
     }
-    assert set_command["level"] == "admin"
+    assert set_command["level"] == "read"  # every account its own preferences
     assert set_command["dry_run"] is True
     assert set_command["output_schema"]["required"][0] == "schema_version"
     assert {option["flags"] for option in catalog["global_options"]} >= {"--json", "-y, --yes"}
@@ -302,6 +304,7 @@ def test_changing_commands_get_the_dry_run_flag(calls: Calls) -> None:
                 "reset": False,
                 "user": None,
                 "role": None,
+                "requester": TERMINAL,
                 "dry_run": True,
             },
         )
@@ -326,9 +329,23 @@ def test_json_output_has_the_schema_version(calls: Calls) -> None:
 
 
 def test_a_result_can_decide_the_exit_code(calls: Calls) -> None:
-    unhealthy = HealthReport((CheckResult("data_volume", healthy=False),))
+    unhealthy = HealthReport((CheckResult("config_volume", healthy=False),))
     assert _run(_app(calls, {"health": unhealthy}), "health") == Outcome(
-        1, "unhealthy: data_volume\n", ""
+        1, "unhealthy: config_volume\n", ""
+    )
+
+
+def test_an_unreachable_external_path_is_named_but_the_program_stays_healthy(
+    calls: Calls,
+) -> None:
+    report = HealthReport(
+        (
+            CheckResult("config_volume", healthy=True),
+            CheckResult("external:photos", healthy=False, required=False),
+        )
+    )
+    assert _run(_app(calls, {"health": report}), "health") == Outcome(
+        0, "healthy\nnot reachable, the program goes on without: external:photos\n", ""
     )
 
 
@@ -478,6 +495,31 @@ def test_a_refused_confirmation_changes_nothing(calls: Calls, answer: str) -> No
     assert [arguments["dry_run"] for _, arguments in calls.received] == [True]
 
 
+@dataclass(frozen=True, slots=True)
+class FingerprintNote(Note):
+    """A preview that shows something the yes confirms, as a restore shows another key."""
+
+    def confirmed(self) -> dict[str, object]:
+        return {"signed_by": "3f2a 91bc"}
+
+
+def test_a_yes_confirms_what_the_preview_showed_and_yes_does_not(calls: Calls) -> None:
+    """BAK-03: the yes to a restore's preview confirms the key's fingerprint; --yes does not."""
+    received: list[dict[str, object]] = []
+
+    def delete(**arguments: object) -> FingerprintNote:
+        received.append(arguments)
+        return FingerprintNote(str(arguments["title"]), deleted=not arguments["dry_run"])
+
+    app = _app(calls)
+    app.actions["del_note"] = delete  # type: ignore[index]
+    assert _run(app, "del", "note", "shopping", stdin=Tty("y\n")).code == ExitCode.SUCCESS
+    assert [arguments.get("signed_by") for arguments in received] == [None, "3f2a 91bc"]
+    received.clear()
+    assert _run(app, "del", "note", "shopping", "--yes").code == ExitCode.SUCCESS
+    assert [arguments.get("signed_by") for arguments in received] == [None]
+
+
 def test_german_confirmations_accept_ja(calls: Calls) -> None:
     outcome = _run(_app(calls, language="de"), "del", "note", "shopping", stdin=Tty("ja\n"))
     assert outcome.code == ExitCode.SUCCESS
@@ -574,7 +616,7 @@ def test_health_reports_a_failed_start_as_unhealthy(calls: Calls, error: Excepti
     assert code == ExitCode.UNEXPECTED
     assert json.loads(stdout.getvalue()) == {
         "schema_version": 1,
-        "checks": [{"name": "start", "healthy": False}],
+        "checks": [{"name": "start", "healthy": False, "required": True}],
         "healthy": False,
     }
 

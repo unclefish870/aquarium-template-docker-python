@@ -1,4 +1,4 @@
-"""Adapter: the audit log in the program database, for reading (LOG-14)."""
+"""Adapter: the audit log in the core database, for reading (LOG-14)."""
 
 from collections.abc import Sequence
 from datetime import UTC

@@ -21,7 +21,7 @@ from app.catalog.model import MAX_INTEGER
 from app.entrypoints.web.accounts import account_model
 from app.entrypoints.web.openapi import SIGN_OUT_REASONS
 from app.entrypoints.web.settings import PASSWORD_MINIMUM
-from app.entrypoints.web.sign_in import APP, backups, next_page
+from app.entrypoints.web.sign_in import APP, backups, next_page, other_keys
 from app.entrypoints.web.wsgi import site
 
 # The texts an island may show: every key below these prefixes (a structural test checks the
@@ -39,6 +39,7 @@ TEXTS = (
     "web.error.",
     "vue.account.strength",
     "vue.steps.",
+    "vue.transfer.",
     "web.or",
 )
 # How many seconds the page "signed out" waits before it opens the sign-in (UI-03).
@@ -78,16 +79,19 @@ def setup(request: HttpRequest) -> HttpResponseBase:
     """The first account, an administrator, as `web.password_setup` allows (PLN-05).
 
     With the one-time code first the code, then name and password. When backups lie in
-    /storage/backups, it offers to restore one instead (BAK-04); `?job=` follows a restore that
-    runs, after a reload too.
+    /data/backups, it offers to restore one instead (BAK-04), with the fingerprint of each one
+    that another key signed, to confirm (BAK-03); `?job=` follows a restore that runs, after a
+    reload too.
     """
     if account_model().objects.exists():
         return redirect("login")
     web = site(request)
     job = request.GET.get("job", "")
+    names = [backup.name for backup in backups(web)]
     start = {
         "mode": web.app.settings.web.password_setup,
-        "backups": [backup.name for backup in backups(web)],
+        "backups": names,
+        "other_keys": other_keys(web, names) if names else {},
         "minimum": PASSWORD_MINIMUM,
         "job": int(job) if job.isdecimal() and int(job) <= MAX_INTEGER else None,
     }

@@ -169,7 +169,7 @@ describe("the settings page", () => {
   it("imports a document after a dry run that shows every change", async () => {
     const preview: SettingsImport = {
       schema_version: 1,
-      file: "/storage/exports/nas.xml",
+      file: "/data/exports/nas.xml",
       values: 2,
       changes: [
         {
@@ -248,6 +248,149 @@ describe("the check of a value", () => {
     expect(invalid(count, "9", t)).toBe('vue.form.too_big {"maximum":8}');
     expect(invalid(count, "1.5", t)).toBe("vue.form.invalid {}");
   });
+
+  const factor: Setting = {
+    ...count,
+    key: "demo.factor",
+    type: "float",
+    minimum: 0.5,
+    maximum: 2,
+    step: 0.25,
+  };
+  const kinds: Setting = {
+    ...find("log.level"),
+    key: "demo.kinds",
+    multiple: true,
+    choices: ["jpg", "png", "gif"],
+  };
+  const hosts: Setting = {
+    ...find("web.allowed_hosts"),
+    key: "demo.hosts",
+    multiple: true,
+    pattern: "[a-z.]+",
+  };
+
+  it("checks decimal numbers with their limits and steps", () => {
+    expect(invalid(factor, "1.75", t)).toBeNull();
+    expect(invalid(factor, "2", t)).toBeNull();
+    expect(invalid(factor, "0.6", t)).toBe('vue.settings.step {"step":0.25}');
+    expect(invalid(factor, "0.25", t)).toBe('vue.form.too_small {"minimum":0.5}');
+    expect(invalid(factor, "1e0", t)).toBe("vue.form.invalid {}");
+  });
+
+  it("checks every entry of a list once", () => {
+    expect(invalid(kinds, "gif, jpg", t)).toBeNull();
+    expect(invalid(kinds, "", t)).toBeNull();
+    expect(invalid(kinds, "jpg,jpg", t)).toBe("vue.settings.list_invalid {}");
+    expect(invalid(kinds, "jpg,,png", t)).toBe("vue.settings.list_invalid {}");
+    expect(invalid(kinds, "bmp", t)).toBe('vue.settings.entry_invalid {"entry":"bmp"}');
+    expect(invalid(hosts, "nas.local, b", t)).toBeNull();
+    expect(invalid(hosts, "nas.local,B", t)).toBe('vue.settings.entry_invalid {"entry":"B"}');
+  });
+
+  it("leaves a pattern the browser cannot read to the server", () => {
+    const python: Setting = { ...find("web.allowed_hosts"), pattern: "(?P<name>a)" };
+    expect(invalid(python, "anything", t)).toBeNull();
+    expect(invalid({ ...hosts, pattern: "(?P<name>a)" }, "x,y", t)).toBeNull();
+  });
+});
+
+describe("the fields of numbers, lists and conditions", () => {
+  const all = DEFINITION.groups.flatMap((group) => group.settings);
+  const find = (key: string) => all.find((setting) => setting.key === key) as Setting;
+  const entry = (key: string, value: string) => ({
+    key,
+    value,
+    default: "",
+    source: "system" as const,
+  });
+
+  it("shows a decimal number with its step and unit", async () => {
+    const setting: Setting = {
+      ...find("log.files"),
+      key: "demo.factor",
+      type: "float",
+      widget: "number",
+      minimum: 0.5,
+      step: 0.25,
+      unit: "settings.unit.gb",
+    };
+    const wrapper = await mountPart(SettingField, {
+      setting,
+      entry: entry("demo.factor", "1.5"),
+      scope: "system",
+      busy: false,
+    });
+    const input = wrapper.find("input");
+    expect(input.attributes("step")).toBe("0.25");
+    expect(wrapper.find(".input-group-text").text()).toBe("GB");
+  });
+
+  it("ticks the choices of a list and sends them in the order of the choices", async () => {
+    const setting: Setting = {
+      ...find("log.level"),
+      key: "demo.kinds",
+      multiple: true,
+      choices: ["jpg", "png", "gif"],
+    };
+    const wrapper = await mountPart(SettingField, {
+      setting,
+      entry: entry("demo.kinds", "png"),
+      scope: "system",
+      busy: false,
+    });
+    const boxes = wrapper.findAll("input[type=checkbox]");
+    expect(boxes.map((box) => (box.element as HTMLInputElement).checked)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    await boxes[2]?.setValue(true);
+    await boxes[0]?.setValue(true);
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("save")).toEqual([["jpg,png,gif"]]);
+  });
+
+  it("takes a list of texts one entry per line", async () => {
+    const setting: Setting = {
+      ...find("web.allowed_hosts"),
+      key: "demo.hosts",
+      multiple: true,
+      pattern: "[a-z.]+",
+    };
+    const wrapper = await mountPart(SettingField, {
+      setting,
+      entry: entry("demo.hosts", "nas.local,b"),
+      scope: "system",
+      busy: false,
+    });
+    const area = wrapper.find("textarea");
+    expect((area.element as HTMLTextAreaElement).value).toBe("nas.local\nb");
+    await area.setValue("nas.local\n\n photos \n");
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.emitted("save")).toEqual([["nas.local,photos"]]);
+    await area.setValue("nas.local\nB");
+    await wrapper.find("form").trigger("submit");
+    expect(wrapper.find(".invalid-feedback").text()).toBe("The entry B is not allowed.");
+  });
+
+  it("is inactive while the setting its condition names has another value", async () => {
+    const setting: Setting = {
+      ...find("log.files"),
+      key: "log.rotate",
+      enabled_when: { key: "log.files", value: "true" },
+    };
+    const wrapper = await mountPart(SettingField, {
+      setting,
+      entry: entry("log.rotate", "false"),
+      scope: "system",
+      busy: false,
+      inactive: true,
+    });
+    expect(wrapper.find("input").attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).toContain("Applies only when log.files is true.");
+    expect(wrapper.find("button[type=submit]").exists()).toBe(false);
+  });
 });
 
 describe("a setting with the widget code", () => {
@@ -265,9 +408,13 @@ describe("a setting with the widget code", () => {
     environment: null,
     minimum: null,
     maximum: null,
+    step: null,
     pattern: null,
     choices: [],
     language: "json",
+    multiple: false,
+    unit: null,
+    enabled_when: null,
   };
   const entry = { key: "log.filters", value: '{"a": 1}', default: "{}", source: "system" as const };
 

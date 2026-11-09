@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from app.kernel.changes import Change
 from app.kernel.errors import DomainError
 from app.kernel.settings import Language
 
@@ -95,40 +94,6 @@ class Preferences:
 
     theme: Theme = Theme.SYSTEM
     language: Language = "en"
-
-
-@dataclass(frozen=True, slots=True)
-class PreferencesReport:
-    """The result of `edit preference`.
-
-    Attributes:
-        name: The account.
-        theme: Its theme after the command; after `--dry-run` the one it would have.
-        language: Its language, likewise.
-        own: The preferences it chose itself, `theme` and `language`; the others it inherits
-            from its role or the program.
-        changed: Whether something was changed; `False` after `--dry-run` or without a change.
-        before: Its preferences before a change; `None` when nothing changed.
-    """
-
-    name: str
-    theme: Theme
-    language: Language
-    own: tuple[str, ...]
-    changed: bool
-    before: Preferences | None = None
-
-    def audit_changes(self) -> tuple[Change, ...]:
-        """The preferences in effect before and after, as the settings they are (LOG-14)."""
-        if self.before is None:
-            return ()
-        pairs = (
-            ("ui.theme", self.before.theme.value, self.theme.value),
-            ("ui.language", self.before.language, self.language),
-        )
-        return tuple(
-            Change(f"user {self.name} {key}", old, new) for key, old, new in pairs if old != new
-        )
 
 
 def checked_name(name: str) -> str:

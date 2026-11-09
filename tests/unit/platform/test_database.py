@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 
 from app.kernel.errors import ConfigError
 from app.platform import database as database_module
+from app.platform.config_files import ConfigFiles
 from app.platform.database import (
     Database,
     DatabaseError,
@@ -28,7 +29,7 @@ NOTES = "CREATE TABLE note (id INTEGER PRIMARY KEY, text TEXT NOT NULL);\n"
 @pytest.fixture
 def database(tmp_path: Path) -> Database:
     """A database with the table `note`."""
-    database = Database(tmp_path / "data" / "program.sqlite", tmp_path / "data" / "locks")
+    database = Database(tmp_path / "config" / "core.sqlite", tmp_path / "config" / "locks")
     with database.transaction() as connection:
         connection.execute(NOTES)
     return database
@@ -50,7 +51,7 @@ def test_sqlite_errors_become_database_errors(database: Database) -> None:
 
 
 def test_a_damaged_file_is_a_database_error(tmp_path: Path) -> None:
-    path = tmp_path / "program.sqlite"
+    path = tmp_path / "core.sqlite"
     path.write_bytes(b"not a database, really not" * 100)
     database = Database(path, tmp_path)
     with pytest.raises(DatabaseError):
@@ -71,7 +72,7 @@ def test_the_reference_database_is_attached_read_only(tmp_path: Path) -> None:
     with reference.transaction() as connection:
         connection.execute("CREATE TABLE kind (name TEXT)")
         connection.execute("INSERT INTO kind VALUES ('photo')")
-    user = Database(tmp_path / "program.sqlite", tmp_path, reference=reference.path)
+    user = Database(tmp_path / "core.sqlite", tmp_path, reference=reference.path)
     assert user.attached
     assert user.tables("reference") == ("kind",)
     with user.connect() as connection:
@@ -85,7 +86,7 @@ def test_tables_are_dumped_as_csv_for_excel_and_git(database: Database, tmp_path
         connection.executemany(
             "INSERT INTO note (id, text) VALUES (?, ?)", [(2, 'Grüße, "Welt"'), (1, "a\nb")]
         )
-    counts = dump_tables(database, [("main", tmp_path / "dump")])
+    counts = dump_tables(database, [("main", ConfigFiles(tmp_path).below("dump"))])
     assert counts == {("main", "note"): 2}
     content = (tmp_path / "dump" / "note.csv").read_bytes()
     assert content == 'id,text\n1,"a\nb"\n2,"Grüße, ""Welt"""\n'.encode("utf-8-sig")
@@ -117,7 +118,8 @@ def test_csv_round_trips_except_that_empty_becomes_null(
     )
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "t.csv"
-        assert write_csv(path, header, rows) == len(rows)
+        with ConfigFiles(Path(folder)).writing("t.csv") as file:
+            assert write_csv(file, header, rows) == len(rows)
         read = list(read_csv(path))
     assert read[0] == tuple(header)
     assert read[1:] == [tuple(field or None for field in row) for row in rows]
@@ -193,7 +195,7 @@ def test_a_dump_leaves_out_secret_tables_and_masks_secret_columns(
         connection.execute("INSERT INTO secret VALUES ('session key')")
         connection.execute("INSERT INTO account VALUES ('anna', 'scrypt$hash')")
     secrets = Secrets(frozenset({"secret"}), {"account": frozenset({"password"})})
-    counts = dump_tables(database, [("main", tmp_path / "dump")], secrets)
+    counts = dump_tables(database, [("main", ConfigFiles(tmp_path).below("dump"))], secrets)
     assert ("main", "secret") not in counts
     assert not (tmp_path / "dump" / "secret.csv").exists()
     content = (tmp_path / "dump" / "account.csv").read_text(encoding="utf-8-sig")

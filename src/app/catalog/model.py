@@ -1,6 +1,7 @@
 """The shape of a catalog entry (CLI-02): what parser, shell, MCP server and docs need."""
 
 import builtins
+import keyword
 import shlex
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -61,8 +62,9 @@ class Argument:
 
     @property
     def parameter(self) -> str:
-        """The name of the use case's parameter."""
-        return self.name.replace("-", "_")
+        """The name of the use case's parameter; `from` becomes `from_`, as Python wants it."""
+        name = self.name.replace("-", "_")
+        return f"{name}_" if keyword.iskeyword(name) else name
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +95,7 @@ class Command:
             version, such as `health` and `restore`, which rolls back after a failed update.
         service: The command runs until it is stopped, such as `serve`; it logs to stderr at
             `log.level`, not only warnings like a single command (LOG-04).
-        checks_volume: The program checks the data volume before the command (CTR-13). Off only
+        checks_volume: The program checks the config volume before the command (CTR-13). Off only
             for `health`, which Docker calls every half minute and which checks the folder itself.
         requester: The use case gets who asks as `requester` (a `Requester`): the signed-in
             account, or the terminal, which counts as an administrator.

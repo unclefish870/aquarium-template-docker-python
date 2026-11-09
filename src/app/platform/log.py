@@ -128,7 +128,7 @@ class SecretFilter(logging.Filter):
 class SharedFileHandler(logging.handlers.RotatingFileHandler):
     """A rotating log file that several processes write at the same time (LOG-08, UI-02).
 
-    The web workers, the worker process and the job processes all write /data/logs. The standard
+    The web workers, the worker process and the job processes all write /config/logs. The standard
     handler decides on its own when to rotate: each process renames the file when its own count
     says so, and the others keep writing into the renamed file, so lines land in old files or get
     lost. Here a lock file next to the log makes "rotate if needed, then write" one step for every
@@ -168,7 +168,8 @@ class SharedFileHandler(logging.handlers.RotatingFileHandler):
     @contextmanager
     def _shared(self) -> Iterator[None]:
         if self._lock_file is None:
-            self._lock_file = os.open(self._lock_path, os.O_RDWR | os.O_CREAT, 0o660)
+            flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
+            self._lock_file = os.open(self._lock_path, flags, 0o660)
         fcntl.flock(self._lock_file, fcntl.LOCK_EX)
         try:
             if self.stream is not None and self._rotated_elsewhere():

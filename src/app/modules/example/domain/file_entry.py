@@ -36,6 +36,20 @@ class FileEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class SavedFile:
+    """A file just written, with the checksum the writing produced.
+
+    Attributes:
+        entry: The file.
+        sha256: The SHA-256 of its content, hexadecimal, computed while it was written; nothing
+            reads the file again for it.
+    """
+
+    entry: FileEntry
+    sha256: str
+
+
+@dataclass(frozen=True, slots=True)
 class FileList:
     """The entries of a folder, in the requested order.
 

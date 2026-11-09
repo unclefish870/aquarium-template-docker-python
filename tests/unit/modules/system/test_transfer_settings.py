@@ -5,14 +5,19 @@ from pathlib import Path
 
 import pytest
 
+from app.entrypoints.cli.render import render_export
 from app.kernel.errors import AdapterError, ConfigError, InvocationError, NotFoundError
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import Source
 from app.modules.system import ExportSettings, ImportSettings, StoredValue
 from app.modules.system.adapters.django_settings import DjangoSettingsRepository
 from app.modules.system.adapters.xml_settings_documents import XmlSettingsDocuments
+from app.platform.config_files import ConfigFiles
+from app.platform.file_arm import LocalArea
+from app.platform.i18n import Translator, load_texts
+from app.platform.outbox import Outbox
 from conftest import shipped_config
-from databases import on_its_database, program_database
+from databases import core_database, on_its_database
 
 ROOT = Path(__file__).resolve().parents[4]
 NOW = datetime(2026, 11, 2, 12, 30, tzinfo=UTC)
@@ -20,11 +25,11 @@ PROGRAM = ProgramInfo("myprog", "1.4.0", "3.14.8", "x86_64")
 
 
 class Installation:
-    """One installation: its program database, its accounts and its exports folder."""
+    """One installation: its core database, its accounts and its exports folder."""
 
     def __init__(self, folder: Path, roles: dict[str, str], environ: dict[str, str]) -> None:
         folder.mkdir()
-        self.database = program_database(folder / "program.sqlite", folder)
+        self.database = core_database(folder / "core.sqlite", folder)
         self.roles = roles
         repository = DjangoSettingsRepository(
             shipped_config(),
@@ -36,8 +41,15 @@ class Installation:
         self.settings = on_its_database(repository, self.database.path)
         self.exports = folder / "exports"
         self.exports.mkdir()
+        (folder / "config").mkdir()
+        area = LocalArea("data", folder, own=True, writable=True).below("exports")
+        outbox = Outbox(ConfigFiles(folder / "config"), "exports", area, keep_sent=0)
         self.documents = XmlSettingsDocuments(
-            self.exports, ROOT / "config" / "settings" / "settings.xsd", PROGRAM, lambda: NOW
+            outbox,
+            self.exports,
+            ROOT / "config" / "settings" / "settings.xsd",
+            PROGRAM,
+            lambda: NOW,
         )
         self.export = ExportSettings(self.settings, self.documents, lambda: NOW)
         self.import_ = ImportSettings(self.settings, self.documents)
@@ -81,6 +93,21 @@ def test_an_export_of_one_scope_and_a_dry_run(source: Installation) -> None:
     report = source.export(scope="role", name="roles.xml")
     assert {v.scope for v in source.documents.read("roles.xml")} == {"role"}
     assert report.values == 4  # two roles, two settings each
+
+
+def test_an_export_while_the_data_volume_is_away_says_that_it_waits(source: Installation) -> None:
+    source.exports.chmod(0o500)  # mounted, but the share refuses writes
+    try:
+        report = source.export(name="later.xml")
+    finally:
+        source.exports.chmod(0o700)
+    assert (report.written, report.waiting) == (True, True)
+    assert not (source.exports / "later.xml").exists()
+    lines = render_export(
+        report, Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), "en")
+    )
+    assert lines[1].startswith("The document waits on /config")
+    assert not source.export(name="now.xml").waiting  # /data is back
 
 
 def test_an_import_brings_the_same_values_into_effect_storing_only_differences(

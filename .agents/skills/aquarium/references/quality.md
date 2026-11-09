@@ -249,7 +249,7 @@ loaders, the backup manifest, import formats.
   linked by `index.html` has a hashed name and is in the manifest (UI-10),
 - **state:** no module-level mutable state in `entrypoints/` and `modules/` that would have to hold for all users,
   except caches with a reason recorded in the test (ARC-01),
-- **data:** after writing example data, `/data` holds only the known files (DAT-01); every Debian package the image
+- **data:** after writing example data, `/config` holds only the known files (DAT-01); every Debian package the image
   adds to the base image belongs to the group `runtime` or its dependencies (CTR-05).
 
 **Why.** These rules are about the repository, not the code, and they would erode silently without a test.

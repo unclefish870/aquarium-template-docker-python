@@ -99,7 +99,9 @@ export type BackupList = {
       sound: boolean;
       files: number;
       problems: number;
+      other_key: boolean;
     } | null;
+    waiting: boolean;
   }[];
   same_device: boolean;
   next: string | null;
@@ -112,6 +114,7 @@ export type BackupReport = {
   files: number;
   removed: string[];
   created: boolean;
+  waiting: boolean;
 };
 
 export type DumpReport = {
@@ -154,6 +157,29 @@ export type EventList = {
   last: number;
 };
 
+export type ExclusionList = {
+  schema_version: number;
+  exclusions: {
+    name: string;
+    pattern: string;
+    owner: string | null;
+    created: string;
+  }[];
+  next: string | null;
+};
+
+export type ExclusionReport = {
+  schema_version: number;
+  exclusion: {
+    name: string;
+    pattern: string;
+    owner: string | null;
+    created: string;
+  };
+  changed: boolean;
+  removed: boolean;
+};
+
 export type FileEntry = {
   schema_version: number;
   path: string;
@@ -179,6 +205,7 @@ export type HealthReport = {
   checks: {
     name: string;
     healthy: boolean;
+    required: boolean;
   }[];
   healthy: boolean;
 };
@@ -383,19 +410,6 @@ export type PasswordCheck = {
   problems: string[];
 };
 
-export type PreferencesReport = {
-  schema_version: number;
-  name: string;
-  theme: "light" | "dark" | "system";
-  language: "en" | "de";
-  own: string[];
-  changed: boolean;
-  before: {
-    theme: "light" | "dark" | "system";
-    language: "en" | "de";
-  } | null;
-};
-
 export type RestoreReport = {
   schema_version: number;
   name: string;
@@ -405,6 +419,9 @@ export type RestoreReport = {
   replaced: string[];
   safety_backup: string | null;
   restored: boolean;
+  signer: string;
+  other_key: boolean;
+  confirm_key: boolean;
 };
 
 export type RestoreState = {
@@ -530,7 +547,7 @@ export type SettingsDefinition = {
     settings: {
       key: string;
       group: string;
-      type: "bool" | "int" | "enum" | "string";
+      type: "bool" | "int" | "float" | "enum" | "string";
       default: string;
       scopes: ("system" | "role" | "user")[];
       change: "admin" | "owner";
@@ -541,9 +558,16 @@ export type SettingsDefinition = {
       environment: string | null;
       minimum: number | null;
       maximum: number | null;
+      step: number | null;
       pattern: string | null;
       choices: string[];
       language: "json" | "yaml" | "toml" | "markdown" | null;
+      multiple: boolean;
+      unit: string | null;
+      enabled_when: {
+        key: string;
+        value: string;
+      } | null;
     }[];
   }[];
 };
@@ -553,6 +577,7 @@ export type SettingsExport = {
   file: string;
   values: number;
   written: boolean;
+  waiting: boolean;
 };
 
 export type SettingsImport = {
@@ -596,6 +621,12 @@ export type SettingsView = {
     default: string;
     source: "default" | "system" | "role" | "user" | "environment" | "argument";
   }[];
+};
+
+export type SetupPreview = {
+  schema_version: number;
+  backup: string;
+  signed_by: string | null;
 };
 
 export type SignInStep = {
@@ -655,6 +686,8 @@ export type StatusReport = {
       stopped: number;
     }[];
   };
+  backup_key: string | null;
+  waiting_backups: number;
 };
 
 export type Texts = {
@@ -688,11 +721,24 @@ export type UndoReport = {
   undone: boolean;
 };
 
+export type UploadInfo = {
+  schema_version: number;
+  upload: string;
+  purpose: string;
+  name: string;
+  length: number;
+  offset: number;
+  complete: boolean;
+  result: Record<string, string> | null;
+};
+
 export type VerifyReport = {
   schema_version: number;
   name: string;
   files: number;
   problems: string[];
+  signer: string | null;
+  own_key: boolean;
 };
 
 export type Workbench = {
@@ -731,6 +777,13 @@ export const confirmationInput = z.object({
 });
 export type ConfirmationInput = z.infer<typeof confirmationInput>;
 
+export const delExclusionInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type DelExclusionInput = z.infer<typeof delExclusionInput>;
+
 export const delScheduleInput = z.object({
   name: z.string(),
   dry_run: z.boolean().optional(),
@@ -767,6 +820,12 @@ export const dirBackupInput = z.object({
   after: z.string().optional(),
 });
 export type DirBackupInput = z.infer<typeof dirBackupInput>;
+
+export const dirExclusionInput = z.object({
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirExclusionInput = z.infer<typeof dirExclusionInput>;
 
 export const dirFileInput = z.object({
   path: z.string(),
@@ -819,20 +878,6 @@ export const editPasswordInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type EditPasswordInput = z.infer<typeof editPasswordInput>;
-
-export const editPreferenceReadInput = z.object({
-  user: z.string().optional(),
-});
-export type EditPreferenceReadInput = z.infer<typeof editPreferenceReadInput>;
-
-export const editPreferenceInput = z.object({
-  user: z.string().optional(),
-  theme: z.enum(["light", "dark", "system"]).optional(),
-  language: z.enum(["en", "de"]).optional(),
-  inherit: z.enum(["theme", "language"]).optional(),
-  dry_run: z.boolean().optional(),
-});
-export type EditPreferenceInput = z.infer<typeof editPreferenceInput>;
 
 export const editScheduleInput = z.object({
   name: z.string(),
@@ -887,6 +932,13 @@ export const jobOutputInput = z.object({
 });
 export type JobOutputInput = z.infer<typeof jobOutputInput>;
 
+export const newExclusionInput = z.object({
+  name: z.string(),
+  pattern: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type NewExclusionInput = z.infer<typeof newExclusionInput>;
+
 export const newScheduleInput = z.object({
   name: z.string(),
   when: z.string(),
@@ -911,7 +963,9 @@ export const newUserInput = z.object({
 export type NewUserInput = z.infer<typeof newUserInput>;
 
 export const restoreInput = z.object({
-  name: z.string(),
+  name: z.string().optional(),
+  from_: z.string().optional(),
+  signed_by: z.string().optional(),
   dry_run: z.boolean().optional(),
   confirm: z.boolean().optional(),
 });
@@ -977,9 +1031,17 @@ export const setupCodeInput = z.object({
 });
 export type SetupCodeInput = z.infer<typeof setupCodeInput>;
 
+export const setupPreviewInput = z.object({
+  code: z.string().optional(),
+  upload: z.string(),
+});
+export type SetupPreviewInput = z.infer<typeof setupPreviewInput>;
+
 export const setupRestoreInput = z.object({
   code: z.string().optional(),
-  backup: z.string(),
+  backup: z.string().optional(),
+  upload: z.string().optional(),
+  signed_by: z.string().optional(),
 });
 export type SetupRestoreInput = z.infer<typeof setupRestoreInput>;
 
@@ -987,6 +1049,11 @@ export const setupRestoredInput = z.object({
   job: z.number().int().min(0),
 });
 export type SetupRestoredInput = z.infer<typeof setupRestoredInput>;
+
+export const setupUploadInfoInput = z.object({
+  upload: z.string(),
+});
+export type SetupUploadInfoInput = z.infer<typeof setupUploadInfoInput>;
 
 export const signInInput = z.object({
   username: z.string(),
@@ -1028,6 +1095,11 @@ export const undoJobInput = z.object({
   confirm: z.boolean().optional(),
 });
 export type UndoJobInput = z.infer<typeof undoJobInput>;
+
+export const uploadInfoInput = z.object({
+  upload: z.string(),
+});
+export type UploadInfoInput = z.infer<typeof uploadInfoInput>;
 
 export const verifyInput = z.object({
   name: z.string(),
@@ -1075,6 +1147,14 @@ export function confirmation(
   return api.call("POST", "/api/v1/confirmation", input, options);
 }
 
+/** delete an exclusion (`del exclusion`) */
+export function delExclusion(
+  input: DelExclusionInput,
+  options?: CallOptions,
+): Promise<ExclusionReport> {
+  return api.call("DELETE", "/api/v1/del/exclusion", input, options);
+}
+
 /** delete a schedule (`del schedule`) */
 export function delSchedule(
   input: DelScheduleInput,
@@ -1113,6 +1193,14 @@ export function dirBackup(
   options?: CallOptions,
 ): Promise<BackupList> {
   return api.call("GET", "/api/v1/dir/backup", input, options);
+}
+
+/** list the exclusions of run checksum (`dir exclusion`) */
+export function dirExclusion(
+  input: DirExclusionInput = {},
+  options?: CallOptions,
+): Promise<ExclusionList> {
+  return api.call("GET", "/api/v1/dir/exclusion", input, options);
 }
 
 /** list the files in a folder (`dir file`) */
@@ -1169,22 +1257,6 @@ export function editPassword(
   options?: CallOptions,
 ): Promise<AccountReport> {
   return api.call("POST", "/api/v1/edit/password", input, options);
-}
-
-/** change preferences (`edit preference`) */
-export function editPreferenceRead(
-  input: EditPreferenceReadInput = {},
-  options?: CallOptions,
-): Promise<PreferencesReport> {
-  return api.call("GET", "/api/v1/edit/preference", input, options);
-}
-
-/** change preferences (`edit preference`) */
-export function editPreference(
-  input: EditPreferenceInput = {},
-  options?: CallOptions,
-): Promise<PreferencesReport> {
-  return api.call("POST", "/api/v1/edit/preference", input, options);
 }
 
 /** change a schedule (`edit schedule`) */
@@ -1258,6 +1330,14 @@ export function jobOutput(
   return api.call("GET", `/api/v1/jobs/${encodeURIComponent(String(job))}/output`, query, options);
 }
 
+/** leave files out of run checksum (`new exclusion`) */
+export function newExclusion(
+  input: NewExclusionInput,
+  options?: CallOptions,
+): Promise<ExclusionReport> {
+  return api.call("POST", "/api/v1/new/exclusion", input, options);
+}
+
 /** run a command at set times (`new schedule`) */
 export function newSchedule(
   input: NewScheduleInput,
@@ -1284,7 +1364,7 @@ export function newUser(
 
 /** restore a backup (`restore`) */
 export function restore(
-  input: RestoreInput,
+  input: RestoreInput = {},
   options?: CallOptions,
 ): Promise<RestoreReport | JobQueued> {
   return api.call("POST", "/api/v1/restore", input, options);
@@ -1372,9 +1452,17 @@ export function setupCode(
   return api.call("POST", "/api/v1/setup/code", input, options);
 }
 
+/** preview an uploaded backup (`setup_preview`) */
+export function setupPreview(
+  input: SetupPreviewInput,
+  options?: CallOptions,
+): Promise<SetupPreview> {
+  return api.call("POST", "/api/v1/setup/preview", input, options);
+}
+
 /** restore a backup instead (`setup_restore`) */
 export function setupRestore(
-  input: SetupRestoreInput,
+  input: SetupRestoreInput = {},
   options?: CallOptions,
 ): Promise<JobQueued> {
   return api.call("POST", "/api/v1/setup/restore", input, options);
@@ -1387,6 +1475,15 @@ export function setupRestored(
 ): Promise<RestoreState> {
   const { job, ...query } = input;
   return api.call("GET", `/api/v1/setup/restore/${encodeURIComponent(String(job))}`, query, options);
+}
+
+/** an upload and its result (`setup_upload_info`) */
+export function setupUploadInfo(
+  input: SetupUploadInfoInput,
+  options?: CallOptions,
+): Promise<UploadInfo> {
+  const { upload, ...query } = input;
+  return api.call("GET", `/api/v1/setup/uploads/${encodeURIComponent(String(upload))}`, query, options);
 }
 
 /** sign in with name and password (`sign_in`) */
@@ -1455,6 +1552,15 @@ export function undoJob(
   return api.call("POST", "/api/v1/undo/job", input, options);
 }
 
+/** an upload and its result (`upload_info`) */
+export function uploadInfo(
+  input: UploadInfoInput,
+  options?: CallOptions,
+): Promise<UploadInfo> {
+  const { upload, ...query } = input;
+  return api.call("GET", `/api/v1/uploads/${encodeURIComponent(String(upload))}`, query, options);
+}
+
 /** check a backup (`verify`) */
 export function verify(
   input: VerifyInput,
@@ -1487,6 +1593,8 @@ export const keys = {
     ["api", "dir_audit", input] as const,
   dirBackup: (input: DirBackupInput = {}) =>
     ["api", "dir_backup", input] as const,
+  dirExclusion: (input: DirExclusionInput = {}) =>
+    ["api", "dir_exclusion", input] as const,
   dirFile: (input: DirFileInput) =>
     ["api", "dir_file", input] as const,
   dirJob: (input: DirJobInput = {}) =>
@@ -1497,8 +1605,6 @@ export const keys = {
     ["api", "dir_schedule", input] as const,
   dirUser: (input: DirUserInput = {}) =>
     ["api", "dir_user", input] as const,
-  editPreferenceRead: (input: EditPreferenceReadInput = {}) =>
-    ["api", "edit_preference_read", input] as const,
   events: (input: EventsInput = {}) =>
     ["api", "events", input] as const,
   health: () => ["api", "health"] as const,
@@ -1512,12 +1618,16 @@ export const keys = {
   settingsDefinition: () => ["api", "settings_definition"] as const,
   setupRestored: (input: SetupRestoredInput) =>
     ["api", "setup_restored", input] as const,
+  setupUploadInfo: (input: SetupUploadInfoInput) =>
+    ["api", "setup_upload_info", input] as const,
   status: () => ["api", "status"] as const,
   texts: () => ["api", "texts"] as const,
   typeFile: (input: TypeFileInput) =>
     ["api", "type_file", input] as const,
   typeJob: (input: TypeJobInput) =>
     ["api", "type_job", input] as const,
+  uploadInfo: (input: UploadInfoInput) =>
+    ["api", "upload_info", input] as const,
   workbench: () => ["api", "workbench"] as const,
 } as const;
 
@@ -1550,6 +1660,16 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: true,
+    options: [],
+  },
+  delExclusion: {
+    command: "del exclusion",
+    level: "operate",
+    confirm: true,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
     options: [],
   },
   delSchedule: {
@@ -1601,6 +1721,16 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--reverse", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
+  dirExclusion: {
+    command: "dir exclusion",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirFile: {
     command: "dir file",
@@ -1672,26 +1802,6 @@ export const commands = {
     schedulable: false,
     options: [],
   },
-  editPreferenceRead: {
-    command: "edit preference",
-    level: "read",
-    confirm: false,
-    reauthenticate: false,
-    versioned: false,
-    queued: false,
-    schedulable: false,
-    options: [{ name: "--theme", choices: ["light", "dark", "system"] }, { name: "--language", choices: ["en", "de"] }, { name: "--inherit", choices: ["theme", "language"] }],
-  },
-  editPreference: {
-    command: "edit preference",
-    level: "read",
-    confirm: false,
-    reauthenticate: false,
-    versioned: false,
-    queued: false,
-    schedulable: false,
-    options: [{ name: "--theme", choices: ["light", "dark", "system"] }, { name: "--language", choices: ["en", "de"] }, { name: "--inherit", choices: ["theme", "language"] }],
-  },
   editSchedule: {
     command: "edit schedule",
     level: "operate",
@@ -1742,6 +1852,16 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  newExclusion: {
+    command: "new exclusion",
+    level: "operate",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
   newSchedule: {
     command: "new schedule",
     level: "operate",
@@ -1780,7 +1900,7 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: false,
-    options: [],
+    options: [{ name: "--from", choices: [] }, { name: "--signed-by", choices: [] }],
   },
   resumeJob: {
     command: "resume job",
@@ -1824,7 +1944,7 @@ export const commands = {
   },
   setRead: {
     command: "set",
-    level: "admin",
+    level: "read",
     confirm: false,
     reauthenticate: false,
     versioned: true,
@@ -1834,7 +1954,7 @@ export const commands = {
   },
   set: {
     command: "set",
-    level: "admin",
+    level: "read",
     confirm: false,
     reauthenticate: false,
     versioned: true,

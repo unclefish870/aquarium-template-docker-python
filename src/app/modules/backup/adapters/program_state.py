@@ -1,23 +1,24 @@
-"""Adapters: the maintenance flag on the data volume, and "no jobs" without the jobs block."""
+"""Adapters: the maintenance flag on the config volume, and "no jobs" without the jobs block."""
 
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 
 from app.platform import locks
+from app.platform.config_files import ConfigFiles
 
 
 class MaintenanceFlag:
     """The maintenance mode during a restore: the data's lock and a flag for the web (BAK-04).
 
     Args:
-        locks: The lock folder, which a restore never touches.
+        locks: The writer of the lock folder, which a restore never touches.
     """
 
-    def __init__(self, locks: Path) -> None:
-        self._locks = locks
-        self._path = locks / "maintenance"
+    def __init__(self, locks: ConfigFiles) -> None:
+        self._files = locks
+        self._locks = locks.root
+        self._path = self._locks / "maintenance"
 
     @contextmanager
     def active(self) -> Iterator[bool]:
@@ -30,11 +31,11 @@ class MaintenanceFlag:
             if not free:
                 yield False
                 return
-            self._path.write_text(f"{os.getpid()}\n", encoding="utf-8")
+            self._files.write("maintenance", f"{os.getpid()}\n".encode())
             try:
                 yield True
             finally:
-                self._path.unlink(missing_ok=True)
+                self._files.remove("maintenance")
 
     def is_active(self) -> bool:
         """Tells whether a restore runs now.

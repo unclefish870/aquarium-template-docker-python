@@ -9,11 +9,11 @@ set -euo pipefail
 
 image=${1:?usage: tests/e2e/run <image>}
 run_id=aquarium-e2e-$$
+config=$run_id-config
 data=$run_id-data
-storage=$run_id-storage
 fresh=$run_id-fresh
 failures=0
-trap 'docker volume rm --force "$data" "$storage" "$fresh" >/dev/null' EXIT
+trap 'docker volume rm --force "$config" "$data" "$fresh" >/dev/null' EXIT
 
 app() {  # [docker run options --] command…
   local options=()
@@ -22,19 +22,19 @@ app() {  # [docker run options --] command…
     shift
   fi
   docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$data:/data" -v "$storage:/storage" "${options[@]}" "$image" "$@"
+    -v "$config:/config" -v "$data:/data" "${options[@]}" "$image" "$@"
 }
 
-exists() {  # path: whether the file exists in the data volume
-  docker run --rm --network none -v "$data:/data" --entrypoint test "$image" -f "$1"
+exists() {  # path: whether the file exists in the config volume
+  docker run --rm --network none -v "$config:/config" --entrypoint test "$image" -f "$1"
 }
 
 version_after_status() {  # a command that prepares the data records the program version on it
-  app status >/dev/null && exists /data/program.version
+  app status >/dev/null && exists /config/program.version
 }
 
 logs_after_start() {  # log files are opened when the program starts
-  app status >/dev/null && exists /data/logs/app.log
+  app status >/dev/null && exists /config/logs/app.log
 }
 
 check() {  # name expected-exit-code expected-output-pattern command…
@@ -97,7 +97,7 @@ debs_marked() {  # CTR-05: every package the image adds to its base is in the gr
 check "version from pyproject.toml" 0 "^$name $version \(Aquarium [0-9.]+, Python [0-9.]+\)\$" app --version
 check "every Debian package added comes with the group runtime" 0 "added: [1-9]" debs_marked
 check "healthy on a fresh volume" 0 "^healthy\$" app health
-check "health changes nothing on the volume" 1 "" exists /data/program.version
+check "health changes nothing on the volume" 1 "" exists /config/program.version
 check "the first command records the program version" 0 "" version_after_status
 check "a setting persists in the volume" 0 "Saved" app set ui.language de
 check "the next start uses it" 0 "Sprache: de" app status
@@ -119,16 +119,17 @@ check "Node.js, node_modules and the Vue sources stay out of the image" 1 "" \
   -c 'test -e /app/frontend || command -v node || find / -xdev -name node_modules | grep -q .'
 # aquarium:begin block example
 check "a path outside the volumes is refused" 5 "/etc/passwd" app type file /etc/passwd
-check "a folder in the volume is listed" 0 "locks/" app dir file /data
+check "a folder of the data volume is listed" 0 "backups/" app dir file /data
+check "the config volume is no working data" 5 "/config" app dir file /config
 # aquarium:end block example
 check "the image has a health check" 0 "health" \
   docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$image"
-check "the program database dumps to the data volume" 0 '"folder": "/data/dumps/' app dump --dry-run --json
+check "the core database dumps to the config volume" 0 '"folder": "/config/dumps/' app dump --dry-run --json
 # aquarium:begin block reference-db
 check "the reference database is built into the image" 0 "" \
-  docker run --rm --network none --entrypoint test "$image" -f /app/data/reference.sqlite
+  docker run --rm --network none --entrypoint test "$image" -f /app/reference/reference.sqlite
 check "the seeds stay out of the image" 1 "" \
-  docker run --rm --network none --entrypoint test "$image" -e /app/data/seed/media_type.csv
+  docker run --rm --network none --entrypoint test "$image" -e /app/reference/seed/media_type.csv
 # aquarium:end block reference-db
 
 backup_round_trip() {  # backup, change, restore by another user ID in group 0, check
@@ -143,21 +144,21 @@ backup_round_trip() {  # backup, change, restore by another user ID in group 0, 
 }
 
 checked_without_program() {  # BAK-03: tar and sha256sum are enough
-  docker run --rm --network none --tmpfs /check -v "$storage:/storage:ro" --entrypoint sh "$image" -c \
-    'for f in /storage/backups/*.tar.gz; do cd /check && tar -xzf "$f" && sha256sum -c SHA256SUMS && exit 0; done; exit 1'
+  docker run --rm --network none --tmpfs /check -v "$data:/data:ro" --entrypoint sh "$image" -c \
+    'for f in /data/backups/*.tar.gz; do cd /check && tar -xzf "$f" && sha256sum -c SHA256SUMS && exit 0; done; exit 1'
 }
 
 check "a backup is restored with real volumes" 0 "Sprache: de" backup_round_trip
 check "a backup checks without the program" 0 "OK" checked_without_program
 
-update_backs_up_first() {  # DAT-04, BAK-03: another version on the data backs up first, named after it
-  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c 'echo 0.0.1 > /data/program.version'
+update_backs_up_first() {  # DAT-04, BAK-03: another version on the config volume backs up first, named after it
+  docker run --rm --network none -v "$config:/config" --entrypoint sh "$image" -c 'echo 0.0.1 > /config/program.version'
   app status >/dev/null || return 1
-  docker run --rm --network none -v "$data:/data" --entrypoint cat "$image" /data/program.version
+  docker run --rm --network none -v "$config:/config" --entrypoint cat "$image" /config/program.version
   app dir backup
 }
 
-restored_into_a_new_installation() {  # BAK-04: a fresh /data on the same /storage gets its data back
+restored_into_a_new_installation() {  # BAK-04: a fresh /config on the same /data gets its data back
   local name
   name=$(app backup --json | sed -n 's/^  "name": "\(.*\)",$/\1/p')
   [[ -n $name ]] || return 1
@@ -165,29 +166,29 @@ restored_into_a_new_installation() {  # BAK-04: a fresh /data on the same /stora
   fresh_app status
 }
 
-fresh_app() {  # command…: the program on a new, empty data volume with the same storage
+fresh_app() {  # command…: the program on a new, empty config volume with the same data volume
   docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$fresh:/data" -v "$storage:/storage" "$image" "$@"
+    -v "$fresh:/config" -v "$data:/data" "$image" "$@"
 }
 
-without_storage() {  # CTR-13: without /storage the program would write its backups into the container
+without_data_volume() {  # CTR-13: without /data the program would write its backups into the container
   docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$data:/data" "$image" status --lang en
+    -v "$config:/config" "$image" status --lang en
 }
 
 check "a new version backs up first, named after the previous one" 0 "^$version.*-0\.0\.1-backup-" \
   update_backs_up_first
-check "a new installation restores from the storage" 0 "Sprache: de" restored_into_a_new_installation
-check "a start without /storage is refused" 3 "no volume of its own" without_storage
+check "a new installation restores from the data volume" 0 "Sprache: de" restored_into_a_new_installation
+check "a start without /data is refused" 3 "no volume of its own" without_data_volume
 # aquarium:begin block example
 
 stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finishes the job
   local container=$run_id-job code job
-  docker run --rm --network none -v "$storage:/storage" --entrypoint sh "$image" -c \
-    'mkdir -p /storage/many && cd /storage/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
+  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
+    'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
   docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
-    --cpus 1 -v "$data:/data" -v "$storage:/storage" "$image" \
-    run checksum /storage/many --yes >/dev/null
+    --cpus 1 -v "$config:/config" -v "$data:/data" "$image" \
+    run checksum /data/many --yes >/dev/null
   for _ in $(seq 100); do  # until the job runs, at most 10 seconds
     app dir job --status running | grep -q checksum && break
     sleep 0.1
@@ -201,24 +202,26 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   app resume job "$job" --lang en
 }
 
-checksum_in_storage() {  # DAT-01: working data and what the program makes of it live in /storage
-  docker run --rm --network none -v "$storage:/storage" --entrypoint sh "$image" -c \
-    'mkdir -p /storage/few && echo a > /storage/few/a && echo b > /storage/few/b'
-  app run checksum /storage/few --yes --lang en
+checksum_in_data_volume() {  # DAT-01: working data and what the program makes of it live in /data
+  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
+    'mkdir -p /data/few && echo a > /data/few/a && echo b > /data/few/b'
+  app run checksum /data/few --yes --lang en
 }
 
-check "a job writes its checksum files to /storage" 0 "finished" checksum_in_storage
-check "working data is never written below /data" 5 "not allowed" app run checksum /data --yes --lang en
+check "a job writes its checksum files to /data" 0 "finished" checksum_in_data_volume
+check "working data is never written below /config" 5 "not allowed" app run checksum /config --yes --lang en
 check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_and_resumed
 # aquarium:end block example
 
 
 django_account() {  # new user creates the first account in Django's database, read-only and as any user
   echo "e2e password phrase" | app -i --user 4321:0 -- new user admin --admin >/dev/null \
-    && exists /data/program.sqlite && ! exists /data/web.sqlite && app manage check && app dir user --lang en
+    && exists /config/core.sqlite && exists /config/program.sqlite && app manage check \
+    && app manage showmigrations --database program >/dev/null && app dir user --lang en
 }
 
-check "new user creates the first account in the program database" 0 "admin .*administrator" django_account
+check "new user creates the first account in the core database, beside the program database" 0 \
+  "admin .*administrator" django_account
 check "manage refuses createsuperuser" 2 "new user <name> --admin" app manage createsuperuser
 
 if ((failures > 0)); then

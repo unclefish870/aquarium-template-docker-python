@@ -1,1 +1,1 @@
-"""Adapters of the accounts module: Django's models in the program's database."""
+"""Adapters of the accounts module: Django's models in the core database."""

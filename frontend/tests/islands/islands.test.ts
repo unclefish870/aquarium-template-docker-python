@@ -8,6 +8,7 @@ import SetupIsland from "../../src/islands/SetupIsland.vue";
 import SignedOutIsland from "../../src/islands/SignedOutIsland.vue";
 import SignInIsland from "../../src/islands/SignInIsland.vue";
 import { readStart } from "../../src/islands/start";
+import UploadZone from "../../src/transfer/UploadZone.vue";
 import { server } from "../server";
 import { fill, mountIsland, refusal, send, unmountAll } from "./mount";
 
@@ -106,7 +107,7 @@ describe("the setup island", () => {
         return HttpResponse.json({ ...DONE, next: "/app/" });
       }),
     );
-    const start = { mode: "code", backups: [], minimum: 8, job: null };
+    const start = { mode: "code", backups: [], other_keys: {}, minimum: 8, job: null };
     const { wrapper, opened } = await mountIsland(SetupIsland, start);
     const current = () => wrapper.find('.step-item[aria-current="step"]').text();
     expect(current()).toBe("One-time code");
@@ -132,6 +133,7 @@ describe("the setup island", () => {
     const { wrapper } = await mountIsland(SetupIsland, {
       mode: "code",
       backups: [],
+      other_keys: {},
       minimum: 8,
       job: null,
     });
@@ -152,6 +154,7 @@ describe("the setup island", () => {
     const { wrapper } = await mountIsland(SetupIsland, {
       mode: "first_visit",
       backups: [],
+      other_keys: {},
       minimum: 8,
       job: null,
     });
@@ -180,6 +183,7 @@ describe("the setup island", () => {
     const { wrapper } = await mountIsland(SetupIsland, {
       mode: "first_visit",
       backups: [],
+      other_keys: {},
       minimum: 8,
       job: null,
     });
@@ -199,6 +203,7 @@ describe("the setup island", () => {
     const { wrapper, opened } = await mountIsland(SetupIsland, {
       mode: "first_visit",
       backups: [],
+      other_keys: {},
       minimum: 8,
       job: null,
     });
@@ -211,6 +216,7 @@ describe("the setup island", () => {
     const { wrapper } = await mountIsland(SetupIsland, {
       mode: "terminal",
       backups: ["2026-11-01_backup.tar.zst"],
+      other_keys: {},
       minimum: 8,
       job: null,
     });
@@ -238,6 +244,7 @@ describe("the setup island", () => {
     const { wrapper, opened } = await mountIsland(SetupIsland, {
       mode: "first_visit",
       backups: ["a.tar.zst", "b.tar.zst"],
+      other_keys: {},
       minimum: 8,
       job: null,
     });
@@ -249,6 +256,79 @@ describe("the setup island", () => {
       expect(opened).toEqual(["/login"]);
     });
     expect(states).toEqual([]); // through the 503 of the maintenance and a restore that still ran
+    history.replaceState(null, "", "/");
+  });
+
+  it("shows the fingerprint of another key and restores only once a box confirms it", async () => {
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/setup/restore", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ schema_version: 1, job: 7 }, { status: 202 });
+      }),
+      http.get("/api/v1/setup/restore/7", () =>
+        HttpResponse.json({ schema_version: 1, state: "running", error: null }),
+      ),
+    );
+    const { wrapper } = await mountIsland(SetupIsland, {
+      mode: "first_visit",
+      backups: ["a.tar.zst", "b.tar.zst"],
+      other_keys: { "a.tar.zst": "3f2a 91bc" },
+      minimum: 8,
+      job: null,
+    });
+    expect(wrapper.text()).toContain("3f2a 91bc");
+    const submit = wrapper.findAll("button").find((b) => b.text().includes("Restore the backup"));
+    expect(submit?.attributes("disabled")).toBeDefined();
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+    expect(submit?.attributes("disabled")).toBeUndefined();
+    await send(wrapper, "Restore the backup");
+    expect(sent).toEqual([{ backup: "a.tar.zst", signed_by: "3f2a 91bc" }]);
+    history.replaceState(null, "", "/");
+  });
+
+  it("restores an uploaded backup after its preview, confirming another key's fingerprint first", async () => {
+    const previews = [null, "7c1d e04a"];
+    const asked: Record<string, unknown>[] = [];
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/setup/preview", async ({ request }) => {
+        asked.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({
+          schema_version: 1,
+          backup: "u.tar.zst",
+          signed_by: previews.shift(),
+        });
+      }),
+      http.post("/api/v1/setup/restore", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ schema_version: 1, job: 7 }, { status: 202 });
+      }),
+      http.get("/api/v1/setup/restore/7", () =>
+        HttpResponse.json({ schema_version: 1, state: "running", error: null }),
+      ),
+    );
+    const start = { mode: "first_visit", backups: [], other_keys: {}, minimum: 8, job: null };
+    const file = new File(["x"], "u.tar.zst");
+    // Signed by this installation's key (or `soft`): restored at once, as before.
+    const first = await mountIsland(SetupIsland, start);
+    first.wrapper.findComponent(UploadZone).vm.$emit("done", { backup: "u.tar.zst" }, "u1", file);
+    await vi.waitFor(() => expect(sent).toEqual([{ upload: "u1" }]));
+    expect(asked).toEqual([{ upload: "u1" }]);
+    unmountAll();
+    history.replaceState(null, "", "/");
+    // Another key with `strict`: its fingerprint, and the restore only once the box confirms it.
+    const { wrapper } = await mountIsland(SetupIsland, start);
+    wrapper.findComponent(UploadZone).vm.$emit("done", { backup: "u.tar.zst" }, "u2", file);
+    await vi.waitFor(() => expect(wrapper.text()).toContain("7c1d e04a"));
+    expect(sent).toHaveLength(1);
+    expect(wrapper.findComponent(UploadZone).exists()).toBe(false);
+    const submit = wrapper.findAll("button").find((b) => b.text().includes("Restore the backup"));
+    expect(submit?.attributes("disabled")).toBeDefined();
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+    expect(submit?.attributes("disabled")).toBeUndefined();
+    await send(wrapper, "Restore the backup");
+    expect(sent).toEqual([{ upload: "u1" }, { upload: "u2", signed_by: "7c1d e04a" }]);
     history.replaceState(null, "", "/");
   });
 
@@ -266,6 +346,7 @@ describe("the setup island", () => {
     const { wrapper } = await mountIsland(SetupIsland, {
       mode: "first_visit",
       backups: ["a.tar.zst"],
+      other_keys: {},
       minimum: 8,
       job: 7,
     });

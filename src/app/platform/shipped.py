@@ -1,4 +1,4 @@
-"""The program's own information, mirrored from the files in Git into the program database (DAT-15).
+"""The program's own information, mirrored from the files in Git into the core database (DAT-15).
 
 The files stay the source: the catalog in catalog/commands.py, the texts in config/frontend/i18n/.
 At start each mirror is compared by its checksum and reloaded in one transaction only when it

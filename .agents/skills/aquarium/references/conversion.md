@@ -256,8 +256,8 @@ not are welcome, as in any project.
 
 1. Copy the existing data and the old deployment's volumes before anything else, and verify the copy.
 2. Develop and test the migration on a copy, never on the only copy (DAT-12).
-3. Migrate into the Aquarium formats and onto the `/data` volume, or keep it in place as working data outside the
-   program (`/storage` or an external database, DAT-01).
+3. Migrate into the Aquarium formats and onto the `/config` volume, or keep it in place as working data outside the
+   program (`/data` or an external database, DAT-01).
 4. Verify the result against the characterisation tests and counts or checksums of the old data.
 5. The old deployment keeps running until the user accepts the new one; until then the way back is simply the old
    deployment with the copied data.

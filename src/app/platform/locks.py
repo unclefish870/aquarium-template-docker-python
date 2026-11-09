@@ -1,4 +1,4 @@
-"""Lock files on the data volume: who runs a job, migrates, restores (DAT-04, DAT-10, BAK-04).
+"""Lock files on the config volume: who runs a job, migrates, restores (DAT-04, DAT-10, BAK-04).
 
 Open file description locks (`F_OFD_SETLK`): the operating system releases a lock when its
 process ends, also after `docker kill` or a crash, so a lock never outlives its holder. Containers
@@ -7,6 +7,9 @@ lock, so asking never gets in the way of a process that wants it.
 
 `DATA` is the lock of the data as a whole: every running job holds it shared, a restore holds it
 exclusively, so that neither starts while the other runs.
+
+The lock files are the one thing on `/config` the volume's writer does not create
+(platform/config_files.py): a lock needs the open file itself, and the file holds nothing.
 """
 
 import errno
@@ -20,6 +23,8 @@ from pathlib import Path
 from app.kernel.errors import AdapterError
 
 DATA = "data.lock"
+# A lock file holds no content; it is created where missing, never through a symbolic link.
+_OPEN = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
 # struct flock on Linux: type, whence, start, length, pid (with the padding of 64-bit systems).
 _FLOCK = "hh4xqqi4x"
 # The OFD commands by number: the x86-64 build of python-build-standalone is built against kernel
@@ -46,7 +51,7 @@ def held(path: Path, *, wait: bool = True, shared: bool = False) -> Iterator[boo
     """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o660)
+        fd = os.open(path, _OPEN, 0o660)
     except OSError as error:
         raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
     kind = fcntl.F_RDLCK if shared else fcntl.F_WRLCK
@@ -83,7 +88,7 @@ def take(path: Path, *, wait: bool = False) -> int | None:
     """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o660)
+        fd = os.open(path, _OPEN, 0o660)
     except OSError as error:
         raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
     try:
@@ -107,7 +112,7 @@ def is_held(path: Path) -> bool:
         Whether it is locked; a missing file is not.
     """
     try:
-        fd = os.open(path, os.O_RDONLY)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except FileNotFoundError:
         return False
     except OSError as error:

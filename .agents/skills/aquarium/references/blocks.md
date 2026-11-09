@@ -22,7 +22,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 - the web interface (UI-01): `serve` supervising Granian with Django and the worker process, the sign-in islands and
   the error pages with htmx (UI-03), the Vue app with the base of the package (STK-02), the HTTP API generated from the catalog, the
   workbench, accounts and sign-in protection, Playwright,
-- the program database, the job system with queue and schedules, backup, and the MCP server,
+- the core database, the job system with queue and schedules, backup, and the MCP server,
 - tests on four levels with fakes, and the structural tests (doc drift, parity, documentation languages, blocks, pointer files),
 - all program documents, Dockerfile, Compose files, dev container, CI, release workflow, Dependabot, pre-commit,
 - `AGENTS.md`, the skill and the chat package.
@@ -49,7 +49,7 @@ stay; the agent recommends from the confirmed requirements.
 | `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | the user chooses encryption |
 | `reference-db` | reference database built from CSV seeds | the program ships reference data |
 | `tinydb` | TinyDB for document-like program information | the program keeps document-like, mostly read program information (DAT-07) |
-| `parallel` | parallel processing inside a job and the benchmark script | parallelism is considered (`data_volume`) |
+| `parallel` | parallel processing inside a job and the benchmark script | parallelism is considered (`data_amount`) |
 | `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`) |
 | `tool-adapter` | calling an external program through `subprocess` | the program uses an external program |
 | `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |

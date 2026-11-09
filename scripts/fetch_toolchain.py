@@ -110,6 +110,7 @@ def download(entry: dict[str, Any], target: Path, context: ssl.SSLContext) -> st
             reason = load(entry, target, context)
             return f"{reason} (source {source})" if reason else None
         except urllib.error.HTTPError as error:
+            error.close()  # it holds the server's answer open
             failure = f"HTTP {error.code}"
             if (
                 error.code < HTTPStatus.INTERNAL_SERVER_ERROR

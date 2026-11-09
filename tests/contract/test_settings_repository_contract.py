@@ -13,7 +13,7 @@ from app.modules.system.adapters.django_settings import (
 )
 from app.platform.database import Database
 from conftest import shipped_config
-from databases import program_database
+from databases import core_database
 from fakes.system import FakeSettingsRepository
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +28,7 @@ def _role(name: str) -> str:
 
 
 def _database(tmp_path: Path) -> Database:
-    database = program_database(tmp_path / "program.sqlite", tmp_path)
+    database = core_database(tmp_path / "core.sqlite", tmp_path)
     return database
 
 
@@ -40,6 +40,9 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsReposi
     defaults["web.allowed_hosts"] = ""
     defaults["web.backup_key"] = "false"
     defaults["web.two_factor_admins"] = "false"  # aquarium:block two-factor
+    defaults["transfer.max_upload_gb"] = "10"
+    defaults["example.skip_hidden"] = "false"  # aquarium:block example
+    defaults["example.extensions"] = ""  # aquarium:block example
     if request.param == "fake":
         return FakeSettingsRepository(
             defaults,
@@ -67,7 +70,23 @@ def test_entries_follow_the_definition_with_their_sources(repository: SettingsRe
         # aquarium:begin block two-factor
         SettingEntry("web.two_factor_admins", "false", "false", Source.DEFAULT),
         # aquarium:end block two-factor
+        SettingEntry("transfer.max_upload_gb", "10", "10", Source.DEFAULT),
+        # aquarium:begin block example
+        SettingEntry("example.skip_hidden", "false", "false", Source.DEFAULT),
+        SettingEntry("example.extensions", "", "", Source.DEFAULT),
+        # aquarium:end block example
     )
+
+
+def test_every_account_changes_its_theme_and_language_itself(
+    repository: SettingsRepository,
+) -> None:
+    assert repository.owned() == {"ui.language", "ui.theme"}
+
+
+def test_values_that_fit_together_pass_the_check(repository: SettingsRepository) -> None:
+    repository.check_change("ui.theme", "dark", "user", "anna")
+    repository.check_change("log.level", None)
 
 
 def test_a_stored_value_is_in_effect(repository: SettingsRepository) -> None:

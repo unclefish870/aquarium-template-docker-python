@@ -14,21 +14,23 @@ log:
 #   photos: {path: /media/photos, read_only: true, purpose: "photos to import"}
 external_paths: {}
 
-# The folders of /storage, created at the first start, each with a marker file .aquarium (CTR-13). backups/ is fixed
+# The config volume /config: a large write leaves this much free for the databases (DAT-05).
+config:
+  reserve_mb: 100
+
+# The folders of /data, created at the first start, each with a marker file .aquarium (CTR-13). backups/ is fixed
 # and not listed; the program adds the folders it needs and may rename files/ (DAT-01).
-storage:
+data:
+  reserve_mb: 100        # a large write leaves this much free on /data (DAT-05)
   folders:
     files: working data of the program
     exports: exported settings and data
     originals: copies of files before a job changes them, for undo job  # aquarium:block data-protection
 
 backup:
-  keep:                    # the clean-up after each backup keeps the newest `last`, and the newest of each recent
-    last: 3                #   day, week and month (BAK-01)
-    daily: 7
-    weekly: 4
-    monthly: 6
-  exclude: [logs, dumps, cache, tmp]  # top-level folders of /data that are not backed up (BAK-02)
+  keep: 5                  # the newest backups the clean-up after each backup keeps; at least 2 (BAK-01)
+  exclude: [logs, dumps, cache, tmp]  # top-level folders of /config that are not backed up (BAK-02)
+  signature: soft          # soft: another key's backup restores with a warning; strict: confirm it (BAK-03)
   encrypt: false           # encrypt with the Docker secret backup_password (BAK-07)  aquarium:block backup-encryption
 
 jobs:
@@ -37,14 +39,18 @@ jobs:
   output_keep_days: 14     # how long an ended job keeps what its process wrote; at most as long as the job (DAT-17)
 
 dump:
-  keep: 5                  # the newest dumps in /data/dumps that the clean-up keeps (DAT-06, DAT-17)
+  keep: 5                  # the newest dumps in /config/dumps that the clean-up keeps (DAT-06, DAT-17)
 
 cache:
-  files_max_mb: 256        # the most /data/cache holds; the clean-up removes the oldest entries first (DAT-18)
+  files_max_mb: 256        # the most /config/cache holds; the clean-up removes the oldest entries first (DAT-18)
+
+transfer:
+  chunk_mb: 8              # the largest piece of an upload: the one request body above web.max_request_bytes (SEC-08)
+  unfinished_hours: 24     # an upload that got no piece this long is removed by the clean-up (DAT-17)
 
 # aquarium:begin block data-protection
 protection:
-  originals: /storage/originals  # copies of files before a job changes them, for `undo job` (DAT-12)
+  originals: /data/originals  # copies of files before a job changes them, for `undo job` (DAT-12)
 # aquarium:end block data-protection
 
 # aquarium:begin block tool-adapter
@@ -58,6 +64,7 @@ notifications:
     - unexpected_error     #   notification_urls, one per line (UI-16)
     - job_finished
     - backup_failed
+    - backup_other_key
     - update_rolled_back
     - process_failed
     - memory_stage

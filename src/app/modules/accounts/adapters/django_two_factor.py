@@ -1,4 +1,4 @@
-"""Adapter: the second factors in the program's database (SEC-09, block `two-factor`).
+"""Adapter: the second factors in the core database (SEC-09, block `two-factor`).
 
 The TOTP secret is encrypted with AES-GCM under a key derived from the web interface's secret key
 and bound to the account's name. After a restore without that key (`web.backup_key` off)

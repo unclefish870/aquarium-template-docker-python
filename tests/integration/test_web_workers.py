@@ -38,11 +38,11 @@ class Serving:
     """A running `serve`."""
 
     base: str
-    data: Path
+    config: Path
     workers: tuple[int, ...]
 
     def code(self) -> str:
-        return (self.data / "web" / "setup_code").read_text(encoding="ascii").strip()
+        return (self.config / "web" / "setup_code").read_text(encoding="ascii").strip()
 
 
 def _free_port() -> int:
@@ -79,7 +79,7 @@ def _context_switches(pid: int) -> int:
 @pytest.fixture(scope="module")
 def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
     root = tmp_path_factory.mktemp("workers")
-    folders = {name: root / name for name in ("data", "backups", "secrets", "storage")}
+    folders = {name: root / name for name in ("config", "backups", "secrets", "data")}
     for folder in folders.values():
         folder.mkdir()
     port = _free_port()
@@ -88,19 +88,19 @@ def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
     command = [sys.executable, str(ROOT / "tests" / "serving.py"), str(port)]
     process = subprocess.Popen(command, env=environ)  # noqa: S603 - the test's own script
     try:
-        workers = _wait_for_workers(folders["data"], process)
-        yield Serving(f"http://127.0.0.1:{port}", folders["data"], workers)
+        workers = _wait_for_workers(folders["config"], process)
+        yield Serving(f"http://127.0.0.1:{port}", folders["config"], workers)
     finally:
         process.send_signal(signal.SIGTERM)
         process.wait(60)
 
 
-def _wait_for_workers(data: Path, process: subprocess.Popen[bytes]) -> tuple[int, ...]:
+def _wait_for_workers(config: Path, process: subprocess.Popen[bytes]) -> tuple[int, ...]:
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         assert process.poll() is None, "serve ended"
-        state = read_state(state_path(data))
-        if state is not None and "web" in state.pids and (data / "web" / "setup_code").exists():
+        state = read_state(state_path(config))
+        if state is not None and "web" in state.pids and (config / "web" / "setup_code").exists():
             workers = _workers(state.pids["web"])
             if len(workers) == state.workers >= 2:
                 time.sleep(1)  # until every worker has built its application
@@ -283,7 +283,7 @@ def test_after_a_restore_every_worker_uses_the_restored_database(
     assert set(_spread(serving, lambda _n: _log_level(admin))) == {before}
     assert set(_spread(serving, lambda _n: _accounts(admin))) == {("admin",)}
     time.sleep(7)  # the workers' counts and events of the last seconds are written
-    with closing(sqlite3.connect(serving.data / "program.sqlite")) as connection:
+    with closing(sqlite3.connect(serving.config / "core.sqlite")) as connection:
         assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         restored = connection.execute(
             "SELECT count(*) FROM event WHERE event = 'backup_restored'"

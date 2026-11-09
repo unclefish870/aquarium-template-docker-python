@@ -9,6 +9,7 @@ from app.entrypoints.web import (
     openapi,
     public_files,
     sign_in,
+    transfer,
     views,
     vue_app_views,
 )
@@ -56,10 +57,30 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path(openapi.SETUP_CODE_PATH[1:], sign_in.setup_code, name="api_setup_code"),
     path(openapi.SETUP_CHECK_PATH[1:], sign_in.setup_check, name="api_setup_check"),
     path(openapi.SETUP_RESTORE_PATH[1:], sign_in.setup_restore, name="api_setup_restore"),
+    path(openapi.SETUP_PREVIEW_PATH[1:], sign_in.setup_preview, name="api_setup_preview"),
     path(
         openapi.SETUP_RESTORED_PATH[1:].replace("{job}", "<int:job>"),
         sign_in.setup_restored,
         name="api_setup_restored",
+    ),
+    path(openapi.UPLOADS_PATH[1:], transfer.uploads, name="api_uploads"),
+    path(
+        openapi.UPLOAD_PATH[1:].replace("{upload}", "<str:upload>"),
+        transfer.upload,
+        name="api_upload",
+    ),
+    path(openapi.SETUP_UPLOADS_PATH[1:], transfer.setup_uploads, name="api_setup_uploads"),
+    path(
+        openapi.SETUP_UPLOAD_PATH[1:].replace("{upload}", "<str:upload>"),
+        transfer.setup_upload,
+        name="api_setup_upload",
+    ),
+    path(
+        openapi.DOWNLOAD_PATH[1:]
+        .replace("{purpose}", "<str:purpose>")
+        .replace("{key}", "<path:key>"),
+        transfer.download,
+        name="api_download",
     ),
     # One address per catalog command, so that an unknown one is a 404 like any other.
     *(

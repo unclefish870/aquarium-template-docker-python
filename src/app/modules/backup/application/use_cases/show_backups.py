@@ -3,17 +3,18 @@
 from pathlib import PurePath
 
 from app.kernel.paging import Key, behind, cut, position
-from app.modules.backup.application.ports.backup_ports import ArchiveStore
+from app.modules.backup.application.ports.backup_ports import ArchiveStore, OwnKey
 from app.modules.backup.domain.archive import (
     BackupInfo,
     BackupList,
     BackupNotFoundError,
     VerifyReport,
+    trusted,
 )
 
 
 class ListBackups:
-    """Lists the archives in /storage/backups and warns when they share the disk with /data.
+    """Lists the archives in /data/backups and warns when they share the disk with /config.
 
     Args:
         archives: The archives.
@@ -47,14 +48,16 @@ class ListBackups:
 
 
 class VerifyBackup:
-    """Checks an archive's files against its `SHA256SUMS` and manifest (BAK-03).
+    """Checks an archive's signature and files against its `SHA256SUMS` and manifest (BAK-03).
 
     Args:
         archives: The archives.
+        key: This installation's key, to tell whether it signed the archive.
     """
 
-    def __init__(self, archives: ArchiveStore) -> None:
+    def __init__(self, archives: ArchiveStore, key: OwnKey) -> None:
         self._archives = archives
+        self._key = key
 
     def __call__(self, name: str) -> VerifyReport:
         """Runs `verify <name>`.
@@ -62,8 +65,9 @@ class VerifyBackup:
         Raises:
             BackupNotFoundError: There is no such archive.
         """
-        files, problems = self._archives.verify(archive_name(name))
-        return VerifyReport(name, files, problems)
+        check = self._archives.verify(archive_name(name))
+        own = check.signer is not None and trusted(check.signer, self._key.fingerprint(), None)
+        return VerifyReport(name, check.files, check.problems, check.signer, own_key=own)
 
 
 def _key(info: BackupInfo) -> Key:
@@ -71,7 +75,7 @@ def _key(info: BackupInfo) -> Key:
 
 
 def archive_name(name: str) -> str:
-    """Returns a name the user gave, refusing anything that is not a file name in /storage/backups.
+    """Returns a name the user gave, refusing anything that is not a file name in /data/backups.
 
     Raises:
         BackupNotFoundError: The name contains a folder.

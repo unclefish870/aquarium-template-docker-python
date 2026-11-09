@@ -1,6 +1,6 @@
 """Django's settings of the web, translated from the program's `Settings` (FMT-13, UI-04).
 
-Every process with the program's database sets Django up with its core (platform/django_setup.py,
+Every process with the core database sets Django up with its base (platform/django_setup.py,
 built by bootstrap.py); the web adds its part here: middleware, templates, static files, cookies
 and the secret key. The values hold nothing of their own: every value comes from the wired program
 (app_config.yaml, the user settings, the environment, the paths), so the precedence of FMT-11

@@ -1,15 +1,17 @@
 <script setup lang="ts">
-// The backups (BAK-01), for administrators: where they go, and a warning when that is the disk of /data (BAK-05);
+// The backups (BAK-01), for administrators: where they go, and a warning when that is the disk of /config (BAK-05);
 // every backup with its version, its size and its last check, which the file cache keeps, so that the list never reads
 // the archives (DAT-14); back up now, verify one, restore one. A restore shows first what it would
 // replace and asks (UI-07); while it runs, the app shows the maintenance notice (BAK-04). One backup operation at a
-// time: while one waits or runs, the buttons wait too, and the page says which.
+// time: while one waits or runs, the buttons wait too, and the page says which. A backup from elsewhere, such as
+// another computer, is uploaded here and then restored the same way; each backup downloads (module `transfer`).
 import { Archive } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton } from "bootstrap-vue-next";
 import { computed, ref } from "vue";
 import {
   backup,
+  CSRF_COOKIE,
   commands,
   dirBackup,
   keys,
@@ -20,6 +22,8 @@ import {
 import EmptyState from "../../components/EmptyState.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
+import DownloadButton from "../../transfer/DownloadButton.vue";
+import UploadZone from "../../transfer/UploadZone.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem, runConfirmed, useFeedback } from "../feedback";
 import { useJobList } from "../jobs";
@@ -72,11 +76,18 @@ function replaced(report: RestoreReport): string[] {
     t("vue.backups.restore_from", { name: report.name, version: report.version, time: format(new Date(report.created)) }),
     ...report.replaced.map((file) => t("vue.backups.replaces", { file })),
     t("vue.backups.safety"),
+    ...(report.confirm_key
+      ? [t("vue.backups.other_key", { fingerprint: report.signer })]
+      : report.other_key
+        ? [t("vue.backups.other_key_soft", { fingerprint: report.signer })]
+        : []),
   ];
 }
 
+// A backup another key signed shows that key's fingerprint in the preview; the yes confirms it (BAK-03).
 const bringBack = (name: string) =>
   start(async () => {
+    let signedBy: string | undefined;
     const answer = await runConfirmed(
       commands.restore,
       {
@@ -85,11 +96,25 @@ const bringBack = (name: string) =>
         action: t("vue.backups.restore_now"),
         danger: true,
       },
-      (flags) => restore({ name, ...flags }),
-      (preview) => ("replaced" in preview ? replaced(preview) : []),
+      (flags) => restore({ name, ...flags, ...("confirm" in flags && signedBy ? { signed_by: signedBy } : {}) }),
+      (preview) => {
+        if (!("replaced" in preview)) {
+          return [];
+        }
+        signedBy = preview.confirm_key ? preview.signer : undefined;
+        return replaced(preview);
+      },
     );
     return answer === null ? null : jobOf(answer);
   }, "vue.backups.restoring");
+
+// An uploaded backup waits on /config under the name of its manifest; the restore takes it from there.
+function uploaded(result: Record<string, string>): void {
+  const name = result.backup;
+  if (name !== undefined) {
+    void bringBack(name);
+  }
+}
 </script>
 
 <template>
@@ -114,6 +139,16 @@ const bringBack = (name: string) =>
     <BAlert v-if="list.data.value.same_device" :model-value="true" variant="warning">
       {{ t("vue.status.same_device") }}
     </BAlert>
+    <UploadZone
+      class="mb-3"
+      purpose="backup"
+      :csrf-cookie="CSRF_COOKIE"
+      :label="t('vue.backups.upload')"
+      :hint="t('vue.backups.upload_hint')"
+      accept=".gz,.enc"
+      :disabled="busy"
+      @done="uploaded"
+    />
     <div class="card">
       <div class="card-body">
         <p class="mb-0">
@@ -162,12 +197,19 @@ const bringBack = (name: string) =>
                     :tone="entry.checked.sound ? 'success' : 'danger'"
                     :label="t(entry.checked.sound ? 'vue.backups.sound' : 'vue.backups.damaged')"
                   />
+                  <StatusBadge v-if="entry.checked.other_key" tone="warning" :label="t('vue.backups.other_key_badge')" />
                   <span class="text-secondary">{{ format(new Date(entry.checked.at)) }}</span>
                 </div>
                 <span v-else class="text-secondary">{{ t("vue.backups.unchecked") }}</span>
               </td>
               <td>
                 <div class="btn-list flex-nowrap justify-content-end">
+                  <DownloadButton
+                    purpose="backup"
+                    :file-key="entry.name"
+                    :label="t('vue.backups.download')"
+                    small
+                  />
                   <BButton
                     size="sm"
                     variant="outline-primary"

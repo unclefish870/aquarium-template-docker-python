@@ -10,9 +10,11 @@ from hypothesis import strategies as st
 from app.kernel.errors import ConfigError, SettingsError
 from app.platform.config import format_value
 from app.platform.settings_definition import (
+    Condition,
     Definition,
     load_definition,
     load_schema,
+    portable_problem,
     read_document,
 )
 from conftest import shipped_definition
@@ -178,6 +180,110 @@ def test_whole_numbers_keep_their_limits(tmp_path: Path) -> None:
         assert raised.value.params["allowed"] == "1 to 9"
 
 
+def _setting(attributes: str, choices: str = "") -> str:
+    return (
+        f'<setting key="log.x" {attributes} scopes="system" label="settings.label.x" '
+        f'help="settings.help.x">{choices}</setting>'
+    )
+
+
+FACTOR = _setting(
+    'type="float" default="0.75" min="0.5" max="2" step="0.25" unit="settings.unit.x"'
+)
+KINDS = _setting(
+    'type="enum" multiple="true" default="png"',
+    "<choice>jpg</choice><choice>png</choice><choice>gif</choice>",
+)
+HOSTS = _setting('type="string" multiple="true" default="" pattern="[a-z]+(\\.[a-z]+)*"')
+
+
+def test_decimal_numbers_keep_their_limits_and_steps(tmp_path: Path) -> None:
+    setting = _load(tmp_path, _document(FACTOR)).get("log.x")
+    assert (setting.minimum, setting.maximum, setting.step, setting.unit) == (
+        0.5,
+        2.0,
+        0.25,
+        "settings.unit.x",
+    )
+    assert setting.parse("1.75") == 1.75
+    assert setting.parse("2") == 2.0
+    for text in ("0.25", "2.25", "0.6", "1e0", ".5", "1,5", "٣"):
+        with pytest.raises(SettingsError) as raised:
+            setting.parse(text)
+        assert raised.value.params["allowed"] == "0.5 to 2.0 in steps of 0.25"
+
+
+def test_a_list_of_choices_comes_back_in_the_order_of_the_choices(tmp_path: Path) -> None:
+    setting = _load(tmp_path, _document(KINDS)).get("log.x")
+    assert setting.parse("gif, jpg") == ("jpg", "gif")
+    assert setting.parse("") == ()
+    assert format_value(setting.parse(" png ,jpg")) == "jpg,png"
+    for text in ("jpg,jpg", "jpg,,png", "bmp", ","):
+        with pytest.raises(SettingsError) as raised:
+            setting.parse(text)
+        assert "a list separated by commas" in str(raised.value.params["allowed"])
+
+
+def test_every_entry_of_a_list_of_texts_matches_the_pattern(tmp_path: Path) -> None:
+    setting = _load(tmp_path, _document(HOSTS)).get("log.x")
+    assert setting.parse("nas.local, b") == ("nas.local", "b")
+    assert setting.parse("  ") == ()
+    for text in ("nas.local,B", "a b"):
+        with pytest.raises(SettingsError):
+            setting.parse(text)
+
+
+def test_a_setting_applies_when_another_has_a_value(tmp_path: Path) -> None:
+    mode = _setting('type="enum" default="simple"', "<choice>simple</choice><choice>fine</choice>")
+    when = FACTOR.replace('key="log.x"', 'key="log.y" enabled-when="log.x=fine"')
+    definition = _load(tmp_path, _document(mode, when))
+    assert definition.get("log.y").enabled_when == Condition("log.x", "fine")
+    assert definition.get("log.x").enabled_when is None
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "[A-Za-z0-9.\\-]+",
+        "(a|b)*?",
+        "(?:ab){2,3}",
+        "x{2}y{1,}",
+        "^\\d+\\.\\s*$",
+        "[^\\]a]",
+        "\\/\\{\\}",
+    ],
+)
+def test_a_pattern_both_languages_read_the_same_passes(pattern: str) -> None:
+    assert portable_problem(pattern) is None
+
+
+@pytest.mark.parametrize(
+    ("pattern", "problem"),
+    [
+        ("\\bword", "the escape \\b"),
+        ("(a)\\1", "the escape \\1"),
+        ("a\\-b", "the escape \\-"),
+        ("(?P<name>a)", "(?"),
+        ("(?i)a", "(?"),
+        ("(?=a)", "(?"),
+        ("a{,3}", "{ that starts no quantifier"),
+        ("a{x}", "{ that starts no quantifier"),
+        ("a}", "a } without"),
+        ("a]", "a ] without"),
+        ("a*+", "possessive"),
+        ("a{2}+", "possessive"),
+        ("[]a]", "an empty character class"),
+        ("[a[b]", "[ in a character class"),
+        ("[a--b]", "-- in a character class"),
+        ("[a&&b]", "&& in a character class"),
+    ],
+)
+def test_a_pattern_the_browser_reads_otherwise_is_named(pattern: str, problem: str) -> None:
+    found = portable_problem(pattern)
+    assert found is not None
+    assert problem in found
+
+
 @pytest.mark.parametrize(
     ("content", "detail"),
     [
@@ -192,6 +298,28 @@ def test_whole_numbers_keep_their_limits(tmp_path: Path) -> None:
         (_document(SETTING.replace(SYSTEM, f"{SYSTEM} language='json'")), "language exactly"),
         (_document(SETTING.replace(SYSTEM, f"{SYSTEM} {JSON_CODE}")), "only string"),
         (_document(CODE.replace("{}", "{")), "invalid default"),
+        (_document(FACTOR.replace('type="float"', 'type="int"')), "no whole number"),
+        (_document(FACTOR.replace('step="0.25"', 'step="0.3"')), "invalid default"),
+        (_document(FACTOR.replace('min="0.5"', 'min="3"')), "minimum above its maximum"),
+        (_document(SETTING.replace(SYSTEM, f'{SYSTEM} unit="settings.unit.x"')), "a unit"),
+        (_document(SETTING.replace(SYSTEM, f'{SYSTEM} step="1"')), "a step"),
+        (_document(_setting('type="bool" default="false" multiple="true"')), "holds a list"),
+        (_document(FACTOR.replace(SYSTEM, f'{SYSTEM} multiple="true"')), "holds a list"),
+        (_document(HOSTS.replace("(\\.[a-z]+)*", "\\b")), "reads otherwise: the escape"),
+        (_document(CODE.replace(SYSTEM, f'{SYSTEM} multiple="true"')), "code editor"),
+        (_document(FACTOR.replace(SYSTEM, f'{SYSTEM} enabled-when="log.z=1"')), "no other"),
+        (_document(FACTOR.replace(SYSTEM, f'{SYSTEM} enabled-when="log.x=1"')), "no other"),
+        (
+            _document(SETTING, FACTOR.replace(SYSTEM, f'{SYSTEM} enabled-when="log.level=loud"')),
+            "cannot have",
+        ),
+        (
+            _document(
+                SETTING,
+                FACTOR.replace(SYSTEM, 'scopes="system user" enabled-when="log.level=info"'),
+            ),
+            "a scope that log.level does not have",
+        ),
     ],
 )
 def test_a_setting_that_does_not_fit_itself_stops_the_start(
@@ -232,6 +360,11 @@ def test_a_document_the_schema_refuses_stops_the_start(tmp_path: Path, content: 
         ('scopes="system"', 'scopes="system" widget="code" language="ini"'),
         ('scopes="system"', 'scopes="system" change="anyone"'),
         ('scopes="system"', 'scopes="system" env="log_level"'),
+        ('scopes="system"', 'scopes="system" multiple="maybe"'),
+        ('scopes="system"', 'scopes="system" unit="MB"'),
+        ('scopes="system"', 'scopes="system" enabled-when="debug"'),
+        ('scopes="system"', 'scopes="system" step="fine"'),
+        ('scopes="system"', 'scopes="system" min="1e3"'),
     ],
 )
 def test_the_start_refuses_without_the_schema_what_the_schema_refuses(

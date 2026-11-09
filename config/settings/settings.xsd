@@ -50,6 +50,7 @@
     <xs:restriction base="xs:token">
       <xs:enumeration value="bool"/>
       <xs:enumeration value="int"/>
+      <xs:enumeration value="float"/>
       <xs:enumeration value="enum"/>
       <xs:enumeration value="string"/>
     </xs:restriction>
@@ -83,6 +84,19 @@
     </xs:restriction>
   </xs:simpleType>
 
+  <!-- When a setting applies: another setting's key, `=`, and that setting's value. -->
+  <xs:simpleType name="condition">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+=.*"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="step">
+    <xs:restriction base="xs:decimal">
+      <xs:minExclusive value="0"/>
+    </xs:restriction>
+  </xs:simpleType>
+
   <xs:simpleType name="environment">
     <xs:restriction base="xs:string">
       <xs:pattern value="[A-Z][A-Z0-9_]*"/>
@@ -105,9 +119,17 @@
     <xs:attribute name="language" type="s:language"/>
     <xs:attribute name="restart" type="xs:boolean" default="false"/>
     <xs:attribute name="env" type="s:environment"/>
-    <xs:attribute name="min" type="xs:integer"/>
-    <xs:attribute name="max" type="xs:integer"/>
+    <!-- Limits of an int (whole numbers) or a float; the step of a float, counted from min or 0. -->
+    <xs:attribute name="min" type="xs:decimal"/>
+    <xs:attribute name="max" type="xs:decimal"/>
+    <xs:attribute name="step" type="s:step"/>
+    <!-- For a string, or each entry of a list; only what Python and JavaScript read the same. -->
     <xs:attribute name="pattern" type="xs:string"/>
+    <!-- An enum holds several of its choices, a string a list of texts; written separated by commas. -->
+    <xs:attribute name="multiple" type="xs:boolean" default="false"/>
+    <!-- The text key of the unit next to a number, for example settings.unit.mb. -->
+    <xs:attribute name="unit" type="s:text"/>
+    <xs:attribute name="enabled-when" type="s:condition"/>
   </xs:complexType>
 
   <xs:element name="definition">

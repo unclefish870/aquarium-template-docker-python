@@ -57,7 +57,10 @@ PUBLIC = frozenset(
         "api_setup_code",
         "api_setup_check",
         "api_setup_restore",
+        "api_setup_preview",
         "api_setup_restored",
+        "api_setup_uploads",  # guarded by the one-time code (transfer.py)
+        "api_setup_upload",
         "icon",
         "service_worker",
         "app_manifest",  # aquarium:block installable-app
@@ -277,7 +280,7 @@ def page_from_memory(
 ) -> HttpResponse:
     """An error or the maintenance page (UI-03), from what the program holds in memory alone.
 
-    No database and no session: the pages show when /data/program.sqlite fails too, and during a
+    No database and no session: the pages show when /config/core.sqlite fails too, and during a
     restore. Django's context processors read the session, so none runs; the page knows the
     program, the language and the build's files, names no account, and follows the device's
     theme (its script takes the one the app showed last).

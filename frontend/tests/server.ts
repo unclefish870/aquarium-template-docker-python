@@ -12,7 +12,6 @@ import type {
   JobDetails,
   JobList,
   JobOutput,
-  PreferencesReport,
   ScheduleList,
   Session,
   SettingsDefinition,
@@ -94,10 +93,12 @@ export const STATUS: StatusReport = {
   language: "en",
   log_files: true,
   volumes: [
-    { name: "data", path: "/data", free_bytes: 5_000_000_000, writable: true },
-    { name: "storage", path: "/storage", free_bytes: 9_000_000_000, writable: true },
+    { name: "config", path: "/config", free_bytes: 5_000_000_000, writable: true },
+    { name: "data", path: "/data", free_bytes: 9_000_000_000, writable: true },
   ],
   same_device: false,
+  backup_key: "3f2a 91bc 0d4e 77a1",
+  waiting_backups: 0,
   server: {
     running: true,
     cores: 4,
@@ -152,10 +153,10 @@ export function job(changes: Partial<JobList["jobs"][number]> = {}): JobList["jo
 export const DETAILS: JobDetails = {
   schema_version: 1,
   job: job(),
-  arguments: { folder: "/storage/photos" },
+  arguments: { folder: "/data/photos" },
   failures: [
     {
-      item: "/storage/photos/a.jpg",
+      item: "/data/photos/a.jpg",
       error: "file_missing",
       params: { path: "a.jpg" },
       error_id: null,
@@ -236,7 +237,7 @@ export const SCHEDULES: ScheduleList = {
 
 export const BACKUPS: BackupList = {
   schema_version: 1,
-  folder: "/storage/backups",
+  folder: "/data/backups",
   backups: [
     {
       name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
@@ -244,7 +245,14 @@ export const BACKUPS: BackupList = {
       version: "1.2.3",
       size: 2_500_000,
       encrypted: false,
-      checked: { at: "2026-10-29T03:00:00+00:00", sound: true, files: 12, problems: 0 },
+      checked: {
+        at: "2026-10-29T03:00:00+00:00",
+        sound: true,
+        files: 12,
+        problems: 0,
+        other_key: true,
+      },
+      waiting: false,
     },
   ],
   same_device: false,
@@ -263,16 +271,20 @@ function setting(
     change: "admin",
     label: `settings.label.${fields.key}`,
     help: `settings.help.${fields.key}`,
-    widget: { bool: "switch", int: "number", enum: "select", string: "text" }[
+    widget: { bool: "switch", int: "number", float: "number", enum: "select", string: "text" }[
       fields.type
     ] as DefinedSetting["widget"],
     restart: false,
     environment: null,
     minimum: null,
     maximum: null,
+    step: null,
     pattern: null,
     choices: [],
     language: null,
+    multiple: false,
+    unit: null,
+    enabled_when: null,
     ...fields,
   };
 }
@@ -350,17 +362,6 @@ export const SETTINGS: SettingsView = {
   before: [],
 };
 
-/** What the signed-in account chose, as `edit preference` shows it. */
-export const PREFERENCES: PreferencesReport = {
-  schema_version: 1,
-  name: "ada",
-  theme: "system",
-  language: "en",
-  own: [],
-  changed: false,
-  before: null,
-};
-
 export const ACCOUNTS: AccountList = {
   schema_version: 1,
   accounts: [
@@ -401,8 +402,6 @@ export const answers = {
     http.get("/api/v1/settings/definition", json(definition)),
   settings: (view: SettingsView = SETTINGS) => http.get("/api/v1/set", json(view)),
   accounts: (list: AccountList = ACCOUNTS) => http.get("/api/v1/dir/user", json(list)),
-  preferences: (report: PreferencesReport = PREFERENCES) =>
-    http.get("/api/v1/edit/preference", json(report)),
 };
 
 export const server = setupServer(
@@ -419,5 +418,4 @@ export const server = setupServer(
   answers.definition(),
   answers.settings(),
   answers.accounts(),
-  answers.preferences(),
 );

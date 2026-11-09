@@ -35,11 +35,7 @@ describe("the other tabs", () => {
     const invalidated = await follower();
     tellTabs({ kind: "preferences" });
     await vi.waitFor(() => expect(invalidated).toHaveLength(3));
-    expect(invalidated).toEqual([
-      [...keys.session()],
-      [...keys.texts()],
-      [...keys.editPreferenceRead({})],
-    ]);
+    expect(invalidated).toEqual([[...keys.session()], [...keys.texts()], ["api", "set_read"]]);
   });
 
   it("ask for the session SIGN_OUT_CHECKS times after one signed out", async () => {

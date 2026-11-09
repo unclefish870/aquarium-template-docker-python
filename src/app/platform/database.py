@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.kernel.errors import AdapterError
+from app.platform.config_files import ConfigFiles
 from app.platform.files import write_csv
 from app.platform.log import MASK
 from app.platform.meter import Meter, labels
@@ -264,7 +265,7 @@ class Secrets:
 
 
 def dump_tables(
-    database: Database, targets: Sequence[tuple[str, Path]], secrets: Secrets | None = None
+    database: Database, targets: Sequence[tuple[str, ConfigFiles]], secrets: Secrets | None = None
 ) -> dict[tuple[str, str], int]:
     """Writes every table as `<table>.csv`, sorted by primary key (DAT-06, FMT-08).
 
@@ -273,8 +274,8 @@ def dump_tables(
 
     Args:
         database: The database.
-        targets: Per schema, `main` or the attached `reference`, the folder its files go to;
-            files of the same name are replaced.
+        targets: Per schema, `main` or the attached `reference`, the writer of the folder its
+            files go to; files of the same name are replaced.
         secrets: Tables left out and columns masked.
 
     Returns:
@@ -292,13 +293,21 @@ def dump_tables(
                 if t not in secrets.tables
             ]
             for schema, folder, table in pairs:
-                cursor = _sorted_rows(connection, table, schema)
-                header = [str(column[0]) for column in cursor.description]
-                rows = _masked(cursor, header, secrets.columns.get(table, frozenset()))
-                counts[schema, table] = write_csv(folder / f"{table}.csv", header, rows)
+                counts[schema, table] = _dump_table(connection, schema, table, folder, secrets)
         finally:
             connection.execute("ROLLBACK")
     return counts
+
+
+def _dump_table(
+    connection: sqlite3.Connection, schema: str, table: str, folder: ConfigFiles, secrets: Secrets
+) -> int:
+    """Writes one table as `<table>.csv` into the folder; returns its number of rows."""
+    cursor = _sorted_rows(connection, table, schema)
+    header = [str(column[0]) for column in cursor.description]
+    rows = _masked(cursor, header, secrets.columns.get(table, frozenset()))
+    with folder.writing(f"{table}.csv") as file:
+        return write_csv(file, header, rows)
 
 
 def _masked(

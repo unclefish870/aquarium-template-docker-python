@@ -1,6 +1,6 @@
 """The web's settings for a set-up Django, the WSGI application, `manage`.
 
-Every process with the program's database has Django set up and its migrations applied already
+Every process with the core database has Django set up and its migrations applied already
 (bootstrap.py, platform/django_setup.py); the web adds its part here, the user commands the secret
 key.
 """
@@ -42,8 +42,8 @@ def prepare(app: Application, secret_key: str) -> None:
     Raises:
         RuntimeError: Django is not set up for this program.
     """
-    database = str(app.paths.program_db)
-    if not django_setup.is_set_up(app.paths.program_db):
+    database = str(app.paths.core_db)
+    if not django_setup.is_set_up(app.paths.core_db):
         missing = f"Django is not set up for {database}"
         raise RuntimeError(missing)
     django_setup.extend(web_settings(app, secret_key))
@@ -58,7 +58,7 @@ def ready(app: Application, secret_key: Callable[[], str]) -> None:
     Ending an account's sessions reads them (SEC-08); the web's settings set it already. In the
     worker process the schedules' thread and the clean-up may ask at once; the lock lets one do it.
     """
-    database = str(app.paths.program_db)
+    database = str(app.paths.core_db)
     tasks.install(app.queue)
     with _READY:
         if database not in _KEYED:

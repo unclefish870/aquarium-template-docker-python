@@ -116,7 +116,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
           title: "vue.account.title",
           commands: [
             "editPassword",
-            "editPreference",
+            "set",
             // aquarium:begin block two-factor
             "newTwoFactor",
             "delTwoFactor",

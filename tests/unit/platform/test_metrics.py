@@ -1,4 +1,4 @@
-"""The counters of `/metrics` (LOG-13): counted per process, summed in the program database."""
+"""The counters of `/metrics` (LOG-13): counted per process, summed in the core database."""
 
 import threading
 from pathlib import Path
@@ -12,12 +12,12 @@ from app.platform.database import Database
 from app.platform.meter import Meter, Tally, labels, parsed_labels
 from app.platform.metrics import Flusher, MetricStore
 from conftest import logged
-from databases import empty_database, program_database
+from databases import core_database, empty_database
 
 
 @pytest.fixture
 def database(tmp_path: Path) -> Database:
-    database = program_database(tmp_path / "program.sqlite", tmp_path / "locks")
+    database = core_database(tmp_path / "core.sqlite", tmp_path / "locks")
     return database
 
 
@@ -74,7 +74,7 @@ def test_flushing_in_any_split_sums_to_the_same(
     tmp_path_factory: pytest.TempPathFactory, durations: list[tuple[str, float]]
 ) -> None:
     folder = tmp_path_factory.mktemp("metrics")
-    program_database(folder / "p.sqlite", folder / "locks")
+    core_database(folder / "p.sqlite", folder / "locks")
     store, meter = MetricStore(), Meter()
     expected: dict[str, Tally] = {}
     for number, (series, ms) in enumerate(durations):
@@ -93,7 +93,7 @@ def test_flushing_in_any_split_sums_to_the_same(
 
 def test_each_write_transaction_counts_its_wait_but_not_the_flush(tmp_path: Path) -> None:
     meter = Meter()
-    database = program_database(tmp_path / "p.sqlite", tmp_path / "l", waits=meter)
+    database = core_database(tmp_path / "p.sqlite", tmp_path / "l", waits=meter)
     meter.take()  # nothing counted before
     with database.transaction() as connection:
         connection.execute("SELECT 1")

@@ -32,7 +32,7 @@ class ExportSettings:
 
     Args:
         settings: The stored settings.
-        documents: The documents in /storage/exports.
+        documents: The documents in /data/exports.
         now: The current time, in UTC.
     """
 
@@ -67,9 +67,9 @@ class ExportSettings:
         )
         if dry_run:
             return SettingsExport(path, len(values), written=False)
-        self._documents.write(name, values)
+        delivered = self._documents.write(name, values)
         logger.info(Event.SETTINGS_EXPORTED, extra={"file": str(path), "values": len(values)})
-        return SettingsExport(path, len(values), written=True)
+        return SettingsExport(path, len(values), written=True, waiting=not delivered)
 
 
 class ImportSettings:
@@ -77,7 +77,7 @@ class ImportSettings:
 
     Args:
         settings: The stored settings.
-        documents: The documents in /storage/exports.
+        documents: The documents in /data/exports.
     """
 
     def __init__(self, settings: SettingsTransfer, documents: SettingsDocuments) -> None:

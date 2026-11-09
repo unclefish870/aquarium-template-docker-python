@@ -1,9 +1,13 @@
 """The settings definition config/settings/settings.xml (FMT-07, FMT-10), checked against its XSD.
 
 The definition names the settings users change: their group, type, default, limits, the scopes a
-value may be stored in, who changes it, label, widget, whether it needs a restart, and the
-environment variable that fixes it (FMT-11). `set`, `edit preference`, the API, the settings page
+value may be stored in, who changes it, label, unit, widget, whether it needs a restart, when it
+applies, and the environment variable that fixes it (FMT-11). `set`, the API, the settings page
 and docs/configuration.md all come from it. Exported settings documents use the same schema.
+
+A setting with `multiple` holds a list: in text form its entries are separated by commas, so an
+entry never holds one. A `pattern` is read by Python on the server and by JavaScript in the
+browser; the definition may use only what both read the same (`portable_problem`).
 
 The schema check needs `xmlschema`, whose import alone takes about half a second. The shipped
 definition is checked against the schema by the gate and the build; the start reads it with the
@@ -15,6 +19,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -32,27 +37,52 @@ NAMESPACE = "urn:aquarium:settings:1"
 _NS = f"{{{NAMESPACE}}}"
 _BOOLEANS = ("true", "false")
 _WHOLE = re.compile(r"-?[0-9]+")
+_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 # What the schema demands of the definition, checked at the start without it (settings.xsd).
 _KEY = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _ENVIRONMENT = re.compile(r"[A-Z][A-Z0-9_]*")
+_CONDITION = re.compile(r"([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)=(.*)", re.DOTALL)
 _REQUIRED = ("key", "type", "default", "scopes", "label", "help")
 _FLAGS = {"true": True, "1": True, "false": False, "0": False}
 
-type ValueType = Literal["bool", "int", "enum", "string"]
+type ValueType = Literal["bool", "int", "float", "enum", "string"]
 type Widget = Literal["switch", "number", "select", "text", "code"]
 type Language = Literal["json", "yaml", "toml", "markdown"]
 type Change = Literal["admin", "owner"]
+type Number = int | float
+type Value = bool | int | float | str | tuple[str, ...]
 
 _WIDGETS: Mapping[ValueType, Widget] = {
     "bool": "switch",
     "int": "number",
+    "float": "number",
     "enum": "select",
     "string": "text",
 }
 # `code`: a string in the code editor, in the language the setting names.
 _ALL_WIDGETS = frozenset({*_WIDGETS.values(), "code"})
 _LANGUAGES = frozenset({"json", "yaml", "toml", "markdown"})
+# What a pattern may escape so that Python and JavaScript (flag `u`) read it the same; inside a
+# character class also `-`. Anything else, such as `\b` or a back reference, differs or fails.
+_ESCAPES = frozenset("\\.^$*+?()[]{}|/dDwWsS")
+_QUANTIFIER = re.compile(r"\{[0-9]+(,[0-9]*)?\}")
+_CLASS_PAIRS = frozenset({"--", "&&", "||", "~~"})
+
+
+@dataclass(frozen=True, slots=True)
+class Condition:
+    """When a setting applies: another setting has a value (`enabled-when="key=value"`).
+
+    The settings page shows the setting inactive otherwise; the value stays stored.
+
+    Attributes:
+        key: The other setting.
+        value: Its value, in canonical text form.
+    """
+
+    key: str
+    value: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,12 +102,16 @@ class SettingDefinition:
         widget: How the settings page shows it; `code` in the code editor.
         restart: A change takes effect at the next start only.
         environment: The environment variable that fixes it for everyone, if any.
-        minimum: The smallest whole number, if limited.
-        maximum: The largest whole number, if limited.
-        pattern: The regular expression a text must match as a whole, if any.
+        minimum: The smallest number, if limited.
+        maximum: The largest number, if limited.
+        step: The step of a `float` from its minimum (or 0), if any, for example 0.05.
+        pattern: The regular expression a text, or each entry of a list, must match as a whole.
         choices: The allowed values of an `enum`.
         language: The language of a `code` widget; the server checks that JSON, YAML and TOML
             can be read, Markdown not.
+        multiple: An `enum` holds several of its choices, a `string` a list of texts.
+        unit: The text key of the unit shown next to the value, for example MB.
+        enabled_when: When the setting applies, if not always.
     """
 
     key: str
@@ -91,33 +125,58 @@ class SettingDefinition:
     widget: Widget
     restart: bool
     environment: str | None = None
-    minimum: int | None = None
-    maximum: int | None = None
+    minimum: Number | None = None
+    maximum: Number | None = None
+    step: float | None = None
     pattern: str | None = None
     choices: tuple[str, ...] = ()
     language: Language | None = None
+    multiple: bool = False
+    unit: str | None = None
+    enabled_when: Condition | None = None
 
-    def parse(self, text: str) -> bool | int | str:
+    def parse(self, text: str) -> Value:
         """Converts a value's text form, from `set`, the API, an import or the environment.
+
+        A list is its entries separated by commas, each without the spaces around it; an empty
+        text is the empty list. A list of choices comes back in the order of the choices.
 
         Raises:
             SettingsError: The text is no valid value for this setting (`setting_invalid`).
         """
+        value = self._parsed(text)
+        if value is None:
+            raise SettingsError("setting_invalid", key=self.key, value=text, allowed=self.allowed())
+        return value
+
+    def _parsed(self, text: str) -> Value | None:
+        if self.multiple:
+            return self._list(text)
         match self.type:
             case "bool":
-                if text in _BOOLEANS:
-                    return text == "true"
+                return text == "true" if text in _BOOLEANS else None
             case "int":
-                if _WHOLE.fullmatch(text) and self._within(int(text)):
-                    return int(text)
+                return int(text) if _WHOLE.fullmatch(text) and self._within(int(text)) else None
+            case "float":
+                return float(text) if _DECIMAL.fullmatch(text) and self._fits(text) else None
             case "enum":
-                if text in self.choices:
-                    return text
+                return text if text in self.choices else None
             case "string":
                 self._readable(text)
-                if self.pattern is None or re.fullmatch(self.pattern, text):
-                    return text
-        raise SettingsError("setting_invalid", key=self.key, value=text, allowed=self.allowed())
+                return text if self._matches(text) else None
+
+    def _list(self, text: str) -> tuple[str, ...] | None:
+        entries = [entry.strip() for entry in text.split(",")] if text.strip() else []
+        if "" in entries or len(set(entries)) != len(entries):
+            return None
+        if self.type == "enum":
+            if not set(entries) <= set(self.choices):
+                return None
+            return tuple(choice for choice in self.choices if choice in entries)
+        return tuple(entries) if all(map(self._matches, entries)) else None
+
+    def _matches(self, text: str) -> bool:
+        return self.pattern is None or re.fullmatch(self.pattern, text) is not None
 
     def _readable(self, text: str) -> None:
         """Refuses JSON, YAML or TOML of a `code` widget that cannot be read; any Markdown."""
@@ -132,24 +191,41 @@ class SettingDefinition:
 
     def allowed(self) -> str:
         """The allowed values, for the message of a refused one."""
+        if self.multiple:
+            entry = (
+                ", ".join(self.choices)
+                if self.type == "enum"
+                else ("any text" if self.pattern is None else f"text matching {self.pattern}")
+            )
+            return f"a list separated by commas, each entry once, of {entry}"
         match self.type:
             case "bool":
                 return ", ".join(_BOOLEANS)
             case "enum":
                 return ", ".join(self.choices)
-            case "int":
+            case "int" | "float":
                 low = "…" if self.minimum is None else str(self.minimum)
                 high = "…" if self.maximum is None else str(self.maximum)
-                return f"{low} to {high}"
+                step = "" if self.step is None else f" in steps of {self.step}"
+                return f"{low} to {high}{step}"
             case "string" if self.language not in {None, "markdown"}:
                 return f"{str(self.language).upper()} that can be read"
             case "string":
                 return "any text" if self.pattern is None else f"text matching {self.pattern}"
 
-    def _within(self, number: int) -> bool:
+    def _within(self, number: Number) -> bool:
         return (self.minimum is None or number >= self.minimum) and (
             self.maximum is None or number <= self.maximum
         )
+
+    def _fits(self, text: str) -> bool:
+        """A decimal number within the limits and on a step; counted exactly, without rounding."""
+        if not self._within(float(text)):
+            return False
+        if self.step is None:
+            return True
+        start = Decimal(str(self.minimum or 0))
+        return (Decimal(text) - start) % Decimal(str(self.step)) == 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,8 +354,9 @@ def load_definition(path: Path, schema: xmlschema.XMLSchema | None = None) -> De
     """Reads and checks config/settings/settings.xml.
 
     Besides the schema, every setting must fit itself: its default is a valid value, an `enum`
-    has choices and only an `enum` has them, limits and patterns belong to their type, and its
-    scopes are among those of the program.
+    has choices and only an `enum` has them, limits, steps, units, lists and patterns belong to
+    their type, a pattern reads the same in the browser, its scopes are among those of the
+    program, and the setting its condition names exists with that value.
 
     Args:
         path: The definition.
@@ -307,6 +384,18 @@ def load_definition(path: Path, schema: xmlschema.XMLSchema | None = None) -> De
             setting = _setting(element, group.get("name", ""))
             _check(setting, scopes, path)
             settings[setting.key] = setting
+    for setting in settings.values():
+        _check_condition(setting, settings, path)
+    renamed, removed = _history(root, settings, path)
+    return Definition(
+        settings, tuple(groups), scopes, tuple(root.get("roles", "").split()), renamed, removed
+    )
+
+
+def _history(
+    root: ET.Element, settings: Mapping[str, SettingDefinition], path: Path
+) -> tuple[dict[str, str], frozenset[str]]:
+    """The renamed and removed keys of earlier versions; none of them is defined still."""
     renamed = {e.get("from", ""): e.get("to", "") for e in root.iter(f"{_NS}renamed")}
     removed = frozenset(e.get("key", "") for e in root.iter(f"{_NS}removed"))
     for old in (*renamed, *removed):
@@ -315,9 +404,7 @@ def load_definition(path: Path, schema: xmlschema.XMLSchema | None = None) -> De
     for old, new in renamed.items():
         if new not in settings:
             raise _invalid(path, old, f"is renamed to {new}, which is not defined")
-    return Definition(
-        settings, tuple(groups), scopes, tuple(root.get("roles", "").split()), renamed, removed
-    )
+    return renamed, removed
 
 
 def _check_form(root: ET.Element, path: Path) -> None:
@@ -346,8 +433,18 @@ def _check_form(root: ET.Element, path: Path) -> None:
                 element.get("env") is not None
                 and not _ENVIRONMENT.fullmatch(element.get("env", ""))
                 and "has an invalid environment variable",
-                any(not _WHOLE.fullmatch(element.get(limit) or "0") for limit in ("min", "max"))
-                and "has a limit that is no whole number",
+                any(
+                    not _DECIMAL.fullmatch(element.get(limit) or "0")
+                    for limit in ("min", "max", "step")
+                )
+                and "has a limit or step that is no number",
+                element.get("multiple", "false") not in _FLAGS and "has no boolean multiple",
+                element.get("unit") is not None
+                and not _KEY.fullmatch(element.get("unit", ""))
+                and "has a unit that is no text key",
+                element.get("enabled-when") is not None
+                and not _CONDITION.fullmatch(element.get("enabled-when", ""))
+                and "has an enabled-when that is no key=value",
             ]
             problem = next((p for p in problems if p), None)
             if problem:
@@ -357,6 +454,7 @@ def _check_form(root: ET.Element, path: Path) -> None:
 
 def _setting(element: ET.Element, group: str) -> SettingDefinition:
     kind = cast("ValueType", element.get("type", ""))
+    condition = _CONDITION.fullmatch(element.get("enabled-when", ""))
     return SettingDefinition(
         key=element.get("key", ""),
         group=group,
@@ -369,11 +467,15 @@ def _setting(element: ET.Element, group: str) -> SettingDefinition:
         widget=cast("Widget", element.get("widget", _WIDGETS[kind])),
         restart=_FLAGS[element.get("restart", "false")],
         environment=element.get("env"),
-        minimum=_number(element.get("min")),
-        maximum=_number(element.get("max")),
+        minimum=_number(element.get("min"), kind),
+        maximum=_number(element.get("max"), kind),
+        step=None if element.get("step") is None else float(element.get("step", "")),
         pattern=element.get("pattern"),
         choices=tuple(choice.text or "" for choice in element.iter(f"{_NS}choice")),
         language=cast("Language | None", element.get("language")),
+        multiple=_FLAGS[element.get("multiple", "false")],
+        unit=element.get("unit"),
+        enabled_when=None if condition is None else Condition(condition[1], condition[2]),
     )
 
 
@@ -381,16 +483,13 @@ def _check(setting: SettingDefinition, scopes: tuple[Scope, ...], path: Path) ->
     key = setting.key
     if (setting.type == "enum") != bool(setting.choices):
         raise _invalid(path, key, "has choices exactly when its type is enum")
-    if setting.type != "int" and (setting.minimum is not None or setting.maximum is not None):
-        raise _invalid(path, key, "has limits, but only int has them")
-    if setting.pattern is not None:
-        if setting.type != "string":
-            raise _invalid(path, key, "has a pattern, but only string has one")
-        try:
-            re.compile(setting.pattern)
-        except re.error as error:
-            raise _invalid(path, key, f"has an invalid pattern: {error}") from error
+    _check_number(setting, path)
+    if setting.multiple and setting.type not in {"enum", "string"}:
+        raise _invalid(path, key, "holds a list, but only enum and string hold one")
+    _check_pattern(setting, path)
     _check_code(setting, path)
+    if setting.multiple and setting.widget == "code":
+        raise _invalid(path, key, "holds a list, which the code editor does not show")
     if not set(setting.scopes) <= set(scopes):
         raise _invalid(path, key, "names a scope the program does not know")
     if setting.change == "owner" and "user" not in setting.scopes:
@@ -401,6 +500,109 @@ def _check(setting: SettingDefinition, scopes: tuple[Scope, ...], path: Path) ->
         raise _invalid(path, key, f"has an invalid default {setting.default!r}") from error
 
 
+def _check_pattern(setting: SettingDefinition, path: Path) -> None:
+    """A pattern only for a string, valid, and read the same by the browser (FMT-10)."""
+    if setting.pattern is None:
+        return
+    if setting.type != "string":
+        raise _invalid(path, setting.key, "has a pattern, but only string has one")
+    try:
+        re.compile(setting.pattern)
+    except re.error as error:
+        raise _invalid(path, setting.key, f"has an invalid pattern: {error}") from error
+    problem = portable_problem(setting.pattern)
+    if problem is not None:
+        raise _invalid(path, setting.key, f"has a pattern the browser reads otherwise: {problem}")
+
+
+def _check_number(setting: SettingDefinition, path: Path) -> None:
+    """Limits and units for numbers only, whole ones for `int`, a positive step for `float`."""
+    key, number = setting.key, setting.type in {"int", "float"}
+    if not number and (setting.minimum is not None or setting.maximum is not None):
+        raise _invalid(path, key, "has limits, but only int and float have them")
+    if setting.type == "int" and any(
+        isinstance(limit, float) for limit in (setting.minimum, setting.maximum)
+    ):
+        raise _invalid(path, key, "has a limit that is no whole number")
+    if not number and setting.unit is not None:
+        raise _invalid(path, key, "has a unit, but only int and float have one")
+    if setting.step is not None and (setting.type != "float" or setting.step <= 0):
+        raise _invalid(path, key, "has a step, but only float has one, and it is above 0")
+    if (
+        setting.minimum is not None
+        and setting.maximum is not None
+        and setting.minimum > setting.maximum
+    ):
+        raise _invalid(path, key, "has a minimum above its maximum")
+
+
+def _check_condition(
+    setting: SettingDefinition, settings: Mapping[str, SettingDefinition], path: Path
+) -> None:
+    """The setting a condition names exists, is another one, has the value and every scope."""
+    condition = setting.enabled_when
+    if condition is None:
+        return
+    other = settings.get(condition.key)
+    if other is None or other.key == setting.key:
+        raise _invalid(path, setting.key, f"is enabled when {condition.key}, which is no other")
+    try:
+        other.parse(condition.value)
+    except SettingsError as error:
+        raise _invalid(
+            path, setting.key, f"is enabled when {condition.key} has a value it cannot have"
+        ) from error
+    if not set(setting.scopes) <= set(other.scopes):
+        raise _invalid(path, setting.key, f"has a scope that {condition.key} does not have")
+
+
+def portable_problem(pattern: str) -> str | None:  # noqa: C901, PLR0911, PLR0912 - one scan
+    """What in a pattern Python and JavaScript (flag `u`) read differently, or `None`.
+
+    The browser checks a value as the server does (FMT-10); a pattern may therefore use only
+    literals, the escapes in `_ESCAPES`, `.`, character classes, groups `( )` and `(?: )`,
+    alternatives, `^`, `$` and the quantifiers `*`, `+`, `?` and `{m,n}`, also lazy.
+    """
+    index, inside = 0, False
+    while index < len(pattern):
+        char, following = pattern[index], pattern[index + 1 : index + 2]
+        if char == "\\":
+            if following not in _ESCAPES and not (inside and following == "-"):
+                return f"the escape \\{following}"
+            index += 2
+            continue
+        if inside:
+            if pattern[index : index + 2] in _CLASS_PAIRS:
+                return f"{pattern[index : index + 2]} in a character class"
+            if char == "[":
+                return "[ in a character class"
+            inside = char != "]"
+            index += 1
+            continue
+        if char == "[":
+            index += 2 if following == "^" else 1
+            if pattern[index : index + 1] == "]":
+                return "an empty character class"
+            inside = True
+            continue
+        if char == "(" and following == "?" and pattern[index + 2 : index + 3] != ":":
+            return "a group (? other than (?:"
+        if char == "{":
+            quantifier = _QUANTIFIER.match(pattern, index)
+            if quantifier is None:
+                return "a { that starts no quantifier {m,n}"
+            index = quantifier.end()
+            if pattern[index : index + 1] == "+":
+                return "a possessive quantifier"
+            continue
+        if char in "}]":
+            return f"a {char} without its opening one"
+        if char in "*+?" and following == "+":
+            return "a possessive quantifier"
+        index += 1
+    return None
+
+
 def _check_code(setting: SettingDefinition, path: Path) -> None:
     """The widget `code` with its language, only for a string (XSD 1.0 cannot say it)."""
     if (setting.widget == "code") != (setting.language is not None):
@@ -409,8 +611,11 @@ def _check_code(setting: SettingDefinition, path: Path) -> None:
         raise _invalid(path, setting.key, "has the widget code, but only string has it")
 
 
-def _number(text: str | None) -> int | None:
-    return None if text is None else int(text)
+def _number(text: str | None, kind: ValueType) -> Number | None:
+    """A limit: whole for `int` (a fraction is refused by `_check`), else a decimal number."""
+    if text is None:
+        return None
+    return int(text) if kind == "int" and _WHOLE.fullmatch(text) else float(text)
 
 
 def _reason(problem: xmlschema.XMLSchemaValidationError) -> str:

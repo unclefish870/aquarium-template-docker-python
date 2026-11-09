@@ -45,6 +45,26 @@ class SettingsRepository(Protocol):
         """Returns the setting as it would be after storing a value, or removing it with `None`."""
         ...
 
+    def check_change(
+        self, key: str, value: str | None, scope: Scope = "system", subject: str = ""
+    ) -> None:
+        """Refuses a change after which the values of the key's module no longer fit together.
+
+        Args:
+            key: The key.
+            value: The validated value to store, or `None` to remove the stored one.
+            scope: The scope.
+            subject: Who it applies to in that scope.
+
+        Raises:
+            SettingsError: The module's `check` refuses the values; its message says why.
+        """
+        ...
+
+    def owned(self) -> frozenset[str]:
+        """The keys every account changes for itself, such as its theme (`change="owner"`)."""
+        ...
+
     def version(self) -> int:
         """Returns the version of the stored settings; every change raises it."""
         ...

@@ -1,6 +1,6 @@
 """The jobs module's models (DAT-10): the queue, the attempts, the items, the output.
 
-A job's state comes from `status` and whether a process holds its lock file in /data/locks:
+A job's state comes from `status` and whether a process holds its lock file in /config/locks:
 `running` without a holder is an interrupted job. The tables keep their names; what goes with a
 job is removed with it by the database (`ON DELETE CASCADE`).
 """

@@ -8,6 +8,8 @@ import type {
   SetupCheckInput,
   SetupCodeInput,
   SetupInput,
+  SetupPreview,
+  SetupPreviewInput,
   SetupRestoreInput,
   SignInCodeInput, // aquarium:block two-factor
   SignInInput,
@@ -29,6 +31,8 @@ export function islandCalls(csrfCookie: string) {
     setup: (input: SetupInput) => api.call<SignInStep>("POST", "/api/v1/setup", input),
     setupCheck: (input: SetupCheckInput) =>
       api.call<PasswordCheck>("POST", "/api/v1/setup/check", input),
+    setupPreview: (input: SetupPreviewInput) =>
+      api.call<SetupPreview>("POST", "/api/v1/setup/preview", input),
     setupRestore: (input: SetupRestoreInput) =>
       api.call<JobQueued>("POST", "/api/v1/setup/restore", input),
     setupRestored: (job: number) => api.call<RestoreState>("GET", `/api/v1/setup/restore/${job}`),

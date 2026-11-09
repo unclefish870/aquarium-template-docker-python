@@ -9,7 +9,7 @@ from app.kernel.events import Event
 from app.modules.system import DumpData, DumpedTable, DumpReport
 from conftest import logged
 
-TABLES = (DumpedTable("program", "job", 3, Path("/data/dumps/x/program/job.csv")),)
+TABLES = (DumpedTable("core", "job", 3, Path("/config/dumps/x/core/job.csv")),)
 
 
 class FakeDumper:
@@ -20,11 +20,11 @@ class FakeDumper:
         self.written: list[bool] = []
 
     def plan(self, *, reference: bool) -> DumpReport:  # noqa: ARG002 - the port's signature
-        return DumpReport(Path("/data/dumps/x"), TABLES, written=False)
+        return DumpReport(Path("/config/dumps/x"), TABLES, written=False)
 
     def write(self, *, reference: bool) -> DumpReport:
         self.written.append(reference)
-        return DumpReport(Path("/data/dumps/x"), TABLES, written=True)
+        return DumpReport(Path("/config/dumps/x"), TABLES, written=True)
 
 
 def test_a_dump_is_written_and_logged(events: pytest.LogCaptureFixture) -> None:
@@ -33,7 +33,7 @@ def test_a_dump_is_written_and_logged(events: pytest.LogCaptureFixture) -> None:
     assert report.written
     assert dumper.written == [False]
     assert logged(events, Event.DUMP_WRITTEN) == {
-        "folder": "/data/dumps/x",
+        "folder": "/config/dumps/x",
         "tables": 1,
         "rows": 3,
     }

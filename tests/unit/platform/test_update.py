@@ -10,6 +10,7 @@ import pytest
 
 from app.kernel.errors import UpdateFailedError
 from app.platform import locks
+from app.platform.config_files import ConfigFiles
 from app.platform.database import DatabaseError
 from app.platform.update import ProgramUpdate
 
@@ -26,21 +27,22 @@ class Backups:
 
 
 @pytest.fixture
-def data(tmp_path: Path) -> Path:
+def config(tmp_path: Path) -> Path:
     return tmp_path
 
 
 def _update(
-    data: Path, backups: Backups, version: str = "2.0.0", *, too_new: bool = False
+    config: Path, backups: Backups, version: str = "2.0.0", *, too_new: bool = False
 ) -> ProgramUpdate:
     return ProgramUpdate(
-        data / "program.version",
-        data / "update",
-        [data / "program.sqlite", data / "web.sqlite"],
+        config / "program.version",
+        config / "update",
+        [config / "core.sqlite", config / "program.sqlite"],
         version,
         backups,
-        lock=data / "locks" / "update.lock",
+        lock=config / "locks" / "update.lock",
         too_new=lambda: too_new,
+        files=ConfigFiles(config),
     )
 
 
@@ -63,55 +65,55 @@ def _value(path: Path) -> str:
         return str(connection.execute("SELECT v FROM t").fetchone()[0])
 
 
-def test_a_first_start_without_data_backs_up_nothing_and_records_the_version(data: Path) -> None:
+def test_a_first_start_without_data_backs_up_nothing_and_records_the_version(config: Path) -> None:
     backups = Backups()
-    update = _update(data, backups)
+    update = _update(config, backups)
     update.begin()
     assert not update.running
     update.finish()
     assert backups.made == 0
-    assert (data / "program.version").read_text(encoding="utf-8") == "2.0.0\n"
+    assert (config / "program.version").read_text(encoding="utf-8") == "2.0.0\n"
 
 
-def test_the_same_version_starts_without_a_backup(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("2.0.0\n", encoding="utf-8")
+def test_the_same_version_starts_without_a_backup(config: Path) -> None:
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("2.0.0\n", encoding="utf-8")
     backups = Backups()
-    _update(data, backups).begin()
+    _update(config, backups).begin()
     assert backups.made == 0
-    assert not (data / "update").exists()
+    assert not (config / "update").exists()
 
 
-def test_another_version_backs_up_and_copies_before_the_migration(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
+def test_another_version_backs_up_and_copies_before_the_migration(config: Path) -> None:
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
     backups = Backups()
-    update = _update(data, backups)
+    update = _update(config, backups)
     update.begin()
     assert backups.versions == ["1.0.0"]  # the backup holds the data of the previous version
-    assert (data / "update" / "program.sqlite").is_file()
-    _database(data / "program.sqlite", "migrated")
+    assert (config / "update" / "core.sqlite").is_file()
+    _database(config / "core.sqlite", "migrated")
     update.finish()
-    assert not (data / "update").exists()
-    assert _value(data / "program.sqlite") == "migrated"
-    assert (data / "program.version").read_text(encoding="utf-8") == "2.0.0\n"
+    assert not (config / "update").exists()
+    assert _value(config / "core.sqlite") == "migrated"
+    assert (config / "program.version").read_text(encoding="utf-8") == "2.0.0\n"
 
 
-def test_data_without_a_recorded_version_counts_as_an_update(data: Path) -> None:
-    _database(data / "web.sqlite", "old")
+def test_data_without_a_recorded_version_counts_as_an_update(config: Path) -> None:
+    _database(config / "program.sqlite", "old")
     backups = Backups()
-    _update(data, backups).begin()
+    _update(config, backups).begin()
     assert backups.versions == [None]
 
 
-def test_a_failed_migration_puts_every_database_back(data: Path) -> None:
-    _database(data / "program.sqlite", "old program")
-    _database(data / "web.sqlite", "old web")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
-    update = _update(data, Backups())
+def test_a_failed_migration_puts_every_database_back(config: Path) -> None:
+    _database(config / "core.sqlite", "old core")
+    _database(config / "program.sqlite", "old program")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
+    update = _update(config, Backups())
     update.begin()
-    _database(data / "program.sqlite", "migrated")
-    _database(data / "web.sqlite", "half migrated")
+    _database(config / "core.sqlite", "migrated")
+    _database(config / "program.sqlite", "half migrated")
     error = update.fail(DatabaseError("migration_failed", file="x", detail="boom"))
     assert isinstance(error, UpdateFailedError)
     assert error.params == {
@@ -120,90 +122,91 @@ def test_a_failed_migration_puts_every_database_back(data: Path) -> None:
         "backup": "app-1.0.0-backup-1.tar.gz",
         "detail": "migration_failed",
     }
-    assert _value(data / "program.sqlite") == "old program"
-    assert _value(data / "web.sqlite") == "old web"
+    assert _value(config / "core.sqlite") == "old core"
+    assert _value(config / "program.sqlite") == "old program"
     assert not update.running
-    assert (data / "program.version").read_text(encoding="utf-8") == "1.0.0\n"
+    assert (config / "program.version").read_text(encoding="utf-8") == "1.0.0\n"
 
 
-def test_a_database_the_update_created_is_removed_again(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
-    update = _update(data, Backups())
+def test_a_database_the_update_created_is_removed_again(config: Path) -> None:
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
+    update = _update(config, Backups())
     update.begin()
-    _database(data / "web.sqlite", "new")
+    _database(config / "program.sqlite", "new")
     update.fail(RuntimeError())
-    assert not (data / "web.sqlite").exists()
+    assert not (config / "program.sqlite").exists()
 
 
-def test_a_start_after_a_crash_in_the_update_puts_the_copies_back_first(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
-    crashed = _update(data, Backups())
+def test_a_start_after_a_crash_in_the_update_puts_the_copies_back_first(config: Path) -> None:
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
+    crashed = _update(config, Backups())
     crashed.begin()
-    _database(data / "program.sqlite", "half migrated")
+    _database(config / "core.sqlite", "half migrated")
     _crash(crashed)
     backups = Backups()
-    again = _update(data, backups)
+    again = _update(config, backups)
     again.begin()
     assert backups.made == 1  # the version still differs: a new backup of the old data
-    assert _value(data / "program.sqlite") == "old"
+    assert _value(config / "core.sqlite") == "old"
 
 
-def test_a_failed_backup_leaves_everything_as_it_was(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
+def test_a_failed_backup_leaves_everything_as_it_was(config: Path) -> None:
+    _database(config / "core.sqlite", "old")
 
     def failing(_version: str | None) -> str:
         raise DatabaseError("backup_unwritable", folder="x")
 
     update = ProgramUpdate(
-        data / "program.version",
-        data / "update",
-        [data / "program.sqlite"],
+        config / "program.version",
+        config / "update",
+        [config / "core.sqlite"],
         "2.0.0",
         failing,
-        lock=data / "locks" / "update.lock",
+        lock=config / "locks" / "update.lock",
         too_new=lambda: False,
+        files=ConfigFiles(config),
     )
     with pytest.raises(DatabaseError):
         update.begin()
     assert not update.running
-    assert not (data / "program.version").exists()
+    assert not (config / "program.version").exists()
 
 
-def test_a_start_after_a_cut_off_copy_leaves_every_database_as_it_is(data: Path) -> None:
+def test_a_start_after_a_cut_off_copy_leaves_every_database_as_it_is(config: Path) -> None:
     # Stopped while copying: no list, no rename, a half copy of one database only.
-    _database(data / "program.sqlite", "old program")
-    _database(data / "web.sqlite", "old web")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
-    (data / "update.partial").mkdir()
-    (data / "update.partial" / "program.sqlite").write_bytes(b"SQLite format 3\x00 cut off")
+    _database(config / "core.sqlite", "old core")
+    _database(config / "program.sqlite", "old program")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
+    (config / "update.partial").mkdir()
+    (config / "update.partial" / "core.sqlite").write_bytes(b"SQLite format 3\x00 cut off")
     backups = Backups()
-    again = _update(data, backups)
+    again = _update(config, backups)
     again.begin()
-    assert not (data / "update.partial").exists()
-    assert _value(data / "program.sqlite") == "old program"
-    assert _value(data / "web.sqlite") == "old web"
+    assert not (config / "update.partial").exists()
+    assert _value(config / "core.sqlite") == "old core"
+    assert _value(config / "program.sqlite") == "old program"
     assert again.running  # the update starts again, from the data as it was
     assert backups.made == 1
 
 
-def test_copies_without_their_list_put_back_what_they_have_and_remove_nothing(data: Path) -> None:
-    _database(data / "program.sqlite", "migrated")
-    _database(data / "web.sqlite", "web")
-    (data / "update").mkdir()
-    _database(data / "update" / "program.sqlite", "old")
-    _update(data, Backups()).begin()
-    assert _value(data / "program.sqlite") == "old"
-    assert _value(data / "web.sqlite") == "web"
+def test_copies_without_their_list_put_back_what_they_have_and_remove_nothing(config: Path) -> None:
+    _database(config / "core.sqlite", "migrated")
+    _database(config / "program.sqlite", "program")
+    (config / "update").mkdir()
+    _database(config / "update" / "core.sqlite", "old")
+    _update(config, Backups()).begin()
+    assert _value(config / "core.sqlite") == "old"
+    assert _value(config / "program.sqlite") == "program"
 
 
-def test_another_process_waits_until_the_update_is_done(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
-    update = _update(data, Backups())
+def test_another_process_waits_until_the_update_is_done(config: Path) -> None:
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
+    update = _update(config, Backups())
     update.begin()  # holds the lock, as `serve` does across its preparing child
-    other = _update(data, Backups())
+    other = _update(config, Backups())
     began = threading.Event()
 
     def start_other() -> None:
@@ -214,63 +217,67 @@ def test_another_process_waits_until_the_update_is_done(data: Path) -> None:
     thread.start()
     assert not began.wait(0.3)  # it neither takes the copies for a crash's nor puts them back
     assert update.running
-    _database(data / "program.sqlite", "migrated")
+    _database(config / "core.sqlite", "migrated")
     update.finish()
     thread.join(5)
     assert began.is_set()
     assert not other.running  # the version is the same now: nothing to do
-    assert _value(data / "program.sqlite") == "migrated"
+    assert _value(config / "core.sqlite") == "migrated"
 
 
-def test_the_lock_is_free_again_without_an_update_and_after_one(data: Path) -> None:
-    lock = data / "locks" / "update.lock"
-    _update(data, Backups()).begin()
+def test_the_lock_is_free_again_without_an_update_and_after_one(config: Path) -> None:
+    lock = config / "locks" / "update.lock"
+    _update(config, Backups()).begin()
     assert not locks.is_held(lock)
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
-    update = _update(data, Backups())
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
+    update = _update(config, Backups())
     update.begin()
     assert locks.is_held(lock)
     update.fail(RuntimeError())
     assert not locks.is_held(lock)
 
 
-def test_an_older_version_on_newer_data_backs_up_nothing(data: Path) -> None:
-    _database(data / "program.sqlite", "new")
-    (data / "program.version").write_text("2.0.0\n", encoding="utf-8")
+def test_an_older_version_on_newer_data_backs_up_nothing(config: Path) -> None:
+    _database(config / "core.sqlite", "new")
+    (config / "program.version").write_text("2.0.0\n", encoding="utf-8")
     backups = Backups()
-    update = _update(data, backups, "1.0.0", too_new=True)
+    update = _update(config, backups, "1.0.0", too_new=True)
     update.begin()
     assert backups.made == 0
     assert not update.running
 
 
-def test_the_same_update_again_after_a_failure_reuses_its_backup(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
+def test_the_same_update_again_after_a_failure_reuses_its_backup(config: Path) -> None:
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
     backups = Backups()
-    first = _update(data, backups)
+    first = _update(config, backups)
     first.begin()
     first.fail(RuntimeError())
-    second = _update(data, backups)
+    second = _update(config, backups)
     second.begin()
     assert backups.made == 1  # a restart loop does not push the backup out of the rotation
     error = second.fail(RuntimeError())
     assert error.params["backup"] == "app-1.0.0-backup-1.tar.gz"
-    third = _update(data, backups, "2.0.1")  # another version is another update
+    third = _update(config, backups, "2.0.1")  # another version is another update
     third.begin()
     assert backups.made == 2
     third.finish()
-    assert not (data / "update.failed").exists()
+    assert not (config / "update.failed").exists()
 
 
-def test_a_failed_copy_releases_the_lock(data: Path) -> None:
-    _database(data / "program.sqlite", "old")
-    (data / "program.version").write_text("1.0.0\n", encoding="utf-8")
-    (data / "update.partial").write_text("in the way", encoding="utf-8")  # not a folder
-    update = _update(data, Backups())
+def test_a_failed_copy_releases_the_lock(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _database(config / "core.sqlite", "old")
+    (config / "program.version").write_text("1.0.0\n", encoding="utf-8")
+
+    def full(_files: ConfigFiles, _folder: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(ConfigFiles, "make_folder", full)
+    update = _update(config, Backups())
     with pytest.raises(OSError):
         update.begin()
-    assert not locks.is_held(data / "locks" / "update.lock")
+    assert not locks.is_held(config / "locks" / "update.lock")
     assert not update.running
-    assert [path.name for path in (data / "locks").iterdir()] == ["update.lock"]
+    assert [path.name for path in (config / "locks").iterdir()] == ["update.lock"]

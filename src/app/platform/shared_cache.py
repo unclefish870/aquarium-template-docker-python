@@ -23,6 +23,7 @@ import random
 import sqlite3
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,8 @@ _CULL_EVERY = 100
 _FULL = "full"
 # The processes that logged a failure already: once is enough.
 _REPORTED: set[int] = set()
+# Connections a forked child inherited (`_close`).
+_INHERITED: list[sqlite3.Connection] = []
 
 
 class SharedCache(BaseCache):
@@ -137,7 +140,10 @@ class SharedCache(BaseCache):
         self._write("DELETE FROM cache", ())
 
     def close(self, **_kwargs: Any) -> None:
-        """Django closes caches after each request; the connection stays for the thread."""
+        """Django closes caches after each request; the connection stays for the thread.
+
+        It closes when its thread ends or the cache object goes (`_Held`).
+        """
 
     def _write(self, sql: str, parameters: tuple[object, ...]) -> tuple[Any, ...] | None:
         if random.random() < 1 / _CULL_EVERY:  # noqa: S311 - not for security
@@ -174,32 +180,63 @@ class SharedCache(BaseCache):
 
     def _connection(self) -> sqlite3.Connection:
         """This thread's connection; a new one in a forked process or when the file was removed."""
-        local = self._local
-        connection: sqlite3.Connection | None = getattr(local, "connection", None)
-        if connection is not None and local.pid == os.getpid() and self.path.exists():
-            return connection
+        held: _Held | None = getattr(self._local, "held", None)
+        if held is not None:
+            if held.pid == os.getpid() and self.path.exists():
+                return held.connection
+            self._local.held = None
+            held.release()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         shared_file(self.path)  # any user ID of group 0 writes it (CTR-13)
+        # Only this thread uses it; another one may close it, once its own thread has ended.
         connection = sqlite3.connect(
-            self.path, timeout=_TIMEOUT_SECONDS, isolation_level=None, check_same_thread=True
+            self.path, timeout=_TIMEOUT_SECONDS, isolation_level=None, check_same_thread=False
         )
-        page = int(connection.execute("PRAGMA page_size").fetchone()[0])
-        for pragma in (
-            "PRAGMA journal_mode = WAL",
-            "PRAGMA synchronous = OFF",
-            f"PRAGMA max_page_count = {max(self._max_bytes // page, 16)}",
-            "CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value ANY NOT NULL,"
-            " expires REAL) WITHOUT ROWID",
-            "CREATE INDEX IF NOT EXISTS cache_expires ON cache (expires)",
-        ):
-            connection.execute(pragma)
-        local.connection, local.pid = connection, os.getpid()
+        try:
+            page = int(connection.execute("PRAGMA page_size").fetchone()[0])
+            for pragma in (
+                "PRAGMA journal_mode = WAL",
+                "PRAGMA synchronous = OFF",
+                f"PRAGMA max_page_count = {max(self._max_bytes // page, 16)}",
+                "CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value ANY NOT NULL,"
+                " expires REAL) WITHOUT ROWID",
+                "CREATE INDEX IF NOT EXISTS cache_expires ON cache (expires)",
+            ):
+                connection.execute(pragma)
+        except BaseException:
+            connection.close()
+            raise
+        self._local.held = _Held(connection)
         return connection
 
     def _failed(self, error: sqlite3.Error) -> None:
         if os.getpid() not in _REPORTED:
             _REPORTED.add(os.getpid())
             logger.warning(Event.CACHE_FAILED, extra={"file": str(self.path), "detail": str(error)})
+
+
+class _Held:
+    """One thread's connection, closed when the thread ends or the cache object goes.
+
+    Both drop the thread's local values, and with them this object; `release` closes it earlier.
+    """
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self.connection = connection
+        self.pid = os.getpid()
+        self.release = weakref.finalize(self, _close, connection, self.pid)
+
+
+def _close(connection: sqlite3.Connection, pid: int) -> None:
+    """Closes the connection in the process that opened it.
+
+    A forked child neither uses nor closes what it inherited: SQLite forbids it, and closing could
+    remove the parent's write-ahead log. Kept, so that it is never collected either.
+    """
+    if os.getpid() == pid:
+        connection.close()
+    else:
+        _INHERITED.append(connection)
 
 
 def _encoded(value: object) -> object:

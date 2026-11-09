@@ -1,7 +1,7 @@
 """Django's side of `serve` and the session `manage` (UI-04).
 
 bootstrap.py builds both for every call, so this module imports no Django: `serve` itself (PID 1)
-never loads it. Every other process with the program's database has Django set up already
+never loads it. Every other process with the core database has Django set up already
 (platform/django_setup.py); the web's settings and Django's migrations come from startup.py.
 """
 
@@ -91,7 +91,8 @@ class DjangoInterface:
 
 def _key(app: Application) -> str:
     """The interface's secret key (SEC-08)."""
-    return secret_key(app.secrets.read("web_secret_key"), app.paths.web / "secret_key").decode()
+    key = secret_key(app.secrets.read("web_secret_key"), app.paths.web / "secret_key", app.files)
+    return key.decode()
 
 
 def _refusal(app: Application, command: str) -> str:

@@ -4,7 +4,7 @@ They build the program like the CLI does, with the paths their parent hands over
 environment (`AQUARIUM_PATHS`, read only here), so that they belong to the composition root like
 `__main__.py` (ARC-01).
 
-- `python -m app.processes prepare`: the first child of `serve`; it brings the program's database
+- `python -m app.processes prepare`: the first child of `serve`; it brings the core database
   up to date and makes the one-time setup code, then it ends, so that `serve` itself never loads
   Django.
 - `web()`: Granian calls it once per web worker; it returns Django's WSGI application behind the
@@ -54,7 +54,7 @@ def _program(
     console_level: int | None = None, job: int | None = None, *, web: bool = False
 ) -> Application:
     os.umask(0o007)  # as __main__.py (CTR-13)
-    # The parent checked the data volume before it started its children.
+    # The parent checked the config volume before it started its children.
     options = StartOptions(
         None, console_level, check_volume=False, job=job, web_worker=web, manage_update=False
     )
@@ -66,7 +66,7 @@ def _serve(app: Application) -> WebServer:
 
 
 def prepare() -> int:
-    """`serve`'s first child: the program's database up to date and the setup code (CTR-15).
+    """`serve`'s first child: the core database up to date and the setup code (CTR-15).
 
     An error is reported here, as a command reports it, and ends `serve` with its exit code.
     """
@@ -98,7 +98,8 @@ def web() -> WSGIApplication:
     atexit.register(serve.parts.metrics.flush)  # a killed worker loses its last seconds (LOG-13)
     serve.parts.call_limit.start()
     atexit.register(serve.parts.call_limit.flush)  # the counts of the API calls (UI-18)
-    return BodyLimit(application, app.settings.web.max_request_bytes)
+    pieces = app.settings.transfer.chunk_mb * 1024 * 1024
+    return BodyLimit(application, app.settings.web.max_request_bytes, pieces=pieces)
 
 
 def work() -> None:

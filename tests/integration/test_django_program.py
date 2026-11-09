@@ -35,10 +35,11 @@ from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
 from app.modules.accounts.domain.account import SignOut
 from app.modules.backup import BackupReport
 from app.modules.jobs import JobList
+from app.modules.system import StatusReport
 from app.platform import django_setup, shared_cache
 from app.platform.shared_cache import SharedCache
-from conftest import Run, logged
-from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client
+from conftest import Run, logged, program_with
+from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client, web_factory
 
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as Response
@@ -67,16 +68,16 @@ def test_health_answers_without_login_and_any_host_and_is_not_logged(
     assert not [record for record in events.records if record.msg is Event.WEB_REQUEST]
 
 
-def test_health_reports_an_unwritable_data_volume(
+def test_health_reports_an_unwritable_config_volume(
     web: WebFactory, paths: AppPaths, capfd: pytest.CaptureFixture[str]
 ) -> None:
     browser = web()
-    paths.data.chmod(0o500)
+    paths.config.chmod(0o500)
     try:
         response = browser.client.get("/health")
         store_events()
     finally:
-        paths.data.chmod(0o700)
+        paths.config.chmod(0o700)
     assert (response.status_code, response.content) == (503, b"unhealthy\n")
     # The event of the failed check is stored through the open database files, or, when they are
     # closed, reported on stderr (test_event_table.py); never an error.
@@ -230,7 +231,7 @@ def test_sessions_ended_in_another_container_sign_the_browser_out(web: WebFactor
     from django.core.cache import caches  # noqa: PLC0415 - after setup
 
     shared = caches["default"]
-    elsewhere = SharedCache(str(browser.site.app.paths.data / "elsewhere.sqlite"), {})
+    elsewhere = SharedCache(str(browser.site.app.paths.config / "elsewhere.sqlite"), {})
     caches["default"] = elsewhere  # the other container's cache
     try:
         assert DjangoAccountStore(lambda: None).end_sessions("ben", reason=SignOut.PASSWORD) == 1
@@ -437,7 +438,7 @@ def test_the_maintenance_page_asks_health_until_the_restore_is_done(web: WebFact
 def test_the_error_and_maintenance_pages_show_in_full_without_a_database(
     web: WebFactory, paths: AppPaths, tmp_path: Path
 ) -> None:
-    """UI-03: a broken /data/program.sqlite still gets the error page in the program's look; the
+    """UI-03: a broken /config/core.sqlite still gets the error page in the program's look; the
     pages read neither the database nor the session, only what the program holds in memory."""
     browser = web()
     browser.sign_in()
@@ -453,9 +454,9 @@ def test_the_error_and_maintenance_pages_show_in_full_without_a_database(
     from django.db import connections  # noqa: PLC0415 - Django's, set up by the fixture
 
     connections.close_all()
-    paths.program_db.write_bytes(b"no database here " * 256)
+    paths.core_db.write_bytes(b"no database here " * 256)
     for companion in ("-wal", "-shm"):  # other threads keep theirs open: the pages in the log
-        paths.program_db.with_name(paths.program_db.name + companion).unlink(missing_ok=True)
+        paths.core_db.with_name(paths.core_db.name + companion).unlink(missing_ok=True)
     broken = client(browser.site)
     broken.raise_request_exception = False  # as a browser sees it
     broken.cookies = browser.client.cookies  # the session of the signed-in browser
@@ -614,7 +615,7 @@ def test_pending_migrations_of_a_database_with_data_run_after_a_backup(
     from django.core.management import call_command  # noqa: PLC0415 - after setup
 
     browser = web()
-    lock = paths.locks / "program.sqlite.migrate.lock"
+    lock = paths.locks / "core.sqlite.migrate.lock"
     asked: list[str] = []
     assert django_setup.migrate(lock, lambda: asked.append("up to date")) == ()
     assert asked == []  # nothing pending: no backup
@@ -629,7 +630,7 @@ def test_pending_migrations_of_a_database_with_data_run_after_a_backup(
 
 def test_a_fresh_database_is_migrated_without_a_backup(paths: AppPaths) -> None:
     Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))
-    assert django_setup.up_to_date(paths.program_db)
+    assert django_setup.up_to_date(paths.core_db, paths.program_db)
     assert list(paths.backups.glob("*.tar*")) == []
 
 
@@ -667,7 +668,7 @@ def test_a_database_from_a_newer_version_is_refused(
 ) -> None:
     """DAT-04: an older version never works on data a newer one migrated."""
     assert cli("status").code == ExitCode.SUCCESS
-    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
+    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
         connection.execute(
             "INSERT INTO django_migrations (app, name, applied) VALUES ('jobs', '9999_later', '')"
         )
@@ -675,39 +676,8 @@ def test_a_database_from_a_newer_version_is_refused(
     assert refused.code == ExitCode.VERSION
     assert "jobs.9999_later" in refused.stderr
     with pytest.raises(UnsupportedVersionError) as error:
-        django_setup.migrate(paths.locks / "program.sqlite.migrate.lock", None)
+        django_setup.migrate(paths.locks / "core.sqlite.migrate.lock", None)
     assert error.value.params["migrations"] == "jobs.9999_later"
-
-
-@pytest.mark.parametrize("old", ["web.sqlite", "program.sqlite"])
-def test_data_from_before_the_move_into_django_is_refused(
-    cli: Callable[..., Run], paths: AppPaths, old: str
-) -> None:
-    """DAT-04: data of the SQL migrations and of web.sqlite is not taken over."""
-    with closing(sqlite3.connect(paths.data / old)) as connection, connection:
-        connection.execute("PRAGMA user_version = 16")
-    refused = cli("status")
-    assert refused.code == ExitCode.VERSION
-    assert "before the program kept all its data in one database" in refused.stderr
-
-
-def test_the_tables_of_djangos_former_admin_are_removed(web: WebFactory, paths: AppPaths) -> None:
-    web()
-    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
-        connection.execute("CREATE TABLE django_admin_log (id INTEGER PRIMARY KEY)")
-        connection.execute(
-            "INSERT INTO django_migrations (app, name, applied) VALUES ('admin', '0001', '')"
-        )
-    backups: list[str] = []
-    django_setup.migrate(
-        paths.locks / "program.sqlite.migrate.lock", lambda: backups.append("made")
-    )
-    assert backups == ["made"]
-    with closing(sqlite3.connect(paths.program_db)) as connection:
-        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
-        admin = connection.execute("SELECT * FROM django_migrations WHERE app = 'admin'").fetchall()
-    assert "django_admin_log" not in tables
-    assert admin == []
 
 
 def test_manage_runs_djangos_commands_with_the_words_after_it(
@@ -716,7 +686,7 @@ def test_manage_runs_djangos_commands_with_the_words_after_it(
     shown = cli("manage", "showmigrations", "accounts")
     assert shown.code == 0, shown.stderr
     assert "[X] 0001_initial" in shown.stdout
-    assert paths.program_db.exists()
+    assert paths.core_db.exists()
     helped = cli("manage", "migrate", "--help")
     assert (helped.code, "--noinput" in helped.stdout) == (0, True)
     for refused in ("createsuperuser", "changepassword", "no-such-command"):
@@ -724,10 +694,10 @@ def test_manage_runs_djangos_commands_with_the_words_after_it(
 
 
 def test_the_setup_restores_a_backup_into_empty_data(web: WebFactory) -> None:
-    """BAK-04: a new computer gets its accounts back from /storage/backups, with the code."""
+    """BAK-04: a new computer gets its accounts back from /data/backups, with the code."""
     browser = web(accounts=("anna",))
     backup = cast("BackupReport", browser.site.app.actions["backup"]())
-    account_model().objects.all().delete()  # as an empty /data next to the old storage
+    account_model().objects.all().delete()  # as an empty /config next to the old data volume
     assert _start(browser.text("/setup"))["backups"] == [backup.name]
     refused = browser.call("/api/v1/setup/restore", {"code": CODE, "backup": "x.tar.gz"})
     assert _refused(refused)[::2] == (400, "backup")
@@ -746,6 +716,53 @@ def test_the_setup_restores_a_backup_into_empty_data(web: WebFactory) -> None:
     # A web worker opens the restored file at its next request; the test client keeps its own.
     connections.close_all()
     assert browser.client.get(state).json() == {"schema_version": 1, "state": "done", "error": None}
+    assert account_model().objects.filter(username="anna").exists()
+
+
+def test_the_setup_restores_another_keys_backup_without_a_question(
+    web: WebFactory, paths: AppPaths
+) -> None:
+    """BAK-03 soft, the default: a new installation's new key shows no box and asks nothing."""
+    browser = web(accounts=("anna",))
+    backup = cast("BackupReport", browser.site.app.actions["backup"]())
+    account_model().objects.all().delete()
+    (paths.config / "keys" / "backup_signing.key").unlink()  # as a new /config
+    assert _start(browser.text("/setup"))["other_keys"] == {}
+    job = browser.call("/api/v1/setup/restore", {"code": CODE, "backup": backup.name}).json()["job"]
+    queue = browser.site.app.queue
+    assert queue is not None
+    assert queue.executor(logging.WARNING).run_one(job, lambda: False, tick=0.02)
+    from django.db import connections  # noqa: PLC0415 - Django's, set up by the fixture
+
+    connections.close_all()
+    assert browser.client.get(f"/api/v1/setup/restore/{job}").json()["state"] == "done"
+
+
+def test_strict_setup_shows_another_keys_fingerprint_and_restores_once_confirmed(
+    tmp_path: Path,
+) -> None:
+    """BAK-03 strict: a new installation has a new key; the page shows the backup's, a box
+    confirms it."""
+    paths = program_with(tmp_path, "signature: soft", "signature: strict")
+    browser = web_factory(paths)(accounts=("anna",))
+    backup = cast("BackupReport", browser.site.app.actions["backup"]())
+    old = cast("StatusReport", browser.site.app.actions["status"]()).backup_key
+    account_model().objects.all().delete()
+    (paths.config / "keys" / "backup_signing.key").unlink()  # as a new /config
+    assert _start(browser.text("/setup"))["other_keys"] == {backup.name: old}
+    queue = browser.site.app.queue
+    assert queue is not None
+    unconfirmed = browser.call("/api/v1/setup/restore", {"code": CODE, "backup": backup.name})
+    queue.executor(logging.WARNING).run_one(unconfirmed.json()["job"], lambda: False, tick=0.02)
+    failed = browser.client.get(f"/api/v1/setup/restore/{unconfirmed.json()['job']}").json()
+    assert (failed["state"], old in failed["error"]) == ("failed", True)
+    form = {"code": CODE, "backup": backup.name, "signed_by": old}
+    job = browser.call("/api/v1/setup/restore", form).json()["job"]
+    assert queue.executor(logging.WARNING).run_one(job, lambda: False, tick=0.02)
+    from django.db import connections  # noqa: PLC0415 - Django's, set up by the fixture
+
+    connections.close_all()
+    assert browser.client.get(f"/api/v1/setup/restore/{job}").json()["state"] == "done"
     assert account_model().objects.filter(username="anna").exists()
 
 
@@ -818,7 +835,7 @@ def test_only_in_development_mode_the_dev_server_gets_its_sources_and_a_looser_c
     assert "unsafe-eval" not in policy
     assert "unsafe" not in browser.client.get("/login")["Content-Security-Policy"]
     paths = browser.site.app.paths
-    image = AppPaths(tmp_path / "app", paths.data, paths.storage, paths.secrets)
+    image = AppPaths(tmp_path / "app", paths.config, paths.data, paths.secrets)
     browser.site.app = replace(browser.site.app, paths=image)
     refused = browser.client.get("/login", headers=through)
     assert "unsafe" not in refused["Content-Security-Policy"]
@@ -858,7 +875,7 @@ def test_only_in_development_mode_the_workbench_has_its_address_and_its_data(
         "sufficient",
     }
     paths = browser.site.app.paths
-    image = AppPaths(tmp_path / "app", paths.data, paths.storage, paths.secrets)
+    image = AppPaths(tmp_path / "app", paths.config, paths.data, paths.secrets)
     browser.site.app = replace(browser.site.app, paths=image)
     missing = browser.client.get("/api/v1/workbench")
     assert missing.status_code == 404

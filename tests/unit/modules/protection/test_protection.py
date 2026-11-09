@@ -8,13 +8,15 @@ from pathlib import Path
 
 import pytest
 
+from app.kernel.errors import AdapterError
 from app.kernel.events import Event
 from app.modules.protection import JobStillRunningError, ProtectChange, UndoJob
 from app.modules.protection.adapters.django_undo_log import DjangoUndoLog
 from app.modules.protection.adapters.local_originals import LocalOriginals
 from app.modules.protection.domain.change import Change, undo_order
+from app.platform.file_arm import LocalArea
 from conftest import logged
-from databases import program_database
+from databases import core_database
 
 
 class Jobs:
@@ -30,14 +32,14 @@ class Jobs:
 
 @pytest.fixture
 def protection(tmp_path: Path) -> tuple[DjangoUndoLog, LocalOriginals]:
-    database = program_database(tmp_path / "program.sqlite", tmp_path)
+    database = core_database(tmp_path / "core.sqlite", tmp_path)
     with database.transaction() as connection:
         connection.execute(
             "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
             "VALUES (1, 'run_t', 't', '{}', 'cli', 'finished', '', '')"
         )
     now = lambda: datetime(2026, 10, 22, tzinfo=UTC)  # noqa: E731
-    return DjangoUndoLog(now), LocalOriginals(tmp_path / "originals")
+    return DjangoUndoLog(now), _originals(tmp_path)
 
 
 def test_undo_brings_back_the_state_before_the_job(
@@ -121,7 +123,7 @@ def test_the_newest_change_is_undone_first() -> None:
 
 
 def test_a_missing_file_has_no_original(tmp_path: Path) -> None:
-    assert LocalOriginals(tmp_path / "o").keep(tmp_path / "missing", 1) is None
+    assert _originals(tmp_path).keep(tmp_path / "missing", 1) is None
 
 
 def test_undo_is_logged_with_its_counts(
@@ -151,7 +153,7 @@ def test_undo_is_logged_with_its_counts(
 def test_the_original_is_kept_per_job(tmp_path: Path) -> None:
     file = tmp_path / "a.txt"
     file.write_text("x", encoding="utf-8")
-    copy = LocalOriginals(tmp_path / "originals").keep(file, 7)
+    copy = _originals(tmp_path).keep(file, 7)
     assert copy is not None
     assert copy.parent == tmp_path / "originals" / "job-7"
     assert copy.read_text(encoding="utf-8") == "x"
@@ -161,7 +163,7 @@ def test_the_copies_go_with_their_removed_job(tmp_path: Path) -> None:
     """DAT-17: undo is possible as long as the job is kept (`jobs.keep_days`)."""
     file = tmp_path / "photo.jpg"
     file.write_bytes(b"original")
-    originals = LocalOriginals(tmp_path / "originals")
+    originals = _originals(tmp_path)
     kept = originals.keep(file, 7)
     gone = originals.keep(file, 8)
     assert kept is not None
@@ -169,3 +171,54 @@ def test_the_copies_go_with_their_removed_job(tmp_path: Path) -> None:
     originals.forget([8, 9])  # job 9 never kept a copy
     assert kept.exists()
     assert not gone.parent.exists()
+
+
+def test_a_copy_in_an_external_folder_is_removed_file_by_file(tmp_path: Path) -> None:
+    """An external path is never cleaned up as a tree: the copies go, the job folder stays."""
+    (tmp_path / "data").mkdir()
+    (tmp_path / "external").mkdir()
+    file = tmp_path / "data" / "photo.jpg"
+    file.write_bytes(b"original")
+    areas = {
+        tmp_path / "data": LocalArea("data", tmp_path / "data", own=True, writable=True),
+        tmp_path / "external": LocalArea(
+            "external:keep", tmp_path / "external", own=False, writable=True
+        ),
+    }
+    originals = LocalOriginals(areas, tmp_path / "external" / "originals")
+    kept = originals.keep(file, 3)
+    assert kept is not None
+    assert kept.parent == tmp_path / "external" / "originals" / "job-3"
+    originals.forget([3])
+    assert not kept.exists()
+    assert kept.parent.is_dir()
+
+
+def test_a_folder_of_copies_in_no_area_names_the_folder(tmp_path: Path) -> None:
+    """The change is refused with the folder of the copies, not as a path of the job's own."""
+    (tmp_path / "data").mkdir()
+    file = tmp_path / "data" / "photo.jpg"
+    file.write_bytes(b"original")
+    areas = {tmp_path / "data": LocalArea("data", tmp_path / "data", own=True, writable=True)}
+    originals = LocalOriginals(areas, tmp_path / "elsewhere")
+    with pytest.raises(AdapterError) as raised:
+        originals.keep(file, 4)
+    assert (raised.value.message_key, raised.value.params) == (
+        "original_not_kept",
+        {"path": str(file), "folder": str(tmp_path / "elsewhere" / "job-4")},
+    )
+    originals.forget([4])  # nothing was written there, nothing to remove
+
+
+def test_a_link_is_never_kept_nor_restored_through(tmp_path: Path) -> None:
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "secret").write_bytes(b"secret")
+    (tmp_path / "link").symlink_to(tmp_path / "outside" / "secret")
+    assert _originals(tmp_path).keep(tmp_path / "link", 1) is None
+
+
+def _originals(root: Path) -> LocalOriginals:
+    """The copies in `<root>/originals`, the files changed anywhere below `root`."""
+    return LocalOriginals(
+        {root: LocalArea("data", root, own=True, writable=True)}, root / "originals"
+    )

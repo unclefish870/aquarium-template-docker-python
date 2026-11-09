@@ -7,12 +7,12 @@ from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
 
 from app.platform import versions
-from databases import program_database
+from databases import core_database
 
 
 @pytest.fixture(autouse=True)
 def _database(tmp_path: Path) -> None:
-    program_database(tmp_path / "program.sqlite")
+    core_database(tmp_path / "core.sqlite")
 
 
 def _reads(action: object) -> int:

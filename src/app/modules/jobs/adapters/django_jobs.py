@@ -1,4 +1,4 @@
-"""Adapter: the job table in the program database, lock files for running jobs (DAT-10).
+"""Adapter: the job table in the core database, lock files for running jobs (DAT-10).
 
 One table holds the queue and the jobs, so one class serves both ports, `JobStore` and
 `QueueStore`. Everything goes through Django's ORM except two reads it cannot express well:
@@ -38,6 +38,7 @@ from app.modules.jobs.domain.job import (
     state_of,
 )
 from app.platform import locks
+from app.platform.config_files import ConfigFiles
 from app.platform.orm import json_value, stored_datetime, translated
 
 # Django is imported inside the methods, once it is set up in this process.
@@ -93,12 +94,14 @@ class DjangoJobStore:
     """Jobs in the tables `job`, `job_item` and `job_attempt`.
 
     Args:
-        locks: The folder of lock files; a running job's process holds `job-<id>.lock`.
+        locks: The writer of the folder of lock files (platform/config_files.py); a running
+            job's process holds `job-<id>.lock`.
         now: The current time, with time zone.
     """
 
-    def __init__(self, locks: Path, now: Callable[[], datetime]) -> None:
-        self._locks = locks
+    def __init__(self, locks: ConfigFiles, now: Callable[[], datetime]) -> None:
+        self._files = locks
+        self._locks = locks.root
         self._now = now
 
     @contextmanager
@@ -504,7 +507,7 @@ class DjangoJobStore:
             job = int(number)
             # A number above the newest belongs to a job being entered right now.
             if job in removed or (job not in known and job < newest):
-                path.unlink(missing_ok=True)
+                self._files.remove(path.name)
 
     def record_load(self, job: int, cpu_percent: float, rss: int) -> None:
         """Stores what the running job uses now; its state and `updated` stay."""

@@ -124,6 +124,10 @@ class Browser:
                 self._cookies[key.strip()] = content.strip()
         return answer
 
+    def cookies(self) -> str:
+        """The `Cookie` header of the signed-in account, for a request of its own."""
+        return "; ".join(f"{name}={value}" for name, value in self._cookies.items())
+
     def csrf(self) -> str:
         """The CSRF token from its cookie; empty before a page set it."""
         return next((v for k, v in self._cookies.items() if k.endswith("_csrf")), "")

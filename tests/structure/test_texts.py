@@ -149,6 +149,7 @@ _ISLAND_SOURCES = (
     "frontend/src/islands",
     "frontend/src/components/PasswordStrength.vue",
     "frontend/src/components/StepsBar.vue",
+    "frontend/src/transfer",
     "frontend/src/two-factor/QrCode.vue",  # aquarium:block two-factor
 )
 

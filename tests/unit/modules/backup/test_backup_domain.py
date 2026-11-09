@@ -1,6 +1,8 @@
 """Archive names, the manifest, retention and schedule (backup module, BAK-01, BAK-03, BAK-06)."""
 
 import contextlib
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,7 +13,6 @@ from app.kernel.errors import DomainError, UnsupportedVersionError
 from app.modules.backup import (
     BackupDamagedError,
     BackupName,
-    Keep,
     Manifest,
     ManifestFile,
 )
@@ -88,8 +89,11 @@ def test_the_manifest_reads_back_and_agrees_with_sha256sums(
 ) -> None:
     manifest = Manifest("myprog", version, created, reason, schemas, tuple(entries))  # type: ignore[arg-type]
     assert Manifest.from_document(manifest.document()) == manifest
-    lines = manifest.sha256sums().split("\n")
+    text = manifest.text()
+    assert Manifest.from_document(json.loads(text)) == manifest
+    lines = manifest.sha256sums(text).split("\n")
     assert lines.pop() == ""
+    assert lines.pop(0) == f"{hashlib.sha256(text).hexdigest()}  manifest.json"
     assert len(lines) == len(entries)  # a line break in a name never splits a line
     for line, entry in zip(lines, entries, strict=True):
         escaped = line.startswith("\\")
@@ -97,7 +101,7 @@ def test_the_manifest_reads_back_and_agrees_with_sha256sums(
         if escaped:
             path = path.replace("\\\\", "\0").replace("\\n", "\n").replace("\\r", "\r")
             path = path.replace("\0", "\\")
-        assert (digest, path) == (entry.sha256, f"data/{entry.path}")
+        assert (digest, path) == (entry.sha256, f"config/{entry.path}")
 
 
 @pytest.mark.parametrize(
@@ -128,13 +132,13 @@ def test_paths_must_stay_inside_the_folder() -> None:
 
 
 def test_a_newer_schema_or_another_program_is_refused() -> None:
-    manifest = Manifest("myprog", "2.0.0", MOMENT, "manual", {"program.sqlite": 3, "other": 9}, ())
-    check_restorable(manifest, "myprog", {"program.sqlite": 3})
+    manifest = Manifest("myprog", "2.0.0", MOMENT, "manual", {"core.sqlite": 3, "other": 9}, ())
+    check_restorable(manifest, "myprog", {"core.sqlite": 3})
     with pytest.raises(UnsupportedVersionError) as newer:
-        check_restorable(manifest, "myprog", {"program.sqlite": 2})
+        check_restorable(manifest, "myprog", {"core.sqlite": 2})
     assert (newer.value.message_key, newer.value.params) == (
         "backup_too_new",
-        {"file": "program.sqlite", "version": 3, "supported": 2},
+        {"file": "core.sqlite", "version": 3, "supported": 2},
     )
     with pytest.raises(DomainError) as other:
         check_restorable(manifest, "other", {})
@@ -147,41 +151,36 @@ def test_a_newer_schema_or_another_program_is_refused() -> None:
 @pytest.mark.parametrize(
     ("path", "line"),
     [
-        ("a.txt", "d  data/a.txt\n"),
-        ("a\\b", "\\d  data/a\\\\b\n"),
-        ("a\nb", "\\d  data/a\\nb\n"),
-        ("a\rb", "\\d  data/a\\rb\n"),
+        ("a.txt", "d  config/a.txt\n"),
+        ("a\\b", "\\d  config/a\\\\b\n"),
+        ("a\nb", "\\d  config/a\\nb\n"),
+        ("a\rb", "\\d  config/a\\rb\n"),
     ],
 )
 def test_special_names_are_escaped_as_sha256sum_does(path: str, line: str) -> None:
     manifest = Manifest("p", "1", MOMENT, "manual", {}, (ManifestFile(path, 0, "d"),))
-    assert manifest.sha256sums() == line
+    assert manifest.sha256sums(b"").endswith(f"  manifest.json\n{line}")
 
 
 def _daily(count: int) -> list[tuple[str, datetime]]:
     return [(f"b{i}", MOMENT - timedelta(days=i)) for i in range(count)]
 
 
-def test_the_newest_last_and_one_per_period_stay() -> None:
+def test_the_newest_stay_and_never_fewer_than_two() -> None:
     backups = _daily(100)
-    stays = kept(backups, Keep(last=2, daily=5, weekly=0, monthly=3))
-    assert {"b0", "b1", "b2", "b3", "b4"} <= stays  # the five most recent days
-    assert len(stays) == 5 + 2  # plus the newest of the two months before
-    assert kept(backups, Keep(0, 0, 0, 0)) == {"b0"}
+    assert kept(backups, 5) == {"b0", "b1", "b2", "b3", "b4"}
+    assert kept(backups, 2) == {"b0", "b1"}
+    assert kept(backups, 1) == {"b0", "b1"}  # the schema refuses it; the rule holds anyway
+    assert kept(_daily(1), 5) == {"b0"}
 
 
-@given(
-    st.lists(moments, min_size=1, max_size=30, unique=True),
-    st.builds(Keep, *(st.integers(0, 5) for _ in range(4))),
-)
-def test_retention_keeps_the_newest_and_at_most_the_sum(times: list[datetime], keep: Keep) -> None:
+@given(st.lists(moments, min_size=1, max_size=30, unique=True), st.integers(0, 40))
+def test_retention_keeps_the_newest_n(times: list[datetime], keep: int) -> None:
     backups = [(f"b{i}", moment) for i, moment in enumerate(times)]
     stays = kept(backups, keep)
-    newest = max(backups, key=lambda b: (b[1], b[0]))[0]
-    assert newest in stays
-    assert len(stays) <= max(keep.last, 1) + keep.daily + keep.weekly + keep.monthly
-    assert kept(backups, keep) == stays
-    assert stays <= {name for name, _ in backups}
+    newest_first = sorted(backups, key=lambda b: (b[1], b[0]), reverse=True)
+    assert stays == {name for name, _ in newest_first[: max(keep, 2)]}
+    assert len(stays) == min(len(backups), max(keep, 2))
 
 
 json_values = st.recursive(

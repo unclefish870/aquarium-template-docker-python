@@ -8,8 +8,7 @@ import typing
 
 from app.catalog.model import Argument, Command, Kind, Level
 from app.kernel.exit_codes import ExitCode
-from app.kernel.settings import Language
-from app.modules.accounts import AccountList, AccountReport, PreferencesReport, Theme
+from app.modules.accounts import AccountList, AccountReport
 
 # aquarium:begin block two-factor
 from app.modules.accounts.two_factor import TwoFactorReport, TwoFactorSetup
@@ -21,7 +20,17 @@ from app.modules.backup import (
     RestoreReport,
     VerifyReport,
 )
-from app.modules.example import FileEntry, FileList, SortKey  # aquarium:block example
+
+# aquarium:begin block example
+from app.modules.example import (
+    ExclusionList,
+    ExclusionReport,
+    FileEntry,
+    FileList,
+    SortKey,
+)
+
+# aquarium:end block example
 from app.modules.jobs import (
     JobDetails,
     JobList,
@@ -73,16 +82,21 @@ SET = Command(
         "set log.level --reset",
         "set ui.language de --role user",
         "set ui.theme --user anna",
+        "set ui.theme dark --user anna",
+        "set ui.theme --reset --user anna",
     ),
     result=SettingsView,
     exit_codes=_COMMON,
-    level=Level.ADMIN,
+    # Every account changes its own preferences (`change="owner"`) with `--user <itself>`; every
+    # other change is for administrators, which the use case checks (requester).
+    level=Level.READ,
     changes_data=True,
     versioned=True,
+    requester=True,
     reads_without=("value", "reset"),
 )
 
-# Settings as an XML document in /storage/exports (FMT-07): the values in effect of every subject,
+# Settings as an XML document in /data/exports (FMT-07): the values in effect of every subject,
 # for another installation or another Aquarium variant.
 EXPORT_SETTING = Command(
     verb="export",
@@ -237,8 +251,18 @@ VERIFY = Command(
 RESTORE = Command(
     verb="restore",
     object=None,
-    arguments=(_BACKUP,),
-    examples=(f"restore {_BACKUP_EXAMPLE} --dry-run", f"restore {_BACKUP_EXAMPLE} --yes"),
+    arguments=(
+        Argument("name", Kind.TEXT, positional=True),
+        Argument("from", Kind.PATH),
+        Argument("signed-by", Kind.TEXT),
+    ),
+    examples=(
+        f"restore {_BACKUP_EXAMPLE} --dry-run",
+        f"restore {_BACKUP_EXAMPLE} --yes",
+        f"restore {_BACKUP_EXAMPLE} --yes --signed-by 3f2a91bc…",
+        f"restore --from /data/files/{_BACKUP_EXAMPLE} --dry-run",
+        "restore - --yes",
+    ),
     result=RestoreReport,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT, ExitCode.BLOCKED),
     level=Level.ADMIN,
@@ -386,9 +410,9 @@ DIR_FILE = Command(
         _AFTER,
     ),
     examples=(
-        "dir file /storage",
-        "dir file /storage --sort size --limit 10",
-        "dir file /storage --json",
+        "dir file /data",
+        "dir file /data --sort size --limit 10",
+        "dir file /data --json",
     ),
     result=FileList,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
@@ -401,7 +425,7 @@ TYPE_FILE = Command(
     verb="type",
     object="file",
     arguments=(Argument("path", Kind.PATH, positional=True, required=True),),
-    examples=("type file /data/program.version",),
+    examples=("type file /config/program.version",),
     result=FileEntry,
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.READ,
@@ -411,7 +435,7 @@ RUN_CHECKSUM = Command(
     verb="run",
     object="checksum",
     arguments=(Argument("folder", Kind.PATH, positional=True, required=True),),
-    examples=("run checksum /storage/photos --dry-run", "run checksum /storage/photos --yes"),
+    examples=("run checksum /data/photos --dry-run", "run checksum /data/photos --yes"),
     result=JobReport,
     exit_codes=_JOB_RUN_CODES,
     level=Level.OPERATE,
@@ -423,6 +447,45 @@ RUN_CHECKSUM = Command(
     time_limit=_ITEM_MINUTES,
     repeatable=True,
     schedulable=True,
+)
+
+# The example's own data in the program database (DAT-03): patterns `run checksum` leaves out.
+_EXCLUSION = Argument("name", Kind.TEXT, positional=True, required=True)
+_EXCLUSION_CODES = (*_COMMON, ExitCode.INPUT)
+
+DIR_EXCLUSION = Command(
+    verb="dir",
+    object="exclusion",
+    arguments=(_LIMIT, _AFTER),
+    examples=("dir exclusion", "dir exclusion --json"),
+    result=ExclusionList,
+    exit_codes=_COMMON,
+    level=Level.READ,
+)
+
+NEW_EXCLUSION = Command(
+    verb="new",
+    object="exclusion",
+    arguments=(_EXCLUSION, Argument("pattern", Kind.TEXT, positional=True, required=True)),
+    examples=('new exclusion raw "*.raw"', 'new exclusion thumbnails "**/.thumbnails/**"'),
+    result=ExclusionReport,
+    exit_codes=_EXCLUSION_CODES,
+    level=Level.OPERATE,
+    changes_data=True,
+    requester=True,
+)
+
+DEL_EXCLUSION = Command(
+    verb="del",
+    object="exclusion",
+    arguments=(_EXCLUSION,),
+    examples=("del exclusion raw --dry-run", "del exclusion raw --yes"),
+    result=ExclusionReport,
+    exit_codes=_EXCLUSION_CODES,
+    level=Level.OPERATE,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
 )
 
 # aquarium:end block example
@@ -486,33 +549,6 @@ DEL_USER = Command(
     confirm=True,
     requester=True,
     reauthenticate=True,
-)
-
-# Preferences (UI-08): what an account chose for itself, kept on the server so that it follows the
-# account to every browser; every account changes its own, administrators and the terminal name
-# another.
-EDIT_PREFERENCE = Command(
-    verb="edit",
-    object="preference",
-    arguments=(
-        Argument("user", Kind.TEXT, positional=True),
-        Argument("theme", Kind.CHOICE, choices=tuple(theme.value for theme in Theme)),
-        Argument("language", Kind.CHOICE, choices=typing.get_args(Language.__value__)),
-        Argument("inherit", Kind.CHOICE, choices=("theme", "language")),
-    ),
-    examples=(
-        "edit preference",
-        "edit preference --theme dark",
-        "edit preference --language de",
-        "edit preference --inherit theme",
-        "edit preference anna --theme system",
-    ),
-    result=PreferencesReport,
-    exit_codes=_ACCOUNT_CODES,
-    level=Level.READ,
-    changes_data=True,
-    requester=True,
-    reads_without=("theme", "language", "inherit"),
 )
 
 # aquarium:begin block two-factor
@@ -588,7 +624,7 @@ NEW_SCHEDULE = Command(
     examples=(
         "new schedule nightly @daily --command dump",
         # aquarium:begin block example
-        'new schedule photos "30 2 * * *" --command "run checksum /storage/photos"',
+        'new schedule photos "30 2 * * *" --command "run checksum /data/photos"',
         # aquarium:end block example
         'new schedule often "every 15m" --command dump --disabled',
     ),
@@ -696,11 +732,13 @@ COMMANDS: tuple[Command, ...] = (
     DIR_FILE,  # aquarium:block example
     TYPE_FILE,  # aquarium:block example
     RUN_CHECKSUM,  # aquarium:block example
+    DIR_EXCLUSION,  # aquarium:block example
+    NEW_EXCLUSION,  # aquarium:block example
+    DEL_EXCLUSION,  # aquarium:block example
     DIR_USER,
     NEW_USER,
     EDIT_PASSWORD,
     DEL_USER,
-    EDIT_PREFERENCE,
     NEW_TWO_FACTOR,  # aquarium:block two-factor
     EDIT_TWO_FACTOR,  # aquarium:block two-factor
     DEL_TWO_FACTOR,  # aquarium:block two-factor

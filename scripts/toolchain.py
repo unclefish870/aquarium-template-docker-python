@@ -155,6 +155,7 @@ def open_url(url: str, method: str = "GET") -> Any:
             )
             if not transient or attempt == ATTEMPTS:
                 raise
+            error.close()  # it holds the server's answer open
             reason = f"HTTP {error.code}"
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             if attempt == ATTEMPTS:
@@ -630,8 +631,10 @@ def store_pool(
     for url in pool_urls(snapshot, pool_path):
         try:
             digest, size = store(target, name, url, expected)
-        except urllib.error.URLError, TimeoutError, ConnectionError, MismatchError:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, MismatchError) as error:
             # The snapshot sometimes ends a transfer early; the next place has the same file.
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()  # it holds the server's answer open
             failed.append(url)
             continue
         if failed:
@@ -830,6 +833,7 @@ def main() -> None:
         else:
             update(args.parts)
     except urllib.error.HTTPError as error:
+        error.close()
         sys.exit(f"toolchain: {error.url}: HTTP {error.code} {error.reason}")
 
 

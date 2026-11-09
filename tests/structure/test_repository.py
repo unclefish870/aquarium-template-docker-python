@@ -333,6 +333,7 @@ def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> N
         "src/app/entrypoints/web/api.py",
         "src/app/entrypoints/web/api_answers.py",
         "src/app/entrypoints/web/sign_in.py",
+        "src/app/entrypoints/web/transfer.py",
     }
     for path in sorted((ROOT / "src").rglob("*.py")):
         relative = str(path.relative_to(ROOT))
@@ -388,6 +389,54 @@ def test_no_file_names_a_decision_of_the_templates_makers() -> None:
             if re.search(r"\bE\d{2,3}\b", _LINT_CODE.sub("", line))
         ]
     assert found == []
+
+
+# CTR-13: the program's own data is on `/config`, the user's data volume is `/data`. The volume's
+# former name and the shipped folder's former place must not come back: a path or a name of the
+# old layout would point to the other volume and keep working, wrongly. The word is put together,
+# so that this file is checked too.
+_OLD = "stor" + "age"
+_SHIPPED = "da" + "ta"
+_OLD_LAYOUT = re.compile(
+    rf"(?<![\w.~}}$/-])/{_OLD}(?![\w-])"  # the former path of the data volume
+    rf"|\b{_OLD}_(?!state\b)\w|\w_{_OLD}\b|{_OLD.upper()}|\.{_OLD}\b|[\"']{_OLD}[\"']"  # its names
+    rf"|(?i:\b(?:the|a|an|empty|another|same|new|old|right) {_OLD}\b)"  # the volume in prose
+    rf"|/app/{_SHIPPED}\b|(?<![\w/.-]){_SHIPPED}/(?:seed|README|migrations)"  # now reference/
+)
+
+
+def _old_layout(lines: list[str]) -> list[int]:
+    return [number for number, line in enumerate(lines, 1) if _OLD_LAYOUT.search(line)]
+
+
+def test_no_file_names_the_volumes_of_the_old_layout() -> None:
+    """CTR-13: `/config` and `/data`; Playwright's `storage_state` and Tabler's docs are others'."""
+    found = []
+    for name in files():
+        if name.startswith(
+            ("toolchain/", "frontend/package-lock.json", "uv.lock", "docs/reference/")
+        ):
+            continue
+        content = text(name)
+        if content is not None:
+            found += [f"{name}:{number}" for number in _old_layout(content.splitlines())]
+    assert found == []
+
+
+def test_the_check_for_the_old_layout_finds_each_kind() -> None:
+    lines = [
+        f"-v x:/{_OLD}",
+        f"paths.{_OLD} / 'a'",
+        f"prepare_{_OLD}(folder)",
+        f"Mount the {_OLD} there.",
+        f"ACCEPT_NEW_{_OLD.upper()}",
+        f"COPY {_SHIPPED}/ /app/{_SHIPPED}/",
+        f"the seeds in {_SHIPPED}/seed/",
+        f"context.{_OLD}_state(path=x)",  # Playwright's, allowed
+        f"it costs {_OLD} and time",  # the plain word, allowed
+        f"https://{_OLD}.googleapis.com/x",  # a host, allowed
+    ]
+    assert _old_layout(lines) == [1, 2, 3, 4, 5, 6, 7]
 
 
 def test_no_two_paths_differ_only_in_case() -> None:
@@ -460,24 +509,38 @@ def test_the_rules_block_in_agents_md_is_the_skills_summary() -> None:
 
 def test_every_command_has_its_use_case_and_every_use_case_its_command(tmp_path: Path) -> None:
     """Parity (CLI-01): the CLI reaches every use case; nothing is wired without a command."""
-    for name in ("data", "storage"):
+    for name in ("config", "data"):
         (tmp_path / name).mkdir()
-    paths = AppPaths(ROOT, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
+    paths = AppPaths(ROOT, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
     app = Bootstrap(paths, {}).start(StartOptions(None, 30))
     assert set(app.actions) == {command.key for command in COMMANDS if not command.session}
     assert set(app.sessions) == {command.key for command in COMMANDS if command.session}
 
 
+_POOLS = {"ThreadPoolExecutor", "concurrent.futures.ThreadPoolExecutor"}
+
+
 def _thread_uses(tree: ast.Module) -> list[tuple[int, str]]:
-    """Where a module starts a thread or derives one: `threading.Thread(...)`, a subclass."""
+    """Where a module starts a thread or derives one: `threading.Thread(...)`, a subclass.
+
+    A thread pool too: `ThreadPoolExecutor(...)`, or a subclass without its own
+    `prepare_context`, the hook that closes its threads' connections (platform/parallel.py).
+    """
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and ast.unparse(node.func) in {"threading.Thread", "Thread"}:
             found.append((node.lineno, "threading.Thread(...)"))
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in _POOLS:
+            found.append((node.lineno, "ThreadPoolExecutor(...)"))
         if isinstance(node, ast.ClassDef):
             bases = {ast.unparse(base) for base in node.bases}
             if bases & {"threading.Thread", "Thread"}:
                 found.append((node.lineno, f"class {node.name}(threading.Thread)"))
+            if bases & _POOLS and not any(
+                isinstance(item, ast.FunctionDef) and item.name == "prepare_context"
+                for item in node.body
+            ):
+                found.append((node.lineno, f"{node.name} keeps the threads' connections open"))
             if "ProgramThread" in bases and any(
                 isinstance(item, ast.FunctionDef) and item.name == "run" for item in node.body
             ):
@@ -507,8 +570,12 @@ def test_the_thread_check_finds_a_plain_thread_and_a_skipped_closing() -> None:
         "class A(threading.Thread): ...\n"
         "class B(ProgramThread):\n"
         "    def run(self): ...\n"
+        "pool = ThreadPoolExecutor(4)\n"
+        "class C(ThreadPoolExecutor): ...\n"
+        "class D(ThreadPoolExecutor):\n"
+        "    def prepare_context(cls, initializer, initargs): ...\n"
     )
-    assert sorted(line for line, _ in _thread_uses(ast.parse(source))) == [2, 3, 4]
+    assert sorted(line for line, _ in _thread_uses(ast.parse(source))) == [2, 3, 4, 6, 7]
 
 
 # The columns that hold one of a few words.
@@ -526,7 +593,7 @@ def test_every_status_number_and_yes_no_column_has_its_limits() -> None:
     """DAT-14: Django's tables are no `STRICT` tables; their limits are constraints (B1)."""
     from databases import schema_copy  # noqa: PLC0415 - only this test
 
-    schema_copy(Path(tempfile.mkdtemp()) / "program.sqlite")  # sets Django up, migrated
+    schema_copy(Path(tempfile.mkdtemp()) / "core.sqlite")  # sets Django up, migrated
     from django.apps import apps  # noqa: PLC0415 - set up above
     from django.db import models  # noqa: PLC0415
 
@@ -558,3 +625,43 @@ def test_no_table_is_created_outside_the_migrations() -> None:
         if re.search(r"CREATE\s+(TABLE|INDEX)", path.read_text(encoding="utf-8"), re.IGNORECASE):
             found.append(str(path.relative_to(ROOT)))
     assert found == []
+
+
+# The only file of the browser that imports tus-js-client, and the only module of the server that
+# takes or gives files over HTTP (module `transfer`).
+_UPLOAD_CLIENT = "frontend/src/transfer/upload.ts"
+_TRANSFER_VIEWS = "src/app/entrypoints/web/transfer.py"
+_TUS_IMPORT = re.compile(r"""(?:from|import\(?)\s*["']tus-js-client["']""")
+_FILE_WAYS = re.compile(r"\b(?:FileResponse|StreamingHttpResponse|request\.FILES|UploadedFile)\b")
+
+
+def test_tus_js_client_is_imported_only_by_the_upload_composable() -> None:
+    importing = [
+        name
+        for name in files()
+        if name.startswith("frontend/src/")
+        and name.endswith((".ts", ".vue"))
+        and _TUS_IMPORT.search(text(name) or "")
+    ]
+    assert importing == [_UPLOAD_CLIENT]
+
+
+def test_files_come_in_and_go_out_only_through_transfer() -> None:
+    """Every upload and download is a purpose of `transfer`, never an endpoint of its own."""
+    found = [
+        f"{name}:{number}"
+        for name in files()
+        if name.startswith("src/") and name.endswith(".py") and name != _TRANSFER_VIEWS
+        for number, line in enumerate((text(name) or "").splitlines(), 1)
+        if _FILE_WAYS.search(line)
+    ]
+    assert found == []
+    assert _FILE_WAYS.search(text(_TRANSFER_VIEWS) or "")  # the check finds what it looks for
+
+
+def test_the_browser_sends_pieces_as_large_as_the_server_takes() -> None:
+    """`PIECE_MB` of upload.ts is `transfer.chunk_mb`: a larger piece would get 413."""
+    config = yaml.safe_load((ROOT / "config/backend/app_config.yaml").read_text(encoding="utf-8"))
+    found = re.search(r"export const PIECE_MB = (\d+);", text(_UPLOAD_CLIENT) or "")
+    assert found is not None
+    assert int(found.group(1)) == config["transfer"]["chunk_mb"]

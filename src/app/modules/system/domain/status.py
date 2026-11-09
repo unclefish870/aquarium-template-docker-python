@@ -11,7 +11,7 @@ class VolumeStatus:
     """One volume of the container.
 
     Attributes:
-        name: `data` or `storage`.
+        name: `config` or `data`.
         path: Where it is mounted.
         free_bytes: Free space, `None` if the folder is missing.
         writable: Whether the program can write there.
@@ -25,10 +25,10 @@ class VolumeStatus:
 
 @dataclass(frozen=True, slots=True)
 class DataPart:
-    """One top-level entry of `/data` and the bytes it takes (DAT-17).
+    """One top-level entry of `/config` and the bytes it takes (DAT-17).
 
     Attributes:
-        name: For example `program.sqlite` (with its `-wal` and `-shm`) or `logs`.
+        name: For example `core.sqlite` (with its `-wal` and `-shm`) or `logs`.
         size: Bytes, everything below a folder included.
     """
 
@@ -73,12 +73,16 @@ class StatusReport:
     """The program's state.
 
     Attributes:
-        same_device: `/storage`, which holds the backups, is on the same disk as `/data`, so a
+        same_device: `/data`, which holds the backups, is on the same disk as `/config`, so a
             failing disk takes the backups with it (BAK-05).
         server: Cores, workers, threads and the memory emergency mode.
-        data: What `/data` holds, largest first, so that growth shows (DAT-17).
+        data: What `/config` holds, largest first, so that growth shows (DAT-17).
         last_day: The last 24 hours: memory, emergency mode, requests and the jobs that ended
             per hour (UI-13).
+        backup_key: The fingerprint of the key that signs the backups, to note down: after the
+            loss of `/config` a restore asks for it (BAK-03); `None` when the key cannot be read.
+        waiting_backups: Backups made on `/config` that wait for `/data` to be reached (the
+            outbox); the worker delivers them, but until then they are not on the NAS.
     """
 
     program: str
@@ -92,3 +96,5 @@ class StatusReport:
     server: ServerStatus
     data: tuple[DataPart, ...]
     last_day: LastDay
+    backup_key: str | None
+    waiting_backups: int = 0

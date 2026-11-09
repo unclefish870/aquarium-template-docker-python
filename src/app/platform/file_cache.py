@@ -1,4 +1,4 @@
-"""The file cache in `/data/cache` (DAT-18): what is expensive to compute and cheap to keep.
+"""The file cache in `/config/cache` (DAT-18): what is expensive to compute and cheap to keep.
 
 One JSON file per entry, named after the hash of its key, never pickled: a file can be replaced
 (SEC-04). Each file names its key, so that a file under the wrong name is no hit. A missing,
@@ -14,9 +14,10 @@ import contextlib
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from app.platform.files import parse_json, write_atomic
+from app.platform.config_files import ConfigFiles
+from app.platform.files import parse_json
 
 _SUFFIX = ".json"
 _MEGABYTE = 1024 * 1024
@@ -26,12 +27,13 @@ class FileCache:
     """Entries as JSON files below one folder.
 
     Args:
-        folder: `/data/cache`.
+        files: The writer of the folder, `/config/cache` (platform/config_files.py).
         max_mb: The most megabytes the folder may hold after the clean-up (`cache.files_max_mb`).
     """
 
-    def __init__(self, folder: Path, max_mb: int) -> None:
-        self.folder = folder
+    def __init__(self, files: ConfigFiles, max_mb: int) -> None:
+        self._files = files
+        self.folder = files.root
         self._max_bytes = max_mb * _MEGABYTE
 
     def get(self, key: str) -> object | None:
@@ -48,11 +50,11 @@ class FileCache:
         """Stores a value JSON can hold; when it cannot be written, nothing happens."""
         content = json.dumps({"key": key, "value": value}, ensure_ascii=False, sort_keys=True)
         with contextlib.suppress(OSError):
-            write_atomic(self._path(key), content.encode("utf-8"))
+            self._files.write(self._name(key), content.encode("utf-8"))
 
     def delete(self, key: str) -> None:
         """Removes the entry, if there is one."""
-        self._path(key).unlink(missing_ok=True)
+        self._files.remove(self._name(key))
 
     def prune(self) -> int:
         """Removes the entries written longest ago until the folder is below its limit.
@@ -73,11 +75,15 @@ class FileCache:
             if total <= self._max_bytes:
                 break
             with contextlib.suppress(OSError):
-                path.unlink()
+                self._files.remove(self._files.relative(path), missing_ok=False)
                 removed += 1
             total -= size
         return removed
 
     def _path(self, key: str) -> Path:
+        return self.folder / self._name(key)
+
+    @staticmethod
+    def _name(key: str) -> PurePosixPath:
         digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
-        return self.folder / digest[:2] / f"{digest}{_SUFFIX}"
+        return PurePosixPath(digest[:2]) / f"{digest}{_SUFFIX}"

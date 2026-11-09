@@ -1,12 +1,36 @@
 """Ports of the backup module (BAK)."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import BinaryIO, Protocol
 
-from app.modules.backup.domain.archive import BackupInfo, Manifest, ManifestFile
+from app.modules.backup.domain.archive import (
+    ArchiveCheck,
+    ArchiveHeader,
+    BackupInfo,
+    Manifest,
+    ManifestFile,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveFile:
+    """An archive to download (module `transfer`).
+
+    Attributes:
+        name: Its name.
+        size: Its size in bytes.
+        modified: When it last changed.
+        read: Opens it positioned at `start`; the caller reads up to `end` and no further.
+    """
+
+    name: str
+    size: int
+    modified: datetime
+    read: Callable[[int, int | None], AbstractContextManager[BinaryIO]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +38,7 @@ class Snapshot:
     """A consistent copy of the data in a staging folder.
 
     Attributes:
-        folder: The staging folder; its content becomes `data/` in the archive.
+        folder: The staging folder; its content becomes `config/` in the archive.
         files: Every copied file with size and SHA-256, sorted by path.
         schemas: The schema version of every database.
     """
@@ -25,7 +49,7 @@ class Snapshot:
 
 
 class DataSource(Protocol):
-    """The program's data on /data (BAK-02)."""
+    """The program's data on /config (BAK-02)."""
 
     def snapshot(self) -> AbstractContextManager[Snapshot]:
         """Copies everything to back up into a staging folder, removed when the block ends.
@@ -40,7 +64,7 @@ class DataSource(Protocol):
         ...
 
     def current(self) -> tuple[str, ...]:
-        """Returns the paths a restore would replace or remove, below /data."""
+        """Returns the paths a restore would replace or remove, below /config."""
         ...
 
     def replace(self, folder: Path) -> None:
@@ -51,7 +75,7 @@ class DataSource(Protocol):
         ...
 
     def staging(self) -> AbstractContextManager[Path]:
-        """An empty folder on the data volume to restore into, removed when the block ends."""
+        """An empty folder on the config volume to restore into, removed when the block ends."""
         ...
 
     def recover(self) -> None:
@@ -60,15 +84,79 @@ class DataSource(Protocol):
 
 
 class ArchiveStore(Protocol):
-    """The archives in /storage/backups."""
+    """The archives in /data/backups, made on /config first and delivered there (the outbox)."""
 
     def write(self, name: str, manifest: Manifest, folder: Path) -> int:
-        """Writes an archive atomically and returns its size.
+        """Writes an archive atomically on /config, signed with this installation's key.
 
         Args:
             name: The file name.
-            manifest: Its manifest; `SHA256SUMS` is made from it.
-            folder: The files, as `data/` in the archive.
+            manifest: Its manifest; `SHA256SUMS` is made from it and signed.
+            folder: The files, as `config/` in the archive.
+
+        Returns:
+            Its size.
+        """
+        ...
+
+    def deliver(self, name: str) -> bool:
+        """Copies an archive written on /config to /data/backups and reads it back.
+
+        Returns:
+            Whether it is there now; `False` while /data cannot be reached: it waits.
+        """
+        ...
+
+    def deliver_waiting(self) -> tuple[str, ...]:
+        """Delivers every archive that waits; returns those delivered."""
+        ...
+
+    def waiting(self) -> tuple[str, ...]:
+        """The archives that wait on /config for the data volume."""
+        ...
+
+    def receive(self, stream: BinaryIO) -> str:
+        """Takes an archive from a stream into the inbox on /config, under its own name.
+
+        The name comes from its signed manifest, so that any file name of the upload works.
+
+        Returns:
+            The archive's name, for `restore`.
+
+        Raises:
+            BackupDamagedError: It is no readable archive, or its signature does not hold.
+        """
+        ...
+
+    def adopt(self, path: Path) -> str:
+        """Takes a complete file on /config, such as an upload, into the inbox by renaming it.
+
+        Returns:
+            The archive's name from its signed manifest, for `restore`.
+
+        Raises:
+            BackupDamagedError: It is no readable archive, or its signature does not hold.
+        """
+        ...
+
+    def download(self, name: str) -> ArchiveFile:
+        """The archive to download: from /data/backups, else its copy on /config.
+
+        Raises:
+            BackupNotFoundError: There is no archive of that name.
+        """
+        ...
+
+    def tidy_inbox(self, now: datetime) -> int:
+        """Removes archives a restore left in the inbox a day ago; returns how many."""
+        ...
+
+    def receive_from(self, path: Path) -> str:
+        """Takes an archive from a file in /data or an external folder into the inbox.
+
+        Raises:
+            PathNotAllowedError: The path lies outside the areas of the file arm.
+            BackupNotFoundError: There is no file at the path.
         """
         ...
 
@@ -77,27 +165,36 @@ class ArchiveStore(Protocol):
         ...
 
     def manifest(self, name: str) -> Manifest:
-        """Reads an archive's manifest.
+        """Reads an archive's manifest, after its signature was checked.
 
         Raises:
             BackupNotFoundError: There is no archive of this name.
-            BackupDamagedError: The archive cannot be read.
+            BackupDamagedError: The archive cannot be read, or its signature does not hold.
         """
         ...
 
-    def verify(self, name: str) -> tuple[int, tuple[str, ...]]:
-        """Checks every file against `SHA256SUMS` and the manifest.
-
-        Returns:
-            The number of files checked and the problems found.
-        """
-        ...
-
-    def extract(self, name: str, folder: Path) -> Manifest:
-        """Extracts the files of an archive into a folder and checks them on the way.
+    def header(self, name: str) -> ArchiveHeader:
+        """Reads an archive's manifest and the fingerprint of the key that signed it.
 
         Raises:
-            BackupDamagedError: A file does not match its checksum or would leave the folder.
+            BackupNotFoundError: There is no archive of this name.
+            BackupDamagedError: The archive cannot be read, or its signature does not hold.
+        """
+        ...
+
+    def verify(self, name: str) -> ArchiveCheck:
+        """Checks the signature and every file against `SHA256SUMS` and the manifest."""
+        ...
+
+    def extract(self, name: str, folder: Path) -> ArchiveHeader:
+        """Extracts the files of an archive into a folder and checks them on the way.
+
+        Returns:
+            The manifest and the signing key's fingerprint, read from the archive as extracted.
+
+        Raises:
+            BackupDamagedError: The signature does not hold, or a file does not match its
+                checksum or would leave the folder.
         """
         ...
 
@@ -106,7 +203,28 @@ class ArchiveStore(Protocol):
         ...
 
     def same_device(self) -> bool:
-        """Tells whether /storage/backups is on the same disk as /data (BAK-05)."""
+        """Tells whether /data/backups is on the same disk as /config (BAK-05)."""
+        ...
+
+    def ensure_space(self, size: int) -> None:
+        """Refuses a backup that needs `size` bytes on /config and does not fit beside the reserve.
+
+        Raises:
+            AdapterError: `config_volume_full`.
+        """
+        ...
+
+
+class OwnKey(Protocol):
+    """This installation's signing key, which every new archive is signed with (BAK-03)."""
+
+    @property
+    def from_secret(self) -> bool:
+        """The key comes from the Docker secret: with `strict`, another key's backup is refused."""
+        ...
+
+    def fingerprint(self) -> str:
+        """The fingerprint of its public key."""
         ...
 
 

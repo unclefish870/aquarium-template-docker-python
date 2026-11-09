@@ -19,17 +19,17 @@ from conftest import ROOT, Run
 def program(tmp_path: Path) -> AppPaths:
     """A copy of the program with `backup.encrypt: true` and the password as a Docker secret."""
     folder = tmp_path / "app"
-    for name in ("config", "data"):
+    for name in ("config", "reference"):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("*.sqlite"))
     shutil.copy(ROOT / "pyproject.toml", folder)
     (folder / ".git").mkdir()  # the dev container builds the reference database
     config = folder / "config" / "backend" / "app_config.yaml"
     text = config.read_text(encoding="utf-8")
     config.write_text(text.replace("encrypt: false", "encrypt: true"), encoding="utf-8")
-    for name in ("data", "storage", "secrets"):
+    for name in ("config", "data", "secrets"):
         (tmp_path / name).mkdir()
     (tmp_path / "secrets" / "backup_password").write_text("geheim\n", encoding="utf-8")
-    return AppPaths(folder, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
+    return AppPaths(folder, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
 
 
 def _run(paths: AppPaths, *argv: str) -> Run:

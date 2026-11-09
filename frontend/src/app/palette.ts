@@ -25,7 +25,7 @@ export function allowed(info: CommandInfo, admin: boolean): boolean {
   return info.level !== "admin" || admin;
 }
 
-/** The text key of a command, as the catalog names it: `edit preference` is `command.edit_preference`. */
+/** The text key of a command, as the catalog names it: `import setting` is `command.import_setting`. */
 export function commandText(info: CommandInfo): string {
   return `command.${info.command.replace(" ", "_")}.summary`;
 }
@@ -82,12 +82,19 @@ export function search(entries: readonly PaletteEntry[], query: string): Palette
   return fuse.search(words).map((found) => found.item);
 }
 
-/** The theme as three entries; the palette runs them at once, they take nothing but the choice. */
-export function themeEntries(t: Translate, choose: (theme: Theme) => void): PaletteEntry[] {
+/**
+ * The theme as three entries, each with its command line for the account; the palette runs them at once, they take
+ * nothing but the choice.
+ */
+export function themeEntries(
+  t: Translate,
+  account: string,
+  choose: (theme: Theme) => void,
+): PaletteEntry[] {
   return THEMES.map((theme) => ({
     id: `theme:${theme}`,
     label: t(`vue.theme.${theme}`),
-    detail: `${commands.editPreference.command} --theme ${theme}`,
+    detail: `${commands.set.command} ui.theme ${theme} --user ${account}`,
     run: () => choose(theme),
   }));
 }

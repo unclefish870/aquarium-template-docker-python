@@ -1,9 +1,9 @@
 """TinyDB for document-like program information that is mostly read, for example tool descriptions.
 
 Building block `tinydb` (DAT-07). Everything relational or written concurrently belongs in SQLite;
-working data never comes here (DAT-01). The program's documents live in /data/program.tinydb, and
+working data never comes here (DAT-01). The program's documents live in /config/program.tinydb, and
 only one way writes to them: the start, a migration or an administrator's command through the
-queue. The shipped ones are read straight from data/seed/reference.tinydb and never written
+queue. The shipped ones are read straight from reference/seed/reference.tinydb and never written
 (DAT-03). Every write replaces the file atomically, so a backup copies either the old or the new
 state, never half of one (BAK-02).
 """
@@ -19,7 +19,8 @@ from tinydb.storages import Storage
 
 from app.kernel.errors import AdapterError
 from app.platform import locks
-from app.platform.files import read_json_document, write_atomic
+from app.platform.config_files import ConfigFiles
+from app.platform.files import read_json_document
 
 
 class DocumentsError(AdapterError):
@@ -27,7 +28,7 @@ class DocumentsError(AdapterError):
 
 
 class AtomicJSONStorage(Storage):
-    """TinyDB's JSON format, written through `write_atomic` instead of in place.
+    """TinyDB's JSON format, written atomically through the config volume's writer, never in place.
 
     Args:
         path: The file; it is created on the first write.
@@ -51,8 +52,8 @@ class AtomicJSONStorage(Storage):
         if self._read_only:
             raise DocumentsError("documents_read_only", file=str(self._path))
         content = json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
-        try:
-            write_atomic(self._path, content.encode("utf-8"))
+        try:  # the file lies directly on the volume, `AppPaths.program_documents`
+            ConfigFiles(self._path.parent).write(self._path.name, content.encode("utf-8"))
         except OSError as error:
             raise DocumentsError("documents_unwritable", file=str(self._path)) from error
 

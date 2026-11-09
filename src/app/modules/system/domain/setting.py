@@ -102,11 +102,14 @@ class SettingsExport:
         file: The document.
         values: How many values it holds: every setting of every subject of the scopes.
         written: Whether it was written; `False` for a dry run.
+        waiting: It is written on /config but waits for the data volume, which cannot be reached
+            now; the worker delivers it later (the outbox).
     """
 
     file: Path
     values: int
     written: bool
+    waiting: bool = False
 
 
 @dataclass(frozen=True, slots=True)

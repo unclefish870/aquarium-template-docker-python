@@ -1,21 +1,15 @@
 <script setup lang="ts">
 // The own account (UI-08, SEC-09), for everyone: a new password after the current one, with its strength while one
 // types; the preferences theme and language, each the account's own choice or inherited from its role or the
-// program, with the way back to the inherited one, and the message of a change offers to undo it; two-factor sign-in
+// program, with the way back to the inherited one, and the message of a change offers to undo it; they are the
+// account's settings, shown and changed with `set <key> --user <itself>` at the version they were read at (UI-08,
+// FMT-07); two-factor sign-in
 // (block two-factor). A change of preferences reaches the other tabs at once (tabs.ts). Other browsers signed in
 // to the account are signed out by a new password, this one stays.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, reactive, ref, useId } from "vue";
-import {
-  confirmation,
-  editPassword,
-  editPreference,
-  editPreferenceRead,
-  type EditPreferenceInput,
-  keys,
-  type PreferencesReport,
-} from "../../api/generated";
+import { confirmation, editPassword, keys, set, setRead } from "../../api/generated";
 import { ApiError } from "../../api/http";
 import PasswordStrength from "../../components/PasswordStrength.vue";
 import TwoFactorCard from "../../two-factor/TwoFactorCard.vue"; // aquarium:block two-factor
@@ -23,10 +17,10 @@ import PageHeader from "../frame/PageHeader.vue";
 import { problem, useFeedback } from "../feedback";
 import { readAgain } from "../polling";
 import { sessionQuery, useTexts } from "../session";
-import { definitionQuery } from "../settings";
+import { definitionQuery, type Entry, storedHere } from "../settings";
 import { tellTabs } from "../tabs";
 
-type Preference = "theme" | "language";
+type Preference = "ui.theme" | "ui.language";
 
 const { t } = useTexts();
 const id = useId();
@@ -34,11 +28,15 @@ const feedback = useFeedback();
 const cache = useQueryCache();
 const session = useQuery(sessionQuery);
 const definition = useQuery(definitionQuery);
-const chosen = useQuery({
-  key: keys.editPreferenceRead({}),
-  query: ({ signal }) => editPreferenceRead({}, { signal }),
-});
 const account = computed(() => session.data.value?.account);
+const own = computed(() => ({ user: account.value?.name ?? "" }));
+const chosen = useQuery({
+  key: () => keys.setRead(own.value),
+  query: ({ signal }) => setRead(own.value, { signal }),
+  enabled: () => account.value !== undefined,
+});
+const entryOf = (key: Preference): Entry | undefined =>
+  chosen.data.value?.entries.find((entry) => entry.key === key);
 
 // The password: the current one confirms the account (SEC-09), then the new one replaces it.
 const password = reactive({ current: "", next: "", repeat: "" });
@@ -92,54 +90,44 @@ const languages = computed(() =>
 );
 
 async function reread(): Promise<void> {
-  await readAgain(cache, keys.editPreferenceRead({}), keys.session(), keys.texts());
+  await readAgain(cache, ["api", "set_read"], keys.session(), keys.texts());
   tellTabs({ kind: "preferences" });
 }
 
-async function prefer(change: EditPreferenceInput): Promise<void> {
+/** Stores the account's own choice, or with `null` removes it, so that its role's or the program's applies. */
+async function prefer(key: Preference, value: string | null): Promise<void> {
   busy.value = true;
-  // What was the account's own before the change: the undo sets that value again, or inherits again.
-  const ownBefore = chosen.data.value?.own ?? [];
   try {
-    const report: PreferencesReport = await editPreference(change);
-    const before = report.before;
-    if (report.changed) {
-      const undo = before === null ? undefined : () => takeBack(touched(change), ownBefore, before);
+    const report = await set(
+      { key, ...(value === null ? { reset: true } : { value }), ...own.value },
+      { ifMatch: chosen.data.value?.version },
+    );
+    const before = report.before[0];
+    if (report.changed && before !== undefined) {
+      const undo = () => takeBack(key, before, report.version);
       feedback.notify(t("vue.account.preferences_saved"), "success", undo);
     }
   } catch (error) {
-    feedback.notify(problem(error, t), "danger");
+    const changed = error instanceof ApiError && error.status === 412;
+    feedback.notify(changed ? t("vue.form.changed") : problem(error, t), changed ? "warning" : "danger");
   } finally {
     busy.value = false;
     await reread();
   }
 }
 
-/** The preferences a change sets or lets inherit. */
-function touched(change: EditPreferenceInput): Preference[] {
-  const named: Preference[] = (["theme", "language"] as const).filter((name) => change[name] !== undefined);
-  return change.inherit === undefined ? named : [...named, change.inherit];
-}
-
-/** Undoes a change of preferences, one call per preference, as `edit preference` takes them. */
-async function takeBack(
-  preferences: Preference[],
-  ownBefore: readonly string[],
-  before: NonNullable<PreferencesReport["before"]>,
-): Promise<string> {
+/** Undoes a change at the version it left: the own value before comes back, or none, so that it inherits again. */
+async function takeBack(key: Preference, before: Entry, version: number): Promise<string> {
   try {
-    for (const preference of preferences) {
-      await editPreference(
-        ownBefore.includes(preference) ? { [preference]: before[preference] } : { inherit: preference },
-      );
-    }
+    const value = storedHere(before, "user") ? { value: before.value } : { reset: true };
+    await set({ key, ...value, ...own.value }, { ifMatch: version });
   } finally {
     await reread();
   }
   return t("vue.account.preferences_undone");
 }
 
-const own = (preference: Preference) => chosen.data.value?.own.includes(preference) === true;
+const chose = (key: Preference) => entryOf(key)?.source === "user";
 
 // aquarium:begin block two-factor
 const refreshSession = () => readAgain(cache, keys.session());
@@ -227,29 +215,34 @@ const refreshSession = () => readAgain(cache, keys.session());
         <div class="card-body vstack gap-3">
           <BFormGroup
             v-for="item in [
-              { name: 'theme' as const, label: t('settings.label.ui.theme'), options: themes },
-              { name: 'language' as const, label: t('settings.label.ui.language'), options: languages },
+              { key: 'ui.theme' as const, name: 'theme', label: t('settings.label.ui.theme'), options: themes },
+              {
+                key: 'ui.language' as const,
+                name: 'language',
+                label: t('settings.label.ui.language'),
+                options: languages,
+              },
             ]"
-            :key="item.name"
+            :key="item.key"
             :label="item.label"
             :label-for="`${id}-${item.name}`"
-            :description="own(item.name) ? t('accounts.own') : t('accounts.inherited')"
+            :description="chose(item.key) ? t('accounts.own') : t('accounts.inherited')"
             class="mb-0"
           >
             <div class="d-flex flex-wrap gap-2">
               <BFormSelect
                 :id="`${id}-${item.name}`"
-                :model-value="chosen.data.value?.[item.name]"
+                :model-value="entryOf(item.key)?.value"
                 :options="item.options"
                 :disabled="busy || chosen.data.value === undefined"
                 class="flex-grow-1"
-                @update:model-value="prefer({ [item.name]: String($event) })"
+                @update:model-value="prefer(item.key, String($event))"
               />
               <BButton
-                v-if="own(item.name)"
+                v-if="chose(item.key)"
                 variant="outline-secondary"
                 :disabled="busy"
-                @click="prefer({ inherit: item.name })"
+                @click="prefer(item.key, null)"
               >
                 {{ t("vue.settings.to_inherited") }}
               </BButton>

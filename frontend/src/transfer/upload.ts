@@ -1,0 +1,178 @@
+// Uploads in pieces (module `transfer`): the one place that imports tus-js-client, loaded only when a file is
+// chosen, so that no page carries it before (a test keeps it the only import). A piece goes again after an error of
+// the line; after a reload the same file continues where it stopped, found by its fingerprint (name, type, size and
+// time of change). When the last piece is there, the server's purpose takes the file, and its answer is the result,
+// for example the name of an uploaded backup. Downloads need nothing here: they are links (`downloadAddress`).
+import type { Upload as TusUpload } from "tus-js-client";
+import { type Ref, ref } from "vue";
+import { csrfToken } from "../api/http";
+
+/** The largest piece of an upload in megabytes; the server takes as much (`transfer.chunk_mb`, a test compares). */
+export const PIECE_MB = 8;
+const PIECE = PIECE_MB * 1024 * 1024;
+// How long to wait before each new try of a piece after an error of the line.
+const RETRIES = [0, 1_000, 3_000, 5_000, 10_000, 20_000];
+
+/** Where an upload stands. */
+export type UploadPhase = "idle" | "running" | "paused" | "done" | "failed";
+
+/** What an upload needs. */
+export interface UploadOptions {
+  /** The purpose on the server, such as `backup`. */
+  purpose: string;
+  /** The name of the CSRF cookie. */
+  csrfCookie: string;
+  /** Where uploads are announced; the first setup has its own address. */
+  endpoint?: string;
+  /** Headers each request adds, such as the one-time code of the setup. */
+  headers?: () => Record<string, string>;
+}
+
+/** An upload and its state, for a component. */
+export interface UploadHandle {
+  phase: Ref<UploadPhase>;
+  /** Bytes sent and the whole size. */
+  sent: Ref<number>;
+  total: Ref<number>;
+  /** The server's message after a failure. */
+  error: Ref<string | null>;
+  /** What the purpose answered once the file was complete. */
+  result: Ref<Record<string, string> | null>;
+  /** The upload's ID on the server, once it is complete; the setup restores by it. */
+  id: Ref<string | null>;
+  /** Uploads a file; resolves with the result, or `null` when it failed or was cancelled. */
+  start: (file: File) => Promise<Record<string, string> | null>;
+  pause: () => Promise<void>;
+  resume: () => void;
+  cancel: () => Promise<void>;
+}
+
+/** The address of a download: a normal link, which the browser continues itself (`Range`). */
+export function downloadAddress(purpose: string, key: string): string {
+  const path = key.split("/").map(encodeURIComponent).join("/");
+  return `/api/v1/downloads/${encodeURIComponent(purpose)}/${path}`;
+}
+
+/** An upload to one purpose; every call of `start` begins a new one. */
+export function useUpload(options: UploadOptions): UploadHandle {
+  const phase = ref<UploadPhase>("idle");
+  const sent = ref(0);
+  const total = ref(0);
+  const error = ref<string | null>(null);
+  const result = ref<Record<string, string> | null>(null);
+  const id = ref<string | null>(null);
+  let current: TusUpload | null = null;
+  let settle: (value: Record<string, string> | null) => void = () => undefined;
+
+  const headers = (): Record<string, string> => ({
+    "X-CSRFToken": csrfToken(options.csrfCookie),
+    ...(options.headers?.() ?? {}),
+  });
+
+  async function start(file: File): Promise<Record<string, string> | null> {
+    const { Upload } = await import("tus-js-client");
+    phase.value = "running";
+    sent.value = 0;
+    total.value = file.size;
+    error.value = null;
+    result.value = null;
+    id.value = null;
+    const done = new Promise<Record<string, string> | null>((resolve) => {
+      settle = resolve;
+    });
+    const upload = new Upload(file, {
+      endpoint: options.endpoint ?? "/api/v1/uploads",
+      chunkSize: PIECE,
+      retryDelays: RETRIES,
+      metadata: { purpose: options.purpose, filename: file.name },
+      headers: headers(),
+      removeFingerprintOnSuccess: true,
+      onProgress: (bytes: number, size: number) => {
+        sent.value = bytes;
+        total.value = size;
+      },
+      onSuccess: () => {
+        void finish(upload);
+      },
+      onError: (failure: Error) => {
+        fail(failure);
+      },
+    });
+    current = upload;
+    const [previous] = await upload.findPreviousUploads();
+    if (previous !== undefined) {
+      upload.resumeFromPreviousUpload(previous);
+    }
+    upload.start();
+    return done;
+  }
+
+  async function finish(upload: TusUpload): Promise<void> {
+    try {
+      const response = await fetch(upload.url ?? "", {
+        headers: headers(),
+        credentials: "same-origin",
+      });
+      const body = (await response.json()) as {
+        upload?: string;
+        result?: Record<string, string> | null;
+      };
+      id.value = body.upload ?? null;
+      result.value = body.result ?? {};
+      sent.value = total.value;
+      phase.value = "done";
+      settle(result.value);
+    } catch (failure) {
+      fail(failure instanceof Error ? failure : new Error(String(failure)));
+    }
+  }
+
+  function fail(failure: Error): void {
+    error.value = serverMessage(failure) ?? failure.message;
+    phase.value = "failed";
+    current = null;
+    settle(null);
+  }
+
+  async function pause(): Promise<void> {
+    if (current !== null && phase.value === "running") {
+      phase.value = "paused";
+      await current.abort();
+    }
+  }
+
+  function resume(): void {
+    if (current !== null && phase.value === "paused") {
+      phase.value = "running";
+      current.start();
+    }
+  }
+
+  async function cancel(): Promise<void> {
+    const upload = current;
+    current = null;
+    phase.value = "idle";
+    sent.value = 0;
+    settle(null);
+    if (upload !== null) {
+      await upload.abort(true).catch(() => undefined); // the server forgets it, as does the browser
+    }
+  }
+
+  return { phase, sent, total, error, result, id, start, pause, resume, cancel };
+}
+
+/** The message of the server's error answer (`ErrorOutput`), if the failure carries one. */
+function serverMessage(failure: Error): string | null {
+  const response = (failure as { originalResponse?: { getBody: () => string } | null })
+    .originalResponse;
+  if (!response) {
+    return null;
+  }
+  try {
+    const body = JSON.parse(response.getBody()) as { error?: { message?: string } };
+    return body.error?.message ?? null;
+  } catch {
+    return null;
+  }
+}

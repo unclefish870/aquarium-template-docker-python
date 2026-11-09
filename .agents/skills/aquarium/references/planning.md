@@ -152,8 +152,8 @@ and each part follows its own kind.
 | `doc_languages` | languages of the program's documents (DOC-06): English only, English and German, or German only; the agent recommends English and German to a German-speaking user and advises against German only | preference |
 | `ui_languages` | languages of the program's interface (UI-15): English always, German as a second language if wanted | preference |
 | `building_blocks` | which building blocks the program needs (BLK-02, BLK-04); the base is always there (STK-03), and blocks that turn out unused go in the closing milestone | expert question |
-| `storage` | which working data the program processes and where they live (DAT-01, DAT-02): files under `/storage` (local volume or NAS share) or an external database (recommended PostgreSQL, the driver added by the agent); the internal data stay on the local `/data` volume | fact (where the data live today), expert question (the storage concept) |
-| `backup` | schedule, encryption, location of `/storage` (it holds the backups, BAK-05), and whether the program also backs up the working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
+| `working_data` | which working data the program processes and where they live (DAT-01, DAT-02): files under `/data` (local volume or NAS share) or an external database (recommended PostgreSQL, the driver added by the agent); the internal data stay on the local `/config` volume | fact (where the data live today), expert question (where they are kept) |
+| `backup` | schedule, encryption, location of `/data` (it holds the backups, BAK-05), and whether the program also backs up the working data (BAK-08); backup itself is always part of the program (BAK-01) | expert question; the available locations are a fact; backing up the working data explicit only |
 | `accessibility` | baseline (always) or WCAG 2.2 AA | expert question (baseline, unless the requirements name users who need more) |
 | `network_access` | this machine only / home network / internet | preference |
 | `password_setup` | how the first administrator account is set: in the browser with a one-time code from the container log, only with a command in the terminal, or by the first visitor; resetting by command is always possible | expert question (one-time code); "first visitor" explicit only, with its consequence named and an ADR |
@@ -173,7 +173,7 @@ and each part follows its own kind.
 | `reverse_proxy` | reachable beyond this machine | yes/no, which one | expert question (yes); an existing proxy is a fact |
 | `https` | reachable beyond this machine | yes/no | expert question (yes) |
 | `notifications` | the program has long-running jobs, schedules or backups | whether and how to notify (e-mail, ntfy, Gotify, Telegram and others); the user provides the service | preference (whether), fact (the service) |
-| `data_volume` | data grows with the input, or parallelism is considered | realistic data volume for streaming and benchmark; an estimate is enough | fact |
+| `data_amount` | data grows with the input, or parallelism is considered | realistic amount of data for streaming and benchmark; an estimate is enough | fact |
 | `conversion_path` | converting an existing program (PLN-17) | Aquarium into the existing repository, or the program into the template (CNV-01) | expert question (by the source material) |
 | `migration` | converting an existing program (PLN-17) | approval of the deviation report (CNV-03), migration path of user data (CNV-10) | preference (the user's approval; explicit only) |
 

@@ -138,8 +138,8 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     assert [child.name for child in supervisor.children] == ["web", "worker"]
     assert supervisor.emergency.normal == supervisor.workers == 3
     assert paths_from(supervisor.environ) == replace(paths, external={})
-    # One state file per data folder, so that two programs never read each other's state.
-    assert supervisor.state_file == state_path(paths.data)
+    # One state file per config volume, so that two programs never read each other's state.
+    assert supervisor.state_file == state_path(paths.config)
     assert (supervisor.facts.port, supervisor.facts.cores, supervisor.facts.quota) == (
         9123,
         3,
@@ -161,7 +161,7 @@ def test_a_short_lived_child_prepares_django_before_the_others_start(paths: AppP
     app = _program(paths)
     server, supervisors, children = _server(app)
     assert server(app, Terminal(), ()) == ExitCode.SUCCESS
-    assert not state_path(paths.data).exists()  # gone once serve ended
+    assert not state_path(paths.config).exists()  # gone once serve ended
     ((command, environ),) = children
     assert command == prepare_command() == [sys.executable, "-m", "app.processes", "prepare"]
     assert paths_from(environ) == replace(paths, external={})
@@ -213,13 +213,13 @@ def test_while_serve_starts_health_is_unhealthy(paths: AppPaths) -> None:
     assert isinstance(session, WebServer)
 
     def run_child(_command: Sequence[str], _environ: Mapping[str, str]) -> int:
-        seen.append(ServeProbe(state_path(paths.data)).healthy())
+        seen.append(ServeProbe(state_path(paths.config)).healthy())
         return ExitCode.VERSION
 
     server = WebServer(session.parts, FakeInterface(), run_child=run_child, port=9123)
     assert server(app, Terminal(), ()) == ExitCode.VERSION
     assert seen == [False]
-    assert not state_path(paths.data).exists()
+    assert not state_path(paths.config).exists()
 
 
 def test_sigterm_while_serve_waits_for_a_child_ends_the_child_too(tmp_path: Any) -> None:
@@ -264,6 +264,17 @@ def test_while_the_setup_is_open_the_code_is_logged_and_kept_for_the_workers(
     assert oct((paths.web / serve.SETUP_CODE).stat().st_mode)[-3:] == "640"
     forget_setup_code(app)
     assert read_setup_code(app) is None
+
+
+def test_the_code_names_the_backups_the_setup_offers_read_through_the_file_arm(
+    paths: AppPaths, events: pytest.LogCaptureFixture
+) -> None:
+    """`dir backup` counts them, so that another program's archive is not one of them (DAT-01)."""
+    app = _program(paths)
+    app.actions["backup"]()
+    (paths.backups / "other-2026-01-01T000000Z.tar.gz").write_bytes(b"not ours")
+    _serve(app)
+    assert logged(events, Event.WEB_SETUP_CODE)["backups"] == 1
 
 
 @pytest.mark.parametrize("mode", ["terminal", "first_visit"])
@@ -347,7 +358,7 @@ def test_the_children_find_the_paths_in_their_environment(paths: AppPaths) -> No
         app.paths, external={}
     )
     assert paths_from({}) == AppPaths.container()
-    assert json.loads(serve.paths_variable(app.paths))["data"] == str(paths.data)
+    assert json.loads(serve.paths_variable(app.paths))["config"] == str(paths.config)
 
 
 def test_the_program_itself_never_takes_its_paths_from_the_environment(paths: AppPaths) -> None:

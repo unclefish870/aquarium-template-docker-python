@@ -8,31 +8,38 @@ the public interface (ARC-04).
 """
 
 from app.modules.backup.application.ports.backup_ports import (
+    ArchiveFile,
     ArchiveStore,
     DataSource,
     Maintenance,
+    OwnKey,
     RunningJobs,
     Snapshot,
 )
-from app.modules.backup.application.use_cases.create_backup import CreateBackup
+from app.modules.backup.application.use_cases.create_backup import CreateBackup, DeliverBackups
 from app.modules.backup.application.use_cases.restore_backup import RestoreBackup
 from app.modules.backup.application.use_cases.show_backups import ListBackups, VerifyBackup
 from app.modules.backup.domain.archive import (
+    ArchiveCheck,
+    ArchiveHeader,
     BackupCheck,
     BackupDamagedError,
     BackupInfo,
     BackupList,
     BackupName,
     BackupNotFoundError,
+    BackupOtherKeyError,
     BackupReport,
     Manifest,
     ManifestFile,
     RestoreReport,
     VerifyReport,
 )
-from app.modules.backup.domain.retention import Keep
 
 __all__ = [
+    "ArchiveCheck",
+    "ArchiveFile",
+    "ArchiveHeader",
     "ArchiveStore",
     "BackupCheck",
     "BackupDamagedError",
@@ -40,14 +47,16 @@ __all__ = [
     "BackupList",
     "BackupName",
     "BackupNotFoundError",
+    "BackupOtherKeyError",
     "BackupReport",
     "CreateBackup",
     "DataSource",
-    "Keep",
+    "DeliverBackups",
     "ListBackups",
     "Maintenance",
     "Manifest",
     "ManifestFile",
+    "OwnKey",
     "RestoreBackup",
     "RestoreReport",
     "RunningJobs",

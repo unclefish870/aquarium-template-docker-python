@@ -1,8 +1,12 @@
-"""Adapter: backups as tar.gz archives in /storage/backups, optionally encrypted (BAK-03, BAK-07).
+"""Adapter: backups as tar.gz archives in /data/backups, optionally encrypted (BAK-03, BAK-07).
 
-An archive holds `manifest.json` first, then `SHA256SUMS`, then the files below `data/`, so that it
-can be checked without the program: `tar -xzf <archive> && sha256sum -c SHA256SUMS`. Archives are
-written and read as streams, which lets the encryption wrap them.
+An archive holds `manifest.json` first, then `SHA256SUMS` (of `manifest.json` and of every file),
+its Ed25519 signature `SHA256SUMS.sig` and the public key `backup_signing.pub`, then the files below
+`config/`, so that it can be checked without the program: `tar -xzf <archive>`, then
+`openssl pkeyutl -verify -pubin -inkey backup_signing.pub -rawin -in SHA256SUMS -sigfile
+SHA256SUMS.sig` and `sha256sum -c SHA256SUMS`. Every read checks the signature; whose key signed,
+the fingerprint tells, and the restore decides whether to trust it. Archives are written and read
+as streams, which lets the encryption wrap them; an encrypted archive is signed inside.
 
 `verify` reads the whole archive, which may take long for gigabytes; its result goes to the file
 cache (platform/file_cache.py) under the archive's name, size, modification time and inode, so
@@ -13,19 +17,27 @@ every file while it extracts.
 
 import hashlib
 import io
-import json
 import os
+import secrets
 import tarfile
 import zlib
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import IO, Protocol
+from typing import IO, BinaryIO, Protocol
 
 from app.kernel.errors import AdapterError, AppError, ConfigError
+from app.kernel.files import FileArea, FileInfo, FileMissingError
+from app.modules.backup.application.ports.backup_ports import ArchiveFile
 from app.modules.backup.domain.archive import (
     ENCRYPTED_SUFFIX,
+    MANIFEST,
+    PUBLIC_KEY,
+    SIGNATURE,
+    SUMS,
+    ArchiveCheck,
+    ArchiveHeader,
     BackupCheck,
     BackupDamagedError,
     BackupInfo,
@@ -35,11 +47,20 @@ from app.modules.backup.domain.archive import (
     ManifestFile,
     safe_path,
 )
-from app.platform import system
+from app.platform import signing, system
+from app.platform.config_files import ConfigFiles
+from app.platform.file_arm import locate
 from app.platform.file_cache import FileCache
-from app.platform.files import atomic_file, parse_json
+from app.platform.files import parse_json
+from app.platform.outbox import Outbox
 
 _CHUNK = 1 << 20
+# How long an archive taken into the inbox waits for its restore.
+_INBOX_KEPT = 24 * 3600
+# How every plain archive begins; an encrypted one does not (BAK-07).
+_GZIP = b"\x1f\x8b"
+# Where a restore fetches an archive from /data to before it extracts it (BAK-04).
+INBOX = "inbox"
 # What a broken archive raises while it is read.
 _BROKEN = (tarfile.TarError, EOFError, zlib.error, OSError, UnicodeDecodeError)
 
@@ -64,6 +85,18 @@ class Reader(Protocol):
         ...
 
 
+class Signer(Protocol):
+    """Signs the checksums of every new archive (platform/signing.py)."""
+
+    def sign(self, data: bytes) -> tuple[bytes, bytes]:
+        """Returns the signature of `data` and the public key as PEM."""
+        ...
+
+    def fingerprint(self) -> str:
+        """The fingerprint of its public key, to tell another key's archives in the list."""
+        ...
+
+
 class StreamCipher(Protocol):
     """Encrypts and decrypts archive streams (building block `backup-encryption`)."""
 
@@ -81,93 +114,211 @@ class StreamCipher(Protocol):
 
 
 class TarArchiveStore:
-    """The archives of one program in the backup folder.
+    """The archives of one program: made in the outbox on /config, kept in /data/backups.
+
+    An archive is written whole and signed in `/config/outbox/backups/`, then the file arm
+    delivers it to `/data/backups` and reads it back (platform/outbox.py); one delivered archive
+    stays on /config as the local copy. The archive on /data is the one that counts: `verify`
+    checks it, because it is what is left when /config is lost, and a restore fetches it into
+    `/config/inbox/` first, so that it never extracts from a share that may go away meanwhile.
+    The local copy is read only while the archive is not on /data: it waits, or /data is away.
 
     Args:
-        folder: The backup folder, /storage/backups.
-        data: The data volume, for the same-disk warning.
+        outbox: The outbox of the backups, with `/data/backups` as its target.
+        config: The writer of the config volume, which a restore extracts into; its folder for
+            the same-disk warning.
         program: The program's name; archives of other programs are ignored.
         cipher: Encrypts archives whose name ends in `.enc`; `None` without the block.
+        signer: Signs every new archive.
         checks: Keeps the result of each check; `None` keeps none.
         now: The current time, for the time of a check.
+        shown: The backup folder as messages name it, `/data/backups`.
+        areas: The areas of the file arm by their folder, for `restore --from`.
     """
 
     def __init__(  # noqa: PLR0913 - the parts of the store
         self,
-        folder: Path,
-        data: Path,
+        outbox: Outbox,
+        config: ConfigFiles,
         program: str,
         cipher: StreamCipher | None = None,
         *,
+        signer: Signer,
         checks: FileCache | None = None,
         now: Callable[[], datetime] | None = None,
+        shown: Path,
+        areas: Mapping[Path, FileArea] | None = None,
     ) -> None:
-        self._folder = folder
-        self._data = data
+        self._outbox = outbox
+        self._shelf = outbox.target
+        self._files = config
+        self._config = config.root
         self._program = program
         self._cipher = cipher
+        self._signer = signer
         self._checks = checks
         self._now = now
+        self._shown = shown
+        self._areas = areas or {}
 
     def write(self, name: str, manifest: Manifest, folder: Path) -> int:
-        """Writes the archive under a temporary name and renames it when it is complete."""
-        target = self._folder / name
-        if target.exists():
+        """Writes the archive in the outbox under a temporary name, renamed when complete."""
+        if self._on_shelf(name) is not None:
             raise AdapterError("backup_exists", name=name)
         try:
-            with atomic_file(target, exclusive=True) as raw:
+            with self._outbox.writing(name) as raw:
                 stream = self._encrypting(name, raw)
-                _write_tar(stream, manifest, folder)
+                _write_tar(stream, manifest, folder, self._signer)
                 stream.close()
-            return target.stat().st_size
         except FileExistsError as error:
             raise AdapterError("backup_exists", name=name) from error
         except OSError as error:
-            raise AdapterError("backup_unwritable", folder=str(self._folder)) from error
+            raise AdapterError("backup_unwritable", folder=str(self._config)) from error
+        local = self._outbox.local(name)
+        return local.stat().st_size if local is not None else 0
+
+    def deliver(self, name: str) -> bool:
+        """Copies the archive to /data/backups and reads it back; `False` while it waits."""
+        return self._outbox.deliver(name)
+
+    def deliver_waiting(self) -> tuple[str, ...]:
+        """Delivers every archive that waits on /config."""
+        return self._outbox.deliver_waiting()
+
+    def waiting(self) -> tuple[str, ...]:
+        """The archives that wait on /config for the data volume."""
+        return tuple(n for n in self._outbox.waiting() if BackupName.parse(n, self._program))
+
+    def receive(self, stream: BinaryIO) -> str:
+        """Takes an archive from a stream into the inbox, named after its signed manifest."""
+        inbox = self._files.below(INBOX)
+        part = f".receiving-{secrets.token_hex(4)}"
+        try:
+            with inbox.writing(part, exclusive=True) as target:
+                while chunk := stream.read(_CHUNK):
+                    target.write(chunk)
+        except OSError as error:  # writing on /config failed, a full disk
+            inbox.remove(part)
+            raise AdapterError("restore_failed", detail=str(error)) from error
+        try:
+            name = self._named(inbox.path(part))
+            inbox.move(part, name)
+        except BaseException:
+            inbox.remove(part)
+            raise
+        return name
+
+    def adopt(self, path: Path) -> str:
+        """Takes a complete file on /config into the inbox by renaming it, named as `receive`."""
+        name = self._named(path)
+        self._files.move(self._files.relative(path), f"{INBOX}/{name}")
+        return name
+
+    def download(self, name: str) -> ArchiveFile:
+        """The archive on /data/backups through the file arm, else its local copy on /config."""
+        if BackupName.parse(name, self._program) is None:
+            raise BackupNotFoundError("backup_not_found", name=name)
+        found = self._on_shelf(name)
+        if found is not None and not found.folder:
+            shelf = self._shelf
+            return ArchiveFile(
+                name,
+                found.size,
+                found.modified,
+                lambda start, end: shelf.read(name, start=start, end=end),
+            )
+        local = self._outbox.local(name)
+        if local is None:
+            raise BackupNotFoundError("backup_not_found", name=name)
+        status = local.stat()
+        modified = datetime.fromtimestamp(status.st_mtime).astimezone()
+        return ArchiveFile(
+            name, status.st_size, modified, lambda start, _end: _opened_at(local, start)
+        )
+
+    def _named(self, path: Path) -> str:
+        """The name of the archive in a file on /config, from its signed manifest."""
+        with path.open("rb") as raw:
+            encrypted = raw.read(len(_GZIP)) != _GZIP  # not a plain tar.gz: encrypted
+        suffix = ENCRYPTED_SUFFIX if encrypted else ""
+        with path.open("rb") as raw, self._tar(raw, encrypted) as members:
+            manifest = _header(members).manifest
+        name = str(BackupName(manifest.program, manifest.version, manifest.created, encrypted))
+        if not name.endswith(suffix):  # pragma: no cover - BackupName adds it
+            raise BackupDamagedError("backup_damaged", detail=name)
+        return name
+
+    def tidy_inbox(self, now: datetime) -> int:
+        """Removes what a restore left in the inbox a day ago: a preview, a stopped restore.
+
+        Returns:
+            How many files it removed.
+        """
+        inbox = self._files.below(INBOX)
+        removed = 0
+        for path in inbox.root.glob("*") if inbox.root.is_dir() else ():
+            if path.is_file() and now.timestamp() - path.stat().st_mtime > _INBOX_KEPT:
+                inbox.remove(path.name)
+                removed += 1
+        return removed
+
+    def receive_from(self, path: Path) -> str:
+        """Takes an archive from a file in an area of the file arm into the inbox."""
+        _, area, relative = locate(self._areas, path)
+        try:
+            with area.read(relative) as stream:
+                return self.receive(stream)
+        except FileMissingError as error:
+            raise BackupNotFoundError("backup_not_found", name=str(path)) from error
 
     def list(self) -> tuple[BackupInfo, ...]:
-        """Returns the program's archives, newest first."""
+        """Returns the program's archives on /data and those waiting on /config, newest first.
+
+        Without the data volume only the local ones are listed: the health check tells it is away.
+        """
+        own = self._own()
+        found: dict[str, BackupInfo] = {}
         try:
-            entries = list(self._folder.iterdir())
-        except OSError as error:
-            raise AdapterError("backup_unreadable", path=str(self._folder)) from error
-        found = []
-        for path in entries:
-            name = BackupName.parse(path.name, self._program)
-            if name is not None and path.is_file():
-                info = path.stat()
-                found.append(
-                    BackupInfo(
-                        path.name,
-                        name.created,
-                        name.version,
-                        info.st_size,
-                        name.encrypted,
-                        self._checked(path, info),
-                    )
-                )
-        return tuple(sorted(found, key=lambda info: (info.created, info.name), reverse=True))
+            shelf = [e for e in self._shelf.children() if not e.folder]
+        except AdapterError, FileMissingError:
+            shelf = []
+        for entry in shelf:
+            info = self._info(entry.path.name, entry.size, entry.modified, own, waiting=False)
+            if info is not None:
+                found[info.name] = info
+        for name in (*self._outbox.sent(), *self._outbox.waiting()):
+            local = self._outbox.local(name)
+            if name in found or local is None:
+                continue
+            status = local.stat()
+            modified = datetime.fromtimestamp(status.st_mtime).astimezone()
+            waiting = name in self._outbox.waiting()
+            info = self._info(name, status.st_size, modified, own, waiting=waiting)
+            if info is not None:
+                found[name] = info
+        return tuple(sorted(found.values(), key=lambda i: (i.created, i.name), reverse=True))
 
     def manifest(self, name: str) -> Manifest:
-        """Reads only the manifest, the archive's first member."""
-        with self._members(name) as members:
-            return _manifest(members)
+        """Reads the manifest, after the signature of the first members was checked."""
+        return self.header(name).manifest
 
-    def verify(self, name: str) -> tuple[int, tuple[str, ...]]:
-        """Reads every member and compares it with `SHA256SUMS` and the manifest.
+    def header(self, name: str) -> ArchiveHeader:
+        """Reads only the first members: the manifest, the checksums and their signature."""
+        with self._members(name) as members:
+            return _header(members)
+
+    def verify(self, name: str) -> ArchiveCheck:
+        """Reads every member and compares it with `SHA256SUMS`, its signature and the manifest.
 
         The result is kept for the archive as it was when the check began.
         """
-        path = self._folder / name
-        try:
-            before = path.stat()
-        except OSError:
-            before = None
+        before = self._status(name)
         problems: list[str] = []
         files = 0
+        signer = None
         try:
             with self._members(name) as members:
-                files = _check(members, problems)
+                files, signer = _check(members, problems)
         except BackupDamagedError as error:
             problems.append(f"{name}: {error.params.get('detail', 'damaged')}")
         if before is not None and self._checks is not None and self._now is not None:
@@ -176,53 +327,146 @@ class TarArchiveStore:
                 "sound": not problems,
                 "files": files,
                 "problems": len(problems),
+                "signer": signer if not problems else None,
             }
-            self._checks.set(_check_key(path, before), check)
-        return files, tuple(problems)
+            self._checks.set(_check_key(name, *before), check)
+        return ArchiveCheck(files, tuple(problems), signer if not problems else None)
 
-    def _checked(self, path: Path, info: os.stat_result) -> BackupCheck | None:
+    def extract(self, name: str, folder: Path) -> ArchiveHeader:
+        """Extracts the files and checks each against the signed manifest; any mismatch stops it.
+
+        An archive only on /data is fetched into the inbox on /config first. The signature is
+        checked again: the archive may have changed since `verify`.
+        """
+        with self._fetched(name), self._members(name) as members:
+            header = _header(members)
+            expected = {f"config/{f.path}": f for f in header.manifest.files}
+            for member, content in members:
+                entry = expected.pop(member.name, None)
+                if entry is None or not safe_path(entry.path) or not member.isfile():
+                    raise BackupDamagedError("backup_damaged", detail=member.name)
+                _extract(member, content, entry, self._files.below(self._files.relative(folder)))
+            if expected:
+                raise BackupDamagedError("backup_damaged", detail=f"{min(expected)} missing")
+        return header
+
+    def delete(self, name: str) -> None:
+        """Removes an archive from /data/backups and its local copy."""
+        try:
+            self._shelf.delete(name)
+        except AdapterError as error:
+            raise AdapterError("backup_unwritable", folder=str(self._shown)) from error
+        self._outbox.discard(name)
+
+    def ensure_space(self, size: int) -> None:
+        """Refuses a backup of `size` bytes that does not fit on /config beside the reserve.
+
+        Raises:
+            AdapterError: `config_volume_full`, with the bytes needed and free.
+        """
+        self._files.ensure_space(size)
+
+    def same_device(self) -> bool:
+        """Compares the devices of /data/backups and /config."""
+        return system.same_device(self._shown, self._config)
+
+    def _info(
+        self, name: str, size: int, modified: datetime, own: str | None, *, waiting: bool
+    ) -> BackupInfo | None:
+        parsed = BackupName.parse(name, self._program)
+        if parsed is None:
+            return None
+        return BackupInfo(
+            name,
+            parsed.created,
+            parsed.version,
+            size,
+            parsed.encrypted,
+            self._checked(name, size, modified, own),
+            waiting=waiting,
+        )
+
+    def _on_shelf(self, name: str) -> FileInfo | None:
+        try:
+            return self._shelf.info(name)
+        except AdapterError, FileMissingError:
+            return None
+
+    def _status(self, name: str) -> tuple[int, datetime] | None:
+        """Size and modification time of the archive that counts: on /data, else the local one."""
+        found = self._on_shelf(name)
+        if found is not None:
+            return found.size, found.modified
+        local = self._outbox.local(name)
+        if local is None:
+            return None
+        status = local.stat()
+        return status.st_size, datetime.fromtimestamp(status.st_mtime).astimezone()
+
+    def _own(self) -> str | None:
+        """This installation's fingerprint; `None` while its key cannot be read."""
+        try:
+            return self._signer.fingerprint()
+        except AppError:
+            return None
+
+    def _checked(
+        self, name: str, size: int, modified: datetime, own: str | None
+    ) -> BackupCheck | None:
         """The last check of the archive as it is now, from the cache; `None` without one."""
         if self._checks is None:
             return None
-        found = self._checks.get(_check_key(path, info))
+        found = self._checks.get(_check_key(name, size, modified))
         if not isinstance(found, dict):
             return None
         try:  # a damaged entry is no check
+            signer = found.get("signer")
             return BackupCheck(
                 datetime.fromisoformat(str(found["at"])),
                 bool(found["sound"]),
                 int(found["files"]),
                 int(found["problems"]),
+                other_key=isinstance(signer, str) and own is not None and signer != own,
             )
         except KeyError, TypeError, ValueError:
             return None
 
-    def extract(self, name: str, folder: Path) -> Manifest:
-        """Extracts the files and checks each against the manifest; any mismatch stops it."""
-        with self._members(name) as members:
-            manifest = _manifest(members)
-            expected = {f"data/{f.path}": f for f in manifest.files}
-            for member, content in members:
-                if member.name == "SHA256SUMS":
-                    continue
-                entry = expected.pop(member.name, None)
-                if entry is None or not safe_path(entry.path) or not member.isfile():
-                    raise BackupDamagedError("backup_damaged", detail=member.name)
-                _extract(member, content, entry, folder / entry.path)
-            if expected:
-                raise BackupDamagedError("backup_damaged", detail=f"{min(expected)} missing")
-        return manifest
+    def _inbox(self, name: str) -> Path | None:
+        path = self._files.path(f"{INBOX}/{name}")
+        return path if path.is_file() and not path.is_symlink() else None
 
-    def delete(self, name: str) -> None:
-        """Removes an archive."""
+    @contextmanager
+    def _fetched(self, name: str) -> Iterator[None]:
+        """The archive on /config while the block runs: fetched from /data into the inbox.
+
+        Without it on /data (waiting, or /data away) the local copy in the outbox is read.
+        """
+        if BackupName.parse(name, self._program) is None:
+            raise BackupNotFoundError("backup_not_found", name=name)
+        inbox = self._files.below(INBOX)
+        if self._inbox(name) is not None:  # taken in by `receive`: gone once restored
+            try:
+                yield
+            finally:
+                inbox.remove(name)
+            return
+        if self._on_shelf(name) is None:
+            yield  # only the local copy: `_raw` reads it
+            return
         try:
-            (self._folder / name).unlink(missing_ok=True)
-        except OSError as error:
-            raise AdapterError("backup_unwritable", folder=str(self._folder)) from error
-
-    def same_device(self) -> bool:
-        """Compares the devices of /storage/backups and /data."""
-        return system.same_device(self._folder, self._data)
+            with self._shelf.read(name) as source, inbox.writing(name, exclusive=True) as target:
+                while chunk := source.read(_CHUNK):
+                    target.write(chunk)
+        except (AdapterError, FileMissingError) as error:  # the share failed
+            inbox.remove(name)
+            raise AdapterError("backup_unreadable", path=str(self._shown / name)) from error
+        except OSError as error:  # writing on /config failed, a full disk: not the archive's fault
+            inbox.remove(name)
+            raise AdapterError("restore_failed", detail=str(error)) from error
+        try:
+            yield
+        finally:
+            inbox.remove(name)
 
     def _encrypting(self, name: str, raw: IO[bytes]) -> Writer:
         if not name.endswith(ENCRYPTED_SUFFIX):
@@ -233,45 +477,82 @@ class TarArchiveStore:
 
     @contextmanager
     def _members(self, name: str) -> Iterator[Iterator[tuple[tarfile.TarInfo, IO[bytes]]]]:
-        """The archive's regular files with their content, in order, read as one stream."""
-        path = self._folder / name
-        if BackupName.parse(name, self._program) is None or not path.is_file():
+        """The archive's regular files with their content, in order, read as one stream.
+
+        From the copy on /config when there is one, else from /data through the file arm.
+        """
+        if BackupName.parse(name, self._program) is None:
             raise BackupNotFoundError("backup_not_found", name=name)
+        with self._raw(name) as raw, self._tar(raw, name.endswith(ENCRYPTED_SUFFIX)) as members:
+            yield members
+
+    @contextmanager
+    def _tar(
+        self, raw: IO[bytes], encrypted: bool
+    ) -> Iterator[Iterator[tuple[tarfile.TarInfo, IO[bytes]]]]:
+        """The regular files of an archive stream, decrypted when it is encrypted."""
         try:
-            with path.open("rb") as raw:
-                stream = self._decrypting(name, raw)
-                with tarfile.open(fileobj=stream, mode="r|gz") as tar:  # type: ignore[call-overload]
-                    yield _files(tar)
+            stream = self._decrypting(encrypted, raw)
+            with tarfile.open(fileobj=stream, mode="r|gz") as tar:  # type: ignore[call-overload]
+                yield _files(tar)
         except AppError:
             raise
         except _BROKEN as error:
-            raise BackupDamagedError("backup_damaged", detail=str(error) or name) from error
+            raise BackupDamagedError("backup_damaged", detail=str(error) or "archive") from error
 
-    def _decrypting(self, name: str, raw: IO[bytes]) -> Reader:
-        if not name.endswith(ENCRYPTED_SUFFIX):
+    @contextmanager
+    def _raw(self, name: str) -> Iterator[IO[bytes]]:
+        """The archive that counts: fetched to the inbox, on /data, else the local copy."""
+        with ExitStack() as stack:
+            fetched = self._inbox(name)
+            if fetched is not None:
+                yield stack.enter_context(fetched.open("rb"))
+                return
+            try:
+                raw: IO[bytes] = stack.enter_context(self._shelf.read(name))
+            except AdapterError, FileMissingError:
+                local = self._outbox.local(name)
+                if local is None:
+                    raise BackupNotFoundError("backup_not_found", name=name) from None
+                raw = stack.enter_context(local.open("rb"))
+            yield raw
+
+    def _decrypting(self, encrypted: bool, raw: IO[bytes]) -> Reader:
+        if not encrypted:
             return raw
         if self._cipher is None:
             raise ConfigError("backup_password_missing")
         return self._cipher.reader(raw)
 
 
-def _write_tar(stream: Writer, manifest: Manifest, folder: Path) -> None:
-    with tarfile.open(fileobj=stream, mode="w|gz") as tar:  # type: ignore[call-overload]
-        _add(tar, "manifest.json", json.dumps(manifest.document(), indent=2) + "\n")
-        _add(tar, "SHA256SUMS", manifest.sha256sums())
+def _write_tar(stream: Writer, manifest: Manifest, folder: Path, signer: Signer) -> None:
+    text = manifest.text()
+    sums = manifest.sha256sums(text).encode("utf-8")
+    signature, public = signer.sign(sums)
+    with tarfile.open(  # type: ignore[call-overload]  # not /config: the outbox's stream
+        fileobj=stream, mode="w|gz"
+    ) as tar:
+        _add(tar, MANIFEST, text)
+        _add(tar, SUMS, sums)
+        _add(tar, SIGNATURE, signature)
+        _add(tar, PUBLIC_KEY, public)
         for file in manifest.files:
-            tar.add(folder / file.path, arcname=f"data/{file.path}", recursive=False)
+            tar.add(folder / file.path, arcname=f"config/{file.path}", recursive=False)
 
 
-def _check(members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]], problems: list[str]) -> int:
-    """Compares every member with the manifest and SHA256SUMS; returns how many were checked."""
-    manifest = _manifest(members)
-    sums = next(members, None)
-    if sums is None or sums[0].name != "SHA256SUMS":
-        problems.append("SHA256SUMS: missing")
-    elif sums[1].read().decode() != manifest.sha256sums():
-        problems.append("SHA256SUMS: does not match manifest.json")
-    expected = {f"data/{f.path}": f for f in manifest.files}
+def _check(
+    members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]], problems: list[str]
+) -> tuple[int, str | None]:
+    """Compares every member with the signed SHA256SUMS and the manifest.
+
+    A broken signature does not stop the check, so that it tells whether the files are intact.
+
+    Returns:
+        How many files were checked, and the fingerprint of the signing key if it signed.
+    """
+    manifest, raw = _read_manifest(members)
+    signer = _signed(members, manifest, raw, problems)
+    expected = {f"config/{f.path}": f for f in manifest.files}
     checked = 0
     for member, content in members:
         problem = _mismatch(member, content, expected.pop(member.name, None))
@@ -279,7 +560,7 @@ def _check(members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]], problems: list[
         if problem:
             problems.append(f"{member.name}: {problem}")
     problems += [f"{missing}: missing" for missing in sorted(expected)]
-    return checked
+    return checked, signer
 
 
 def _files(tar: tarfile.TarFile) -> Iterator[tuple[tarfile.TarInfo, IO[bytes]]]:
@@ -290,15 +571,71 @@ def _files(tar: tarfile.TarFile) -> Iterator[tuple[tarfile.TarInfo, IO[bytes]]]:
         yield member, content
 
 
-def _manifest(members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]]) -> Manifest:
-    first = next(members, None)
-    if first is None or first[0].name != "manifest.json":
-        raise BackupDamagedError("backup_damaged", detail="manifest.json missing")
+def _header(members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]]) -> ArchiveHeader:
+    """Reads the first members; any problem with them or their signature stops the reading.
+
+    Raises:
+        BackupDamagedError: A member is missing, or the checksums or signature do not match.
+    """
+    manifest, raw = _read_manifest(members)
+    problems: list[str] = []
+    signer = _signed(members, manifest, raw, problems)
+    if problems or signer is None:
+        raise BackupDamagedError("backup_damaged", detail=problems[0] if problems else SIGNATURE)
+    return ArchiveHeader(manifest, signer)
+
+
+def _read_manifest(members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]]) -> tuple[Manifest, bytes]:
+    raw = _next(members, MANIFEST)
     try:
-        document = parse_json(first[1].read().decode("utf-8"))
+        document = parse_json(raw.decode("utf-8"))
     except ValueError as error:
-        raise BackupDamagedError("backup_damaged", detail="manifest.json") from error
-    return Manifest.from_document(document)
+        raise BackupDamagedError("backup_damaged", detail=MANIFEST) from error
+    return Manifest.from_document(document), raw
+
+
+def _signed(
+    members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]],
+    manifest: Manifest,
+    raw: bytes,
+    problems: list[str],
+) -> str | None:
+    """Reads SHA256SUMS, its signature and the public key; notes a mismatch.
+
+    Returns:
+        The fingerprint of the key that signed, `None` when the signature does not hold.
+
+    Raises:
+        BackupDamagedError: One of them is missing.
+    """
+    sums = _next(members, SUMS)
+    if sums.decode("utf-8", "replace") != manifest.sha256sums(raw):
+        problems.append(f"{SUMS}: does not match {MANIFEST}")
+    signature = _next(members, SIGNATURE)
+    public = _next(members, PUBLIC_KEY)
+    try:
+        return signing.checked(public, signature, sums)
+    except ValueError as error:
+        problems.append(f"{SIGNATURE}: {error}")
+        return None
+
+
+# The first members are small; a crafted archive never makes the program read a large one whole.
+_HEADER_LIMIT = 64 << 20
+
+
+def _next(members: Iterator[tuple[tarfile.TarInfo, IO[bytes]]], name: str) -> bytes:
+    """The content of the next member, which must have this name.
+
+    Raises:
+        BackupDamagedError: The next member has another name or is too large.
+    """
+    member = next(members, None)
+    if member is None or member[0].name != name:
+        raise BackupDamagedError("backup_damaged", detail=f"{name} missing")
+    if member[0].size > _HEADER_LIMIT:
+        raise BackupDamagedError("backup_damaged", detail=f"{name} too large")
+    return member[1].read()
 
 
 def _mismatch(member: tarfile.TarInfo, content: IO[bytes], entry: ManifestFile | None) -> str:
@@ -317,25 +654,24 @@ def _mismatch(member: tarfile.TarInfo, content: IO[bytes], entry: ManifestFile |
 
 
 def _extract(
-    member: tarfile.TarInfo, content: IO[bytes], entry: ManifestFile, target: Path
+    member: tarfile.TarInfo, content: IO[bytes], entry: ManifestFile, folder: ConfigFiles
 ) -> None:
+    """Writes one file into the restore's folder on the config volume, never over another."""
     digest = hashlib.sha256()
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("xb") as file:
+        with folder.writing(entry.path, exclusive=True, size=entry.size) as file:
             while chunk := content.read(_CHUNK):
                 digest.update(chunk)
                 file.write(chunk)
-        Path(target).chmod(0o660)
-        os.utime(target, (member.mtime, member.mtime))
+        target = folder.path(entry.path)
+        os.utime(target, (member.mtime, member.mtime), follow_symlinks=False)
     except OSError as error:  # writing failed, for example a full disk: not the archive's fault
         raise AdapterError("restore_failed", detail=str(error)) from error
     if target.stat().st_size != entry.size or digest.hexdigest() != entry.sha256:
         raise BackupDamagedError("backup_damaged", detail=entry.path)
 
 
-def _add(tar: tarfile.TarFile, name: str, text: str) -> None:
-    data = text.encode("utf-8")
+def _add(tar: tarfile.TarFile, name: str, data: bytes) -> None:
     info = tarfile.TarInfo(name)
     info.size = len(data)
     info.mode = 0o640
@@ -355,6 +691,15 @@ class _Plain:
         self._raw.flush()
 
 
-def _check_key(path: Path, info: os.stat_result) -> str:
-    """The archive as it is: another size, time or file is another archive."""
-    return f"backup-check:{path.name}:{info.st_size}:{info.st_mtime_ns}:{info.st_ino}"
+def _check_key(name: str, size: int, modified: datetime) -> str:
+    """The archive as it is: another size or time is another archive."""
+    return f"backup-check:{name}:{size}:{modified.timestamp():.6f}"
+
+
+@contextmanager
+def _opened_at(path: Path, start: int) -> Iterator[BinaryIO]:
+    """A local archive opened at `start`, never through a symbolic link."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as file:
+        file.seek(start)
+        yield file

@@ -1,4 +1,4 @@
-"""Adapter: the schedules in the program database, through Django's ORM (DAT-16)."""
+"""Adapter: the schedules in the core database, through Django's ORM (DAT-16)."""
 
 from collections.abc import Callable
 from datetime import datetime

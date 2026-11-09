@@ -85,7 +85,7 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     DAT-10, DAT-16)
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
-20. Internal data on the local `/data` volume, working data outside (`/storage` or an external database); backup is
+20. Internal data on the local `/config` volume, working data outside (`/data` or an external database); backup is
     always part of the program; everything internal has a stated retention and the upkeep removes what is old.
     (DAT-01, DAT-02, DAT-05, DAT-17, BAK-01)
 21. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,

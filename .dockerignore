@@ -5,9 +5,8 @@
 !config/build/
 !config/frontend/
 !config/settings/
-!data/README.md
-!data/migrations/
-!data/seed/
+!reference/README.md
+!reference/seed/
 !frontend/
 !scripts/vue.py
 !pyproject.toml

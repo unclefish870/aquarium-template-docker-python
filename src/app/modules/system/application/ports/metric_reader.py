@@ -7,7 +7,7 @@ from app.modules.system.domain.metrics import MetricSeries
 
 
 class MetricReader(Protocol):
-    """The series every process added to the program database."""
+    """The series every process added to the core database."""
 
     def series(self) -> Sequence[MetricSeries]:
         """Returns every series of a known name."""

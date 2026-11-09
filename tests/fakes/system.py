@@ -45,10 +45,10 @@ class FakeVolumes:
         return folder in self._writable
 
     def same_device(self, first: Path, second: Path) -> bool:
-        return self._same_device and {first, second} == {Path("/data"), Path("/storage")}
+        return self._same_device and {first, second} == {Path("/config"), Path("/data")}
 
     def part_sizes(self, folder: Path) -> dict[str, int]:
-        return {"program.sqlite": 3000, "logs": 1000} if folder == Path("/data") else {}
+        return {"core.sqlite": 3000, "logs": 1000} if folder == Path("/config") else {}
 
 
 class FakeSettingsRepository:
@@ -59,8 +59,11 @@ class FakeSettingsRepository:
         allowed: Allowed values per key; a key without entry accepts any text.
         overrides: Values from the environment or arguments, which win over stored ones.
         fixed: Keys that exist but cannot be changed with `set`.
-        personal: Keys that the scopes `role` and `user` may store as well.
+        personal: Keys that the scopes `role` and `user` may store as well; every account
+            changes its own (`change="owner"`).
         roles: The role of every account.
+        refused: Values that do not fit together with the other values of their module, by key
+            and value (or `None` for a reset), with the message key of the refusal.
     """
 
     def __init__(  # noqa: PLR0913 - what a settings definition holds
@@ -72,6 +75,7 @@ class FakeSettingsRepository:
         fixed: frozenset[str] = frozenset({"log.file_count", "log.file_max_bytes"}),
         personal: frozenset[str] = frozenset({"ui.language", "ui.theme"}),
         roles: Mapping[str, str] | None = None,
+        refused: Mapping[tuple[str, str | None], str] | None = None,
     ) -> None:
         self._defaults = dict(defaults)
         self._allowed = dict(allowed or {})
@@ -79,6 +83,7 @@ class FakeSettingsRepository:
         self._fixed = fixed
         self._personal = personal
         self._roles = dict(roles or {"anna": "user", "admin": "admin"})
+        self._refused = dict(refused or {})
         self.values: dict[tuple[Scope, str], dict[str, str]] = {}
         self.revision = 0
 
@@ -113,6 +118,16 @@ class FakeSettingsRepository:
             return self._entry(key, scope, subject)
         finally:
             self.values = saved
+
+    def check_change(
+        self, key: str, value: str | None, scope: Scope = "system", subject: str = ""
+    ) -> None:
+        del scope, subject  # the fake refuses by key and value alone
+        if (key, value) in self._refused:
+            raise SettingsError(self._refused[key, value], key=key)
+
+    def owned(self) -> frozenset[str]:
+        return self._personal
 
     def version(self) -> int:
         return self.revision

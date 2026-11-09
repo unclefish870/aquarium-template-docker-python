@@ -9,7 +9,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kernel.errors import ConfigError
-from app.platform.files import read_json, read_toml, read_yaml, write_atomic
+from app.platform.files import read_json, read_toml, read_yaml
 
 
 def _file(tmp_path: Path, name: str, content: str | bytes) -> Path:
@@ -92,21 +92,3 @@ def test_any_bytes_are_loaded_or_rejected_cleanly(
     for reader in (read_yaml, read_json, read_toml):
         with contextlib.suppress(ConfigError):
             reader(path)
-
-
-def test_atomic_writing_creates_folders_and_leaves_no_temporary_file(tmp_path: Path) -> None:
-    target = tmp_path / "new" / "file.xml"
-    write_atomic(target, b"first")
-    write_atomic(target, b"second")
-    assert target.read_bytes() == b"second"
-    assert [path.name for path in target.parent.iterdir()] == ["file.xml"]
-    assert target.stat().st_mode & 0o777 == 0o660
-
-
-def test_a_failed_atomic_write_keeps_the_old_content(tmp_path: Path) -> None:
-    target = tmp_path / "file.xml"
-    target.write_bytes(b"old")
-    with pytest.raises(TypeError):
-        write_atomic(target, "not bytes")  # type: ignore[arg-type]
-    assert target.read_bytes() == b"old"
-    assert [path.name for path in tmp_path.iterdir()] == ["file.xml"]

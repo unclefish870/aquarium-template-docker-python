@@ -1,4 +1,4 @@
-"""Counters for `/metrics` (LOG-13), shared by every process through the program database.
+"""Counters for `/metrics` (LOG-13), shared by every process through the core database.
 
 Each process counts what it measures, the requests of a web worker and the time a transaction
 waited for SQLite's write lock, in a `Meter` in its memory, and a `Flusher` adds the counts to the
@@ -28,7 +28,7 @@ FLUSH_SECONDS = 5.0
 
 
 class MetricStore:
-    """The table `metric` in the program database.
+    """The table `metric` in the core database.
 
     Adding is Spezial-SQL on Django's connection: the ORM has no upsert that adds to the stored
     counts (`count = count + excluded.count`). Reading goes through the ORM.

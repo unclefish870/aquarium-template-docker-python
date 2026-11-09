@@ -22,7 +22,7 @@ say; anything unknown is an open point. -->
 
 ## Constraints
 
-- <deployment targets, architecture, data volume, network, languages, …>
+- <deployment targets, architecture, amount of data, network, languages, …>
 
 ## Non-goals
 

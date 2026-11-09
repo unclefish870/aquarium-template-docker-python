@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The theme switch in the navigation (STK-02): light, dark, or as the device is set. The choice is the account's
-// preference on the server (`edit preference`), so it follows the account to every browser; the icon shows the
-// current one. The three entries are a choice of one (`menuitemradio`), the current one checked. App.vue stores the
+// preference on the server (`set ui.theme <theme> --user <itself>`), so it follows the account to every browser; the
+// icon shows the current one. The three entries are a choice of one (`menuitemradio`), the current one checked. App.vue stores the
 // choice (`useThemeChoice`), which the command palette uses as well.
 import { Monitor, Moon, Sun } from "@lucide/vue";
 import { BDropdownItemButton, BNavItemDropdown } from "bootstrap-vue-next";

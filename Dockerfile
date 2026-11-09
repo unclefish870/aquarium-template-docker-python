@@ -160,8 +160,8 @@ COPY config/settings/ /app/config/settings/
 COPY pyproject.toml /app/
 # The Aquarium version and template in [standards], for --version and the page "About" (REL-12, LIC-01).
 COPY config/build/targets.toml /app/config/build/
-# Migrations and seeds of the databases (DAT-04, DAT-09).
-COPY data/ /app/data/
+# The seeds of the reference database (DAT-09).
+COPY reference/ /app/reference/
 # The built Vue app (UI-10).
 COPY --from=frontend /out/vue/ /app/src/app/entrypoints/web/static/build/vue/
 RUN --network=none <<'EOF'
@@ -169,7 +169,7 @@ set -eu
 # aquarium:begin block reference-db
 # The reference database is built here, never committed; the CSV seeds stay out of the image (DAT-09).
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -m app.platform.reference /app
-rm -f /app/data/seed/*.csv
+rm -f /app/reference/seed/*.csv
 # aquarium:end block reference-db
 # No image ships a settings definition its schema refuses; the start then reads it without the schema (FMT-07).
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Path
@@ -188,7 +188,7 @@ chmod -R u=rwX,go=rX /app
 # Mount points of the volumes (CTR-13). A new named volume takes over owner and mode: the default user and group 0
 # can write, the group Docker gives a user ID set without a group (SEC-10). The setgid bit keeps everything created
 # inside in group 0, and the program creates it group-writable (umask 007), so any user ID in group 0 can use it.
-install -d -m 2770 /volumes/data /volumes/storage
+install -d -m 2770 /volumes/config /volumes/data
 EOF
 
 # --- dev: development packages and tools for the dev container (CTR-11) ----------------------------------------------
@@ -218,7 +218,7 @@ rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old
 useradd --uid 1000 --user-group --create-home --home-dir /home/dev --shell /bin/bash dev
 chmod 1777 /home/dev
 # The volumes of the program (CTR-13), so that `python3 -m app` runs in the dev container too.
-install -d -m 1777 /data /storage
+install -d -m 1777 /config /data
 EOF
 # The tools; Biome is the binary of its npm package for this architecture. Tools of removed blocks are absent and
 # skipped here.

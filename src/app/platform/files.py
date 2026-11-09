@@ -3,15 +3,12 @@
 import csv
 import io
 import json
-import os
-import tempfile
 import tomllib
 from collections.abc import (
     Iterable,
     Iterator,
     Sequence,
 )
-from contextlib import contextmanager
 from pathlib import Path
 from typing import IO, Any, Literal
 
@@ -89,68 +86,6 @@ def read_json(path: Path) -> Document:
     return content
 
 
-def write_atomic(path: Path, content: bytes, *, mode: int = 0o660) -> None:
-    """Writes a file so that readers see either the old or the new content, never a part (FMT-07).
-
-    The content goes to a temporary file in the same folder, which then replaces the target. Missing
-    folders are created.
-
-    Args:
-        path: The file.
-        content: The new content.
-        mode: The file's permissions; by default readable and writable for its group too, so that
-            any user ID in group 0 can work with the volume (CTR-13).
-    """
-    with atomic_file(path, mode=mode) as file:
-        file.write(content)
-
-
-@contextmanager
-def atomic_file(path: Path, *, mode: int = 0o660, exclusive: bool = False) -> Iterator[IO[bytes]]:
-    """Opens a temporary file that becomes `path` when the block ends without an error.
-
-    For content that is written piece by piece, for example a large dump; see `write_atomic`.
-
-    Args:
-        path: The file.
-        mode: The file's permissions.
-        exclusive: Never replace an existing file, also not one another process created in the
-            meantime: the file is linked into place, which fails if the name exists.
-
-    Returns:
-        A context with the open binary file; on an error the temporary file is removed.
-
-    Raises:
-        FileExistsError: `exclusive` and the file exists.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        os.fchmod(fd, mode)
-        with os.fdopen(fd, "wb") as file:
-            yield file
-            file.flush()
-            os.fsync(file.fileno())
-        if exclusive:
-            os.link(temporary, path)
-            Path(temporary).unlink()
-        else:
-            Path(temporary).replace(path)
-        _sync_folder(path.parent)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
-
-
-def _sync_folder(folder: Path) -> None:
-    """Makes the new name itself survive a power loss, not only the content."""
-    fd = os.open(folder, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def read_csv(path: Path) -> Iterator[tuple[str | None, ...]]:
     """Reads a CSV file row by row, the header first (FMT-08); an empty field is `None` (NULL).
 
@@ -193,11 +128,14 @@ def _csv_rows(
         yield tuple(field or None for field in row)
 
 
-def write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[object]]) -> int:
-    """Writes a CSV file atomically, as Excel and Git like it (FMT-08); `None` becomes empty.
+def write_csv(binary: IO[bytes], header: Sequence[str], rows: Iterable[Sequence[object]]) -> int:
+    """Writes CSV as Excel and Git like it (FMT-08); `None` becomes empty.
+
+    The file is one the caller opened, so that the volume's writer makes it atomic
+    (platform/config_files.py).
 
     Args:
-        path: The file.
+        binary: The open file.
         header: The column names.
         rows: The rows, written as they come, so that large tables are streamed (DAT-08).
 
@@ -205,15 +143,14 @@ def write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[object]
         The number of rows written.
     """
     count = 0
-    with atomic_file(path) as binary:
-        text = io.TextIOWrapper(binary, encoding="utf-8-sig", newline="")
-        writer = csv.writer(text, lineterminator="\n")
-        writer.writerow(header)
-        for row in rows:
-            writer.writerow(_csv_field(value) for value in row)
-            count += 1
-        text.flush()
-        text.detach()
+    text = io.TextIOWrapper(binary, encoding="utf-8-sig", newline="")
+    writer = csv.writer(text, lineterminator="\n")
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow(_csv_field(value) for value in row)
+        count += 1
+    text.flush()
+    text.detach()
     return count
 
 

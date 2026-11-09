@@ -1,6 +1,6 @@
 """The state file of `serve`: what it supervises and measured, for the other processes (CTR-15).
 
-`serve` writes it every half second into the temporary folder, one file per data folder, so that
+`serve` writes it every half second into the temporary folder, one file per config volume, so that
 two programs on different data never read each other's state. `health` reads which children run
 and on which port the web answers; the job slots read the emergency stage (CTR-16); `status` and
 `/metrics` read the cores, the workers and the threads (LOG-13). The file is gone while `serve`
@@ -16,9 +16,9 @@ from pathlib import Path
 from app.platform.files import parse_json
 
 
-def state_path(data: Path, folder: Path | None = None) -> Path:
-    """The state file of the `serve` that works on `data`, in the temporary folder."""
-    digest = hashlib.sha256(str(data).encode()).hexdigest()[:16]
+def state_path(config: Path, folder: Path | None = None) -> Path:
+    """The state file of the `serve` that works on `config`, in the temporary folder."""
+    digest = hashlib.sha256(str(config).encode()).hexdigest()[:16]
     return (folder or Path(tempfile.gettempdir())) / f"aquarium-serve-{digest}.json"
 
 

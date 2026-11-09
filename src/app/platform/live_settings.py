@@ -1,6 +1,9 @@
 """The settings that apply at once, in every process (ARC-01): read again when their version moved.
 
-A setting changed through the web, the API or the CLI is stored in the program database, which
+A use case gets its module's settings as `SettingsOf(live, <Module>Settings)`, a callable that
+also goes into a worker process of the block parallel.
+
+A setting changed through the web, the API or the CLI is stored in the core database, which
 raises the version of the settings in the same transaction. Each web worker compares the version
 before it answers, and reads the settings again only when it changed; there is no copy in one
 process that the others would miss.
@@ -8,13 +11,14 @@ process that the others would miss.
 
 import threading
 from collections.abc import Callable
+from typing import Any
 
 from app.kernel.errors import AppError
 from app.kernel.settings import Settings
 
 
 class LiveSettings:
-    """The effective settings, as the program database says now.
+    """The effective settings, as the core database says now.
 
     Args:
         version: The version of the stored settings; -1 while they cannot be read.
@@ -57,3 +61,36 @@ class LiveSettings:
                     return self._settings
                 self._known = version
         return self._settings
+
+
+class SettingsOf[T]:
+    """The settings of one module as they apply now, for a use case: `Callable[[], T]`.
+
+    A task handed to a worker process (block parallel) is pickled; it takes the values of that
+    moment along, so that a job runs with the settings it started with.
+
+    Args:
+        live: The settings of the process.
+        kind: The module's settings dataclass, as registered in bootstrap.py.
+    """
+
+    def __init__(self, live: LiveSettings, kind: type[T]) -> None:
+        self._live: LiveSettings | None = live
+        self._kind = kind
+        self._fixed: T | None = None
+
+    def __call__(self) -> T:
+        """The module's settings: now, or in a worker process as they were when it got them."""
+        if self._live is None:
+            return self._fixed  # type: ignore[return-value]  # set by __setstate__
+        return self._live.current().modules.of(self._kind)
+
+    def __getstate__(self) -> dict[str, Any]:
+        """What a worker process gets: the kind and the values of this moment, not the lock."""
+        return {"kind": self._kind, "fixed": self()}
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Rebuilt in a worker process, with the values it was handed."""
+        self._live = None
+        self._kind = state["kind"]
+        self._fixed = state["fixed"]

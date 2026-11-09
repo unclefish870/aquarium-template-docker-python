@@ -14,16 +14,20 @@ authors = [{ name = "Andreas Manz [unclefish870]" }]
 dependencies = [
     "adaptive-concurrency==0.1.1",
     "apprise==2.0.1",
+    "boltons==26.2.0",
     "brotli==1.2.1",
     "croniter==6.2.4",
     "cryptography==50.0.2",
     "defusedxml==0.7.1",
     "django==6.1.2",
+    "fsspec==2026.9.0",
     "granian==2.8.5",
     "mcp==2.3.0",
+    "pathvalidate==3.3.1",
     "psutil==7.2.2",
     "pyyaml==6.0.3",
     "segno==1.6.6",
+    "stamina==26.1.0",
     "tinydb==4.9.0",
     "tzdata==2026.5",
     "whitenoise==6.12.0",
@@ -142,6 +146,10 @@ pythonpath = ["src", "scripts", "tests"]
 # importlib: test files in different folders may share a name; fakes are imported as `fakes.<name>`.
 addopts = ["--strict-markers", "--strict-config", "-ra", "--import-mode=importlib"]
 xfail_strict = true
+# A connection or file left open fails the test that the garbage collector catches it in, so that
+# none comes back unnoticed; Python reports it from `__del__`, which pytest passes on as an
+# unraisable exception.
+filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
 markers = ["ac(id): acceptance criterion ID the test proves (QUA-10)"]
 
 [tool.coverage.run]
@@ -225,6 +233,7 @@ modules = [
     "app.modules.backup",
     "app.modules.jobs",
     "app.modules.schedules",
+    "app.modules.transfer",
     "app.modules.protection",  # aquarium:block data-protection
     "app.modules.example",  # aquarium:block example
 ]
@@ -235,6 +244,6 @@ modules = [
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
 # Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json;
-# .git/, so that the copy counts as the dev checkout and the program skips the mount check of /storage (CTR-13).
-also_copy = ["config/", "data/", "scripts/", "frontend/src/styles/", "frontend/package-lock.json", ".git/"]
+# .git/, so that the copy counts as the dev checkout and the program skips the mount check of /data (CTR-13).
+also_copy = ["config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/package-lock.json", ".git/"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]

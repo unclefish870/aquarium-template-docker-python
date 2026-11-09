@@ -26,7 +26,7 @@ type Cli = Callable[..., Run]
 
 @pytest.fixture
 def app(paths: AppPaths, cli: Cli) -> Iterator[Application]:
-    cli("status")  # migrates the program database
+    cli("status")  # migrates the core database
     program = Bootstrap(paths, {}).start(StartOptions(None, logging.WARNING))
     program.sessions["serve"].interface.ready(program)  # type: ignore[attr-defined]
     previous = signal.getsignal(signal.SIGTERM)

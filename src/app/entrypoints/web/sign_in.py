@@ -9,7 +9,7 @@ second factor and the password rules. Failed attempts of every step wait longer 
 
 import logging
 import time  # aquarium:block two-factor
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from functools import wraps
 from http import HTTPStatus
 
@@ -40,8 +40,10 @@ from app.modules.accounts import (
     SIGN_OUT_KEY,
     two_factor,  # aquarium:block two-factor
 )
-from app.modules.backup import BackupInfo, BackupList
+from app.modules.backup import BackupInfo, BackupList, RestoreReport
 from app.modules.jobs import JobState
+from app.modules.transfer import SETUP as SETUP_UPLOADER
+from app.modules.transfer import Caller, UploadNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +315,15 @@ def _setup_code(request: HttpRequest, web: Site, values: Values) -> JsonResponse
     return None
 
 
+def setup_refused(request: HttpRequest, code: str | None) -> JsonResponse | None:
+    """Why a call of the first setup is refused, such as an upload of a backup; `None` if not.
+
+    An account exists already, only the terminal sets up, or the one-time code is wrong
+    (PLN-05); wrong codes count in the sign-in throttle.
+    """
+    return _setup_code(request, site(request), {"code": code})
+
+
 @require_POST
 @_calls
 def setup_code(request: HttpRequest) -> HttpResponseBase:
@@ -403,28 +414,90 @@ def backups(web: Site) -> tuple[BackupInfo, ...]:
     return listing.backups if isinstance(listing, BackupList) else ()
 
 
+def other_keys(web: Site, names: Iterable[str]) -> dict[str, str]:
+    """The fingerprints to confirm of the backups another key signed (BAK-03), with `strict`.
+
+    A new installation has a new key, so with `backup.signature: strict` its setup shows each
+    backup's fingerprint and asks for it to be confirmed; with `soft` none. Only the first members
+    of each archive are read; a backup that cannot be read so far is left out, and its restore
+    names the problem.
+    """
+    if web.app.settings.backup.signature != "strict":
+        return {}
+    found = {}
+    for name in names:
+        try:
+            preview = web.app.actions["restore"](name=name, dry_run=True, verify=False)
+        except AppError:
+            continue
+        if isinstance(preview, RestoreReport) and preview.confirm_key:
+            found[name] = preview.signer
+    return found
+
+
 @require_POST
 @_calls
 def setup_restore(request: HttpRequest) -> HttpResponseBase:
-    """Queues the restore of a backup in /storage/backups instead of a new account (BAK-04).
+    """Queues the restore of a backup instead of a new account (BAK-04).
 
-    A new computer or a lost /data gets its accounts and data back without a terminal.
+    A new computer or a lost /config gets its accounts and data back without a terminal: from a
+    backup in /data/backups, or from one uploaded on the page (`upload`, module `transfer`).
     """
     web = site(request)
     values = request_values(request, "POST")
     refused = _setup_code(request, web, values)
     if refused is not None:
         return refused
-    name = _text(values, "backup")
-    if name not in {backup.name for backup in backups(web)}:
+    name = _uploaded(web, values) if values.get("upload") else _text(values, "backup")
+    if not values.get("upload") and name not in {backup.name for backup in backups(web)}:
         raise RequestError(HTTPStatus.BAD_REQUEST, "api_argument_invalid", "backup", name="backup")
+    signed_by = values.get("signed_by")  # the fingerprint the page showed and the user confirmed
     try:
-        job = web.submit("restore", requester=SETUP, confirmed=True, name=name)
+        job = web.submit(
+            "restore",
+            requester=SETUP,
+            confirmed=True,
+            name=name,
+            signed_by=signed_by if isinstance(signed_by, str) and signed_by else None,
+        )
     except AppError as error:
         text, _ = web.failure(error)
         return _wrong(HTTPStatus.CONFLICT, text, "backup")
     logger.info(Event.SETUP_RESTORE, extra={"backup": name, "job": job})
     return _answer({"job": job}, HTTPStatus.ACCEPTED)
+
+
+@require_POST
+@_calls
+def setup_preview(request: HttpRequest) -> HttpResponseBase:
+    """What a backup uploaded on the setup page needs before it is restored (BAK-03).
+
+    The same preview as for a backup in /data/backups: with `backup.signature: strict` and another
+    key, that key's fingerprint, which the page shows for the user to confirm before it restores.
+    """
+    web = site(request)
+    values = request_values(request, "POST")
+    refused = _setup_code(request, web, values)
+    if refused is not None:
+        return refused
+    name = _uploaded(web, values)
+    return _answer({"backup": name, "signed_by": other_keys(web, (name,)).get(name)})
+
+
+def _uploaded(web: Site, values: Values) -> str:
+    """The name of the backup an upload of the setup brought, in the inbox."""
+    upload = _text(values, "upload")
+    parts = web.parts.transfer
+    try:
+        if parts is None:
+            raise UploadNotFoundError("upload_not_found")
+        result = parts.show(Caller(SETUP_UPLOADER), upload).result or {}
+    except AppError:
+        result = {}
+    name = result.get("backup")
+    if name is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "api_argument_invalid", "upload", name="upload")
+    return name
 
 
 @require_safe

@@ -102,8 +102,8 @@ def test_a_new_schedule_checks_name_time_command_and_rights(parts: Parts) -> Non
 
 
 def test_a_deleting_command_shows_its_dry_run_before_the_schedule_is_made(parts: Parts) -> None:
-    preview = parts.create()("clean", "@daily", "clean /storage/tmp", requester=ANNA, dry_run=True)
-    assert (preview.changed, preview.preview) == (False, ("would delete below /storage/tmp",))
+    preview = parts.create()("clean", "@daily", "clean /data/tmp", requester=ANNA, dry_run=True)
+    assert (preview.changed, preview.preview) == (False, ("would delete below /data/tmp",))
     assert parts.store.get("clean") is None
     quiet = parts.create()("dump", "@daily", "dump", requester=ANNA, dry_run=True)
     assert (quiet.preview, parts.lines.previews) == ((), 1)

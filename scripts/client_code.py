@@ -139,7 +139,8 @@ def _operations(document: Schema) -> list[_Operation]:
         _Operation(path, method, item[method])
         for path, item in document["paths"].items()
         for method in _METHODS
-        if method in item
+        # A call that is no JSON, such as an upload in pieces or a download, has no function.
+        if method in item and item[method].get("x-aquarium-client", True)
     ]
 
 

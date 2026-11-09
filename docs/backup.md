@@ -4,29 +4,31 @@ How the program backs up its data, how to check and restore a backup, and how to
 
 ## What a backup contains
 
-Everything the program owns on `/data`, except logs, caches and temporary files (`backup.exclude`): the databases as a
+Everything the program owns on `/config`, except logs, caches and temporary files (`backup.exclude`): the databases as a
 consistent snapshot, also while the program writes (the settings are in them), and any other file the program keeps
-there. A file that disappears while the backup runs is left out. Not included: Docker secrets, the shipped reference
-database, the record of which `/storage` the data belongs to, the working data on `/storage`, and data in external
-folders or databases.
+there. A file that disappears while the backup runs is left out. Not included: Docker secrets, the key that signs the
+backups, the shipped reference database, the record of which `/data` the data belongs to, the copies and notes of an
+update (`/config/update/`, `update.partial/`, `update.failed`), the working data on `/data`,
+and data in external folders or databases.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `backup` | creates an archive in `/storage/backups` and removes older ones according to `backup.keep` |
+| `backup` | creates an archive in `/data/backups` and removes older ones according to `backup.keep` |
 | `dir backup` | lists the archives, newest first, each with its last check |
-| `verify <name>` | checks every file of an archive against its checksums; exit code `5` if anything does not match; the result is kept in `/data/cache` until the archive changes, so that `dir backup`, the backups page and the status page show it without reading the archive again; a restore always checks every file itself |
-| `restore <name>` | shows what the archive brings back, asks, backs up the current state, then replaces the data |
+| `verify <name>` | checks the signature and every file of an archive against its checksums and names the key that signed it; exit code `5` if anything does not match; the result is kept in `/config/cache` until the archive changes, so that `dir backup`, the backups page and the status page show it without reading the archive again; a restore always checks every file itself |
+| `restore <name>` | shows what the archive brings back, asks, backs up the current state, then replaces the data; with `backup.signature: strict`, `--signed-by <fingerprint>` confirms the key of a backup another key signed |
 
-`restore` checks the whole archive before it changes anything, never removes the archive it restores, and refuses
-archives of a newer program version (exit code `6`); an older archive is migrated after the restore. These commands
+`restore` checks the whole archive and its signature before it changes anything, never removes the archive it
+restores, and refuses archives of a newer program version (exit code `6`); an older archive is migrated after the
+restore. These commands
 work on data of any version, so that an older program can roll back after a failed update. If the program is stopped
 while it switches the data over, its next start puts the data back as it was.
 
 ## Before an update
 
-At every start the program compares its version with the one that last ran on the data. When a new version starts on
+At every start the program compares its version with the one that last ran on the config volume. When a new version starts on
 older data, it first makes a backup with the reason `update`, named after the previous version (for example
 `myprog-1.3.2-backup-….tar.gz` before 1.4.0 migrates), then migrates. If a migration fails, the program puts its
 databases back as they were: the previous version finds its data unchanged. The web server then answers every page
@@ -34,31 +36,94 @@ with a notice that names both versions and the backup, `health` reports the cont
 stops with the same message (exit code `6`). Put the previous image back and report the problem; nothing needs to be
 restored. Database migrations without a new version also start with a backup (reason `migration`).
 
+## Signature
+
+Every archive is signed with Ed25519. The private key is made at the first start in `/config/keys/backup_signing.key`
+(readable only by the program's user and group) and never goes into a backup or onto `/data`: anyone who can read an
+archive on the NAS could otherwise sign a changed one. A restore on the same `/config` keeps the key.
+
+Every read checks the signature and the checksums. An archive someone changed without signing it again, or one that
+was cut off, is refused like a damaged one (exit code `5`), whatever the setting. Someone who changes an archive and
+signs it with their own key is told apart by the key's **fingerprint**, the SHA-256 of the public key in sixteen
+groups of four; `status` and the status page show this installation's, `verify` and `dir backup` say whether an
+archive was signed by this installation's key or by another one. After the loss of `/config` a new installation has
+a new key, so its older backups count as signed by another key too. What a restore does with such a backup,
+`backup.signature` decides:
+
+- **`soft`** (the default): it restores without a question, after the usual backup of the current state, and warns:
+  a line in the output, the event `backup_other_key` on the status page, and a notification if they are set up. If you
+  did not set up the installation anew, check where the backup came from. Nothing ever stands in the way of a
+  restore.
+- **`strict`**: the fingerprint is confirmed first. In a terminal the preview of `restore <name>` names it, and your
+  yes confirms it; with `--yes`, as in a script, `--signed-by <fingerprint>` confirms it (spaces, colons and case do
+  not matter), otherwise the restore is refused with exit code `5` and a message that names the option. On the setup
+  page, the fingerprint stands below the chosen backup, and a check box confirms it. Compare it with the one you
+  noted down from `status`: if they differ, someone else signed the backup.
+
+To keep the key across the loss of `/config`, give it as the Docker secret `backup_signing_key` (the content of
+`backup_signing.key`, a PEM private key). The program then uses no file, and a new installation recognises its own
+backups. With `strict` it refuses a backup signed by another key without asking; only `--signed-by` restores one, so
+that you are never locked out of your own backup.
+
 ## Restoring into a new installation
 
-A new computer or a lost `/data` volume: mount the same `/storage` and start the program. As long as there is no
+A new computer or a lost `/config` volume: mount the same `/data` and start the program. As long as there is no
 account, the page that creates the first one offers, after the one-time code from the container log, to restore one
-of the backups in `/storage/backups` instead; afterwards you sign in with the restored accounts. From a terminal,
-`restore <name>` does the same.
+of the backups in `/data/backups` instead (with `backup.signature: strict` after confirming the fingerprint of its key,
+see Signature); afterwards you sign in with the restored accounts. From a terminal, `restore <name>` does the same.
 
 A restore is refused while a job runs (exit code `7`), and no job starts while a restore runs.
 
-## The archive
+A backup that lies elsewhere, for example on the computer you set up from, is uploaded in the browser instead: on the
+page Backups of the administration, or on the setup page after the one-time code. It goes up in pieces, continues
+after a broken line, and needs as much free space on `/config` as it is large; then the restore shows what it would
+replace, as for any backup. On the page Backups each backup also downloads, with the browser's download, which
+continues where it stopped.
 
-An archive is named `<program>-<version>-backup-<UTC time>.tar.gz`. It contains `manifest.json` with program,
-the version the data belongs to, time, reason and the schema version of every database, `SHA256SUMS`, and the files
-below `data/`. You can
-check it without the program:
+A backup does not have to lie in `/data/backups` to be restored. `restore --from <file>` takes one from anywhere in
+`/data` or an external folder, for example one you copied to the share by hand; any file name works, the program names
+it after its signed manifest. `restore -` reads it from the standard input, so that it comes from any computer
+without being put anywhere first:
 
 ```text
-mkdir check && tar -xzf myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz -C check && cd check && sha256sum -c SHA256SUMS
+docker exec -i <container> app restore - --dry-run < myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
+docker exec -i <container> app restore - --yes < myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
 ```
+
+The standard input then holds the backup and cannot answer the question, so `-` needs `--yes` or `--dry-run`. Either
+way the backup is taken into `/config/inbox/` first and checked like any other: its signature and every checksum.
+
+## The archive
+
+An archive is named `<program>-<version>-backup-<UTC time>.tar.gz`. It contains, in this order, `manifest.json` with
+program, the version the data belongs to, time, reason and the schema version of every database; `SHA256SUMS` with
+the checksums of `manifest.json` and of every file; `SHA256SUMS.sig`, the signature of `SHA256SUMS`;
+`backup_signing.pub`, the public key that checks it; and the files below `config/`. You can check it without the
+program (OpenSSL 3):
+
+```text
+mkdir check && tar -xzf myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz -C check && cd check
+openssl pkeyutl -verify -pubin -inkey backup_signing.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum -c SHA256SUMS
+openssl pkey -pubin -in backup_signing.pub -outform DER | sha256sum
+```
+
+The first command checks the signature, the second every file, the third prints the fingerprint of the key that
+signed, without spaces: compare it with the one you noted down.
 
 ## Where backups go
 
-Backups go to the folder `backups/` of the storage `/storage`. Put `/storage` on another disk, a NAS share or S3: a
-backup on the same disk as the data is lost with that disk. `status` and `dir backup` warn when `/storage` and `/data`
+Backups go to the folder `backups/` of the data volume `/data`. Put `/data` on another disk or a NAS share: a
+backup on the same disk as the data is lost with that disk. `status` and `dir backup` warn when `/data` and `/config`
 are on the same disk. Only the backup commands write to `backups/`.
+
+A backup is made whole on `/config` first, in `/config/outbox/backups/`: the snapshot, the archive and its signature.
+Only then is it copied to `/data/backups` and read back; it counts as delivered when the checksums agree. The newest
+delivered backup stays in `/config/outbox/backups/sent/` as a local copy, for a restore while `/data` is away; the
+archive on `/data` is still the one that `verify` checks and a restore takes when it is there. If `/data` cannot be
+reached, the backup waits on `/config`: `backup` says so, `dir backup` marks it `waits for /data`, `status` and the
+status page count it, and the worker delivers it as soon as `/data` is back; the clean-up of older backups waits for
+that too. `/config` needs room for about three times the data (docs/operations.md).
 
 ## Schedule and clean-up
 
@@ -66,13 +131,17 @@ The backup schedule is the preset schedule `backup` (`0 3 * * *`, every day at 0
 `edit schedule backup --enabled yes` turns it on, `--when` changes the time. It is a schedule like every other
 (docs/cli.md, `dir schedule`); `dir job --schedule backup` shows its runs.
 
-After each backup the clean-up keeps the newest `backup.keep.last` archives and, for each of the most recent `daily`
-days, `weekly` weeks and `monthly` months that have a backup, the newest one of it. Times in file names are UTC; `dir
-backup` shows them in local time (`TZ`).
+After each backup the clean-up keeps the newest `backup.keep` archives (by default 5, at least 2) and removes the
+older ones; it never removes the archive a restore brings back. Times in file names are UTC; `dir backup` shows them
+in local time (`TZ`).
 
-Besides the archives, `/storage/backups` holds, while a backup runs, its staging folder. The copies of files a job
-changed (`protection.originals`, for `undo job`) are in `/storage/originals`; the clean-up does not remove them, so
-delete old ones by hand once you no longer need to undo those jobs.
+Besides the archives, `/data/backups` holds a hidden part file while an archive is delivered; the archive is made
+whole on `/config` first (docs/data.md).
+<!-- aquarium:begin block data-protection -->
+
+The copies of files a job changed (`protection.originals`, for `undo job`) are in `/data/originals`; they go with
+their job after `jobs.keep_days`.
+<!-- aquarium:end block data-protection -->
 <!-- aquarium:begin block backup-encryption -->
 
 ## Encryption
@@ -80,8 +149,8 @@ delete old ones by hand once you no longer need to undo those jobs.
 With `backup.encrypt: true` the program encrypts every archive with AES-256-GCM; the file name ends in `.enc`. The
 password comes from the Docker secret `backup_password`. `verify` and `restore` need the password the archive was made
 with: after changing the secret, older archives need the old password. **A lost password means a lost backup**: keep
-it outside the program, for example in a password manager. An encrypted archive can be checked only with the
-program.
+it outside the program, for example in a password manager. An encrypted archive is signed inside, before it is
+encrypted, and can be checked only with the program.
 <!-- aquarium:end block backup-encryption -->
 
 ## External data

@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
+from app.kernel.errors import AppError
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import Settings
@@ -13,7 +14,7 @@ from app.modules.system.domain.status import DataPart, StatusReport, VolumeStatu
 
 
 class ShowStatus:
-    """Collects program facts, settings, the volumes with what `/data` holds, the web server.
+    """Collects program facts, settings, the volumes with what `/config` holds, the web server.
 
     Args:
         program: Name, version and platform.
@@ -21,9 +22,11 @@ class ShowStatus:
         paths: The program paths.
         volumes: Facts about the volumes' file systems.
         server: Cores, workers, threads and the memory emergency mode.
+        backup_key: Returns the fingerprint of the key that signs the backups (BAK-03).
         activity: The measured minutes of the last day.
         ended_jobs: How many jobs ended per hour.
         now: The current time, with time zone.
+        waiting_backups: How many backups wait on /config for the data volume.
     """
 
     def __init__(  # noqa: PLR0913 - one per part of the overview
@@ -34,18 +37,22 @@ class ShowStatus:
         volumes: VolumeProbe,
         server: ServerProbe,
         *,
+        backup_key: Callable[[], str],
         activity: ActivityStore,
         ended_jobs: JobHistory,
         now: Callable[[], datetime],
+        waiting_backups: Callable[[], int] = lambda: 0,
     ) -> None:
         self._program = program
         self._settings = settings
         self._paths = paths
         self._volumes = volumes
         self._server = server
+        self._backup_key = backup_key
         self._activity = activity
         self._ended_jobs = ended_jobs
         self._now = now
+        self._waiting_backups = waiting_backups
 
     def __call__(self) -> StatusReport:
         """Returns the current state."""
@@ -54,7 +61,7 @@ class ShowStatus:
             VolumeStatus(
                 name, path, self._volumes.free_bytes(path), self._volumes.is_writable(path)
             )
-            for name, path in (("data", self._paths.data), ("storage", self._paths.storage))
+            for name, path in (("config", self._paths.config), ("data", self._paths.data))
         )
         return StatusReport(
             program=self._program.name,
@@ -64,14 +71,26 @@ class ShowStatus:
             language=settings.ui.language,
             log_files=settings.log.files,
             volumes=volumes,
-            same_device=self._volumes.same_device(self._paths.data, self._paths.storage),
+            same_device=self._volumes.same_device(self._paths.config, self._paths.data),
             server=self._server.server(),
             data=tuple(
                 DataPart(name, size)
-                for name, size in self._volumes.part_sizes(self._paths.data).items()
+                for name, size in self._volumes.part_sizes(self._paths.config).items()
             ),
             last_day=self._last_day(),
+            backup_key=self._key(),
+            waiting_backups=self._waiting_backups(),
         )
+
+    def _key(self) -> str | None:
+        """The signing key's fingerprint; `None` when the key cannot be read or made.
+
+        The overview stays usable; the next backup names the problem.
+        """
+        try:
+            return self._backup_key()
+        except AppError:
+            return None
 
     def _last_day(self) -> LastDay:
         """The measured minutes and the 24 hours of jobs up to the current one."""

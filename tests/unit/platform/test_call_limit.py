@@ -1,4 +1,4 @@
-"""The per-account limit of expensive API commands, in the program database (UI-18)."""
+"""The per-account limit of expensive API commands, in the core database (UI-18)."""
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -7,13 +7,13 @@ from typing import cast
 from app.platform.call_limit import CallLimit
 from app.platform.shared_cache import SharedCache
 from app.platform.shipped import CommandRow, mirror_catalog
-from databases import program_database
+from databases import core_database
 
 START = datetime(2026, 10, 27, 12, 0, 10, tzinfo=UTC)
 
 
 def _limit(tmp_path: Path, clock: list[datetime]) -> CallLimit:
-    database = program_database(tmp_path / "program.sqlite", tmp_path / "locks")
+    database = core_database(tmp_path / "core.sqlite", tmp_path / "locks")
     mirror_catalog(
         database.migration_lock, [CommandRow("status", "status", "read", False, False, ())], START
     )

@@ -20,7 +20,7 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | XML | exported settings (FMT-07) | `export setting` | – | written, and read by `import setting` | never touched | ElementTree (write), defusedxml and `xmlschema` (read) |
 | CSV | database dumps | the `dump` command | – | export only | – | `csv` (stdlib) |
 
-The values users set are not in a file: they are program data in `program.sqlite` (FMT-07, DAT-01).
+The values users set are not in a file: they are program data in `core.sqlite` (FMT-07, DAT-01).
 
 **Why.** An update can never destroy user settings: the files it replaces hold only defaults and definitions, and the
 values live in the database, which an update migrates after a backup (DAT-04). Anyone looking at a file knows from its
@@ -127,29 +127,54 @@ document them where they are changed.
 **Rule.** The settings users change are defined in `config/settings/settings.xml` and its schema
 `config/settings/settings.xsd` (namespace `urn:aquarium:settings:1`, the same in every Aquarium program). Each
 `<setting>` stands in a `<group>`, in the order of the settings page, and names its key, type (`bool`, `int` with
-`min`/`max`, `enum` with `<choice>`, `string` with `pattern`), default, the scopes a value may be stored in (`system`,
-`role`, `user`; none for a key set only by its environment variable), who changes a user value (`admin`, or `owner`
-for the account itself), label and help text (i18n keys), widget, whether it needs a restart, and its environment
-variable. The widget `code` shows a `string` in the code editor, with its `language` (`json`, `yaml`, `toml`,
+`min`/`max`, `float` with `min`/`max`/`step`, `enum` with `<choice>`, `string` with `pattern`), default, the scopes a
+value may be stored in (`system`, `role`, `user`; none for a key set only by its environment variable), who changes a
+user value (`admin`, or `owner` for the account itself), label and help text (i18n keys), widget, whether it needs a
+restart, and its environment variable. Optional: `multiple` makes an `enum` hold several choices and a `string` a list
+(comma-separated in text form, `pattern` for each entry); `unit` names the unit beside the field (an i18n key);
+`enabled-when="<key>=<value>"` lets the setting apply only while another one has that value, and the load checks that
+key, value and scopes exist. A `pattern` uses only what Python and JavaScript read the same (literals, simple escapes,
+`.`, classes, groups, alternatives, anchors, quantifiers), so that the browser checks a value exactly as the server
+does; the load refuses anything else. The widget `code` shows a `string` in the code editor, with its `language` (`json`, `yaml`, `toml`,
 `markdown`); the program stores JSON, YAML and TOML only when its own parsers can read them (FMT-12), and the
-parser's message marks the text. `<renamed from to/>` and `<removed key/>` carry keys across versions. `set`, `edit preference`, the API, the
+parser's message marks the text. `<renamed from to/>` and `<removed key/>` carry keys across versions. `set`, the API, the
 settings page and the table in `docs/configuration.md` all come from the definition. The browser reads it as JSON from
 `GET /api/v1/settings/definition`, made from the loaded XML on every call and never stored: the XML stays the only
 source.
 
-The values are program data in `program.sqlite`: the table `setting` holds scope, subject (empty, a role or an
+The values are program data in `core.sqlite`: the table `setting` holds scope, subject (empty, a role or an
 account), key and value, only where a value differs from the one below it, and the counter `settings` of the table
 `version` rises with every change in the same transaction; every process reads the values again when it moved
 (DAT-18). When the
-definition is loaded, every key must be a field of `Settings` with the same type, limits and choices, its default must
-fit, and its label must exist in the texts. The gate and the image build check the definition against the schema, so
+definition is loaded, every key must be a field of its section with the same type, limits and choices, its default
+must fit, and its label must exist in the texts.
+
+**Settings per module.** A key is `<section>.<name>`. The kernel's sections are the fields of `Settings`
+(`kernel/settings.py`), which stays as it is: a module or building block with settings brings its own section instead.
+
+- The module defines a frozen dataclass in `application/settings.py` (`ExampleSettings`) and `bootstrap.py` registers
+  it in `MODULE_SETTINGS` under the module's name; pruning the module removes both.
+- Values users change stand in `<group name="<module>">` of `settings.xml`, values only developers set in the section
+  `<module>:` of `config/backend/app_config.yaml`; a key stands in exactly one of the two files.
+- A use case gets its values as `SettingsOf(live, ExampleSettings)` (`platform/live_settings.py`), a callable that
+  returns them as they apply now, so that a change applies without a restart and a job handed to a worker process
+  takes the values of its start along.
+- An optional `check(self)` on the dataclass states rules across fields (a minimum below its maximum) and raises
+  `SettingsError` with an i18n key; `set`, the API and the settings page refuse such a change, the start such defaults.
+- The start refuses a module name that equals a kernel section, a key without a field and a field without a value.
+- The settings page, `set`, the API, the OpenAPI document and `docs/configuration.md` show a module's settings without
+  code of their own.
+- A structural test holds the registration and the groups (`tests/structure/test_module_settings.py`).
+
+Deliberately **no** setting: a secret (a Docker secret, SEC-05); a structured list or set of rules users keep on the
+web (a table in `program.sqlite` with its own use cases, DAT-03); a path outside the volumes (`external_paths`, DAT-01). The gate and the image build check the definition against the schema, so
 no image ships one the schema refuses; in the image it is read-only (`/app`, CTR-13). The start then checks it with its
 own form check, which a test holds to the schema, because importing the schema library would slow every command. An
 environment variable applies only where the definition names it, and its value is checked like a stored one: an
 invalid one stops the start (FMT-09).
 
 `export setting` writes the values in effect, per scope and subject, as an XML document of the same schema to
-`/storage/exports` (DAT-01); `import setting` checks a document against the schema and stores it in one transaction
+`/data/exports` (DAT-01); `import setting` checks a document against the schema and stores it in one transaction
 (`--dry-run` names every value that would change, before and after). Both take a file name in that folder, never a path. Secrets are never part of
 settings (SEC-05). XML is read only with defusedxml.
 
@@ -162,11 +187,13 @@ program data, and can differ per role and account. The XML document moves settin
 Aquarium programs; defusedxml without DTDs protects against XXE and entity expansion in a manipulated document, and
 ruff bans every other parser (FMT-12).
 
-**Rejected alternatives.** "JSON with JSON Schema": it would work, but JSON is the frontend's format (FMT-06) and
+**Rejected alternatives.** "Module settings as fields of the kernel's `Settings`": every module would change the
+kernel, and pruning a module would have to edit it. "A free mapping of untyped values per module": the dataclass gives
+each module typed values that the start checks against the definition. "JSON with JSON Schema": it would work, but JSON is the frontend's format (FMT-06) and
 the format tells what a file is (FMT-01); the frontend gets its JSON form generated from the XML, so there is one
 source. "TOML or YAML": both have a role already (FMT-04, FMT-05) and no schema language of their own; they borrow JSON
 Schema. "Pydantic models as the definition": Python code, which no build step, other tool or program in another
-language reads. "A settings file in `/data` that the program writes": a
+language reads. "A settings file in `/config` that the program writes": a
 second store beside the database, with its own locking and migration, and no values per account. "Let users edit
 YAML directly": an update would overwrite it. "The whole configuration in one XML file, with environment variables
 mapped onto element paths by a naming rule": developer settings and user settings would mix, an update could not
@@ -212,7 +239,7 @@ All files are read and written explicitly as UTF-8.
 
 **Rule.** Setting values are changed only through the program, checked against the definition (FMT-07):
 administrators with `set` (CLI-04; `--role <role>` or `--user <name>` for the value of one role or account), every
-account its own preferences with `edit preference` where the definition allows it (`change="owner"`; `--inherit`
+account its own preferences with `set … --user <own name>` where the definition allows it (`change="owner"`; `--reset`
 goes back to the role's or the program's value), on the settings page, the page "My account" or through the API, and
 a whole document with `import setting`. A change through the API names the version it
 read; a change after another one is refused (UI-18). An environment variable overrides the stored value (FMT-11), and

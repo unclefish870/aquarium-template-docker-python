@@ -209,7 +209,7 @@
       "post": {
         "operationId": "backup",
         "summary": "back up the program's data",
-        "description": "Creates one archive in /storage/backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep.",
+        "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later. Afterwards, older backups are removed according to backup.keep.",
         "tags": [
           "backup"
         ],
@@ -473,6 +473,172 @@
               }
             }
           }
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/del/exclusion": {
+      "delete": {
+        "operationId": "del_exclusion",
+        "summary": "delete an exclusion",
+        "description": "Deletes an exclusion; run checksum takes the files it matched again. Asks first; --dry-run shows what would happen.",
+        "tags": [
+          "exclusion"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "the exclusion",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dry_run",
+            "required": false,
+            "description": "Only show what would happen; change nothing.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "in": "query"
+          },
+          {
+            "name": "confirm",
+            "required": false,
+            "description": "Carry out a command that asks first (CLI-07).",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "del exclusion",
+          "level": "operate",
+          "changes_data": true,
+          "deletes_data": true,
+          "confirm": true,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -1261,7 +1427,7 @@
       "get": {
         "operationId": "dir_backup",
         "summary": "list the backups",
-        "description": "Lists the backups in /storage/backups, newest first, with time and size. Warns when /storage is on the same disk as /data.",
+        "description": "Lists the backups in /data/backups, newest first, with time and size. Warns when /data is on the same disk as /config.",
         "tags": [
           "backup"
         ],
@@ -1440,11 +1606,159 @@
         ]
       }
     },
+    "/api/v1/dir/exclusion": {
+      "get": {
+        "operationId": "dir_exclusion",
+        "summary": "list the exclusions of run checksum",
+        "description": "Lists every exclusion by name with its pattern, who made it and when. run checksum leaves out the files they match. Example command of the template, kept in the program database.",
+        "tags": [
+          "exclusion"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "show only this many exclusions",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "continue after this cursor: next of the page before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusionList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "dir exclusion",
+          "level": "read",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": true,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/dir/file": {
       "get": {
         "operationId": "dir_file",
         "summary": "list the files in a folder",
-        "description": "Lists the files and folders directly inside a folder below /data, /storage or a configured external folder. Example command of the template.",
+        "description": "Lists the files and folders directly inside a folder below /data or a configured external folder. Example command of the template.",
         "tags": [
           "file"
         ],
@@ -2402,11 +2716,113 @@
         ]
       }
     },
+    "/api/v1/downloads/{purpose}/{key}": {
+      "get": {
+        "operationId": "download",
+        "summary": "download a file",
+        "description": "The file a purpose gives for a key, such as `backup` and a backup's name; a normal link of the browser. One `Range` continues a download (`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a continued download from joining two versions of a file.",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "purpose",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "What the purpose names the file by; may hold `/`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The range of `Content-Range`."
+          },
+          "403": {
+            "description": "The purpose is not for this account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such purpose or file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range lies outside the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium-client": false
+      }
+    },
     "/api/v1/dump": {
       "post": {
         "operationId": "dump",
         "summary": "write the databases as CSV",
-        "description": "Writes every table of the databases as a CSV file to a new folder below /data/dumps, for spreadsheets and other tools. A dump is an export, not a backup.",
+        "description": "Writes every table of the databases as a CSV file to a new folder below /config/dumps, for spreadsheets and other tools. A dump is an export, not a backup.",
         "tags": [
           "dump"
         ],
@@ -2420,7 +2836,7 @@
                   "reference": {
                     "type": "boolean",
                     "default": false,
-                    "description": "write the reference data back to data/seed instead (in the dev container only)"
+                    "description": "write the reference data back to reference/seed instead (in the dev container only)"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -2756,400 +3172,6 @@
           {
             "session": [],
             "csrf": []
-          }
-        ]
-      }
-    },
-    "/api/v1/edit/preference": {
-      "post": {
-        "operationId": "edit_preference",
-        "summary": "change preferences",
-        "description": "Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.",
-        "tags": [
-          "preference"
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "user": {
-                    "type": "string",
-                    "description": "the account; in the web interface without it, your own"
-                  },
-                  "theme": {
-                    "type": "string",
-                    "enum": [
-                      "light",
-                      "dark",
-                      "system"
-                    ],
-                    "description": "light, dark, or system to follow the device"
-                  },
-                  "language": {
-                    "type": "string",
-                    "enum": [
-                      "en",
-                      "de"
-                    ],
-                    "description": "the language of your pages and messages: en or de"
-                  },
-                  "inherit": {
-                    "type": "string",
-                    "enum": [
-                      "theme",
-                      "language"
-                    ],
-                    "description": "theme or language: go back to what the role or the program sets"
-                  },
-                  "dry_run": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Only show what would happen; change nothing."
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The result, as `--json` writes it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PreferencesReport"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            },
-            "headers": {
-              "X-Aquarium-Signed-Out": {
-                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "signed-out",
-                    "expired",
-                    "password",
-                    "removed"
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The object the call names does not exist.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The input is refused by a rule of the program (exit code 5).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "An unexpected error; `error_id` names it in the log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "A restore runs; `Retry-After` says when to try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          }
-        },
-        "x-aquarium": {
-          "command": "edit preference",
-          "level": "read",
-          "changes_data": true,
-          "deletes_data": false,
-          "confirm": false,
-          "confirm_target": null,
-          "reauthenticate": false,
-          "versioned": false,
-          "paged": false,
-          "calls_per_minute": null,
-          "queued": false,
-          "exit_codes": [
-            0,
-            1,
-            2,
-            3,
-            6,
-            5
-          ],
-          "schedulable": false,
-          "options": [
-            {
-              "name": "--theme",
-              "choices": [
-                "light",
-                "dark",
-                "system"
-              ]
-            },
-            {
-              "name": "--language",
-              "choices": [
-                "en",
-                "de"
-              ]
-            },
-            {
-              "name": "--inherit",
-              "choices": [
-                "theme",
-                "language"
-              ]
-            }
-          ]
-        },
-        "security": [
-          {
-            "session": [],
-            "csrf": []
-          }
-        ]
-      },
-      "get": {
-        "operationId": "edit_preference_read",
-        "summary": "change preferences",
-        "description": "Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.",
-        "tags": [
-          "preference"
-        ],
-        "parameters": [
-          {
-            "name": "user",
-            "in": "query",
-            "required": false,
-            "description": "the account; in the web interface without it, your own",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The result, as `--json` writes it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PreferencesReport"
-                }
-              }
-            }
-          },
-          "304": {
-            "description": "Unchanged since the `ETag` of `If-None-Match`."
-          },
-          "400": {
-            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            },
-            "headers": {
-              "X-Aquarium-Signed-Out": {
-                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "signed-out",
-                    "expired",
-                    "password",
-                    "removed"
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The object the call names does not exist.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The input is refused by a rule of the program (exit code 5).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "An unexpected error; `error_id` names it in the log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "A restore runs; `Retry-After` says when to try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          }
-        },
-        "x-aquarium": {
-          "command": "edit preference",
-          "level": "read",
-          "changes_data": false,
-          "deletes_data": false,
-          "confirm": false,
-          "confirm_target": null,
-          "reauthenticate": false,
-          "versioned": false,
-          "paged": false,
-          "calls_per_minute": null,
-          "queued": false,
-          "exit_codes": [
-            0,
-            1,
-            2,
-            3,
-            6,
-            5
-          ],
-          "schedulable": false,
-          "options": [
-            {
-              "name": "--theme",
-              "choices": [
-                "light",
-                "dark",
-                "system"
-              ]
-            },
-            {
-              "name": "--language",
-              "choices": [
-                "en",
-                "de"
-              ]
-            },
-            {
-              "name": "--inherit",
-              "choices": [
-                "theme",
-                "language"
-              ]
-            }
-          ]
-        },
-        "security": [
-          {
-            "session": []
           }
         ]
       }
@@ -3807,7 +3829,7 @@
       "post": {
         "operationId": "export_setting",
         "summary": "write the settings as an XML document",
-        "description": "Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /storage/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.",
+        "description": "Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.",
         "tags": [
           "setting"
         ],
@@ -3829,7 +3851,7 @@
                   },
                   "name": {
                     "type": "string",
-                    "description": "the file name in /storage/exports, ending in .xml; without it settings-<time>.xml"
+                    "description": "the file name in /data/exports, ending in .xml; without it settings-<time>.xml"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -3986,7 +4008,7 @@
       "get": {
         "operationId": "health",
         "summary": "check whether the program is healthy",
-        "description": "Checks that the data volume is writable and the settings can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command.",
+        "description": "Checks that the config volume is writable and the settings and the program database can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command.",
         "tags": [
           "health"
         ],
@@ -4091,7 +4113,7 @@
       "post": {
         "operationId": "import_setting",
         "summary": "take over the settings of an XML document",
-        "description": "Reads a document that export setting wrote, from /storage/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.",
+        "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.",
         "tags": [
           "setting"
         ],
@@ -4104,7 +4126,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the file name in /storage/exports"
+                    "description": "the file name in /data/exports"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -4466,6 +4488,181 @@
         }
       }
     },
+    "/api/v1/new/exclusion": {
+      "post": {
+        "operationId": "new_exclusion",
+        "summary": "leave files out of run checksum",
+        "description": "Makes an exclusion: run checksum leaves out every file the pattern matches. A pattern without / matches the file name in every folder, such as *.raw; one with / matches the path below the folder of the run, where ** stands for any number of folders, such as cache/** or **/.thumbnails/**. Upper and lower case differ. Example command of the template, kept in the program database.",
+        "tags": [
+          "exclusion"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the exclusion's name: lower-case letters, digits, - and _"
+                  },
+                  "pattern": {
+                    "type": "string",
+                    "description": "the glob pattern of the files to leave out"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "pattern"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "new exclusion",
+          "level": "operate",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": []
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/new/schedule": {
       "post": {
         "operationId": "new_schedule",
@@ -4491,7 +4688,7 @@
                   },
                   "command": {
                     "type": "string",
-                    "description": "the command line it runs, for example \"run checksum /storage/photos\""
+                    "description": "the command line it runs, for example \"run checksum /data/photos\""
                   },
                   "disabled": {
                     "type": "boolean",
@@ -5019,12 +5216,12 @@
       "post": {
         "operationId": "restore",
         "summary": "restore a backup",
-        "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /data. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards.",
+        "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by.",
         "tags": [
           "restore"
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -5032,7 +5229,15 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the backup's file name in /storage/backups"
+                    "description": "the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i <container> app restore - --yes < backup.tar.gz"
+                  },
+                  "from_": {
+                    "type": "string",
+                    "description": "a backup file in /data or an external folder to restore instead of one in /data/backups, such as one copied to the share by hand"
+                  },
+                  "signed_by": {
+                    "type": "string",
+                    "description": "the fingerprint of the key that signed the backup, when it is not this installation's key; status shows this installation's"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -5045,10 +5250,7 @@
                     "description": "Carry out a command that asks first (CLI-07)."
                   }
                 },
-                "additionalProperties": false,
-                "required": [
-                  "name"
-                ]
+                "additionalProperties": false
               }
             }
           }
@@ -5210,7 +5412,16 @@
             7
           ],
           "schedulable": false,
-          "options": []
+          "options": [
+            {
+              "name": "--from",
+              "choices": []
+            },
+            {
+              "name": "--signed-by",
+              "choices": []
+            }
+          ]
         },
         "security": [
           {
@@ -5621,7 +5832,7 @@
                 "properties": {
                   "folder": {
                     "type": "string",
-                    "description": "the folder, below /storage or a writable external folder"
+                    "description": "the folder, below /data or a writable external folder"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -6033,7 +6244,7 @@
       "post": {
         "operationId": "set",
         "summary": "show and change settings",
-        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.",
+        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.",
         "tags": [
           "set"
         ],
@@ -6059,7 +6270,7 @@
                   },
                   "user": {
                     "type": "string",
-                    "description": "the values of this account instead of the program's"
+                    "description": "the values of this account instead of the program's; an account that is no administrator names itself"
                   },
                   "role": {
                     "type": "string",
@@ -6203,7 +6414,7 @@
         },
         "x-aquarium": {
           "command": "set",
-          "level": "admin",
+          "level": "read",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -6246,7 +6457,7 @@
       "get": {
         "operationId": "set_read",
         "summary": "show and change settings",
-        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.",
+        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.",
         "tags": [
           "set"
         ],
@@ -6264,7 +6475,7 @@
             "name": "user",
             "in": "query",
             "required": false,
-            "description": "the values of this account instead of the program's",
+            "description": "the values of this account instead of the program's; an account that is no administrator names itself",
             "schema": {
               "type": "string"
             }
@@ -6378,7 +6589,7 @@
         },
         "x-aquarium": {
           "command": "set",
-          "level": "admin",
+          "level": "read",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -6781,11 +6992,121 @@
         ]
       }
     },
+    "/api/v1/setup/preview": {
+      "post": {
+        "operationId": "setup_preview",
+        "summary": "preview an uploaded backup",
+        "description": "What a backup uploaded on this page (`upload`) needs before it is restored, read from its first members only: its name, and the fingerprint to confirm when another key signed it and `backup.signature` is `strict` (BAK-03).",
+        "tags": [
+          "sign-in"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "The one-time code, with `code` only."
+                  },
+                  "upload": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "upload"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The one-time code is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the terminal creates the first account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An account exists already: sign in instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts from this address; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/setup/restore": {
       "post": {
         "operationId": "setup_restore",
         "summary": "restore a backup instead",
-        "description": "Queues the restore of a backup in /storage/backups instead of a new account (BAK-04); afterwards the accounts of the backup sign in.",
+        "description": "Queues the restore of a backup instead of a new account (BAK-04): one in /data/backups by its name in `backup`, or one uploaded on this page by its upload in `upload` (`/api/v1/setup/uploads`); afterwards the accounts of the backup sign in. A backup signed by another key than this installation's needs that key's fingerprint, which the page showed and the user confirmed, in `signed_by` (BAK-03).",
         "tags": [
           "sign-in"
         ],
@@ -6802,11 +7123,15 @@
                   },
                   "backup": {
                     "type": "string"
+                  },
+                  "upload": {
+                    "type": "string"
+                  },
+                  "signed_by": {
+                    "type": "string"
                   }
                 },
-                "required": [
-                  "backup"
-                ],
+                "required": [],
                 "additionalProperties": false
               }
             }
@@ -6945,6 +7270,573 @@
         },
         "security": [
           {}
+        ]
+      }
+    },
+    "/api/v1/setup/uploads": {
+      "post": {
+        "operationId": "setup_upload",
+        "summary": "announce an upload (tus Creation)",
+        "description": "Announces an upload of the first setup, purposes for it only. `Upload-Metadata` names `purpose` (such as `backup`) and `filename`, Base64 as tus has it. The size is checked against the purpose and `transfer.max_upload_gb`, the free space on /config against the whole file. `Location` is the upload's address.",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          },
+          {
+            "name": "Upload-Length",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "Upload-Metadata",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Aquarium-Setup-Code",
+            "in": "header",
+            "required": false,
+            "description": "The one-time code of the first setup, when the setup uses one.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Announced.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Upload-Offset": {
+                "description": "The bytes the server has.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The purpose is not for this account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "/config has no room for the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium-client": false,
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/setup/uploads/{upload}": {
+      "head": {
+        "operationId": "setup_upload_offset",
+        "summary": "where an upload stands",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          },
+          {
+            "name": "Aquarium-Setup-Code",
+            "in": "header",
+            "required": false,
+            "description": "The one-time code of the first setup, when the setup uses one.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its offset and size.",
+            "headers": {
+              "Upload-Offset": {
+                "description": "The bytes the server has.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              },
+              "Upload-Length": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "setup_upload_append",
+        "summary": "append a piece",
+        "description": "Appends the body at `Upload-Offset`, which must be where the upload stands. A piece is kept whole or not at all and may be up to `transfer.chunk_mb` large. After the last piece the purpose takes the file; `GET` then answers its result.",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          },
+          {
+            "name": "Upload-Offset",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "Aquarium-Setup-Code",
+            "in": "header",
+            "required": false,
+            "description": "The one-time code of the first setup, when the setup uses one.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/offset+octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Appended.",
+            "headers": {
+              "Upload-Offset": {
+                "description": "The bytes the server has.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The piece begins elsewhere.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The piece reaches past the size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not `application/offset+octet-stream`."
+          },
+          "422": {
+            "description": "The purpose refused the complete file, such as one that is no backup.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Another request appends right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "/config is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "setup_upload_cancel",
+        "summary": "cancel an upload (tus Termination)",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          },
+          {
+            "name": "Aquarium-Setup-Code",
+            "in": "header",
+            "required": false,
+            "description": "The one-time code of the first setup, when the setup uses one.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled."
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium-client": false,
+        "security": [
+          {
+            "csrf": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "setup_upload_info",
+        "summary": "an upload and its result",
+        "description": "Where the upload stands and, once complete, what its purpose answered.",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "Aquarium-Setup-Code",
+            "in": "header",
+            "required": false,
+            "description": "The one-time code of the first setup, when the setup uses one.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": []
+          }
         ]
       }
     },
@@ -7219,7 +8111,7 @@
       "get": {
         "operationId": "status",
         "summary": "show the state of the program",
-        "description": "Shows version, platform, language, log files and the free space of the volumes /data and /storage.",
+        "description": "Shows version, platform, language, log files and the free space of the volumes /config and /data.",
         "tags": [
           "status"
         ],
@@ -7577,7 +8469,7 @@
       "get": {
         "operationId": "type_file",
         "summary": "show one file",
-        "description": "Shows path, kind, size and time of the last change of a file or folder below /data, /storage or a configured external folder. Example command of the template.",
+        "description": "Shows path, kind, size and time of the last change of a file or folder below /data or a configured external folder. Example command of the template.",
         "tags": [
           "file"
         ],
@@ -8092,11 +8984,508 @@
         ]
       }
     },
+    "/api/v1/uploads": {
+      "post": {
+        "operationId": "upload",
+        "summary": "announce an upload (tus Creation)",
+        "description": "Announces an upload of the signed-in account. `Upload-Metadata` names `purpose` (such as `backup`) and `filename`, Base64 as tus has it. The size is checked against the purpose and `transfer.max_upload_gb`, the free space on /config against the whole file. `Location` is the upload's address.",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          },
+          {
+            "name": "Upload-Length",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "Upload-Metadata",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Announced.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Upload-Offset": {
+                "description": "The bytes the server has.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The purpose is not for this account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "/config has no room for the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium-client": false
+      }
+    },
+    "/api/v1/uploads/{upload}": {
+      "head": {
+        "operationId": "upload_offset",
+        "summary": "where an upload stands",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its offset and size.",
+            "headers": {
+              "Upload-Offset": {
+                "description": "The bytes the server has.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              },
+              "Upload-Length": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "upload_append",
+        "summary": "append a piece",
+        "description": "Appends the body at `Upload-Offset`, which must be where the upload stands. A piece is kept whole or not at all and may be up to `transfer.chunk_mb` large. After the last piece the purpose takes the file; `GET` then answers its result.",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          },
+          {
+            "name": "Upload-Offset",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/offset+octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Appended.",
+            "headers": {
+              "Upload-Offset": {
+                "description": "The bytes the server has.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[0-9]+$"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The piece begins elsewhere.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The piece reaches past the size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not `application/offset+octet-stream`."
+          },
+          "422": {
+            "description": "The purpose refused the complete file, such as one that is no backup.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Another request appends right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "/config is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "upload_cancel",
+        "summary": "cancel an upload (tus Termination)",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "Tus-Resumable",
+            "in": "header",
+            "required": true,
+            "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1.0.0"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled."
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium-client": false
+      },
+      "get": {
+        "operationId": "upload_info",
+        "summary": "an upload and its result",
+        "description": "Where the upload stands and, once complete, what its purpose answered.",
+        "tags": [
+          "transfer"
+        ],
+        "parameters": [
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "description": "The upload's ID from `Location`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A header is missing or cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such upload, or another's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Another tus version than 1.0.0."
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/verify": {
       "post": {
         "operationId": "verify",
         "summary": "check a backup",
-        "description": "Reads a backup and checks every file against SHA256SUMS and manifest.json. Exits with 5 if anything does not match.",
+        "description": "Reads a backup, checks the signature of SHA256SUMS and every file against SHA256SUMS and manifest.json, and names the key that signed it. Exits with 5 if anything does not match.",
         "tags": [
           "verify"
         ],
@@ -8109,7 +9498,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the backup's file name in /storage/backups"
+                    "description": "the backup's file name in /data/backups"
                   }
                 },
                 "additionalProperties": false,
@@ -8922,13 +10311,17 @@
                         },
                         "problems": {
                           "type": "integer"
+                        },
+                        "other_key": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "at",
                         "sound",
                         "files",
-                        "problems"
+                        "problems",
+                        "other_key"
                       ],
                       "additionalProperties": false
                     },
@@ -8936,6 +10329,9 @@
                       "type": "null"
                     }
                   ]
+                },
+                "waiting": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -8944,7 +10340,8 @@
                 "version",
                 "size",
                 "encrypted",
-                "checked"
+                "checked",
+                "waiting"
               ],
               "additionalProperties": false
             }
@@ -8995,6 +10392,9 @@
           },
           "created": {
             "type": "boolean"
+          },
+          "waiting": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9003,7 +10403,8 @@
           "size",
           "files",
           "removed",
-          "created"
+          "created",
+          "waiting"
         ],
         "additionalProperties": false
       },
@@ -9201,6 +10602,118 @@
         ],
         "additionalProperties": false
       },
+      "ExclusionList": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "pattern": {
+                  "type": "string"
+                },
+                "owner": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "created": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "name",
+                "pattern",
+                "owner",
+                "created"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "exclusions",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "ExclusionReport": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "exclusion": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string"
+              },
+              "owner": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "created": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "name",
+              "pattern",
+              "owner",
+              "created"
+            ],
+            "additionalProperties": false
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "exclusion",
+          "changed",
+          "removed"
+        ],
+        "additionalProperties": false
+      },
       "FileEntry": {
         "type": "object",
         "properties": {
@@ -9302,11 +10815,15 @@
                 },
                 "healthy": {
                   "type": "boolean"
+                },
+                "required": {
+                  "type": "boolean"
                 }
               },
               "required": [
                 "name",
-                "healthy"
+                "healthy",
+                "required"
               ],
               "additionalProperties": false
             }
@@ -10603,81 +12120,6 @@
         ],
         "additionalProperties": false
       },
-      "PreferencesReport": {
-        "type": "object",
-        "properties": {
-          "schema_version": {
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "theme": {
-            "type": "string",
-            "enum": [
-              "light",
-              "dark",
-              "system"
-            ]
-          },
-          "language": {
-            "enum": [
-              "en",
-              "de"
-            ]
-          },
-          "own": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "changed": {
-            "type": "boolean"
-          },
-          "before": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "theme": {
-                    "type": "string",
-                    "enum": [
-                      "light",
-                      "dark",
-                      "system"
-                    ]
-                  },
-                  "language": {
-                    "enum": [
-                      "en",
-                      "de"
-                    ]
-                  }
-                },
-                "required": [
-                  "theme",
-                  "language"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "schema_version",
-          "name",
-          "theme",
-          "language",
-          "own",
-          "changed",
-          "before"
-        ],
-        "additionalProperties": false
-      },
       "RestoreReport": {
         "type": "object",
         "properties": {
@@ -10718,6 +12160,15 @@
           },
           "restored": {
             "type": "boolean"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "other_key": {
+            "type": "boolean"
+          },
+          "confirm_key": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -10728,7 +12179,10 @@
           "files",
           "replaced",
           "safety_backup",
-          "restored"
+          "restored",
+          "signer",
+          "other_key",
+          "confirm_key"
         ],
         "additionalProperties": false
       },
@@ -11545,6 +12999,7 @@
                         "enum": [
                           "bool",
                           "int",
+                          "float",
                           "enum",
                           "string"
                         ]
@@ -11599,7 +13054,14 @@
                       "minimum": {
                         "anyOf": [
                           {
-                            "type": "integer"
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ]
                           },
                           {
                             "type": "null"
@@ -11609,7 +13071,24 @@
                       "maximum": {
                         "anyOf": [
                           {
-                            "type": "integer"
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "step": {
+                        "anyOf": [
+                          {
+                            "type": "number"
                           },
                           {
                             "type": "null"
@@ -11646,6 +13125,42 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "multiple": {
+                        "type": "boolean"
+                      },
+                      "unit": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "enabled_when": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -11662,9 +13177,13 @@
                       "environment",
                       "minimum",
                       "maximum",
+                      "step",
                       "pattern",
                       "choices",
-                      "language"
+                      "language",
+                      "multiple",
+                      "unit",
+                      "enabled_when"
                     ],
                     "additionalProperties": false
                   }
@@ -11701,13 +13220,17 @@
           },
           "written": {
             "type": "boolean"
+          },
+          "waiting": {
+            "type": "boolean"
           }
         },
         "required": [
           "schema_version",
           "file",
           "values",
-          "written"
+          "written",
+          "waiting"
         ],
         "additionalProperties": false
       },
@@ -11914,6 +13437,31 @@
           "changed",
           "version",
           "before"
+        ],
+        "additionalProperties": false
+      },
+      "SetupPreview": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "backup": {
+            "type": "string",
+            "description": "The backup's name."
+          },
+          "signed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fingerprint of the key that signed it, when that is not this installation's and `backup.signature` is `strict`: the user confirms it, and the restore sends it back in `signed_by`."
+          }
+        },
+        "required": [
+          "schema_version",
+          "backup",
+          "signed_by"
         ],
         "additionalProperties": false
       },
@@ -12236,6 +13784,19 @@
               "jobs"
             ],
             "additionalProperties": false
+          },
+          "backup_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waiting_backups": {
+            "type": "integer"
           }
         },
         "required": [
@@ -12250,7 +13811,9 @@
           "same_device",
           "server",
           "data",
-          "last_day"
+          "last_day",
+          "backup_key",
+          "waiting_backups"
         ],
         "additionalProperties": false
       },
@@ -12377,6 +13940,59 @@
         ],
         "additionalProperties": false
       },
+      "UploadInfo": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "upload": {
+            "type": "string",
+            "description": "The upload's ID."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name it was announced with."
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The bytes received."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Every byte is there and the purpose took the file."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the purpose answered, such as `backup`, the name of an uploaded backup to restore; `null` before."
+          }
+        },
+        "required": [
+          "schema_version",
+          "upload",
+          "purpose",
+          "name",
+          "length",
+          "offset",
+          "complete",
+          "result"
+        ],
+        "additionalProperties": false
+      },
       "VerifyReport": {
         "type": "object",
         "properties": {
@@ -12394,13 +14010,28 @@
             "items": {
               "type": "string"
             }
+          },
+          "signer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own_key": {
+            "type": "boolean"
           }
         },
         "required": [
           "schema_version",
           "name",
           "files",
-          "problems"
+          "problems",
+          "signer",
+          "own_key"
         ],
         "additionalProperties": false
       },

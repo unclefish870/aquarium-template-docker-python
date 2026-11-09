@@ -39,7 +39,7 @@ def test_the_terminal_names_the_account_and_passwords_follow_the_rules(cli: Cli)
 
 def test_the_audit_log_masks_the_password(cli: Cli, paths: AppPaths) -> None:
     cli("new", "user", "anna", "--admin", stdin=PHRASE)
-    with closing(sqlite3.connect(paths.program_db)) as connection:
+    with closing(sqlite3.connect(paths.core_db)) as connection:
         rows = connection.execute("SELECT actor, way, command, arguments FROM audit").fetchall()
     assert rows == [(None, "cli", "new_user", '{"admin": true, "name": "anna", "password": "***"}')]
 

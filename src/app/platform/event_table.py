@@ -1,4 +1,4 @@
-"""The event table in the program database, for the status page and the Vue app (LOG-09).
+"""The event table in the core database, for the status page and the Vue app (LOG-09).
 
 Every process adds its warnings, errors and the kept events, after the same secret filter as the
 log; the interface reads them with a running ID (`after=<id>`), so that every worker shows the
@@ -112,7 +112,7 @@ class EventWriter:
     ORM stores, so that the entries read back like every other; a test compares them.
 
     Args:
-        database: The program database.
+        database: The core database.
     """
 
     def __init__(self, database: Database) -> None:

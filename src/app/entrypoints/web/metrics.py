@@ -1,12 +1,12 @@
 """`/metrics` (LOG-13): the program's measurements as plain text, for administrators.
 
 The text format is the one Prometheus reads (`# TYPE` lines, one sample per line), written by hand
-without a metrics library. The counters of requests and SQLite waits come from the program database,
+without a metrics library. The counters of requests and SQLite waits come from the core database,
 summed over every process (platform/metrics.py); the queue from the job table; cores, workers,
-threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what `/data`
-holds is measured at each call (DAT-17); the Core Web Vitals come from the browsers through
-`/api/v1/vitals`. The load test (QUA-14) reads it. Names start with the program's name, durations
-are in seconds.
+threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what
+`/config` holds is measured at each call (DAT-17); the Core Web Vitals come from the browsers
+through `/api/v1/vitals`. The load test (QUA-14) reads it. Names start with the program's name,
+durations are in seconds.
 """
 
 import re
@@ -31,11 +31,11 @@ def metrics_text(web: Site) -> str:
     """The whole text of `/metrics`.
 
     Raises:
-        DatabaseError: The program database cannot be read.
+        DatabaseError: The core database cannot be read.
     """
     prefix = re.sub(r"[^a-zA-Z0-9_]", "_", web.app.program.name)
     try:
-        state = read_state(state_path(web.app.paths.data))
+        state = read_state(state_path(web.app.paths.config))
     except OSError, ValueError:
         state = None
     rows: dict[str, list[tuple[str, Tally]]] = {}
@@ -46,7 +46,7 @@ def metrics_text(web: Site) -> str:
         *_vitals(prefix, rows.get("web_vital", [])),
         *_queue(prefix, web.parts.queue_figures()),
         *([] if state is None else _server(prefix, state)),
-        *_data(prefix, system.part_sizes(web.app.paths.data)),
+        *_config(prefix, system.part_sizes(web.app.paths.config)),
     ]
     return "\n".join(lines) + "\n"
 
@@ -126,10 +126,10 @@ def _server(prefix: str, state: ServeState) -> Iterator[str]:
             yield f"{prefix}_{name} {_number(value)}"
 
 
-def _data(prefix: str, sizes: dict[str, int]) -> Iterator[str]:
-    yield from _header(f"{prefix}_data_bytes", "gauge", "What /data holds, by entry (DAT-17).")
+def _config(prefix: str, sizes: dict[str, int]) -> Iterator[str]:
+    yield from _header(f"{prefix}_config_bytes", "gauge", "What /config holds, by entry (DAT-17).")
     yield from (
-        f"{prefix}_data_bytes{{{labels(part=name)}}} {size}" for name, size in sizes.items()
+        f"{prefix}_config_bytes{{{labels(part=name)}}} {size}" for name, size in sizes.items()
     )
 
 

@@ -1,9 +1,15 @@
-"""Use case `set`: show, change and reset the settings (CLI-04, FMT-07, FMT-10)."""
+"""Use case `set`: show, change and reset the settings (CLI-04, FMT-07, FMT-10).
+
+Administrators and the terminal change every setting of every subject. Every other account sees
+and changes only its own preferences, the settings an account changes for itself
+(`change="owner"`, such as `ui.theme`), and names itself with `--user`; the account page uses it.
+"""
 
 import logging
 
-from app.kernel.errors import SettingsError
+from app.kernel.errors import NotAllowedError, SettingsError
 from app.kernel.events import Event
+from app.kernel.requester import Requester
 from app.kernel.settings import Scope
 from app.modules.system.application.ports.settings_repository import SettingsRepository
 from app.modules.system.domain.setting import SettingEntry, SettingsView
@@ -29,6 +35,7 @@ class ManageSettings:
         reset: bool = False,
         user: str | None = None,
         role: str | None = None,
+        requester: Requester,
         dry_run: bool = False,
         version: int | None = None,
     ) -> SettingsView:
@@ -41,6 +48,7 @@ class ManageSettings:
                 value of the program or the role.
             user: Show or change the values of this account instead of the program's.
             role: Show or change the values of every account of this role.
+            requester: Who asks; an account that is no administrator only its own preferences.
             dry_run: Show the result without storing anything.
             version: The version of the settings the caller read; a change is refused if they
                 changed since. `None` in the terminal, which changes them as they are.
@@ -50,15 +58,24 @@ class ManageSettings:
 
         Raises:
             SettingsError: The key is unknown or not changeable in the scope, the value does not
-                fit, or the arguments do not form one of the four forms.
+                fit or does not fit together with the module's other values, or the arguments do
+                not form one of the four forms.
             NotFoundError: The account does not exist.
+            NotAllowedError: An account that is no administrator names another subject than
+                itself or a setting that is no preference.
             ChangedMeanwhileError: The settings are no longer at `version`.
         """
         scope, subject = _scope(user, role)
+        own = None if requester.admin else self._own(requester, scope, subject)
         if key is None:
             if reset:
                 raise SettingsError("setting_key_missing")
-            return self._view(self._repository.entries(scope, subject), changed=False)
+            entries = self._repository.entries(scope, subject)
+            return self._view(
+                tuple(e for e in entries if own is None or e.key in own), changed=False
+            )
+        if own is not None and key not in own:
+            raise NotAllowedError("not_allowed")
         entry = self._repository.describe(key, scope, subject)
         if value is None:
             if not reset:
@@ -68,6 +85,7 @@ class ManageSettings:
             raise SettingsError("setting_value_and_reset", key=key)
         else:
             stored = self._repository.validate(key, value, scope)
+        self._repository.check_change(key, stored, scope, subject)
         if dry_run:
             preview = self._repository.preview(key, stored, scope, subject)
             return self._view((preview,), changed=False)
@@ -81,6 +99,16 @@ class ManageSettings:
         )
         after = self._repository.describe(key, scope, subject)
         return self._view((after,), changed=True, before=(entry,))
+
+    def _own(self, requester: Requester, scope: Scope, subject: str) -> frozenset[str]:
+        """The keys an account that is no administrator may see and change: its preferences.
+
+        Raises:
+            NotAllowedError: It names no subject or another one than itself.
+        """
+        if scope != "user" or subject != requester.account:
+            raise NotAllowedError("not_allowed")
+        return self._repository.owned()
 
     def _view(
         self,

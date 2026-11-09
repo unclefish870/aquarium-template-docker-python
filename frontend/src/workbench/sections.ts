@@ -45,6 +45,7 @@ import TabsExample from "./sections/TabsExample.vue";
 import ThemeExample from "./sections/ThemeExample.vue";
 import TimelineExample from "./sections/TimelineExample.vue";
 import TokensTable from "./sections/TokensTable.vue";
+import TransferExample from "./sections/TransferExample.vue";
 import TypographyExample from "./sections/TypographyExample.vue";
 import VirtualExample from "./sections/VirtualExample.vue";
 
@@ -195,6 +196,14 @@ export const SECTIONS: readonly Section[] = [
     tool: "TimelineList",
     schemes: true,
     example: TimelineExample,
+  },
+  {
+    id: "transfer",
+    purpose: "Upload and download",
+    group: "elements",
+    tool: "UploadZone, DownloadButton",
+    schemes: false,
+    example: TransferExample,
   },
   {
     id: "keyvalue",

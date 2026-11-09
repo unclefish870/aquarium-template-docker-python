@@ -130,9 +130,9 @@ def test_ctrl_c_to_the_process_group_spares_the_worker_processes() -> None:
 
 
 def test_each_worker_process_runs_the_initializer_first(tmp_path: Path) -> None:
-    """DAT-11: a worker process sets Django up for the program's database, like the job's."""
+    """DAT-11: a worker process sets Django up for the core database, like the job's."""
     paths = AppPaths(ROOT, tmp_path, tmp_path, tmp_path)
     setup = functools.partial(django_setup.setup, _django_core(paths, _SETTINGS, None))
     found = set(PoolWorkers("process", 2, setup).map(django_database, range(4), lambda: False))
-    assert found == {str(paths.program_db)}
+    assert found == {str(paths.core_db)}
     assert set(PoolWorkers("process", 2).map(django_database, range(2), lambda: False)) == {""}

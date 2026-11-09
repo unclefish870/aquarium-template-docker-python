@@ -20,6 +20,8 @@ export interface SignInStart extends Start {
 export interface SetupStart extends Start {
   mode: "code" | "first_visit" | "terminal";
   backups: string[];
+  /** The fingerprint of each backup that another key than this installation's signed, by name. */
+  other_keys: Record<string, string>;
   minimum: number;
   job: number | null;
 }

@@ -12,10 +12,10 @@ from app.kernel.errors import ConfigError
 from app.kernel.events import Event
 from app.platform import reference
 from app.platform.database import DatabaseError
-from databases import program_database
+from databases import core_database
 
 ROOT = Path(__file__).resolve().parents[3]
-SHIPPED = ROOT / "data"
+SHIPPED = ROOT / "reference"
 
 
 def _seeds(tmp_path: Path, content: dict[str, str]) -> Path:
@@ -47,14 +47,14 @@ def test_the_program_reads_it_through_its_own_alias_and_never_writes(tmp_path: P
     """B3: the models of the app `reference` live in their own database, read only."""
     from app.platform.reference.models import MediaType  # noqa: PLC0415 - Django is set up
 
-    program_database(tmp_path / "program.sqlite")  # Django with the shipped reference database
+    core_database(tmp_path / "core.sqlite")  # Django with the shipped reference database
     reference.build(SHIPPED / "seed", SHIPPED / "reference.sqlite")
     assert MediaType.objects.get(extension="json").media_type == "application/json"
     with pytest.raises(OperationalError, match="readonly"):
         MediaType.objects.create(extension="xyz", media_type="x/y")
-    with closing(sqlite3.connect(tmp_path / "program.sqlite")) as connection:
+    with closing(sqlite3.connect(tmp_path / "core.sqlite")) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
-    assert "media_type" not in tables  # never in the program database
+    assert "media_type" not in tables  # never in the core database
 
 
 def test_empty_fields_are_null_and_every_row_is_loaded(tmp_path: Path) -> None:
@@ -134,12 +134,12 @@ def _later(path: Path, seconds: int = 10) -> None:
 
 def test_main_builds_below_the_program_folder(tmp_path: Path) -> None:
     program = tmp_path / "app"
-    (program / "data").mkdir(parents=True)
+    (program / "reference").mkdir(parents=True)
     seeds = _seeds(tmp_path, {"media_type.csv": "extension,media_type\na,x/a\n"})
-    seeds.rename(program / "data" / "seed")
+    seeds.rename(program / "reference" / "seed")
     assert reference.main([str(program)]) == 0
-    assert (program / "data" / "reference.sqlite").exists()
-    (program / "data" / "seed" / "media_type.csv").write_text(
+    assert (program / "reference" / "reference.sqlite").exists()
+    (program / "reference" / "seed" / "media_type.csv").write_text(
         "extension,x\na,b\n", encoding="utf-8"
     )
     assert reference.main([str(program)]) == 1

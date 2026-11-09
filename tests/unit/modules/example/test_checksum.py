@@ -13,10 +13,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kernel.errors import AdapterError, ToolNotFoundError
-from app.modules.example import ChecksumFiles, FileEntry
+from app.modules.example import ChecksumFiles, ExampleSettings, Exclusion, FileEntry
 from app.modules.example.adapters.sha256sum import Sha256sumTool, parse_digest
 from app.modules.example.domain.checksum import checksum_line, is_sidecar, sidecar_of
 from app.platform.tools import ToolRunner
+from fakes.exclusions import InMemoryExclusionStore
 from fakes.files import InMemoryFileStore
 
 MOMENT = datetime(2026, 10, 22, tzinfo=UTC)
@@ -112,23 +113,59 @@ class FakeGuard:
         self.recorded.append((path, job))
 
 
-def _task() -> tuple[ChecksumFiles, InMemoryFileStore, FakeGuard]:
+EVERY_FILE = ExampleSettings(skip_hidden=False, extensions=())
+
+
+def _task(
+    *patterns: str,
+    more: tuple[str, ...] = (),
+    settings: ExampleSettings = EVERY_FILE,
+) -> tuple[ChecksumFiles, InMemoryFileStore, FakeGuard]:
+    folders = {DATA, *(parent for name in more for parent in (DATA / name).parents)} - {Path("/")}
     store = InMemoryFileStore(
         [DATA],
         [
-            FileEntry(DATA, 0, MOMENT, folder=True),
+            *(FileEntry(folder, 0, MOMENT, folder=True) for folder in folders),
             FileEntry(DATA / "b.jpg", 1, MOMENT, folder=False),
             FileEntry(DATA / "a.jpg", 1, MOMENT, folder=False),
             FileEntry(DATA / "a.jpg.sha256", 1, MOMENT, folder=False),
+            *(FileEntry(DATA / name, 1, MOMENT, folder=False) for name in more),
         ],
     )
     guard = FakeGuard()
-    return ChecksumFiles(store, FakeChecksummer(), guard), store, guard
+    exclusions = InMemoryExclusionStore()
+    for number, pattern in enumerate(patterns):
+        exclusions.add(Exclusion(f"e{number}", pattern, None, MOMENT))
+    task = ChecksumFiles(store, FakeChecksummer(), guard, exclusions, lambda: settings)
+    return task, store, guard
 
 
 def test_the_items_are_the_files_without_checksum_files() -> None:
     task, _, _ = _task()
     assert list(task.items({"folder": "/data"})) == ["/data/a.jpg", "/data/b.jpg"]
+
+
+def test_the_exclusions_leave_files_out_by_name_or_path_below_the_folder() -> None:
+    more = ("raw/c.jpg", "raw/deep/d.jpg", "photos/raw/e.jpg", "photos/b.jpg")
+    task, _, _ = _task("b.*", "raw/**", more=more)
+    assert list(task.items({"folder": "/data/"})) == ["/data/a.jpg", "/data/photos/raw/e.jpg"]
+    # Below another folder, the path patterns start there.
+    assert list(task.items({"folder": "/data/photos/../photos"})) == []
+
+
+def test_the_settings_leave_out_hidden_files_and_other_extensions() -> None:
+    more = (".hidden.jpg", ".cache/f.jpg", "notes.TXT", "g.png")
+    hidden = ExampleSettings(skip_hidden=True, extensions=())
+    task, _, _ = _task(more=more, settings=hidden)
+    assert list(task.items({"folder": "/data"})) == [
+        "/data/a.jpg",
+        "/data/b.jpg",
+        "/data/g.png",
+        "/data/notes.TXT",
+    ]
+    some = ExampleSettings(skip_hidden=False, extensions=("txt", "PNG"))  # ignoring case
+    task, _, _ = _task(more=more, settings=some)
+    assert list(task.items({"folder": "/data"})) == ["/data/g.png", "/data/notes.TXT"]
 
 
 def test_a_missing_checksum_file_is_written_without_a_kept_original() -> None:

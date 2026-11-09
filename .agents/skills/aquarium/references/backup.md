@@ -10,8 +10,9 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 ## BAK-01 Backup is part of the core
 
 **Rule.** Every program has backup (BLK-01). It provides the commands `backup` (create), `verify`, `dir backup` (list),
-`restore` and the clean-up according to `backup.keep` in YAML, which runs after each backup without asking (CLI-07) and
-never removes the archive a restore brings back. The backup before an update and before migrations (DAT-04) uses the
+`restore` and the clean-up according to `backup.keep` in YAML, the number of the newest backups that stay (at least two,
+by default five), which runs after each backup without asking (CLI-07) and never removes the archive a restore brings
+back. The backup before an update and before migrations (DAT-04) uses the
 same function.
 SQLite databases are copied with SQLite's online backup API and checked with `integrity_check` (DAT-14). In the Vue
 app the backups page (administrators only) offers the same functions, and the status page shows the last backup and
@@ -29,22 +30,23 @@ removing it also removes the backup before migrations.
 
 ## BAK-02 What is backed up
 
-**Rule.** The backup contains everything the program owns on `/data`, except logs, caches and temporary files:
+**Rule.** The backup contains everything the program owns on `/config`, except logs, caches and temporary files:
 
 - SQLite databases, as a consistent snapshot through the SQLite backup API,
 - TinyDB files,
 - settings, job status and login data (they live in the databases),
-- generated keys stored on `/data`.
+- generated keys stored on `/config`.
 
 Not included: secrets mounted under `/run/secrets` (they belong to the deployment, SEC-05), the file cache
-`/data/cache`, whatever `backup.exclude` says (DAT-18; a restore leaves it alone too), the read-only reference
-database (it ships with the program), the record of which storage the data belongs to (it belongs to the installation,
-CTR-13), the working data on `/storage` and external data (BAK-08). A backup and a `dump` (DAT-06) stay separate.
+`/config/cache`, whatever `backup.exclude` says (DAT-18; a restore leaves it alone too), the read-only reference
+database (it ships with the program), the record of which data volume the config volume belongs to (it belongs to the installation,
+CTR-13), the folders of a running or failed update (DAT-04; restored, they would put their old copies over the restored
+databases at the next start, so a restore leaves them alone too), the working data on `/data` and external data (BAK-08). A backup and a `dump` (DAT-06) stay separate.
 
 **Why.** A restore must bring back a working program, not just its data files. Copying a live SQLite file can capture
 a half-written transaction; the backup API cannot.
 
-**Rejected alternatives.** "Copy the `/data` folder": inconsistent databases. "Back up only the databases": generated
+**Rejected alternatives.** "Copy the `/config` folder": inconsistent databases. "Back up only the databases": generated
 keys and the files of TinyDB would be lost.
 
 **Applies when.** Always.
@@ -95,13 +97,13 @@ proprietary archive format": unreadable without the program.
 7. raises every counter of the table `version` by a random amount, so that no process keeps a cached value of the data
    before (DAT-18); the web workers and the worker process open the restored file at their next use (DAT-14).
 
-A new installation restores the same way. As long as no account exists and `/storage/backups` holds backups (a new
-computer, a lost `/data`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
+A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
+computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
 one of them instead, listed by name (version, time, encrypted or not, BAK-03); the restore runs as a job, and the
 page then leads to the sign-in. With `password_setup: terminal` the page names the `restore` command.
 
 **Why.** A restore replaces everything; a failed or mistaken restore must never leave the program worse off than
-before. The safety copy makes even a wrong restore reversible. Because the backups lie on `/storage` (BAK-05), a new
+before. The safety copy makes even a wrong restore reversible. Because the backups lie on `/data` (BAK-05), a new
 installation finds them, and its first page is where users look.
 
 **Rejected alternatives.** "Overwrite files in place": an interruption leaves a mix of old and new state. "Restore
@@ -114,17 +116,17 @@ terminal": the users who need it most are the ones without a terminal at hand.
 
 ## BAK-05 Backup location and the same-disk warning
 
-**Rule.** Every backup goes to the fixed folder `backups/` of the storage `/storage`, which may be a NAS share
+**Rule.** Every backup goes to the fixed folder `backups/` of the data volume `/data`, which may be a NAS share
 (CTR-13): every archive is written as a temporary file, renamed when complete, and its checksum is read back. Only the
-backup function writes there; no other command may (SEC-03). The assistant recommends placing `/storage` on another
-disk or a NAS share, and warns if it is on the same disk as `/data`. Where the program can detect that both volumes
+backup function writes there; no other command may (SEC-03). The assistant recommends placing `/data` on another
+disk or a NAS share, and warns if it is on the same disk as `/config`. Where the program can detect that both volumes
 are on the same device, it shows the warning on the status page and in `status`.
 
 **Why.** A backup on the same disk as the data dies with that disk. Writing a single archive is safe on a network
-share, unlike the locks of a running database. The storage is mounted anyway, so the backups need no volume of their
-own, and a new installation on the same storage finds them (BAK-04).
+share, unlike the locks of a running database. The data volume is mounted anyway, so the backups need no volume of their
+own, and a new installation on the same data volume finds them (BAK-04).
 
-**Rejected alternatives.** "A folder inside `/data`": the backup would be backed up into itself and lost with it. "A
+**Rejected alternatives.** "A folder inside `/config`": the backup would be backed up into itself and lost with it. "A
 volume of its own for backups": one more mount point on every deployment target, which users forget or leave on the
 local disk.
 

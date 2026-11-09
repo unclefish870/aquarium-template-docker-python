@@ -54,12 +54,12 @@ Installation on every supported system: [docs/installation.md](docs/installation
 
 ## Configuration
 
-<Overview of the most important settings: changed with `set`, `edit preference` or on the settings page, moved to
+<Overview of the most important settings: changed with `set` (`--user` for your own preferences) or on the settings page, moved to
 another installation with `export setting` and `import setting`.> Details: [docs/configuration.md](docs/configuration.md).
 
 ## Backup and restore
 
-<Overview: backups go to `/storage/backups`, so put `/storage` on another disk or a NAS share; how to restore, also
+<Overview: backups go to `/data/backups`, so put `/data` on another disk or a NAS share; how to restore, also
 into a new installation from its setup page.> Details: [docs/backup.md](docs/backup.md).
 
 ## Updating

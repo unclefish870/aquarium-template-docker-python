@@ -10,7 +10,7 @@ Program code queues background work with Django's own API:
     result = send_report.enqueue("2026-10")
     result.refresh(); result.status, result.return_value
 
-`QueueBackend` puts each call into the queue in `program.sqlite` through the same `SubmitJob` as
+`QueueBackend` puts each call into the queue in `core.sqlite` through the same `SubmitJob` as
 the long-running catalog commands: it waits its turn by the fair order, starts when the
 container has room, and runs in a job process of its own with a time limit. `run_after`
 defers it, `priority` moves it forward, `get_result()` reads its job. The signals `task_enqueued`,

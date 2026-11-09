@@ -60,17 +60,18 @@ describe("the status page", () => {
     expect(text).toContain("off");
     expect(text).toContain("Job 7: scan");
     expect(text).toContain("aquarium-2026-10-29T02-00-00Z.tar.gz");
-    expect(text).toContain("/storage/backups");
+    expect(text).toContain("/data/backups");
     expect(text).toContain("sound"); // its last check, from the file cache
+    expect(text).toContain("3f2a 91bc 0d4e 77a1"); // the signing key's fingerprint, to note down
   });
 
-  it("warns when the backups share the disk of /data, and names the stage of the emergency mode", async () => {
+  it("warns when the backups share the disk of /config, and names the stage of the emergency mode", async () => {
     server.use(
       answers.status({ ...STATUS, same_device: true, server: { ...STATUS.server, stage: 2 } }),
     );
     const { wrapper } = await mountApp("/");
     expect(wrapper.text()).toContain(
-      "/storage, which holds the backups, is on the same disk as /data",
+      "/data, which holds the backups, is on the same disk as /config",
     );
     expect(wrapper.find(".badge.bg-warning-lt").text()).toBe("stage 2");
   });
@@ -125,8 +126,8 @@ describe("one job", () => {
     const { wrapper } = await mountApp("/jobs/7");
     const text = wrapper.text();
     expect(text).toContain("Job 7: scan");
-    expect(text).toContain("/storage/photos");
-    expect(text).toContain("/storage/photos/a.jpg");
+    expect(text).toContain("/data/photos");
+    expect(text).toContain("/data/photos/a.jpg");
     expect(wrapper.find("[role=log]").exists()).toBe(true); // aquarium:block logview
   });
 
@@ -278,10 +279,13 @@ describe("the backups", () => {
       name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
       version: "1.2.3",
       created: "2026-10-29T02:00:00+00:00",
-      files: ["program.sqlite"],
-      replaced: ["program.sqlite"],
+      files: ["core.sqlite"],
+      replaced: ["core.sqlite"],
       safety_backup: null,
       restored: false,
+      signer: "3f2a 91bc",
+      other_key: false,
+      confirm_key: false,
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -295,6 +299,7 @@ describe("the backups", () => {
     );
     const { wrapper } = await mountApp("/backups");
     expect(wrapper.text()).toContain("sound"); // the last check, without reading the archive
+    expect(wrapper.text()).toContain("another key"); // signed by another key than this installation's
     await button(wrapper, "Back up now")?.trigger("click");
     await flushPromises();
     expect(made.map((call) => call.body)).toEqual([{}]);
@@ -303,13 +308,79 @@ describe("the backups", () => {
     );
     await button(wrapper, "Restore …")?.trigger("click");
     await flushPromises();
-    await vi.waitFor(() => expect(dialogText()).toContain("replaces program.sqlite"));
+    await vi.waitFor(() => expect(dialogText()).toContain("replaces core.sqlite"));
     (await dialogButton("Restore now")).click();
     await vi.waitFor(() => expect(restores).toHaveLength(2));
     expect(restores).toEqual([
       { name: preview.name, dry_run: true },
       { name: preview.name, confirm: true },
     ]);
+  });
+
+  it("with strict, show another key's fingerprint in the preview, and the confirmation confirms it", async () => {
+    const preview: RestoreReport = {
+      schema_version: 1,
+      name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
+      version: "1.2.3",
+      created: "2026-10-29T02:00:00+00:00",
+      files: ["core.sqlite"],
+      replaced: [],
+      safety_backup: null,
+      restored: false,
+      signer: "3f2a 91bc",
+      other_key: true,
+      confirm_key: true,
+    };
+    const restores: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/restore", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        restores.push(body);
+        return body.dry_run === true
+          ? HttpResponse.json(preview)
+          : HttpResponse.json({ schema_version: 1, job: 12 }, { status: 202 });
+      }),
+    );
+    const { wrapper } = await mountApp("/backups");
+    await button(wrapper, "Restore …")?.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() => expect(dialogText()).toContain("fingerprint 3f2a 91bc"));
+    (await dialogButton("Restore now")).click();
+    await vi.waitFor(() => expect(restores).toHaveLength(2));
+    expect(restores[1]).toEqual({ name: preview.name, confirm: true, signed_by: "3f2a 91bc" });
+  });
+
+  it("with soft, warn about another key and restore without a fingerprint", async () => {
+    const preview: RestoreReport = {
+      schema_version: 1,
+      name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
+      version: "1.2.3",
+      created: "2026-10-29T02:00:00+00:00",
+      files: ["core.sqlite"],
+      replaced: [],
+      safety_backup: null,
+      restored: false,
+      signer: "3f2a 91bc",
+      other_key: true,
+      confirm_key: false,
+    };
+    const restores: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/restore", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        restores.push(body);
+        return body.dry_run === true
+          ? HttpResponse.json(preview)
+          : HttpResponse.json({ schema_version: 1, job: 12 }, { status: 202 });
+      }),
+    );
+    const { wrapper } = await mountApp("/backups");
+    await button(wrapper, "Restore …")?.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() => expect(dialogText()).toContain("someone may have changed it"));
+    (await dialogButton("Restore now")).click();
+    await vi.waitFor(() => expect(restores).toHaveLength(2));
+    expect(restores[1]).toEqual({ name: preview.name, confirm: true });
   });
 
   it("wait while another backup operation runs", async () => {

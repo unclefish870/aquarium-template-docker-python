@@ -1,6 +1,6 @@
 """The accounts in memory, for the use cases' tests (QUA-09); the contract test keeps it honest."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.kernel.errors import DomainError
@@ -64,23 +64,6 @@ class InMemoryPreferences:
 
     def get(self, name: str) -> Preferences:
         return self.chosen.get(name, Preferences())
-
-    def put(self, name: str, preferences: Preferences) -> None:
-        self.chosen[name] = preferences
-
-    def own(self, name: str) -> frozenset[str]:
-        chosen = self.chosen.get(name)
-        if chosen is None:
-            return frozenset()
-        default = Preferences()
-        return frozenset(
-            p for p in ("theme", "language") if getattr(chosen, p) != getattr(default, p)
-        )
-
-    def inherit(self, name: str, preference: str) -> None:
-        chosen = self.chosen.get(name)
-        if chosen is not None:
-            self.chosen[name] = replace(chosen, **{preference: getattr(Preferences(), preference)})
 
     def forget(self, name: str) -> None:
         self.chosen.pop(name, None)

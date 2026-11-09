@@ -25,6 +25,13 @@ from app.kernel.requester import Requester
 from app.modules.accounts import Preferences
 from app.modules.jobs import CONTINUING, QueueFigures
 from app.modules.system import ActivityList
+from app.modules.transfer import (
+    AppendToUpload,
+    CancelUpload,
+    OpenDownload,
+    ShowUpload,
+    StartUpload,
+)
 from app.platform.audit import Way
 from app.platform.call_limit import CallLimit
 from app.platform.event_table import EventTable
@@ -62,6 +69,27 @@ class Scheduler(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class TransferParts:
+    """Uploads and downloads over HTTP (module `transfer`).
+
+    Attributes:
+        start: Announces an upload.
+        show: Tells where an upload stands.
+        append: Appends a piece; after the last one the purpose takes the file.
+        cancel: Cancels an upload.
+        download: Finds the file of a download and its range.
+        max_bytes: The largest upload now (`transfer.max_upload_gb`), for `Tus-Max-Size`.
+    """
+
+    start: StartUpload
+    show: ShowUpload
+    append: AppendToUpload
+    cancel: CancelUpload
+    download: OpenDownload
+    max_bytes: Callable[[], int]
+
+
+@dataclass(frozen=True, slots=True)
 class WebParts:
     """What the web interface needs besides the wired program; built by bootstrap.py.
 
@@ -74,18 +102,19 @@ class WebParts:
             `serve` once more at shutdown.
         call_limit: Counts the calls of expensive commands per account (UI-18).
         metrics: Counts this process's requests and SQLite waits and writes them into the
-            program database for `/metrics` (LOG-13); the web workers and the worker process
+            core database for `/metrics` (LOG-13); the web workers and the worker process
             start it.
         queue_figures: The length of the queue and the jobs' run times, for `/metrics`.
         housekeeping: Removes the program's old data (DAT-17); the worker process calls it at
             intervals.
-        live: The settings as the program database says now, for those that apply at once.
+        live: The settings as the core database says now, for those that apply at once.
         record_activity: Measures this minute (UI-13); the worker process calls it every minute.
         activity: The measured minutes after a given one, for the status page.
         preferences: What an account chose for itself, or what its role or the program sets.
         second_factor: The sign-in's second step; `None` without two-factor sign-in.
         record_events: Adds the event table to the log (LOG-09); `serve` calls it once its
             preparing child migrated the database, every other process has it from its start.
+        transfer: Uploads and downloads; `None` where the program offers none, as in tests.
     """
 
     registry: SecretRegistry
@@ -103,6 +132,7 @@ class WebParts:
     preferences: Callable[[str], Preferences]
     second_factor: SecondFactorCheck | None = None
     record_events: Callable[[], None] = lambda: None
+    transfer: TransferParts | None = None
 
 
 class Site:
@@ -133,7 +163,7 @@ class Site:
         self.allowed_hosts = allowed_hosts(app.settings.web.allowed_hosts)
         self.throttle = LoginThrottle(DatabaseThrottleStore())
         # The start check of ui.json (UI-11); the build made the stylesheet from it.
-        self.theme: Theme = load_theme(app.paths.config / "frontend" / "ui.json")
+        self.theme: Theme = load_theme(app.paths.shipped_config / "frontend" / "ui.json")
         self.assets = Assets(STATIC)
         self._translator = app.translator
 

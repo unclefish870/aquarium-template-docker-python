@@ -2,18 +2,21 @@
 
 import dataclasses
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Annotated, Any
 
 import pytest
 import yaml
 from hypothesis import given
 from hypothesis import strategies as st
 
+from app.bootstrap import MODULE_SETTINGS
 from app.kernel.errors import ConfigError, SettingsError
-from app.kernel.settings import Source
+from app.kernel.settings import AtLeast, AtMost, Source
 from app.platform import config
 from app.platform.config import AppConfig, load_app_config, resolve
-from app.platform.settings_definition import Definition
+from app.platform.settings_definition import Definition, SettingDefinition
 from conftest import shipped_definition
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -40,7 +43,7 @@ def _changed(name: str, /, **fields: object) -> Definition:
 
 @pytest.fixture
 def shipped() -> AppConfig:
-    return load_app_config(SHIPPED, DEFINITION)
+    return load_app_config(SHIPPED, DEFINITION, MODULE_SETTINGS)
 
 
 def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
@@ -54,7 +57,7 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
     }
 
 
-def test_every_single_value_key_is_known() -> None:
+def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
     assert set(config.setting_keys()) == {
         "log.level",
         "log.files",
@@ -64,10 +67,9 @@ def test_every_single_value_key_is_known() -> None:
         "log.audit_keep_days",
         "ui.language",
         "ui.theme",
-        "backup.keep.last",
-        "backup.keep.daily",
-        "backup.keep.weekly",
-        "backup.keep.monthly",
+        "backup.keep",
+        "backup.exclude",
+        "backup.signature",
         "backup.encrypt",  # aquarium:block backup-encryption
         "jobs.shutdown_grace",
         "jobs.keep_days",
@@ -75,8 +77,14 @@ def test_every_single_value_key_is_known() -> None:
         "jobs.executor",  # aquarium:block parallel
         "dump.keep",
         "cache.files_max_mb",
+        "transfer.max_upload_gb",
+        "transfer.chunk_mb",
+        "transfer.unfinished_hours",
+        "config.reserve_mb",
+        "data.reserve_mb",
         "protection.originals",  # aquarium:block data-protection
         "tools.timeout_seconds",  # aquarium:block tool-adapter
+        "notifications.events",  # aquarium:block notifications
         "notifications.timeout_seconds",  # aquarium:block notifications
         "web.password_setup",
         "web.allowed_hosts",
@@ -95,7 +103,7 @@ def test_every_single_value_key_is_known() -> None:
         (lambda c: c["log"].update(file_max_bytes=0), "log.file_max_bytes must be at least 1"),
         (lambda c: c["log"].update(file_count=-1), "log.file_count must be at least 0"),
         (lambda c: c["jobs"].update(shutdown_grace=0), "jobs.shutdown_grace must be at least 1"),
-        (lambda c: c["backup"]["keep"].update(last=-2), "backup.keep.last must be at least 0"),
+        (lambda c: c["backup"].update(keep=1), "backup.keep must be at least 2"),
         (lambda c: c["backup"].update(exclude="logs"), "backup.exclude must be a list"),
         (lambda c: c.update(dump=5), "dump must be a mapping"),
         (lambda c: c["log"].update(level="info"), "log.level is in the settings definition"),
@@ -113,7 +121,7 @@ def test_wrong_keys_and_values_stop_the_start(tmp_path: Path, change: object, de
     content = _valid()
     change(content)  # type: ignore[operator]
     with pytest.raises(ConfigError) as raised:
-        load_app_config(_write(tmp_path, content), DEFINITION)
+        load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
     params = raised.value.params
     assert raised.value.message_key == "config_key_invalid"
     assert f"{params['key']} {params['detail']}".startswith(detail)
@@ -123,14 +131,18 @@ def test_another_schema_version_stops_the_start(tmp_path: Path) -> None:
     content = _valid()
     content["schema_version"] = 2
     with pytest.raises(ConfigError) as raised:
-        load_app_config(_write(tmp_path, content), DEFINITION)
+        load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
     assert raised.value.message_key == "config_invalid"
 
 
 @pytest.mark.parametrize(
     ("key", "fields", "detail"),
     [
-        ("log.level", {"key": "log.colour"}, "has no field in Settings"),
+        (
+            "log.level",
+            {"key": "log.colour"},
+            "has no field in Settings or the settings of its module",
+        ),
         ("ui.language", {"choices": ("en", "fr")}, "must be an enum of en, de"),
         ("log.files", {"type": "string"}, "must be a bool"),
         ("web.allowed_hosts", {"type": "bool"}, "must be a string"),
@@ -141,7 +153,7 @@ def test_a_definition_that_does_not_match_settings_stops_the_start(
 ) -> None:
     definition = _changed(key, **fields)
     with pytest.raises(ConfigError) as raised:
-        load_app_config(SHIPPED, definition)
+        load_app_config(SHIPPED, definition, MODULE_SETTINGS)
     assert raised.value.params["detail"] == detail
     assert raised.value.params["file"] == "config/settings/settings.xml"
 
@@ -151,7 +163,7 @@ def test_external_paths_are_read(tmp_path: Path) -> None:
     content["external_paths"] = {
         "photos": {"path": "/media/photos", "read_only": True, "purpose": "photos"}
     }
-    loaded = load_app_config(_write(tmp_path, content), DEFINITION)
+    loaded = load_app_config(_write(tmp_path, content), DEFINITION, MODULE_SETTINGS)
     photos = loaded.defaults.external_paths["photos"]
     assert (photos.path, photos.read_only, photos.purpose) == (
         Path("/media/photos"),
@@ -190,7 +202,19 @@ def test_an_invalid_environment_value_stops_the_start(shipped: AppConfig) -> Non
     assert raised.value.params["key"] == "log.level"
 
 
-@pytest.mark.parametrize(("value", "text"), [(True, "true"), (False, "false"), (12, "12")])
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (True, "true"),
+        (False, "false"),
+        (12, "12"),
+        (0.75, "0.75"),
+        (1.0, "1"),
+        (1e-05, "0.00001"),
+        (("jpg", "png"), "jpg,png"),
+        ((), ""),
+    ],
+)
 def test_values_have_one_text_form(value: object, text: str) -> None:
     assert config.format_value(value) == text
 
@@ -230,8 +254,125 @@ def test_a_yaml_list_of_texts_loads_or_is_refused(value: object) -> None:
         path = Path(folder) / "app_config.yaml"
         path.write_text(yaml.safe_dump(content), encoding="utf-8")
         try:
-            loaded = load_app_config(path, DEFINITION)
+            loaded = load_app_config(path, DEFINITION, MODULE_SETTINGS)
         except ConfigError:
             assert not (isinstance(value, list) and all(isinstance(v, str) for v in value))
             return
     assert loaded.defaults.backup.exclude == tuple(value)  # type: ignore[arg-type]
+
+
+@dataclass(frozen=True, slots=True)
+class DemoSettings:
+    """A module's settings: two limits users change, a list developers set."""
+
+    low: Annotated[float, AtLeast(0.0), AtMost(10.0)]
+    high: float
+    tags: tuple[str, ...]
+
+    def check(self) -> None:
+        if self.low > self.high:
+            raise SettingsError("demo_low_above_high", low=self.low, high=self.high)
+
+
+MODULES = {**MODULE_SETTINGS, "demo": DemoSettings}
+
+
+def _number(key: str, default: str, **more: Any) -> SettingDefinition:
+    label = f"settings.label.{key}"
+    return SettingDefinition(
+        key, "demo", "float", default, ("system",), "admin", label, label, "number", False, **more
+    )
+
+
+def _demo(**low: Any) -> Definition:
+    """The shipped definition with the group `demo`: `demo.low` and `demo.high`."""
+    settings = {
+        **DEFINITION.settings,
+        "demo.low": dataclasses.replace(
+            _number("demo.low", "1", minimum=0.0, maximum=10.0, step=0.5), **low
+        ),
+        "demo.high": _number("demo.high", "5"),
+    }
+    return dataclasses.replace(DEFINITION, settings=settings)
+
+
+def _with_demo(tmp_path: Path, section: object, definition: Definition | None = None) -> AppConfig:
+    content = _valid()
+    content["demo"] = section
+    return load_app_config(_write(tmp_path, content), definition or _demo(), MODULES)
+
+
+def test_a_module_brings_its_settings_in_its_own_section(tmp_path: Path) -> None:
+    loaded = _with_demo(tmp_path, {"tags": ["a"]})
+    demo = loaded.defaults.modules.of(DemoSettings)
+    assert demo == DemoSettings(1.0, 5.0, ("a",))
+    assert config.get_value(loaded.defaults, "demo.low") == 1.0
+    changed = config.with_value(loaded.defaults, "demo.high", 7.5)
+    assert changed.modules.of(DemoSettings).high == 7.5
+    assert changed.log == loaded.defaults.log
+    assert {"demo.low", "demo.high", "demo.tags"} <= set(config.setting_keys(MODULES))
+    assert "example.extensions" in config.setting_keys(MODULE_SETTINGS)  # aquarium:block example
+
+
+@pytest.mark.parametrize(
+    ("section", "detail"),
+    [
+        (None, "demo.tags is missing"),
+        ({"tags": ["a"], "colour": 1}, "demo.colour is unknown"),
+        ({"tags": "a"}, "demo.tags must be a list"),
+        ({"tags": [], "low": 2}, "demo.low is in the settings definition"),
+    ],
+)
+def test_a_module_section_is_checked_like_the_others(
+    tmp_path: Path, section: object, detail: str
+) -> None:
+    with pytest.raises(ConfigError) as raised:
+        _with_demo(tmp_path, {} if section is None else section)
+    params = raised.value.params
+    assert f"{params['key']} {params['detail']}".startswith(detail)
+
+
+def test_a_module_may_not_take_the_name_of_a_section_of_the_program() -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_app_config(SHIPPED, DEFINITION, {**MODULE_SETTINGS, "log": DemoSettings})
+    assert raised.value.params["key"] == "log"
+
+
+@pytest.mark.parametrize(
+    ("change", "detail"),
+    [
+        ({"type": "int"}, "must be a float"),
+        ({"minimum": -1.0}, "must be a float of at least 0.0"),
+        ({"maximum": None}, "must be a float of at most 10.0"),
+        ({"multiple": True}, "holds a list, but its field is no tuple"),
+    ],
+)
+def test_a_module_setting_matches_its_field(
+    tmp_path: Path, change: dict[str, object], detail: str
+) -> None:
+    with pytest.raises(ConfigError) as raised:
+        _with_demo(tmp_path, {"tags": []}, _demo(**change))
+    assert raised.value.params["detail"] == detail
+
+
+def test_defaults_of_a_module_that_do_not_fit_together_stop_the_start(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError) as raised:
+        _with_demo(tmp_path, {"tags": []}, _demo(default="6"))
+    assert raised.value.params["key"] == "demo"
+    assert "demo_low_above_high" in str(raised.value.params["detail"])
+
+
+def test_values_of_a_module_that_do_not_fit_together_are_refused_or_ignored(
+    tmp_path: Path,
+) -> None:
+    loaded = _with_demo(tmp_path, {"tags": []})
+    config.check_together(loaded, {"demo.low": "4.5", "demo.high": "5"})
+    with pytest.raises(SettingsError) as raised:
+        config.check_together(loaded, {"demo.low": "6", "demo.high": "5"})
+    assert raised.value.message_key == "demo_low_above_high"
+    # Stored ones are ignored, as an invalid value is (FMT-09), and named for the start check.
+    stored = {"demo.low": "6", "log.level": "debug"}
+    assert config.misfitting_modules(loaded, stored) == ("demo",)
+    resolved = resolve(loaded, stored=stored, environ={}, arguments={})
+    assert resolved.settings.modules.of(DemoSettings).low == 1.0
+    assert resolved.settings.log.level == "debug"

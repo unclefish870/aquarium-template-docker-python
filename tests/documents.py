@@ -20,7 +20,7 @@ HEADINGS = {
     "Log events": {"en": "Log events", "de": "Log-Ereignisse"},
     "Settings": {"en": "Settings", "de": "Einstellungen"},
     "Tables": {"en": "Tables", "de": "Tabellen"},
-    "What /data holds": {"en": "What /data holds", "de": "Was /data enthält"},
+    "What /config holds": {"en": "What /config holds", "de": "Was /config enthält"},
 }
 PART_HEADINGS = {"en": "English", "de": "Deutsch"}
 

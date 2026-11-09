@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import sqlite3
+import tarfile
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -18,7 +19,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform import locks
-from conftest import ROOT, Run
+from conftest import ROOT, Run, program_with
 from next_version import TAG, NextVersion
 
 type Cli = Callable[..., Run]
@@ -26,14 +27,14 @@ MOMENT = "2026-10-22T09:30:00+00:00"
 
 
 def _note(paths: AppPaths, text: str) -> None:
-    """A database of the test's own: every SQLite file on /data is backed up (BAK-02)."""
-    with closing(sqlite3.connect(paths.data / "notes.sqlite")) as connection, connection:
+    """A database of the test's own: every SQLite file on /config is backed up (BAK-02)."""
+    with closing(sqlite3.connect(paths.config / "notes.sqlite")) as connection, connection:
         connection.execute("CREATE TABLE IF NOT EXISTS note (text TEXT)")
         connection.execute("INSERT INTO note VALUES (?)", (text,))
 
 
 def _notes(paths: AppPaths) -> list[str]:
-    with closing(sqlite3.connect(paths.data / "notes.sqlite")) as connection, connection:
+    with closing(sqlite3.connect(paths.config / "notes.sqlite")) as connection, connection:
         return [row[0] for row in connection.execute("SELECT text FROM note ORDER BY rowid")]
 
 
@@ -57,8 +58,34 @@ def test_backup_and_restore_bring_back_the_same_state(cli: Cli, paths: AppPaths)
     assert len(list(paths.backups.glob("*.tar.gz"))) == 2  # the backup and the safety backup
 
 
+def test_a_backup_restores_from_the_standard_input_and_from_a_file_in_the_data_volume(
+    cli: Cli, paths: AppPaths
+) -> None:
+    """A backup can be brought in from anywhere: piped in, or copied to /data by hand."""
+    assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
+    name = json.loads(cli("backup", "--json").stdout)["name"]
+    archive = (paths.backups / name).read_bytes()
+    (paths.backups / name).unlink()  # it may be gone from /data: the copy comes from elsewhere
+    assert cli("set", "ui.language", "en").code == ExitCode.SUCCESS
+    asks = cli("restore", "-", stdin=io.TextIOWrapper(io.BytesIO(archive)))
+    assert asks.code == ExitCode.USAGE
+    assert "--yes" in asks.stderr
+    piped = cli("restore", "-", "--yes", stdin=io.TextIOWrapper(io.BytesIO(archive)))
+    assert piped.code == ExitCode.SUCCESS, piped.stderr
+    assert "Sprache: de" in cli("status").stdout
+    assert cli("set", "ui.language", "en").code == ExitCode.SUCCESS
+    copied = paths.data / "files" / "brought-by-hand.tar.gz"  # any name: the manifest names it
+    copied.write_bytes(archive)
+    run = cli("restore", "--from", str(copied), "--yes")
+    assert run.code == ExitCode.SUCCESS, run.stderr
+    assert "Sprache: de" in cli("status").stdout
+    assert not [p for p in (paths.config / "inbox").iterdir() if p.is_file()]
+    assert cli("restore", "--from", "/etc/passwd", "--yes").code == ExitCode.INPUT
+    assert cli("restore", name, "--from", str(copied), "--yes").code == ExitCode.USAGE
+
+
 def _versions(paths: AppPaths) -> dict[str, int]:
-    with closing(sqlite3.connect(paths.program_db)) as connection:
+    with closing(sqlite3.connect(paths.core_db)) as connection:
         return dict(connection.execute("SELECT name, value FROM version").fetchall())
 
 
@@ -85,18 +112,53 @@ def test_a_backup_from_before_the_first_start_restores_to_new_data(cli: Cli) -> 
     assert "Language: en" in cli("status").stdout
 
 
-def test_restore_brings_back_an_empty_data_volume(cli: Cli, paths: AppPaths) -> None:
-    """BAK-04: a new computer or a lost /data, next to the storage with the backups."""
+def test_restore_brings_back_an_empty_config_volume(cli: Cli, paths: AppPaths) -> None:
+    """BAK-04: a new computer or a lost /config, next to the data volume with the backups.
+
+    BAK-03 soft, the default: the new installation's new key asks nothing; it only warns.
+    """
     assert cli("set", "log.level", "debug").code == ExitCode.SUCCESS
     name = json.loads(cli("backup", "--json").stdout)["name"]
-    shutil.rmtree(paths.data)
-    paths.data.mkdir()
+    old = json.loads(cli("status", "--json").stdout)["backup_key"]
+    shutil.rmtree(paths.config)
+    paths.config.mkdir()
     run = cli("restore", name, "--yes")
     assert run.code == ExitCode.SUCCESS, run.stderr
-    assert paths.storage_record.read_text(encoding="utf-8") == (
-        paths.storage / ".aquarium"
-    ).read_text(encoding="utf-8")
+    assert f"another key than this installation's signed it, fingerprint {old}" in run.stdout
+    assert paths.data_record.read_text(encoding="utf-8") == (paths.data / ".aquarium").read_text(
+        encoding="utf-8"
+    )
     assert "debug" in cli("set", "log.level").stdout
+    assert json.loads(cli("status", "--json").stdout)["backup_key"] != old  # the new key stays
+    with tarfile.open(paths.backups / name) as tar:
+        assert "config/keys/backup_signing.key" not in tar.getnames()  # never in a backup
+
+
+def test_strict_restores_another_keys_backup_once_its_fingerprint_is_confirmed(
+    tmp_path: Path,
+) -> None:
+    """BAK-03 strict: the restore names the old key and how to confirm it, then restores."""
+    paths = program_with(tmp_path, "signature: soft", "signature: strict")
+    run = _cli(paths)
+    name = json.loads(run("backup", "--json").stdout)["name"]
+    noted = json.loads(run("status", "--json").stdout)["backup_key"]
+    shutil.rmtree(paths.config)
+    paths.config.mkdir()
+    refused = run("restore", name, "--yes")
+    assert refused.code == ExitCode.INPUT
+    assert noted in refused.stderr
+    assert f"--signed-by {noted.replace(' ', '')}" in refused.stderr
+    restored = run("restore", name, "--yes", "--signed-by", noted.replace(" ", ":"))
+    assert restored.code == ExitCode.SUCCESS, restored.stderr
+
+
+def _cli(paths: AppPaths) -> Cli:
+    def run(*argv: str) -> Run:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        code = main(list(argv), Bootstrap(paths, {}), Terminal(io.StringIO(), stdout, stderr))
+        return Run(code, stdout.getvalue(), stderr.getvalue())
+
+    return run
 
 
 def test_restore_asks_and_refuses_without_a_terminal(cli: Cli) -> None:
@@ -122,9 +184,9 @@ def test_an_unknown_backup_is_reported(cli: Cli) -> None:
 
 
 def test_restore_is_refused_while_a_job_runs(cli: Cli, paths: AppPaths) -> None:
-    cli("status")  # migrates the program database
+    cli("status")  # migrates the core database
     name = json.loads(cli("backup", "--json").stdout)["name"]
-    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
+    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
         connection.execute(
             "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
             "VALUES (5, 'run_scan', 'scan', '{}', 'cli', 'running', ?, ?)",
@@ -140,13 +202,13 @@ def test_restore_is_refused_while_a_job_runs(cli: Cli, paths: AppPaths) -> None:
 def program(tmp_path: Path) -> AppPaths:
     """A copy of the program whose migrations a test can extend."""
     folder = tmp_path / "app"
-    for name in ("config", "data"):
+    for name in ("config", "reference"):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("*.sqlite"))
     shutil.copy(ROOT / "pyproject.toml", folder)
     (folder / ".git").mkdir()
-    for name in ("data", "storage", "secrets"):
+    for name in ("config", "data", "secrets"):
         (tmp_path / name).mkdir()
-    return AppPaths(folder, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
+    return AppPaths(folder, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
 
 
 def _run(paths: AppPaths, *argv: str) -> Run:
@@ -173,7 +235,7 @@ def test_a_backup_is_made_before_a_migration(
 
 
 def _applied(program: AppPaths) -> set[tuple[str, str]]:
-    with closing(sqlite3.connect(program.program_db)) as connection:
+    with closing(sqlite3.connect(program.core_db)) as connection:
         return set(connection.execute("SELECT app, name FROM django_migrations").fetchall())
 
 
@@ -189,7 +251,7 @@ def _new_version(program: AppPaths, version: str = "99.0.0") -> None:
 def test_a_new_version_backs_up_first_and_records_itself(
     program: AppPaths, events: pytest.LogCaptureFixture, later: NextVersion
 ) -> None:
-    """DAT-04: the container never learns of an update; the version in /data tells it."""
+    """DAT-04: the container never learns of an update; the version in /config tells it."""
     assert _run(program, "status").code == ExitCode.SUCCESS
     assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"
     _new_version(program)
@@ -217,7 +279,7 @@ def test_a_failed_update_leaves_the_data_as_it_was(program: AppPaths, later: Nex
     assert run.code == ExitCode.VERSION
     assert "version 1.0.0" in run.stderr
     assert _applied(program) == before
-    with closing(sqlite3.connect(program.program_db)) as connection:
+    with closing(sqlite3.connect(program.core_db)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "tag" not in tables
     assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"

@@ -47,8 +47,8 @@ absolute path inside the image, never through `PATH`. File paths are passed afte
 ## SEC-03 Paths: `pathlib`, resolved, checked against allowed roots
 
 **Rule.** Only `pathlib`. User-supplied paths are resolved and checked against the allowed roots before use: for
-reading `/data`, `/storage` and the configured external folders (CTR-13); for writing only `/storage` without its
-`backups/` and the external folders that are not read-only, so that working data never lands in `/data` or among the
+reading `/config`, `/data` and the configured external folders (CTR-13); for writing only `/data` without its
+`backups/` and the external folders that are not read-only, so that working data never lands in `/config` or among the
 backups (DAT-01, BAK-05).
 Linux file names are case-sensitive; the program never assumes otherwise.
 
@@ -152,8 +152,8 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 | CSRF | a token for every state-changing request; the Vue app sends it as a header |
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
-| Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/data`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
-| Large and slow uploads | an own WSGI middleware refuses a request body above the limit from YAML with `413` before Django reads it; Django's limits on top; large uploads go straight to `/storage`; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
+| Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/config`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
+| Large and slow uploads | an own WSGI middleware refuses a request body above the limit from YAML with `413` before Django reads it; Django's limits on top; large uploads go straight to `/data`; the documentation recommends a buffering reverse proxy, because a slow body holds a thread |
 | Server information | no response header names a version (Granian's own error responses say `server: granian`, without version) |
 | Missing headers | `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` for pages and API answers (hashed static files: `immutable`, UI-10; the icon, the service worker and the manifest: `no-cache` with `ETag`) |
 | Offline copies | the service worker of `installable-app` keeps only the app's shell; API answers, the sign-in and the error pages never go into a cache, so signing out leaves no data in the browser (UI-05) |
@@ -186,26 +186,26 @@ django-cors-headers": Django's own policy covers the first, and the second opens
   own password without a name, setting up one's own second factor) is refused there with the command that names the
   account. The last administrator is never deleted. A new password signs out every other session of that account.
   Password and two-factor commands are never MCP tools (MCP-02).
-- **Sessions:** Django's sessions in the program database, read from the container's shared cache (`cached_db`,
+- **Sessions:** Django's sessions in the core database, read from the container's shared cache (`cached_db`,
   DAT-18): signing out counts at once in every worker, and a session the program ends in the database (a new password,
   also from a command in a container of its own) raises the counter `sessions`, so that no cached copy outlives it.
   Cookies with `HttpOnly` and `SameSite=Lax`, plus `Secure` with HTTPS, at most 24 hours. Signing out answers `Clear-Site-Data: "cache"`, so that the browser keeps no page of the
   program; a session the program ends (a new password, a deleted account) keeps only its reason, which the API's
   `401` names (UI-03).
 - **Sign-in throttle:** failed sign-ins, password confirmations and second factors are slowed down with growing waits
-  per client address; the state lives in the program database (it holds across restarts and processes, ARC-01),
+  per client address; the state lives in the core database (it holds across restarts and processes, ARC-01),
   never in memory.
 - **Two-factor sign-in** (`two_factor`, PLN-05; block `two-factor`): if the user chooses it, TOTP after RFC 6238,
   implemented with the standard library (`hmac`), recovery codes, the setup QR code as SVG rendered on the server with
   `segno`; a code counts one step early or late and never twice; switched on per account in the Vue app, enforceable
   for administrators by `web.two_factor_admins` (off by default), in which case an administrator without one sets it
   up on the sign-in page before any session exists; the second step is on the sign-in island (UI-03), and the
-  right password does not reset the throttle's count of wrong codes. The secret lives only in the program database, encrypted with a key derived from the secret key, never in the log;
+  right password does not reset the throttle's count of wrong codes. The secret lives only in the core database, encrypted with a key derived from the secret key, never in the log;
   after a restore without that key it cannot be decrypted, the second factor counts as off and the account sets it up
   again. Recovery codes are stored only as their SHA-256; each works once. The terminal and administrators switch off
   another account's second factor when its device is lost.
 
-**Why.** Hashes protect passwords even if `/data` leaks; a throttle in the database makes online guessing impractical
+**Why.** Hashes protect passwords even if `/config` leaks; a throttle in the database makes online guessing impractical
 for every process; a second factor protects programs that are reachable through a reverse proxy.
 
 **Rejected alternatives.** "Fast hashes (SHA-256)": built for speed, which helps attackers. "Account lockout": lets

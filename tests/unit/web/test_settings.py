@@ -81,7 +81,7 @@ def test_the_values_come_from_the_programs_settings(paths: AppPaths) -> None:
     assert values["LANGUAGE_CODE"] == "de"
     assert ("de", "de") in cast("list[tuple[str, str]]", values["LANGUAGES"])
     databases = cast("dict[str, dict[str, object]]", values["DATABASES"])
-    assert databases["default"]["NAME"] == str(paths.data / "program.sqlite")
+    assert databases["default"]["NAME"] == str(paths.config / "core.sqlite")
     assert databases["default"]["ENGINE"] == "app.platform.sqlite_backend"
     assert databases["default"]["CONN_MAX_AGE"] is None
 

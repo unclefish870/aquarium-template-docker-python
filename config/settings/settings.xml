@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The settings users change (FMT-07, FMT-10): `set`, `edit preference`, the API and the settings page all come
-     from here. Shipped with the program and replaced by updates; the values people store are in program.sqlite.
+<!-- The settings users change (FMT-07, FMT-10): `set`, the API and the settings page all come
+     from here. Shipped with the program and replaced by updates; the values people store are in core.sqlite.
      Every other setting is in config/backend/app_config.yaml. The order here is the order on the page. -->
 <definition xmlns="urn:aquarium:settings:1" scopes="system role user" roles="admin user">
   <group name="ui" label="settings.group.ui">
@@ -39,6 +39,11 @@
              label="settings.label.web.two_factor_admins" help="settings.help.web.two_factor_admins"/>
     <!-- aquarium:end block two-factor -->
   </group>
+  <group name="transfer" label="settings.group.transfer">
+    <setting key="transfer.max_upload_gb" type="int" default="10" min="1" max="10000" scopes="system"
+             unit="settings.unit.gb"
+             label="settings.label.transfer.max_upload_gb" help="settings.help.transfer.max_upload_gb"/>
+  </group>
   <!-- aquarium:begin block parallel -->
   <group name="jobs" label="settings.group.jobs">
     <setting key="jobs.executor" type="enum" default="thread" scopes="" restart="true" env="JOBS_EXECUTOR"
@@ -48,4 +53,13 @@
     </setting>
   </group>
   <!-- aquarium:end block parallel -->
+  <!-- aquarium:begin block example -->
+  <group name="example" label="settings.group.example">
+    <setting key="example.skip_hidden" type="bool" default="false" scopes="system"
+             label="settings.label.example.skip_hidden" help="settings.help.example.skip_hidden"/>
+    <setting key="example.extensions" type="string" multiple="true" default="" scopes="system"
+             pattern="[A-Za-z0-9_\-]+"
+             label="settings.label.example.extensions" help="settings.help.example.extensions"/>
+  </group>
+  <!-- aquarium:end block example -->
 </definition>

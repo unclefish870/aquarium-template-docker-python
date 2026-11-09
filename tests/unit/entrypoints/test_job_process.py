@@ -152,7 +152,7 @@ def test_a_command_without_retries_fails_at_once_on_a_tool_failure(app: Applicat
 def _due_and_taken(app: Application, job: int) -> int:
     """Takes the job as if its pause were over, as the executor would; returns its lock."""
     store = _queue(app)
-    with closing(sqlite3.connect(app.paths.program_db)) as connection, connection:
+    with closing(sqlite3.connect(app.paths.core_db)) as connection, connection:
         connection.execute("UPDATE job SET due = NULL WHERE id = ?", (job,))
     taken = store.take(job)
     assert taken is not None
@@ -184,7 +184,7 @@ def test_a_job_that_is_not_running_is_left_alone(app: Application) -> None:
 
 # aquarium:begin block example
 def test_an_item_job_runs_its_items(app: Application, paths: AppPaths) -> None:
-    folder = paths.storage / "photos"
+    folder = paths.data / "photos"
     folder.mkdir()
     (folder / "a.jpg").write_bytes(b"a")
     job = _taken(app, "run_checksum", folder=str(folder))

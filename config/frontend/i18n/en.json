@@ -51,37 +51,37 @@
   "command": {
     "set": {
       "summary": "show and change settings",
-      "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.",
+      "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.",
       "arguments": {
         "key": "the setting, for example log.level",
         "value": "the new value",
         "reset": "remove the stored value, so that the value below applies: the default, or the value of the program or the role",
-        "user": "the values of this account instead of the program's",
+        "user": "the values of this account instead of the program's; an account that is no administrator names itself",
         "role": "the values of every account of this role: admin or user"
       }
     },
     "export_setting": {
       "summary": "write the settings as an XML document",
-      "description": "Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /storage/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.",
+      "description": "Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.",
       "arguments": {
         "scope": "only the values of this scope: system, role or user",
-        "name": "the file name in /storage/exports, ending in .xml; without it settings-<time>.xml"
+        "name": "the file name in /data/exports, ending in .xml; without it settings-<time>.xml"
       }
     },
     "import_setting": {
       "summary": "take over the settings of an XML document",
-      "description": "Reads a document that export setting wrote, from /storage/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.",
+      "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.",
       "arguments": {
-        "name": "the file name in /storage/exports"
+        "name": "the file name in /data/exports"
       }
     },
     "health": {
       "summary": "check whether the program is healthy",
-      "description": "Checks that the data volume is writable and the settings can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command."
+      "description": "Checks that the config volume is writable and the settings and the program database can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command."
     },
     "status": {
       "summary": "show the state of the program",
-      "description": "Shows version, platform, language, log files and the free space of the volumes /data and /storage."
+      "description": "Shows version, platform, language, log files and the free space of the volumes /config and /data."
     },
     "dir_audit": {
       "summary": "list the audit log",
@@ -109,7 +109,7 @@
     },
     "dir_file": {
       "summary": "list the files in a folder",
-      "description": "Lists the files and folders directly inside a folder below /data, /storage or a configured external folder. Example command of the template.",
+      "description": "Lists the files and folders directly inside a folder below /data or a configured external folder. Example command of the template.",
       "arguments": {
         "path": "the folder",
         "sort": "sort by name, date or size; date and size show the newest and largest first",
@@ -120,16 +120,16 @@
     },
     "type_file": {
       "summary": "show one file",
-      "description": "Shows path, kind, size and time of the last change of a file or folder below /data, /storage or a configured external folder. Example command of the template.",
+      "description": "Shows path, kind, size and time of the last change of a file or folder below /data or a configured external folder. Example command of the template.",
       "arguments": {
         "path": "the file or folder"
       }
     },
     "dump": {
       "summary": "write the databases as CSV",
-      "description": "Writes every table of the databases as a CSV file to a new folder below /data/dumps, for spreadsheets and other tools. A dump is an export, not a backup.",
+      "description": "Writes every table of the databases as a CSV file to a new folder below /config/dumps, for spreadsheets and other tools. A dump is an export, not a backup.",
       "arguments": {
-        "reference": "write the reference data back to data/seed instead (in the dev container only)"
+        "reference": "write the reference data back to reference/seed instead (in the dev container only)"
       }
     },
     "dir_job": {
@@ -185,16 +185,39 @@
       "summary": "write a checksum file for every file in a folder",
       "description": "Writes <file>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and resume job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.",
       "arguments": {
-        "folder": "the folder, below /storage or a writable external folder"
+        "folder": "the folder, below /data or a writable external folder"
+      }
+    },
+    "dir_exclusion": {
+      "summary": "list the exclusions of run checksum",
+      "description": "Lists every exclusion by name with its pattern, who made it and when. run checksum leaves out the files they match. Example command of the template, kept in the program database.",
+      "arguments": {
+        "limit": "show only this many exclusions",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "new_exclusion": {
+      "summary": "leave files out of run checksum",
+      "description": "Makes an exclusion: run checksum leaves out every file the pattern matches. A pattern without / matches the file name in every folder, such as *.raw; one with / matches the path below the folder of the run, where ** stands for any number of folders, such as cache/** or **/.thumbnails/**. Upper and lower case differ. Example command of the template, kept in the program database.",
+      "arguments": {
+        "name": "the exclusion's name: lower-case letters, digits, - and _",
+        "pattern": "the glob pattern of the files to leave out"
+      }
+    },
+    "del_exclusion": {
+      "summary": "delete an exclusion",
+      "description": "Deletes an exclusion; run checksum takes the files it matched again. Asks first; --dry-run shows what would happen.",
+      "arguments": {
+        "name": "the exclusion"
       }
     },
     "backup": {
       "summary": "back up the program's data",
-      "description": "Creates one archive in /storage/backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep."
+      "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later. Afterwards, older backups are removed according to backup.keep."
     },
     "dir_backup": {
       "summary": "list the backups",
-      "description": "Lists the backups in /storage/backups, newest first, with time and size. Warns when /storage is on the same disk as /data.",
+      "description": "Lists the backups in /data/backups, newest first, with time and size. Warns when /data is on the same disk as /config.",
       "arguments": {
         "reverse": "oldest first",
         "limit": "show only this many backups",
@@ -203,16 +226,18 @@
     },
     "verify": {
       "summary": "check a backup",
-      "description": "Reads a backup and checks every file against SHA256SUMS and manifest.json. Exits with 5 if anything does not match.",
+      "description": "Reads a backup, checks the signature of SHA256SUMS and every file against SHA256SUMS and manifest.json, and names the key that signed it. Exits with 5 if anything does not match.",
       "arguments": {
-        "name": "the backup's file name in /storage/backups"
+        "name": "the backup's file name in /data/backups"
       }
     },
     "restore": {
       "summary": "restore a backup",
-      "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /data. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards.",
+      "description": "Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by.",
       "arguments": {
-        "name": "the backup's file name in /storage/backups"
+        "name": "the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i <container> app restore - --yes < backup.tar.gz",
+        "from": "a backup file in /data or an external folder to restore instead of one in /data/backups, such as one copied to the share by hand",
+        "signed-by": "the fingerprint of the key that signed the backup, when it is not this installation's key; status shows this installation's"
       }
     },
     "serve": {
@@ -221,7 +246,7 @@
     },
     "manage": {
       "summary": "run a Django administration command",
-      "description": "Runs one of Django's maintenance commands for the program database: migrate, showmigrations, check or clearsessions. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.",
+      "description": "Runs one of Django's maintenance commands: migrate, showmigrations, check or clearsessions. They work on the core database; with --database program, migrate and showmigrations work on the program database. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.",
       "arguments": {
         "arguments": "the Django command and its arguments"
       }
@@ -258,16 +283,6 @@
         "name": "the account"
       }
     },
-    "edit_preference": {
-      "summary": "change preferences",
-      "description": "Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.",
-      "arguments": {
-        "user": "the account; in the web interface without it, your own",
-        "theme": "light, dark, or system to follow the device",
-        "language": "the language of your pages and messages: en or de",
-        "inherit": "theme or language: go back to what the role or the program sets"
-      }
-    },
     "new_two-factor": {
       "summary": "set up two-factor sign-in",
       "description": "Creates a secret for your own account and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows your account.",
@@ -301,7 +316,7 @@
       "arguments": {
         "name": "the schedule's name: lower-case letters, digits, - and _",
         "when": "when it runs: a cron string such as \"30 2 * * *\", or @daily, every 15m and the like",
-        "command": "the command line it runs, for example \"run checksum /storage/photos\"",
+        "command": "the command line it runs, for example \"run checksum /data/photos\"",
         "disabled": "make it switched off"
       }
     },
@@ -341,6 +356,7 @@
     "saved": "Saved.",
     "exported": "Wrote {values} values to {file}.",
     "export_planned": "Would write {values} values to {file}.",
+    "export_waiting": "The document waits on /config: /data cannot be reached now. It is delivered as soon as /data is back, without anything to do.",
     "imported": "Took over {values} values from {file}.",
     "import_planned": "Would take over {values} values from {file}.",
     "change": "{whom} {key}: {before} → {after}",
@@ -349,12 +365,14 @@
       "ui": "Interface",
       "log": "Logging",
       "web": "Web interface",
-      "jobs": "Jobs"
+      "jobs": "Jobs",
+      "transfer": "Uploads and downloads",
+      "example": "Example module"
     },
     "label": {
       "log": {
         "level": "Log level",
-        "files": "Log files on /data/logs"
+        "files": "Log files on /config/logs"
       },
       "ui": {
         "language": "Language",
@@ -367,6 +385,13 @@
       },
       "jobs": {
         "executor": "How jobs run"
+      },
+      "transfer": {
+        "max_upload_gb": "Largest upload in gigabytes"
+      },
+      "example": {
+        "skip_hidden": "Skip hidden files",
+        "extensions": "File extensions"
       }
     },
     "help": {
@@ -376,32 +401,44 @@
       },
       "log": {
         "level": "Log level of the services and of the log files; commands use -v and -q.",
-        "files": "Also write /data/logs/app.log and error.log."
+        "files": "Also write /config/logs/app.log and error.log."
       },
       "web": {
         "allowed_hosts": "Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local.",
-        "backup_key": "Backups hold /data/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again.",
+        "backup_key": "Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again.",
         "two_factor_admins": "Administrators must sign in with a second factor; one without it sets it up right after signing in."
       },
       "jobs": {
         "executor": "Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it."
+      },
+      "transfer": {
+        "max_upload_gb": "The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config."
+      },
+      "example": {
+        "skip_hidden": "run checksum leaves out files and folders whose names start with a dot.",
+        "extensions": "run checksum includes only files with these extensions, without the dot, for example jpg, png; empty includes every file."
       }
+    },
+    "unit": {
+      "gb": "GB"
     }
   },
   "health": {
     "healthy": "healthy",
-    "unhealthy": "unhealthy: {checks}"
+    "unhealthy": "unhealthy: {checks}",
+    "unreachable": "not reachable, the program goes on without: {areas}"
   },
   "status": {
     "platform": "Python {python} on {architecture}",
     "language": "Language: {language}",
-    "log_files_on": "Log files: on (/data/logs)",
+    "log_files_on": "Log files: on (/config/logs)",
     "log_files_off": "Log files: off (log in docker logs)",
     "volume": "Volume {name} at {path}: {free} free, {state}",
     "writable": "writable",
     "not_writable": "NOT writable",
-    "same_device": "Warning: /storage is on the same disk as /data; a failing disk takes the backups with it.",
-    "data": "/data holds {total}: {parts}",
+    "same_device": "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
+    "backups_waiting": "{count} backups wait on /config for /data, which cannot be reached; they are delivered as soon as it is back.",
+    "data": "/config holds {total}: {parts}",
     "cores": "Cores: {cores} (CPU quota: {quota})",
     "no_quota": "none",
     "web": "Web: {workers} of {by_cores} workers, up to {limit} threads each, {threads} threads now",
@@ -411,7 +448,9 @@
     "stage": "Memory emergency mode: stage {stage}",
     "last_day": "Last 24 hours: {minutes} minutes measured, memory at most {memory}, emergency mode at most stage {stage}, at most {jobs} jobs at once, {requests} requests",
     "last_day_none": "Last 24 hours: nothing measured; serve measures once a minute while it runs",
-    "jobs_day": "Jobs ended in the last 24 hours: {finished} finished, {failed} failed, {stopped} stopped"
+    "jobs_day": "Jobs ended in the last 24 hours: {finished} finished, {failed} failed, {stopped} stopped",
+    "backup_key": "Backup signing key: {fingerprint} (note it down: after the loss of /config a restore asks for it)",
+    "backup_key_unreadable": "Backup signing key: cannot be read; the next backup names the problem"
   },
   "audit": {
     "none": "The audit log is empty.",
@@ -432,7 +471,16 @@
     "kind_file": "file",
     "kind_folder": "folder",
     "size": "Size: {size}",
-    "modified": "Changed: {modified}"
+    "modified": "Changed: {modified}",
+    "exclusion": {
+      "none": "There are no exclusions.",
+      "made": "made by {owner} at {time}",
+      "terminal": "the terminal",
+      "created": "The exclusion {exclusion} was made.",
+      "would_created": "The exclusion {exclusion} would be made.",
+      "deleted": "The exclusion {exclusion} was deleted.",
+      "would_deleted": "The exclusion {exclusion} would be deleted."
+    }
   },
   "dump": {
     "written": "Written to {folder}:",
@@ -493,16 +541,23 @@
     "planned": "Would create {name}: {files} files, {size} before compression.",
     "removed": "Removed {name} (backup.keep).",
     "would_remove": "Would remove {name} (backup.keep).",
+    "waiting": "It waits on /config: /data cannot be reached now. It is delivered as soon as /data is back, without anything to do; until then the older backups stay.",
+    "waiting_marker": "waits for /data",
     "none": "There are no backups in {folder}.",
-    "same_device": "Warning: /storage, which holds the backups, is on the same disk as /data. If that disk fails, the backups are lost with it. Mount /storage on another disk or a NAS share.",
+    "same_device": "Warning: /data, which holds the backups, is on the same disk as /config. If that disk fails, the backups are lost with it. Mount /data on another disk or a NAS share.",
     "sound": "{name} is sound: {files} files match their checksums.",
+    "signed_own": "Signed by this installation's key.",
+    "signed_other": "Signed by another key, fingerprint {fingerprint}. A restore asks for it: compare it with the fingerprint you noted down.",
     "damaged": "{name} is damaged:",
     "checked_sound": "sound, checked {time}",
     "checked_damaged": "damaged, checked {time}",
     "unchecked": "not checked",
     "restore_preview": "{name}, made by version {version} on {created}:",
     "restore_files": "It brings back {count} files:",
-    "restore_replaced": "It replaces or removes {count} files on /data. A backup of the current state is made first.",
+    "restore_replaced": "It replaces or removes {count} files on /config. A backup of the current state is made first.",
+    "restore_other_key": "Warning: it was signed by another key than this installation's, fingerprint {fingerprint}. Restore it only if this is the fingerprint you noted down; a yes confirms it.",
+    "restore_other_key_soft": "Warning: another key than this installation's signed it, fingerprint {fingerprint}. If you did not set up this installation anew, someone may have changed it; the state before is kept in a backup.",
+    "other_key": "another key",
     "restored": "Restored {name}: {files} files.",
     "safety": "The state before the restore is in {name}.",
     "more": "… and {count} more"
@@ -514,6 +569,7 @@
     "backup_failed": "The backup {backup} failed: {error}",
     "backup_created": "The backup {backup} was created: {files} files.",
     "backup_restored": "The backup {backup} was restored; the state before is in {safety_backup}.",
+    "backup_other_key": "The backup {backup} was restored, but another key than this installation's signed it, fingerprint {fingerprint}. If the installation was not set up anew, check where the backup came from.",
     "unexpected_error": "An unexpected error occurred; its details are in the log under the error ID {error_id}.",
     "memory_stage": "Memory: the emergency mode is now at stage {stage} (0 = normal), with {workers} web workers.",
     "process_failed": "The process {child} crashed too often (exit code {exit_code}); the program has ended.",
@@ -523,6 +579,7 @@
       "backup_failed": "backup failed",
       "backup_created": "backup created",
       "backup_restored": "backup restored",
+      "backup_other_key": "backup of another key",
       "memory_stage": "memory emergency mode",
       "process_failed": "process failed"
     }
@@ -556,14 +613,14 @@
     "api_version_needed": "This change needs If-Match with the version the record had when you read it.",
     "api_wait": "Too many wrong passwords; try again in {seconds} seconds.",
     "backup_damaged": "The backup is damaged: {detail}",
+    "backup_other_key": "The backup {name} was signed by another key than this installation's, fingerprint {fingerprint}. If it is your own backup (compare the fingerprint you noted down), confirm it: restore {name} --signed-by {confirm}",
     "backup_database_damaged": "{path} is damaged ({detail}); no backup was made. Restore the last good backup.",
     "backup_exists": "A backup named {name} exists already; it is never replaced.",
-    "backup_not_found": "There is no backup {name} in /storage/backups.",
+    "backup_not_found": "There is no backup {name} in /data/backups.",
     "backup_other_program": "The backup belongs to another program ({program}).",
     "backup_password_missing": "Backups are encrypted (backup.encrypt), or this backup is, but the Docker secret backup_password is missing.",
     "backup_password_wrong": "The backup cannot be decrypted: the password in the Docker secret backup_password is wrong, or the backup is damaged.",
     "backup_too_new": "The backup comes from a newer program version ({file} has schema {version}; this version knows up to {supported}). Update the program first.",
-    "backup_too_old": "The backup comes from a version before the program kept all its data in one database; it cannot be restored. Restore a backup made with this version or a newer one.",
     "backup_unreadable": "{path} cannot be read for the backup.",
     "backup_unwritable": "The backup cannot be written to {folder}. Check the free space and that the user ID of the container may write there.",
     "changed_meanwhile": "The record was changed in the meantime (version {current}, not {version}); read it again.",
@@ -573,27 +630,33 @@
     "config_missing": "The configuration file {file} is missing or cannot be read.",
     "confirmation_needed": "This command needs a confirmation. Without a terminal, add --yes to confirm.",
     "cursor_invalid": "This cursor does not belong to this list; pass the next value of the page before as --after.",
-    "storage_changed": "The storage {folder} is not the one the program's data belongs to: its marker file is missing or names another storage. Mount the right storage. If you replaced it on purpose, start once with the environment variable {variable}=true.",
-    "storage_marker_missing": "{folder} has no marker file {marker}. Usually the storage or one of its folders is not mounted, or another folder is mounted there. Mount the right one; the program sets up only an empty storage by itself.",
-    "storage_not_mounted": "{folder} is no volume of its own. Mount the storage there: a named Docker volume or a folder of the computer or the NAS.",
-    "storage_not_writable": "The program cannot write in the storage {folder} as user {user}. Give the folder to that user, or start the container with --user set to the folder's owner.",
-    "update_failed": "The update to version {version} failed ({detail}); the data was put back as it was with version {previous}. Use version {previous} again until the cause is fixed. The backup made before the update is {backup} in /storage/backups.",
+    "data_volume_changed": "The data volume {folder} is not the one the program's config volume belongs to: its marker file is missing or names another data volume. Mount the right data volume. If you replaced it on purpose, start once with the environment variable {variable}=true.",
+    "data_volume_full": "There is too little space on {folder}: the program needs {needed} bytes free and has {free}. Free some space or give the volume more, then try again.",
+    "data_volume_marker_missing": "{folder} has no marker file {marker}. Usually the data volume or one of its folders is not mounted, or another folder is mounted there. Mount the right one; the program sets up only an empty data volume by itself.",
+    "data_volume_not_mounted": "{folder} is no volume of its own. Mount the data volume there: a named Docker volume or a folder of the computer or the NAS.",
+    "data_volume_not_writable": "The program cannot write in the data volume {folder} as user {user}. Give the folder to that user, or start the container with --user set to the folder's owner.",
+    "update_failed": "The update to version {version} failed ({detail}); the data was put back as it was with version {previous}. Use version {previous} again until the cause is fixed. The backup made before the update is {backup} in /data/backups.",
     "time_invalid": "{time} is no time; write it as 2026-10-29T13:00, with a zone such as +01:00 if it is not local time.",
-    "data_volume_fuse": "The data folder {folder} is on a FUSE file system ({type}), such as Unraid's /mnt/user, where the file locks of the databases are not reliable. Put /data on the disk or pool path itself, on Unraid for example /mnt/cache/appdata/<program> instead of /mnt/user/appdata/<program>.",
-    "data_volume_network": "The data folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /data on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/storage).",
-    "data_volume_not_writable": "The program cannot write in the data folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
-    "data_volume_unsafe": "The data folder {folder} ({type}) fails the self-test: its file locks or shared memory do not work, which can damage the databases. Put /data on a local volume.",
+    "config_volume_full": "There is too little space on {folder}: the program needs {needed} bytes free and has {free}. Free some space or give the volume more, then try again.",
+    "config_volume_fuse": "The config folder {folder} is on a FUSE file system ({type}), such as Unraid's /mnt/user, where the file locks of the databases are not reliable. Put /config on the disk or pool path itself, on Unraid for example /mnt/cache/appdata/<program> instead of /mnt/user/appdata/<program>.",
+    "config_volume_network": "The config folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /config on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/data).",
+    "config_volume_not_writable": "The program cannot write in the config folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
+    "config_volume_unsafe": "The config folder {folder} ({type}) fails the self-test: its file locks or shared memory do not work, which can damage the databases. Put /config on a local volume.",
     "database_failed": "The database {file} cannot be used: {detail}",
     "database_too_new": "The database {file} comes from a newer program version: it holds migrations this version does not know ({migrations}). Update the program or restore an older backup.",
-    "data_too_old": "The data in {folder} comes from a version before the program kept all its data in one database; it is not taken over. Start with an empty data volume, or restore a backup made with this version or a newer one.",
     "documents_damaged": "The document file {file} is damaged or cannot be read.",
     "documents_read_only": "The document file {file} is shipped with the program and cannot be changed.",
-    "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /data.",
+    "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /config.",
     "dump_reference_development_only": "dump --reference writes the seeds in the repository and works only in the dev container.",
+    "file_exists": "{path} exists already.",
     "file_missing": "{path} does not exist.",
     "file_unreadable": "{path} cannot be read.",
     "file_unwritable": "{path} cannot be written.",
     "folder_missing": "{path} is no folder.",
+    "exclusion_not_found": "There is no exclusion {exclusion}.",
+    "exclusion_exists": "An exclusion {exclusion} exists already.",
+    "exclusion_name_invalid": "{name} is no exclusion name: lower-case letters, digits, - and _, at most 64.",
+    "exclusion_pattern_invalid": "{pattern} is no pattern of an exclusion: a relative glob pattern of at most 256 characters, such as *.raw or cache/**.",
     "id": "error ID {error_id}",
     "instance_running": "Another instance of the program already works with the data in {folder}; only one may run (CTR-15).",
     "item_unexpected": "An unexpected error occurred; the details are in the log under the error ID {error_id}.",
@@ -613,15 +676,18 @@
     "manage_refused": "manage {command} is not available. manage runs only the maintenance commands {allowed}.",
     "manage_server": "manage {command} would start Django's own server, which the program does not use; start the web interface with serve.",
     "migration_failed": "The database migration {file} failed and was rolled back: {detail}",
+    "name_not_allowed": "The name {name} cannot be used for a new file or folder ({reason}): it must work on every file system, so it may not contain / \\ : * ? \" < > | or control characters, nor be a reserved name such as con, nor be longer than 255 bytes.",
     "not_allowed": "Only administrators may do this for another account.",
     "task_failed": "Task {task} failed with {exception}.",
     "task_unknown": "{task} is not a task of the program's queue.",
     "original_not_kept": "{path} could not be copied to {folder} before the change, so it was not changed.",
     "original_not_restored": "{path} could not be restored from {original}.",
     "password_invalid": "The password is not accepted: {detail}",
-    "path_not_allowed": "{path} is not allowed. Paths must be absolute and lie below /data, /storage or a configured external folder; working data is written only below /storage, outside its backups, or an external folder that is not read-only.",
+    "restore_name_or_from": "Name one backup: its file name in /data/backups, --from with a file in /data or an external folder, or - for the standard input.",
+    "restore_stdin_needs_yes": "restore - reads the backup from the standard input, which then cannot answer the question: add --yes, after a look with restore - --dry-run < <file>.",
+    "path_not_allowed": "{path} is not allowed. Working data lies only below /data or a configured external folder, never in /config; paths are absolute, and data is written only below /data, outside its backups, or in an external folder that is not read-only.",
     "reauthentication_needed": "Confirm your password first; a confirmation counts for five minutes.",
-    "restore_failed": "The restore failed; the data on /data is as it was before: {detail}",
+    "restore_failed": "The restore failed; the data on /config is as it was before: {detail}",
     "restore_interrupted": "The restore failed half way and could not be rolled back yet: {detail}. The next start of the program puts the data back.",
     "restore_jobs_running": "A restore cannot run while jobs are running ({jobs}). Stop them with stop job, or wait until they end.",
     "restore_running": "A restore is running. Jobs can start again once it has ended.",
@@ -659,10 +725,22 @@
     "schedule_not_schedulable": "{command} cannot be scheduled.",
     "schedule_admin_command": "Only administrators may schedule {command}.",
     "schedule_owner_missing": "The account that made the schedule no longer exists.",
-    "settings_document_name": "{name} is no file name of a settings document in /storage/exports; it ends in .xml and names no folder.",
+    "settings_document_name": "{name} is no file name of a settings document in /data/exports; it ends in .xml and names no folder.",
     "settings_document_exists": "{file} exists already; choose another name with --name.",
-    "settings_document_unwritable": "{file} cannot be written. Check that the user ID of the container may write to /storage/exports.",
-    "settings_document_unknown": "There is no settings document {name} in /storage/exports."
+    "settings_document_unwritable": "{file} cannot be written. Check that the user ID of the container may write to /data/exports.",
+    "settings_document_unknown": "There is no settings document {name} in /data/exports.",
+    "download_range_invalid": "The requested part lies outside the file of {size} bytes.",
+    "transfer_purpose_unknown": "There is nothing to upload or download for {purpose}.",
+    "transfer_purpose_not_allowed": "You may not upload or download for {purpose}.",
+    "upload_not_found": "This upload does not exist (any more); start it again.",
+    "upload_metadata_invalid": "The upload's description (Upload-Metadata) cannot be read.",
+    "upload_type_refused": "{name} cannot be uploaded here; allowed are files ending in {allowed}.",
+    "upload_too_large": "The file has {size} MB; at most {maximum} MB can be uploaded.",
+    "upload_offset_wrong": "The upload continues at byte {offset}; the browser asks for it and sends from there.",
+    "upload_busy": "Another request adds to this upload right now; try again in a moment.",
+    "upload_name_invalid": "The upload needs a file name of at most 255 characters without control characters.",
+    "upload_length_missing": "The upload needs its size in Upload-Length.",
+    "upload_offset_missing": "A piece of an upload needs Upload-Offset and Content-Length."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -763,14 +841,19 @@
         "terminal": "No account exists yet. Create the first administrator account in a terminal of the container:",
         "submit": "Create the account",
         "restore_title": "Restore a backup",
-        "restore_intro": "Backups were found in /storage/backups. Restore one to get the accounts, settings and data back; afterwards sign in with an account from the backup.",
+        "restore_intro": "Backups were found in /data/backups. Restore one to get the accounts, settings and data back; afterwards sign in with an account from the backup.",
         "restore_backup": "Backup",
         "restore_submit": "Restore the backup",
+        "restore_other_key": "This installation is new and has a new signing key. The backup was signed by the key with this fingerprint; compare it with the fingerprint you noted down from the status page:",
+        "restore_confirm_key": "This is the fingerprint of my installation's key",
         "restoring": "The backup is being restored (job {job}). This page goes on to the sign-in when it is done.",
         "restore_failed": "The restore failed: {error}. Choose another backup or create a new account.",
         "terminal_restore": "Or restore a backup in a terminal of the container:",
         "steps": "Steps of the setup",
-        "step_account": "Administrator account"
+        "step_account": "Administrator account",
+        "upload_title": "Upload a backup",
+        "upload_intro": "A backup from another computer, or one you kept elsewhere, restores from here; the accounts of the backup sign in afterwards.",
+        "upload_label": "Drop the backup here"
       },
       "password": {
         "rules": "At least {minimum} characters, not only digits, not a common password and not similar to the user name.",
@@ -1015,7 +1098,9 @@
       "free": "{free} free",
       "writable": "writable",
       "not_writable": "NOT writable",
-      "same_device": "/storage, which holds the backups, is on the same disk as /data; a failing disk takes the backups with it.",
+      "same_device": "/data, which holds the backups, is on the same disk as /config; a failing disk takes the backups with it.",
+      "backups_waiting": "{count} backups wait on /config for /data, which cannot be reached now; they are delivered as soon as it is back.",
+      "backup_key": "Fingerprint of the key that signs the backups. Note it down: after the loss of /config a restore asks for it.",
       "jobs": "Jobs",
       "no_jobs": "No job runs or waits.",
       "interrupted": "Interrupted jobs",
@@ -1135,10 +1220,16 @@
       "restore_from": "Backup {name} of version {version}, made {time}",
       "replaces": "replaces {file}",
       "safety": "A backup of the current state is made first.",
+      "other_key": "Warning: another key than this installation's signed this backup, fingerprint {fingerprint}. Restore it only if this is the fingerprint you noted down; restoring confirms it.",
+      "other_key_soft": "Warning: another key than this installation's signed this backup, fingerprint {fingerprint}. If you did not set up this installation anew, someone may have changed it.",
+      "other_key_badge": "another key",
       "checked": "Checked",
       "sound": "sound",
       "damaged": "damaged",
-      "unchecked": "not checked yet"
+      "unchecked": "not checked yet",
+      "upload": "Drop a backup here to restore it, for example one from another computer",
+      "upload_hint": "A file ending in .tar.gz or .tar.gz.enc; the restore shows what it replaces first.",
+      "download": "Download"
     },
     "charts": {
       "title": "The last 24 hours",
@@ -1248,14 +1339,19 @@
       "saved": "Saved: {key}.",
       "undone": "{key} is as before again.",
       "document": "Settings document",
-      "document_help": "All settings as an XML document in /storage/exports, for another installation or a backup by hand.",
+      "document_help": "All settings as an XML document in /data/exports, for another installation or a backup by hand.",
       "export": "Export",
       "import": "Import",
       "import_name": "Document",
-      "import_help": "The file name of a document in /storage/exports.",
+      "import_help": "The file name of a document in /data/exports.",
       "import_title": "Import settings",
       "import_question": "Take over the settings of {name}?",
-      "cli": "In a terminal:"
+      "cli": "In a terminal:",
+      "step": "Only in steps of {step}.",
+      "list_invalid": "Each entry once, and none empty.",
+      "entry_invalid": "The entry {entry} is not allowed.",
+      "one_per_line": "One entry per line.",
+      "inactive": "Applies only when {key} is {value}."
     },
     "account": {
       "title": "My account",
@@ -1508,6 +1604,10 @@
         "api_docs": {
           "title": "API reference",
           "rule": "Swagger UI only on the administration page API, for administrators; Try it out only in development mode."
+        },
+        "transfer": {
+          "title": "Upload and download",
+          "rule": "Every upload and download of a page goes through UploadZone and DownloadButton, to a purpose the module registers on the server: large files in pieces that continue after a broken line, downloads as links that continue too."
         }
       },
       "sample": {
@@ -1610,7 +1710,11 @@
         "tell": "Tell the other tabs",
         "heard_preferences": "Another tab changed a preference.",
         "heard_signed_out": "Another tab signed out.",
-        "heard_none": "Nothing heard yet. Open the workbench in a second tab and press the button there."
+        "heard_none": "Nothing heard yet. Open the workbench in a second tab and press the button there.",
+        "uploaded": "The server took the backup as {name}.",
+        "setting_number": "Share",
+        "setting_choices": "File types",
+        "setting_list": "Hosts"
       },
       "tone": {
         "primary": "accent",
@@ -1620,6 +1724,16 @@
         "warning": "warning",
         "danger": "danger"
       }
+    },
+    "transfer": {
+      "choose": "Choose a file",
+      "sending": "Uploading: {sent} of {total} MB",
+      "paused": "Paused at {sent} of {total} MB",
+      "progress": "Progress of the upload",
+      "pause": "Pause",
+      "resume": "Continue",
+      "cancel": "Cancel",
+      "failed": "The upload failed."
     }
   },
   "secret": {
@@ -1643,8 +1757,6 @@
     "two_factor_on": "Two-factor sign-in is on for {user}.",
     "two_factor_off": "Two-factor sign-in is off for {user}.",
     "recovery_codes": "Recovery codes, each works once; keep them somewhere safe, they are shown only now:",
-    "theme": "Theme of {user}: {theme}.",
-    "language": "Language of {user}: {language}.",
     "own": "(chosen by the account)",
     "inherited": "(inherited)",
     "themes": {

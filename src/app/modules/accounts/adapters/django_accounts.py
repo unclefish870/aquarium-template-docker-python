@@ -1,4 +1,4 @@
-"""Adapter: the accounts in the program's database, through Django (UI-04, SEC-09).
+"""Adapter: the accounts in the core database, through Django (UI-04, SEC-09).
 
 Django's own accounts, hashers (scrypt first), password rules and sessions; nothing of the
 program's accounts lives anywhere else. Django is set up by `ready` before the first use, in the

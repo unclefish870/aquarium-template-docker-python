@@ -1,0 +1,127 @@
+"""The data map names every place the program keeps something, and nothing contradicts it (DAT-01).
+
+config/build/data_map.toml is read by scripts/data_map.py; here it is compared with the shipped
+configuration (`data.folders`, `external_paths`) and with what a backup leaves out (BAK-02), and
+each check is shown to find a difference. The test that /config holds only known files reads it
+too (tests/integration/test_internal_data_program.py).
+"""
+
+from dataclasses import replace
+
+import pytest
+
+import data_map
+from app.bootstrap import kept_out_of_backups
+from app.kernel.paths import AppPaths
+from app.modules.backup.adapters.local_data import ALWAYS_EXCLUDED
+from blocks import ROOT
+from conftest import shipped_config
+
+PLACES = data_map.load(ROOT)
+DEFAULTS = shipped_config().defaults
+
+
+def _left_out() -> set[str]:
+    return set(ALWAYS_EXCLUDED) | set(DEFAULTS.backup.exclude)
+
+
+def _place(  # noqa: PLR0913 - one per field of an entry
+    *,
+    name: str = "files/",
+    kind: str = "data-folder",
+    where: str = "/data",
+    module: str = "kernel",
+    kept: str = "k",
+    backup: bool = False,
+) -> data_map.Place:
+    return data_map.Place(name, kind, where, module, "p", kept, backup)
+
+
+def test_the_data_folders_are_those_of_the_map() -> None:
+    assert data_map.folder_mismatches(PLACES, DEFAULTS.data.folders) == []
+
+
+def test_a_data_folder_missing_from_the_map_is_found() -> None:
+    folders = {**DEFAULTS.data.folders, "photos": "imported photos"}
+    assert data_map.folder_mismatches(PLACES, folders) == [
+        "photos/ is in data.folders but not in the data map"
+    ]
+    assert data_map.folder_mismatches((*PLACES, _place(name="scans/")), DEFAULTS.data.folders) == [
+        "scans/ is in the data map but not in data.folders"
+    ]
+
+
+def test_every_external_path_has_its_entry() -> None:
+    assert data_map.external_mismatches(PLACES, DEFAULTS.external_paths) == []
+
+
+def test_an_external_path_without_its_entry_is_found() -> None:
+    photos = _place(name="photos", kind="external-path", where="external_paths.photos")
+    assert data_map.external_mismatches(PLACES, {"photos": object()}) == [
+        "external_paths.photos has no entry in the data map"
+    ]
+    assert data_map.external_mismatches((*PLACES, photos), {}) == [
+        "external_paths.photos is in the data map but not configured"
+    ]
+    assert data_map.external_mismatches((*PLACES, photos), {"photos": object()}) == []
+
+
+def test_the_map_says_what_a_backup_leaves_out() -> None:
+    kept_out = kept_out_of_backups(AppPaths.container(), DEFAULTS)
+    assert data_map.backup_mismatches(PLACES, _left_out(), kept_out) == []
+
+
+def test_a_wrong_backup_entry_is_found() -> None:
+    kept_out = kept_out_of_backups(AppPaths.container(), DEFAULTS)
+    flipped = [replace(p, backup=not p.backup) if p.name == "dumps/" else p for p in PLACES]
+    assert data_map.backup_mismatches(flipped, _left_out(), kept_out) == [
+        "dumps/: backup = true, but a backup leaves it out"
+    ]
+    flipped = [replace(p, backup=not p.backup) if p.name == "core.sqlite" else p for p in PLACES]
+    assert data_map.backup_mismatches(flipped, _left_out(), kept_out) == [
+        "core.sqlite: backup = false, but a backup holds it"
+    ]
+    assert data_map.backup_mismatches(PLACES, _left_out(), (*kept_out, "web/other")) == [
+        "web/other is kept out of backups but has no entry"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("place", "problem"),
+    [
+        (_place(kind="folder"), "/data/files/: unknown kind 'folder'"),
+        (_place(where="/config"), "/config/files/: its kind data-folder lies in /data"),
+        (_place(kept=" "), "/data/files/ lacks kept"),
+        (_place(backup=True), "/data/files/: a backup holds only /config"),
+        (
+            _place(kind="config-folder", where="/config", module="example", name="example/"),
+            "/config/example/: a module keeps its files on /config only in program/example/",
+        ),
+        (
+            _place(kind="external-path", where="external_paths.scans", name="photos"),
+            "external_paths.scans/photos: its kind external-path lies in external_paths.photos",
+        ),
+    ],
+)
+def test_the_check_finds_a_malformed_entry(place: data_map.Place, problem: str) -> None:
+    assert data_map.check([place]) == [problem]
+
+
+def test_a_module_folder_and_a_listed_twice_entry() -> None:
+    folder = _place(
+        kind="config-folder", where="/config", module="example", name="program/example/"
+    )
+    assert data_map.check([folder]) == []
+    assert data_map.check([_place(), _place()]) == ["/data/files/ is listed twice"]
+
+
+def test_a_database_brings_its_companions_and_only_config_is_known() -> None:
+    known = data_map.known_files(PLACES)
+    assert {"core.sqlite-wal", "program.sqlite-shm", "locks/"} <= set(known)
+    assert "files/" not in known
+
+
+def test_the_block_of_an_entry_comes_from_its_region() -> None:
+    blocks = {place.name: place.block for place in PLACES}
+    assert blocks["originals/"] == "data-protection"  # aquarium:block data-protection
+    assert blocks["core.sqlite"] is None

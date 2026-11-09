@@ -30,7 +30,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 287 rules in 24 files.
+Total: 288 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -286,7 +286,7 @@ Total: 287 rules in 24 files.
 | DAT-02 | Recommending where working data lives |
 | DAT-03 | Reference data and user data are separate |
 | DAT-04 | Migrations: Django's, backup first, automatic at start |
-| DAT-05 | Program data lives on the local `/data` volume |
+| DAT-05 | Program data lives on the local `/config` volume |
 | DAT-06 | Dumps |
 | DAT-07 | TinyDB for document-like program information, with one writer |
 | DAT-08 | Stream data that grows with the input |
@@ -346,7 +346,7 @@ Total: 287 rules in 24 files.
 | LOG-05 | Error IDs |
 | LOG-06 | Mandatory events and the event enum |
 | LOG-07 | Multiple processes log through a queue |
-| LOG-08 | Container logging: stderr, optional files on `/data/logs` |
+| LOG-08 | Container logging: stderr, optional files on `/config/logs` |
 | LOG-09 | Event table for the status page |
 | LOG-10 | Web request logging |
 | LOG-11 | No secrets in logs |
@@ -388,7 +388,7 @@ Total: 287 rules in 24 files.
 | CTR-10 | The program container runs `serve` with a `HEALTHCHECK`; ldd gate |
 | CTR-11 | Development environment in the container |
 | CTR-12 | Deployment targets and their templates |
-| CTR-13 | Volumes: `/data` local, `/storage` with the backups, secrets under `/run/secrets` |
+| CTR-13 | Volumes: `/config` local, `/data` with the backups, secrets under `/run/secrets` |
 | CTR-14 | Delivery: Dockerfile, `ghcr.io` image, `.tar` archive |
 | CTR-15 | `serve` supervises the processes |
 | CTR-16 | Memory emergency mode |

@@ -24,7 +24,7 @@ class DumpData:
         """Runs `dump` or `dump --reference`.
 
         Args:
-            reference: Write the reference data back to data/seed (development only, DAT-09).
+            reference: Write the reference data back to reference/seed (development only, DAT-09).
             dry_run: Show the files and row counts without writing.
 
         Returns:

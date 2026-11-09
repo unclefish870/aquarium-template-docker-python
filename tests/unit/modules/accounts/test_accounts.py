@@ -2,15 +2,13 @@
 
 import pytest
 
-from app.kernel.changes import Change
-from app.kernel.errors import DomainError, InvocationError, NotAllowedError, NotFoundError
+from app.kernel.errors import DomainError, InvocationError, NotAllowedError
 from app.kernel.events import Event
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.accounts import (
     ChangePassword,
     CreateAccount,
     DeleteAccount,
-    EditPreferences,
     ListAccounts,
     Preferences,
     Theme,
@@ -129,78 +127,10 @@ def test_names_follow_djangos_rules(name: str) -> None:
     assert checked_name(name) == name
 
 
-def test_an_account_changes_its_own_theme_and_language(store: InMemoryAccountStore) -> None:
-    chosen = InMemoryPreferences()
-    edit = EditPreferences(store, chosen)
-    preview = edit(theme="dark", requester=BEN, dry_run=True)
-    assert (preview.name, preview.theme, preview.changed) == ("ben", Theme.DARK, False)
-    assert chosen.get("ben") == Preferences(Theme.SYSTEM)
-    report = edit(theme="dark", language="de", requester=BEN)
-    assert (report.theme, report.language, report.changed) == (Theme.DARK, "de", True)
-    assert chosen.get("ben") == Preferences(Theme.DARK, "de")
-    assert not edit(theme="dark", requester=BEN).changed
-    assert edit(language="en", requester=BEN).theme is Theme.DARK
-
-
-def test_an_account_goes_back_to_the_preference_its_role_or_the_program_sets(
-    store: InMemoryAccountStore,
-) -> None:
-    chosen = InMemoryPreferences({"ben": Preferences(Theme.DARK, "de")})
-    edit = EditPreferences(store, chosen)
-    assert edit(requester=BEN).own == ("theme", "language")
-    preview = edit(inherit="theme", requester=BEN, dry_run=True)
-    assert (preview.own, preview.changed) == (("theme", "language"), False)
-    report = edit(inherit="theme", theme="light", requester=BEN)  # the value is ignored
-    assert (report.theme, report.language, report.own, report.changed) == (
-        Theme.SYSTEM,
-        "de",
-        ("language",),
-        True,
-    )
-    assert not edit(inherit="theme", requester=BEN).changed  # nothing of its own left
-
-
-def test_a_change_names_the_preferences_before_for_the_audit_log(
-    store: InMemoryAccountStore,
-) -> None:
-    edit = EditPreferences(store, InMemoryPreferences({"ben": Preferences(Theme.LIGHT)}))
-    assert edit(theme="dark", requester=BEN, dry_run=True).audit_changes() == ()
-    report = edit(theme="dark", language="de", requester=BEN)
-    assert report.before == Preferences(Theme.LIGHT)
-    assert report.audit_changes() == (
-        Change("user ben ui.theme", "light", "dark"),
-        Change("user ben ui.language", "en", "de"),
-    )
-    assert edit(theme="dark", requester=BEN).audit_changes() == ()  # no change
-    assert edit(language="de", requester=BEN).before is None
-
-
-def test_without_a_preference_the_command_shows_the_current_ones(
-    store: InMemoryAccountStore,
-) -> None:
-    chosen = InMemoryPreferences({"ben": Preferences(Theme.LIGHT)})
-    report = EditPreferences(store, chosen)(requester=BEN)
-    assert (report.theme, report.language, report.changed) == (Theme.LIGHT, "en", False)
-
-
 def test_a_deleted_account_loses_its_preferences(store: InMemoryAccountStore) -> None:
     chosen = InMemoryPreferences({"ben": Preferences(Theme.LIGHT)})
     DeleteAccount(store, chosen)("ben", requester=ANNA)
     assert chosen.chosen == {}
-
-
-def test_only_administrators_and_the_terminal_change_another_accounts_preferences(
-    store: InMemoryAccountStore,
-) -> None:
-    edit = EditPreferences(store, InMemoryPreferences())
-    with pytest.raises(NotAllowedError):
-        edit("anna", theme="dark", requester=BEN)
-    assert edit("ben", theme="light", requester=ANNA).changed
-    assert edit("ben", theme="dark", requester=TERMINAL).changed
-    with pytest.raises(InvocationError):
-        edit(theme="dark", requester=TERMINAL)
-    with pytest.raises(NotFoundError):
-        edit("cara", theme="dark", requester=TERMINAL)
 
 
 def test_preferences_are_the_accounts_settings_and_inherit_from_its_role() -> None:
@@ -213,20 +143,10 @@ def test_preferences_are_the_accounts_settings_and_inherit_from_its_role() -> No
         reads.append(name)
         return {entry.key: entry for entry in settings.entries("user", name)}
 
-    preferences = SettingPreferences(
-        read,
-        lambda name, key, value: settings.store(key, value, scope="user", subject=name),
-        lambda name, key: settings.remove(key, scope="user", subject=name),
-        forgotten.append,
-    )
+    preferences = SettingPreferences(read, forgotten.append)
     assert preferences.get("anna") == Preferences(Theme.DARK, "en")  # from the role
     assert reads == ["anna"]  # every request asks: one read for both
-    assert preferences.own("anna") == frozenset()
-    preferences.put("anna", Preferences(Theme.DARK, "de"))
-    assert settings.values[("user", "anna")] == {"ui.language": "de"}  # only what differs
-    assert preferences.own("anna") == {"language"}
-    preferences.inherit("anna", "language")
-    assert preferences.get("anna") == Preferences(Theme.DARK, "en")
-    assert preferences.own("anna") == frozenset()
+    settings.store("ui.language", "de", scope="user", subject="anna")  # `set … --user anna`
+    assert preferences.get("anna") == Preferences(Theme.DARK, "de")
     preferences.forget("anna")
     assert forgotten == ["anna"]

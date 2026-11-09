@@ -7,7 +7,7 @@ class MediaType(models.Model):
     """Sample reference data of the template: file extensions and their media types.
 
     Replace it with the program's own reference data; the seed of the same name,
-    data/seed/media_type.csv, fills it.
+    reference/seed/media_type.csv, fills it.
     """
 
     extension: models.TextField[str, str] = models.TextField(primary_key=True)

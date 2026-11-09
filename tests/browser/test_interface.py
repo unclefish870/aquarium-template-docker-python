@@ -32,7 +32,7 @@ from playwright.sync_api import (
 
 from app.entrypoints.web.serve import PATHS_VARIABLE
 from app.entrypoints.web.theme import Theme, load_theme
-from conftest import ROOT
+from conftest import ROOT, program_with
 
 PASSWORD = "a browser test phrase"
 
@@ -43,12 +43,12 @@ class Running:
 
     Attributes:
         base: The address of the interface.
-        data: The data folder, where `serve` writes the one-time code.
+        config: The config folder, where `serve` writes the one-time code.
         theme: The tokens of ui.json the pages must show.
     """
 
     base: str
-    data: Path
+    config: Path
     theme: Theme
 
 
@@ -76,24 +76,27 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
-def _environ(data: Path, storage: Path) -> dict[str, str]:
+def _environ(config: Path, data: Path, program: Path = ROOT) -> dict[str, str]:
     """The environment of `serve` and of a command on the given volumes."""
-    secrets = data.parent / "secrets"
-    folders = {"program": ROOT, "data": data, "storage": storage, "secrets": secrets}
+    secrets = config.parent / "secrets"
+    folders = {"program": program, "config": config, "data": data, "secrets": secrets}
     return {**os.environ, PATHS_VARIABLE: json.dumps({k: str(v) for k, v in folders.items()})}
 
 
 @contextmanager
-def _serving(data: Path, storage: Path) -> Iterator[Running]:
-    """`serve` on a free port with the given volumes, until the block ends."""
+def _serving(config: Path, data: Path, program: Path = ROOT) -> Iterator[Running]:
+    """`serve` on a free port with the given volumes, until the block ends.
+
+    `program` is a copy of the program with other start settings (conftest.program_with).
+    """
     port = _free_port()
     command = [sys.executable, str(ROOT / "tests" / "serving.py"), str(port)]
     # The test's own script.
-    serving = subprocess.Popen(command, env=_environ(data, storage))  # noqa: S603
+    serving = subprocess.Popen(command, env=_environ(config, data, program))  # noqa: S603
     base = f"http://127.0.0.1:{port}"
     try:
         _wait_until_it_answers(base, serving)
-        yield Running(base, data, load_theme(ROOT / "config" / "frontend" / "ui.json"))
+        yield Running(base, config, load_theme(ROOT / "config" / "frontend" / "ui.json"))
     finally:
         serving.send_signal(signal.SIGTERM)
         serving.wait(60)
@@ -102,9 +105,9 @@ def _serving(data: Path, storage: Path) -> Iterator[Running]:
 @pytest.fixture(scope="module")
 def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Running]:
     root = tmp_path_factory.mktemp("web")
-    for name in ("data", "secrets", "storage"):
+    for name in ("config", "secrets", "data"):
         (root / name).mkdir()
-    with _serving(root / "data", root / "storage") as running:
+    with _serving(root / "config", root / "data") as running:
         yield running
 
 
@@ -123,7 +126,7 @@ def _set_up(page: Page, server: Running) -> None:
     """
     page.goto("/setup")
     page.get_by_label("One-time code").fill(
-        (server.data / "web" / "setup_code").read_text(encoding="ascii")
+        (server.config / "web" / "setup_code").read_text(encoding="ascii")
     )
     page.get_by_role("button", name="Check the code").click()
     name = page.get_by_label("User name")
@@ -877,7 +880,7 @@ def test_an_account_signs_in_with_its_second_factor_and_out_again(
     """SEC-09, UI-03: set up on the account page; then the sign-in island asks for the code."""
     from app.modules.accounts.domain import two_factor as totp  # noqa: PLC0415 - block two-factor
 
-    environ = _environ(server.data, server.data.parent / "storage")
+    environ = _environ(server.config, server.config.parent / "data")
     subprocess.run(  # noqa: S603 - the program itself
         [sys.executable, "-c", _COMMAND, "new", "user", "dora"], env=environ, input=f"{PASSWORD}\n",
         text=True, check=True, capture_output=True,
@@ -975,7 +978,7 @@ def dev_server(server: Running) -> Iterator[Running]:
             if serving.poll() is not None or time.monotonic() > deadline:
                 raise
             time.sleep(0.2)
-    yield Running(base, server.data, server.theme)
+    yield Running(base, server.config, server.theme)
     os.killpg(serving.pid, signal.SIGTERM)
     serving.wait(30)
 
@@ -1162,6 +1165,26 @@ def test_a_schedule_is_made_with_the_selection_fields(page: Page) -> None:
     expect(card).to_have_count(0)
 
 
+# aquarium:begin block example
+def test_a_list_of_a_module_is_changed_one_entry_per_line(page: Page) -> None:
+    """FMT-10: `example.extensions` on the settings page, checked per entry, saved as for `set`."""
+    page.goto("/app/admin/settings")
+    form = page.locator(".setting-field", has=page.locator("code", has_text="example.extensions"))
+    entries = form.get_by_label("File extensions")
+    expect(entries).to_be_editable()
+    entries.fill("jpg\n.png")
+    form.get_by_role("button", name="Save").click()
+    expect(form.locator(".invalid-feedback")).to_have_text("The entry .png is not allowed.")
+    entries.fill("jpg\n\n png ")
+    form.get_by_role("button", name="Save").click()
+    expect(page.locator(".toast", has_text="Saved: example.extensions.")).to_be_visible()
+    page.reload()
+    expect(entries).to_have_value("jpg\npng")
+    form.get_by_role("button", name="Back to the default").click()
+    expect(entries).to_have_value("")
+
+
+# aquarium:end block example
 # A command of the program on the given volumes, as `docker exec … app <command>` runs it.
 _COMMAND = (
     "import os, sys; from app.bootstrap import Bootstrap, paths_from; "
@@ -1236,7 +1259,7 @@ def test_the_banner_heads_the_page_about_whole_on_every_width(
 
 def _run(server: Running, *arguments: str) -> None:
     """Runs a command of the program on the server's volumes, as a terminal would."""
-    environ = _environ(server.data, server.data.parent / "storage")
+    environ = _environ(server.config, server.config.parent / "data")
     command = [sys.executable, "-c", _COMMAND, *arguments]
     subprocess.run(command, env=environ, check=True, capture_output=True)  # noqa: S603
 
@@ -1270,28 +1293,105 @@ def test_the_audit_log_shows_a_long_change_in_codemirror_under_the_csp(
 def test_a_new_installation_restores_a_backup_from_its_setup_page(
     browser: Browser, server: Running, signed_in: Any, tmp_path: Path
 ) -> None:
-    # BAK-04: a fresh /data on the same /storage offers the backups after the one-time code; the
+    # BAK-04: a fresh /config on the same /data offers the backups after the one-time code; the
     # restore runs as a job, and the page then leads to the sign-in of the restored account.
     del signed_in  # the first installation has its account
-    storage = server.data.parent / "storage"
-    environ = _environ(server.data, storage)
+    data = server.config.parent / "data"
+    environ = _environ(server.config, data)
     made = subprocess.run(  # noqa: S603 - the program itself
         [sys.executable, "-c", _COMMAND, "backup", "--json"], env=environ, check=True,
         capture_output=True, text=True,
     )  # fmt: skip
     name = json.loads(made.stdout)["name"]
-    (tmp_path / "data").mkdir()
+    (tmp_path / "config").mkdir()
     (tmp_path / "secrets").mkdir()
-    with _serving(tmp_path / "data", storage) as fresh:
+    with _serving(tmp_path / "config", data) as fresh:
         context = browser.new_context(base_url=fresh.base)
         page = context.new_page()
         page.goto("/setup")
-        code = (fresh.data / "web" / "setup_code").read_text(encoding="ascii")
+        code = (fresh.config / "web" / "setup_code").read_text(encoding="ascii")
         page.get_by_label("One-time code").fill(code)
         page.get_by_role("button", name="Check the code").click()
-        page.get_by_label("Backup").select_option(name)
+        page.get_by_label("Backup", exact=True).select_option(name)
         page.get_by_role("button", name="Restore the backup").click()
         expect(page.get_by_role("status")).to_contain_text("The backup is being restored")
+        page.wait_for_url("**/login**", timeout=60_000)
+        _sign_in(page)
+        page.wait_for_url("**/app/")
+        context.close()
+
+
+def _backup(server: Running) -> tuple[str, Path]:
+    """A backup of the running program, made by its command; its name and its file."""
+    data = server.config.parent / "data"
+    made = subprocess.run(  # noqa: S603 - the program itself
+        [sys.executable, "-c", _COMMAND, "backup", "--json"],
+        env=_environ(server.config, data), check=True, capture_output=True, text=True,
+    )  # fmt: skip
+    name = json.loads(made.stdout)["name"]
+    return name, data / "backups" / name
+
+
+def test_a_backup_uploads_to_its_preview_and_downloads_whole_and_in_parts(
+    page: Page, server: Running, tmp_path: Path
+) -> None:
+    # Module `transfer`: a backup from elsewhere is dropped on the backups page, goes up in pieces
+    # under the CSP and comes to the restore's preview; each backup downloads as a plain link.
+    name, archive = _backup(server)
+    copy = tmp_path / "from-another-computer.tar.gz"
+    copy.write_bytes(archive.read_bytes())
+    page.goto("/app/backups")
+    page.locator(".upload-zone input[type=file]").set_input_files(copy)
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text(name, timeout=30_000)  # the preview of the uploaded backup
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(dialog).to_be_hidden()
+    row = page.get_by_role("row", name=re.compile(re.escape(name)))
+    with page.expect_download() as waiting:
+        row.get_by_role("link", name="Download").click()
+    download = waiting.value
+    assert download.suggested_filename == name
+    assert Path(download.path()).read_bytes() == archive.read_bytes()
+    address = f"/api/v1/downloads/backup/{name}"
+    part = page.request.get(address, headers={"Range": "bytes=10-19"})
+    assert (part.status, part.body()) == (206, archive.read_bytes()[10:20])
+
+
+def test_a_new_installation_restores_an_uploaded_backup_from_its_setup_page(
+    browser: Browser, server: Running, signed_in: Any, tmp_path: Path
+) -> None:
+    # BAK-04 with module `transfer`: a new computer, whose /data holds no backup, uploads one on
+    # the setup page with the one-time code, restores it and signs in with its account. With
+    # `backup.signature: strict` (BAK-03) the new installation's own key differs: the preview of
+    # the upload shows the backup's fingerprint, and only a ticked box restores it.
+    del signed_in  # the first installation has its account
+    _, archive = _backup(server)
+    shown = subprocess.run(  # noqa: S603 - the program itself
+        [sys.executable, "-c", _COMMAND, "status", "--json"],
+        env=_environ(server.config, server.config.parent / "data"), check=True,
+        capture_output=True, text=True,
+    )  # fmt: skip
+    fingerprint = json.loads(shown.stdout)["backup_key"]
+    copy = tmp_path / "kept-elsewhere.tar.gz"
+    copy.write_bytes(archive.read_bytes())
+    paths = program_with(tmp_path / "new", "signature: soft", "signature: strict")
+    with _serving(paths.config, paths.data, paths.program) as fresh:
+        context = browser.new_context(base_url=fresh.base)
+        page = context.new_page()
+        page.goto("/setup")
+        code = (fresh.config / "web" / "setup_code").read_text(encoding="ascii")
+        page.get_by_label("One-time code").fill(code)
+        page.get_by_role("button", name="Check the code").click()
+        expect(page.get_by_label("Backup", exact=True)).to_have_count(0)  # none in /data/backups
+        page.locator(".upload-zone input[type=file]").set_input_files(copy)
+        expect(page.locator("code", has_text=fingerprint)).to_be_visible(timeout=30_000)
+        restore = page.get_by_role("button", name="Restore the backup")
+        expect(restore).to_be_disabled()  # not without the confirmed fingerprint
+        page.get_by_role("checkbox").check()
+        restore.click()
+        expect(page.get_by_role("status")).to_contain_text(
+            "The backup is being restored", timeout=30_000
+        )
         page.wait_for_url("**/login**", timeout=60_000)
         _sign_in(page)
         page.wait_for_url("**/app/")

@@ -3,7 +3,7 @@
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PreferencesReport, Session } from "../../src/api/generated";
+import type { Session, SettingsView } from "../../src/api/generated";
 import { FIRST_TRY } from "../../src/app/connection";
 import { useUpdates } from "../../src/app/updates";
 import { answers, SESSION, server, TEXTS } from "../server";
@@ -57,25 +57,24 @@ describe("the theme", () => {
     expect(localStorage.getItem("aquarium.theme")).toBe("light");
   });
 
-  it("stores a new choice with edit preference and shows it at once", async () => {
+  it("stores a new choice with set --user and shows it at once", async () => {
     let theme: Session["account"]["theme"] = "system";
     const sent: unknown[] = [];
     server.use(
       http.get("/api/v1/session", () =>
         HttpResponse.json({ ...SESSION, account: { ...SESSION.account, theme } }),
       ),
-      http.post("/api/v1/edit/preference", async ({ request }) => {
-        const body = (await request.json()) as { theme: typeof theme };
-        sent.push(body);
-        theme = body.theme;
-        return HttpResponse.json<PreferencesReport>({
+      http.post("/api/v1/set", async ({ request }) => {
+        const body = (await request.json()) as { value: typeof theme };
+        sent.push(body, request.headers.get("If-Match"));
+        theme = body.value;
+        const entry = { key: "ui.theme", value: theme, default: "system", source: "user" as const };
+        return HttpResponse.json<SettingsView>({
           schema_version: 1,
-          name: "ada",
-          theme,
-          language: "en",
-          own: ["theme"],
+          entries: [entry],
           changed: true,
-          before: null,
+          version: 2,
+          before: [{ ...entry, value: "system", source: "default" }],
         });
       }),
     );
@@ -85,7 +84,10 @@ describe("the theme", () => {
     expect(items.map((item) => item.attributes("role"))).toEqual(Array(3).fill("menuitemradio"));
     expect(items[2]?.attributes("aria-checked")).toBe("true");
     await items[0]?.trigger("click");
-    await vi.waitFor(() => expect(sent).toEqual([{ theme: "light" }]));
+    await vi.waitFor(() =>
+      // At the version of the settings it read right before.
+      expect(sent).toEqual([{ key: "ui.theme", value: "light", user: "ada" }, '"7"']),
+    );
     expect(document.documentElement.dataset.bsTheme).toBe("light");
     await vi.waitFor(() =>
       expect(
@@ -99,7 +101,7 @@ describe("the theme from the command palette", () => {
   it("is stored the same way, and says so when that fails", async () => {
     const report = { message: "Too many calls.", exit_code: 7, error_id: null, argument: null };
     server.use(
-      http.post("/api/v1/edit/preference", () =>
+      http.post("/api/v1/set", () =>
         HttpResponse.json({ schema_version: 1, error: report }, { status: 429 }),
       ),
     );

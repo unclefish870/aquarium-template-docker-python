@@ -44,7 +44,7 @@ export function useTabs(): void {
       clearTimeout(checks);
       check(SIGN_OUT_CHECKS);
     } else if (event.data.kind === "preferences") {
-      void readAgain(cache, keys.session(), keys.texts(), keys.editPreferenceRead({}));
+      void readAgain(cache, keys.session(), keys.texts(), ["api", "set_read"]);
     }
   };
   onScopeDispose(() => {

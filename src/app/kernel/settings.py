@@ -3,6 +3,10 @@
 Every field has its default in exactly one place: config/backend/app_config.yaml, or the settings
 definition config/settings/settings.xml for those users change (FMT-07). The loader rejects missing
 and unknown keys (FMT-09). A dotted key such as `log.level` names a field path.
+
+A module brings its own settings as a frozen dataclass in `application/settings.py`, registered in
+bootstrap.py; its keys are `<module>.<name>` and it reads them with `settings.modules.of(...)`.
+This file does not change for a module.
 """
 
 from collections.abc import Mapping
@@ -23,9 +27,16 @@ type Scope = Literal["system", "role", "user"]
 
 @dataclass(frozen=True, slots=True)
 class AtLeast:
-    """The smallest allowed value of a whole number, for example `Annotated[int, AtLeast(1)]`."""
+    """The smallest allowed value of a number, for example `Annotated[int, AtLeast(1)]`."""
 
-    minimum: int
+    minimum: int | float
+
+
+@dataclass(frozen=True, slots=True)
+class AtMost:
+    """The largest allowed value of a number, for example `Annotated[float, AtMost(1.0)]`."""
+
+    maximum: int | float
 
 
 type Count = Annotated[int, AtLeast(0)]
@@ -82,28 +93,33 @@ class ExternalPath:
 
 
 @dataclass(frozen=True, slots=True)
-class StorageSettings:
-    """The folders of `/storage` besides the fixed `backups/`, each with its purpose (CTR-13)."""
+class ConfigVolumeSettings:
+    """The config volume `/config` (CTR-13): a large write leaves `reserve_mb` free (DAT-05)."""
 
-    folders: Mapping[str, str] = field(hash=False)
+    reserve_mb: Positive
 
 
 @dataclass(frozen=True, slots=True)
-class BackupKeep:
-    """Which backups the clean-up keeps (BAK-01)."""
+class DataVolumeSettings:
+    """The folders of `/data` besides the fixed `backups/`, each with its purpose (CTR-13).
 
-    last: Count
-    daily: Count
-    weekly: Count
-    monthly: Count
+    A large write leaves `reserve_mb` free (DAT-05), so that a full data volume stops one write with
+    a message instead of failing in the middle of a backup.
+    """
+
+    folders: Mapping[str, str] = field(hash=False)
+    reserve_mb: Positive
 
 
 @dataclass(frozen=True, slots=True)
 class BackupSettings:
     """Backups (BAK)."""
 
-    keep: BackupKeep
+    keep: Annotated[int, AtLeast(2)]  # the newest backups the clean-up keeps (BAK-01)
     exclude: tuple[str, ...]
+    # How a restore treats a backup another key signed (BAK-03): `soft` restores it with a warning,
+    # `strict` needs its fingerprint confirmed. A changed archive is refused in both.
+    signature: Literal["soft", "strict"]
     encrypt: bool  # aquarium:block backup-encryption
 
 
@@ -130,9 +146,25 @@ class DumpSettings:
 
 @dataclass(frozen=True, slots=True)
 class CacheSettings:
-    """The file cache in `/data/cache` (DAT-18): the clean-up keeps it below `files_max_mb`."""
+    """The file cache in `/config/cache` (DAT-18): the clean-up keeps it below `files_max_mb`."""
 
     files_max_mb: Positive
+
+
+@dataclass(frozen=True, slots=True)
+class TransferSettings:
+    """Uploads and downloads over HTTP (module `transfer`).
+
+    Attributes:
+        max_upload_gb: The largest upload in gigabytes; a purpose may allow less.
+        chunk_mb: The largest piece of an upload, the one request body above
+            `web.max_request_bytes` (SEC-08).
+        unfinished_hours: How long an upload may get no piece before the clean-up removes it.
+    """
+
+    max_upload_gb: Positive
+    chunk_mb: Positive
+    unfinished_hours: Positive
 
 
 # aquarium:begin block data-protection
@@ -186,18 +218,44 @@ class WebSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ModuleSettings:
+    """The settings of the modules, each the frozen dataclass its module brings, by module name.
+
+    A module's dataclass may define `check(self) -> None`, which raises `SettingsError` when its
+    values do not fit together (for example a minimum above its maximum); `set` refuses such a
+    change, and the start refuses such defaults.
+    """
+
+    by_name: Mapping[str, object] = field(hash=False)
+
+    def of[T](self, kind: type[T]) -> T:
+        """Returns the settings of the module whose dataclass is `kind`.
+
+        Raises:
+            KeyError: No module registered this dataclass.
+        """
+        for value in self.by_name.values():
+            if type(value) is kind:
+                return value
+        raise KeyError(kind.__name__)
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
-    """All settings of the program."""
+    """All settings of the program; `modules` holds those of the modules."""
 
     log: LogSettings
     ui: UiSettings
     external_paths: Mapping[str, ExternalPath] = field(hash=False)
-    storage: StorageSettings
+    config: ConfigVolumeSettings
+    data: DataVolumeSettings
     backup: BackupSettings
     jobs: JobSettings
     dump: DumpSettings
     cache: CacheSettings
+    transfer: TransferSettings
     protection: ProtectionSettings  # aquarium:block data-protection
     tools: ToolSettings  # aquarium:block tool-adapter
     notifications: NotificationSettings  # aquarium:block notifications
     web: WebSettings
+    modules: ModuleSettings

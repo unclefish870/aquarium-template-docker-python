@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from types import FrameType
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from app.catalog.commands import COMMANDS, HEALTH
 from app.catalog.model import (
@@ -61,6 +61,8 @@ _WAIT_SECONDS = 0.5
 _WAITING_NOTE_SECONDS = 2.0
 # Global options a session such as `serve` or `manage` cannot honour.
 _NOT_FOR_SESSIONS = (("--dry-run", "dry_run"), ("--json", "json"), ("--yes", "yes"))
+# `restore -`: the backup comes from the standard input.
+STDIN = "-"
 
 
 class Starter(Protocol):
@@ -264,10 +266,13 @@ def _call(
         arguments["requester"] = TERMINAL  # the terminal counts as an administrator
     if command.dry_run:
         arguments["dry_run"] = options.dry_run
+    if arguments.get("name") == STDIN and hasattr(action, "receive"):
+        arguments["name"] = _from_stdin(action, terminal, yes=options.yes or options.dry_run)
     if asks_first(command, arguments, app.commands) and not options.dry_run and not options.yes:
-        refused = _confirm(command, action, arguments, output, terminal)
+        refused, confirmed = _confirm(command, action, arguments, output, terminal)
         if refused is not None:
             return refused, None
+        arguments |= confirmed
     queue = app.queue
     dry_run = command.dry_run and options.dry_run
     if command.queued and not dry_run and queue is not None and queue.usable(command):
@@ -287,6 +292,21 @@ def _call(
             output.message("cli.next_page", after=following)
     code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
     return code, outcome
+
+
+def _from_stdin(action: object, terminal: Terminal, *, yes: bool) -> str:
+    """`restore -`: the archive read from the standard input before the restore is queued.
+
+    The standard input then holds the archive, so it cannot answer the question: `--yes` or
+    `--dry-run` is needed.
+
+    Raises:
+        InvocationError: Neither `--yes` nor `--dry-run` was given.
+    """
+    if not yes:
+        raise InvocationError("restore_stdin_needs_yes")
+    stream = getattr(terminal.stdin, "buffer", terminal.stdin)
+    return str(action.receive(stream))  # type: ignore[attr-defined]
 
 
 def _queued(  # noqa: PLR0913 - what the wait needs of the call
@@ -455,27 +475,41 @@ def _help(
     return ExitCode.SUCCESS
 
 
+@runtime_checkable
+class _Confirmable(Protocol):
+    """A preview whose yes confirms more than the call itself, such as a fingerprint it showed."""
+
+    def confirmed(self) -> Mapping[str, object]:
+        """The arguments a yes adds to the call."""
+        ...
+
+
 def _confirm(
     command: Command,
     action: Callable[..., object],
     arguments: Mapping[str, object],
     output: Output,
     terminal: Terminal,
-) -> ExitCode | None:
-    """Shows what would happen and asks (CLI-07); returns the exit code if it must not run.
+) -> tuple[ExitCode | None, Mapping[str, object]]:
+    """Shows what would happen and asks (CLI-07).
 
     Without a terminal nobody can answer, so the preview, which may read every item, is skipped.
+
+    Returns:
+        The exit code if it must not run, and what the yes confirmed beyond the call, such as the
+        fingerprint of the key that signed a backup (BAK-03); `--yes` never confirms that.
     """
     t = output.translator
     if not terminal.stdin.isatty():
         output.error(t.text("error.confirmation_needed"))
-        return ExitCode.USAGE
-    output.notes(RENDERERS[command.key](action(**{**arguments, "dry_run": True}), t))
+        return ExitCode.USAGE, {}
+    preview = action(**{**arguments, "dry_run": True})
+    output.notes(RENDERERS[command.key](preview, t))
     answer = output.ask(terminal.stdin, "cli.confirm")
     if answer.casefold() in t.text("cli.confirm_yes").split(","):
-        return None
+        return None, preview.confirmed() if isinstance(preview, _Confirmable) else {}
     output.message("cli.aborted")
-    return ExitCode.ABORTED
+    return ExitCode.ABORTED, {}
 
 
 def _app_error(app: Application, error: AppError, output: Output, *, as_json: bool) -> ExitCode:

@@ -9,6 +9,7 @@ import pytest
 
 from app.entrypoints.web import protection
 from app.kernel.errors import ConfigError
+from app.platform.config_files import ConfigFiles
 
 
 @pytest.mark.parametrize(
@@ -88,30 +89,30 @@ def test_without_a_code_nothing_matches() -> None:
 def test_a_secret_key_from_the_docker_secret_wins(tmp_path: Path) -> None:
     path = tmp_path / "web" / "secret_key"
     secret = "a key of thirty-two characters!!"
-    assert protection.secret_key(secret, path) == secret.encode()
+    assert protection.secret_key(secret, path, ConfigFiles(tmp_path)) == secret.encode()
     assert not path.exists()
     with pytest.raises(ConfigError, match="config_invalid"):
-        protection.secret_key("short", path)
+        protection.secret_key("short", path, ConfigFiles(tmp_path))
 
 
 def test_the_secret_key_is_generated_once_and_kept(tmp_path: Path) -> None:
     path = tmp_path / "web" / "secret_key"
-    key = protection.secret_key(None, path)
+    key = protection.secret_key(None, path, ConfigFiles(tmp_path))
     assert len(key) == 64
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
-    assert protection.secret_key(None, path) == key
-    assert protection.secret_key("", path) == key
+    assert protection.secret_key(None, path, ConfigFiles(tmp_path)) == key
+    assert protection.secret_key("", path, ConfigFiles(tmp_path)) == key
 
 
 def test_a_stored_secret_key_is_only_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every request asks for the key; writing a file each time cost half the throughput."""
     path = tmp_path / "web" / "secret_key"
-    key = protection.secret_key(None, path)
+    key = protection.secret_key(None, path, ConfigFiles(tmp_path))
     before = path.stat()
     synced: list[int] = []
     monkeypatch.setattr(os, "fsync", synced.append)
     for _ in range(3):
-        assert protection.secret_key(None, path) == key
+        assert protection.secret_key(None, path, ConfigFiles(tmp_path)) == key
     after = path.stat()
     assert synced == []
     assert sorted(item.name for item in path.parent.iterdir()) == ["secret_key"]
@@ -122,15 +123,15 @@ def test_an_empty_or_unreadable_key_file_stops_the_start(tmp_path: Path) -> None
     path = tmp_path / "secret_key"
     path.write_text("\n", encoding="utf-8")
     with pytest.raises(ConfigError):
-        protection.secret_key(None, path)
+        protection.secret_key(None, path, ConfigFiles(tmp_path))
     path.unlink()
     path.mkdir()
     with pytest.raises(ConfigError):
-        protection.secret_key(None, path)
+        protection.secret_key(None, path, ConfigFiles(tmp_path))
     folder = tmp_path / "read-only"
     folder.mkdir(mode=0o500)
     with pytest.raises(ConfigError):
-        protection.secret_key(None, folder / "web" / "secret_key")
+        protection.secret_key(None, folder / "web" / "secret_key", ConfigFiles(folder))
 
 
 class Clock:

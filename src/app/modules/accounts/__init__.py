@@ -12,14 +12,12 @@ from app.modules.accounts.application.use_cases.manage_accounts import (
     DeleteAccount,
     ListAccounts,
 )
-from app.modules.accounts.application.use_cases.preferences import EditPreferences
 from app.modules.accounts.domain.account import (
     SIGN_OUT_KEY,
     AccountList,
     AccountReport,
     AccountSummary,
     Preferences,
-    PreferencesReport,
     SignOut,
     Theme,
 )
@@ -33,11 +31,9 @@ __all__ = [
     "ChangePassword",
     "CreateAccount",
     "DeleteAccount",
-    "EditPreferences",
     "ListAccounts",
     "PreferenceStore",
     "Preferences",
-    "PreferencesReport",
     "SignOut",
     "Theme",
 ]

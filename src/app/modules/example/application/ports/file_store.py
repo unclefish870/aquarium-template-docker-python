@@ -1,10 +1,11 @@
 """Port to the file system the example module reads and, for checksum files, writes."""
 
 from collections.abc import Iterator
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Protocol
+from typing import BinaryIO, Protocol
 
-from app.modules.example.domain.file_entry import FileEntry
+from app.modules.example.domain.file_entry import FileEntry, SavedFile
 
 
 class FileStore(Protocol):
@@ -52,5 +53,27 @@ class FileStore(Protocol):
 
         Raises:
             PathNotAllowedError: The path lies outside the writable roots.
+        """
+        ...
+
+    def save(self, path: Path, content: BinaryIO, size: int) -> SavedFile:
+        """Writes a new file atomically from a stream; an existing file is never replaced.
+
+        Returns:
+            The file, with the SHA-256 computed while writing.
+
+        Raises:
+            PathNotAllowedError: The path lies outside the writable roots, or the name is not
+                valid for a new file.
+            FileExistsAlreadyError: A file exists at the path.
+        """
+        ...
+
+    def reading(self, path: Path, start: int) -> AbstractContextManager[BinaryIO]:
+        """Opens a file for reading, positioned at `start`.
+
+        Raises:
+            PathNotAllowedError: The path lies outside the allowed roots.
+            FileMissingError: It does not exist or is a folder.
         """
         ...

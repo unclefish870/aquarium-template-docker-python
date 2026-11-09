@@ -22,7 +22,9 @@ database the program only reads, such as the reference database: opened with `mo
 the pragmas that write.
 """
 
+import sqlite3
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +62,17 @@ def forget(path: Path) -> None:
     _OPENED.discard(str(path))
 
 
+def _keeping(opened: list[sqlite3.Connection]) -> Callable[..., sqlite3.Connection]:
+    """`sqlite3.connect`'s factory: the connection, also kept in `opened`, to close on an error."""
+
+    def factory(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        connection = sqlite3.Connection(*args, **kwargs)
+        opened.append(connection)
+        return connection
+
+    return factory
+
+
 def identity(path: Path) -> Identity:
     """The device and inode of the file; `None` when it is missing."""
     try:
@@ -70,7 +83,7 @@ def identity(path: Path) -> Identity:
 
 
 class DatabaseWrapper(base.DatabaseWrapper):
-    """One thread's connection to a program database."""
+    """One thread's connection to one of the program's databases."""
 
     _waits: Meter | None = None
     _identity: Identity = None
@@ -95,10 +108,17 @@ class DatabaseWrapper(base.DatabaseWrapper):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             shared_file(path)  # any user ID of group 0 writes it (CTR-13)
-        connection = super().get_new_connection(conn_params)
-        _OPENED.add(str(path))
-        for pragma in READING if self._read_only else PRAGMAS:
-            connection.execute(pragma)
+        opened: list[sqlite3.Connection] = []
+        try:
+            connection = super().get_new_connection({**conn_params, "factory": _keeping(opened)})
+            _OPENED.add(str(path))
+            for pragma in READING if self._read_only else PRAGMAS:
+                connection.execute(pragma)
+        except BaseException:
+            # Django's own pragmas fail on a file that is no database, and leave it open.
+            for unfinished in opened:
+                unfinished.close()
+            raise
         self._identity = identity(path)
         return connection
 

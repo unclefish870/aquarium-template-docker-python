@@ -149,6 +149,9 @@ const volumes = computed(() =>
   <BAlert v-if="report.data.value?.same_device" :model-value="true" variant="warning">
     {{ t("vue.status.same_device") }}
   </BAlert>
+  <BAlert v-if="report.data.value?.waiting_backups" :model-value="true" variant="warning">
+    {{ t("vue.status.backups_waiting", { count: report.data.value.waiting_backups }) }}
+  </BAlert>
 
   <div class="row row-cards mb-4">
     <section aria-labelledby="jobs-title" class="col-lg-8">
@@ -277,6 +280,12 @@ const volumes = computed(() =>
           </p>
         </div>
         <EmptyState v-else :icon="Archive" :title="t('vue.status.no_backup')" />
+        <div v-if="report.data.value?.backup_key" class="card-footer">
+          <p class="small text-secondary mb-1">
+            {{ t("vue.status.backup_key") }}
+          </p>
+          <code>{{ report.data.value.backup_key }}</code>
+        </div>
       </section>
     </div>
   </div>

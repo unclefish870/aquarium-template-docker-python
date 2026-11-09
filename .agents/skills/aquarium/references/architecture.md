@@ -197,7 +197,7 @@ points would need to know them all.
 
 **Rule.** At the entry point an `AppError` becomes an understandable message (texts from i18n) and a defined exit code
 (ARC-11). Anything unexpected is logged with its traceback and an error ID (LOG-05); the message names the error ID
-and where to find the log: `docker logs <container>`, or `/data/logs/` if file logging is enabled (LOG-08).
+and where to find the log: `docker logs <container>`, or `/config/logs/` if file logging is enabled (LOG-08).
 
 **Why.** Users need to know what went wrong and what to do; support needs the traceback. The error ID connects the two
 without showing a traceback to the user.
@@ -254,9 +254,8 @@ config/
   backend/                  app_config.yaml, logging.yaml
   frontend/                 ui.json, i18n/
   settings/                 settings.xml, settings.xsd (FMT-07)
-data/
-  migrations/               program/, reference/
-  seed/                     reference data as CSV
+reference/
+  seed/                     reference data as CSV; the reference database is built from it
 frontend/                   the Vue app: sources, Sass, generated client and schemas, build helpers (UI-05, UI-10)
 deploy/                     deployment target templates
 docs/                       program documentation (DOC-03), adr/
@@ -272,13 +271,13 @@ pyproject.toml  uv.lock  cliff.toml
 AGENTS.md  README.md  LICENSE  SECURITY.md  CHANGELOG.md  THIRD_PARTY_NOTICES.md
 ```
 
-`AppPaths` knows the fixed program paths `/app` (program, read-only), `/data`, `/storage` (working data, and the
-backups in `/storage/backups`) and `/run/secrets` (CTR-13).
+`AppPaths` knows the fixed program paths `/app` (program, read-only), `/config`, `/data` (working data, and the
+backups in `/data/backups`) and `/run/secrets` (CTR-13).
 
 **Why.** A fixed layout lets every agent find everything without searching, and lets tests and scripts rely on paths.
 
 **Rejected alternatives.** "Flat `src/app/` with modules at the top level": kernel, platform and business modules
 would mix. "Configurable program paths": every tool and test would need to read them first; the user chooses what is
-mounted at `/storage`, not the path (CTR-13).
+mounted at `/data`, not the path (CTR-13).
 
 **Applies when.** Always.

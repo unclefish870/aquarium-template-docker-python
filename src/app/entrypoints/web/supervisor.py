@@ -228,7 +228,7 @@ class Supervisor:
     def _end(self) -> None:
         self._stopping = True
         self._terminate([c for c in self.children if c.process is not None])
-        self.state_file.unlink(missing_ok=True)
+        self.state_file.unlink(missing_ok=True)  # not /config: the state file in /tmp
 
     def _terminate(self, children: list[Child]) -> None:
         """SIGTERM, then SIGKILL for whoever is still there after the stop time."""

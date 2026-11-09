@@ -63,7 +63,18 @@ SETUP_PATH = "/api/v1/setup"
 SETUP_CODE_PATH = "/api/v1/setup/code"
 SETUP_CHECK_PATH = "/api/v1/setup/check"
 SETUP_RESTORE_PATH = "/api/v1/setup/restore"
+SETUP_PREVIEW_PATH = "/api/v1/setup/preview"
 SETUP_RESTORED_PATH = "/api/v1/setup/restore/{job}"
+# Uploads and downloads (module `transfer`); the tus protocol, not JSON, except the result.
+UPLOADS_PATH = "/api/v1/uploads"
+UPLOAD_PATH = "/api/v1/uploads/{upload}"
+SETUP_UPLOADS_PATH = "/api/v1/setup/uploads"
+SETUP_UPLOAD_PATH = "/api/v1/setup/uploads/{upload}"
+DOWNLOAD_PATH = "/api/v1/downloads/{purpose}/{key}"
+# The type of every piece of an upload (tus 1.0.0).
+PIECE_TYPE = "application/offset+octet-stream"
+# 507: the volume of the upload has no room for it.
+_NO_ROOM = HTTPStatus(507)
 # The endpoints that are no command; no command may take their addresses.
 EXTRA_PATHS = (
     DOCUMENT_PATH,
@@ -86,7 +97,13 @@ EXTRA_PATHS = (
     SETUP_CODE_PATH,
     SETUP_CHECK_PATH,
     SETUP_RESTORE_PATH,
+    SETUP_PREVIEW_PATH,
     SETUP_RESTORED_PATH,
+    UPLOADS_PATH,
+    UPLOAD_PATH,
+    SETUP_UPLOADS_PATH,
+    SETUP_UPLOAD_PATH,
+    DOWNLOAD_PATH,
 )
 
 # The header of a 401 and its values (middleware.signed_out_reason).
@@ -146,8 +163,8 @@ def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator)
             _add_schema(schemas, command.result.__name__, json_schema(command.result))
         for used in methods(command):
             operations[used.lower()] = _operation(command, used, english)
-    paths |= _extra_paths() | _sign_in_paths()
-    schemas |= _extra_schemas() | _sign_in_schemas()
+    paths |= _extra_paths() | _sign_in_paths() | _transfer_paths()
+    schemas |= _extra_schemas() | _sign_in_schemas() | _transfer_schemas()
     return {
         "openapi": OPENAPI_VERSION,
         "info": {
@@ -978,6 +995,21 @@ def _sign_in_schemas() -> dict[str, JsonSchema]:
             "required": ["schema_version", "problems"],
             "additionalProperties": False,
         },
+        "SetupPreview": {
+            "type": "object",
+            "properties": {
+                **version,
+                "backup": {"type": "string", "description": "The backup's name."},
+                "signed_by": {
+                    "type": ["string", "null"],
+                    "description": "The fingerprint of the key that signed it, when that is not "
+                    "this installation's and `backup.signature` is `strict`: the user confirms "
+                    "it, and the restore sends it back in `signed_by`.",
+                },
+            },
+            "required": ["schema_version", "backup", "signed_by"],
+            "additionalProperties": False,
+        },
         "RestoreState": {
             "type": "object",
             "properties": {
@@ -1139,12 +1171,37 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
             "post": {
                 "operationId": "setup_restore",
                 "summary": "restore a backup instead",
-                "description": "Queues the restore of a backup in /storage/backups instead of "
-                "a new account (BAK-04); afterwards the accounts of the backup sign in.",
+                "description": "Queues the restore of a backup instead of a new account "
+                "(BAK-04): one in /data/backups by its name in `backup`, or one uploaded on this "
+                "page by its upload in `upload` (`/api/v1/setup/uploads`); afterwards the "
+                "accounts of the backup sign in. A backup signed by another key than this "
+                "installation's needs that key's fingerprint, which the page showed and the user "
+                "confirmed, in `signed_by` (BAK-03).",
                 "tags": ["sign-in"],
-                "requestBody": _form_body({**setup_code, "backup": text}, "backup"),
+                "requestBody": _form_body(
+                    {**setup_code, "backup": text, "upload": text, "signed_by": text}
+                ),
                 "responses": {
                     "202": _ok("JobQueued", "The restore runs as a job."),
+                    "400": _answer(HTTPStatus.BAD_REQUEST),
+                    "401": wrong_setup_code,
+                    **refused,
+                    **waits,
+                },
+                "security": public,
+            }
+        },
+        SETUP_PREVIEW_PATH: {
+            "post": {
+                "operationId": "setup_preview",
+                "summary": "preview an uploaded backup",
+                "description": "What a backup uploaded on this page (`upload`) needs before it is "
+                "restored, read from its first members only: its name, and the fingerprint to "
+                "confirm when another key signed it and `backup.signature` is `strict` (BAK-03).",
+                "tags": ["sign-in"],
+                "requestBody": _form_body({**setup_code, "upload": text}, "upload"),
+                "responses": {
+                    "200": _ok("SetupPreview", "The preview."),
                     "400": _answer(HTTPStatus.BAD_REQUEST),
                     "401": wrong_setup_code,
                     **refused,
@@ -1179,3 +1236,228 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
         },
     }
     return paths
+
+
+def _transfer_schemas() -> dict[str, JsonSchema]:
+    return {
+        "UploadInfo": {
+            "type": "object",
+            "properties": {
+                "schema_version": {"type": "integer"},
+                "upload": {"type": "string", "description": "The upload's ID."},
+                "purpose": {"type": "string"},
+                "name": {"type": "string", "description": "The file name it was announced with."},
+                "length": {"type": "integer", "minimum": 0},
+                "offset": {"type": "integer", "minimum": 0, "description": "The bytes received."},
+                "complete": {
+                    "type": "boolean",
+                    "description": "Every byte is there and the purpose took the file.",
+                },
+                "result": {
+                    "type": ["object", "null"],
+                    "additionalProperties": {"type": "string"},
+                    "description": "What the purpose answered, such as `backup`, the name of an "
+                    "uploaded backup to restore; `null` before.",
+                },
+            },
+            "required": [
+                "schema_version",
+                "upload",
+                "purpose",
+                "name",
+                "length",
+                "offset",
+                "complete",
+                "result",
+            ],
+            "additionalProperties": False,
+        }
+    }
+
+
+def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
+    """The uploads in pieces after tus 1.0.0 (Core, Creation, Termination) and the downloads."""
+    header = {"type": "string"}
+    whole = {"type": "string", "pattern": "^[0-9]+$"}
+    tus = {
+        "name": "Tus-Resumable",
+        "in": "header",
+        "required": True,
+        "description": "`1.0.0`; another version gets `412` with `Tus-Version`.",
+        "schema": {"type": "string", "enum": ["1.0.0"]},
+    }
+    upload = {
+        "name": "upload",
+        "in": "path",
+        "required": True,
+        "description": "The upload's ID from `Location`.",
+        "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    }
+    setup_code = {
+        "name": "Aquarium-Setup-Code",
+        "in": "header",
+        "required": False,
+        "description": "The one-time code of the first setup, when the setup uses one.",
+        "schema": header,
+    }
+    offset = {"Upload-Offset": {"description": "The bytes the server has.", "schema": whole}}
+    common = {
+        "400": _answer(HTTPStatus.BAD_REQUEST, "A header is missing or cannot be read."),
+        "404": _answer(HTTPStatus.NOT_FOUND, "No such upload, or another's."),
+        "412": {"description": "Another tus version than 1.0.0."},
+        "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+    }
+
+    def announce(name: str, *, setup: bool) -> JsonSchema:
+        who = "the first setup, purposes for it only" if setup else "the signed-in account"
+        return {
+            "operationId": name,
+            "summary": "announce an upload (tus Creation)",
+            "description": f"Announces an upload of {who}. `Upload-Metadata` names `purpose` "
+            "(such as `backup`) and `filename`, Base64 as tus has it. The size is checked "
+            "against the purpose and `transfer.max_upload_gb`, the free space on /config "
+            "against the whole file. `Location` is the upload's address.",
+            "tags": ["transfer"],
+            "parameters": [
+                tus,
+                {"name": "Upload-Length", "in": "header", "required": True, "schema": whole},
+                {"name": "Upload-Metadata", "in": "header", "required": True, "schema": header},
+                *([setup_code] if setup else []),
+            ],
+            "responses": {
+                "201": {
+                    "description": "Announced.",
+                    "headers": {"Location": {"schema": header}, **offset},
+                },
+                "403": _answer(HTTPStatus.FORBIDDEN, "The purpose is not for this account."),
+                "413": _answer(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The file is too large."),
+                "507": _answer(_NO_ROOM, "/config has no room for the file."),
+                **common,
+            },
+            "x-aquarium-client": False,
+        }
+
+    def one(prefix: str, *, setup: bool) -> dict[str, JsonSchema]:
+        extra = [setup_code] if setup else []
+        return {
+            "head": {
+                "operationId": f"{prefix}_offset",
+                "summary": "where an upload stands",
+                "tags": ["transfer"],
+                "parameters": [upload, tus, *extra],
+                "responses": {
+                    "200": {
+                        "description": "Its offset and size.",
+                        "headers": {**offset, "Upload-Length": {"schema": whole}},
+                    },
+                    **common,
+                },
+            },
+            "patch": {
+                "operationId": f"{prefix}_append",
+                "summary": "append a piece",
+                "description": "Appends the body at `Upload-Offset`, which must be where the "
+                "upload stands. A piece is kept whole or not at all and may be up to "
+                "`transfer.chunk_mb` large. After the last piece the purpose takes the file; "
+                "`GET` then answers its result.",
+                "tags": ["transfer"],
+                "parameters": [
+                    upload,
+                    tus,
+                    {"name": "Upload-Offset", "in": "header", "required": True, "schema": whole},
+                    *extra,
+                ],
+                "requestBody": {
+                    "required": True,
+                    "content": {PIECE_TYPE: {"schema": {"type": "string", "format": "binary"}}},
+                },
+                "responses": {
+                    "204": {"description": "Appended.", "headers": offset},
+                    "409": _answer(HTTPStatus.CONFLICT, "The piece begins elsewhere."),
+                    "413": _answer(
+                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The piece reaches past the size."
+                    ),
+                    "415": {"description": f"The body is not `{PIECE_TYPE}`."},
+                    "422": _answer(
+                        HTTPStatus.UNPROCESSABLE_CONTENT,
+                        "The purpose refused the complete file, such as one that is no backup.",
+                    ),
+                    "423": _answer(HTTPStatus.LOCKED, "Another request appends right now."),
+                    "507": _answer(_NO_ROOM, "/config is full."),
+                    **common,
+                },
+            },
+            "delete": {
+                "operationId": f"{prefix}_cancel",
+                "summary": "cancel an upload (tus Termination)",
+                "tags": ["transfer"],
+                "parameters": [upload, tus, *extra],
+                "responses": {"204": {"description": "Cancelled."}, **common},
+                "x-aquarium-client": False,
+            },
+            "get": {
+                "operationId": f"{prefix}_info",
+                "summary": "an upload and its result",
+                "description": "Where the upload stands and, once complete, what its purpose "
+                "answered.",
+                "tags": ["transfer"],
+                "parameters": [upload, *extra],
+                "responses": {"200": _ok("UploadInfo", "The upload."), **common},
+            },
+        }
+
+    setup_security: list[JsonSchema] = [{"csrf": []}]
+    setup_paths = {
+        SETUP_UPLOADS_PATH: {"post": {**announce("setup_upload", setup=True)}},
+        SETUP_UPLOAD_PATH: one("setup_upload", setup=True),
+    }
+    for item in setup_paths.values():
+        for operation in item.values():
+            operation["security"] = setup_security
+    return {
+        UPLOADS_PATH: {"post": announce("upload", setup=False)},
+        UPLOAD_PATH: one("upload", setup=False),
+        **setup_paths,
+        DOWNLOAD_PATH: {
+            "get": {
+                "operationId": "download",
+                "summary": "download a file",
+                "description": "The file a purpose gives for a key, such as `backup` and a "
+                "backup's name; a normal link of the browser. One `Range` continues a download "
+                "(`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a "
+                "continued download from joining two versions of a file.",
+                "tags": ["transfer"],
+                "parameters": [
+                    {"name": "purpose", "in": "path", "required": True, "schema": header},
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": True,
+                        "description": "What the purpose names the file by; may hold `/`.",
+                        "schema": header,
+                    },
+                    {"name": "Range", "in": "header", "required": False, "schema": header},
+                    {"name": "If-Range", "in": "header", "required": False, "schema": header},
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The whole file.",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {"type": "string", "format": "binary"}
+                            }
+                        },
+                    },
+                    "206": {"description": "The range of `Content-Range`."},
+                    "403": _answer(HTTPStatus.FORBIDDEN, "The purpose is not for this account."),
+                    "404": _answer(HTTPStatus.NOT_FOUND, "No such purpose or file."),
+                    "416": _answer(
+                        HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE,
+                        "The range lies outside the file.",
+                    ),
+                    "503": _answer(HTTPStatus.SERVICE_UNAVAILABLE),
+                },
+                "x-aquarium-client": False,
+            }
+        },
+    }

@@ -1,7 +1,8 @@
-"""The program database for the tests of its adapters, with the schema of Django's migrations.
+"""The databases for the tests of their adapters, with the schema of Django's migrations.
 
-The migrations run once per test run into a template file; each test gets a copy of it, so
-that a test may hold several databases, whatever file Django is set up for at the moment.
+The migrations run once per test run into template files; each test gets a copy of them, so
+that a test may hold several databases, whatever file Django is set up for at the moment. Next
+to each core database lies its program database (`program_beside`).
 """
 
 import sqlite3
@@ -19,11 +20,18 @@ from conftest import ROOT
 _TEMPLATE: list[Path] = []
 
 
+def program_beside(core: Path) -> Path:
+    """The program database that belongs to a core database in the tests."""
+    if core.name == "core.sqlite":
+        return core.with_name("program.sqlite")
+    return core.with_name(f"{core.stem}.program.sqlite")
+
+
 def _template() -> Path:
-    """The migrated, empty program database of this test run."""
+    """The migrated, empty core database of this test run, its program database beside it."""
     if not _TEMPLATE:
-        folder = Path(tempfile.mkdtemp(prefix="program-schema-"))
-        database = folder / "program.sqlite"
+        folder = Path(tempfile.mkdtemp(prefix="core-schema-"))
+        database = folder / "core.sqlite"
         django_setup.setup(_settings(database))
         django_setup.migrate(folder / "locks" / "migrate.lock", None)
         from django.db import connections  # noqa: PLC0415 - set up above
@@ -34,18 +42,20 @@ def _template() -> Path:
 
 
 def schema_copy(path: Path) -> Path:
-    """Writes an empty program database with every table of this version to `path`."""
+    """Writes an empty core database with every table of this version to `path`.
+
+    The program database goes beside it, empty with its tables too.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    with (
-        closing(sqlite3.connect(_template())) as source,
-        closing(sqlite3.connect(path)) as target,
-    ):
-        source.backup(target)
+    template = _template()
+    for source, target in ((template, path), (program_beside(template), program_beside(path))):
+        with closing(sqlite3.connect(source)) as reading, closing(sqlite3.connect(target)) as copy:
+            reading.backup(copy)
     return path
 
 
-def program_database(path: Path, locks: Path | None = None, waits: Meter | None = None) -> Database:
-    """The program database at `path`, with the schema, as the adapters use it.
+def core_database(path: Path, locks: Path | None = None, waits: Meter | None = None) -> Database:
+    """The core database at `path` and its program database, with the schema.
 
     Django is set up for it, so that the adapters on the ORM use it too; the next call moves
     Django to its own file.
@@ -63,7 +73,8 @@ def empty_database(path: Path) -> None:
 
 def _settings(database: Path, waits: Meter | None = None) -> dict[str, object]:
     """As the program sets Django up, with the shipped reference database."""
-    return django_core(database, "en", waits, ROOT / "data" / "reference.sqlite")
+    reference = ROOT / "reference" / "reference.sqlite"
+    return django_core(database, program_beside(database), "en", waits, reference)
 
 
 def use(path: Path) -> None:

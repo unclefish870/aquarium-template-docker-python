@@ -1,10 +1,11 @@
 """Settings that apply at once in every process: read again when their version moved (ARC-01)."""
 
-from dataclasses import replace
+import copy
+from dataclasses import dataclass, replace
 
-from app.kernel.settings import Settings
+from app.kernel.settings import ModuleSettings, Settings
 from app.platform.database import DatabaseError
-from app.platform.live_settings import LiveSettings
+from app.platform.live_settings import LiveSettings, SettingsOf
 from conftest import shipped_config
 
 START = shipped_config().defaults
@@ -21,7 +22,7 @@ class Stored:
 
     def version(self) -> int:
         if self.failing:
-            raise DatabaseError("database_failed", file="program.sqlite", detail="locked")
+            raise DatabaseError("database_failed", file="core.sqlite", detail="locked")
         return self.number
 
     def settings(self) -> Settings:
@@ -58,3 +59,27 @@ def test_a_start_before_the_settings_existed_reads_them_once_they_do() -> None:
     stored.change("de")
     live = LiveSettings(stored.version, stored.settings, START, -1)  # read before the migration
     assert live.current().ui.language == "de"
+
+
+@dataclass(frozen=True, slots=True)
+class DemoSettings:
+    """A module's settings."""
+
+    share: float
+
+
+def test_a_module_reads_its_settings_now_and_a_worker_process_those_it_was_handed() -> None:
+    values = {"share": 0.5}
+
+    def settings() -> Settings:
+        return replace(START, modules=ModuleSettings({"demo": DemoSettings(values["share"])}))
+
+    number = [0]
+    live = LiveSettings(lambda: number[0], settings, settings(), 0)
+    demo = SettingsOf(live, DemoSettings)
+    assert demo() == DemoSettings(0.5)
+    # A copy goes through __getstate__ and __setstate__, as a task pickled for a worker process.
+    handed = copy.deepcopy(demo)
+    values["share"], number[0] = 0.75, 1
+    assert demo() == DemoSettings(0.75)  # read again: the version moved
+    assert handed() == DemoSettings(0.5)

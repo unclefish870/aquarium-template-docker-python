@@ -119,6 +119,29 @@ the account that queued the job and administrators read it (`403` for others); `
 `dir job --ended-after <time> --ended-before <time>` lists the jobs that ended in a span, as the status page's chart
 leads to them.
 
+## Uploads and downloads
+
+Files go in and out through the module `transfer` only, never through an endpoint of a command. What a file is for, a
+*purpose* says, which a module registers on the server with who may use it, its largest size and its endings:
+`backup` for administrators (and on the setup page) is the template's first.
+
+Uploads follow the tus protocol 1.0.0 (Core, Creation, Termination), so that a large file goes in pieces and continues
+after a broken line or a reload. `POST /api/v1/uploads` with `Upload-Length` and `Upload-Metadata` (`purpose` and
+`filename`, Base64) announces it and answers `201` with its address in `Location`; the free space on `/config` must
+hold the whole file. `PATCH` on that address appends a piece of at most `transfer.chunk_mb` at `Upload-Offset`
+(`Content-Type: application/offset+octet-stream`), whole or not at all; `HEAD` tells where the upload stands, `DELETE`
+cancels it. Every request carries `Tus-Resumable: 1.0.0` and, where it changes something, the CSRF token. After the
+last piece the purpose takes the file; `GET` on the upload's address then answers `UploadInfo` with the purpose's
+`result`, for example `{"backup": "<name>"}`, which `restore` takes. An upload belongs to the account that began it;
+one that gets no piece for `transfer.unfinished_hours` is removed. The largest upload is `transfer.max_upload_gb`.
+
+`GET /api/v1/downloads/<purpose>/<key>` sends a file as a stream, for example `/api/v1/downloads/backup/<name>`: a
+plain link, which the browser saves itself. One `Range` continues a download (`206`), `If-Range` with the `ETag` makes
+sure both parts are of the same file; several ranges get the whole file, a range outside it `416`.
+
+In the Vue app, `UploadZone` and `DownloadButton` (`frontend/src/transfer/`) are the only ways to upload and download;
+`useUpload` is the only code that loads tus-js-client.
+
 ## Texts and session
 
 `GET /api/v1/texts` returns every text in the language of the signed-in account with its placeholders, for the Vue

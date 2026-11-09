@@ -5,11 +5,11 @@
     scripts/dev scripts/benchmark --executors thread,process --repeat 3 \
         -- run checksum {folder} --yes
 
-For every executor the script fills a fresh folder below /storage with generated files ({folder} in
+For every executor the script fills a fresh folder below /data with generated files ({folder} in
 the command), runs the program as `python3 -m app` with JOBS_EXECUTOR set, and measures the wall
 time and the peak memory of the largest process. How many items run at a time the program tunes
 itself; the table decides between threads and processes. Use the amount of data a real
-deployment has (`data_volume` in the plan); paste the table into the ADR that records the choice.
+deployment has (`data_amount` in the plan); paste the table into the ADR that records the choice.
 """
 
 import argparse
@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-DATA = Path(os.environ.get("BENCHMARK_DATA", "/storage"))
+DATA = Path(os.environ.get("BENCHMARK_DATA", "/data"))
 
 
 def main() -> int:

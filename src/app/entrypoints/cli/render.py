@@ -8,11 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.entrypoints.cli import units
-from app.entrypoints.cli.render_accounts import (
-    render_account,
-    render_account_list,
-    render_preferences,
-)
+from app.entrypoints.cli.render_accounts import render_account, render_account_list
 from app.entrypoints.cli.render_backup import (
     render_backup,
     render_backup_list,
@@ -35,7 +31,17 @@ from app.entrypoints.cli.render_two_factor import render_two_factor, render_two_
 
 # aquarium:end block two-factor
 from app.kernel.settings import Source
-from app.modules.example import FileEntry, FileList  # aquarium:block example
+
+# aquarium:begin block example
+from app.modules.example import (
+    Exclusion,
+    ExclusionList,
+    ExclusionReport,
+    FileEntry,
+    FileList,
+)
+
+# aquarium:end block example
 from app.modules.system import (
     HealthReport,
     LastDay,
@@ -73,9 +79,12 @@ def render_settings(view: SettingsView, t: Translator) -> list[str]:
 
 
 def render_export(report: SettingsExport, t: Translator) -> list[str]:
-    """`export setting`: the document and how many values it holds."""
+    """`export setting`: the document and how many values it holds, and whether it waits."""
     key = "settings.exported" if report.written else "settings.export_planned"
-    return [t.text(key, values=report.values, file=report.file)]
+    lines = [t.text(key, values=report.values, file=report.file)]
+    if report.waiting:
+        lines.append(t.text("settings.export_waiting"))
+    return lines
 
 
 def render_import(report: SettingsImport, t: Translator) -> list[str]:
@@ -110,9 +119,14 @@ def render_health(report: HealthReport, t: Translator) -> list[str]:
     Returns:
         The lines for stdout.
     """
-    if report.healthy:
-        return [t.text("health.healthy")]
-    return [t.text("health.unhealthy", checks=", ".join(report.failed))]
+    lines = (
+        [t.text("health.healthy")]
+        if report.healthy
+        else [t.text("health.unhealthy", checks=", ".join(report.failed))]
+    )
+    if report.unreachable:
+        lines.append(t.text("health.unreachable", areas=", ".join(report.unreachable)))
+    return lines
 
 
 def render_status(report: StatusReport, t: Translator) -> list[str]:
@@ -139,6 +153,12 @@ def render_status(report: StatusReport, t: Translator) -> list[str]:
         )
     if report.same_device:
         lines.append(t.text("status.same_device"))
+    if report.waiting_backups:
+        lines.append(t.text("status.backups_waiting", count=report.waiting_backups))
+    if report.backup_key is None:
+        lines.append(t.text("status.backup_key_unreadable"))
+    else:
+        lines.append(t.text("status.backup_key", fingerprint=report.backup_key))
     if report.data:
         parts = ", ".join(f"{part.name} {units.size_text(part.size)}" for part in report.data)
         total = units.size_text(sum(part.size for part in report.data))
@@ -236,6 +256,41 @@ def render_file(entry: FileEntry, t: Translator) -> list[str]:
     ]
 
 
+def render_exclusion_list(exclusions: ExclusionList, t: Translator) -> list[str]:
+    """`dir exclusion`: one line per exclusion, its name and its pattern.
+
+    Args:
+        exclusions: The result of `dir exclusion`.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    if not exclusions.exclusions:
+        return [t.text("example.exclusion.none")]
+    width = max(len(e.name) for e in exclusions.exclusions)
+    return [_exclusion_line(e, width, t) for e in exclusions.exclusions]
+
+
+def render_exclusion(report: ExclusionReport, t: Translator) -> list[str]:
+    """`new` and `del exclusion`: what was done, or would be.
+
+    Args:
+        report: The result.
+        t: The texts.
+
+    Returns:
+        The lines for stdout.
+    """
+    action = "deleted" if report.removed else "created"
+    key = action if report.changed else f"would_{action}"
+    exclusion = report.exclusion
+    return [
+        t.text(f"example.exclusion.{key}", exclusion=exclusion.name),
+        "  " + _exclusion_line(exclusion, len(exclusion.name), t),
+    ]
+
+
 # aquarium:end block example
 
 
@@ -261,11 +316,13 @@ RENDERERS: dict[str, Renderer] = {
     "dir_file": render_file_list,  # aquarium:block example
     "type_file": render_file,  # aquarium:block example
     "run_checksum": render_job_report,  # aquarium:block example
+    "dir_exclusion": render_exclusion_list,  # aquarium:block example
+    "new_exclusion": render_exclusion,  # aquarium:block example
+    "del_exclusion": render_exclusion,  # aquarium:block example
     "dir_user": render_account_list,
     "new_user": lambda report, t: render_account(report, t, "created"),
     "edit_password": lambda report, t: render_account(report, t, "password"),
     "del_user": lambda report, t: render_account(report, t, "deleted"),
-    "edit_preference": render_preferences,
     "new_two-factor": render_two_factor_setup,  # aquarium:block two-factor
     "edit_two-factor": render_two_factor,  # aquarium:block two-factor
     "del_two-factor": render_two_factor,  # aquarium:block two-factor
@@ -281,6 +338,12 @@ RENDERERS: dict[str, Renderer] = {
 def _file_line(entry: FileEntry) -> str:
     name = entry.path.name + ("/" if entry.folder else "")
     return f"{units.time_text(entry.modified)}  {units.size_text(entry.size):>10}  {name}"
+
+
+def _exclusion_line(exclusion: Exclusion, width: int, t: Translator) -> str:
+    owner = exclusion.owner or t.text("example.exclusion.terminal")
+    made = t.text("example.exclusion.made", owner=owner, time=units.time_text(exclusion.created))
+    return f"{exclusion.name.ljust(width)}  {exclusion.pattern}  {made}"
 
 
 # aquarium:end block example

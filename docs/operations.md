@@ -5,7 +5,7 @@ How to see what the program does, what its exit codes mean and how to check its 
 ## Logs
 
 The program logs to stderr. `docker logs <container>` and the log views of Unraid, TrueNAS and Portainer show it.
-With `set log.files true`, it also writes two files to `/data/logs`: `app.log` with every event from the level in
+With `set log.files true`, it also writes two files to `/config/logs`: `app.log` with every event from the level in
 `log.level`, and `error.log` with warnings and errors including the full traceback. Both rotate by size
 (`log.file_max_bytes`, `log.file_count`). Every process of `serve` writes the same two files, the web workers, the
 worker process and the jobs; a lock file next to each (`.app.log.lock`, `.error.log.lock`) makes them rotate together,
@@ -25,7 +25,7 @@ appear in the log.
 ## Error IDs
 
 Every error and every unexpected failure gets a short ID such as `E-3F9A`. The message names it; search for it in
-`docker logs` or in `/data/logs/error.log` to find the full record. A rejected input, such as a path outside the
+`docker logs` or in `/config/logs/error.log` to find the full record. A rejected input, such as a path outside the
 allowed folders, is no program error: its message explains what to change, without an ID.
 
 ## Exit codes
@@ -56,9 +56,9 @@ allowed folders, is no program error: its message explains what to change, witho
 | `settings_key_ignored` | warning | the start check found a stored setting it ignores, because it is unknown, not stored in that scope, or invalid; `scope` and `subject` say whose it is |
 | `settings_exported` | info | `export setting` wrote `values` values in effect to `file` |
 | `settings_imported` | info | `import setting` took over `values` values from `file`; `skipped` were left out |
-| `storage_set_up` | info | the empty storage was marked as this program's (`folder`) |
-| `storage_folder_created` | info | a folder of the storage was created with its marker (`folder`) |
-| `storage_accepted` | warning | another storage than the data belonged to was taken because `ACCEPT_NEW_STORAGE` is set |
+| `data_volume_set_up` | info | the empty data volume was marked as this program's (`folder`) |
+| `data_volume_folder_created` | info | a folder of the data volume was created with its marker (`folder`) |
+| `data_volume_accepted` | warning | another data volume than the config volume belonged to was taken because `ACCEPT_NEW_DATA_VOLUME` is set |
 | `update_started` | info | the data of another version (`from_version`) is migrated to `version`, after the backup `backup` |
 | `update_finished` | info | every database is migrated; the data now belongs to `version` |
 | `update_rolled_back` | error | a migration of the update to `version` failed; the databases were put back (`reason`) |
@@ -71,14 +71,14 @@ allowed folders, is no program error: its message explains what to change, witho
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the account sets it up again: `user` | <!-- aquarium:block two-factor --> |
 | `recovery_code_used` | info | an account signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
-| `shipped_loaded` | info | the catalog or the texts changed and were loaded into the program database: `loaded` | |
+| `shipped_loaded` | info | the catalog or the texts changed and were loaded into the core database: `loaded` | |
 | `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `dumps`, `leftovers` (temporary files of killed processes), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions` | |
 | `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
 | `upkeep_failed` | warning | the regular upkeep of the databases failed; the worker process tries again later: `detail` | |
 | `executor_failed` | error | a round of the job executor failed, for example on a database that stayed locked; the next round tries again, with the traceback under the error ID | |
 | `metrics_failed` | warning | a process could not write its counters for `/metrics`; the counts of those seconds are lost: `detail` | |
-| `call_counts_failed` | warning | a process could not write the counts of the API calls into the program database; it tries again in five seconds, and the counts stay in the shared cache meanwhile: `detail` | |
-| `cache_failed` | warning | the cache the processes share in `/tmp` could not be read or written, once per process; it answers as an empty one until it works again, so sessions are read from the database and the API calls are counted in the program database instead: `file`, `detail` | |
+| `call_counts_failed` | warning | a process could not write the counts of the API calls into the core database; it tries again in five seconds, and the counts stay in the shared cache meanwhile: `detail` | |
+| `cache_failed` | warning | the cache the processes share in `/tmp` could not be read or written, once per process; it answers as an empty one until it works again, so sessions are read from the database and the API calls are counted in the core database instead: `file`, `detail` | |
 | `dump_written` | info | `dump` wrote CSV files: `folder`, `tables`, `rows` | |
 | `reference_built` | info | the reference database was built from its seeds: `rows` | <!-- aquarium:block reference-db --> |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `dump --reference` saves the changes | <!-- aquarium:block reference-db --> |
@@ -101,9 +101,17 @@ allowed folders, is no program error: its message explains what to change, witho
 | `job_output_failed` | warning | the output of a job could not be kept, for example while the database stayed locked; the container's log still has it, the job runs on: `job`, `detail` | |
 | `job_undone` | info | `undo job` brought back the files of a job: `restored`, `removed` | <!-- aquarium:block data-protection --> |
 | `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
-| `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed` | |
+| `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed`, `waiting` (it waits on `/config` for `/data`) | |
 | `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | |
 | `backup_restored` | info | a backup was restored: `backup`, `files`, `safety_backup` | |
+| `backup_other_key` | warning | a restored backup was signed by another key than this installation's (`backup.signature: soft`): `backup`, `fingerprint`; expected after setting up anew, otherwise a sign that someone changed it | |
+| `outbox_waiting` | warning | a backup or export made on `/config` could not be delivered to `/data` yet, for example while a NAS share is away; the worker tries again in its clean-up round: `kind`, `file`, `detail` | |
+| `outbox_delivered` | info | a waiting backup or export reached `/data` and was read back: `kind`, `file` | |
+| `upload_started` | info | an upload began (`transfer`): `upload`, `purpose`, `size`, `user` | |
+| `upload_finished` | info | an upload was complete and its purpose took the file: `upload`, `purpose`, `size`, `user`, and `sha256` when the purpose wrote the file through the file arm | |
+| `upload_failed` | warning | the purpose refused a complete upload, for example a file that is no backup; the file is removed: `upload`, `purpose`, `error` | |
+| `upload_cancelled` | info | an upload was cancelled in the browser, or the clean-up removed one that got no piece for `transfer.unfinished_hours`: `upload`, `purpose`, `reason` | |
+| `download_started` | info | a download began (`transfer`), also a continued one: `purpose`, `file`, `start`, `size`, `user` | |
 | `notification_failed` | warning | a notification could not be sent: `title` | <!-- aquarium:block notifications --> |
 | `password_changed` | info | the password of the account `user` was set, wherever it was set; `signed_out` other sessions of the account ended | |
 | `web_started` | info | `serve` answers on `port`; `cores` and `quota` as measured, `workers` started by the rule 2 to 4, `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
@@ -124,7 +132,7 @@ allowed folders, is no program error: its message explains what to change, witho
 
 ## Jobs
 
-Every long-running command is a job in one queue in the program database: `backup`, `verify`, `restore`, `dump`,
+Every long-running command is a job in one queue in the core database: `backup`, `verify`, `restore`, `dump`,
 `undo job` and batch work started with `run <task>`. The worker process of `serve` runs each job in a process of its
 own; a job that runs longer than the time limit of its command is stopped and says so. How many run at a time is no
 setting: a job starts when the cores, the memory and the CPU and I/O pressure of the container leave room for what
@@ -139,7 +147,7 @@ status pages show the same, and the jobs page the jobs of the last day on the la
 account stops only its own jobs; administrators and the terminal stop every
 job. The CLI queues the command and waits for its job: it shows the result and ends
 with the exit code as if the command ran at once, and Ctrl+C stops the job. Without `serve`, the CLI starts the job
-process itself. Before the program database is at the program's version, `backup`, `verify` and `restore` run at once,
+process itself. Before the core database is at the program's version, `backup`, `verify` and `restore` run at once,
 so that a roll-back after a failed update always works. Through the API, a long-running command answers `202` with its
 job (docs/api.md).
 
@@ -169,22 +177,28 @@ off at first (docs/backup.md). A failed run logs `schedule_failed` and notifies.
 
 ## Volumes
 
-The container needs two volumes. `/data` holds the program's own data and must be local: on a network share the program
-refuses to start (on Unraid the cache pool under `appdata`). `/storage` holds the backups and your working data
-(docs/data.md) and may be a NAS share; put it on another disk than `/data`, so that the backups survive that disk.
+The container needs two volumes. `/config` holds the program's own data and must be local: on a network share the program
+refuses to start (on Unraid the cache pool under `appdata`). `/data` holds the backups and your working data
+(docs/data.md) and may be a NAS share; put it on another disk than `/config`, so that the backups survive that disk.
 
-The first start sets up an empty `/storage`: a marker file `.aquarium` in it, which holds its identity, and one in
-each folder. `/data/storage.id` records which storage the data belongs to. At every start the program refuses, with a
-message that names the folder, a storage that is not mounted (`storage_not_mounted`: the share is missing, and the
-program would otherwise write into the container), not writable for the container's user (`storage_not_writable`),
-holds files but no marker, has a folder without its marker (`storage_marker_missing`), or is another storage than the
-data belongs to (`storage_changed`). After a deliberate move to a new storage, start once with
-`ACCEPT_NEW_STORAGE=true`; the program then takes it (`storage_accepted`). A new installation on the same storage
+The first start sets up an empty `/data`: a marker file `.aquarium` in it, which holds its identity, and one in
+each folder. `/config/data.id` records which data volume the config volume belongs to. At every start the program refuses, with a
+message that names the folder, a data volume that is not mounted (`data_volume_not_mounted`: the share is missing, and the
+program would otherwise write into the container), not writable for the container's user (`data_volume_not_writable`),
+holds files but no marker, has a folder without its marker (`data_volume_marker_missing`), or is another data volume than the
+config volume belongs to (`data_volume_changed`). After a deliberate move to a new data volume, start once with
+`ACCEPT_NEW_DATA_VOLUME=true`; the program then takes it (`data_volume_accepted`). A new installation on the same data volume
 finds the backups there (docs/backup.md).
+
+A backup is made whole on `/config` first, in `/config/outbox/`, and only then copied to `/data/backups` and read back;
+the newest one stays on `/config` as a local copy (docs/data.md). So `/config` needs room for the data about three
+times over: the snapshot, the new archive and the local copy, less after compression. A backup checks the free space
+first and stops with `config_volume_full` before it copies anything. While `/data` cannot be reached, a backup waits in
+the outbox (`outbox_waiting`) and the worker delivers it as soon as `/data` is back.
 
 ## Updates
 
-A new image starts on the data of the previous version: the program backs up first, then migrates (docs/backup.md,
+A new image starts on the config volume of the previous version: the program backs up first, then migrates (docs/backup.md,
 event `update_started`). If a migration fails, the databases are put back as they were (`update_rolled_back`, which
 notifies), and `serve` keeps running in an emergency mode (`update_failed_mode`): every request gets 503 with a page
 that names both versions and the backup, `health` reports unhealthy, and every command stops with exit code `6`. Put
@@ -192,18 +206,19 @@ the previous image back; its data is unchanged.
 
 ## Health check
 
-`health` checks that `/data` is writable, `/storage` is still the storage of the data (`storage`: it reads the
+`health` checks that `/config` is writable, `/data` is still the data volume of the config volume (`data_volume`: it reads the
 marker files and writes nothing, so a NAS share that dropped out shows here before the next backup fails), the
 settings can be read, both processes of `serve` run (`processes`) and
 the web answers its own `/health` over HTTP within two seconds (`web`), so that a web that runs but hangs counts as
 unhealthy too. It prints `healthy`, or `unhealthy` with the failed checks, and exits with `0` or `1`; if the program
-cannot even start, the failed check is `start`. While `serve` starts it is unhealthy; Docker's start period covers that.
+cannot even start, the failed check is `start`. Each external folder (`external_paths`) has its own check named after it,
+`external:<name>`: it is shown, but the program stays healthy without it, and `health` names it as not reachable. While `serve` starts it is unhealthy; Docker's start period covers that.
 The container runs it as its Docker `HEALTHCHECK`. `/health` in the web runs the same checks without `web`.
 
 ## Status
 
-`status` shows version, platform, language, whether log files are on, and the free space of `/data` and `/storage`.
-It warns when `/storage`, which holds the backups, is on the same disk as `/data`, and shows what `/data` holds, largest first. Then the web server: the usable cores and the CPU quota,
+`status` shows version, platform, language, whether log files are on, and the free space of `/config` and `/data`.
+It warns when `/data`, which holds the backups, is on the same disk as `/config`, and shows what `/config` holds, largest first. Then the web server: the usable cores and the CPU quota,
 the web workers now and by the cores (2 to 4), the threads per worker at most and of all workers now, the memory in
 use against the limit with its pressure, and the stage of the memory emergency mode. Without `serve` it shows what
 the cores allow. `status --json` and `GET /api/v1/status` give the same, with the web server under `server`.
@@ -213,15 +228,16 @@ the cores allow. `status --json` and `GET /api/v1/status` give the same, with th
 `/metrics` shows the program's measurements as plain text, in the format Prometheus reads, for administrators only:
 
 - requests per URL pattern, method and status: count, seconds together and the longest (`<program>_requests_*`),
-- write transactions of the program database and their wait for SQLite's write lock (`<program>_sqlite_waits_*`),
+- write transactions of the core and the program database and their wait for SQLite's write lock
+  (`<program>_sqlite_waits_*`, label `database`),
 - jobs waiting and running, and the finished runs per command with their time (`<program>_jobs`,
   `<program>_job_run*`),
 - cores, CPU quota, web workers, threads, memory and the stage of the emergency mode, as `serve` measured them,
-- what each entry of `/data` takes (`<program>_data_bytes`),
+- what each entry of `/config` takes (`<program>_config_bytes`),
 - the Core Web Vitals the browsers measured of the interface, by metric and rating: count, values together in
   seconds (`CLS` its score) and the largest (`<program>_web_vitals_*`).
 
-Every process counts its own requests and waits and adds them to the table `metric` in the program database every five
+Every process counts its own requests and waits and adds them to the table `metric` in the core database every five
 seconds, so the numbers are the sum over all web workers, the worker process and the jobs, and survive a restart. A
 process that is killed loses the counts of its last seconds. `/metrics` needs a signed-in administrator like every
 page; a monitoring tool that cannot sign in reads `status --json` instead. `dir metric` lists the counted series in a
@@ -230,7 +246,7 @@ terminal, and the metrics view of the administration shows them with the web vit
 ## Audit log
 
 Every command that changes or deletes data is recorded: who, when, through which way (`cli`, `web`, `api`, `mcp`,
-`schedule`), with its arguments (secret ones masked) and its result. `set`, `import setting`, `edit preference` and
+`schedule`), with its arguments (secret ones masked) and its result. `set`, `import setting` and
 the schedule commands add each value they changed, before and after. `dir audit` lists the entries, newest first,
 filtered with `--command "del user"`, `--user` and `--via`; the audit view of the administration shows the same, with
 the changes word by word or, for long values, in the diff view. `log.audit_keep_days` sets how long entries stay.
@@ -301,7 +317,7 @@ the first account is created. In the web interface and the API these commands ne
 which counts for five minutes; wrong attempts wait like failed sign-ins, and the waits are kept in the database,
 across restarts and for every process. `manage` runs only Django's maintenance commands `migrate`, `showmigrations`,
 `check` and `clearsessions`; every other one, `createsuperuser` and `changepassword` too, is refused with the command to
-use instead. Accounts, sessions and the sign-in throttle are kept in the program database, whose migrations run at
+use instead. Accounts, sessions and the sign-in throttle are kept in the core database, whose migrations run at
 the start, after a backup.
 <!-- aquarium:begin block two-factor -->
 
@@ -324,7 +340,7 @@ reload, opens that view.
 the arrow keys choose, Enter opens. `?` shows every keyboard shortcut. The sun, moon or screen icon chooses the
 theme: light, dark, or as the device is set. The choice belongs to the account and follows it to every browser and
 every page after signing in; the sign-in, error and maintenance pages show the theme the app showed last in that
-browser, else the device's. In the terminal `edit preference <name> --theme dark`
+browser, else the device's. In the terminal `set ui.theme dark --user <name>`
 sets it.
 
 When the program cannot be reached, for example during a restart, the app says "No connection to the program –

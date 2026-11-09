@@ -28,6 +28,8 @@ def render_backup(report: BackupReport, t: Translator) -> list[str]:
     lines = [t.text(key, name=report.name, files=report.files, size=size_text(report.size))]
     removed = "backup.removed" if report.created else "backup.would_remove"
     lines += [t.text(removed, name=name) for name in report.removed]
+    if report.waiting:
+        lines.append(t.text("backup.waiting"))
     return lines
 
 
@@ -52,14 +54,17 @@ def render_backup_list(backups: BackupList, t: Translator) -> list[str]:
 
 def _checked(info: BackupInfo, t: Translator) -> str:
     """The last check of the archive, kept in the file cache (DAT-18), or that there is none."""
+    if info.waiting:
+        return t.text("backup.waiting_marker")
     if info.checked is None:
         return t.text("backup.unchecked")
     key = "backup.checked_sound" if info.checked.sound else "backup.checked_damaged"
-    return t.text(key, time=time_text(info.checked.at))
+    checked = t.text(key, time=time_text(info.checked.at))
+    return f"{checked}, {t.text('backup.other_key')}" if info.checked.other_key else checked
 
 
 def render_verify(report: VerifyReport, t: Translator) -> list[str]:
-    """`verify`: sound, or every problem found.
+    """`verify`: sound and whose key signed it, or every problem found.
 
     Args:
         report: The result of `verify`.
@@ -68,11 +73,16 @@ def render_verify(report: VerifyReport, t: Translator) -> list[str]:
     Returns:
         The lines for stdout.
     """
-    if not report.problems:
-        return [t.text("backup.sound", name=report.name, files=report.files)]
-    return [t.text("backup.damaged", name=report.name)] + [
-        f"  {problem}" for problem in report.problems
-    ]
+    if report.problems:
+        return [t.text("backup.damaged", name=report.name)] + [
+            f"  {problem}" for problem in report.problems
+        ]
+    lines = [t.text("backup.sound", name=report.name, files=report.files)]
+    if report.own_key:
+        lines.append(t.text("backup.signed_own"))
+    elif report.signer is not None:
+        lines.append(t.text("backup.signed_other", fingerprint=report.signer))
+    return lines
 
 
 def render_restore(report: RestoreReport, t: Translator) -> list[str]:
@@ -97,8 +107,15 @@ def render_restore(report: RestoreReport, t: Translator) -> list[str]:
         if len(report.files) > _SHOWN:
             lines.append("  " + t.text("backup.more", count=len(report.files) - _SHOWN))
         lines.append(t.text("backup.restore_replaced", count=len(report.replaced)))
+        if report.confirm_key:
+            lines.append(t.text("backup.restore_other_key", fingerprint=report.signer))
+        elif report.other_key:
+            lines.append(t.text("backup.restore_other_key_soft", fingerprint=report.signer))
         return lines
-    return [
+    lines = [
         t.text("backup.restored", name=report.name, files=len(report.files)),
         t.text("backup.safety", name=report.safety_backup),
     ]
+    if report.other_key:
+        lines.append(t.text("backup.restore_other_key_soft", fingerprint=report.signer))
+    return lines

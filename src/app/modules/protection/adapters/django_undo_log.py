@@ -1,7 +1,7 @@
-"""Adapter: the undo log in the program database, through Django's ORM (DAT-12).
+"""Adapter: the undo log in the core database, through Django's ORM (DAT-12).
 
 The adapter holds only its clock, so that the item pool hands it to its worker processes; each
-of them has Django set up for the program's database (DAT-11).
+of them has Django set up for the core database (DAT-11).
 """
 
 from collections.abc import Callable

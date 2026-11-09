@@ -318,33 +318,33 @@ system by hand, with mistakes.
 
 ---
 
-## CTR-13 Volumes: `/data` local, `/storage` with the backups, secrets under `/run/secrets`
+## CTR-13 Volumes: `/config` local, `/data` with the backups, secrets under `/run/secrets`
 
 **Rule.** The container uses fixed mount points:
 
 | Path | Holds | May be a network share |
 | --- | --- | --- |
-| `/data` | the program's internal data (DAT-05) | **no**: a local named volume; at every start of `serve` and of every CLI command the program checks the file system type (`nfs`, `nfs4`, `cifs`, `smb3`, `9p`, `drvfs`, and FUSE such as Unraid's `/mnt/user`, whose pool path `/mnt/cache/...` works) and runs a self-test (an `fcntl` lock and `mmap` from two processes); if either fails, it refuses to start with a clear message and the solution |
-| `/storage` | mandatory: the backups in `backups/` (BAK-05) and the working data outside the program in the folders of `storage.folders` (DAT-01) | yes; written atomically through a temporary file and a rename, backups with their checksum read back |
+| `/config` | the program's internal data (DAT-05) | **no**: a local named volume; at every start of `serve` and of every CLI command the program checks the file system type (`nfs`, `nfs4`, `cifs`, `smb3`, `9p`, `drvfs`, and FUSE such as Unraid's `/mnt/user`, whose pool path `/mnt/cache/...` works) and runs a self-test (an `fcntl` lock and `mmap` from two processes); if either fails, it refuses to start with a clear message and the solution |
+| `/data` | mandatory: the backups in `backups/` (BAK-05) and the working data outside the program in the folders of `data.folders` (DAT-01) | yes; written atomically through a temporary file and a rename, backups with their checksum read back |
 | `/run/secrets/<name>` | secrets, read-only (SEC-05) | – |
 
-`/storage` is checked at the start of `serve`, of every command that prepares the data and of the backup commands
+`/data` is checked at the start of `serve`, of every command that prepares the data and of the backup commands
 (not `health`, `--help`, `--version`): it must be a mount of its own (`/proc/mounts`, not in the development
 container), writable, and carry a marker file `.aquarium` in its root and in each of its folders. The root marker holds
-the storage's identity, which `/data/storage.id` records. An empty storage is set up at the first start (marker, then
-`backups/` and the folders of `storage.folders`, each with its marker); a folder that a newer version adds is created.
-The program refuses to start, with a clear message, when the storage is not mounted or not writable, holds foreign
-content without a marker, has a folder without its marker, or is another storage than the one the data belongs to;
-after a deliberate change the environment variable `ACCEPT_NEW_STORAGE=true` accepts the new one. While the program
-runs, `health` reads the markers (it writes nothing to the share) and is unhealthy when the storage dropped out.
+the data volume's identity, which `/config/data.id` records. An empty data volume is set up at the first start (marker, then
+`backups/` and the folders of `data.folders`, each with its marker); a folder that a newer version adds is created.
+The program refuses to start, with a clear message, when the data volume is not mounted or not writable, holds foreign
+content without a marker, has a folder without its marker, or is another data volume than the one the config volume belongs to;
+after a deliberate change the environment variable `ACCEPT_NEW_DATA_VOLUME=true` accepts the new one. While the program
+runs, `health` reads the markers (it writes nothing to the share) and is unhealthy when the data volume dropped out.
 
-There is no setting to override the check of `/data`. The image runs with whatever user ID and group ID the platform
+There is no setting to override the check of `/config`. The image runs with whatever user ID and group ID the platform
 sets (`user:` in Compose, `--user 99:100` on Unraid, the NAS's user settings), without an entry point that changes
 ownership; nothing in the image needs write access for a particular user. The image's default user is `10001:0`; the
 volumes keep new files in their group (setgid bit), and the program creates files and folders writable for their group
-(umask `007`). If `/data` is not writable, the program stops with a message that names `--user` and the owner of the
+(umask `007`). If `/config` is not writable, the program stops with a message that names `--user` and the owner of the
 folder. The templates document which user ID needs write access to the volumes, and `docs/operations.md` shows the
-standard split: `/data` local (on Unraid in the cache pool under `appdata`), `/storage` on the NAS.
+standard split: `/config` local (on Unraid in the cache pool under `appdata`), `/data` on the NAS.
 
 **Why.** SQLite with WAL needs working `fcntl` locks and shared memory, which network file systems do not provide
 reliably; refusing to start is the only protection that cannot be overlooked. A small, fixed set of mount points works
@@ -386,11 +386,11 @@ worker process (clock loop and job runner, DAT-10). It:
 - collects orphaned processes (it is PID 1; no `tini`),
 - restarts a crashed child with a pause and an upper limit, so it never restarts in a loop, and reports it in the log,
   as an event and on the status page; Granian restarts its own crashed workers and workers above a memory limit,
-- holds the instance lock (`flock` on `/data/.instance.lock`): a second instance on the same data does not start,
+- holds the instance lock (`flock` on `/config/.instance.lock`): a second instance on the same config volume does not start,
 - handles SIGTERM from its first moment, also during the migrations of its start, which roll back,
 - runs a short-lived child first, which brings Django's database up to date and makes the one-time setup code, so
   that PID 1 never loads Django; an error there ends `serve` with the child's exit code,
-- writes a state file into the temporary folder, one per data folder, with the children, the port and what it
+- writes a state file into the temporary folder, one per config volume, with the children, the port and what it
   measured, for `health`, `status`, `/metrics` and the job slots; the children find the program's paths in an
   environment variable that the program itself never reads,
 - measures the cores at start for the number of web workers (UI-02) and runs the memory emergency mode (CTR-16).

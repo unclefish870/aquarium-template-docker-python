@@ -219,7 +219,7 @@ kind of question, not on a list of exceptions:
 
 | Kind | What it is | Examples | How it is asked |
 | --- | --- | --- | --- |
-| Fact | something already given on the user's side | the NAS in use, the AI tools in use, the architecture of the user's device, the data volume | no recommendation; the agent helps to find it out (where to look, which command) and never guesses |
+| Fact | something already given on the user's side | the NAS in use, the AI tools in use, the architecture of the user's device, the amount of data | no recommendation; the agent helps to find it out (where to look, which command) and never guesses |
 | Preference | taste, goals, time, risk appetite, life situation | working language, UI languages, scope, program name, design direction, autonomy mode, use of GitHub, report pauses | all options as equals, each with a short explanation and its consequences, in a neutral order, none marked |
 | Expert question | a better answer follows from the rules, the requirements or what is already answered | external storage, reverse proxy and HTTPS, building blocks, dependencies, edge cases | a recommendation with its reason is mandatory and comes first |
 
@@ -351,7 +351,7 @@ it.
 | User-visible texts | i18n JSON |
 | Colors and theme | `ui.json` |
 | Commands, their options and descriptions | the command catalog |
-| Reference data | CSV seeds in `data/seed/` (the reference database is built from them) |
+| Reference data | CSV seeds in `reference/seed/` (the reference database is built from them) |
 | Database schema | migrations or Django models |
 | Paths | one `AppPaths` object |
 | Exit codes / log event names | one `Enum` each |

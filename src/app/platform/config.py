@@ -3,25 +3,35 @@
 The `Settings` dataclasses are the schema: their fields and types decide which keys must have a
 default. Each key has it in exactly one place: app_config.yaml, or the settings definition for the
 settings users change (FMT-07), whose types, limits and choices must match the dataclasses.
+
+A module's settings are its own dataclass, registered by name in bootstrap.py (`MODULE_SETTINGS`):
+its section in app_config.yaml and its keys `<module>.<name>` in the definition are checked the
+same way, and `Settings.modules` holds the result.
 """
 
 import dataclasses
+import re
 import typing
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal, TypeAliasType, cast
 
 from app.kernel.errors import ConfigError, SettingsError
-from app.kernel.settings import AtLeast, Scope, Settings, Source
+from app.kernel.settings import AtLeast, AtMost, ModuleSettings, Scope, Settings, Source
 from app.platform.files import read_yaml
-from app.platform.settings_definition import Definition, SettingDefinition
+from app.platform.settings_definition import Definition, Number, SettingDefinition
 
 # Any (QUA-02): type hints are any typing construct (a class, `Literal[...]`, an alias), which the
 # functions below inspect at runtime.
 
 SCHEMA_VERSION = 1
 _META_KEYS = frozenset({"schema_version"})
+_MODULE_NAME = re.compile(r"[a-z][a-z0-9_]*")
+
+type ModuleTypes = Mapping[str, type]
+"""The settings dataclass of every module that has settings, by module name."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,10 +41,12 @@ class AppConfig:
     Attributes:
         defaults: Every setting with its default value.
         definition: The settings users change (FMT-07).
+        modules: The settings dataclass of every module that has settings, by module name.
     """
 
     defaults: Settings
     definition: Definition
+    modules: ModuleTypes = dataclasses.field(default_factory=dict, hash=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,53 +57,73 @@ class ResolvedSettings:
     sources: Mapping[str, Source] = dataclasses.field(hash=False)
 
 
-def setting_keys() -> dict[str, Any]:
-    """Returns every dotted key of a single value with its type, for example `log.level`.
+def setting_keys(modules: ModuleTypes | None = None) -> dict[str, Any]:
+    """Returns every dotted key of a single value or a list with its type, e.g. `log.level`.
 
-    Mappings such as `external_paths` and lists such as `backup.exclude` are configured in YAML
-    only and have no dotted keys.
+    Mappings such as `external_paths` are configured in YAML only and have no dotted keys.
+
+    Args:
+        modules: The settings dataclasses of the modules, whose keys are `<module>.<name>`.
 
     Returns:
         The type of every dotted key, for example `log.level` with its `Literal`.
     """
-    return _leaf_keys(Settings, "")
+    keys = _leaf_keys(Settings, "")
+    for name, kind in (modules or {}).items():
+        keys.update(_leaf_keys(kind, f"{name}."))
+    return keys
 
 
-def yaml_only_keys() -> tuple[str, ...]:
-    """Returns the keys of mappings and lists, which only app_config.yaml sets.
+def yaml_only_keys(modules: ModuleTypes | None = None) -> tuple[str, ...]:
+    """Returns the keys of mappings, which only app_config.yaml sets.
+
+    Args:
+        modules: The settings dataclasses of the modules.
 
     Returns:
         For example `external_paths`.
     """
-    return tuple(_collection_keys(Settings, ""))
+    found = _collection_keys(Settings, "")
+    for name, kind in (modules or {}).items():
+        found += _collection_keys(kind, f"{name}.")
+    return tuple(found)
 
 
-def load_app_config(path: Path, definition: Definition) -> AppConfig:
+def load_app_config(
+    path: Path, definition: Definition, modules: ModuleTypes | None = None
+) -> AppConfig:
     """Reads and validates app_config.yaml together with the settings definition.
 
     Args:
         path: The file, config/backend/app_config.yaml.
         definition: The settings definition, which holds the defaults of the settings users change.
+        modules: The settings dataclass of every module that has settings, by module name; its
+            section in app_config.yaml and its group in the definition have that name.
 
     Returns:
         The defaults and the definition.
 
     Raises:
         ConfigError: A key is missing, unknown, in both files, or has a value of the wrong type,
-            or a defined setting does not match its field in `Settings`.
+            a defined setting does not match its field, a module has the name of a section of
+            the program, or the defaults of a module do not fit together (its `check`).
     """
+    modules = dict(modules or {})
     raw = read_yaml(path)
     if raw["schema_version"] != SCHEMA_VERSION:
         raise ConfigError(
             "config_invalid", file=str(path), detail=f"schema_version {raw['schema_version']}"
         )
+    _check_module_names(modules, path)
     values = {key: value for key, value in raw.items() if key not in _META_KEYS}
-    keys = setting_keys()
+    keys = setting_keys(modules)
     for setting in definition.settings.values():
         _check_field(setting, keys)
         _put_default(values, setting, path)
-    defaults = cast("Settings", _convert(values, Settings, "", path))
-    return AppConfig(defaults, definition)
+    defaults = _convert_settings(values, modules, path)
+    for name, problem in _misfits(defaults):
+        raise _invalid(path, name, f"does not fit together: {problem.message_key}")
+    return AppConfig(defaults, definition, modules)
 
 
 def resolve(
@@ -113,27 +145,86 @@ def resolve(
         The settings in effect and the source of every defined setting.
 
     Raises:
-        SettingsError: A value from the environment or an argument does not fit its key.
+        SettingsError: A value from the environment or an argument does not fit its key, or the
+            values of a module do not fit together with them (its `check`).
     """
     definition = config.definition
-    settings = config.defaults
     sources = dict.fromkeys(definition.settings, Source.DEFAULT)
+    # Stored values of a module that do not fit together are ignored, as an invalid one is
+    # (FMT-09); the start check reports them (`DjangoSettingsRepository.reconcile`).
+    ignored = set(misfitting_modules(config, stored))
+    usable = {k: v for k, v in stored.items() if k.split(".", 1)[0] not in ignored}
     variables = definition.environment()
     from_environment = {k: environ[name] for k, name in variables.items() if name in environ}
     layers = (
-        (Source.SYSTEM, stored),
+        (Source.SYSTEM, usable),
         (Source.ENVIRONMENT, from_environment),
         (Source.ARGUMENT, arguments),
     )
+    settings = config.defaults
     for source, values in layers:
         for key, text in values.items():
             settings = with_value(settings, key, definition.get(key).parse(text))
             sources[key] = source
+    for _, problem in _misfits(settings):
+        raise problem
     return ResolvedSettings(settings, sources)
+
+
+def misfitting_modules(config: AppConfig, values: Mapping[str, str]) -> tuple[str, ...]:
+    """The modules whose values do not fit together once these values apply (their `check`).
+
+    Args:
+        config: The validated configuration.
+        values: Valid values by key, for example those stored in scope `system`.
+
+    Returns:
+        The names of the modules whose `check` refuses them.
+    """
+    return tuple(name for name, _ in _misfits(_applied(config, values)))
+
+
+def check_together(config: AppConfig, values: Mapping[str, str]) -> None:
+    """Refuses values that do not fit together, as `set` asks before it stores one.
+
+    Args:
+        config: The validated configuration.
+        values: The values in effect for a subject by key, with the new one, in text form.
+
+    Raises:
+        SettingsError: A module's `check` refuses them; its message says why.
+    """
+    for _, problem in _misfits(_applied(config, values)):
+        raise problem
+
+
+def _applied(config: AppConfig, values: Mapping[str, str]) -> Settings:
+    """The defaults with valid values in text form applied."""
+    settings = config.defaults
+    for key, text in values.items():
+        settings = with_value(settings, key, config.definition.get(key).parse(text))
+    return settings
+
+
+def _misfits(settings: Settings) -> list[tuple[str, SettingsError]]:
+    """Every module whose `check` refuses its values, with the refusal."""
+    found: list[tuple[str, SettingsError]] = []
+    for name, values in settings.modules.by_name.items():
+        check = getattr(values, "check", None)
+        if check is None:
+            continue
+        try:
+            check()
+        except SettingsError as problem:
+            found.append((name, problem))
+    return found
 
 
 def format_value(value: object) -> str:
     """Returns the text form of a value, the inverse of `SettingDefinition.parse`.
+
+    A list is its entries separated by commas; a decimal number has no exponent and no trailing
+    zeros, so that 1.0 is `1`.
 
     Args:
         value: A value of a setting.
@@ -143,11 +234,15 @@ def format_value(value: object) -> str:
     """
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, tuple):
+        return ",".join(map(format_value, value))
+    if isinstance(value, float):
+        return format(Decimal(repr(value)).normalize(), "f")
     return str(value)
 
 
 def get_value(settings: Settings, key: str) -> object:
-    """Returns the value of a dotted key.
+    """Returns the value of a dotted key, also `<module>.<name>` of a module.
 
     Args:
         settings: The settings.
@@ -156,8 +251,10 @@ def get_value(settings: Settings, key: str) -> object:
     Returns:
         The value.
     """
-    value: object = settings
-    for part in key.split("."):
+    head, *rest = key.split(".")
+    modules = settings.modules.by_name
+    value: object = modules[head] if head in modules else getattr(settings, head)
+    for part in rest:
         value = getattr(value, part)
     return value
 
@@ -167,12 +264,17 @@ def with_value(settings: Settings, key: str, value: object) -> Settings:
 
     Args:
         settings: The settings.
-        key: The dotted key.
+        key: The dotted key, also `<module>.<name>` of a module.
         value: The new value, already in the key's type.
 
     Returns:
         The changed copy.
     """
+    head, *rest = key.split(".")
+    modules = settings.modules.by_name
+    if head in modules and rest:
+        changed = {**modules, head: _replace_path(modules[head], rest, value)}
+        return replace(settings, modules=ModuleSettings(changed))
     return cast("Settings", _replace_path(settings, key.split("."), value))
 
 
@@ -181,13 +283,37 @@ def _replace_path(obj: Any, parts: list[str], value: object) -> Any:
     return replace(obj, **{head: _replace_path(getattr(obj, head), rest, value) if rest else value})
 
 
+def _check_module_names(modules: ModuleTypes, path: Path) -> None:
+    """A module's name is a name, and no section of the program has it."""
+    sections = {field.name for field in dataclasses.fields(Settings)}
+    for name, kind in modules.items():
+        if not _MODULE_NAME.fullmatch(name) or name in sections:
+            raise _invalid(path, name, "is a module name that is no name or a program section")
+        if not dataclasses.is_dataclass(kind):
+            raise _invalid(path, name, "has module settings that are no dataclass")
+
+
+def _convert_settings(values: dict[str, Any], modules: ModuleTypes, path: Path) -> Settings:
+    """The program's sections and, under `modules`, the section of every module."""
+    sections = {name: values.pop(name, {}) for name in modules}
+    hints = typing.get_type_hints(Settings, include_extras=True)
+    del hints["modules"]
+    fields = _convert_fields(values, hints, "", path)
+    by_name = {
+        name: _convert_dataclass(sections[name], kind, name, path) for name, kind in modules.items()
+    }
+    return Settings(**cast("Any", fields), modules=ModuleSettings(by_name))
+
+
 def _leaf_keys(cls: type, prefix: str) -> dict[str, Any]:
     keys: dict[str, Any] = {}
     for name, hint in typing.get_type_hints(cls, include_extras=True).items():
         target = _unalias(hint)
+        if target is ModuleSettings:
+            continue
         if dataclasses.is_dataclass(target):
             keys.update(_leaf_keys(cast("type", target), f"{prefix}{name}."))
-        elif typing.get_origin(target) not in {Mapping, tuple}:
+        elif typing.get_origin(target) is not Mapping:
             keys[f"{prefix}{name}"] = target
     return keys
 
@@ -196,20 +322,31 @@ def _collection_keys(cls: type, prefix: str) -> list[str]:
     keys: list[str] = []
     for name, hint in typing.get_type_hints(cls).items():
         target = _unalias(hint)
+        if target is ModuleSettings:
+            continue
         if dataclasses.is_dataclass(target):
             keys += _collection_keys(cast("type", target), f"{prefix}{name}.")
-        elif typing.get_origin(target) in {Mapping, tuple}:
+        elif typing.get_origin(target) is Mapping:
             keys.append(f"{prefix}{name}")
     return keys
 
 
-def _convert(value: object, hint: Any, key: str, path: Path) -> object:
+def _check_limits(value: object, hint: Any, key: str, path: Path) -> None:
+    """A number lies within the limits of its field (`AtLeast`, `AtMost`)."""
+    minimum, maximum = _limits(hint)
+    if not isinstance(value, int | float):
+        return
+    if minimum is not None and value < minimum:
+        raise _invalid(path, key, f"must be at least {minimum}")
+    if maximum is not None and value > maximum:
+        raise _invalid(path, key, f"must be at most {maximum}")
+
+
+def _convert(value: object, hint: Any, key: str, path: Path) -> object:  # noqa: PLR0911
     target = _unalias(hint)
     if typing.get_origin(target) is Annotated:
         converted = _convert(value, typing.get_args(target)[0], key, path)
-        minimum = _minimum(target)
-        if isinstance(converted, int) and converted < minimum:
-            raise _invalid(path, key, f"must be at least {minimum}")
+        _check_limits(converted, target, key, path)
         return converted
     if dataclasses.is_dataclass(target):
         return _convert_dataclass(value, cast("type", target), key, path)
@@ -223,6 +360,8 @@ def _convert(value: object, hint: Any, key: str, path: Path) -> object:
         if isinstance(value, str) and value.startswith("/"):
             return Path(value)
         raise _invalid(path, key, "must be an absolute path")
+    if target is float and type(value) is int:  # YAML writes 1.0 as 1 too
+        return float(value)
     if type(value) is not target:
         raise _invalid(path, key, f"must be of type {target.__name__}")
     return value
@@ -244,9 +383,15 @@ def _convert_collection(value: object, target: Any, key: str, path: Path) -> obj
 
 
 def _convert_dataclass(value: object, cls: type, key: str, path: Path) -> object:
+    hints = typing.get_type_hints(cls, include_extras=True)
+    return cls(**_convert_fields(value, hints, key, path))
+
+
+def _convert_fields(
+    value: object, hints: Mapping[str, Any], key: str, path: Path
+) -> dict[str, object]:
     if not isinstance(value, dict):
         raise _invalid(path, key or "(top level)", "must be a mapping")
-    hints = typing.get_type_hints(cls, include_extras=True)
     prefix = f"{key}." if key else ""
     unknown = sorted(value.keys() - hints.keys())
     missing = sorted(hints.keys() - value.keys())
@@ -254,7 +399,7 @@ def _convert_dataclass(value: object, cls: type, key: str, path: Path) -> object
         raise _invalid(path, prefix + str(unknown[0]), "is unknown")
     if missing:
         raise _invalid(path, prefix + missing[0], "is missing")
-    return cls(**{name: _convert(value[name], hints[name], prefix + name, path) for name in hints})
+    return {name: _convert(value[name], hints[name], prefix + name, path) for name in hints}
 
 
 def _unalias(hint: Any) -> Any:
@@ -267,11 +412,13 @@ def _base(hint: Any) -> Any:
     return typing.get_args(target)[0] if typing.get_origin(target) is Annotated else target
 
 
-def _minimum(hint: Any) -> int:
-    """The smallest allowed value of a whole number; 0 without `AtLeast`."""
+def _limits(hint: Any) -> tuple[Number | None, Number | None]:
+    """The smallest and the largest allowed value of a number (`AtLeast`, `AtMost`), if any."""
     target = _unalias(hint)
     limits = typing.get_args(target)[1:] if typing.get_origin(target) is Annotated else ()
-    return max((limit.minimum for limit in limits if isinstance(limit, AtLeast)), default=0)
+    lows = [limit.minimum for limit in limits if isinstance(limit, AtLeast)]
+    highs = [limit.maximum for limit in limits if isinstance(limit, AtMost)]
+    return (max(lows) if lows else None), (min(highs) if highs else None)
 
 
 def _invalid(path: Path, key: str, detail: str) -> ConfigError:
@@ -318,23 +465,45 @@ def rejection(definition: Definition, scope: str, key: str, text: str) -> str | 
 
 
 def _check_field(setting: SettingDefinition, keys: Mapping[str, Any]) -> None:
-    """The defined setting matches its field in `Settings`: type, limits and choices."""
+    """The defined setting matches its field: type, list or not, limits and choices."""
     key = setting.key
     if key not in keys:
-        raise _defined(key, "has no field in Settings")
-    hint = _unalias(keys[key])
+        raise _defined(key, "has no field in Settings or the settings of its module")
+    hint = _item_hint(setting, _unalias(keys[key]))
     if typing.get_origin(hint) is Literal:
         if setting.type != "enum" or set(setting.choices) != set(typing.get_args(hint)):
             raise _defined(key, f"must be an enum of {', '.join(typing.get_args(hint))}")
     elif hint is bool:
         if setting.type != "bool":
             raise _defined(key, "must be a bool")
-    elif _base(hint) is int:
-        minimum = _minimum(hint)
-        if setting.type != "int" or (setting.minimum or 0) < minimum:
-            raise _defined(key, f"must be an int of at least {minimum}")
+    elif _base(hint) in {int, float}:
+        _check_number(setting, hint)
     elif hint is not str or setting.type != "string":
         raise _defined(key, "must be a string")
+
+
+def _item_hint(setting: SettingDefinition, hint: Any) -> Any:
+    """The type of a field, or of each entry of a list; a list exactly when it is `multiple`."""
+    if typing.get_origin(hint) is tuple:
+        if not setting.multiple:
+            raise _defined(setting.key, "must hold a list (multiple)")
+        return _unalias(typing.get_args(hint)[0])
+    if setting.multiple:
+        raise _defined(setting.key, "holds a list, but its field is no tuple")
+    return hint
+
+
+def _check_number(setting: SettingDefinition, hint: Any) -> None:
+    """An `int` or `float` whose limits lie within those of its field."""
+    kind = "int" if _base(hint) is int else "float"
+    name = "an int" if kind == "int" else "a float"
+    minimum, maximum = _limits(hint)
+    if setting.type != kind:
+        raise _defined(setting.key, f"must be {name}")
+    if minimum is not None and (setting.minimum is None or setting.minimum < minimum):
+        raise _defined(setting.key, f"must be {name} of at least {minimum}")
+    if maximum is not None and (setting.maximum is None or setting.maximum > maximum):
+        raise _defined(setting.key, f"must be {name} of at most {maximum}")
 
 
 def _put_default(values: dict[str, Any], setting: SettingDefinition, path: Path) -> None:
@@ -347,7 +516,8 @@ def _put_default(values: dict[str, Any], setting: SettingDefinition, path: Path)
             raise _invalid(path, setting.key, "must be a mapping")
     if name in level:
         raise _invalid(path, setting.key, "is in the settings definition; its default is there")
-    level[name] = setting.parse(setting.default)
+    default = setting.parse(setting.default)
+    level[name] = list(default) if isinstance(default, tuple) else default  # as YAML writes it
 
 
 def _defined(key: str, detail: str) -> ConfigError:

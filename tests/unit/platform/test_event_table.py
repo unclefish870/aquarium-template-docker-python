@@ -21,14 +21,14 @@ from app.platform.event_table import (
 from app.platform.log import MASK, ErrorIdFilter, SecretFilter
 from app.platform.secrets import SecretRegistry
 from app.platform.shipped import CommandRow, mirror_catalog, mirror_texts, read_texts
-from databases import program_database
+from databases import core_database
 
 NOW = datetime(2026, 10, 26, 12, tzinfo=UTC)
 
 
 @pytest.fixture
 def database(tmp_path: Path) -> Database:
-    database = program_database(tmp_path / "program.sqlite", tmp_path / "locks")
+    database = core_database(tmp_path / "core.sqlite", tmp_path / "locks")
     return database
 
 

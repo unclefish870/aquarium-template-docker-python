@@ -1,4 +1,4 @@
-"""Adapter: the stored settings in the program database, through Django's ORM (FMT-07).
+"""Adapter: the stored settings in the core database, through Django's ORM (FMT-07).
 
 The value in effect for a subject is the default, then the values of the scopes from `system` to
 the subject's own, then the environment (FMT-11). Only values that the definition allows count;
@@ -22,7 +22,9 @@ from app.kernel.settings import Scope, Source
 from app.modules.system.domain.setting import SettingEntry, SkippedValue, StoredValue
 from app.platform.config import (
     AppConfig,
+    check_together,
     format_value,
+    misfitting_modules,
     rejection,
     setting_keys,
     usable_values,
@@ -105,7 +107,31 @@ class DjangoSettingsRepository:
         self, key: str, value: str | None, scope: Scope = "system", subject: str = ""
     ) -> SettingEntry:
         """Returns the setting as it would be after storing a value, or removing it with `None`."""
-        setting = self._setting(key, scope)
+        return self._entry(self._setting(key, scope), self._changed(key, value, scope, subject))
+
+    def check_change(
+        self, key: str, value: str | None, scope: Scope = "system", subject: str = ""
+    ) -> None:
+        """Refuses a change after which the values of the key's module no longer fit together.
+
+        Raises:
+            SettingsError: The module's `check` refuses the values; its message says why.
+        """
+        layers = self._changed(key, value, scope, subject)
+        module = key.split(".", 1)[0]
+        values = {
+            setting.key: self._entry(setting, layers).value
+            for setting in self._definition.settings.values()
+            if setting.key.split(".", 1)[0] == module
+        }
+        check_together(self._config, values)
+
+    def owned(self) -> frozenset[str]:
+        """The keys every account changes for itself, such as its theme (`change="owner"`)."""
+        return frozenset(k for k, s in self._definition.settings.items() if s.change == "owner")
+
+    def _changed(self, key: str, value: str | None, scope: Scope, subject: str) -> list[Layer]:
+        """The layers of a subject with a value stored for it, or removed with `None`."""
         layers: list[Layer] = []
         for source, values in self._layers(scope, subject):
             changed = dict(values)
@@ -114,7 +140,7 @@ class DjangoSettingsRepository:
                 if value is not None:
                     changed[key] = value
             layers.append((source, changed))
-        return self._entry(setting, layers)
+        return layers
 
     def system_values(self) -> dict[str, str]:
         """The values of scope `system` that apply, for the settings of the process."""
@@ -249,7 +275,8 @@ class DjangoSettingsRepository:
 
         A renamed key keeps its value under the new name, unless the new name has one already;
         a removed key loses its value. Every other value the definition does not allow stays
-        stored, so that an older program version still finds it, and is logged once here.
+        stored, so that an older program version still finds it, and is logged once here; so are
+        the values of a module that do not fit together, which the program ignores (`resolve`).
         """
         from django.db import connection
 
@@ -274,6 +301,16 @@ class DjangoSettingsRepository:
                     Event.SETTINGS_KEY_IGNORED,
                     extra={"key": key, "scope": scope, "subject": subject, "reason": reason},
                 )
+        for module in misfitting_modules(self._config, self.system_values()):
+            logger.warning(
+                Event.SETTINGS_KEY_IGNORED,
+                extra={
+                    "key": f"{module}.*",
+                    "scope": "system",
+                    "subject": "",
+                    "reason": "setting_values_misfit",
+                },
+            )
 
     def _entry(self, setting: SettingDefinition, layers: list[Layer]) -> SettingEntry:
         value, source = setting.default, Source.DEFAULT
@@ -302,7 +339,7 @@ class DjangoSettingsRepository:
         return layers
 
     def _setting(self, key: str, scope: Scope) -> SettingDefinition:
-        if key not in self._definition.settings and key in setting_keys():
+        if key not in self._definition.settings and key in setting_keys(self._config.modules):
             raise SettingsError("setting_not_changeable", key=key)  # set in YAML only
         setting = self._definition.get(key)
         if scope not in setting.scopes:

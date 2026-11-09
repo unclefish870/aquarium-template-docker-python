@@ -1,7 +1,7 @@
 """Human output of the user commands."""
 
 from app.entrypoints.cli.units import time_text
-from app.modules.accounts import AccountList, AccountReport, PreferencesReport
+from app.modules.accounts import AccountList, AccountReport
 from app.platform.i18n import Translator
 
 
@@ -45,26 +45,3 @@ def render_account(report: AccountReport, t: Translator, action: str) -> list[st
     if report.signed_out:
         lines.append(t.text("accounts.signed_out", count=report.signed_out))
     return lines
-
-
-def render_preferences(report: PreferencesReport, t: Translator) -> list[str]:
-    """`edit preference`: the account's preferences after the command.
-
-    Args:
-        report: The result.
-        t: The texts.
-
-    Returns:
-        The lines for stdout.
-    """
-    theme = t.text(f"accounts.themes.{report.theme.value}")
-    origin = {p: t.text(f"accounts.{'own' if p in report.own else 'inherited'}") for p in _CHOICES}
-    return [
-        t.text("accounts.theme", user=report.name, theme=theme) + " " + origin["theme"],
-        t.text("accounts.language", user=report.name, language=report.language)
-        + " "
-        + origin["language"],
-    ]
-
-
-_CHOICES = ("theme", "language")

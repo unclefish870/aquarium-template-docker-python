@@ -117,9 +117,13 @@ def test_every_account_reads_the_settings_definition_made_from_the_xml(web: WebF
         "environment": None,
         "minimum": None,
         "maximum": None,
+        "step": None,
         "pattern": None,
         "choices": ["en", "de"],
         "language": None,
+        "multiple": False,
+        "unit": None,
+        "enabled_when": None,
     }
     tag = response.headers["ETag"]
     unchanged = browser.client.get("/api/v1/settings/definition", HTTP_IF_NONE_MATCH=tag)
@@ -249,7 +253,10 @@ def test_every_account_gets_the_texts_and_messages_in_its_own_language(web: WebF
     other = browser.browser()
     browser.sign_in("ben")
     other.sign_in("anna")
-    assert _post(browser, "/api/v1/edit/preference", {"language": "de"}).status_code == 200
+    own = {"key": "ui.language", "user": "ben"}
+    version = _get(browser, "/api/v1/set", **own).headers["ETag"]
+    changed = _post(browser, "/api/v1/set", own | {"value": "de"}, if_match=version)
+    assert changed.status_code == 200
     assert _get(browser, "/api/v1/texts").json()["language"] == "de"
     refused = _get(browser, "/api/v1/dir/job", limit=-1)
     assert (
@@ -257,8 +264,36 @@ def test_every_account_gets_the_texts_and_messages_in_its_own_language(web: WebF
         != _get(other, "/api/v1/dir/job", limit=-1).json()["error"]["message"]
     )
     assert _get(other, "/api/v1/texts").json()["language"] == "en"
-    assert _post(browser, "/api/v1/edit/preference", {"inherit": "language"}).status_code == 200
+    back = _post(browser, "/api/v1/set", own | {"reset": True}, if_match=changed.headers["ETag"])
+    assert back.status_code == 200
     assert _get(browser, "/api/v1/texts").json()["language"] == "en"
+
+
+def test_an_account_that_is_no_administrator_changes_only_its_own_preferences(
+    web: WebFactory,
+) -> None:
+    """UI-08: `set` is everyone's, for the own theme and language (`change="owner"`)."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in("ben")
+    shown = _get(browser, "/api/v1/set", user="ben")
+    assert shown.status_code == 200
+    assert [entry["key"] for entry in shown.json()["entries"]] == ["ui.language", "ui.theme"]
+    version = shown.headers["ETag"]
+    for refused in (
+        _get(browser, "/api/v1/set"),
+        _get(browser, "/api/v1/set", key="log.level", user="ben"),
+        _get(browser, "/api/v1/set", user="anna"),
+        _post(browser, "/api/v1/set", {"key": "ui.theme", "value": "dark"}, if_match=version),
+        _post(
+            browser,
+            "/api/v1/set",
+            {"key": "ui.theme", "value": "dark", "role": "user"},
+            if_match=version,
+        ),
+    ):
+        assert refused.status_code == 403, refused.content
+    own = {"key": "ui.theme", "value": "dark", "user": "ben"}
+    assert _post(browser, "/api/v1/set", own, if_match=version).status_code == 200
 
 
 def test_deleting_needs_a_dry_run_or_confirm_and_a_fresh_password(web: WebFactory) -> None:
@@ -334,8 +369,8 @@ def test_an_unknown_object_is_404_and_an_error_of_the_program_names_its_id(
 def test_an_expensive_command_is_throttled_per_account(web: WebFactory, paths: AppPaths) -> None:
     browser = web()
     browser.sign_in()
-    folder = str(paths.storage)
-    paths.storage.mkdir(parents=True, exist_ok=True)
+    folder = str(paths.data)
+    paths.data.mkdir(parents=True, exist_ok=True)
     answers = [_get(browser, "/api/v1/dir/file", path=folder).status_code for _ in range(61)]
     assert answers[:60] == [200] * 60
     assert answers[60] == 429
@@ -469,7 +504,7 @@ def test_a_schedule_changes_only_with_the_version_and_asks_before_it_deletes(
     refused = _post(browser, "/api/v1/new/schedule", backup)  # it deletes old backups: confirm
     assert refused.status_code == 403, refused.content
     assert "administrators" in _error(refused)["message"]
-    folder = paths.data / "photos"
+    folder = paths.data / "files" / "photos"
     folder.mkdir(parents=True)
     sums = {"name": "sums", "when": "@daily", "command": f"run checksum {folder}"}
     unconfirmed = _post(browser, "/api/v1/new/schedule", sums)
@@ -490,6 +525,29 @@ def test_a_schedule_changes_only_with_the_version_and_asks_before_it_deletes(
     again = _post(browser, "/api/v1/edit/schedule", on, if_match=done.headers["ETag"])
     assert again.status_code == 200
     assert _audit()[-1][:3] == ("anna", "api", "edit_schedule")
+
+
+def test_an_exclusion_keeps_its_account_and_its_pattern_lands_in_the_audit_log(
+    web: WebFactory,
+) -> None:
+    """DAT-03, LOG-14: the account is kept by its name; `del` asks first, as in the CLI."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in("ben")
+    made = _post(browser, "/api/v1/new/exclusion", {"name": "raw", "pattern": "*.raw"})
+    assert made.status_code == 200, made.content
+    assert made.json()["exclusion"]["owner"] == "ben"
+    listed = _get(browser, "/api/v1/dir/exclusion").json()
+    assert [e["name"] for e in listed["exclusions"]] == ["raw"]
+    unconfirmed = _delete(browser, "/api/v1/del/exclusion", name="raw")
+    assert (unconfirmed.status_code, _error(unconfirmed)["argument"]) == (400, "confirm")
+    deleted = _delete(browser, "/api/v1/del/exclusion", name="raw", confirm="true")
+    assert deleted.status_code == 200, deleted.content
+    browser.sign_in("anna")
+    (entry,) = _get(browser, "/api/v1/dir/audit", command="del_exclusion").json()["entries"]
+    assert (entry["actor"], entry["changes"]) == (
+        "ben",
+        [{"subject": "exclusion raw pattern", "before": "*.raw", "after": None}],
+    )
 
 
 # aquarium:end block example

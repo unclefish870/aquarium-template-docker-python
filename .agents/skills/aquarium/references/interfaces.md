@@ -95,7 +95,7 @@ hear the reason and the wait once; nothing on the page moves.
 
 **Error and maintenance pages.** Django templates with **htmx, always**, even where plain HTML would do; htmx is never
 removed from them. They are rendered from memory alone: no database, no session, no account, so that they show in full
-when the program database fails and during a restore (BAK-04). They look as close to the app as they can: the islands'
+when the core database fails and during a restore (BAK-04). They look as close to the app as they can: the islands'
 frame and the theme the app showed last in this browser. The maintenance page polls `/health` with htmx, whose answer
 reloads the page once the restore is over; a 500 names its error ID with a copy button; every error page leads back to
 the app. htmx is vendored (version, license and checksum in `targets.toml`) and runs with `allowEval = false`. One base
@@ -123,7 +123,7 @@ already names.
 | Topic | Django |
 | --- | --- |
 | Accounts | Django's accounts with two roles: `is_staff` is the administrator; every account may run commands of the levels `read` and `operate`, administrators also `admin` (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir user`, `new user`, `edit password`, `del user`), in the CLI, the Vue app and the API (SEC-09) |
-| ORM | every table of the program: accounts, sessions and sign-in protection, the tables of the modules, of the blocks and of the platform, in `/data/program.sqlite` with Django migrations per app (DAT-04); the adapters use it below the ports, Spezial-SQL only where the ORM cannot (DAT-14) |
+| ORM | every table of the program, with Django migrations per app (DAT-04): accounts, sessions and sign-in protection, the tables of the frame, of the blocks and of the platform in `/config/core.sqlite`, those of the program's own modules in `/config/program.sqlite` (DAT-03); the adapters use it below the ports, Spezial-SQL only where the ORM cannot (DAT-14) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
 | Static files | WhiteNoise (UI-10) |
@@ -262,7 +262,7 @@ well. "Bootstrap's own JavaScript next to Vue": two owners of the same DOM.
   merging identical requests, refreshing after a change, and polling (UI-02). No hand-written `fetch`.
 - **Interface state** (open panels, selections) lives in Pinia stores; **device comfort** (a folded sidebar) in
   `useStorage`; **user preferences** that should follow the user (theme, language, table columns, dashboard layout)
-  are stored on the server through the API: settings of scope `user` (FMT-07), changed with `edit preference`.
+  are stored on the server through the API: settings of scope `user` (FMT-07), changed with `set … --user`.
   The server answers each signed-in account in its own language: pages, messages and texts.
 - **Forms** use the own composable `useForm` on BootstrapVueNext fields: values, validation with the Zod schemas the
   generator writes from the catalog, field errors, and server errors mapped from `ErrorReport` to their fields. The
@@ -435,7 +435,7 @@ screenshot would differ.
 - recent events and errors with their error IDs, from the event table (polling, UI-02),
 - system status: measured cores and quota, Granian workers and threads, memory, the stage of the memory emergency
   mode, the free space of the volumes,
-- the last backup and where it went (BAK), with a warning when that is the disk of `/data`,
+- the last backup and where it went (BAK), with a warning when that is the disk of `/config`,
 - when `charts` is kept, the last 24 hours: memory with the stages of the emergency mode, and jobs and requests, minute
   by minute as the worker process measured them (`GET /api/v1/activity`, a missing minute stays a gap), and the jobs
   that ended per hour by outcome, each bar leading to those jobs.
@@ -583,7 +583,7 @@ CLI-06). A record that several people may change carries a **version** stored wi
 answer sends it as `ETag`, a change needs it as `If-Match` (428 without, 412 when the record moved on), and the
 adapter compares and writes in one step. Reading answers carry an `ETag` and answer `304` to `If-None-Match`.
 Expensive commands have a per-account limit (`calls_per_minute` in the catalog, counted in the container's shared
-cache and written to the program database every few seconds, DAT-18; `429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
+cache and written to the core database every few seconds, DAT-18; `429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
 (`Location: /api/v1/jobs/<id>`), which tells the job's state and, once it ended, the command's result or error; a dry
 run answers at once. Endpoints that are no command (the confirmation,
 polling for events, the texts, the session the Vue app reads first, the page "About", the web vitals and the errors the

@@ -1,5 +1,7 @@
-"""Backup archives: their name, `manifest.json` and `SHA256SUMS` (BAK-03), and the results."""
+"""Backup archives: name, `manifest.json`, `SHA256SUMS` and its signature (BAK-03), the results."""
 
+import hashlib
+import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -13,6 +15,12 @@ from app.kernel.exit_codes import ExitCode
 MANIFEST_FORMAT = 1
 SUFFIX = ".tar.gz"
 ENCRYPTED_SUFFIX = ".tar.gz.enc"
+# The members before the files: the manifest, the checksums of it and of every file, their Ed25519
+# signature and the public key that checks it (platform/signing.py).
+MANIFEST = "manifest.json"
+SUMS = "SHA256SUMS"
+SIGNATURE = "SHA256SUMS.sig"
+PUBLIC_KEY = "backup_signing.pub"
 _STAMP = "%Y-%m-%dT%H-%M-%SZ"
 # A PEP 440 version has no hyphen, so `photo-sorter-1.0.0-…` never counts as a backup of `photo`.
 _VERSION = r"[0-9][0-9A-Za-z.+!]*"
@@ -63,7 +71,7 @@ def is_version(text: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class ManifestFile:
-    """One backed-up file: its path below `/data`, size and SHA-256."""
+    """One backed-up file: its path below `/config`, size and SHA-256."""
 
     path: str
     size: int
@@ -133,13 +141,21 @@ class Manifest:
         except (KeyError, TypeError, ValueError, AttributeError) as error:
             raise BackupDamagedError("backup_damaged", detail="manifest.json") from error
 
-    def sha256sums(self) -> str:
-        """Returns `SHA256SUMS`, made from the same entries, so that both always agree.
+    def text(self) -> bytes:
+        """Returns manifest.json as the archive holds it."""
+        return (json.dumps(self.document(), indent=2) + "\n").encode("utf-8")
+
+    def sha256sums(self, manifest: bytes) -> str:
+        """Returns `SHA256SUMS`: manifest.json first, then the files of the same entries.
 
         A path with a backslash or a line break is escaped, and its line starts with a
         backslash, as `sha256sum` writes it.
+
+        Args:
+            manifest: manifest.json as the archive holds it.
         """
-        return "".join(_sums_line(f.sha256, f"data/{f.path}") for f in self.files)
+        first = _sums_line(hashlib.sha256(manifest).hexdigest(), MANIFEST)
+        return first + "".join(_sums_line(f.sha256, f"config/{f.path}") for f in self.files)
 
 
 def _sums_line(digest: str, path: str) -> str:
@@ -188,6 +204,66 @@ def check_restorable(manifest: Manifest, program: str, supported: Mapping[str, i
             )
 
 
+def trusted(signer: str, own: str, signed_by: str | None) -> bool:
+    """Whether a backup's key is this installation's, or the one the user confirmed.
+
+    Args:
+        signer: The fingerprint of the key that signed the backup.
+        own: The fingerprint of this installation's key.
+        signed_by: The fingerprint the user confirmed (`--signed-by`), if any; spaces, colons
+            and case do not matter.
+    """
+    return _compact(signer) == _compact(own) or (
+        signed_by is not None and _compact(signed_by) == _compact(signer) != ""
+    )
+
+
+def _compact(fingerprint: str) -> str:
+    return "".join(char for char in fingerprint.lower() if char in "0123456789abcdef")
+
+
+def check_signer(name: str, signer: str, own: str, signed_by: str | None) -> None:
+    """Refuses a backup signed by another key, unless its fingerprint was confirmed.
+
+    Raises:
+        BackupOtherKeyError: Neither this installation's key nor the confirmed one signed it; the
+            message names the fingerprint and how to confirm it, so that nobody is locked out
+            of their own backup.
+    """
+    if not trusted(signer, own, signed_by):
+        raise BackupOtherKeyError(
+            "backup_other_key", name=name, fingerprint=signer, confirm=_compact(signer)
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveHeader:
+    """What an archive's first members tell, after its signature was checked.
+
+    Attributes:
+        manifest: The manifest.
+        signer: The fingerprint of the key that signed it, in groups of four.
+    """
+
+    manifest: Manifest
+    signer: str
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveCheck:
+    """What `verify` found in an archive.
+
+    Attributes:
+        files: How many files were checked.
+        problems: What does not match, one entry per file; empty for a sound backup.
+        signer: The fingerprint of the key that signed it; `None` without a valid signature.
+    """
+
+    files: int
+    problems: tuple[str, ...]
+    signer: str | None
+
+
 @dataclass(frozen=True, slots=True)
 class BackupCheck:
     """The last `verify` of an archive as it is now (BAK-03).
@@ -197,17 +273,19 @@ class BackupCheck:
         sound: Every file matched its checksum.
         files: How many files were checked.
         problems: How many problems were found.
+        other_key: Another key than this installation's signed it (BAK-03).
     """
 
     at: datetime
     sound: bool
     files: int
     problems: int
+    other_key: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class BackupInfo:
-    """One archive in /storage/backups.
+    """One archive in /data/backups, or one that waits on /config to get there.
 
     Attributes:
         name: The file name.
@@ -216,6 +294,7 @@ class BackupInfo:
         size: The archive's size in bytes.
         encrypted: Whether it is encrypted (BAK-07).
         checked: Its last check, if the archive did not change since; `None` before one.
+        waiting: It is only on `/config` and waits for the data volume (the outbox).
     """
 
     name: str
@@ -224,6 +303,7 @@ class BackupInfo:
     size: int
     encrypted: bool
     checked: BackupCheck | None = None
+    waiting: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,7 +313,7 @@ class BackupList:
     Attributes:
         folder: The backup folder.
         backups: The archives.
-        same_device: `/storage/backups` is on the same disk as `/data` (BAK-05).
+        same_device: `/data/backups` is on the same disk as `/config` (BAK-05).
         next: The cursor of the next page (`--after`), `None` on the last.
     """
 
@@ -253,6 +333,8 @@ class BackupReport:
         files: The number of files in it.
         removed: Older archives removed by the clean-up (`backup.keep`), or those a dry run would.
         created: Whether the archive was written; `False` for a dry run.
+        waiting: It is written on /config but waits for the data volume, which cannot be reached
+            now; the worker delivers it later (the outbox).
     """
 
     name: str
@@ -260,21 +342,27 @@ class BackupReport:
     files: int
     removed: tuple[str, ...]
     created: bool
+    waiting: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class VerifyReport:
-    """The result of `verify`: every file checked against `SHA256SUMS` and the manifest.
+    """The result of `verify`: the signature, and every file checked against `SHA256SUMS`.
 
     Attributes:
         name: The archive.
         files: The number of files checked.
         problems: What does not match, one entry per file; empty for a sound backup.
+        signer: The fingerprint of the key that signed it; `None` without a valid signature.
+        own_key: This installation's key signed it; another key's backup is sound too, but a
+            restore asks for its fingerprint.
     """
 
     name: str
     files: int
     problems: tuple[str, ...]
+    signer: str | None = None
+    own_key: bool = False
 
     def exit_status(self) -> ExitCode:
         """0 for a sound backup, 5 for a damaged one."""
@@ -290,9 +378,14 @@ class RestoreReport:
         version: The program version its data belongs to.
         created: When it was made.
         files: The files it brings back.
-        replaced: The files on /data it replaces or removes now.
+        replaced: The files on /config it replaces or removes now.
         safety_backup: The backup of the current state made first; `None` in a preview.
         restored: Whether it was restored; `False` for the preview.
+        signer: The fingerprint of the key that signed it.
+        other_key: Another key than this installation's signed it, and its fingerprint is not
+            confirmed: with `backup.signature: soft` it restores with a warning.
+        confirm_key: With `strict`, the restore needs that fingerprint confirmed: the preview
+            shows it, and a yes or `--signed-by` confirms it.
     """
 
     name: str
@@ -302,11 +395,26 @@ class RestoreReport:
     replaced: tuple[str, ...]
     safety_backup: str | None
     restored: bool
+    signer: str = ""
+    other_key: bool = False
+    confirm_key: bool = False
+
+    def confirmed(self) -> dict[str, object]:
+        """What a yes to this preview adds to the restore: the fingerprint it showed (CLI-07)."""
+        return {"signed_by": self.signer} if self.confirm_key else {}
 
 
 class BackupNotFoundError(NotFoundError):
-    """There is no archive of this name in /storage/backups."""
+    """There is no archive of this name in /data/backups."""
 
 
 class BackupDamagedError(DomainError):
-    """The archive cannot be read, or its content does not match its checksums."""
+    """The archive cannot be read, or its content does not match its checksums or signature."""
+
+
+class BackupOtherKeyError(DomainError):
+    """Another key signed the archive, and its fingerprint was not confirmed.
+
+    The same exit code as a damaged archive (5); the message names the fingerprint and the option
+    that confirms it.
+    """

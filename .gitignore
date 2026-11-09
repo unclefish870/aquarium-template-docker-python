@@ -10,8 +10,8 @@
 # Personal, machine-local agent notes
 CLAUDE.local.md
 
-# Built from data/migrations/reference and data/seed, never committed (DAT-09)
-/data/reference.sqlite*
+# Built from reference/seed and the reference migrations, never committed (DAT-09)
+/reference/reference.sqlite*
 
 # Built by scripts/vue.py (UI-10), never committed
 /src/app/entrypoints/web/static/build/

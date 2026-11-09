@@ -1,9 +1,9 @@
 """A new version on old data: back up, migrate, and put the data back if that fails (DAT-04).
 
 The container never learns that an update comes; Docker only sends SIGTERM. So the program
-records its version in `/data` and compares it at every start. When it differs and data is there,
-it first makes a backup (reason `update`), then copies its databases into `/data/update.partial/`
-with the list of the databases that were there, and renames that folder to `/data/update/` once
+records its version in `/config` and compares it at every start. When it differs and data is there,
+it first makes a backup (reason `update`), then copies its databases into `/config/update.partial/`
+with the list of the databases that were there, and renames that folder to `/config/update/` once
 every copy is complete. Then it migrates. Only when every database is migrated, in this process or
 in a child of `serve`, is the new version recorded and the copies removed. When a migration fails,
 the copies go back and a database the previous version did not have is removed, so that the
@@ -11,16 +11,15 @@ previous version still finds its data.
 
 One process at a time: the update lock is held from the comparison to the end of the update, by
 `serve` across its preparing child; another process waits for it. A start that finds
-`/data/update/` left by a crash puts the copies back first; an `update.partial/` it finds was cut
+`/config/update/` left by a crash puts the copies back first; an `update.partial/` it finds was cut
 off before the migration began and is only removed, the databases are untouched. A version that is
 older than its data starts no update and makes no backup: the migration refuses it. After a failed
-update, `/data/update.failed` names the two versions and the backup, so that trying the same update
-again does not back up again and push the backup that holds the data out of the rotation.
+update, `/config/update.failed` names the two versions and the backup, so that trying the same
+update again does not back up again and push the backup that holds the data out of the rotation.
 """
 
 import logging
 import os
-import shutil
 import sqlite3
 from collections.abc import Callable, Sequence
 from contextlib import closing
@@ -29,7 +28,7 @@ from pathlib import Path
 from app.kernel.errors import AppError, UpdateFailedError
 from app.kernel.events import Event
 from app.platform import locks
-from app.platform.files import write_atomic
+from app.platform.config_files import ConfigFiles
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +44,7 @@ class ProgramUpdate:
     """Guards the migrations of one start against a failed update.
 
     Args:
-        version_file: Where the version that last started on this data is recorded.
+        version_file: Where the version that last started on this config volume is recorded.
         folder: Where the copies of the databases wait until the update is done.
         databases: The database files a migration may change.
         current: The version of this program.
@@ -54,6 +53,7 @@ class ProgramUpdate:
         lock: The update lock, held from the comparison to the end of an update.
         too_new: Whether the data is newer than this version knows; then nothing is backed up,
             and the migration refuses the data.
+        files: The writer of the config volume, which holds all of these files.
     """
 
     def __init__(  # noqa: PLR0913 - the files and the two checks of one update
@@ -66,7 +66,9 @@ class ProgramUpdate:
         *,
         lock: Path,
         too_new: Callable[[], bool],
+        files: ConfigFiles,
     ) -> None:
+        self._files = files
         self._version_file = version_file
         self._folder = folder
         self._partial = folder.with_name(f"{folder.name}.partial")
@@ -96,7 +98,7 @@ class ProgramUpdate:
         self._held = locks.take(self._lock, wait=True)
         try:
             if self._partial.exists():  # cut off while copying: the databases are untouched
-                shutil.rmtree(self._partial)
+                self._files.remove_tree(self._files.relative(self._partial))
             if self.running:
                 self._put_back("left over")
             previous = _read(self._version_file)
@@ -117,10 +119,12 @@ class ProgramUpdate:
     def finish(self) -> None:
         """Records this version as the one the data belongs to; the copies are no longer needed."""
         try:
-            write_atomic(self._version_file, f"{self._current}\n".encode())
-            self._failed.unlink(missing_ok=True)
+            self._files.write(
+                self._files.relative(self._version_file), f"{self._current}\n".encode()
+            )
+            self._files.remove(self._files.relative(self._failed))
             if self.running:
-                shutil.rmtree(self._folder)
+                self._files.remove_tree(self._files.relative(self._folder))
                 logger.info(Event.UPDATE_FINISHED, extra={"version": self._current})
         finally:
             self._release()
@@ -142,7 +146,7 @@ class ProgramUpdate:
                 detail = error.message_key if isinstance(error, AppError) else type(error).__name__
             self._put_back(detail)
             failed = f"{previous}\n{self._current}\n{self._backup_name}\n"
-            write_atomic(self._failed, failed.encode())
+            self._files.write(self._files.relative(self._failed), failed.encode())
         finally:
             self._release()
         return UpdateFailedError(
@@ -165,14 +169,15 @@ class ProgramUpdate:
 
     def _copy_all(self, previous: str | None) -> None:
         """Copies every database, then makes the copies the update's in one step."""
-        self._partial.mkdir(parents=True)
+        partial, files = self._files.relative(self._partial), self._files
+        files.make_folder(partial)
         existed = [database for database in self._databases if database.exists()]
         for database in existed:
             _copy(database, self._partial / database.name)
-        write_atomic(self._partial / _FROM, (previous or "").encode())
+        files.write(partial / _FROM, (previous or "").encode())
         names = "".join(f"{database.name}\n" for database in existed)
-        write_atomic(self._partial / _EXISTED, names.encode())
-        self._partial.replace(self._folder)
+        files.write(partial / _EXISTED, names.encode())
+        files.move(partial, self._files.relative(self._folder))
 
     def _put_back(self, reason: str) -> None:
         listed = _read(self._folder / _EXISTED)
@@ -184,8 +189,8 @@ class ProgramUpdate:
                 _copy(copy, database)
             elif existed is not None and database.name not in existed:  # created by the update
                 for part in (database, *_companions(database)):
-                    part.unlink(missing_ok=True)
-        shutil.rmtree(self._folder)
+                    self._files.remove(self._files.relative(part))
+        self._files.remove_tree(self._files.relative(self._folder))
         logger.error(Event.UPDATE_ROLLED_BACK, extra={"version": self._current, "reason": reason})
 
     def _release(self) -> None:

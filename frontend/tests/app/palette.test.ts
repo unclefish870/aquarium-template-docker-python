@@ -38,7 +38,7 @@ describe("the command palette's entries", () => {
     expect(allowed(commands.stopJob, false)).toBe(true);
     expect(allowed(commands.backup, false)).toBe(false);
     expect(allowed(commands.backup, true)).toBe(true);
-    expect(commandText(commands.editPreference)).toBe("command.edit_preference.summary");
+    expect(commandText(commands.importSetting)).toBe("command.import_setting.summary");
     expect(commandText(commands.newTwoFactor)).toBe("command.new_two-factor.summary"); // aquarium:block two-factor
   });
 
@@ -80,13 +80,13 @@ describe("the command palette's entries", () => {
     expect(search(entries, "zzzz")).toEqual([]);
   });
 
-  it("offers the three themes as the command line edit preference", () => {
+  it("offers the three themes as the command line set for the own account", () => {
     const choose = vi.fn();
-    const entries = themeEntries(t, choose);
+    const entries = themeEntries(t, "ada", choose);
     expect(entries.map((entry) => entry.detail)).toEqual([
-      "edit preference --theme light",
-      "edit preference --theme dark",
-      "edit preference --theme system",
+      "set ui.theme light --user ada",
+      "set ui.theme dark --user ada",
+      "set ui.theme system --user ada",
     ]);
     entries[1]?.run();
     expect(choose).toHaveBeenCalledWith("dark");

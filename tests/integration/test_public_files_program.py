@@ -60,14 +60,15 @@ def test_the_pages_follow_the_accounts_theme(web: WebFactory) -> None:
     assert "data-bs-theme" not in browser.text("/login")
     browser.sign_in()
     assert "data-bs-theme" not in _base_page(browser)
+    version = browser.client.get("/api/v1/set", {"key": "ui.theme", "user": "anna"})["ETag"]
     sent = browser.client.post(
-        "/api/v1/edit/preference",
-        {"theme": "dark"},
+        "/api/v1/set",
+        {"key": "ui.theme", "value": "dark", "user": "anna"},
         content_type="application/json",
-        headers={"X-CSRFToken": browser.token()},
+        headers={"X-CSRFToken": browser.token(), "If-Match": version},
     )
     assert sent.status_code == 200, sent.content
-    assert sent.json()["theme"] == "dark"
+    assert sent.json()["entries"][0]["value"] == "dark"
     assert re.search(r'<html lang="\w+" data-bs-theme="dark">', _base_page(browser))
     assert browser.client.get("/api/v1/session").json()["account"]["theme"] == "dark"
     other = browser.browser()

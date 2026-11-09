@@ -1,13 +1,13 @@
 // The account's theme (UI-11): light, dark, or as the device is set. It is a preference of the account, kept on the
-// server through `edit preference` (UI-08), and comes with the session. The app puts it on <html> as `data-bs-theme`,
+// server as its setting `ui.theme` (`set ui.theme <theme> --user <itself>`, UI-08), and comes with the session. The app puts it on <html> as `data-bs-theme`,
 // which the stylesheet follows (build/styles.ts); without a choice the attribute is absent and the device decides.
-import { useMutation, useQueryCache } from "@pinia/colada";
+import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
 import { useStorage } from "@vueuse/core";
-import { editPreference, keys, type Session } from "../api/generated";
+import { keys, type Session, set, setRead } from "../api/generated";
 import { LAST_THEME } from "../last-theme";
 import { problem, useFeedback } from "./feedback";
 import { readAgain } from "./polling";
-import type { UseTexts } from "./session";
+import { sessionQuery, type UseTexts } from "./session";
 import { tellTabs } from "./tabs";
 
 export type Theme = Session["account"]["theme"];
@@ -48,16 +48,22 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
 
 /**
  * Stores the account's choice and says so when that fails; the page follows once the session says so. App.vue holds
- * the one choice, for the theme switch and the command palette alike.
+ * the one choice, for the theme switch and the command palette alike. A change names the version of the settings
+ * (`If-Match`), read right before, since the switch shows no form that read it.
  */
 export function useThemeChoice(t: UseTexts["t"]) {
   const cache = useQueryCache();
   const feedback = useFeedback();
+  const session = useQuery(sessionQuery);
   const mutation = useMutation({
-    mutation: (theme: Theme) => editPreference({ theme }),
-    onSuccess: async (report) => {
-      applyTheme(report.theme);
-      await readAgain(cache, keys.session());
+    mutation: async (theme: Theme) => {
+      const own = { key: "ui.theme", user: session.data.value?.account.name };
+      const { version } = await setRead(own);
+      return set({ ...own, value: theme }, { ifMatch: version });
+    },
+    onSuccess: async (_, theme) => {
+      applyTheme(theme);
+      await readAgain(cache, keys.session(), ["api", "set_read"]);
       tellTabs({ kind: "preferences" });
     },
   });

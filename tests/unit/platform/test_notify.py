@@ -137,6 +137,7 @@ def test_apprise_delivers_to_a_real_service(tmp_path: Path) -> None:
         assert send("myprog: backup_failed", "The backup b failed: full.")
     finally:
         server.shutdown()
+        server.server_close()
     assert received[0]["title"] == "myprog: backup_failed"
     assert received[0]["message"] == "The backup b failed: full."
     assert not apprise_sender(["json://127.0.0.1:9/closed"], timeout=1)("t", "b")

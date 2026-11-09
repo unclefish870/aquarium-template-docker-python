@@ -208,7 +208,7 @@ describe("the audit log", () => {
           {
             subject: "schedule nightly command",
             before: "dump",
-            after: `clean ${"/storage/x".repeat(8)}`,
+            after: `clean ${"/data/x".repeat(8)}`,
           },
         ],
       },

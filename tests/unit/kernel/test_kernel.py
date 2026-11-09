@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.kernel import errors
-from app.kernel.errors import AppError, PathNotAllowedError, ToolExecutionError
+from app.kernel.errors import AppError, ToolExecutionError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.settings import ExternalPath
@@ -13,7 +13,7 @@ from app.kernel.settings import ExternalPath
 
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
-    for name in ("data", "storage", "photos", "inbox", "outside"):
+    for name in ("config", "data", "photos", "inbox", "outside"):
         (tmp_path / name).mkdir()
     external = {
         "photos": ExternalPath(tmp_path / "photos", read_only=True, purpose="photos"),
@@ -21,8 +21,8 @@ def paths(tmp_path: Path) -> AppPaths:
     }
     return AppPaths(
         Path("/app"),
+        tmp_path / "config",
         tmp_path / "data",
-        tmp_path / "storage",
         Path("/run/secrets"),
         external,
     )
@@ -30,83 +30,25 @@ def paths(tmp_path: Path) -> AppPaths:
 
 def test_container_paths_are_fixed() -> None:
     paths = AppPaths.container()
-    assert (paths.program, paths.data, paths.storage, paths.secrets) == (
+    assert (paths.program, paths.config, paths.data, paths.secrets) == (
         Path("/app"),
+        Path("/config"),
         Path("/data"),
-        Path("/storage"),
         Path("/run/secrets"),
     )
-    assert paths.backups == Path("/storage/backups")
-    assert paths.storage_record == Path("/data/storage.id")
-    assert paths.config == Path("/app/config")
+    assert paths.backups == Path("/data/backups")
+    assert paths.data_record == Path("/config/data.id")
+    assert paths.shipped_config == Path("/app/config")
     assert paths.settings_definition == Path("/app/config/settings/settings.xml")
     assert paths.settings_schema == Path("/app/config/settings/settings.xsd")
-    assert paths.logs == Path("/data/logs")
+    assert paths.logs == Path("/config/logs")
     assert dict(paths.external) == {}
 
 
 def test_with_external_keeps_the_fixed_paths(paths: AppPaths) -> None:
     other = AppPaths.container().with_external(paths.external)
-    assert other.data == Path("/data")
+    assert other.config == Path("/config")
     assert other.external == paths.external
-
-
-def test_allowed_roots_for_reading_include_read_only_folders(
-    paths: AppPaths, tmp_path: Path
-) -> None:
-    assert paths.allowed_roots(writable=False) == (
-        tmp_path / "data",
-        tmp_path / "storage",
-        tmp_path / "photos",
-        tmp_path / "inbox",
-    )
-
-
-def test_working_data_is_written_only_outside_the_program(paths: AppPaths, tmp_path: Path) -> None:
-    # Never to /data or the backups, and never to read-only folders (DAT-01, SEC-03).
-    assert paths.allowed_roots(writable=True) == (tmp_path / "storage", tmp_path / "inbox")
-    with pytest.raises(PathNotAllowedError):
-        paths.resolve_allowed(tmp_path / "data" / "note.txt", writable=True)
-
-
-def test_the_backup_folder_is_readable_but_not_writable(paths: AppPaths, tmp_path: Path) -> None:
-    backup = tmp_path / "storage" / "backups" / "x"
-    assert paths.resolve_allowed(backup, writable=False) == backup
-    with pytest.raises(PathNotAllowedError) as raised:
-        paths.resolve_allowed(backup, writable=True)
-    assert raised.value.message_key == "path_not_allowed"
-    files = tmp_path / "storage" / "files" / "x"
-    assert paths.resolve_allowed(files, writable=True) == files
-
-
-def test_a_path_below_a_root_is_resolved(paths: AppPaths, tmp_path: Path) -> None:
-    assert paths.resolve_allowed(tmp_path / "data" / "x" / ".." / "y") == tmp_path / "data" / "y"
-
-
-def test_a_root_itself_is_allowed(paths: AppPaths, tmp_path: Path) -> None:
-    assert paths.resolve_allowed(tmp_path / "photos") == tmp_path / "photos"
-
-
-@pytest.mark.parametrize("path", ["relative/file", "/etc/passwd", "{root}/data/../outside/file"])
-def test_paths_outside_the_roots_are_not_allowed(
-    paths: AppPaths, tmp_path: Path, path: str
-) -> None:
-    with pytest.raises(PathNotAllowedError) as raised:
-        paths.resolve_allowed(Path(path.format(root=tmp_path)))
-    assert raised.value.message_key == "path_not_allowed"
-    assert raised.value.params == {"path": path.format(root=tmp_path)}
-
-
-def test_a_symbolic_link_out_of_a_root_is_not_allowed(paths: AppPaths, tmp_path: Path) -> None:
-    (tmp_path / "data" / "link").symlink_to(tmp_path / "outside")
-    with pytest.raises(PathNotAllowedError):
-        paths.resolve_allowed(tmp_path / "data" / "link" / "file")
-
-
-def test_writing_into_a_read_only_folder_is_not_allowed(paths: AppPaths, tmp_path: Path) -> None:
-    assert paths.resolve_allowed(tmp_path / "photos" / "a.jpg") == tmp_path / "photos" / "a.jpg"
-    with pytest.raises(PathNotAllowedError):
-        paths.resolve_allowed(tmp_path / "photos" / "a.jpg", writable=True)
 
 
 @pytest.mark.parametrize(

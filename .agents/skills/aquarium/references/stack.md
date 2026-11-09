@@ -55,8 +55,8 @@ a visible part a section in the workbench (UI-12).
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | building block `parallel` |
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
-| Internal data | SQLite (`program.sqlite`) through Django's ORM, migrations per app (DAT-04, DAT-14) | the program's own information first in the database | base |
-| Caches | Django's cache framework: `LocMemCache` per process, a SQLite file in `/tmp` per container, JSON files in `/data/cache` (DAT-18) | copies only, never pickled; kept current by versions | base |
+| Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM, migrations per app (DAT-04, DAT-14) | the program's own information first in the database | base |
+| Caches | Django's cache framework: `LocMemCache` per process, a SQLite file in `/tmp` per container, JSON files in `/config/cache` (DAT-18) | copies only, never pickled; kept current by versions | base |
 | Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | building block `tinydb` |
 | Reference data | reference database from CSV seeds (DAT-09) | – | building block `reference-db` |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |
@@ -79,6 +79,7 @@ a visible part a section in the workbench (UI-12).
 | Layout | Tabler's vertical sidebar, header, page header and body and footer as the app's frame (`frontend/src/app/frame/`); every view starts with `PageHeader` | no other of Tabler's layouts | base |
 | Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free licence, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
 | Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | own components only where neither has one | base |
+| Upload and download | the module `transfer` on the server: uploads in pieces after the tus protocol, downloads as streams with `Range`, each for a purpose a module registers (DAT-01); `tus-js-client` only in `frontend/src/transfer/upload.ts`, with `UploadZone` and `DownloadButton` | every file the browser sends or receives, also a small one; never `request.FILES`, `FileResponse` or `StreamingHttpResponse` outside `entrypoints/web/transfer.py` (structural tests) | base |
 | Server state | Pinia Colada over the generated client (UI-08) | no hand-written `fetch`, no axios | base |
 | Forms | own `useForm` with Zod 4, schemas generated from the catalog (UI-08) | the server stays authoritative | base |
 | Data tables | TanStack Table | every interactive table; plain display stays `<table>` | base |
@@ -92,7 +93,7 @@ a visible part a section in the workbench (UI-12).
 | Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
 | Keyboard navigation | command palette (Ctrl+K) from the views of the router, the catalog's commands they offer and the frame's actions, filtered by permission; shortcuts registered in one place, help with `?` | a command with arguments opens its view, the palette never runs it | base |
-| Theme | light, dark or system per account, stored on the server (`edit preference`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
+| Theme | light, dark or system per account, stored on the server (`set ui.theme … --user`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
 | Connection and new versions | the notice "no connection, reconnecting" while `/health` does not answer, and "new version, reload" when the session reports another version | never an automatic reload | base |
 | Tabs in step | a `BroadcastChannel` between the app's tabs of one browser (UI-05) | signing out and a changed preference reach the other tabs at once; a browser without it keeps the poll | base |
 | Loading state | skeletons: `SkeletonLines` on Bootstrap's placeholders | no spinners for page content | base |

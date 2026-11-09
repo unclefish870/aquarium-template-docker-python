@@ -52,7 +52,7 @@ def _app(calls: list[str]) -> Application:
 
     def health() -> HealthReport:
         calls.append("health")
-        return HealthReport((CheckResult("data_volume", healthy=True),))
+        return HealthReport((CheckResult("config_volume", healthy=True),))
 
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
@@ -84,14 +84,14 @@ def _shell(lines: str) -> tuple[int, str, str, list[str]]:
 
 def test_an_import_names_every_change_and_every_value_left_out() -> None:
     report = SettingsImport(
-        Path("/storage/exports/nas.xml"),
+        Path("/data/exports/nas.xml"),
         2,
         (ChangedValue(StoredValue("role", "user", "ui.theme", "dark"), "system"),),
         (SkippedValue(StoredValue("user", "ada", "ui.language", "de"), "account_unknown"),),
         changed=False,
     )
     assert render.render_import(report, T) == [
-        "Would take over 2 values from /storage/exports/nas.xml.",
+        "Would take over 2 values from /data/exports/nas.xml.",
         "  role user ui.theme: system → dark",
         "  left out: user ada ui.language (account_unknown)",
     ]
@@ -233,23 +233,26 @@ def test_status_lists_the_volumes() -> None:
         "en",
         log_files=True,
         volumes=(
-            VolumeStatus("data", Path("/data"), 2_500_000, writable=True),
-            VolumeStatus("storage", Path("/storage"), None, writable=False),
+            VolumeStatus("config", Path("/config"), 2_500_000, writable=True),
+            VolumeStatus("data", Path("/data"), None, writable=False),
         ),
         same_device=True,
         server=SERVING,
-        data=(DataPart("program.sqlite", 2_000_000), DataPart("logs", 500_000)),
+        data=(DataPart("core.sqlite", 2_000_000), DataPart("logs", 500_000)),
         last_day=BUSY_DAY,
+        backup_key="3f2a 91bc",
     )
     assert render.render_status(report, T) == [
         "myprog 1.2.3",
         "Python 3.14.8 on aarch64",
         "Language: en",
-        "Log files: on (/data/logs)",
-        "Volume data at /data: 2.5 MB free, writable",
-        "Volume storage at /storage: ? free, NOT writable",
-        "Warning: /storage is on the same disk as /data; a failing disk takes the backups with it.",
-        "/data holds 2.5 MB: program.sqlite 2.0 MB, logs 500.0 KB",
+        "Log files: on (/config/logs)",
+        "Volume config at /config: 2.5 MB free, writable",
+        "Volume data at /data: ? free, NOT writable",
+        "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
+        "Backup signing key: 3f2a 91bc (note it down: after the loss of /config a restore asks "
+        "for it)",
+        "/config holds 2.5 MB: core.sqlite 2.0 MB, logs 500.0 KB",
         "Cores: 3 (CPU quota: 250000 100000)",
         "Web: 2 of 3 workers, up to 32 threads each, 41 threads now",
         "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5 %",
@@ -271,7 +274,7 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
         memory_used=None,
     )
     report = StatusReport(
-        "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), QUIET_DAY
+        "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), QUIET_DAY, None
     )
     assert render.render_status(report, T)[-4:] == [
         "Cores: 3 (CPU quota: none)",

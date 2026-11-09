@@ -72,7 +72,8 @@ def test_a_schedule_takes_a_command_line_and_short_forms(cli: Cli) -> None:
 def test_a_schedule_of_a_deleting_command_asks_first_with_its_dry_run(
     cli: Cli, paths: AppPaths
 ) -> None:
-    folder = paths.data / "photos"
+    assert cli("status").code == ExitCode.SUCCESS  # the first start sets up the empty data volume
+    folder = paths.data / "files" / "photos"
     folder.mkdir(parents=True)
     (folder / "a.jpg").write_bytes(b"a")
     line = f"run checksum {folder}"
@@ -91,7 +92,7 @@ def test_a_schedule_of_a_deleting_command_asks_first_with_its_dry_run(
 
 
 def test_run_schedule_queues_a_run_and_dir_job_shows_the_history(cli: Cli) -> None:
-    cli("status")  # migrates the program database
+    cli("status")  # migrates the core database
     assert cli("new", "schedule", "nightly", "@daily", "--command", "dump").code == 0
     run = cli("run", "schedule", "nightly", "--json")
     assert run.code == ExitCode.SUCCESS, run.stderr

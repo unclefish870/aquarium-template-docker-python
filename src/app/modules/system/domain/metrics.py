@@ -11,7 +11,7 @@ type MetricName = Literal["request", "sqlite_wait", "web_vital"]
 
 @dataclass(frozen=True, slots=True)
 class MetricSeries:
-    """One counted series, summed over every process since the program database began.
+    """One counted series, summed over every process since the core database began.
 
     Attributes:
         name: What it counts.

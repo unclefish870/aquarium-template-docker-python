@@ -1,4 +1,4 @@
-"""Adapter: the data volume, as a backup copies it and a restore replaces it (BAK-02, BAK-04)."""
+"""Adapter: the config volume, as a backup copies it and a restore replaces it (BAK-02, BAK-04)."""
 
 import contextlib
 import hashlib
@@ -7,6 +7,7 @@ import os
 import secrets
 import shutil
 import sqlite3
+import stat
 import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -17,12 +18,28 @@ from app.kernel.errors import AdapterError
 from app.modules.backup.application.ports.backup_ports import Snapshot
 from app.modules.backup.domain.archive import ManifestFile
 from app.platform import locks
-from app.platform.files import parse_json, write_atomic
+from app.platform.config_files import ConfigFiles
+from app.platform.files import parse_json
 
-# Never backed up or replaced: lock files belong to the running processes, the file cache holds
-# nothing that cannot be computed again (DAT-14).
-_ALWAYS_EXCLUDED = frozenset({"locks", "cache"})
+# Never backed up or replaced: lock files belong to the running processes (`serve` holds
+# .instance.lock), the file cache holds nothing that cannot be computed again (DAT-14).
+# The outbox and inbox hold archives on their way; a backup of them would hold itself. The
+# update's folders belong to an update of this installation: restored, `update/` would put its
+# old copies over the restored databases at the next start (platform/update.py).
+ALWAYS_EXCLUDED = frozenset(
+    {
+        ".instance.lock",
+        "locks",
+        "cache",
+        "outbox",
+        "inbox",
+        "update",
+        "update.partial",
+        "update.failed",
+    }
+)
 _RESTORE_PREFIX = ".restore-"
+_JOURNAL = f"{_RESTORE_PREFIX}journal"
 _STAGING_PREFIX = ".staging-"
 # SQLite's own files beside a database; the snapshot of the database contains their content.
 _SQLITE_COMPANIONS = ("-wal", "-shm", "-journal")
@@ -34,29 +51,31 @@ _STALE_SECONDS = 24 * 60 * 60
 
 
 class LocalData:
-    """Everything the program owns on /data, except logs, caches and temporary files.
+    """Everything the program owns on /config, except logs, caches and temporary files.
 
     Args:
-        data: The data volume.
-        staging: Where a snapshot is assembled before it is archived, on the backup volume, so
-            that the copy never fills /data.
+        config: The writer of the config volume (platform/config_files.py).
+        staging: Where a snapshot is assembled before it is archived: the outbox on /config,
+            so that a backup is made whole while /data may be away (the outbox is never backed
+            up).
         exclude: Top-level folders and files left out (`backup.exclude`).
         locks: The lock folder; a recovery runs only while nothing else uses the data.
-        kept_out: Files below /data left out of backups, such as the web interface's secret key
+        kept_out: Files below /config left out of backups, such as the web interface's secret key
             (`web.backup_key`); a restore keeps their current version.
     """
 
     def __init__(
         self,
-        data: Path,
+        config: ConfigFiles,
         staging: Path,
         exclude: tuple[str, ...],
         locks: Path,
         kept_out: tuple[str, ...] = (),
     ) -> None:
-        self._data = data
+        self._writer = config
+        self._config = config.root
         self._staging = staging
-        self._exclude = _ALWAYS_EXCLUDED | set(exclude)
+        self._exclude = ALWAYS_EXCLUDED | set(exclude)
         self._locks = locks
         self._kept_out = frozenset(kept_out)
 
@@ -68,7 +87,7 @@ class LocalData:
             folder.mkdir(parents=True)
             files, schemas = [], {}
             for path in self._files():
-                relative = path.relative_to(self._data).as_posix()
+                relative = path.relative_to(self._config).as_posix()
                 target = folder / relative
                 copied, version = _copy(path, target)
                 if not copied:
@@ -78,7 +97,7 @@ class LocalData:
                 files.append(ManifestFile(relative, target.stat().st_size, _sha256(target)))
             yield Snapshot(folder, tuple(files), schemas)
         except OSError as error:
-            path = error.filename or self._data
+            path = error.filename or self._config
             raise AdapterError("backup_unreadable", path=str(path)) from error
         finally:
             shutil.rmtree(folder, ignore_errors=True)
@@ -90,17 +109,17 @@ class LocalData:
 
     def current(self) -> tuple[str, ...]:
         """Returns the files a restore replaces or removes."""
-        return tuple(path.relative_to(self._data).as_posix() for path in self._files())
+        return tuple(path.relative_to(self._config).as_posix() for path in self._files())
 
     @contextmanager
     def staging(self) -> Iterator[Path]:
-        """An empty folder on /data to restore into, so that the switch is a rename."""
-        folder = self._data / f"{_RESTORE_PREFIX}{secrets.token_hex(4)}"
-        folder.mkdir()
+        """An empty folder on /config to restore into, so that the switch is a rename."""
+        name = f"{_RESTORE_PREFIX}{secrets.token_hex(4)}"
+        folder = self._writer.make_folder(name)
         try:
             yield folder
         finally:
-            shutil.rmtree(folder, ignore_errors=True)
+            self._writer.remove_tree(name)
 
     def replace(self, folder: Path) -> None:
         """Moves the current entries aside and the restored ones in, with a journal.
@@ -112,36 +131,37 @@ class LocalData:
         Raises:
             AdapterError: A step failed; the data is as before, or the next start puts it back.
         """
+        files = self._writer
         for relative in sorted(self._kept_out):  # not in the backup: the current one stays
-            current, restored = self._data / relative, folder / relative
+            current, restored = self._config / relative, folder / relative
             if current.is_file() and not restored.exists():
-                restored.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(current, restored)
-        aside = self._data / f"{_RESTORE_PREFIX}old-{secrets.token_hex(4)}"
+                mode = stat.S_IMODE(current.stat().st_mode)  # such as the key's 0640
+                files.copy(current, files.relative(restored), mode=mode)
+        aside = f"{_RESTORE_PREFIX}old-{secrets.token_hex(4)}"
         journal = _Journal(
-            aside.name,
+            aside,
             folder.name,
             [entry.name for entry in self._entries()],
             sorted(entry.name for entry in folder.iterdir()),
         )
         try:
-            aside.mkdir()
-            write_atomic(self._journal, journal.text().encode("utf-8"))
+            files.make_folder(aside)
+            files.write(_JOURNAL, journal.text().encode("utf-8"))
             for name in journal.old:
                 # SQLite removes a database's -wal and -shm when its last connection closes, also
                 # between the listing and here: what is gone needs no moving aside.
                 with contextlib.suppress(FileNotFoundError):
-                    (self._data / name).rename(aside / name)
+                    files.move(name, f"{aside}/{name}")
             for name in journal.new:
-                (folder / name).rename(self._data / name)
+                files.move(f"{folder.name}/{name}", name)
         except OSError as error:
             try:
                 self._roll_back(journal)
             except OSError as second:  # the journal stays; the next start finishes the roll-back
                 raise AdapterError("restore_interrupted", detail=str(second)) from error
             raise AdapterError("restore_failed", detail=str(error)) from error
-        self._journal.unlink()
-        shutil.rmtree(aside, ignore_errors=True)
+        files.remove(_JOURNAL, missing_ok=False)
+        files.remove_tree(aside)
 
     def recover(self) -> None:
         """Rolls back a switch a killed process left half done, and removes leftovers (BAK-04).
@@ -158,16 +178,16 @@ class LocalData:
                 return
             if self._journal.exists():
                 self._roll_back(_Journal.parse(self._journal.read_text(encoding="utf-8")))
-            for entry in self._data.glob(f"{_RESTORE_PREFIX}*"):
-                _remove(entry)
-            (self._locks / "maintenance").unlink(missing_ok=True)
+            for entry in self._config.glob(f"{_RESTORE_PREFIX}*"):
+                self._writer.remove_tree(entry.name)
+            self._writer.remove(self._writer.relative(self._locks / "maintenance"))
             for entry in self._stale(old):
                 _remove(entry)
 
     def _left_over(self, old: float) -> bool:
         """Whether a killed restore left anything behind."""
         return (
-            any(self._data.glob(f"{_RESTORE_PREFIX}*"))
+            any(self._config.glob(f"{_RESTORE_PREFIX}*"))
             or (self._locks / "maintenance").exists()
             or any(self._stale(old))
         )
@@ -182,26 +202,26 @@ class LocalData:
 
     @property
     def _journal(self) -> Path:
-        return self._data / f"{_RESTORE_PREFIX}journal"
+        return self._config / _JOURNAL
 
     def _roll_back(self, journal: _Journal) -> None:
         """Takes out what was moved in and puts back what was moved aside."""
-        aside, staging = self._data / journal.aside, self._data / journal.staging
+        files, aside = self._writer, self._config / journal.aside
         for name in journal.new:
             if (aside / name).exists() or name not in journal.old:
-                _remove(self._data / name)
+                files.remove_tree(name)
         for name in journal.old:
             if (aside / name).exists():
-                (aside / name).rename(self._data / name)
-        shutil.rmtree(staging, ignore_errors=True)
-        shutil.rmtree(aside, ignore_errors=True)
-        self._journal.unlink(missing_ok=True)
+                files.move(f"{journal.aside}/{name}", name)
+        files.remove_tree(journal.staging)
+        files.remove_tree(journal.aside)
+        files.remove(_JOURNAL)
 
     def _entries(self) -> list[Path]:
         """The top-level entries that belong to the backup."""
         return [
             entry
-            for entry in sorted(self._data.iterdir())
+            for entry in sorted(self._config.iterdir())
             if entry.name not in self._exclude and not entry.name.startswith(_RESTORE_PREFIX)
         ]
 
@@ -212,7 +232,7 @@ class LocalData:
             for path in candidates:
                 if (
                     _backed_up(path)
-                    and path.relative_to(self._data).as_posix() not in self._kept_out
+                    and path.relative_to(self._config).as_posix() not in self._kept_out
                 ):
                     yield path
 
@@ -246,7 +266,9 @@ def _walk(folder: Path) -> Iterator[Path]:
 
 def _backed_up(path: Path) -> bool:
     name = path.name
-    temporary = name.startswith(".") and name.endswith(".tmp")  # half-written by write_atomic
+    temporary = name.startswith(".") and name.endswith(
+        ".tmp"
+    )  # half-written (platform/config_files.py)
     companion = any(name.endswith(suffix) for suffix in _SQLITE_COMPANIONS)
     return path.is_file() and not path.is_symlink() and not temporary and not companion
 

@@ -20,7 +20,7 @@ from app.modules.backup.domain.archive import (
     Reason,
     is_version,
 )
-from app.modules.backup.domain.retention import Keep, kept
+from app.modules.backup.domain.retention import kept
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +29,16 @@ _NAME_TRIES = 10
 
 
 class CreateBackup:
-    """Backs up everything the program owns on /data into one archive in /storage/backups.
+    """Backs up everything the program owns on /config into one archive in /data/backups.
+
+    The archive is made whole on /config, then delivered; while /data cannot be reached it waits
+    there, the report says so, and the clean-up of old archives waits too.
 
     Args:
         source: The data.
         archives: The archives.
         program: Name and version, for the archive's name and manifest.
-        keep: Which older backups the clean-up keeps.
+        keep: How many of the newest backups the clean-up keeps (`backup.keep`).
         now: The current time, in UTC.
         encrypted: Whether the archives are encrypted (BAK-07).
     """
@@ -45,7 +48,7 @@ class CreateBackup:
         source: DataSource,
         archives: ArchiveStore,
         program: ProgramInfo,
-        keep: Keep,
+        keep: int,
         now: Callable[[], datetime],
         *,
         encrypted: bool = False,
@@ -86,11 +89,13 @@ class CreateBackup:
             version = self._program.version
         created, name = self._free_name(version)
         removed = tuple(old for old in self._expired(extra=(name, created)) if old not in protect)
+        count, size = self._source.size()
         if dry_run:
-            count, size = self._source.size()
             return BackupReport(name, size, count, removed, created=False)
         started = time.monotonic()
         try:
+            # The snapshot and the archive both on /config, before the archive is delivered.
+            self._archives.ensure_space(2 * size)
             with self._source.snapshot() as snapshot:
                 chosen = name
                 created, name, manifest, size = self._write(
@@ -100,8 +105,10 @@ class CreateBackup:
                     removed = tuple(
                         old for old in self._expired(extra=(name, created)) if old not in protect
                     )
-            for old in removed:
-                self._archives.delete(old)
+            delivered = self._archives.deliver(name)
+            if delivered:
+                for old in removed:
+                    self._archives.delete(old)
         except AppError as error:
             logger.error(
                 Event.BACKUP_FAILED,
@@ -115,11 +122,19 @@ class CreateBackup:
                 "reason": reason,
                 "files": len(manifest.files),
                 "size": size,
-                "removed": len(removed),
+                "removed": len(removed) if delivered else 0,
+                "waiting": not delivered,
                 "ms": round((time.monotonic() - started) * 1000),
             },
         )
-        return BackupReport(name, size, len(manifest.files), removed, created=True)
+        return BackupReport(
+            name,
+            size,
+            len(manifest.files),
+            removed if delivered else (),
+            created=True,
+            waiting=not delivered,
+        )
 
     def _write(
         self, snapshot: Snapshot, version: str, reason: Reason, created: datetime, name: str
@@ -174,3 +189,33 @@ class CreateBackup:
         backups = [*listed.items(), extra] if extra[0] not in listed else list(listed.items())
         stays = kept(backups, self._keep) | {extra[0]}  # even with a clock that went back
         return tuple(name for name, _ in backups if name not in stays)
+
+
+class DeliverBackups:
+    """Delivers the archives that wait on /config, then cleans up as `backup` would have.
+
+    Run by the worker in its clean-up round and at the start: a backup made while /data was away
+    reaches it without anyone's doing, and only then are the old ones beyond `backup.keep` removed.
+
+    Args:
+        archives: The archives.
+        keep: How many of the newest backups the clean-up keeps (`backup.keep`).
+        now: The current time, for what a restore left in the inbox.
+    """
+
+    def __init__(self, archives: ArchiveStore, keep: int, now: Callable[[], datetime]) -> None:
+        self._archives = archives
+        self._keep = keep
+        self._now = now
+
+    def __call__(self) -> tuple[str, ...]:
+        """Returns the archives delivered now."""
+        self._archives.tidy_inbox(self._now())
+        delivered = self._archives.deliver_waiting()
+        if delivered:
+            listed = [(b.name, b.created) for b in self._archives.list() if not b.waiting]
+            stays = kept(listed, self._keep) | set(delivered)
+            for name, _ in listed:
+                if name not in stays:
+                    self._archives.delete(name)
+        return delivered

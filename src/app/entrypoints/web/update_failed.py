@@ -2,7 +2,7 @@
 
 Without it, `serve` would end, Docker would start it again, and the update would fail again in a
 loop. Instead it keeps the port with a small server of the standard library, without Django and
-without the program database, both of which are back at the previous version: every page says
+without the core database, both of which are back at the previous version: every page says
 which version failed, that the data is unchanged, and which backup was made before. `health`
 reports the container as unhealthy until the previous version is back or the cause is fixed.
 """
@@ -61,7 +61,7 @@ def serve_update_failed(
         pass
     finally:
         server.server_close()
-        state_file.unlink(missing_ok=True)
+        state_file.unlink(missing_ok=True)  # not /config: the state file in /tmp
     return ExitCode.VERSION
 
 

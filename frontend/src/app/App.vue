@@ -106,7 +106,7 @@ const palette = ref(false);
 const help = ref(false);
 const entries = computed(() => [
   ...routeEntries(router, admin.value, t),
-  ...themeEntries(t, (chosen) => void choice.choose(chosen)),
+  ...themeEntries(t, session.data.value?.account.name ?? "", (chosen) => void choice.choose(chosen)),
 ]);
 useShortcuts({
   palette: () => {

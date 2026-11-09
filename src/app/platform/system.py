@@ -101,7 +101,7 @@ def is_writable(folder: Path) -> bool:
 
 
 def same_device(first: Path, second: Path) -> bool:
-    """Tells whether two folders are on the same file system, for example /data and /storage.
+    """Tells whether two folders are on the same file system, for example /config and /data.
 
     Args:
         first: A folder.

@@ -1,5 +1,7 @@
 """The fake and the real file store behave the same (QUA-09, example module)."""
 
+import hashlib
+import io
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -7,9 +9,11 @@ from pathlib import Path
 import pytest
 
 from app.kernel.errors import PathNotAllowedError
+from app.kernel.files import FileExistsAlreadyError
 from app.kernel.paths import AppPaths
 from app.modules.example import FileEntry, FileMissingError, FileStore
-from app.modules.example.adapters.local_files import LocalFileStore
+from app.modules.example.adapters.area_files import AreaFileStore
+from app.platform.file_arm import areas
 from fakes.files import InMemoryFileStore
 
 MOMENT = datetime(2026, 10, 22, 9, 30, tzinfo=UTC)
@@ -17,30 +21,30 @@ MOMENT = datetime(2026, 10, 22, 9, 30, tzinfo=UTC)
 
 @pytest.fixture(params=["fake", "real"])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[FileStore, Path]:
-    """A store with /storage/inbox/{a.txt (3 bytes), sub/} and a file outside the roots."""
-    storage = tmp_path / "storage"
+    """A store with /data/inbox/{a.txt (3 bytes), sub/} and a file outside the roots."""
+    data = tmp_path / "data"
     entries = [
-        FileEntry(storage, 0, MOMENT, folder=True),
-        FileEntry(storage / "inbox", 0, MOMENT, folder=True),
-        FileEntry(storage / "inbox" / "a.txt", 3, MOMENT, folder=False),
-        FileEntry(storage / "inbox" / "sub", 0, MOMENT, folder=True),
+        FileEntry(data, 0, MOMENT, folder=True),
+        FileEntry(data / "inbox", 0, MOMENT, folder=True),
+        FileEntry(data / "inbox" / "a.txt", 3, MOMENT, folder=False),
+        FileEntry(data / "inbox" / "sub", 0, MOMENT, folder=True),
     ]
     if request.param == "fake":
-        return InMemoryFileStore([storage], entries), storage
-    (storage / "inbox" / "sub").mkdir(parents=True)
-    (storage / "inbox" / "a.txt").write_bytes(b"abc")
+        return InMemoryFileStore([data], entries), data
+    (data / "inbox" / "sub").mkdir(parents=True)
+    (data / "inbox" / "a.txt").write_bytes(b"abc")
     (tmp_path / "outside.txt").write_bytes(b"x")
     for entry in entries:
         os.utime(entry.path, (MOMENT.timestamp(), MOMENT.timestamp()))
-    paths = AppPaths(Path("/app"), tmp_path / "data", storage, tmp_path / "secrets")
-    return LocalFileStore(paths), storage
+    paths = AppPaths(Path("/app"), tmp_path / "config", data, tmp_path / "secrets")
+    return AreaFileStore(areas(paths, reserve_mb=1), paths.data), data
 
 
 def test_an_entry_describes_the_file(store: tuple[FileStore, Path]) -> None:
-    files, storage = store
-    entry = files.entry(storage / "inbox" / "a.txt")
+    files, data = store
+    entry = files.entry(data / "inbox" / "a.txt")
     assert (entry.path, entry.size, entry.modified, entry.folder) == (
-        storage / "inbox" / "a.txt",
+        data / "inbox" / "a.txt",
         3,
         MOMENT,
         False,
@@ -48,50 +52,50 @@ def test_an_entry_describes_the_file(store: tuple[FileStore, Path]) -> None:
 
 
 def test_a_folder_has_size_zero(store: tuple[FileStore, Path]) -> None:
-    files, storage = store
-    entry = files.entry(storage / "inbox" / "sub")
+    files, data = store
+    entry = files.entry(data / "inbox" / "sub")
     assert (entry.size, entry.folder) == (0, True)
 
 
 def test_children_are_the_direct_entries(store: tuple[FileStore, Path]) -> None:
-    files, storage = store
-    children = files.children(storage / "inbox")
+    files, data = store
+    children = files.children(data / "inbox")
     assert sorted(child.path.name for child in children) == ["a.txt", "sub"]
 
 
 def test_an_empty_folder_has_no_children(store: tuple[FileStore, Path]) -> None:
-    files, storage = store
-    assert files.children(storage / "inbox" / "sub") == []
+    files, data = store
+    assert files.children(data / "inbox" / "sub") == []
 
 
 def test_a_path_with_dot_dot_inside_the_roots_is_resolved(store: tuple[FileStore, Path]) -> None:
-    files, storage = store
-    entry = files.entry(storage / "inbox" / "sub" / ".." / "a.txt")
-    assert (entry.path, entry.size) == (storage / "inbox" / "a.txt", 3)
+    files, data = store
+    entry = files.entry(data / "inbox" / "sub" / ".." / "a.txt")
+    assert (entry.path, entry.size) == (data / "inbox" / "a.txt", 3)
 
 
 @pytest.mark.parametrize("name", ["missing.txt", "missing/deeper"])
 def test_a_missing_entry_is_reported(store: tuple[FileStore, Path], name: str) -> None:
-    files, storage = store
+    files, data = store
     with pytest.raises(FileMissingError) as raised:
-        files.entry(storage / "inbox" / name)
-    assert raised.value.params == {"path": str(storage / "inbox" / name)}
+        files.entry(data / "inbox" / name)
+    assert raised.value.params == {"path": str(data / "inbox" / name)}
 
 
 @pytest.mark.parametrize("name", ["missing", "a.txt"])
 def test_children_of_no_folder_are_reported(store: tuple[FileStore, Path], name: str) -> None:
-    files, storage = store
+    files, data = store
     with pytest.raises(FileMissingError) as raised:
-        files.children(storage / "inbox" / name)
+        files.children(data / "inbox" / name)
     assert raised.value.message_key == "folder_missing"
 
 
 @pytest.mark.parametrize(
-    "path", ["{tmp}/outside.txt", "{storage}/../outside.txt", "relative.txt", "/etc"]
+    "path", ["{tmp}/outside.txt", "{data}/../outside.txt", "relative.txt", "/etc"]
 )
 def test_paths_outside_the_roots_are_not_allowed(store: tuple[FileStore, Path], path: str) -> None:
-    files, storage = store
-    target = Path(path.format(tmp=storage.parent, storage=storage))
+    files, data = store
+    target = Path(path.format(tmp=data.parent, data=data))
     with pytest.raises(PathNotAllowedError):
         files.entry(target)
     with pytest.raises(PathNotAllowedError):
@@ -103,21 +107,50 @@ def test_paths_outside_the_roots_are_not_allowed(store: tuple[FileStore, Path], 
 
 
 def test_files_below_are_every_file_in_order(store: tuple[FileStore, Path]) -> None:
-    files, storage = store
-    files.write_text(storage / "inbox" / "sub" / "b.txt", "b")
-    assert list(files.files_below(storage / "inbox")) == [
-        storage / "inbox" / "a.txt",
-        storage / "inbox" / "sub" / "b.txt",
+    files, data = store
+    files.write_text(data / "inbox" / "sub" / "b.txt", "b")
+    assert list(files.files_below(data / "inbox")) == [
+        data / "inbox" / "a.txt",
+        data / "inbox" / "sub" / "b.txt",
     ]
     with pytest.raises(FileMissingError):
-        list(files.files_below(storage / "inbox" / "a.txt"))
+        list(files.files_below(data / "inbox" / "a.txt"))
 
 
 def test_a_written_text_reads_back(store: tuple[FileStore, Path]) -> None:
-    files, storage = store
-    target = storage / "inbox" / "a.txt.sha256"
+    files, data = store
+    target = data / "inbox" / "a.txt.sha256"
     assert files.read_text(target) is None
     files.write_text(target, "Grüße\n")
     assert files.read_text(target) == "Grüße\n"
     files.write_text(target, "neu\n")
     assert files.read_text(target) == "neu\n"
+
+
+def test_a_saved_file_reads_back_from_any_byte(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    target = data / "inbox" / "upload.bin"
+    saved = files.save(target, io.BytesIO(b"0123456789"), 10)
+    assert (saved.entry.path, saved.entry.size, saved.entry.folder) == (target, 10, False)
+    assert saved.sha256 == hashlib.sha256(b"0123456789").hexdigest()
+    with files.reading(target, 4) as stream:
+        assert stream.read() == b"456789"
+    assert files.entry(target).size == 10
+
+
+def test_save_never_replaces_a_file(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    with pytest.raises(FileExistsAlreadyError):
+        files.save(data / "inbox" / "a.txt", io.BytesIO(b"new"), 3)
+    with pytest.raises(PathNotAllowedError):
+        files.save(data.parent / "outside.bin", io.BytesIO(b"x"), 1)
+
+
+def test_only_files_open(store: tuple[FileStore, Path]) -> None:
+    files, data = store
+    with pytest.raises(FileMissingError), files.reading(data / "inbox" / "sub", 0):
+        pass
+    with pytest.raises(FileMissingError), files.reading(data / "inbox" / "missing", 0):
+        pass
+    with pytest.raises(PathNotAllowedError), files.reading(data.parent / "outside.txt", 0):
+        pass

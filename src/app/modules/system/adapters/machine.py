@@ -2,15 +2,18 @@
 
 import http.client
 import os
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from http import HTTPStatus
 from pathlib import Path
 
+from app.kernel.files import FileArea
 from app.modules.system.adapters.django_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
 from app.platform import capacity, system
+from app.platform.data_volume import is_in_place
 from app.platform.serve_state import read_state
-from app.platform.storage import is_in_place
 
 
 class LocalVolumes:
@@ -89,8 +92,27 @@ class ServeStateServer:
         )
 
 
+class AreaProbe:
+    """Healthy while an area of the file arm can be reached; reads only (DAT-01).
+
+    For the external paths: shown by `health` and `/health`, but optional, so that a share that is
+    away does not make the program sick (CheckHealth's `optional`).
+
+    Args:
+        area: The area, such as `external:photos`.
+    """
+
+    def __init__(self, area: FileArea) -> None:
+        self.name = area.name
+        self._area = area
+
+    def healthy(self) -> bool:
+        """Opens the area's folder."""
+        return self._area.healthy()
+
+
 class WritableFolderProbe:
-    """Healthy while the program can write in a folder, for example the data volume.
+    """Healthy while the program can write in a folder, for example the config volume.
 
     Args:
         name: The name of the check.
@@ -106,34 +128,34 @@ class WritableFolderProbe:
         return system.is_writable(self._folder)
 
 
-class StorageProbe:
-    """Healthy while the storage the data belongs to is mounted; reads only (CTR-13).
+class DataVolumeProbe:
+    """Healthy while the data volume of the config volume is mounted; reads only (CTR-13).
 
     A NAS share that drops while the program runs leaves an empty folder: its markers are gone,
     and the next backup would fail. The probe reads the markers instead of writing a file, so that
     the health check does not write to the NAS every half minute.
 
     Args:
-        storage: The storage, `/storage`.
-        record: The file in `/data` that names the storage the data belongs to.
+        data: The data volume, `/data`.
+        record: The file in `/config` that names the data volume the config volume belongs to.
     """
 
-    name = "storage"
+    name = "data_volume"
 
-    def __init__(self, storage: Path, record: Path) -> None:
-        self._storage = storage
+    def __init__(self, data: Path, record: Path) -> None:
+        self._data = data
         self._record = record
 
     def healthy(self) -> bool:
-        """Reads the markers of the storage and of `backups/`."""
-        return is_in_place(self._storage, self._record)
+        """Reads the markers of the data volume and of `backups/`."""
+        return is_in_place(self._data, self._record)
 
 
 class SettingsProbe:
     """Healthy while the stored settings can be read; reads only, never creates anything.
 
     Args:
-        database: The program database, which holds them (FMT-07).
+        database: The core database, which holds them (FMT-07).
     """
 
     name = "settings"
@@ -144,6 +166,31 @@ class SettingsProbe:
     def healthy(self) -> bool:
         """Reads their version; without a database yet it is healthy, the next start makes it."""
         return not self._database.exists() or peek_system_values(self._database)[0] >= 0
+
+
+class DatabaseProbe:
+    """Healthy while a database can be read; reads only, never creates anything.
+
+    Args:
+        name: The name of the check.
+        database: The database file, such as the program database (DAT-03).
+    """
+
+    def __init__(self, name: str, database: Path) -> None:
+        self.name = name
+        self._database = database
+
+    def healthy(self) -> bool:
+        """Reads its schema; without a database yet it is healthy, the next start makes it."""
+        if not self._database.exists():
+            return True
+        try:
+            uri = f"{self._database.as_uri()}?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True)) as connection:
+                connection.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+        except sqlite3.Error:
+            return False
+        return True
 
 
 class ServeProbe:

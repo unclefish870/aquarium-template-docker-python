@@ -1,4 +1,4 @@
-"""The account model (UI-04), in the program's database.
+"""The account model (UI-04), in the core database.
 
 The accounts are a model of the program's own from the start, as Django recommends: fields a
 program needs per account (FMT-13) are added here with a migration.

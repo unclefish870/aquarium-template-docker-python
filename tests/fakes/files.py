@@ -1,12 +1,17 @@
 """Fake file store of the example module (QUA-09); the contract tests keep it honest."""
 
+import hashlib
+import io
 import os
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import BinaryIO
 
 from app.kernel.errors import PathNotAllowedError
-from app.modules.example import FileEntry, FileMissingError
+from app.kernel.files import FileExistsAlreadyError
+from app.modules.example import FileEntry, FileMissingError, SavedFile
 
 
 class InMemoryFileStore:
@@ -21,6 +26,7 @@ class InMemoryFileStore:
         self._roots = tuple(roots)
         self._entries = {entry.path: entry for entry in entries}
         self.texts: dict[Path, str] = {}
+        self.contents: dict[Path, bytes] = {}
 
     def entry(self, path: Path) -> FileEntry:
         resolved = self._resolve(path)
@@ -52,6 +58,26 @@ class InMemoryFileStore:
         self._entries[resolved] = replace(
             template, path=resolved, size=len(text.encode()), folder=False
         )
+
+    def save(self, path: Path, content: BinaryIO, size: int) -> SavedFile:  # noqa: ARG002
+        resolved = self._resolve(path)
+        if resolved in self._entries:
+            raise FileExistsAlreadyError("file_exists", path=str(path))
+        data = content.read()
+        self.contents[resolved] = data
+        template = next(iter(self._entries.values()))
+        entry = replace(template, path=resolved, size=len(data), folder=False)
+        self._entries[resolved] = entry
+        return SavedFile(entry, hashlib.sha256(data).hexdigest())
+
+    @contextmanager
+    def reading(self, path: Path, start: int) -> Iterator[BinaryIO]:
+        entry = self.entry(path)
+        if entry.folder:
+            raise FileMissingError("file_missing", path=str(path))
+        stream = io.BytesIO(self.contents.get(entry.path, b"\0" * entry.size))
+        stream.seek(start)
+        yield stream
 
     def _resolve(self, path: Path) -> Path:
         """Resolves `..` lexically; the fake has no symbolic links."""

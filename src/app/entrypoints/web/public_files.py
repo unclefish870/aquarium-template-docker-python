@@ -34,7 +34,7 @@ def cached_file(request: HttpRequest, content: bytes, content_type: str) -> Http
 @require_safe
 def icon(request: HttpRequest) -> HttpResponseBase:
     """`config/frontend/icon.svg`, the icon of the browser's tab on every page."""
-    path = site(request).app.paths.config / ICON
+    path = site(request).app.paths.shipped_config / ICON
     return cached_file(request, path.read_bytes(), "image/svg+xml")
 
 
@@ -99,7 +99,7 @@ def app_icon(request: HttpRequest, name: str) -> HttpResponseBase:
     """One of the PNG icons, `/app-icons/<name>`."""
     if name not in {TOUCH_ICON, *(file for file, _, _ in MANIFEST_ICONS)}:
         raise Http404
-    path = site(request).app.paths.config / APP_ICONS / name
+    path = site(request).app.paths.shipped_config / APP_ICONS / name
     return cached_file(request, path.read_bytes(), "image/png")
 
 

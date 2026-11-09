@@ -22,6 +22,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures.thread import WorkerContext
 from contextlib import contextmanager
 from typing import Literal, cast
 
@@ -183,7 +184,7 @@ def _pool[T, R](
     stop, DAT-10), logs through this process (LOG-07) and runs `initialize`.
     """
     if kind == "thread":
-        with ThreadPoolExecutor(count) as executor:
+        with _ProgramThreads(count) as executor:
             yield executor, _in_unit(function)
         return
     context = multiprocessing.get_context("forkserver")
@@ -246,11 +247,30 @@ class _EventQueueHandler(logging.handlers.QueueHandler):
         return copy
 
 
+class _ClosingContext(WorkerContext):
+    """A pool thread's context: when the thread ends, its connections close (kernel/threads.py)."""
+
+    def finalize(self) -> None:
+        """Runs in the pool thread itself, as its last step."""
+        threads.ending()
+
+
+class _ProgramThreads(ThreadPoolExecutor):
+    """A thread pool whose threads close their connections like a `ProgramThread`."""
+
+    @classmethod
+    def prepare_context(  # type: ignore[override]  # one signature for both overloads
+        cls, initializer: Callable[..., object] | None, initargs: tuple[object, ...]
+    ) -> tuple[Callable[[], WorkerContext], Callable[..., object]]:
+        """The thread's context closes its connections when the thread ends."""
+        return _ClosingContext.prepare(initializer, initargs)  # type: ignore[arg-type]
+
+
 def _in_unit[T, R](function: Callable[[T], R]) -> Callable[[T], R]:
     """Each item is a unit of work of its pool thread (DAT-14, kernel/threads.py).
 
-    A connection to a file a restore replaced is opened anew before the item; a pool thread is
-    no `ProgramThread`, its connections close when the thread ends.
+    A connection to a file a restore replaced is opened anew before the item; the pool closes
+    its threads' connections when they end (`_ProgramThreads`).
     """
 
     def item(value: T) -> R:

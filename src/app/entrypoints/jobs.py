@@ -52,7 +52,7 @@ class JobQueue:
         executor: Builds an executor whose job processes log to the console at this level, `None`
             for `log.level`: the worker process's, or the CLI's own.
         instance_lock: Held while `serve` runs, and with it the worker process.
-        ready: Tells whether the program database is at the program's version, so that a command
+        ready: Tells whether the core database is at the program's version, so that a command
             that works on data of any version can go through the queue (DAT-04).
         interruption: Ctrl+C while the CLI waits.
         read_output: Reads a job's output for its account or an administrator (the API).
@@ -107,7 +107,7 @@ class JobQueue:
         """Whether the command goes through the queue now.
 
         A command that works on data of any version (`prepares_data` off: backup, verify,
-        restore) runs at once in the CLI while the program database is not at the program's
+        restore) runs at once in the CLI while the core database is not at the program's
         version, so that a roll-back after a failed update always works.
         """
         return command.prepares_data or self.ready()
@@ -127,7 +127,7 @@ def run_job(app: Application, number: int) -> ExitCode:
         The command's exit code.
     """
     queue = app.queue
-    if queue is None:  # the program database is not prepared; the executor never does this
+    if queue is None:  # the core database is not prepared; the executor never does this
         raise RuntimeError(f"job {number} needs the queue of a prepared program")
     job = queue.store.get(number)
     if job is None or job.state is not JobState.RUNNING:

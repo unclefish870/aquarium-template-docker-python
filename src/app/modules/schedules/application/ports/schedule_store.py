@@ -1,4 +1,4 @@
-"""Port to the stored schedules (DAT-16): a table in the program database."""
+"""Port to the stored schedules (DAT-16): a table in the core database."""
 
 from datetime import datetime
 from typing import Protocol

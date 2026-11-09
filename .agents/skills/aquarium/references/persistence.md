@@ -12,18 +12,18 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 **Rule.** The line between the two is fixed:
 
-| Inside (`/data`, local, only the program itself) | Always outside |
+| Inside (`/config`, local, only the program itself) | Always outside |
 | --- | --- |
 | accounts, sessions, sign-in protection, settings of the program and of its users, the queue, schedules, job history (status, duration, exit code), events, audit, migration state, shipped reference data, every piece of information the code needs at runtime (DAT-15), and what can be derived again at any time (cache, search index, thumbnails) | everything the user enters (records, texts, notes), uploads or loads from elsewhere, and everything the program produces (reports, exports, result files of jobs) |
 
-Job status is inside, the job's result outside. "Outside" means outside the container and outside `/data`, not
-necessarily a NAS or a database server: the default is `/storage` (CTR-13), a local named volume or a NAS share the
+Job status is inside, the job's result outside. "Outside" means outside the container and outside `/config`, not
+necessarily a NAS or a database server: the default is `/data` (CTR-13), a local named volume or a NAS share the
 user chooses; a program that needs a database for its working data uses an external one (DAT-13). A program without a
-database for its working data keeps them as files under `/storage`, written atomically. On `/storage` they have
-folders of their own, listed with their purpose under `storage.folders` in `app_config.yaml`: the template brings
+database for its working data keeps them as files under `/data`, written atomically. On `/data` they have
+folders of their own, listed with their purpose under `data.folders` in `app_config.yaml`: the template brings
 `files/` (the working data), `exports/` (exported settings and data) and `originals/` (DAT-12); a program adds the
 folders it needs or renames `files/`. Only `backups/` is fixed and not listed (BAK-05). The program writes only to
-`/data`, `/storage` and `/tmp`; a structural test checks that `/data` holds only the known files after
+`/config`, `/data` and `/tmp`; a structural test checks that `/config` holds only the known files after
 example data was written (QUA-13), and the review checks what a test cannot see. External services are not part of the
 template.
 
@@ -40,8 +40,8 @@ update, whether it needs it or not.
 
 ## DAT-02 Recommending where working data lives
 
-**Rule.** For the mandatory item `storage` (PLN-05) the assistant asks which working data the program processes and
-recommends where they live: files under `/storage` (a local volume or a NAS share), or, when the program needs a
+**Rule.** For the mandatory item `working_data` (PLN-05) the assistant asks which working data the program processes and
+recommends where they live: files under `/data` (a local volume or a NAS share), or, when the program needs a
 database for them, an external database, recommended PostgreSQL. The user decides. The template ships no driver; the
 agent adds the chosen one (DAT-13, STK-06). If the user chooses an external service, the assistant helps install and
 configure it; installations on the user's systems follow AUT-09. Whether the program also backs up the working data is
@@ -50,7 +50,7 @@ offered and decided by the user (BAK-08).
 **Why.** Users rarely think about where working data should live until it is too late. An active recommendation at
 planning time is cheap; moving data later is not.
 
-**Rejected alternatives.** "Wait until the user asks": by then the program stores everything in `/data`. "Ship a
+**Rejected alternatives.** "Wait until the user asks": by then the program stores everything in `/config`. "Ship a
 driver for every database": code most programs never use.
 
 **Applies when.** Planning.
@@ -63,17 +63,40 @@ driver for every database": code most programs never use.
 | | Reference data (shipped) | User data (runtime) |
 | --- | --- | --- |
 | Content | translation tables, mappings, master data | everything the program creates for the user |
-| Source in the repository | CSV seeds in `data/seed/` plus Django migrations for the schema; TinyDB seeds in TinyDB's native JSON | created on first start |
-| File | `reference.sqlite`, built; `reference.tinydb`, the seed itself | `program.sqlite` / `program.tinydb` on `/data` |
+| Source in the repository | CSV seeds in `reference/seed/` plus Django migrations for the schema; TinyDB seeds in TinyDB's native JSON | created on first start |
+| File | `reference.sqlite`, built; `reference.tinydb`, the seed itself | `core.sqlite`, `program.sqlite` / `program.tinydb` on `/config` |
 | Access | read-only (`?mode=ro`, `access_mode="r"`) | read and write |
 | On update | replaced completely | untouched, only pending migrations |
 
 The reference database is Django's read-only alias `reference`; a query that joins both attaches it (`ATTACH`,
 Spezial-SQL, DAT-14). Both kinds exist only when the data needs them.
 
-**Why.** Shipped data can be replaced by every update without touching anything the user created.
+The user data in SQLite lies in two files with a border between them:
+
+- `core.sqlite` (alias `default`) holds the frame every program has: accounts, sessions, jobs, schedules, settings,
+  the audit and the event table. Its apps are a fixed list (`CORE_LABELS`, also known to `serve` without Django); an
+  agent never adds one.
+- `program.sqlite` (alias `program`) holds the data of the program's own modules. The `AppConfig` of every such app
+  derives from `ProgramApp` (`platform/apps.py`), and the router sends its tables and migrations there. The file
+  exists even while no module keeps data in it, so that backup, restore and update never ask whether it is there.
+- No relation crosses the border: no `ForeignKey`, `OneToOneField` or `ManyToManyField` between the two. A program
+  table names an account by its name only, with an index; removing an account leaves those names, and a use case of
+  the program tidies them up where that matters.
+- No transaction spans both files. A module writes inside `program_transaction()` (`platform/orm.py`), never inside
+  `transaction.atomic()` without `using`, which would open its transaction on the core and leave the module's writes
+  without one. A use case that writes to both commits the program's data first, so that a job marked done has its
+  data. A module's adapters name their database in errors with `translated(PROGRAM)`.
+
+Structural tests hold the border (`tests/structure/test_databases.py`): every module app is in the list or a program
+app, no relation crosses, no plain `atomic()` in a program module; each check is shown to find its case.
+
+**Why.** Shipped data can be replaced by every update without touching anything the user created. The frame and the
+program's own data change at different speeds and for different reasons: kept apart, an agent who builds a module
+never touches the tables accounts, jobs and the audit depend on, and the frame's migrations never touch the program's.
 
 **Rejected alternatives.** "One database for both": every update would have to merge shipped rows into user data.
+"One file for the frame and the program's data": a module's migration or a careless relation could reach into accounts
+and jobs. "A transaction across both files": SQLite does not make one atomic across two files in WAL mode.
 
 **Applies when.** Programs with reference data or user data.
 
@@ -82,23 +105,23 @@ Spezial-SQL, DAT-14). Both kinds exist only when the data needs them.
 ## DAT-04 Migrations: Django's, backup first, automatic at start
 
 **Rule.** Schema changes are Django migrations, one series per app: each module with tables, each building block with
-tables and the platform are apps of their own, and pruning a block removes its app with its migrations (BLK-03). Every
-table lies in `/data/program.sqlite`, the reference database has its own series (DAT-09); Django records what ran in
-`django_migrations`. Pending migrations run automatically at start, one process at a time under a lock file, after a
+tables and the platform are apps of their own, and pruning a block removes its app with its migrations (BLK-03). The
+frame's tables lie in `/config/core.sqlite`, the program modules' in `/config/program.sqlite` (DAT-03), the reference
+database has its own series (DAT-09); Django records what ran in `django_migrations` of each file, and the core is
+migrated first, then the program. Pending migrations run automatically at start, one process at a time under a lock file, after a
 backup made with the backup function (BAK) when the database holds data. A database with migrations this version does
-not know comes from a newer version. Data from before the move into Django (`PRAGMA user_version` above 0, or a
-`web.sqlite`) and backups of it are refused with a clear message; they are not taken over.
+not know comes from a newer version and is refused with a clear message.
 
-The container never learns that an update comes, so the program records in `/data` the version that last started on
+The container never learns that an update comes, so the program records in `/config` the version that last started on
 the data and compares it at every start. When it differs and data is there, the program makes a backup with the reason
-`update` (named after the previous version, BAK-03), copies its databases to `/data/update.partial/` with the list of
-the databases that were there, renames that folder to `/data/update/` once every copy is complete, migrates all of
+`update` (named after the previous version, BAK-03), copies its databases to `/config/update.partial/` with the list of
+the databases that were there, renames that folder to `/config/update/` once every copy is complete, migrates all of
 them, and only then records the new version and removes the copies. When a migration fails, the copies go back and a
 database the list does not name is removed, so that the previous version finds its data unchanged; a start that finds
-`/data/update/` left by a crash puts them back first, and an `update.partial/` it only removes (the databases were not
-touched yet). One process at a time: the update lock in `/data/locks` is held from the comparison to the end of the
+`/config/update/` left by a crash puts them back first, and an `update.partial/` it only removes (the databases were not
+touched yet). One process at a time: the update lock in `/config/locks` is held from the comparison to the end of the
 update, by `serve` across its preparing child, and every other process waits for it. A version older than its data
-backs nothing up (the migration refuses it), and trying a failed update again (`/data/update.failed`) reuses its
+backs nothing up (the migration refuses it), and trying a failed update again (`/config/update.failed`) reuses its
 backup, so that a restart loop does not push the backup that holds the data out of the rotation.
 `serve` then does not end (Docker would restart it into the same failure) but answers every request with 503 and a page
 that names both versions, the backup and the advice to put the previous version back; `health` reports the failure,
@@ -116,35 +139,35 @@ migration reversible.
 **Rejected alternatives.** "Manual migration commands": users forget them, and the program then runs against an old
 schema. "Migrations without backup": a failed migration could lose data. "SQL migrations of our own with `PRAGMA
 user_version`": a second migration system beside Django's for the same file; Django's carry the models' constraints.
-"Restore the backup archive automatically after a failure": slow, and it replaces all of `/data` where the database
+"Restore the backup archive automatically after a failure": slow, and it replaces all of `/config` where the database
 copies suffice.
 
 **Applies when.** Programs with a database.
 
 ---
 
-## DAT-05 Program data lives on the local `/data` volume
+## DAT-05 Program data lives on the local `/config` volume
 
-**Rule.** All internal data lives on the volume mounted at `/data`: the databases (`program.sqlite`,
-`program.tinydb`), generated keys, the program version that last started on the data (DAT-04), the record of the
-storage (CTR-13), optional log files (`/data/logs`, LOG-08), dumps, the file cache (`/data/cache`, DAT-18) and the
-instance lock. The reference database is built into the image and read-only at `/app/data` (DAT-09). `/data` must be a local volume; the program refuses to start on a network file
-system (CTR-13). The program directory `/app` is read-only. Backups go to `/storage/backups` (BAK-05), working data
-to the other folders of `/storage` (DAT-01).
+**Rule.** All internal data lives on the volume mounted at `/config`: the databases (`core.sqlite`, `program.sqlite`,
+`program.tinydb`), generated keys, the program version that last started on it (DAT-04), the record of the
+data volume (CTR-13), optional log files (`/config/logs`, LOG-08), dumps, the file cache (`/config/cache`, DAT-18) and the
+instance lock. The reference database is built into the image and read-only at `/app/reference` (DAT-09). `/config` must be a local volume; the program refuses to start on a network file
+system (CTR-13). The program directory `/app` is read-only. Backups go to `/data/backups` (BAK-05), working data
+to the other folders of `/data` (DAT-01).
 
 **Why.** One local volume for the program's state makes backup, restore, moving and updating a container simple and
 keeps SQLite's locks reliable.
 
 **Rejected alternatives.** "Several volumes for the internal data": more to configure on every deployment target, with
-no gain for the program's own small data. "`/data` on the NAS": SQLite's locks and shared memory are not reliable there.
+no gain for the program's own small data. "`/config` on the NAS": SQLite's locks and shared memory are not reliable there.
 
 **Applies when.** Always.
 ---
 
 ## DAT-06 Dumps
 
-**Rule.** `myprog dump` writes the databases as CSV (FMT-08) to `/data/dumps/`. With `--reference` the same command
-writes the reference data back to `data/seed/` (development mode, from the repository only). Dumps and backups are
+**Rule.** `myprog dump` writes the databases as CSV (FMT-08) to `/config/dumps/`. With `--reference` the same command
+writes the reference data back to `reference/seed/` (development mode, from the repository only). Dumps and backups are
 separate: a dump is an export for people and other tools, a backup is the complete state for restoring (BAK). A dump
 leaves Django's sessions out and writes `***` for the password hashes and for the secret and the recovery codes of
 the second factor: it is meant for people and agents, never a way to the secrets (SEC-05).
@@ -189,7 +212,7 @@ memory.
 
 ## DAT-09 Seeds as CSV; the reference database is a build artifact
 
-**Rule.** The content of shipped databases is kept as CSV seeds in `data/seed/` and the schema as the Django
+**Rule.** The content of shipped databases is kept as CSV seeds in `reference/seed/` and the schema as the Django
 migrations of the app `reference`, so that every row is traceable in Git. The build creates `reference.sqlite` from them; it is never committed. Reference
 data is maintained only in development mode (directly in the database), then written back
 with `dump --reference` and committed. TinyDB seeds stay in TinyDB's native JSON format (FMT-03).
@@ -206,13 +229,13 @@ with `dump --reference` and committed. TinyDB seeds stay in TinyDB's native JSON
 
 **Rule.**
 
-- **One queue** in `program.sqlite` for every way a job starts: the CLI, the Vue app, the API, MCP and schedules. The
+- **One queue** in `core.sqlite` for every way a job starts: the CLI, the Vue app, the API, MCP and schedules. The
   worker process takes the next job atomically (`BEGIN IMMEDIATE` and `UPDATE … RETURNING`); `QueueStore` is a port
   with SQLite as its only adapter. Every long-running command (`queued` in the catalog) is a job in the same table,
   with its command, arguments, account, way, result or error; batch work (`run <task>`) adds its items.
 - The CLI queues and waits: it shows the result as if the command ran at once, with the same exit code; Ctrl+C stops
   the job. Without `serve` the CLI starts the job process itself. A command that works on data of any version
-  (`backup`, `verify`, `restore`) runs at once while the program database is not at the program's version (DAT-04).
+  (`backup`, `verify`, `restore`) runs at once while the core database is not at the program's version (DAT-04).
 - A restore replaces the queue with the backup's: its job is entered again, and every job the backup has as waiting
   or running is stopped, so that nothing of the backup's time runs by itself.
 - Every job runs as a **child process** of the worker process in its own process group. A time limit or a stop sends
@@ -275,7 +298,7 @@ done. "The database backend of `django-tasks-db`": a second queue in the ORM and
 asyncio is a measured exception: only if the program must hold very many concurrent network connections and a
 measurement shows threads are not enough; recorded as an ADR.
 
-Mandatory: a benchmark script in `scripts/` with realistic data volumes (`data_volume`), the result as an ADR that
+Mandatory: a benchmark script in `scripts/` with realistic amounts of data (`data_amount`), the result as an ADR that
 chooses threads or processes (`jobs.executor`). How many items run at a time is no setting: the `Controller` of
 `adaptive-concurrency` tunes it from the measured time of each item and keeps a worker only while it raises the
 throughput, between 1 and the container's cores for processes (four times as many, at most 32, for threads). One
@@ -330,7 +353,7 @@ user's own backups": many users have none.
 
 **Rule.** If working data lives in an external database (DAT-01), the template ships no driver: the agent adds it
 (STK-06), chosen by the license rules (LIC-02): for PostgreSQL, `pg8000` (BSD) is preferred; `psycopg` (LGPL) only
-after the user's decision (W3). The external database is never Django's database; Django keeps the program database
+after the user's decision (W3). The external database is never Django's database; Django keeps the core database
 (UI-04). Credentials come from Docker secrets or the environment (SEC-05), never in the log and never in the internal
 backups. At start the program retries the connection with increasing waits and a limit, and reports a clear error with
 exit code 3 if the database stays unreachable. Backing up the external data is always offered (BAK-08).
@@ -400,7 +423,7 @@ changed without a release, and every process sees the same.
 
 ## DAT-16 Schedules
 
-**Rule.** Schedules are data in `program.sqlite` (`ScheduleStore`, a port with SQLite as its only adapter), managed by
+**Rule.** Schedules are data in `core.sqlite` (`ScheduleStore`, a port with SQLite as its only adapter), managed by
 catalog commands: `dir schedule`, `new schedule`, `edit schedule`, `del schedule`, `run schedule`. Only commands marked
 `schedulable` in the catalog can be scheduled (never `serve`, `shell`, `manage`, commands with secret arguments or
 commands that act for the one who asks).
@@ -453,29 +476,29 @@ their own work.
 
 ## DAT-17 Internal data has a bound
 
-**Rule.** Nothing the program keeps for itself grows without bound. Every table of the program database and every
-entry the program creates in `/data` has a stated retention, in the tables of `docs/data.md`: a time (a setting such
+**Rule.** Nothing the program keeps for itself grows without bound. Every table of the core database and every
+entry the program creates in `/config` has a stated retention, in the tables of `docs/data.md`: a time (a setting such
 as `jobs.keep_days` or `log.events_keep_days`), a number (`dump.keep`, `log.file_count`), "with its parent" (a job's
 items, attempts, lock file and copies of the originals for `undo job`), "with the process", or bounded by its content
 (one row per command, text or schedule). A job's output goes after `jobs.output_keep_days` and with its job at the
 latest, and at most its newest 10 000 lines stay; the measured minutes of the status page keep one day (UI-13); the
 file cache keeps below `cache.files_max_mb` (DAT-18). A structural test refuses a table without one; an integration test refuses
-an entry of `/data` that is not on its list, and an entry of the list without its row in `docs/data.md`.
+an entry of `/config` that is not on its list, and an entry of the list without its row in `docs/data.md`.
 
 The clean-up runs in the worker process with its upkeep, every ten minutes, and never touches working data
-(`/storage`, the external folders, an external database; DAT-01). It removes ended jobs after their time, and
+(`/data`, the external folders, an external database; DAT-01). It removes ended jobs after their time, and
 interrupted jobs nobody continued as long after their last change (waiting and running jobs stay, and the newest job
 of all, so that no number is handed out twice), the lock files
 of removed jobs, all but the newest dumps, ended sessions, temporary files of killed processes once they are an
 hour old, and the entries of the file cache written longest ago beyond its limit. It logs what it removed
-(`data_pruned`). `status` and `/metrics` show what each entry of `/data` takes.
+(`data_pruned`). `status` and `/metrics` show what each entry of `/config` takes.
 
 **Why.** A program that runs for months on a NAS must not fill its volume with its own leftovers, unnoticed. A rule
 per table and per file decided when it is added is cheaper than a clean-up added after the disk is full.
 
 **Rejected alternatives.** "Delete the internal data at each start": it holds accounts, schedules, the audit log and
 the job history, which are not throwaway. "A cache library with size limits (diskcache) or a scheduler for the
-clean-up (APScheduler, Celery)": tools for what the existing upkeep does (STK-07). "A warning when `/data` passes a
+clean-up (APScheduler, Celery)": tools for what the existing upkeep does (STK-07). "A warning when `/config` passes a
 size": a threshold that is hard to choose; the sizes are shown instead.
 
 **Applies when.** Always.
@@ -490,7 +513,7 @@ size": a threshold that is hard to choose; the sizes are shown instead.
 | --- | --- | --- | --- |
 | Process | Django's `LocMemCache` (`local`), in the memory of each process | what every request reads: the stored settings, the accounts and their roles, the OpenAPI document | the counters of the table `version` (`settings`, `accounts`, `sessions`): every change raises the counter of its kind in the same transaction; a request reads them once, in one query, and a value is kept per version |
 | Container | a SQLite file in `/tmp` (a `tmpfs`, `synchronous=OFF`), Django's cache `default` with a backend of its own | what every process of the container shares at once: the sessions (`cached_db`, SEC-08) and the counts of the API calls (UI-18) | `add` and `incr` are one statement each, atomic over every process; a session's entry names the counter `sessions`, which a change outside Django's session store raises; empty at every start of the container |
-| Files | JSON files in `/data/cache` (`platform/file_cache.py`) | what is expensive to compute and cheap to keep, such as the last check of each backup archive (BAK-03) | a key that names its source as it is: path, size, modification time and inode |
+| Files | JSON files in `/config/cache` (`platform/file_cache.py`) | what is expensive to compute and cheap to keep, such as the last check of each backup archive (BAK-03) | a key that names its source as it is: path, size, modification time and inode |
 
 - Records go to the database at once (ARC-01). Measurements and counts live in memory or in the container's cache,
   and a thread writes them every few seconds and when the process ends: the counts of `/metrics` (LOG-13) and of the

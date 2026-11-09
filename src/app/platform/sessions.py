@@ -1,6 +1,6 @@
 """Django's sessions in the database, read from the container's shared cache (DAT-18, SEC-08).
 
-Django's `cached_db`: a session is written to the program database and to the shared cache
+Django's `cached_db`: a session is written to the core database and to the shared cache
 (platform/shared_cache.py), and read from the cache while it is there, so that a signed-in request
 reads no session from the database. Every web worker sees the same cache: signing out in one
 counts at once in the others.

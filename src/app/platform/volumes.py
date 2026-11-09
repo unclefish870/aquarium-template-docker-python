@@ -1,8 +1,8 @@
-"""The data volume must be local and writable (CTR-13, DAT-05).
+"""The config volume must be local and writable (CTR-13, DAT-05).
 
 SQLite with WAL needs working `fcntl` locks and shared memory (`mmap`); network file systems do not
 provide them reliably. At every start of `serve` and of every command the program checks the file
-system type of `/data` and runs a self-test there; if either fails, it refuses to start with the
+system type of `/config` and runs a self-test there; if either fails, it refuses to start with the
 reason and the solution. There is no setting to skip it.
 """
 
@@ -66,8 +66,8 @@ def is_fuse(kind: str | None) -> bool:
     return kind is not None and (kind == "fuse" or kind.startswith("fuse."))
 
 
-def check_data_volume(folder: Path, mounts: Path = MOUNTS) -> None:
-    """Refuses a data volume that is not local, not writable, or fails the self-test.
+def check_config_volume(folder: Path, mounts: Path = MOUNTS) -> None:
+    """Refuses a config volume that is not local, not writable, or fails the self-test.
 
     Raises:
         ConfigError: The folder is on a network or FUSE file system, cannot be written, or its
@@ -75,9 +75,9 @@ def check_data_volume(folder: Path, mounts: Path = MOUNTS) -> None:
     """
     kind = file_system(folder, mounts)
     if is_fuse(kind):
-        raise ConfigError("data_volume_fuse", folder=str(folder), type=kind or "")
+        raise ConfigError("config_volume_fuse", folder=str(folder), type=kind or "")
     if is_network(kind):
-        raise ConfigError("data_volume_network", folder=str(folder), type=kind or "")
+        raise ConfigError("config_volume_network", folder=str(folder), type=kind or "")
     if not system.is_writable(folder):
         try:
             stat = folder.stat()
@@ -85,9 +85,9 @@ def check_data_volume(folder: Path, mounts: Path = MOUNTS) -> None:
         except OSError:
             owner = "?"
         user = f"{os.getuid()}:{os.getgid()}"
-        raise ConfigError("data_volume_not_writable", folder=str(folder), user=user, owner=owner)
+        raise ConfigError("config_volume_not_writable", folder=str(folder), user=user, owner=owner)
     if not self_test(folder):
-        raise ConfigError("data_volume_unsafe", folder=str(folder), type=kind or "")
+        raise ConfigError("config_volume_unsafe", folder=str(folder), type=kind or "")
 
 
 def self_test(folder: Path) -> bool:

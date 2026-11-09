@@ -1,18 +1,20 @@
 """`health`, `status` and `set` against fakes (system module)."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from app.kernel.changes import Change
-from app.kernel.errors import ChangedMeanwhileError, SettingsError
+from app.kernel.errors import ChangedMeanwhileError, NotAllowedError, SettingsError
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
+from app.kernel.requester import TERMINAL, Requester
 from app.kernel.settings import LogSettings, Source, UiSettings
 from app.modules.system import (
     ActivityList,
@@ -40,21 +42,30 @@ from fakes.system import (
 
 def test_check_health_runs_every_probe_in_order() -> None:
     report = CheckHealth(
-        [FakeProbe("data_volume", healthy=True), FakeProbe("settings", healthy=False)]
+        [FakeProbe("config_volume", healthy=True), FakeProbe("settings", healthy=False)]
     )()
     assert report.checks == (
-        CheckResult("data_volume", healthy=True),
+        CheckResult("config_volume", healthy=True),
         CheckResult("settings", healthy=False),
     )
+
+
+def test_check_health_marks_the_optional_probes() -> None:
+    report = CheckHealth(
+        [FakeProbe("config_volume", healthy=True)],
+        optional=[FakeProbe("external:photos", healthy=False)],
+    )()
+    assert report.checks[1] == CheckResult("external:photos", healthy=False, required=False)
+    assert report.healthy
 
 
 SERVER = FakeServer()
 
 
 def test_show_status_collects_program_settings_and_volumes() -> None:
-    paths = AppPaths(Path("/app"), Path("/data"), Path("/storage"), Path("/run/secrets"))
+    paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
     settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("de", "system"))
-    volumes = FakeVolumes({Path("/data"): 1234}, writable={Path("/data")})
+    volumes = FakeVolumes({Path("/config"): 1234}, writable={Path("/config")})
     report = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
         lambda: settings,
@@ -72,12 +83,13 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
     assert report.language == "de"
     assert report.log_files is True
     assert report.volumes == (
-        VolumeStatus("data", Path("/data"), 1234, writable=True),
-        VolumeStatus("storage", Path("/storage"), None, writable=False),
+        VolumeStatus("config", Path("/config"), 1234, writable=True),
+        VolumeStatus("data", Path("/data"), None, writable=False),
     )
     assert report.same_device is False
     assert report.server == SERVER.server()
-    assert report.data == (DataPart("program.sqlite", 3000), DataPart("logs", 1000))
+    assert report.data == (DataPart("core.sqlite", 3000), DataPart("logs", 1000))
+    assert report.backup_key == "3f2a 91bc"
     shared = FakeVolumes({}, writable=set(), same_device=True)
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
     shown = ShowStatus(program, lambda: settings, paths, shared, SERVER, **_history())
@@ -95,6 +107,7 @@ def _history(
         "activity": activity or InMemoryActivity(),
         "ended_jobs": lambda _since: ended,
         "now": lambda: NOW,
+        "backup_key": lambda: "3f2a 91bc",
     }
 
 
@@ -111,7 +124,7 @@ def test_the_status_sums_up_the_last_day() -> None:
         asked.append(since)
         return (JobHour(eleven, finished=4, failed=1),)
 
-    paths = AppPaths(Path("/app"), Path("/data"), Path("/storage"), Path("/run/secrets"))
+    paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
     settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("en", "system"))
     day = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
@@ -119,6 +132,7 @@ def test_the_status_sums_up_the_last_day() -> None:
         paths,
         FakeVolumes({}, writable=set()),
         SERVER,
+        backup_key=lambda: "3f2a 91bc",
         activity=activity,
         ended_jobs=ended,
         now=lambda: NOW,
@@ -138,6 +152,11 @@ def test_the_status_sums_up_the_last_day() -> None:
     assert ShowActivity(activity)(minutes.last) == ActivityList((), minutes.last)
 
 
+def _set(repository: FakeSettingsRepository, requester: Requester = TERMINAL) -> Callable[..., Any]:
+    """`set` as the terminal calls it, or as `requester` does."""
+    return partial(ManageSettings(repository), requester=requester)
+
+
 @pytest.fixture
 def repository() -> FakeSettingsRepository:
     return FakeSettingsRepository(
@@ -148,13 +167,13 @@ def repository() -> FakeSettingsRepository:
 
 
 def test_set_without_key_shows_every_setting(repository: FakeSettingsRepository) -> None:
-    view = ManageSettings(repository)()
+    view = _set(repository)()
     assert [entry.key for entry in view.entries] == ["log.level", "ui.language", "ui.theme"]
     assert view.changed is False
 
 
 def test_set_with_key_shows_one_setting(repository: FakeSettingsRepository) -> None:
-    view = ManageSettings(repository)("ui.language")
+    view = _set(repository)("ui.language")
     assert view.entries == (SettingEntry("ui.language", "en", "en", Source.DEFAULT),)
     assert view.changed is False
 
@@ -162,7 +181,7 @@ def test_set_with_key_shows_one_setting(repository: FakeSettingsRepository) -> N
 def test_set_with_value_stores_it(
     repository: FakeSettingsRepository, events: pytest.LogCaptureFixture
 ) -> None:
-    view = ManageSettings(repository)("log.level", "debug")
+    view = _set(repository)("log.level", "debug")
     assert repository.stored == {"log.level": "debug"}
     assert view.entries == (SettingEntry("log.level", "debug", "info", Source.SYSTEM),)
     assert view.changed is True
@@ -177,7 +196,7 @@ def test_set_with_value_stores_it(
 
 def test_set_with_reset_removes_the_stored_value(repository: FakeSettingsRepository) -> None:
     repository.store("log.level", "debug")
-    view = ManageSettings(repository)("log.level", reset=True)
+    view = _set(repository)("log.level", reset=True)
     assert repository.stored == {}
     assert view.entries == (SettingEntry("log.level", "info", "info", Source.DEFAULT),)
     assert view.changed is True
@@ -186,19 +205,19 @@ def test_set_with_reset_removes_the_stored_value(repository: FakeSettingsReposit
 def test_a_change_names_the_value_before_for_the_audit_log(
     repository: FakeSettingsRepository,
 ) -> None:
-    view = ManageSettings(repository)("log.level", "debug")
+    view = _set(repository)("log.level", "debug")
     assert view.before == (SettingEntry("log.level", "info", "info", Source.DEFAULT),)
     assert view.audit_changes() == (Change("log.level", "info", "debug"),)
-    again = ManageSettings(repository)("log.level", "debug")
+    again = _set(repository)("log.level", "debug")
     assert again.changed is True
     assert again.audit_changes() == ()  # stored again, but the value in effect stayed
-    shown = ManageSettings(repository)("log.level")
-    preview = ManageSettings(repository)("log.level", "info", dry_run=True)
+    shown = _set(repository)("log.level")
+    preview = _set(repository)("log.level", "info", dry_run=True)
     assert shown.audit_changes() == preview.audit_changes() == ()
 
 
 def test_dry_run_shows_the_outcome_and_stores_nothing(repository: FakeSettingsRepository) -> None:
-    view = ManageSettings(repository)("log.level", "debug", dry_run=True)
+    view = _set(repository)("log.level", "debug", dry_run=True)
     assert repository.stored == {}
     assert view.entries == (SettingEntry("log.level", "debug", "info", Source.SYSTEM),)
     assert view.changed is False
@@ -206,7 +225,7 @@ def test_dry_run_shows_the_outcome_and_stores_nothing(repository: FakeSettingsRe
 
 def test_dry_run_of_a_reset_stores_nothing(repository: FakeSettingsRepository) -> None:
     repository.store("log.level", "debug")
-    view = ManageSettings(repository)("log.level", reset=True, dry_run=True)
+    view = _set(repository)("log.level", reset=True, dry_run=True)
     assert repository.stored == {"log.level": "debug"}
     assert view.entries == (SettingEntry("log.level", "info", "info", Source.DEFAULT),)
 
@@ -215,21 +234,21 @@ def test_an_invalid_value_is_rejected_and_nothing_stored(
     repository: FakeSettingsRepository,
 ) -> None:
     with pytest.raises(SettingsError) as raised:
-        ManageSettings(repository)("log.level", "loud")
+        _set(repository)("log.level", "loud")
     assert raised.value.message_key == "setting_invalid"
     assert repository.stored == {}
 
 
 def test_a_key_that_cannot_be_changed_is_rejected(repository: FakeSettingsRepository) -> None:
     with pytest.raises(SettingsError) as raised:
-        ManageSettings(repository)("log.file_count")
+        _set(repository)("log.file_count")
     assert raised.value.message_key == "setting_not_changeable"
     assert raised.value.params == {"key": "log.file_count"}
 
 
 def test_value_and_reset_together_are_rejected(repository: FakeSettingsRepository) -> None:
     with pytest.raises(SettingsError) as raised:
-        ManageSettings(repository)("log.level", "debug", reset=True)
+        _set(repository)("log.level", "debug", reset=True)
     assert raised.value.message_key == "setting_value_and_reset"
     assert raised.value.params == {"key": "log.level"}
     assert repository.stored == {}
@@ -237,7 +256,7 @@ def test_value_and_reset_together_are_rejected(repository: FakeSettingsRepositor
 
 def test_reset_without_key_is_rejected(repository: FakeSettingsRepository) -> None:
     with pytest.raises(SettingsError) as raised:
-        ManageSettings(repository)(reset=True)
+        _set(repository)(reset=True)
     assert raised.value.message_key == "setting_key_missing"
 
 
@@ -245,14 +264,14 @@ def test_an_environment_override_stays_in_effect_after_storing() -> None:
     repository = FakeSettingsRepository(
         {"log.level": "info"}, overrides={"log.level": ("error", Source.ENVIRONMENT)}
     )
-    view = ManageSettings(repository)("log.level", "debug")
+    view = _set(repository)("log.level", "debug")
     assert repository.stored == {"log.level": "debug"}
     assert view.entries == (SettingEntry("log.level", "error", "info", Source.ENVIRONMENT),)
 
 
 def test_an_unknown_key_is_named_as_unknown(repository: FakeSettingsRepository) -> None:
     with pytest.raises(SettingsError) as raised:
-        ManageSettings(repository)("log.levl", "debug")
+        _set(repository)("log.levl", "debug")
     assert (raised.value.message_key, raised.value.params) == (
         "setting_unknown",
         {"key": "log.levl"},
@@ -263,14 +282,14 @@ def test_an_unknown_key_is_named_as_unknown(repository: FakeSettingsRepository) 
 def test_every_view_names_the_version_and_a_change_raises_it(
     repository: FakeSettingsRepository,
 ) -> None:
-    manage = ManageSettings(repository)
+    manage = _set(repository)
     assert manage().version == 0
     assert manage("log.level", "debug", version=0).version == 1
     assert manage("log.level", dry_run=True, reset=True).version == 1
 
 
 def test_a_change_from_an_old_version_is_refused(repository: FakeSettingsRepository) -> None:
-    manage = ManageSettings(repository)
+    manage = _set(repository)
     manage("log.level", "debug")
     with pytest.raises(ChangedMeanwhileError):
         manage("log.level", "info", version=0)
@@ -280,15 +299,69 @@ def test_a_change_from_an_old_version_is_refused(repository: FakeSettingsReposit
 
 
 def test_set_for_a_role_or_an_account_stores_it_there(repository: FakeSettingsRepository) -> None:
-    ManageSettings(repository)("ui.theme", "dark", role="user")
-    view = ManageSettings(repository)("ui.theme", user="anna")
+    _set(repository)("ui.theme", "dark", role="user")
+    view = _set(repository)("ui.theme", user="anna")
     assert view.entries == (SettingEntry("ui.theme", "dark", "system", Source.ROLE),)
-    ManageSettings(repository)("ui.theme", "light", user="anna")
+    _set(repository)("ui.theme", "light", user="anna")
     assert repository.values[("user", "anna")] == {"ui.theme": "light"}
     assert repository.stored == {}
 
 
 def test_set_takes_either_a_role_or_an_account(repository: FakeSettingsRepository) -> None:
     with pytest.raises(SettingsError) as raised:
-        ManageSettings(repository)("ui.theme", user="anna", role="user")
+        _set(repository)("ui.theme", user="anna", role="user")
     assert raised.value.message_key == "setting_user_and_role"
+
+
+ANNA = Requester("anna", admin=False, session="s-anna")
+
+
+def test_an_account_changes_its_own_preferences_with_set(
+    repository: FakeSettingsRepository,
+) -> None:
+    own = _set(repository, ANNA)
+    assert [entry.key for entry in own(user="anna").entries] == ["ui.language", "ui.theme"]
+    view = own("ui.theme", "dark", user="anna")
+    assert (view.changed, view.entries[0].source) == (True, Source.USER)
+    assert repository.values[("user", "anna")] == {"ui.theme": "dark"}
+    own("ui.theme", reset=True, user="anna")
+    assert repository.values[("user", "anna")] == {}
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        {"key": "ui.theme", "value": "dark"},  # the program's value
+        {"key": "ui.theme", "value": "dark", "role": "user"},
+        {"key": "ui.theme", "value": "dark", "user": "admin"},  # another account
+        {"key": "log.level", "value": "debug", "user": "anna"},  # no preference
+        {"key": "log.level", "user": "anna"},  # not even to read it
+        {},  # every setting of the program
+    ],
+)
+def test_an_account_that_is_no_administrator_changes_nothing_else(
+    repository: FakeSettingsRepository, call: dict[str, str]
+) -> None:
+    with pytest.raises(NotAllowedError):
+        _set(repository, ANNA)(**call)
+    assert repository.values == {}
+
+
+def test_an_administrator_changes_another_accounts_preferences(
+    repository: FakeSettingsRepository,
+) -> None:
+    admin = Requester("admin", admin=True)
+    _set(repository, admin)("ui.theme", "light", user="anna")
+    assert repository.values[("user", "anna")] == {"ui.theme": "light"}
+
+
+def test_values_of_a_module_that_do_not_fit_together_are_refused() -> None:
+    repository = FakeSettingsRepository(
+        {"demo.low": "1", "demo.high": "5"}, refused={("demo.low", "9"): "demo_low_above_high"}
+    )
+    with pytest.raises(SettingsError) as refused:
+        _set(repository)("demo.low", "9")
+    assert refused.value.message_key == "demo_low_above_high"
+    with pytest.raises(SettingsError):
+        _set(repository)("demo.low", "9", dry_run=True)  # a dry run tells it too
+    assert repository.stored == {}

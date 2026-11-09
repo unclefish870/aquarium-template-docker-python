@@ -1,4 +1,4 @@
-"""Django in every process with the program's database, and in no other (DAT-03, CTR-15)."""
+"""Django in every process with the core database, and in no other (DAT-03, CTR-15)."""
 
 import json
 import os
@@ -36,7 +36,7 @@ print(json.dumps(sorted(name for name in sys.modules if name.split(".")[0] == "d
 
 
 def _loaded(paths: AppPaths, argv: list[str]) -> list[str]:
-    folders = [str(p) for p in (paths.program, paths.data, paths.storage, paths.secrets)]
+    folders = [str(p) for p in (paths.program, paths.config, paths.data, paths.secrets)]
     done = subprocess.run(  # noqa: S603 - this interpreter with the test's own script
         [sys.executable, "-c", _LOADED, *folders, json.dumps(argv)],
         capture_output=True,
@@ -72,6 +72,6 @@ def test_every_child_of_serve_sets_django_up_for_the_programs_database(
 ) -> None:
     monkeypatch.setenv(PATHS_VARIABLE, paths_variable(paths))
     monkeypatch.setattr(os, "umask", lambda _mask: 0)
-    assert not django_setup.is_set_up(paths.program_db)
+    assert not django_setup.is_set_up(paths.core_db)
     app = start()
-    assert django_setup.is_set_up(app.paths.program_db)
+    assert django_setup.is_set_up(app.paths.core_db)

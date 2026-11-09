@@ -26,10 +26,10 @@ serve() {  # name [docker run options…]: starts `serve` on fresh volumes as co
   # Not called in $(…): the subshell would keep the names from the cleanup.
   local name=$run_id-$1
   shift
-  volumes+=("$name-data" "$name-storage")
+  volumes+=("$name-config" "$name-data")
   containers+=("$name")
   docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
-    --security-opt no-new-privileges:true -v "$name-data:/data" -v "$name-storage:/storage" "$@" "$image" serve \
+    --security-opt no-new-privileges:true -v "$name-config:/config" -v "$name-data:/data" "$@" "$image" serve \
     >/dev/null
 }
 
@@ -80,10 +80,36 @@ web_stopped() {  # health notices a Granian that runs but does not answer, and p
 
 load_test() {  # container: the load test against it, from a second container in its network namespace
   local container=$1 code
-  code=$(docker exec "$container" cat /data/web/setup_code)
+  code=$(docker exec "$container" cat /config/web/setup_code)
   docker run --rm --read-only --network "container:$container" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$PWD/scripts/load_test.py:/load_test.py:ro" \
     --entrypoint python3 "$image" /load_test.py http://127.0.0.1:8080 --code "$code" | tee "${report:-/dev/null}"
+}
+
+large_files() {  # container: 1 GiB up in pieces, 1 GiB down as a stream (module `transfer`); memory stays flat
+  local container=$1 program version name size=$((1024 * 1024 * 1024)) before peak code=0
+  program=$(in_container "$container" status --json | grep -o '"program": "[^"]*"' | cut -d'"' -f4)
+  version=$(in_container "$container" status --json | grep -o '"version": "[^"]*"' | head -1 | cut -d'"' -f4)
+  name=$program-$version-backup-2026-01-01T00-00-00Z.tar.gz
+  docker exec "$container" sh -c "head -c $size /dev/zero > /data/backups/$name"
+  # The memory that is no file cache, sampled inside the container 20 times a second until the test ends.
+  docker exec -d "$container" sh -c 'rm -f /tmp/transfer-done; peak=0
+    while [ ! -e /tmp/transfer-done ]; do
+      now=$(sed -n "s/^anon //p" /sys/fs/cgroup/memory.stat); [ "$now" -gt "$peak" ] && peak=$now
+      echo "$peak" > /tmp/transfer-peak; sleep 0.05
+    done'
+  sleep 0.5
+  before=$(docker exec "$container" cat /tmp/transfer-peak)
+  docker run --rm --read-only --network "container:$container" --cap-drop ALL \
+    --security-opt no-new-privileges:true -v "$PWD/scripts/load_test.py:/tools/load_test.py:ro" \
+    -v "$PWD/scripts/transfer_test.py:/tools/transfer_test.py:ro" -e PYTHONPATH=/tools \
+    --entrypoint python3 "$image" /tools/transfer_test.py http://127.0.0.1:8080 --download "$name" \
+    --size "$size" --upload-mb 1024 || code=$?
+  docker exec "$container" sh -c "touch /tmp/transfer-done; rm -f /data/backups/$name"
+  sleep 0.2
+  peak=$(docker exec "$container" cat /tmp/transfer-peak)
+  echo "anonymous memory: $((before / 1048576)) MiB before, $((peak / 1048576)) MiB at the most"
+  [[ $code -eq 0 && $((peak - before)) -lt $((256 * 1048576)) ]]
 }
 
 quiet_granian() {  # CTR-16: web_started tells the state of tcp_migrate_req; Granian's warning about it stays out
@@ -109,6 +135,7 @@ check "two workers or more, by the cores" 0 '"workers": [2-4],' in_container "$w
 check "the log tells tcp_migrate_req, without Granian's warning" 0 "tcp_migrate_req=(on|off)" quiet_granian "$web"
 check "health notices a web that does not answer" 0 "" web_stopped "$web"
 check "the load test: correct under load, times within the limits" 0 "Load test on" load_test "$web"
+check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
 check "docker stop ends serve at once" 0 "exit 0" stopped_at_once "$web"
 
 memory_short() {  # CTR-16: memory above 85 % of the limit for a minute steps down to stage 1

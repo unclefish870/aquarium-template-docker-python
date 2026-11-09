@@ -24,9 +24,10 @@ services:
     environment:
       TZ: ${TZ:-Etc/UTC}
     volumes:
+      # The program's own data, on a local disk (CTR-13).
+      - config:/config
+      # The data volume the user provides, also on a NAS share; it holds every backup in backups/ (CTR-13).
       - data:/data
-      # The storage the user provides, also on a NAS share; it holds every backup in backups/ (CTR-13).
-      - storage:/storage
     # On `docker stop` a job finishes its current items and saves its state (DAT-10), and the web interface lets its
     # operations end; serve.py counts on these 60 seconds.
     stop_grace_period: 60s
@@ -36,5 +37,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  config:
   data:
-  storage:

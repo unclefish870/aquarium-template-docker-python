@@ -1,4 +1,4 @@
-"""The audit log in the program database: who changed what, through which way (LOG-14).
+"""The audit log in the core database: who changed what, through which way (LOG-14).
 
 The entry points record every command with `changes_data` or `deletes_data` through
 `entrypoints.application.perform`, so that the CLI, the web interface, the API, MCP and schedules

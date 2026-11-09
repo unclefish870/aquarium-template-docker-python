@@ -46,8 +46,8 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `undo` | reverse the changes of a job |
 | `run` | start a defined task as a job |
 | `new` | create an object |
-| `edit` | change fields of an object |
 | `del` | delete an object |
+| `edit` | change fields of an object |
 | `serve` | start the web server |
 | `manage` | Django administration |
 
@@ -57,7 +57,7 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 
 Show and change settings.
 
-Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the program database, for the program or, with --role or --user, for a role or an account. Environment variables and --lang override stored values.
+Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.
 
 ```text
 aquarium set [<key>] [<value>] [--reset] [--user <text>] [--role <text>]
@@ -68,7 +68,7 @@ aquarium set [<key>] [<value>] [--reset] [--user <text>] [--role <text>]
 | `<key>` | the setting, for example log.level |
 | `<value>` | the new value |
 | `--reset` | remove the stored value, so that the value below applies: the default, or the value of the program or the role |
-| `--user` | the values of this account instead of the program's |
+| `--user` | the values of this account instead of the program's; an account that is no administrator names itself |
 | `--role` | the values of every account of this role: admin or user |
 
 Examples:
@@ -80,9 +80,11 @@ aquarium set log.level debug
 aquarium set log.level --reset
 aquarium set ui.language de --role user
 aquarium set ui.theme --user anna
+aquarium set ui.theme dark --user anna
+aquarium set ui.theme --reset --user anna
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -92,7 +94,7 @@ Output with `--json`: schema version 1; `aquarium set --help --json` shows the s
 
 Write the settings as an XML document.
 
-Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /storage/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.
+Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.
 
 ```text
 aquarium export setting [--scope system|role|user] [--name <text>]
@@ -101,7 +103,7 @@ aquarium export setting [--scope system|role|user] [--name <text>]
 | Argument | Meaning |
 | --- | --- |
 | `--scope` | only the values of this scope: system, role or user |
-| `--name` | the file name in /storage/exports, ending in .xml; without it settings-<time>.xml |
+| `--name` | the file name in /data/exports, ending in .xml; without it settings-\<time\>.xml |
 
 Examples:
 
@@ -121,7 +123,7 @@ Output with `--json`: schema version 1; `aquarium export setting --help --json` 
 
 Take over the settings of an XML document.
 
-Reads a document that export setting wrote, from /storage/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.
+Reads a document that export setting wrote, from /data/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.
 
 ```text
 aquarium import setting <name>
@@ -129,7 +131,7 @@ aquarium import setting <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the file name in /storage/exports |
+| `<name>` | the file name in /data/exports |
 
 Examples:
 
@@ -148,7 +150,7 @@ Output with `--json`: schema version 1; `aquarium import setting --help --json` 
 
 Check whether the program is healthy.
 
-Checks that the data volume is writable and the settings can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command.
+Checks that the config volume is writable and the settings and the program database can be read. Prints one short line and exits with 0 when healthy, 1 when not. The container health check uses this command.
 
 ```text
 aquarium health
@@ -168,7 +170,7 @@ Output with `--json`: schema version 1; `aquarium health --help --json` shows th
 
 Show the state of the program.
 
-Shows version, platform, language, log files and the free space of the volumes /data and /storage.
+Shows version, platform, language, log files and the free space of the volumes /config and /data.
 
 ```text
 aquarium status
@@ -268,7 +270,7 @@ Starts a session; not available as an MCP tool.
 
 Back up the program's data.
 
-Creates one archive in /storage/backups with everything the program owns on /data except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. Afterwards, older backups are removed according to backup.keep.
+Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later. Afterwards, older backups are removed according to backup.keep.
 
 ```text
 aquarium backup
@@ -292,7 +294,7 @@ Output with `--json`: schema version 1; `aquarium backup --help --json` shows th
 
 List the backups.
 
-Lists the backups in /storage/backups, newest first, with time and size. Warns when /storage is on the same disk as /data.
+Lists the backups in /data/backups, newest first, with time and size. Warns when /data is on the same disk as /config.
 
 ```text
 aquarium dir backup [--reverse] [--limit <integer>] [--after <text>]
@@ -319,7 +321,7 @@ Output with `--json`: schema version 1; `aquarium dir backup --help --json` show
 
 Check a backup.
 
-Reads a backup and checks every file against SHA256SUMS and manifest.json. Exits with 5 if anything does not match.
+Reads a backup, checks the signature of SHA256SUMS and every file against SHA256SUMS and manifest.json, and names the key that signed it. Exits with 5 if anything does not match.
 
 ```text
 aquarium verify <name>
@@ -327,7 +329,7 @@ aquarium verify <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the backup's file name in /storage/backups |
+| `<name>` | the backup's file name in /data/backups |
 
 Examples:
 
@@ -343,21 +345,26 @@ Output with `--json`: schema version 1; `aquarium verify --help --json` shows th
 
 Restore a backup.
 
-Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /data. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards.
+Shows what a backup contains and what it replaces, and asks. Then backs up the current state and replaces the data on /config. Refuses while jobs are running, and refuses backups from a newer program version; an older backup is migrated afterwards. A changed backup is refused. A backup signed by another key than this installation's, such as one made before /config was lost, restores with a warning; with backup.signature: strict its fingerprint is confirmed first: the yes confirms it, with --yes --signed-by does, and with the Docker secret backup_signing_key only --signed-by.
 
 ```text
-aquarium restore <name>
+aquarium restore [<name>] [--from <path>] [--signed-by <text>]
 ```
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the backup's file name in /storage/backups |
+| `<name>` | the backup's file name in /data/backups; - reads the backup from the standard input (with --yes), for example docker exec -i \<container\> app restore - --yes \< backup.tar.gz |
+| `--from` | a backup file in /data or an external folder to restore instead of one in /data/backups, such as one copied to the share by hand |
+| `--signed-by` | the fingerprint of the key that signed the backup, when it is not this installation's key; status shows this installation's |
 
 Examples:
 
 ```text
 aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --dry-run
 aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --yes
+aquarium restore myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --yes --signed-by 3f2a91bc…
+aquarium restore --from /data/files/myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz --dry-run
+aquarium restore - --yes
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`. Permission level: `admin`.
@@ -370,7 +377,7 @@ Output with `--json`: schema version 1; `aquarium restore --help --json` shows t
 
 Write the databases as CSV.
 
-Writes every table of the databases as a CSV file to a new folder below /data/dumps, for spreadsheets and other tools. A dump is an export, not a backup.
+Writes every table of the databases as a CSV file to a new folder below /config/dumps, for spreadsheets and other tools. A dump is an export, not a backup.
 
 ```text
 aquarium dump [--reference]
@@ -378,7 +385,7 @@ aquarium dump [--reference]
 
 | Argument | Meaning |
 | --- | --- |
-| `--reference` | write the reference data back to data/seed instead (in the dev container only) |
+| `--reference` | write the reference data back to reference/seed instead (in the dev container only) |
 
 Examples:
 
@@ -565,7 +572,7 @@ Output with `--json`: schema version 1; `aquarium undo job --help --json` shows 
 
 List the files in a folder.
 
-Lists the files and folders directly inside a folder below /data, /storage or a configured external folder. Example command of the template.
+Lists the files and folders directly inside a folder below /data or a configured external folder. Example command of the template.
 
 ```text
 aquarium dir file <path> [--sort name|date|size] [--reverse] [--limit <integer>] [--after <text>]
@@ -582,9 +589,9 @@ aquarium dir file <path> [--sort name|date|size] [--reverse] [--limit <integer>]
 Examples:
 
 ```text
-aquarium dir file /storage
-aquarium dir file /storage --sort size --limit 10
-aquarium dir file /storage --json
+aquarium dir file /data
+aquarium dir file /data --sort size --limit 10
+aquarium dir file /data --json
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
@@ -595,7 +602,7 @@ Output with `--json`: schema version 1; `aquarium dir file --help --json` shows 
 
 Show one file.
 
-Shows path, kind, size and time of the last change of a file or folder below /data, /storage or a configured external folder. Example command of the template.
+Shows path, kind, size and time of the last change of a file or folder below /data or a configured external folder. Example command of the template.
 
 ```text
 aquarium type file <path>
@@ -608,7 +615,7 @@ aquarium type file <path>
 Examples:
 
 ```text
-aquarium type file /data/program.version
+aquarium type file /config/program.version
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
@@ -619,7 +626,7 @@ Output with `--json`: schema version 1; `aquarium type file --help --json` shows
 
 Write a checksum file for every file in a folder.
 
-Writes <file>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and resume job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.
+Writes \<file\>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and resume job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.
 
 ```text
 aquarium run checksum <folder>
@@ -627,13 +634,13 @@ aquarium run checksum <folder>
 
 | Argument | Meaning |
 | --- | --- |
-| `<folder>` | the folder, below /storage or a writable external folder |
+| `<folder>` | the folder, below /data or a writable external folder |
 
 Examples:
 
 ```text
-aquarium run checksum /storage/photos --dry-run
-aquarium run checksum /storage/photos --yes
+aquarium run checksum /data/photos --dry-run
+aquarium run checksum /data/photos --yes
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Permission level: `operate`.
@@ -641,6 +648,87 @@ Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Permission level: `op
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium run checksum --help --json` shows the schema.
+
+### `dir exclusion`
+
+List the exclusions of run checksum.
+
+Lists every exclusion by name with its pattern, who made it and when. run checksum leaves out the files they match. Example command of the template, kept in the program database.
+
+```text
+aquarium dir exclusion [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--limit` | show only this many exclusions |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir exclusion
+aquarium dir exclusion --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium dir exclusion --help --json` shows the schema.
+
+### `new exclusion`
+
+Leave files out of run checksum.
+
+Makes an exclusion: run checksum leaves out every file the pattern matches. A pattern without / matches the file name in every folder, such as \*.raw; one with / matches the path below the folder of the run, where \*\* stands for any number of folders, such as cache/\*\* or \*\*/.thumbnails/\*\*. Upper and lower case differ. Example command of the template, kept in the program database.
+
+```text
+aquarium new exclusion <name> <pattern>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the exclusion's name: lower-case letters, digits, - and _ |
+| `<pattern>` | the glob pattern of the files to leave out |
+
+Examples:
+
+```text
+aquarium new exclusion raw "*.raw"
+aquarium new exclusion thumbnails "**/.thumbnails/**"
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new exclusion --help --json` shows the schema.
+
+### `del exclusion`
+
+Delete an exclusion.
+
+Deletes an exclusion; run checksum takes the files it matched again. Asks first; --dry-run shows what would happen.
+
+```text
+aquarium del exclusion <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the exclusion |
+
+Examples:
+
+```text
+aquarium del exclusion raw --dry-run
+aquarium del exclusion raw --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del exclusion --help --json` shows the schema.
 
 ### `dir user`
 
@@ -751,39 +839,6 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium del user --help --json` shows the schema.
 
-### `edit preference`
-
-Change preferences.
-
-Changes what an account chose for itself, its theme and language, kept on the server so that it follows the account to every browser; without an option it shows the current choice. Without its own choice an account has what its role or the program sets (set --role, set). --inherit removes the own choice of one again. Every account changes its own; administrators and the terminal name another account.
-
-```text
-aquarium edit preference [<user>] [--theme light|dark|system] [--language en|de] [--inherit theme|language]
-```
-
-| Argument | Meaning |
-| --- | --- |
-| `<user>` | the account; in the web interface without it, your own |
-| `--theme` | light, dark, or system to follow the device |
-| `--language` | the language of your pages and messages: en or de |
-| `--inherit` | theme or language: go back to what the role or the program sets |
-
-Examples:
-
-```text
-aquarium edit preference
-aquarium edit preference --theme dark
-aquarium edit preference --language de
-aquarium edit preference --inherit theme
-aquarium edit preference anna --theme system
-```
-
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
-
-Changes data; `--dry-run` only shows the effect.
-
-Output with `--json`: schema version 1; `aquarium edit preference --help --json` shows the schema.
-
 ### `new two-factor`
 
 Set up two-factor sign-in.
@@ -862,7 +917,7 @@ Output with `--json`: schema version 1; `aquarium del two-factor --help --json` 
 
 List the schedules.
 
-Lists every schedule by name with its time, its command line, when it runs next and its last run. dir job --schedule <name> shows all its runs.
+Lists every schedule by name with its time, its command line, when it runs next and its last run. dir job --schedule \<name\> shows all its runs.
 
 ```text
 aquarium dir schedule [--limit <integer>] [--after <text>]
@@ -897,15 +952,15 @@ aquarium new schedule <name> <when> --command <text> [--disabled]
 | Argument | Meaning |
 | --- | --- |
 | `<name>` | the schedule's name: lower-case letters, digits, - and _ |
-| `<when>` | when it runs: a cron string such as "30 2 * * *", or @daily, every 15m and the like |
-| `--command` | the command line it runs, for example "run checksum /storage/photos" |
+| `<when>` | when it runs: a cron string such as "30 2 \* \* \*", or @daily, every 15m and the like |
+| `--command` | the command line it runs, for example "run checksum /data/photos" |
 | `--disabled` | make it switched off |
 
 Examples:
 
 ```text
 aquarium new schedule nightly @daily --command dump
-aquarium new schedule photos "30 2 * * *" --command "run checksum /storage/photos"
+aquarium new schedule photos "30 2 * * *" --command "run checksum /data/photos"
 aquarium new schedule often "every 15m" --command dump --disabled
 ```
 
@@ -1022,7 +1077,7 @@ Starts a session; not available as an MCP tool.
 
 Run a Django administration command.
 
-Runs one of Django's maintenance commands for the program database: migrate, showmigrations, check or clearsessions. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.
+Runs one of Django's maintenance commands: migrate, showmigrations, check or clearsessions. They work on the core database; with --database program, migrate and showmigrations work on the program database. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.
 
 ```text
 aquarium manage [<arguments> ...]

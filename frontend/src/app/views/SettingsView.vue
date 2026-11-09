@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // The settings users change (UI-08, FMT-10), for administrators: the page builds its fields from the definition the
 // server makes from settings.xml, for the program, a role or an account, as `set`, `set --role` and `set --user` do.
-// Each value says where it comes from; one stored for the subject can go back to the inherited one. Changes send the
+// Each value says where it comes from; one stored for the subject can go back to the inherited one, and one that
+// applies only when another setting has a value is inactive otherwise. Changes send the
 // version they were read at; one made meanwhile elsewhere is a 412 with "changed in the meantime". The message of a
 // change offers to undo it: the value stored before comes back, or the inherited one when none was stored. Below, the
-// settings as an XML document in /storage/exports: export, and import after a dry run that shows every change.
+// settings as an XML document in /data/exports: export, and import after a dry run that shows every change.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton, BFormGroup, BFormInput } from "bootstrap-vue-next";
 import { computed, ref, useId } from "vue";
@@ -27,6 +28,7 @@ import { type PreviewLine, problem, runConfirmed, useFeedback } from "../feedbac
 import { readAgain } from "../polling";
 import { useTexts } from "../session";
 import {
+  applies,
   definitionQuery,
   type Entry,
   groupsFor,
@@ -72,12 +74,13 @@ const values = useQuery({
 // Each group with its settings and their values; a setting the answer lacks is left out.
 const groups = computed(() => {
   const found = new Map((values.data.value?.entries ?? []).map((entry) => [entry.key, entry]));
+  const current = new Map([...found].map(([key, entry]) => [key, entry.value]));
   const all = definition.data.value === undefined ? [] : groupsFor(definition.data.value, subject.value.scope);
   return all.map((group) => ({
     ...group,
     rows: group.settings.flatMap((setting) => {
       const entry = found.get(setting.key);
-      return entry === undefined ? [] : [{ setting, entry }];
+      return entry === undefined ? [] : [{ setting, entry, inactive: !applies(setting, current) }];
     }),
   }));
 });
@@ -224,10 +227,11 @@ async function importDocument(): Promise<void> {
             </h2>
           </div>
           <ul class="list-group list-group-flush">
-            <li v-for="{ setting, entry } in group.rows" :key="setting.key" class="list-group-item">
+            <li v-for="{ setting, entry, inactive } in group.rows" :key="setting.key" class="list-group-item">
               <SettingField
                 :setting="setting"
                 :entry="entry"
+                :inactive="inactive"
                 :scope="subject.scope"
                 :busy="busy"
                 :refused="refused[setting.key] ?? null"

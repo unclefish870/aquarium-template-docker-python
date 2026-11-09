@@ -5,7 +5,7 @@ Building block `reference-db`. The image build creates it once:
     python3 -m app.platform.reference /app
 
 In the dev container the program builds it on its own when it is missing or older than its
-sources. At runtime it is the read-only database alias `reference` (`router.py`); `dump
+sources. At runtime it is the read-only database alias `reference` (platform/routers.py); `dump
 --reference` writes it back to the seeds after it was changed directly (DAT-06).
 
 A build writes a new file through a database alias of its own, `reference_build`: Django's
@@ -26,12 +26,15 @@ from app.kernel.events import Event
 from app.platform.database import DatabaseError
 from app.platform.files import read_csv
 from app.platform.orm import translated
-from app.platform.reference.router import ALIAS, BUILD, LABEL
+from app.platform.routers import REFERENCE, REFERENCE_BUILD
 
 logger = logging.getLogger(__name__)
 
 MIGRATIONS = Path(__file__).parent / "migrations"
-ROUTERS = ("app.platform.reference.router.ReferenceRouter",)
+ROUTERS = ("app.platform.routers.DatabaseRouter",)
+# The app, and the alias it is read through; a build writes it through BUILD.
+LABEL = ALIAS = REFERENCE
+BUILD = REFERENCE_BUILD
 APP = "app.platform.reference.apps.ReferenceConfig"
 _BACKEND = "app.platform.sqlite_backend"
 
@@ -55,7 +58,7 @@ def build(seed: Path, target: Path) -> int:
     """Builds the reference database and replaces `target` with it in one step.
 
     Args:
-        seed: The seed folder, data/seed.
+        seed: The seed folder, reference/seed.
         target: The database file to create or replace.
 
     Returns:
@@ -217,10 +220,10 @@ def _marker(target: Path) -> Path:
 
 
 def main(argv: Sequence[str]) -> int:
-    """Builds data/reference.sqlite below the program folder given as the only argument."""
-    data = Path(argv[0]) / "data"
+    """Builds reference/reference.sqlite below the program folder given as the only argument."""
+    folder = Path(argv[0]) / "reference"
     try:
-        build(data / "seed", data / "reference.sqlite")
+        build(folder / "seed", folder / "reference.sqlite")
     except (ConfigError, DatabaseError) as error:
         sys.stderr.write(f"reference database: {error.message_key} {error.params}\n")
         return 1

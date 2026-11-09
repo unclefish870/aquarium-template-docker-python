@@ -51,37 +51,37 @@
   "command": {
     "set": {
       "summary": "Einstellungen anzeigen und ändern",
-      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Wert darunter. Gespeichert wird in der Programmdatenbank, für das Programm oder mit --role oder --user für eine Rolle oder ein Konto. Umgebungsvariablen und --lang gehen gespeicherten Werten vor.",
+      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Wert darunter. Gespeichert wird in der Kerndatenbank, für das Programm oder mit --role oder --user für eine Rolle oder ein Konto. Eine Liste nimmt ihre Einträge durch Kommas getrennt. Umgebungsvariablen und --lang gehen gespeicherten Werten vor. Jedes Konto ändert seine eigene Darstellung und Sprache mit --user und dem eigenen Namen; alles andere ist Sache der Administratoren.",
       "arguments": {
         "key": "die Einstellung, zum Beispiel log.level",
         "value": "der neue Wert",
         "reset": "den gespeicherten Wert entfernen, damit der Wert darunter gilt: der Standard oder der Wert des Programms oder der Rolle",
-        "user": "die Werte dieses Kontos statt die des Programms",
+        "user": "die Werte dieses Kontos statt die des Programms; ein Konto ohne Administratorrechte nennt sich selbst",
         "role": "die Werte aller Konten dieser Rolle: admin oder user"
       }
     },
     "export_setting": {
       "summary": "die Einstellungen als XML-Dokument schreiben",
-      "description": "Schreibt den wirksamen Wert jeder Einstellung, für das Programm, jede Rolle und jedes Konto, als XML-Dokument nach /storage/exports, für eine andere Installation oder eine andere Aquarium-Variante. Werte aus Umgebungsvariablen zählen mit; Geheimnisse stehen nie darin.",
+      "description": "Schreibt den wirksamen Wert jeder Einstellung, für das Programm, jede Rolle und jedes Konto, als XML-Dokument nach /data/exports, für eine andere Installation oder eine andere Aquarium-Variante. Werte aus Umgebungsvariablen zählen mit; Geheimnisse stehen nie darin.",
       "arguments": {
         "scope": "nur die Werte dieses Geltungsbereichs: system, role oder user",
-        "name": "der Dateiname in /storage/exports, endet auf .xml; ohne ihn settings-<Zeit>.xml"
+        "name": "der Dateiname in /data/exports, endet auf .xml; ohne ihn settings-<Zeit>.xml"
       }
     },
     "import_setting": {
       "summary": "die Einstellungen eines XML-Dokuments übernehmen",
-      "description": "Liest ein Dokument, das export setting geschrieben hat, aus /storage/exports und speichert seine Werte in einem Schritt. Werte für unbekannte Einstellungen, Rollen oder Konten oder solche, die dieses Programm ablehnt, werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
+      "description": "Liest ein Dokument, das export setting geschrieben hat, aus /data/exports und speichert seine Werte in einem Schritt. Werte für unbekannte Einstellungen, Rollen oder Konten oder solche, die dieses Programm ablehnt, werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
       "arguments": {
-        "name": "der Dateiname in /storage/exports"
+        "name": "der Dateiname in /data/exports"
       }
     },
     "health": {
       "summary": "prüfen, ob das Programm gesund ist",
-      "description": "Prüft, dass das Daten-Volume beschreibbar ist und die Einstellungen lesbar sind. Gibt eine kurze Zeile aus und endet mit 0, wenn alles gesund ist, sonst mit 1. Der Health-Check des Containers nutzt diesen Befehl."
+      "description": "Prüft, dass /config beschreibbar ist und die Einstellungen und die Programmdatenbank lesbar sind. Gibt eine kurze Zeile aus und endet mit 0, wenn alles gesund ist, sonst mit 1. Der Health-Check des Containers nutzt diesen Befehl."
     },
     "status": {
       "summary": "den Zustand des Programms anzeigen",
-      "description": "Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /data und /storage."
+      "description": "Zeigt Version, Plattform, Sprache, Log-Dateien und den freien Platz der Volumes /config und /data."
     },
     "dir_audit": {
       "summary": "das Audit-Log auflisten",
@@ -109,7 +109,7 @@
     },
     "dir_file": {
       "summary": "die Dateien eines Ordners auflisten",
-      "description": "Listet die Dateien und Ordner direkt in einem Ordner unter /data, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "description": "Listet die Dateien und Ordner direkt in einem Ordner unter /data oder in einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
       "arguments": {
         "path": "der Ordner",
         "sort": "nach Name, Datum oder Größe sortieren; Datum und Größe zeigen das Neueste und Größte zuerst",
@@ -120,16 +120,16 @@
     },
     "type_file": {
       "summary": "eine Datei anzeigen",
-      "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data, /storage oder einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
+      "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data oder in einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
       "arguments": {
         "path": "die Datei oder der Ordner"
       }
     },
     "dump": {
       "summary": "die Datenbanken als CSV schreiben",
-      "description": "Schreibt jede Tabelle der Datenbanken als CSV-Datei in einen neuen Ordner unter /data/dumps, für Tabellenkalkulationen und andere Werkzeuge. Ein Dump ist ein Export, keine Sicherung.",
+      "description": "Schreibt jede Tabelle der Datenbanken als CSV-Datei in einen neuen Ordner unter /config/dumps, für Tabellenkalkulationen und andere Werkzeuge. Ein Dump ist ein Export, keine Sicherung.",
       "arguments": {
-        "reference": "stattdessen die Referenzdaten zurück nach data/seed schreiben (nur im Dev-Container)"
+        "reference": "stattdessen die Referenzdaten zurück nach reference/seed schreiben (nur im Dev-Container)"
       }
     },
     "dir_job": {
@@ -185,16 +185,39 @@
       "summary": "für jede Datei in einem Ordner eine Prüfsummendatei schreiben",
       "description": "Schreibt <datei>.sha256 neben jede Datei unter dem Ordner, im Format von sha256sum, sodass sha256sum -c die Dateien später prüfen kann. Läuft als Job: Strg+C oder docker stop speichert den Fortschritt, resume job setzt fort. Eine aktuelle Prüfsummendatei wird übersprungen; eine veraltete wird vor dem Ersetzen aufbewahrt, sodass undo job sie zurückholt.",
       "arguments": {
-        "folder": "der Ordner, unter /storage oder einem beschreibbaren externen Ordner"
+        "folder": "der Ordner, unter /data oder einem beschreibbaren externen Ordner"
+      }
+    },
+    "dir_exclusion": {
+      "summary": "die Ausnahmen von run checksum auflisten",
+      "description": "Listet jede Ausnahme nach Namen mit ihrem Muster, wer sie angelegt hat und wann. run checksum lässt die Dateien aus, auf die sie passen. Beispielbefehl des Templates, gespeichert in der Programmdatenbank.",
+      "arguments": {
+        "limit": "nur so viele Ausnahmen zeigen",
+        "after": "nach diesem Cursor weitermachen: next der Seite davor"
+      }
+    },
+    "new_exclusion": {
+      "summary": "Dateien von run checksum ausnehmen",
+      "description": "Legt eine Ausnahme an: run checksum lässt jede Datei aus, auf die das Muster passt. Ein Muster ohne / passt auf den Dateinamen in jedem Ordner, etwa *.raw; eines mit / auf den Pfad unterhalb des Ordners des Laufs, wobei ** für beliebig viele Ordner steht, etwa cache/** oder **/.thumbnails/**. Groß- und Kleinschreibung zählen. Beispielbefehl des Templates, gespeichert in der Programmdatenbank.",
+      "arguments": {
+        "name": "der Name der Ausnahme: Kleinbuchstaben, Ziffern, - und _",
+        "pattern": "das Glob-Muster der Dateien, die ausgelassen werden"
+      }
+    },
+    "del_exclusion": {
+      "summary": "eine Ausnahme löschen",
+      "description": "Löscht eine Ausnahme; run checksum nimmt die Dateien, auf die sie passte, wieder mit. Fragt vorher; --dry-run zeigt, was passieren würde.",
+      "arguments": {
+        "name": "die Ausnahme"
       }
     },
     "backup": {
       "summary": "die Daten des Programms sichern",
-      "description": "Legt in /storage/backups ein Archiv mit allem an, was dem Programm auf /data gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Danach werden ältere Sicherungen nach backup.keep entfernt."
+      "description": "Legt in /data/backups ein Archiv mit allem an, was dem Programm auf /config gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Das Archiv entsteht erst vollständig auf /config, wird dann nach /data/backups kopiert und zurückgelesen; solange /data nicht erreichbar ist, wartet es auf /config und wird später ausgeliefert. Danach werden ältere Sicherungen nach backup.keep entfernt."
     },
     "dir_backup": {
       "summary": "die Sicherungen auflisten",
-      "description": "Listet die Sicherungen in /storage/backups auf, die neuesten zuerst, mit Zeit und Größe. Warnt, wenn /storage auf derselben Platte liegt wie /data.",
+      "description": "Listet die Sicherungen in /data/backups auf, die neuesten zuerst, mit Zeit und Größe. Warnt, wenn /data auf derselben Platte liegt wie /config.",
       "arguments": {
         "reverse": "die ältesten zuerst",
         "limit": "nur so viele Sicherungen anzeigen",
@@ -203,16 +226,18 @@
     },
     "verify": {
       "summary": "eine Sicherung prüfen",
-      "description": "Liest eine Sicherung und prüft jede Datei gegen SHA256SUMS und manifest.json. Endet mit 5, wenn etwas nicht passt.",
+      "description": "Liest eine Sicherung, prüft die Signatur von SHA256SUMS und jede Datei gegen SHA256SUMS und manifest.json und nennt den Schlüssel, der sie signiert hat. Endet mit 5, wenn etwas nicht passt.",
       "arguments": {
-        "name": "der Dateiname der Sicherung in /storage/backups"
+        "name": "der Dateiname der Sicherung in /data/backups"
       }
     },
     "restore": {
       "summary": "eine Sicherung wiederherstellen",
-      "description": "Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /data. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert.",
+      "description": "Zeigt, was eine Sicherung enthält und was sie ersetzt, und fragt nach. Sichert dann den jetzigen Stand und ersetzt die Daten auf /config. Verweigert, solange Jobs laufen, und verweigert Sicherungen einer neueren Programmversion; eine ältere Sicherung wird danach migriert. Eine veränderte Sicherung wird verweigert. Eine Sicherung, die ein anderer Schlüssel als der dieser Installation signiert hat, etwa eine von vor dem Verlust von /config, wird mit einer Warnung wiederhergestellt; mit backup.signature: strict wird ihr Fingerabdruck vorher bestätigt: das Ja bestätigt ihn, mit --yes --signed-by, und mit dem Docker-Secret backup_signing_key nur --signed-by.",
       "arguments": {
-        "name": "der Dateiname der Sicherung in /storage/backups"
+        "name": "der Dateiname der Sicherung in /data/backups; - liest die Sicherung von der Standardeingabe (mit --yes), zum Beispiel docker exec -i <Container> app restore - --yes < sicherung.tar.gz",
+        "from": "eine Sicherungsdatei in /data oder einem externen Ordner, die statt einer aus /data/backups wiederhergestellt wird, zum Beispiel eine von Hand auf die Freigabe kopierte",
+        "signed-by": "der Fingerabdruck des Schlüssels, der die Sicherung signiert hat, wenn es nicht der Schlüssel dieser Installation ist; status zeigt den dieser Installation"
       }
     },
     "serve": {
@@ -221,7 +246,7 @@
     },
     "manage": {
       "summary": "einen Django-Verwaltungsbefehl ausführen",
-      "description": "Führt einen der Wartungsbefehle von Django für die Programmdatenbank aus: migrate, showmigrations, check oder clearsessions. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Konten werden mit new user, edit password und del user verwaltet.",
+      "description": "Führt einen der Wartungsbefehle von Django aus: migrate, showmigrations, check oder clearsessions. Sie wirken auf die Kerndatenbank; mit --database program wirken migrate und showmigrations auf die Programmdatenbank. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Konten werden mit new user, edit password und del user verwaltet.",
       "arguments": {
         "arguments": "der Django-Befehl und seine Argumente"
       }
@@ -258,16 +283,6 @@
         "name": "das Konto"
       }
     },
-    "edit_preference": {
-      "summary": "Vorlieben ändern",
-      "description": "Ändert, was ein Konto für sich gewählt hat, sein Farbschema und seine Sprache; gespeichert auf dem Server, damit es dem Konto in jeden Browser folgt. Ohne Option zeigt der Befehl die aktuelle Wahl. Ohne eigene Wahl gilt, was seine Rolle oder das Programm festlegt (set --role, set). --inherit entfernt die eigene Wahl einer Vorliebe wieder. Jedes Konto ändert sein eigenes; Administratoren und das Terminal nennen ein anderes Konto.",
-      "arguments": {
-        "user": "das Konto; in der Weboberfläche ohne Angabe Ihr eigenes",
-        "theme": "light (hell), dark (dunkel) oder system (wie das Gerät eingestellt ist)",
-        "language": "die Sprache Ihrer Seiten und Meldungen: en oder de",
-        "inherit": "theme oder language: zurück zu dem, was Rolle oder Programm festlegen"
-      }
-    },
     "new_two-factor": {
       "summary": "Zwei-Faktor-Anmeldung einrichten",
       "description": "Erzeugt ein Geheimnis für Ihr eigenes Konto und zeigt es als QR-Code für eine Authenticator-App. Eingeschaltet wird es erst mit edit two-factor und dem ersten Code. Nur in der Weboberfläche, die Ihr Konto kennt.",
@@ -301,7 +316,7 @@
       "arguments": {
         "name": "der Name des Zeitplans: Kleinbuchstaben, Ziffern, - und _",
         "when": "wann er läuft: ein Cron-String wie \"30 2 * * *\" oder @daily, every 15m und ähnliches",
-        "command": "die Befehlszeile, die er ausführt, zum Beispiel \"run checksum /storage/photos\"",
+        "command": "die Befehlszeile, die er ausführt, zum Beispiel \"run checksum /data/photos\"",
         "disabled": "ihn ausgeschaltet anlegen"
       }
     },
@@ -341,6 +356,7 @@
     "saved": "Gespeichert.",
     "exported": "{values} Werte nach {file} geschrieben.",
     "export_planned": "Würde {values} Werte nach {file} schreiben.",
+    "export_waiting": "Das Dokument wartet auf /config: /data ist gerade nicht erreichbar. Es wird ausgeliefert, sobald /data wieder da ist, ohne Ihr Zutun.",
     "imported": "{values} Werte aus {file} übernommen.",
     "import_planned": "Würde {values} Werte aus {file} übernehmen.",
     "change": "{whom} {key}: {before} → {after}",
@@ -349,12 +365,14 @@
       "ui": "Oberfläche",
       "log": "Protokoll",
       "web": "Weboberfläche",
-      "jobs": "Jobs"
+      "jobs": "Jobs",
+      "transfer": "Hoch- und Herunterladen",
+      "example": "Beispielmodul"
     },
     "label": {
       "log": {
         "level": "Log-Stufe",
-        "files": "Log-Dateien in /data/logs"
+        "files": "Log-Dateien in /config/logs"
       },
       "ui": {
         "language": "Sprache",
@@ -367,6 +385,13 @@
       },
       "jobs": {
         "executor": "Wie Jobs laufen"
+      },
+      "transfer": {
+        "max_upload_gb": "Größter Upload in Gigabyte"
+      },
+      "example": {
+        "skip_hidden": "Versteckte Dateien überspringen",
+        "extensions": "Dateiendungen"
       }
     },
     "help": {
@@ -376,32 +401,44 @@
       },
       "log": {
         "level": "Log-Stufe der Dienste und der Log-Dateien; Befehle nutzen -v und -q.",
-        "files": "Zusätzlich /data/logs/app.log und error.log schreiben."
+        "files": "Zusätzlich /config/logs/app.log und error.log schreiben."
       },
       "web": {
         "allowed_hosts": "Hostnamen, auf die die Oberfläche außer localhost und IP-Adressen antwortet, durch Kommas getrennt, zum Beispiel nas.local.",
-        "backup_key": "Sicherungen enthalten /data/web/secret_key, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen. Ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an.",
+        "backup_key": "Sicherungen enthalten /config/web/secret_key, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen. Ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an.",
         "two_factor_admins": "Administratoren müssen sich mit einem zweiten Faktor anmelden; wer noch keinen hat, richtet ihn direkt nach der Anmeldung ein."
       },
       "jobs": {
         "executor": "Threads für Dateien und externe Programme, Prozesse für rechenintensive Arbeit; nur die Umgebungsvariable ändert es."
+      },
+      "transfer": {
+        "max_upload_gb": "Die größte Datei, die der Browser hochladen darf, zum Beispiel eine Sicherung; ein Zweck des Programms kann weniger erlauben. Der Upload braucht auch so viel freien Platz auf /config."
+      },
+      "example": {
+        "skip_hidden": "run checksum lässt Dateien und Ordner aus, deren Name mit einem Punkt beginnt.",
+        "extensions": "run checksum nimmt nur Dateien mit diesen Endungen auf, ohne Punkt, zum Beispiel jpg, png; leer nimmt jede Datei auf."
       }
+    },
+    "unit": {
+      "gb": "GB"
     }
   },
   "health": {
     "healthy": "gesund",
-    "unhealthy": "nicht gesund: {checks}"
+    "unhealthy": "nicht gesund: {checks}",
+    "unreachable": "nicht erreichbar, das Programm arbeitet ohne weiter: {areas}"
   },
   "status": {
     "platform": "Python {python} auf {architecture}",
     "language": "Sprache: {language}",
-    "log_files_on": "Log-Dateien: an (/data/logs)",
+    "log_files_on": "Log-Dateien: an (/config/logs)",
     "log_files_off": "Log-Dateien: aus (Log in docker logs)",
     "volume": "Volume {name} unter {path}: {free} frei, {state}",
     "writable": "beschreibbar",
     "not_writable": "NICHT beschreibbar",
-    "same_device": "Warnung: /storage liegt auf derselben Platte wie /data; eine ausfallende Platte nimmt die Sicherungen mit.",
-    "data": "/data belegt {total}: {parts}",
+    "same_device": "Warnung: /data liegt auf derselben Platte wie /config; eine ausfallende Platte nimmt die Sicherungen mit.",
+    "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
+    "data": "/config belegt {total}: {parts}",
     "cores": "Kerne: {cores} (CPU-Quote: {quota})",
     "no_quota": "keine",
     "web": "Web: {workers} von {by_cores} Workern, je bis {limit} Threads, jetzt {threads} Threads",
@@ -411,7 +448,9 @@
     "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}",
     "last_day": "Letzte 24 Stunden: {minutes} Minuten gemessen, Speicher höchstens {memory}, Notbetrieb höchstens Stufe {stage}, höchstens {jobs} Jobs gleichzeitig, {requests} Anfragen",
     "last_day_none": "Letzte 24 Stunden: nichts gemessen; serve misst einmal pro Minute, solange es läuft",
-    "jobs_day": "In den letzten 24 Stunden beendete Jobs: {finished} fertig, {failed} fehlgeschlagen, {stopped} gestoppt"
+    "jobs_day": "In den letzten 24 Stunden beendete Jobs: {finished} fertig, {failed} fehlgeschlagen, {stopped} gestoppt",
+    "backup_key": "Signaturschlüssel der Sicherungen: {fingerprint} (notieren Sie ihn: nach dem Verlust von /config fragt eine Wiederherstellung danach)",
+    "backup_key_unreadable": "Signaturschlüssel der Sicherungen: nicht lesbar; die nächste Sicherung nennt das Problem"
   },
   "audit": {
     "none": "Das Audit-Log ist leer.",
@@ -432,7 +471,16 @@
     "kind_file": "Datei",
     "kind_folder": "Ordner",
     "size": "Größe: {size}",
-    "modified": "Geändert: {modified}"
+    "modified": "Geändert: {modified}",
+    "exclusion": {
+      "none": "Es gibt keine Ausnahmen.",
+      "made": "angelegt von {owner} am {time}",
+      "terminal": "dem Terminal",
+      "created": "Die Ausnahme {exclusion} wurde angelegt.",
+      "would_created": "Die Ausnahme {exclusion} würde angelegt.",
+      "deleted": "Die Ausnahme {exclusion} wurde gelöscht.",
+      "would_deleted": "Die Ausnahme {exclusion} würde gelöscht."
+    }
   },
   "dump": {
     "written": "Geschrieben nach {folder}:",
@@ -493,16 +541,23 @@
     "planned": "Würde {name} anlegen: {files} Dateien, {size} vor der Komprimierung.",
     "removed": "{name} entfernt (backup.keep).",
     "would_remove": "Würde {name} entfernen (backup.keep).",
+    "waiting": "Sie wartet auf /config: /data ist gerade nicht erreichbar. Sie wird ausgeliefert, sobald /data wieder da ist, ohne Ihr Zutun; bis dahin bleiben die älteren Sicherungen.",
+    "waiting_marker": "wartet auf /data",
     "none": "Es gibt keine Sicherungen in {folder}.",
-    "same_device": "Warnung: /storage mit den Sicherungen liegt auf derselben Platte wie /data. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /storage auf einer anderen Platte oder einer NAS-Freigabe ein.",
+    "same_device": "Warnung: /data mit den Sicherungen liegt auf derselben Platte wie /config. Fällt diese Platte aus, sind die Sicherungen mit verloren. Binden Sie /data auf einer anderen Platte oder einer NAS-Freigabe ein.",
     "sound": "{name} ist in Ordnung: {files} Dateien passen zu ihren Prüfsummen.",
+    "signed_own": "Signiert mit dem Schlüssel dieser Installation.",
+    "signed_other": "Signiert mit einem anderen Schlüssel, Fingerabdruck {fingerprint}. Eine Wiederherstellung fragt danach: Vergleichen Sie ihn mit dem Fingerabdruck, den Sie notiert haben.",
     "damaged": "{name} ist beschädigt:",
     "checked_sound": "in Ordnung, geprüft {time}",
     "checked_damaged": "beschädigt, geprüft {time}",
     "unchecked": "nicht geprüft",
     "restore_preview": "{name}, angelegt von Version {version} am {created}:",
     "restore_files": "Sie holt {count} Dateien zurück:",
-    "restore_replaced": "Sie ersetzt oder entfernt {count} Dateien auf /data. Vorher wird der jetzige Stand gesichert.",
+    "restore_replaced": "Sie ersetzt oder entfernt {count} Dateien auf /config. Vorher wird der jetzige Stand gesichert.",
+    "restore_other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; ein Ja bestätigt ihn.",
+    "restore_other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert; der Stand davor bleibt in einer Sicherung.",
+    "other_key": "anderer Schlüssel",
     "restored": "{name} wiederhergestellt: {files} Dateien.",
     "safety": "Der Stand vor der Wiederherstellung liegt in {name}.",
     "more": "… und {count} weitere"
@@ -514,6 +569,7 @@
     "backup_failed": "Die Sicherung {backup} ist fehlgeschlagen: {error}",
     "backup_created": "Die Sicherung {backup} wurde angelegt: {files} Dateien.",
     "backup_restored": "Die Sicherung {backup} wurde wiederhergestellt; der Stand davor liegt in {safety_backup}.",
+    "backup_other_key": "Die Sicherung {backup} wurde wiederhergestellt, aber ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Wurde die Installation nicht neu aufgesetzt, prüfen Sie, woher die Sicherung kam.",
     "unexpected_error": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
     "memory_stage": "Arbeitsspeicher: Der Notbetrieb steht jetzt auf Stufe {stage} (0 = normal), mit {workers} Web-Workern.",
     "process_failed": "Der Prozess {child} ist zu oft abgestürzt (Exit-Code {exit_code}); das Programm hat sich beendet.",
@@ -523,6 +579,7 @@
       "backup_failed": "Sicherung fehlgeschlagen",
       "backup_created": "Sicherung angelegt",
       "backup_restored": "Sicherung wiederhergestellt",
+      "backup_other_key": "Sicherung eines anderen Schlüssels",
       "memory_stage": "Speicher-Notbetrieb",
       "process_failed": "Prozess ausgefallen"
     }
@@ -556,14 +613,14 @@
     "api_version_needed": "Diese Änderung braucht If-Match mit der Version, die der Datensatz beim Lesen hatte.",
     "api_wait": "Zu viele falsche Passwörter; versuchen Sie es in {seconds} Sekunden erneut.",
     "backup_damaged": "Die Sicherung ist beschädigt: {detail}",
+    "backup_other_key": "Die Sicherung {name} hat ein anderer Schlüssel als der dieser Installation signiert, Fingerabdruck {fingerprint}. Ist es Ihre eigene Sicherung (vergleichen Sie mit dem notierten Fingerabdruck), bestätigen Sie ihn: restore {name} --signed-by {confirm}",
     "backup_database_damaged": "{path} ist beschädigt ({detail}); es wurde keine Sicherung angelegt. Stellen Sie die letzte gute Sicherung wieder her.",
     "backup_exists": "Eine Sicherung namens {name} gibt es schon; sie wird nie ersetzt.",
-    "backup_not_found": "Es gibt keine Sicherung {name} in /storage/backups.",
+    "backup_not_found": "Es gibt keine Sicherung {name} in /data/backups.",
     "backup_other_program": "Die Sicherung gehört zu einem anderen Programm ({program}).",
     "backup_password_missing": "Sicherungen werden verschlüsselt (backup.encrypt), oder diese Sicherung ist es, aber das Docker-Secret backup_password fehlt.",
     "backup_password_wrong": "Die Sicherung kann nicht entschlüsselt werden: Das Passwort im Docker-Secret backup_password ist falsch, oder die Sicherung ist beschädigt.",
     "backup_too_new": "Die Sicherung stammt von einer neueren Programmversion ({file} hat Schema {version}; diese Version kennt bis {supported}). Aktualisieren Sie zuerst das Programm.",
-    "backup_too_old": "Die Sicherung stammt von einer Version, bevor das Programm alle Daten in einer Datenbank hielt; sie kann nicht wiederhergestellt werden. Stellen Sie eine Sicherung dieser oder einer neueren Version wieder her.",
     "backup_unreadable": "{path} kann für die Sicherung nicht gelesen werden.",
     "backup_unwritable": "Die Sicherung kann nicht nach {folder} geschrieben werden. Prüfen Sie den freien Platz und ob die Nutzer-ID des Containers dort schreiben darf.",
     "changed_meanwhile": "Der Datensatz wurde inzwischen geändert (Version {current}, nicht {version}); lesen Sie ihn neu.",
@@ -573,27 +630,33 @@
     "config_missing": "Die Konfigurationsdatei {file} fehlt oder ist nicht lesbar.",
     "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
     "cursor_invalid": "Dieser Cursor gehört nicht zu dieser Liste; geben Sie next der vorigen Seite als --after an.",
-    "storage_changed": "Der Speicher {folder} ist nicht der, zu dem die Daten des Programms gehören: Seine Markerdatei fehlt oder nennt einen anderen Speicher. Binden Sie den richtigen Speicher ein. Haben Sie ihn absichtlich ersetzt, starten Sie einmal mit der Umgebungsvariable {variable}=true.",
-    "storage_marker_missing": "{folder} hat keine Markerdatei {marker}. Meist ist der Speicher oder einer seiner Ordner nicht eingebunden, oder dort ist ein anderer Ordner eingebunden. Binden Sie den richtigen ein; von selbst richtet das Programm nur einen leeren Speicher ein.",
-    "storage_not_mounted": "{folder} ist kein eigenes Volume. Binden Sie dort den Speicher ein: ein benanntes Docker-Volume oder einen Ordner des Rechners oder des NAS.",
-    "storage_not_writable": "Das Programm kann im Speicher {folder} als Nutzer {user} nicht schreiben. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user auf den Eigentümer des Ordners.",
-    "update_failed": "Das Update auf Version {version} ist fehlgeschlagen ({detail}); die Daten sind wieder auf dem Stand von Version {previous}. Setzen Sie wieder Version {previous} ein, bis die Ursache behoben ist. Die Sicherung vor dem Update ist {backup} in /storage/backups.",
+    "data_volume_changed": "Der Datenordner {folder} ist nicht der, zu dem der Konfigurationsordner des Programms gehört: Seine Markerdatei fehlt oder nennt einen anderen Datenordner. Binden Sie den richtigen Datenordner ein. Haben Sie ihn absichtlich ersetzt, starten Sie einmal mit der Umgebungsvariable {variable}=true.",
+    "data_volume_full": "Auf {folder} ist zu wenig Platz: Das Programm braucht {needed} Bytes frei und hat {free}. Geben Sie Platz frei oder dem Volume mehr, dann versuchen Sie es erneut.",
+    "data_volume_marker_missing": "{folder} hat keine Markerdatei {marker}. Meist ist der Datenordner oder einer seiner Ordner nicht eingebunden, oder dort ist ein anderer Ordner eingebunden. Binden Sie den richtigen ein; von selbst richtet das Programm nur einen leeren Datenordner ein.",
+    "data_volume_not_mounted": "{folder} ist kein eigenes Volume. Binden Sie dort den Datenordner ein: ein benanntes Docker-Volume oder einen Ordner des Rechners oder des NAS.",
+    "data_volume_not_writable": "Das Programm kann im Datenordner {folder} als Nutzer {user} nicht schreiben. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user auf den Eigentümer des Ordners.",
+    "update_failed": "Das Update auf Version {version} ist fehlgeschlagen ({detail}); die Daten sind wieder auf dem Stand von Version {previous}. Setzen Sie wieder Version {previous} ein, bis die Ursache behoben ist. Die Sicherung vor dem Update ist {backup} in /data/backups.",
     "time_invalid": "{time} ist keine Zeit; schreiben Sie sie als 2026-10-29T13:00, mit einer Zone wie +01:00, wenn es nicht die Ortszeit ist.",
-    "data_volume_fuse": "Der Datenordner {folder} liegt auf einem FUSE-Dateisystem ({type}), etwa Unraids /mnt/user; dort sind die Dateisperren der Datenbanken nicht zuverlässig. Legen Sie /data direkt auf den Pfad der Platte oder des Pools, auf Unraid zum Beispiel /mnt/cache/appdata/<programm> statt /mnt/user/appdata/<programm>.",
-    "data_volume_network": "Der Datenordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /data auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/storage).",
-    "data_volume_not_writable": "Das Programm kann im Datenordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
-    "data_volume_unsafe": "Der Datenordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /data auf ein lokales Volume.",
+    "config_volume_full": "Auf {folder} ist zu wenig Platz: Das Programm braucht {needed} Bytes frei und hat {free}. Schaffen Sie Platz oder geben Sie dem Volume mehr und versuchen Sie es dann erneut.",
+    "config_volume_fuse": "Der Konfigurationsordner {folder} liegt auf einem FUSE-Dateisystem ({type}), etwa Unraids /mnt/user; dort sind die Dateisperren der Datenbanken nicht zuverlässig. Legen Sie /config direkt auf den Pfad der Platte oder des Pools, auf Unraid zum Beispiel /mnt/cache/appdata/<programm> statt /mnt/user/appdata/<programm>.",
+    "config_volume_network": "Der Konfigurationsordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /config auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/data).",
+    "config_volume_not_writable": "Das Programm kann im Konfigurationsordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
+    "config_volume_unsafe": "Der Konfigurationsordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /config auf ein lokales Volume.",
     "database_failed": "Die Datenbank {file} kann nicht verwendet werden: {detail}",
     "database_too_new": "Die Datenbank {file} stammt von einer neueren Programmversion: Sie enthält Migrationen, die diese Version nicht kennt ({migrations}). Aktualisieren Sie das Programm oder stellen Sie eine ältere Sicherung wieder her.",
-    "data_too_old": "Die Daten in {folder} stammen von einer Version, bevor das Programm alle Daten in einer Datenbank hielt; sie werden nicht übernommen. Beginnen Sie mit einem leeren Datenvolume oder stellen Sie eine Sicherung dieser oder einer neueren Version wieder her.",
     "documents_damaged": "Die Dokumentdatei {file} ist beschädigt oder kann nicht gelesen werden.",
     "documents_read_only": "Die Dokumentdatei {file} wird mit dem Programm ausgeliefert und kann nicht geändert werden.",
-    "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data schreiben darf.",
+    "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /config schreiben darf.",
     "dump_reference_development_only": "dump --reference schreibt die Seeds im Repository und funktioniert nur im Dev-Container.",
+    "file_exists": "{path} gibt es schon.",
     "file_missing": "{path} existiert nicht.",
     "file_unreadable": "{path} ist nicht lesbar.",
     "file_unwritable": "{path} kann nicht geschrieben werden.",
     "folder_missing": "{path} ist kein Ordner.",
+    "exclusion_not_found": "Es gibt keine Ausnahme {exclusion}.",
+    "exclusion_exists": "Eine Ausnahme {exclusion} gibt es schon.",
+    "exclusion_name_invalid": "{name} ist kein Name für eine Ausnahme: Kleinbuchstaben, Ziffern, - und _, höchstens 64.",
+    "exclusion_pattern_invalid": "{pattern} ist kein Muster für eine Ausnahme: ein relatives Glob-Muster mit höchstens 256 Zeichen, etwa *.raw oder cache/**.",
     "id": "Fehler-ID {error_id}",
     "instance_running": "Eine andere Instanz des Programms arbeitet schon mit den Daten in {folder}; es darf nur eine laufen (CTR-15).",
     "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
@@ -613,15 +676,18 @@
     "manage_refused": "manage {command} gibt es nicht. manage führt nur die Wartungsbefehle {allowed} aus.",
     "manage_server": "manage {command} würde Djangos eigenen Server starten, den das Programm nicht verwendet; starten Sie die Weboberfläche mit serve.",
     "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
+    "name_not_allowed": "Der Name {name} kann für eine neue Datei oder einen neuen Ordner nicht verwendet werden ({reason}): Er muss auf jedem Dateisystem funktionieren, darf also weder / \\ : * ? \" < > | noch Steuerzeichen enthalten, kein reservierter Name wie con sein und höchstens 255 Bytes lang sein.",
     "not_allowed": "Nur Administratoren dürfen das für ein anderes Konto tun.",
     "task_failed": "Der Task {task} ist mit {exception} gescheitert.",
     "task_unknown": "{task} ist kein Task der Warteschlange des Programms.",
     "original_not_kept": "{path} konnte vor der Änderung nicht nach {folder} kopiert werden und wurde deshalb nicht geändert.",
     "original_not_restored": "{path} konnte nicht aus {original} wiederhergestellt werden.",
     "password_invalid": "Das Passwort wird nicht angenommen: {detail}",
-    "path_not_allowed": "{path} ist nicht erlaubt. Pfade müssen absolut sein und unter /data, /storage oder einem konfigurierten externen Ordner liegen; Arbeitsdaten werden nur unter /storage außerhalb der Sicherungen oder in einem beschreibbaren externen Ordner geschrieben.",
+    "restore_name_or_from": "Nennen Sie genau eine Sicherung: ihren Dateinamen in /data/backups, --from mit einer Datei in /data oder einem externen Ordner, oder - für die Standardeingabe.",
+    "restore_stdin_needs_yes": "restore - liest die Sicherung von der Standardeingabe, die dann keine Frage beantworten kann: Ergänzen Sie --yes, nach einem Blick mit restore - --dry-run < <Datei>.",
+    "path_not_allowed": "{path} ist nicht erlaubt. Arbeitsdaten liegen nur unter /data oder in einem konfigurierten externen Ordner, nie in /config; Pfade sind absolut, und geschrieben wird nur unter /data außerhalb der Sicherungen oder in einem beschreibbaren externen Ordner.",
     "reauthentication_needed": "Bestätigen Sie zuerst Ihr Passwort; eine Bestätigung gilt fünf Minuten.",
-    "restore_failed": "Die Wiederherstellung ist fehlgeschlagen; die Daten auf /data sind wie vorher: {detail}",
+    "restore_failed": "Die Wiederherstellung ist fehlgeschlagen; die Daten auf /config sind wie vorher: {detail}",
     "restore_interrupted": "Die Wiederherstellung ist mittendrin fehlgeschlagen und konnte noch nicht zurückgenommen werden: {detail}. Der nächste Start des Programms bringt die Daten zurück.",
     "restore_jobs_running": "Eine Wiederherstellung kann nicht laufen, solange Jobs laufen ({jobs}). Halten Sie sie mit stop job an oder warten Sie, bis sie enden.",
     "restore_running": "Eine Wiederherstellung läuft. Jobs können wieder starten, sobald sie beendet ist.",
@@ -659,10 +725,22 @@
     "schedule_not_schedulable": "{command} kann nicht eingeplant werden.",
     "schedule_admin_command": "Nur Administratoren dürfen {command} einplanen.",
     "schedule_owner_missing": "Das Konto, das den Zeitplan angelegt hat, gibt es nicht mehr.",
-    "settings_document_name": "{name} ist kein Dateiname eines Einstellungsdokuments in /storage/exports; er endet auf .xml und nennt keinen Ordner.",
+    "settings_document_name": "{name} ist kein Dateiname eines Einstellungsdokuments in /data/exports; er endet auf .xml und nennt keinen Ordner.",
     "settings_document_exists": "{file} gibt es schon; wählen Sie mit --name einen anderen Namen.",
-    "settings_document_unwritable": "{file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /storage/exports schreiben darf.",
-    "settings_document_unknown": "In /storage/exports gibt es kein Einstellungsdokument {name}."
+    "settings_document_unwritable": "{file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data/exports schreiben darf.",
+    "settings_document_unknown": "In /data/exports gibt es kein Einstellungsdokument {name}.",
+    "download_range_invalid": "Der angefragte Teil liegt außerhalb der Datei mit {size} Bytes.",
+    "transfer_purpose_unknown": "Für {purpose} gibt es nichts hoch- oder herunterzuladen.",
+    "transfer_purpose_not_allowed": "Sie dürfen für {purpose} nichts hoch- oder herunterladen.",
+    "upload_not_found": "Diesen Upload gibt es nicht (mehr); starten Sie ihn neu.",
+    "upload_metadata_invalid": "Die Beschreibung des Uploads (Upload-Metadata) ist nicht lesbar.",
+    "upload_type_refused": "{name} kann hier nicht hochgeladen werden; erlaubt sind Dateien mit der Endung {allowed}.",
+    "upload_too_large": "Die Datei hat {size} MB; hochladen lassen sich höchstens {maximum} MB.",
+    "upload_offset_wrong": "Der Upload geht bei Byte {offset} weiter; der Browser fragt danach und sendet ab dort.",
+    "upload_busy": "Eine andere Anfrage ergänzt diesen Upload gerade; versuchen Sie es gleich noch einmal.",
+    "upload_name_invalid": "Der Upload braucht einen Dateinamen mit höchstens 255 Zeichen ohne Steuerzeichen.",
+    "upload_length_missing": "Der Upload braucht seine Größe in Upload-Length.",
+    "upload_offset_missing": "Ein Stück eines Uploads braucht Upload-Offset und Content-Length."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -763,14 +841,19 @@
         "terminal": "Es gibt noch kein Konto. Legen Sie das erste Administratorkonto in einem Terminal des Containers an:",
         "submit": "Konto anlegen",
         "restore_title": "Eine Sicherung wiederherstellen",
-        "restore_intro": "In /storage/backups liegen Sicherungen. Stellen Sie eine wieder her, um Konten, Einstellungen und Daten zurückzuholen; danach melden Sie sich mit einem Konto aus der Sicherung an.",
+        "restore_intro": "In /data/backups liegen Sicherungen. Stellen Sie eine wieder her, um Konten, Einstellungen und Daten zurückzuholen; danach melden Sie sich mit einem Konto aus der Sicherung an.",
         "restore_backup": "Sicherung",
         "restore_submit": "Sicherung wiederherstellen",
+        "restore_other_key": "Diese Installation ist neu und hat einen neuen Signaturschlüssel. Die Sicherung hat der Schlüssel mit diesem Fingerabdruck signiert; vergleichen Sie ihn mit dem Fingerabdruck, den Sie von der Statusseite notiert haben:",
+        "restore_confirm_key": "Das ist der Fingerabdruck des Schlüssels meiner Installation",
         "restoring": "Die Sicherung wird wiederhergestellt (Job {job}). Diese Seite wechselt zur Anmeldung, sobald sie fertig ist.",
         "restore_failed": "Die Wiederherstellung ist fehlgeschlagen: {error}. Wählen Sie eine andere Sicherung oder legen Sie ein neues Konto an.",
         "terminal_restore": "Oder stellen Sie in einem Terminal des Containers eine Sicherung wieder her:",
         "steps": "Schritte der Einrichtung",
-        "step_account": "Administratorkonto"
+        "step_account": "Administratorkonto",
+        "upload_title": "Sicherung hochladen",
+        "upload_intro": "Eine Sicherung von einem anderen Rechner oder eine, die Sie anderswo aufbewahrt haben, lässt sich hier wiederherstellen; danach melden sich die Konten der Sicherung an.",
+        "upload_label": "Legen Sie die Sicherung hier ab"
       },
       "password": {
         "rules": "Mindestens {minimum} Zeichen, nicht nur Ziffern, kein gängiges Passwort und nicht ähnlich dem Benutzernamen.",
@@ -1015,7 +1098,9 @@
       "free": "{free} frei",
       "writable": "beschreibbar",
       "not_writable": "NICHT beschreibbar",
-      "same_device": "/storage mit den Sicherungen liegt auf demselben Datenträger wie /data; fällt er aus, sind auch die Sicherungen weg.",
+      "same_device": "/data mit den Sicherungen liegt auf demselben Datenträger wie /config; fällt er aus, sind auch die Sicherungen weg.",
+      "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das gerade nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
+      "backup_key": "Fingerabdruck des Schlüssels, der die Sicherungen signiert. Notieren Sie ihn: Nach dem Verlust von /config fragt eine Wiederherstellung danach.",
       "jobs": "Jobs",
       "no_jobs": "Kein Job läuft oder wartet.",
       "interrupted": "Unterbrochene Jobs",
@@ -1135,10 +1220,16 @@
       "restore_from": "Sicherung {name} der Version {version}, angelegt {time}",
       "replaces": "ersetzt {file}",
       "safety": "Vorher wird eine Sicherung des jetzigen Stands angelegt.",
+      "other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat diese Sicherung signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; die Wiederherstellung bestätigt ihn.",
+      "other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat diese Sicherung signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert.",
+      "other_key_badge": "anderer Schlüssel",
       "checked": "Geprüft",
       "sound": "in Ordnung",
       "damaged": "beschädigt",
-      "unchecked": "noch nicht geprüft"
+      "unchecked": "noch nicht geprüft",
+      "upload": "Legen Sie hier eine Sicherung ab, um sie wiederherzustellen, zum Beispiel eine von einem anderen Rechner",
+      "upload_hint": "Eine Datei mit der Endung .tar.gz oder .tar.gz.enc; die Wiederherstellung zeigt zuerst, was sie ersetzt.",
+      "download": "Herunterladen"
     },
     "charts": {
       "title": "Die letzten 24 Stunden",
@@ -1248,14 +1339,19 @@
       "saved": "Gespeichert: {key}.",
       "undone": "{key} ist wieder wie vorher.",
       "document": "Einstellungsdokument",
-      "document_help": "Alle Einstellungen als XML-Dokument in /storage/exports, für eine andere Installation oder als Sicherung von Hand.",
+      "document_help": "Alle Einstellungen als XML-Dokument in /data/exports, für eine andere Installation oder als Sicherung von Hand.",
       "export": "Exportieren",
       "import": "Importieren",
       "import_name": "Dokument",
-      "import_help": "Der Dateiname eines Dokuments in /storage/exports.",
+      "import_help": "Der Dateiname eines Dokuments in /data/exports.",
       "import_title": "Einstellungen importieren",
       "import_question": "Die Einstellungen aus {name} übernehmen?",
-      "cli": "Im Terminal:"
+      "cli": "Im Terminal:",
+      "step": "Nur in Schritten von {step}.",
+      "list_invalid": "Jeder Eintrag nur einmal, keiner leer.",
+      "entry_invalid": "Der Eintrag {entry} ist nicht erlaubt.",
+      "one_per_line": "Ein Eintrag je Zeile.",
+      "inactive": "Gilt nur, wenn {key} den Wert {value} hat."
     },
     "account": {
       "title": "Mein Konto",
@@ -1508,6 +1604,10 @@
         "api_docs": {
           "title": "API-Referenz",
           "rule": "Swagger UI nur auf der Verwaltungsseite API, für Administratoren; Try it out nur im Entwicklungsmodus."
+        },
+        "transfer": {
+          "title": "Hoch- und Herunterladen",
+          "rule": "Jeder Upload und Download einer Seite läuft über UploadZone und DownloadButton, zu einem Zweck, den das Modul auf dem Server anmeldet: große Dateien in Stücken, die nach einer Störung weitergehen, Downloads als Links, die ebenfalls weitergehen."
         }
       },
       "sample": {
@@ -1610,7 +1710,11 @@
         "tell": "Den anderen Tabs Bescheid sagen",
         "heard_preferences": "Ein anderer Tab hat eine Einstellung geändert.",
         "heard_signed_out": "Ein anderer Tab hat sich abgemeldet.",
-        "heard_none": "Noch nichts gehört. Öffne die Werkbank in einem zweiten Tab und drücke dort den Knopf."
+        "heard_none": "Noch nichts gehört. Öffne die Werkbank in einem zweiten Tab und drücke dort den Knopf.",
+        "uploaded": "Der Server hat die Sicherung als {name} übernommen.",
+        "setting_number": "Anteil",
+        "setting_choices": "Dateitypen",
+        "setting_list": "Hosts"
       },
       "tone": {
         "primary": "Akzent",
@@ -1620,6 +1724,16 @@
         "warning": "Warnung",
         "danger": "Gefahr"
       }
+    },
+    "transfer": {
+      "choose": "Datei auswählen",
+      "sending": "Wird hochgeladen: {sent} von {total} MB",
+      "paused": "Angehalten bei {sent} von {total} MB",
+      "progress": "Fortschritt des Uploads",
+      "pause": "Anhalten",
+      "resume": "Fortsetzen",
+      "cancel": "Abbrechen",
+      "failed": "Der Upload ist fehlgeschlagen."
     }
   },
   "secret": {
@@ -1643,8 +1757,6 @@
     "two_factor_on": "Die Zwei-Faktor-Anmeldung ist für {user} eingeschaltet.",
     "two_factor_off": "Die Zwei-Faktor-Anmeldung ist für {user} ausgeschaltet.",
     "recovery_codes": "Wiederherstellungscodes, jeder gilt einmal; bewahren Sie sie sicher auf, sie werden nur jetzt gezeigt:",
-    "theme": "Darstellung von {user}: {theme}.",
-    "language": "Sprache von {user}: {language}.",
     "own": "(vom Konto gewählt)",
     "inherited": "(geerbt)",
     "themes": {

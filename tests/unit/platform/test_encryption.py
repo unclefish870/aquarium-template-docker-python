@@ -66,15 +66,17 @@ def test_a_wrong_password_is_told_apart_from_damage() -> None:
         lambda blob: blob[:-1],
         lambda blob: blob[:40] + bytes([blob[40] ^ 1]) + blob[41:],
         lambda blob: blob[:10] + bytes([blob[10] ^ 1]) + blob[11:],  # the salt: wrong key
-        lambda blob: blob[:6] + bytes([30]) + blob[7:],  # a cost that would take 8 GiB
+        lambda blob: blob[:5] + bytes([30]) + blob[6:],  # a cost that would take 8 GiB
         lambda blob: b"XXXX" + blob[4:],
         lambda blob: blob[:20],
     ],
 )
 def test_a_changed_or_truncated_stream_is_refused(tamper: object) -> None:
     blob = _encrypt(bytes(range(256)) * 50)
+    changed = tamper(blob)  # type: ignore[operator]
+    assert changed != blob
     with pytest.raises(BackupPasswordError):
-        _decrypt(tamper(blob))  # type: ignore[operator]
+        _decrypt(changed)
 
 
 def test_without_a_password_nothing_is_encrypted() -> None:

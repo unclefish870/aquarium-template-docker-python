@@ -22,6 +22,7 @@ from app.entrypoints.web.serve import PATHS_VARIABLE, paths_variable
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.requester import TERMINAL, Requester
+from app.kernel.threads import ProgramThread
 from app.modules.jobs import JobState
 from app.platform import locks
 from app.platform.audit import Way
@@ -37,7 +38,7 @@ def _program(paths: AppPaths) -> Application:
 
 
 def _rows(paths: AppPaths, query: str) -> list[tuple[object, ...]]:
-    with closing(sqlite3.connect(paths.program_db)) as connection:
+    with closing(sqlite3.connect(paths.core_db)) as connection:
         return connection.execute(query).fetchall()
 
 
@@ -47,7 +48,8 @@ def _serve_runs(paths: AppPaths) -> Iterator[None]:
     app = _program(paths)
     assert app.queue is not None
     stop = threading.Event()
-    worker = threading.Thread(target=app.queue.executor(logging.WARNING).run, args=(stop, 0.05))
+    # As in the program (processes.py): the thread closes its connections when it ends.
+    worker = ProgramThread(target=app.queue.executor(logging.WARNING).run, args=(stop, 0.05))
     with locks.held(paths.instance_lock, wait=False) as mine:
         assert mine
         worker.start()
@@ -59,7 +61,7 @@ def _serve_runs(paths: AppPaths) -> Iterator[None]:
 
 
 def test_a_long_command_is_a_job_and_the_cli_shows_its_result(cli: Cli, paths: AppPaths) -> None:
-    cli("status")  # migrates the program database; before, a backup runs at once (DAT-04)
+    cli("status")  # migrates the core database; before, a backup runs at once (DAT-04)
     run = cli("backup", "--json")
     assert run.code == ExitCode.SUCCESS, run.stderr
     report = json.loads(run.stdout)

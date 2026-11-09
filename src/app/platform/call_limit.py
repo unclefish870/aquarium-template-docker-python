@@ -2,12 +2,12 @@
 
 The calls are counted per account, command and minute in the cache every process of the
 container shares (platform/shared_cache.py): every Granian worker sees the same count at once, and
-no call waits for a write to the program database. A thread writes the counts each process
+no call waits for a write to the core database. A thread writes the counts each process
 changed into the table `api_call` every few seconds and when the process ends (DAT-14), and the
 start of the container loads those of the current minute back, so that a restart keeps them. A
 command opts in with `calls_per_minute` in the catalog.
 
-When the cache cannot count, the program database counts, as it did before the cache.
+When the cache cannot count, the core database counts, as it did before the cache.
 """
 
 import logging
@@ -61,7 +61,7 @@ class CallLimit:
             Seconds until the next minute begins if the limit is reached, else 0.
 
         Raises:
-            DatabaseError: The cache cannot count and the program database cannot be written.
+            DatabaseError: The cache cannot count and the core database cannot be written.
         """
         seconds = int(self._now().timestamp())
         counted = (account, command, seconds // _MINUTE)

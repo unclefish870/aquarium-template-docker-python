@@ -3,6 +3,7 @@
 import io
 import logging
 import os
+import shutil
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
@@ -12,7 +13,7 @@ import pytest
 from hypothesis import settings
 from hypothesis import strategies as st
 
-from app.bootstrap import Bootstrap
+from app.bootstrap import MODULE_SETTINGS, Bootstrap
 from app.entrypoints.application import Terminal
 from app.entrypoints.cli.run import main
 from app.kernel.events import Event
@@ -47,7 +48,8 @@ def shipped_definition() -> Definition:
 
 def shipped_config() -> AppConfig:
     """The shipped configuration: app_config.yaml with the settings definition."""
-    return load_app_config(ROOT / "config" / "backend" / "app_config.yaml", shipped_definition())
+    path = ROOT / "config" / "backend" / "app_config.yaml"
+    return load_app_config(path, shipped_definition(), MODULE_SETTINGS)
 
 
 def settings_with(log: LogSettings, ui: UiSettings) -> Settings:
@@ -103,9 +105,25 @@ def _root_handlers() -> Iterator[None]:
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
     """The program from this repository with empty volumes in a temporary folder."""
-    for name in ("data", "secrets", "storage"):
+    for name in ("config", "secrets", "data"):
         (tmp_path / name).mkdir()
-    return AppPaths(ROOT, tmp_path / "data", tmp_path / "storage", tmp_path / "secrets")
+    return AppPaths(ROOT, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
+
+
+def program_with(folder: Path, old: str, new: str) -> AppPaths:
+    """A copy of the program whose app_config.yaml has `new` for `old`, with empty volumes."""
+    program = folder / "app"
+    for name in ("config", "reference"):
+        shutil.copytree(ROOT / name, program / name, ignore=shutil.ignore_patterns("*.sqlite"))
+    shutil.copy(ROOT / "pyproject.toml", program)
+    (program / ".git").mkdir()  # the dev container builds the reference database
+    config = program / "config" / "backend" / "app_config.yaml"
+    text = config.read_text(encoding="utf-8")
+    assert old in text
+    config.write_text(text.replace(old, new), encoding="utf-8")
+    for name in ("config", "data", "secrets"):
+        (folder / name).mkdir()
+    return AppPaths(program, folder / "config", folder / "data", folder / "secrets")
 
 
 @pytest.fixture

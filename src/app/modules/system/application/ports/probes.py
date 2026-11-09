@@ -11,7 +11,7 @@ class HealthProbe(Protocol):
 
     @property
     def name(self) -> str:
-        """What the probe checks, for example `data_volume`."""
+        """What the probe checks, for example `config_volume`."""
         ...
 
     def healthy(self) -> bool:

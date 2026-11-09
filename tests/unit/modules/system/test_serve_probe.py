@@ -1,25 +1,44 @@
 """`health` and `status` read the state file of `serve` (CTR-10, CTR-15, UI-02).
 
 `health` checks the children and asks the web over HTTP; `status` shows the cores, workers, threads
-and the memory emergency mode.
+and the memory emergency mode. It also reads the program database (DAT-03).
 """
 
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
 from collections.abc import Iterator
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from app.modules.system import ServerStatus
-from app.modules.system.adapters.machine import ServeProbe, ServeStateServer, WebProbe
+from app.modules.system.adapters.machine import (
+    DatabaseProbe,
+    ServeProbe,
+    ServeStateServer,
+    WebProbe,
+)
 from app.platform.capacity import Memory
 from app.platform.serve_state import ServeState, state_path
+
+
+def test_the_database_check_reads_without_creating_the_file(tmp_path: Path) -> None:
+    database = tmp_path / "program.sqlite"
+    probe = DatabaseProbe("program_database", database)
+    assert probe.healthy()  # the next start makes it
+    assert not database.exists()
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("CREATE TABLE note (text TEXT)")
+    assert probe.healthy()
+    database.write_bytes(b"not a database, " * 64)
+    assert not probe.healthy()
 
 
 def _state(path: Path, **state: object) -> ServeProbe:
@@ -136,7 +155,7 @@ def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> 
 
 
 def test_each_data_folder_has_its_own_state_file(tmp_path: Path) -> None:
-    first, second = state_path(Path("/data"), tmp_path), state_path(Path("/other"), tmp_path)
+    first, second = state_path(Path("/config"), tmp_path), state_path(Path("/other"), tmp_path)
     assert first != second
     assert first.parent == tmp_path
-    assert first == state_path(Path("/data"), tmp_path)
+    assert first == state_path(Path("/config"), tmp_path)

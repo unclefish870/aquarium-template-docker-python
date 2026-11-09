@@ -22,9 +22,9 @@ class Event(StrEnum):
     SETTINGS_EXPORTED = "settings_exported"
     SETTINGS_IMPORTED = "settings_imported"
     SETTINGS_KEY_IGNORED = "settings_key_ignored"
-    STORAGE_SET_UP = "storage_set_up"
-    STORAGE_FOLDER_CREATED = "storage_folder_created"
-    STORAGE_ACCEPTED = "storage_accepted"
+    DATA_VOLUME_SET_UP = "data_volume_set_up"
+    DATA_VOLUME_FOLDER_CREATED = "data_volume_folder_created"
+    DATA_VOLUME_ACCEPTED = "data_volume_accepted"
     LOG_FILES_UNAVAILABLE = "log_files_unavailable"
     SECRET_FROM_ENVIRONMENT = "secret_from_environment"  # noqa: S105 - an event name, no secret
     MIGRATION_APPLIED = "migration_applied"
@@ -65,6 +65,14 @@ class Event(StrEnum):
     BACKUP_CREATED = "backup_created"
     BACKUP_FAILED = "backup_failed"
     BACKUP_RESTORED = "backup_restored"
+    BACKUP_OTHER_KEY = "backup_other_key"
+    OUTBOX_WAITING = "outbox_waiting"  # a backup or export waits for the data volume
+    OUTBOX_DELIVERED = "outbox_delivered"
+    UPLOAD_STARTED = "upload_started"
+    UPLOAD_FINISHED = "upload_finished"
+    UPLOAD_FAILED = "upload_failed"
+    UPLOAD_CANCELLED = "upload_cancelled"
+    DOWNLOAD_STARTED = "download_started"
     NOTIFICATION_FAILED = "notification_failed"  # aquarium:block notifications
     PASSWORD_CHANGED = "password_changed"  # noqa: S105
     WEB_STARTED = "web_started"

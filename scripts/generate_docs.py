@@ -2,7 +2,8 @@
 """Generates the reference documents from the command catalog and the settings definition.
 
 docs/cli.md, docs/openapi.json and the browser's API client come from the catalog, the table of
-the settings users change in docs/configuration.md from config/settings/settings.xml.
+the settings users change in docs/configuration.md from config/settings/settings.xml, the tables of
+what /config and /data hold in docs/data.md from the data map, config/build/data_map.toml.
 
     scripts/dev scripts/generate_docs.py           write the files
     scripts/dev scripts/generate_docs.py --check   exit 1 if a file is out of date
@@ -16,9 +17,11 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import client_code
+import data_map
 from app.catalog.commands import COMMANDS
 from app.catalog.model import Command
 from app.entrypoints.cli.help import argument_label, usage
@@ -34,8 +37,17 @@ TARGET = ROOT / "docs" / "cli.md"
 OPENAPI = ROOT / "docs" / "openapi.json"
 CLIENT = ROOT / client_code.TARGET
 CONFIGURATION = ROOT / "docs" / "configuration.md"
+DATA = ROOT / "docs" / "data.md"
 SETTINGS = ROOT / "config" / "settings"
 _REGION = re.compile(r"(<!-- generated: settings -->\n).*?(<!-- end generated -->)", re.DOTALL)
+# What Markdown reads as markup in a plain text (`_plain`); `_` is left, since GitHub never
+# reads it inside a word, and a key such as `web.backup_key` would become hard to read.
+_MARKDOWN = re.compile(r"[\\`*<>\[\]|]")
+# The tables of docs/data.md: what /config holds, and what /data and the external places hold.
+_DATA_REGIONS: dict[str, Callable[[data_map.Place], bool]] = {
+    "config": lambda place: place.where == "/config",
+    "volumes": lambda place: place.where != "/config",
+}
 _BLOCK = re.compile(r"aquarium:(begin|end) block ([\w-]+)")
 
 ERROR_EXAMPLE = (
@@ -95,12 +107,12 @@ def render_settings() -> str:
         marker = f"<!-- aquarium:block {block} -->" if block else ""
         cells = (
             f"`{setting.key}`",
-            _values(setting),
+            _values(setting, texts),
             f"`{setting.default}`" if setting.default else "empty",
             ", ".join(setting.scopes) or "only the environment",
             f"`{setting.environment}`" if setting.environment else "\N{EN DASH}",
             "at the next start" if setting.restart else "at once",
-            texts.text(setting.help),
+            _plain(texts.text(setting.help)),
             marker,
         )
         lines.append(("| " + " | ".join(cells) + " |").replace("|  |", "| |"))
@@ -109,13 +121,60 @@ def render_settings() -> str:
     return _REGION.sub(lambda found: found[1] + table + found[2], current, count=1)
 
 
-def _values(setting: SettingDefinition) -> str:
+def render_data() -> str:
+    """Returns docs/data.md with the tables of the data map (DAT-01, DAT-17)."""
+    places = data_map.load(ROOT)
+    content = DATA.read_text(encoding="utf-8")
+    source = data_map.PATH.as_posix()
+    intro = f"Generated from `{source}` (`scripts/generate_docs.py`); do not edit.\n\n"
+    for name, belongs in _DATA_REGIONS.items():
+        rows = data_map.table(
+            [place for place in places if belongs(place)], backup=name == "config"
+        )
+        content = _filled(content, f"data {name}", intro + rows)
+    return content
+
+
+def _plain(text: str) -> str:
+    """A text of the program as Markdown shows it word for word.
+
+    The texts are plain, written for the terminal: `*.raw`, `**` and `<file>` would otherwise
+    become emphasis or an HTML tag, and `|` would end a table cell.
+    """
+    return _MARKDOWN.sub(lambda found: "\\" + found[0], text)
+
+
+def _filled(content: str, name: str, body: str) -> str:
+    """The document with the region `generated: <name>` holding this body."""
+    region = re.compile(rf"(<!-- generated: {name} -->\n).*?(<!-- end generated -->)", re.DOTALL)
+    content, found = region.subn(lambda match: match[1] + body + match[2], content)
+    if found != 1:
+        raise ValueError(f"the document needs one region `generated: {name}`")
+    return content
+
+
+def _values(setting: SettingDefinition, texts: Translator) -> str:
+    """The values a setting takes; a list, its unit and when it applies are said with them."""
+    words = _kind(setting)
+    if setting.multiple:
+        words = f"a list separated by commas of {words}"
+    if setting.unit is not None:
+        words += f", in {_plain(texts.text(setting.unit))}"
+    condition = setting.enabled_when
+    if condition is not None:
+        words += f"; applies when `{condition.key}` is `{condition.value}`"
+    return words
+
+
+def _kind(setting: SettingDefinition) -> str:
     if setting.type == "bool":
         return "`true`, `false`"
     if setting.type == "enum":
         return ", ".join(f"`{choice}`" for choice in setting.choices)
     if setting.type == "int":
         return f"whole number, {setting.allowed()}"
+    if setting.type == "float":
+        return f"decimal number, {setting.allowed()}"
     return "text" if setting.pattern is None else f"text matching `{setting.pattern}`"
 
 
@@ -163,11 +222,11 @@ def _part(program: str, t: Translator) -> str:
         f"| {words['option']} | {words['meaning']} |",
         "| --- | --- |",
     ]
-    lines += [f"| `{flags}` | {t.text(f'option.{key}')} |" for flags, key in GLOBAL_OPTIONS]
+    lines += [f"| `{flags}` | {_plain(t.text(f'option.{key}'))} |" for flags, key in GLOBAL_OPTIONS]
     lines += ["", f"## {words['verbs']}", "", words["verbs_intro"], ""]
     lines += [f"| {words['verb']} | {words['meaning']} |", "| --- | --- |"]
     verbs = dict.fromkeys(command.verb for command in COMMANDS)
-    lines += [f"| `{verb}` | {t.text(f'verb.{verb}')} |" for verb in verbs]
+    lines += [f"| `{verb}` | {_plain(t.text(f'verb.{verb}'))} |" for verb in verbs]
     lines += ["", f"## {words['commands']}"]
     for command in COMMANDS:
         lines += ["", *_command(program, command, t)]
@@ -179,7 +238,8 @@ def _part(program: str, t: Translator) -> str:
         "| --- | --- |",
     ]
     lines += [
-        f"| `{code.value}` | {t.text(f'exit_code.{code.name.lower()}')} |" for code in ExitCode
+        f"| `{code.value}` | {_plain(t.text(f'exit_code.{code.name.lower()}'))} |"
+        for code in ExitCode
     ]
     lines += ["", f"## {words['errors']}", "", words["errors_intro"], ""]
     lines += ["```json", ERROR_EXAMPLE, "```"]
@@ -189,10 +249,10 @@ def _part(program: str, t: Translator) -> str:
 def _command(program: str, command: Command, t: Translator) -> list[str]:
     words = WORDS
     key = command.key
-    summary = t.text(f"command.{key}.summary")
+    summary = _plain(t.text(f"command.{key}.summary"))
     lines = [f"### `{command.name}`", "", f"{summary[:1].upper()}{summary[1:]}.", ""]
     lines += [
-        t.text(f"command.{key}.description"),
+        _plain(t.text(f"command.{key}.description")),
         "",
         "```text",
         usage(program, command),
@@ -203,7 +263,8 @@ def _command(program: str, command: Command, t: Translator) -> list[str]:
         lines += [f"| {words['argument']} | {words['meaning']} |", "| --- | --- |"]
         for argument in command.arguments:
             label = argument_label(argument)
-            lines.append(f"| `{label}` | {t.text(f'command.{key}.arguments.{argument.name}')} |")
+            meaning = _plain(t.text(f"command.{key}.arguments.{argument.name}"))
+            lines.append(f"| `{label}` | {meaning} |")
         lines.append("")
     lines += [
         f"{words['examples']}:",
@@ -230,7 +291,7 @@ def _command(program: str, command: Command, t: Translator) -> list[str]:
 
 
 def main() -> int:
-    """Writes docs/cli.md and docs/openapi.json, or with --check compares them."""
+    """Writes the generated documents, or with --check compares them."""
     parser = argparse.ArgumentParser(description="Generate the reference docs from the catalog.")
     parser.add_argument("--check", action="store_true", help="exit 1 if a file is out of date")
     files = {
@@ -238,6 +299,7 @@ def main() -> int:
         OPENAPI: render_openapi(),
         CLIENT: render_client(),
         CONFIGURATION: render_settings(),
+        DATA: render_data(),
     }
     if parser.parse_args().check:
         stale = [

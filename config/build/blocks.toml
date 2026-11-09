@@ -19,17 +19,23 @@
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
     ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
-    "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "data/README.md",
+    "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "reference/README.md",
     "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
     "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
     "pyproject.toml", "uv.lock", "scripts/dev", "scripts/gates", "scripts/hooks/**",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
-    "scripts/generate_docs.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
+    "scripts/generate_docs.py", "scripts/data_map.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
     "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/secrets.py",
     "src/app/platform/system.py", "src/app/platform/settings_definition.py",
     "src/app/platform/live_settings.py", "src/app/platform/capacity.py",
-    "src/app/platform/volumes.py", "src/app/platform/storage.py", "src/app/platform/update.py", "src/app/processes.py",
+    "src/app/platform/volumes.py", "src/app/platform/config_files.py", "src/app/platform/signing.py",
+    "src/app/platform/safe_walk.py", "src/app/platform/file_arm/**", "tests/unit/platform/test_file_arm.py",
+    "src/app/platform/outbox.py", "tests/unit/platform/test_outbox.py",
+    "src/app/modules/transfer/**", "tests/unit/modules/transfer/**", "tests/integration/test_transfer_program.py",
+    "frontend/src/transfer/**", "frontend/tests/transfer/**",
+    "tests/unit/platform/test_signing.py",
+    "src/app/platform/data_volume.py", "src/app/platform/update.py", "src/app/processes.py",
     "src/app/entrypoints/web/update_failed.py", "tests/unit/web/test_update_failed.py", "src/app/catalog/**",
     "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
     "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py", "src/app/entrypoints/cli/parser.py",
@@ -59,12 +65,14 @@ files = [
     "tests/unit/modules/system/test_transfer_settings.py",
     "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/blocks.py", "tests/documents.py", "tests/fakes/__init__.py",
     "tests/databases.py", "tests/next_version.py", "tests/fakes/later/**", "tests/fakes/broken/**",
+    "tests/fakes/later_program/**",
     "tests/fakes/later_job.py",
     "tests/fakes/system.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
     "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
     "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_volumes.py",
-    "tests/unit/platform/test_storage.py", "tests/unit/platform/test_update.py",
+    "tests/unit/platform/test_data_volume.py", "tests/unit/platform/test_config_files.py",
+    "tests/unit/platform/test_update.py",
     "tests/unit/platform/test_live_settings.py",
     "tests/unit/catalog/**", "tests/unit/entrypoints/**",
     "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
@@ -74,7 +82,8 @@ files = [
     "toolchain/.dockerignore", "src/app/platform/database.py", "src/app/platform/django_setup.py",
     "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/shared_cache.py",
     "src/app/platform/sessions.py", "src/app/platform/file_cache.py",
-    "src/app/platform/sqlite_backend/**", "src/app/platform/apps.py", "src/app/platform/models.py",
+    "src/app/platform/sqlite_backend/**", "src/app/platform/apps.py", "src/app/platform/routers.py",
+    "src/app/platform/models.py",
     "src/app/platform/migrations/**", "src/app/modules/system/adapters/apps.py",
     "tests/unit/platform/test_django_setup.py", "src/app/platform/constraints.py",
     "tests/unit/platform/test_shared_cache.py", "tests/unit/platform/test_versions.py",
@@ -88,7 +97,7 @@ files = [
     "src/app/platform/meter.py", "src/app/platform/metrics.py",
     "src/app/platform/serve_state.py", "src/app/entrypoints/web/metrics.py", "tests/serving.py",
     "src/app/platform/housekeeping.py", "tests/unit/platform/test_housekeeping.py",
-    "scripts/load_test.py", "tests/unit/platform/test_metrics.py", "tests/integration/test_web_workers.py",
+    "scripts/load_test.py", "scripts/transfer_test.py", "tests/unit/platform/test_metrics.py", "tests/integration/test_web_workers.py",
     "src/app/modules/schedules/**", "src/app/platform/cron.py", "src/app/entrypoints/schedules.py",
     "src/app/entrypoints/cli/render_schedules.py", "tests/unit/modules/schedules/**", "tests/fakes/schedules.py",
     "tests/contract/test_schedule_store_contract.py", "tests/unit/platform/test_cron.py",
@@ -104,7 +113,6 @@ files = [
     "src/app/modules/accounts/application/ports/preference_store.py",
     "src/app/modules/accounts/adapters/setting_preferences.py",
     "src/app/modules/accounts/application/use_cases/manage_accounts.py",
-    "src/app/modules/accounts/application/use_cases/preferences.py",
     "src/app/modules/accounts/adapters/django_accounts.py", "src/app/entrypoints/cli/render_accounts.py",
     "src/app/modules/accounts/adapters/apps.py", "src/app/modules/accounts/adapters/models.py",
     "src/app/modules/accounts/adapters/backend.py",
@@ -131,12 +139,12 @@ files = [
     "frontend/tests/pages/**", "frontend/src/islands/**", "frontend/tests/islands/**",
 ]
 requirements = [
-    "annotated-types", "anyio", "asgiref", "attrs", "brotli", "cffi", "click", "croniter", "cryptography", "defusedxml",
-    "django", "elementpath", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema",
-    "jsonschema-specifications", "mcp", "mcp-types", "opentelemetry-api", "pycparser", "pydantic", "pydantic-core",
-    "psutil", "pyjwt", "python-dateutil", "python-multipart", "pyyaml", "referencing", "rpds-py", "six", "sqlparse",
-    "sse-starlette", "starlette", "truststore", "typing-extensions", "typing-inspection", "tzdata", "uvicorn",
-    "whitenoise", "xmlschema"
+    "annotated-types", "anyio", "asgiref", "attrs", "boltons", "brotli", "cffi", "click", "croniter", "cryptography",
+    "defusedxml", "django", "elementpath", "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema",
+    "jsonschema-specifications", "mcp", "mcp-types", "opentelemetry-api", "pathvalidate", "pycparser", "pydantic",
+    "pydantic-core", "psutil", "pyjwt", "python-dateutil", "python-multipart", "pyyaml", "referencing", "rpds-py",
+    "six", "sqlparse", "sse-starlette", "stamina", "starlette", "tenacity", "truststore", "typing-extensions",
+    "typing-inspection", "tzdata", "uvicorn", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
     "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
@@ -162,29 +170,37 @@ npm = [
     "@vue/test-utils", "@vueuse/core", "@vueuse/integrations", "@zxcvbn-ts/core", "@zxcvbn-ts/language-common",
     "@zxcvbn-ts/language-de",
     "bootstrap-vue-next", "colorjs.io", "diff", "eslint", "eslint-plugin-vue", "focus-trap", "fuse.js", "jsdom",
-    "motion-v", "msw", "pinia", "postcss", "sass", "typescript", "typescript-eslint", "vite", "vite-plugin-vue-devtools",
-    "vitest", "vue", "vue-eslint-parser", "vue-router", "vue-tsc", "web-vitals", "zod"
+    "motion-v", "msw", "pinia", "postcss", "sass", "tus-js-client", "typescript", "typescript-eslint", "vite",
+    "vite-plugin-vue-devtools", "vitest", "vue", "vue-eslint-parser", "vue-router", "vue-tsc", "web-vitals", "zod"
 ]
 
 [block.example]
 # the reference business module (ARC-08); removed in the setup step
 files = [
-    "src/app/modules/example/**", "tests/fakes/files.py", "tests/unit/modules/example/**",
-    "tests/contract/test_file_store_contract.py", "tests/integration/test_example_program.py",
+    "src/app/modules/example/**", "tests/fakes/files.py", "tests/fakes/exclusions.py",
+    "tests/unit/modules/example/**", "tests/contract/test_file_store_contract.py",
+    "tests/contract/test_exclusion_store_contract.py", "tests/integration/test_example_program.py",
     "tests/integration/test_jobs_program.py",
 ]
 requires = ["tool-adapter", "data-protection"]
-texts = ["example", "command.dir_file", "command.type_file", "command.run_checksum"]
+texts = [
+    "example", "command.dir_file", "command.type_file", "command.run_checksum", "command.dir_exclusion",
+    "command.new_exclusion", "command.del_exclusion", "error.exclusion_not_found", "error.exclusion_exists",
+    "error.exclusion_name_invalid", "error.exclusion_pattern_invalid", "settings.group.example",
+    "settings.label.example", "settings.help.example",
+]
 # Names that core-owned files may use only on marked lines (QUA-13: no orphans after pruning).
 identifiers = [
     "app.modules.example", "dir_file", "type_file", "dir file", "type file", "run_checksum", "run checksum",
-    "ChecksumFiles",
+    "ChecksumFiles", "SaveFile", "OpenFile", "FileToSend", "dir_exclusion", "new_exclusion", "del_exclusion",
+    "dir exclusion", "new exclusion", "del exclusion", "ExclusionList", "ExclusionReport", "ExcludePattern",
+    "exclude_pattern", "ExampleSettings",
 ]
 
 [block.reference-db]
 # the reference database built from CSV seeds (DAT-09)
 files = [
-    "src/app/platform/reference/**", "data/seed/*.csv",
+    "src/app/platform/reference/**", "reference/seed/*.csv",
     "tests/unit/platform/test_reference.py",
 ]
 texts = ["command.dump.arguments.reference"]
@@ -251,7 +267,6 @@ files = [
     "src/app/platform/encryption.py", "tests/unit/platform/test_encryption.py",
     "tests/integration/test_encrypted_backup_program.py",
 ]
-requirements = ["cffi", "cryptography", "pycparser"]
 texts = ["error.backup_password_wrong"]
 identifiers = ["app.platform.encryption", "AesGcmCipher"]
 

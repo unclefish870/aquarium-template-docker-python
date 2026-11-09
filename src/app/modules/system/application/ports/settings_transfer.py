@@ -51,8 +51,12 @@ class SettingsDocuments(Protocol):
         """
         ...
 
-    def write(self, name: str, values: Sequence[StoredValue]) -> Path:
+    def write(self, name: str, values: Sequence[StoredValue]) -> bool:
         """Writes a document with these values; an existing one is never replaced.
+
+        Returns:
+            Whether it reached /data/exports; `False` while it waits on /config for the data
+            volume, which the worker delivers it to later.
 
         Raises:
             AdapterError: A document of the name exists, or it cannot be written.

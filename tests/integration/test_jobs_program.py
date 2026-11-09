@@ -12,15 +12,23 @@ import pytest
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from conftest import Answer, Run
+from conftest import Answer, Run, program_with
 
 type Cli = Callable[..., Run]
 
 
 @pytest.fixture
+def paths(tmp_path: Path) -> AppPaths:
+    """The copies of `undo job` on the temporary data volume, where the file arm reaches them."""
+    return program_with(
+        tmp_path, "originals: /data/originals", f"originals: {tmp_path / 'data' / 'originals'}"
+    )
+
+
+@pytest.fixture
 def photos(paths: AppPaths, cli: Cli) -> Path:
-    assert cli("status").code == ExitCode.SUCCESS  # the start sets up the empty storage
-    folder = paths.storage / "files" / "photos"
+    assert cli("status").code == ExitCode.SUCCESS  # the start sets up the empty data volume
+    folder = paths.data / "files" / "photos"
     (folder / "2026").mkdir(parents=True)
     (folder / "a.jpg").write_bytes(b"a")
     (folder / "2026" / "b.jpg").write_bytes(b"b")
@@ -47,6 +55,34 @@ def test_run_checksum_writes_every_checksum_file(
     )
     again = json.loads(cli("run", "checksum", str(photos), "--yes", "--json").stdout)
     assert (again["job"], again["counts"]["skipped"]) == (2, 2)
+
+
+def test_the_exclusions_leave_files_out_of_run_checksum(cli: Cli, photos: Path) -> None:
+    (photos / "b.raw").write_bytes(b"r")
+    assert cli("new", "exclusion", "raw", "*.raw").code == ExitCode.SUCCESS
+    assert cli("new", "exclusion", "year", "2026/**").code == ExitCode.SUCCESS
+    run = json.loads(cli("run", "checksum", str(photos), "--yes", "--json").stdout)
+    assert run["counts"]["done"] == 1
+    assert (photos / "a.jpg.sha256").exists()
+    assert not (photos / "b.raw.sha256").exists()
+    assert not (photos / "2026" / "b.jpg.sha256").exists()
+
+
+def test_the_modules_settings_leave_files_out_of_run_checksum(cli: Cli, photos: Path) -> None:
+    """FMT-07: `example.skip_hidden` and `example.extensions`, changed with `set`, apply at once."""
+    (photos / ".hidden.jpg").write_bytes(b"h")
+    (photos / "notes.TXT").write_bytes(b"n")
+    assert cli("set", "example.skip_hidden", "true").code == ExitCode.SUCCESS
+    shown = cli("set", "example.extensions", "jpg , png")
+    assert shown.code == ExitCode.SUCCESS, shown.stderr
+    assert "jpg,png" in cli("set", "example.extensions").stdout
+    run = json.loads(cli("run", "checksum", str(photos), "--yes", "--json").stdout)
+    assert run["counts"]["done"] == 2
+    assert not (photos / ".hidden.jpg.sha256").exists()
+    assert not (photos / "notes.TXT.sha256").exists()
+    refused = cli("set", "example.extensions", ".jpg")
+    assert refused.code == ExitCode.CONFIGURATION
+    assert "a list separated by commas" in refused.stderr
 
 
 def test_without_a_terminal_and_without_yes_nothing_runs(cli: Cli, photos: Path) -> None:
@@ -87,7 +123,7 @@ def test_an_outdated_checksum_file_comes_back_with_undo(cli: Cli, photos: Path) 
 
 def test_an_interrupted_job_is_resumed(cli: Cli, photos: Path, paths: AppPaths) -> None:
     assert cli("run", "checksum", str(photos), "--yes").code == ExitCode.SUCCESS
-    connection = sqlite3.connect(paths.program_db)
+    connection = sqlite3.connect(paths.core_db)
     with connection:  # as if the process had died after the first item
         connection.execute("UPDATE job SET status = 'running'")
         connection.execute("UPDATE job_item SET state = 'pending' WHERE id = 2")
@@ -135,7 +171,7 @@ def test_the_worker_processes_of_the_pool_write_the_undo_log(
         (file.parent / f"{file.name}.sha256").write_text("old\n", encoding="utf-8")
     run = cli("run", "checksum", str(photos), "--yes", environ={"JOBS_EXECUTOR": "process"})
     assert run.code == ExitCode.SUCCESS, run.stderr
-    with closing(sqlite3.connect(paths.program_db)) as connection:
+    with closing(sqlite3.connect(paths.core_db)) as connection:
         changes = connection.execute("SELECT count(*) FROM undo_change").fetchone()[0]
     assert changes == 2
 

@@ -21,12 +21,12 @@ def test_files_are_listed_with_time_size_and_name() -> None:
         Path("/data"),
         (
             FileEntry(Path("/data/a.txt"), 999, MOMENT, folder=False),
-            FileEntry(Path("/data/logs"), 0, MOMENT, folder=True),
+            FileEntry(Path("/data/photos"), 0, MOMENT, folder=True),
         ),
     )
     assert render.render_file_list(files, T) == [
         "2026-10-22 09:30       999 B  a.txt",
-        "2026-10-22 09:30         0 B  logs/",
+        "2026-10-22 09:30         0 B  photos/",
     ]
     assert render.render_file_list(FileList(Path("/data"), ()), T) == ["The folder /data is empty."]
 
