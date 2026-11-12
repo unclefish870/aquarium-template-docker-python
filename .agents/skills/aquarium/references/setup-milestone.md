@@ -64,8 +64,8 @@ template's own history mixes with the project's.
 
 ## SET-03 Prune unused building blocks with `scripts/prune`
 
-**Rule.** Building blocks the project does not need, according to the mandatory item `building_blocks`, are removed
-with `scripts/prune`. The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
+**Rule.** Building blocks the project does not need are removed with `scripts/prune`: the asked blocks the user
+answered with no, and the blocks by need that the list `building_blocks` of the plan does not name (BLK-02, BLK-04). The script reads `config/build/blocks.toml` (BLK-03) and removes everything that belongs to the
 block: files, its Python packages (with `uv remove`, so that `uv.lock` follows), tests, documentation sections,
 import-linter contracts and entries in `targets.toml`, the npm packages with their lock entries, and the block's
 workbench section (STK-03). Afterwards it checks that no orphans remain. Blocks are never removed by hand. The base is

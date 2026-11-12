@@ -17,3 +17,18 @@
     transition: none;
   }
 }
+
+// The change of page (app/transitions.ts): the old and the new view cross-fade as long as the token `duration`; the
+// script starts no transition with reduced motion, and this stops one the browser starts by itself.
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--duration);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

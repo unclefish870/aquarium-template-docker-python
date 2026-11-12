@@ -22,7 +22,11 @@ from django.shortcuts import resolve_url
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST, require_safe
 
-from app.entrypoints.web.accounts import account_model, client
+from app.entrypoints.web.accounts import (
+    account_model,
+    client,
+    recent,  # aquarium:block two-factor
+)
 from app.entrypoints.web.api import SCHEMA_VERSION, refusal, request_values
 from app.entrypoints.web.api_answers import COMPACT, error_json
 from app.entrypoints.web.api_calls import RequestError, exit_code_of
@@ -49,8 +53,6 @@ logger = logging.getLogger(__name__)
 APP = "/app/"
 # Pages a sign-in never leads back to.
 _NOT_NEXT = ("/login", "/setup", "/logout", "/logged-out")
-# The page after signing out; it tells why (islands.py).
-LOGGED_OUT = "/logged-out"
 # What the sign-out tells the browser to forget: the pages it kept (UI-03).
 CLEAR_SITE_DATA = '"cache"'
 # aquarium:begin block two-factor
@@ -207,8 +209,7 @@ def _pending(request: HttpRequest, *, enroll: bool) -> tuple[AbstractUser, str] 
     pending = request.session.get(_PENDING)
     if not isinstance(pending, dict) or pending.get("enroll") is not enroll:
         return None
-    at = pending.get("at")
-    if not isinstance(at, float) or not 0 <= time.time() - at <= PENDING_SECONDS:
+    if not recent(pending.get("at"), PENDING_SECONDS):
         return None
     account = account_model().objects.filter(username=pending.get("user"), is_active=True).first()
     return None if account is None else (account, next_page(pending.get("next")))
@@ -403,25 +404,37 @@ def backups(web: Site) -> tuple[BackupInfo, ...]:
         return ()
 
 
-def other_keys(web: Site, names: Iterable[str]) -> dict[str, str]:
-    """The fingerprints to confirm of the backups another key signed (BAK-03), with `strict`.
+def previews(web: Site, names: Iterable[str]) -> dict[str, RestoreReport]:
+    """What the setup says about each backup before it restores it, by name.
 
-    A new installation has a new key, so with `backup.signature: strict` its setup shows each
-    backup's fingerprint and asks for it to be confirmed; with `soft` none. Only the first members
-    of each archive are read; a backup that cannot be read so far is left out, and its restore
-    names the problem.
+    Only the first members of each archive are read; a backup that cannot be read so far is left
+    out, and its restore names the problem.
     """
-    if web.app.settings.backup.signature != "strict":
-        return {}
     found = {}
     for name in names:
         try:
-            preview = web.call(RestoreReport, "restore", name=name, dry_run=True, verify=False)
+            found[name] = web.call(RestoreReport, "restore", name=name, dry_run=True, verify=False)
         except AppError:
             continue
-        if preview.confirm_key:
-            found[name] = preview.signer
     return found
+
+
+def other_keys(shown: Mapping[str, RestoreReport]) -> dict[str, str]:
+    """The fingerprints to confirm of the backups another key signed (BAK-03), with `strict`.
+
+    A new installation has a new key, so with `backup.signature: strict` its setup shows each
+    backup's fingerprint and asks for it to be confirmed; with `soft` none.
+    """
+    return {name: preview.signer for name, preview in shown.items() if preview.confirm_key}
+
+
+def without_database(shown: Mapping[str, RestoreReport]) -> list[str]:
+    """The backups that hold an external database while none is set up here (BAK-04).
+
+    The setup says so and restores only /config of them, so that a new computer gets its accounts
+    back before its database is connected.
+    """
+    return [name for name, preview in shown.items() if preview.external_missing]
 
 
 @require_POST
@@ -448,6 +461,8 @@ def setup_restore(request: HttpRequest) -> HttpResponseBase:
             confirmed=True,
             name=name,
             signed_by=signed_by if isinstance(signed_by, str) and signed_by else None,
+            # the page said that only /config comes back, and the user went on
+            internal_only=values.get("internal_only") is True,
         )
     except AppError as error:
         text, _ = web.failure(error)
@@ -462,7 +477,9 @@ def setup_preview(request: HttpRequest) -> HttpResponseBase:
     """What a backup uploaded on the setup page needs before it is restored (BAK-03).
 
     The same preview as for a backup in /data/backups: with `backup.signature: strict` and another
-    key, that key's fingerprint, which the page shows for the user to confirm before it restores.
+    key, that key's fingerprint, which the page shows for the user to confirm before it restores;
+    and whether it holds an external database while none is set up here, so that only /config
+    comes back.
     """
     web = site(request)
     values = request_values(request, "POST")
@@ -470,7 +487,14 @@ def setup_preview(request: HttpRequest) -> HttpResponseBase:
     if refused is not None:
         return refused
     name = _uploaded(web, values)
-    return _answer({"backup": name, "signed_by": other_keys(web, (name,)).get(name)})
+    shown = previews(web, (name,))
+    return _answer(
+        {
+            "backup": name,
+            "signed_by": other_keys(shown).get(name),
+            "internal_only": name in without_database(shown),
+        }
+    )
 
 
 def _uploaded(web: Site, values: Values) -> str:

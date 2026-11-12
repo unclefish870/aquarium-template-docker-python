@@ -23,7 +23,7 @@ from app.modules.backup.domain.archive import (
     Reason,
     is_version,
 )
-from app.modules.backup.domain.retention import kept
+from app.modules.backup.domain.retention import MINIMUM, kept
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,9 @@ class CreateBackup:
     """Backs up everything the program owns on /config into one archive in /data/backups.
 
     The archive is made whole on /config, then delivered; while /data cannot be reached it waits
-    there, the report says so, and the clean-up of old archives waits too. A program with its own
+    there, the report says so, and the clean-up of old archives waits too. The waiting ones are
+    bounded by `backup.keep` as well: the oldest of them go, so that /config never fills up with
+    backups that cannot leave. A program with its own
     external database backs it up in the same archive, as its second part (BAK-02): exported after
     the files of /config, since a unit of work writes its business data before the core, so that
     the export never lacks what the copy of the core refers to. Without the database at hand the
@@ -129,6 +131,8 @@ class CreateBackup:
             if delivered:
                 for old in removed:
                     self._archives.delete(old)
+            else:
+                removed = drop_waiting(self._archives, self._keep, stay={name, *protect})
         except AppError as error:
             if dry_run:  # nothing was attempted
                 raise
@@ -145,7 +149,7 @@ class CreateBackup:
                 "reason": reason,
                 "files": len(manifest.files),
                 "size": size,
-                "removed": len(removed) if delivered else 0,
+                "removed": len(removed),
                 "waiting": not delivered,
                 "ms": round((time.monotonic() - started) * 1000),
             }
@@ -155,7 +159,7 @@ class CreateBackup:
             name,
             size,
             len(manifest.files),
-            removed if delivered else (),
+            removed,
             created=True,
             waiting=not delivered,
             external_tables=tables,
@@ -237,11 +241,41 @@ class CreateBackup:
         return tuple(name for name, _ in backups if name not in stays)
 
 
+def drop_waiting(
+    archives: ArchiveStore, keep: int, *, stay: Collection[str] = ()
+) -> tuple[str, ...]:
+    """Removes the oldest archives that wait on /config beyond `backup.keep` (BAK-05).
+
+    While /data stays away, every backup waits on /config. The newest `backup.keep` of them stay
+    and the oldest go first, as on the data volume; the archives there are not counted and not
+    touched.
+
+    Args:
+        archives: The archives.
+        keep: How many of the newest waiting backups stay (`backup.keep`).
+        stay: Archives never removed: the one just written, the one being restored.
+
+    Returns:
+        The archives removed.
+    """
+    if len(archives.waiting()) <= max(keep, MINIMUM):  # the usual case, without reading /data
+        return ()
+    waiting = [(backup.name, backup.created) for backup in archives.list() if backup.waiting]
+    stays = kept(waiting, keep) | set(stay)
+    oldest_first = sorted(waiting, key=lambda backup: (backup[1], backup[0]))
+    dropped = tuple(name for name, _ in oldest_first if name not in stays)
+    for name in dropped:
+        archives.drop_waiting(name)
+        logger.warning(Event.BACKUP_DROPPED, extra={"backup": name, "keep": max(keep, MINIMUM)})
+    return dropped
+
+
 class DeliverBackups:
     """Delivers the archives that wait on /config, then cleans up as `backup` would have.
 
     Run by the worker in its clean-up round and at the start: a backup made while /data was away
     reaches it without anyone's doing, and only then are the old ones beyond `backup.keep` removed.
+    What still waits afterwards is bounded by `backup.keep` too (`drop_waiting`).
 
     Args:
         archives: The archives.
@@ -264,4 +298,5 @@ class DeliverBackups:
             for name, _ in listed:
                 if name not in stays:
                     self._archives.delete(name)
+        drop_waiting(self._archives, self._keep)
         return delivered

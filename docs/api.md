@@ -106,8 +106,8 @@ process measured them once a minute: memory, the stage of the emergency mode, jo
 
 ## Long-running commands
 
-`backup`, `verify`, `restore`, `dump`, `undo job`, `resume job`, `retry job` and `run <task>` run as jobs (DAT-10). The
-call answers `202` with `{"schema_version": 1, "job": 7}` and `Location: /api/v1/jobs/7`. `GET /api/v1/jobs/7` tells
+`backup`, `verify`, `restore`, `export <object>`, `undo job`, `resume job`, `retry job` and `run <task>` run as jobs
+(DAT-10). The call answers `202` with `{"schema_version": 1, "job": 7}` and `Location: /api/v1/jobs/7`. `GET /api/v1/jobs/7` tells
 the job's state (`queued`, `running`, then `finished`, `failed`, `stopped` or `interrupted`) and, once it ended, the
 command's `result` as `--json` writes it, or its `error`; poll it with `If-None-Match`. A dry run answers at once with
 `200`. `POST /api/v1/stop/job` stops a job.
@@ -140,8 +140,14 @@ one that gets no piece for `transfer.unfinished_hours` is removed. The largest u
 plain link, which the browser saves itself. One `Range` continues a download (`206`), `If-Range` with the `ETag` makes
 sure both parts are of the same file; several ranges get the whole file, a range outside it `416`.
 
-In the Vue app, `UploadZone` and `DownloadButton` (`frontend/src/transfer/`) are the only ways to upload and download;
-`useUpload` is the only code that loads tus-js-client.
+Every list exports as CSV: `POST /api/v1/export/<object>` with the filters of `GET /api/v1/dir/<object>` queues a job,
+whose result names the `file`; `GET /api/v1/downloads/export/<file>` sends it to the account that exported it, and to
+no one else (`404`). Once it was sent to its end, the file is gone; a download that broke off continues with `Range`
+for five minutes after it last began, then the file is removed as well. English writes commas, German semicolons, both
+UTF-8 with a byte order mark; the columns are the fields of `--json`.
+
+In the Vue app, `UploadZone`, `DownloadButton` and `ExportButton` (`frontend/src/transfer/`) are the only ways to
+upload and download; `useUpload` is the only code that loads tus-js-client.
 
 ## Texts and session
 

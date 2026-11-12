@@ -1,12 +1,12 @@
 // The own account (UI-08, SEC-09): a new password after the current one, with its strength; the preferences, own
-// or inherited, with the way back to the inherited one.
+// or inherited, with the way back to the inherited one; the preferences as a file to download and to import.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SettingsView } from "../../src/api/generated";
 import { strength } from "../../src/components/password";
 import { answers, MEMBER, server } from "../server";
-import { enabled, mountApp as mounted, unmountAll } from "./mount";
+import { enabled, mountApp as mounted, shown, unmountAll } from "./mount";
 
 async function mountApp(path: string) {
   const app = await mounted(path);
@@ -156,6 +156,76 @@ describe("the account page", () => {
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toEqual({ key: "ui.theme", reset: true, user: "ben" });
     expect(versions).toEqual(['"3"', '"3"']); // the version the page read
+  });
+});
+
+describe("the preferences as a file", () => {
+  it("exports the own preferences and hands them to the browser's download", async () => {
+    preferences();
+    const asked: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/export/preference", async ({ request }) => {
+        asked.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({
+          schema_version: 1,
+          account: "anna",
+          values: 6,
+          file: "app-preferences-1.json",
+        });
+      }),
+    );
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this.getAttribute("href") ?? "");
+    });
+    const { wrapper } = await mountApp("/account");
+    const button = wrapper.findAll("button").find((one) => one.text() === "Export");
+    await button?.trigger("click");
+    await vi.waitFor(() =>
+      expect(clicked).toEqual(["/api/v1/downloads/export/app-preferences-1.json"]),
+    );
+    expect(asked).toEqual([{ user: "ada" }]);
+    click.mockRestore();
+  });
+
+  it("imports an uploaded document for the own account after a dry run", async () => {
+    preferences();
+    const calls: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/import/preference", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        calls.push(body);
+        return HttpResponse.json({
+          schema_version: 1,
+          file: "mine.json",
+          values: 1,
+          changes: [
+            {
+              value: { scope: "user", subject: "anna", key: "ui.theme", value: "light" },
+              before: "dark",
+            },
+          ],
+          skipped: [],
+          changed: body.confirm === true,
+        });
+      }),
+    );
+    const { wrapper } = await mountApp("/account");
+    const zone = wrapper.findComponent({ name: "UploadZone" });
+    expect(zone.props("purpose")).toBe("preference");
+    zone.vm.$emit("done", { preference: "mine.json" }, "1", new File([], "mine.json"));
+    await shown(".modal ins");
+    expect(document.querySelector(".modal ins")?.textContent).toBe("added: light");
+    (await enabled(".modal button", "Import")).click();
+    await vi.waitFor(() =>
+      expect(calls).toEqual([
+        { name: "mine.json", user: "ada", dry_run: true },
+        { name: "mine.json", user: "ada", confirm: true },
+      ]),
+    );
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Took over 1 preferences."));
   });
 });
 

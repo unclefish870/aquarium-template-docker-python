@@ -7,6 +7,7 @@
 // installation has a new signing key: a backup another key signed shows that key's fingerprint, and a check box
 // confirms it (BAK-03). A backup from elsewhere is uploaded on the page (module `transfer`), with the one-time code
 // in each request, and restored the same way: its preview names another key's fingerprint, which is confirmed first.
+// Of a backup with an external database only /config comes back when none is set up here; the page says so first.
 import { ArchiveRestore, Check, KeyRound, UserPlus, X } from "@lucide/vue";
 import { BButton, BFormCheckbox, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, nextTick, onScopeDispose, reactive, ref, useId, watch } from "vue";
@@ -47,6 +48,8 @@ watch(
     form.confirmed = false;
   },
 );
+// The chosen backup holds an external database, but none is set up here: only /config comes back.
+const withoutDatabase = computed(() => props.start.without_database.includes(form.backup));
 const wrong = reactive<{ code?: string; username?: string; password?: string; repeat?: string }>({});
 const message = ref<string | null>(null);
 const wait = ref<{ seconds: number; turn: number } | null>(null);
@@ -141,7 +144,8 @@ const create = () =>
 const restore = () =>
   send(async () => {
     const signed = otherKey.value === undefined ? {} : { signed_by: otherKey.value };
-    const queued = await calls.setupRestore({ code: code(), backup: form.backup, ...signed });
+    const kept = withoutDatabase.value ? { internal_only: true } : {};
+    const queued = await calls.setupRestore({ code: code(), backup: form.backup, ...signed, ...kept });
     follow(queued.job);
   });
 
@@ -151,31 +155,33 @@ const setupCode = (): Record<string, string> => {
   return given === undefined ? {} : { "Aquarium-Setup-Code": given };
 };
 
-// An uploaded backup that another key signed waits for its fingerprint to be confirmed; any other restores at once.
-const uploaded = ref<{ upload: string; signedBy: string } | null>(null);
+// An uploaded backup that another key signed waits for its fingerprint to be confirmed, and one of which only /config
+// comes back for a yes to that; any other restores at once.
+const uploaded = ref<{ upload: string; signedBy: string | null; internalOnly: boolean } | null>(null);
 const uploadConfirmed = ref(false);
 
 const restoreUploaded = (_result: Record<string, string>, upload: string) =>
   send(async () => {
     const preview = await calls.setupPreview({ code: code(), upload });
-    if (preview.signed_by === null) {
+    if (preview.signed_by === null && !preview.internal_only) {
       await restoreUpload(upload);
       return;
     }
     uploadConfirmed.value = false;
-    uploaded.value = { upload, signedBy: preview.signed_by };
+    uploaded.value = { upload, signedBy: preview.signed_by, internalOnly: preview.internal_only };
   });
 
 const restoreConfirmed = () =>
   send(async () => {
     if (uploaded.value !== null) {
-      await restoreUpload(uploaded.value.upload, uploaded.value.signedBy);
+      await restoreUpload(uploaded.value.upload, uploaded.value.signedBy, uploaded.value.internalOnly);
     }
   });
 
-async function restoreUpload(upload: string, signedBy?: string): Promise<void> {
-  const signed = signedBy === undefined ? {} : { signed_by: signedBy };
-  const queued = await calls.setupRestore({ code: code(), upload, ...signed });
+async function restoreUpload(upload: string, signedBy: string | null = null, internalOnly = false): Promise<void> {
+  const signed = signedBy === null ? {} : { signed_by: signedBy };
+  const kept = internalOnly ? { internal_only: true } : {};
+  const queued = await calls.setupRestore({ code: code(), upload, ...signed, ...kept });
   follow(queued.job);
 }
 
@@ -233,12 +239,12 @@ const command = (words: string) => `docker exec -it <container> ${props.start.pr
       </h1>
       <template v-if="start.mode === 'terminal'">
         <p>{{ t("web.django.setup.terminal") }}</p>
-        <pre class="mb-0"><code>{{ command("new user <name> --admin") }}</code></pre>
+        <pre class="command mb-0"><code>{{ command("new user <name> --admin") }}</code></pre>
         <template v-if="start.backups.length > 0">
           <p class="mt-3">
             {{ t("web.django.setup.terminal_restore") }}
           </p>
-          <pre class="mb-0"><code>{{ command(`restore ${start.backups[0]}`) }}</code></pre>
+          <pre class="command mb-0"><code>{{ command(`restore ${start.backups[0]}`) }}</code></pre>
         </template>
       </template>
       <p v-else-if="step === 'restoring'" class="mb-0" role="status">
@@ -386,6 +392,9 @@ const command = (words: string) => `docker exec -it <container> ${props.start.pr
                   required
                 />
               </BFormGroup>
+              <p v-if="withoutDatabase" class="mb-0">
+                {{ t("web.django.setup.restore_without_database") }}
+              </p>
               <template v-if="otherKey">
                 <p class="mb-0">
                   {{ t("web.django.setup.restore_other_key") }}
@@ -411,14 +420,23 @@ const command = (words: string) => `docker exec -it <container> ${props.start.pr
               {{ t("web.django.setup.upload_intro") }}
             </p>
             <form v-if="uploaded !== null" class="vstack gap-3" @submit.prevent="restoreConfirmed">
-              <p class="mb-0">
-                {{ t("web.django.setup.restore_other_key") }}
+              <p v-if="uploaded.internalOnly" class="mb-0">
+                {{ t("web.django.setup.restore_without_database") }}
               </p>
-              <code>{{ uploaded.signedBy }}</code>
-              <BFormCheckbox v-model="uploadConfirmed" required>
-                {{ t("web.django.setup.restore_confirm_key") }}
-              </BFormCheckbox>
-              <BButton type="submit" variant="secondary" :disabled="busy || locked || !uploadConfirmed">
+              <template v-if="uploaded.signedBy !== null">
+                <p class="mb-0">
+                  {{ t("web.django.setup.restore_other_key") }}
+                </p>
+                <code>{{ uploaded.signedBy }}</code>
+                <BFormCheckbox v-model="uploadConfirmed" required>
+                  {{ t("web.django.setup.restore_confirm_key") }}
+                </BFormCheckbox>
+              </template>
+              <BButton
+                type="submit"
+                variant="secondary"
+                :disabled="busy || locked || (uploaded.signedBy !== null && !uploadConfirmed)"
+              >
                 <ArchiveRestore class="icon" aria-hidden="true" /> {{ t("web.django.setup.restore_submit") }}
               </BButton>
             </form>

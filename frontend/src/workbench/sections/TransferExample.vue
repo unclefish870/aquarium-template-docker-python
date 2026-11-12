@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // Upload and download (module `transfer`): the zone uploads to the purpose `backup`, as the backups page does, so
-// that another file shows the server's refusal; the button downloads the newest backup. A program registers its own
-// purposes on the server and uses the same two components on its pages.
+// that another file shows the server's refusal; the button downloads the newest backup, and the export button writes
+// the list of backups as CSV and downloads it once. A program registers its own purposes on the server and uses the
+// same components on its pages; every table gets the export of its list.
 import { useQuery } from "@pinia/colada";
 import { ref } from "vue";
-import { CSRF_COOKIE, dirBackup, keys } from "../../api/generated";
+import { CSRF_COOKIE, dirBackup, exportBackup, keys } from "../../api/generated";
 import { useTexts } from "../../app/session";
 import DownloadButton from "../../transfer/DownloadButton.vue";
+import ExportButton from "../../transfer/ExportButton.vue";
 import UploadZone from "../../transfer/UploadZone.vue";
 
 const { t, format } = useTexts();
@@ -28,7 +30,8 @@ const size = (bytes: number) => `${format(Math.round(bytes / 100_000) / 10)} MB`
     <p v-if="answer" class="mb-0" role="status">
       {{ t("vue.workbench.sample.uploaded", { name: answer }) }}
     </p>
-    <div>
+    <div class="btn-list">
+      <ExportButton :export="exportBackup" />
       <DownloadButton
         v-if="list.data.value?.backups[0]"
         purpose="backup"

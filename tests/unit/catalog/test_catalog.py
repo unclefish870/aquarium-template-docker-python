@@ -17,6 +17,7 @@ from app.catalog.commands import (
 )
 from app.catalog.model import Command, Kind, Level, asks_first, named
 from app.catalog.schema import json_schema
+from app.catalog.table import rows_field
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS, build_parser
 from app.entrypoints.cli.render import RENDERERS
 from app.kernel.exit_codes import ExitCode
@@ -24,7 +25,7 @@ from app.platform.constraints import COMMAND_LEVELS
 
 FIXED_VERBS = {
     "dir", "type", "new", "edit", "del", "copy", "move", "ren", "find", "tree", "set", "backup",
-    "restore", "verify", "run", "stop", "resume", "retry", "import", "export", "dump", "health",
+    "restore", "verify", "run", "stop", "resume", "retry", "import", "export", "health",
     "status", "serve", "shell", "mcp", "manage", "undo", "migrate",
 }  # fmt: skip
 FORBIDDEN_VERBS = {
@@ -148,14 +149,14 @@ def test_the_help_lists_every_global_option_of_the_parser() -> None:
 def test_a_schedulable_command_takes_no_secret_and_acts_for_no_one() -> None:
     """A schedule runs without anyone at the terminal (DAT-16)."""
     schedulable = [c for c in COMMANDS if c.schedulable]
-    assert {c.name for c in schedulable} >= {"backup", "verify", "dump"}
+    assert {c.name for c in schedulable} >= {"backup", "verify"}
     for command in schedulable:
         assert not (command.session or command.requester or command.reauthenticate), command.name
         assert all(a.kind not in {Kind.SECRET, Kind.REST} for a in command.arguments), command.name
 
 
 def test_a_queued_command_takes_no_secret() -> None:
-    """A queued command's arguments are stored with its job, in every backup and dump too."""
+    """A queued command's arguments are stored with its job, and in every backup too."""
     for command in (c for c in COMMANDS if c.queued):
         assert all(a.kind is not Kind.SECRET for a in command.arguments), command.name
 
@@ -181,3 +182,31 @@ def test_a_schedule_asks_first_only_for_a_command_that_deletes_data() -> None:
 def test_the_mirror_of_the_catalog_knows_every_level() -> None:
     """DAT-15: the table `command` limits its levels to the catalog's."""
     assert set(COMMAND_LEVELS) == {level.value for level in Level}
+
+
+def test_every_list_exports_as_csv_right_after_it() -> None:
+    """DAT-06: `export <object>` follows each `dir <object>`, also a list an agent adds."""
+    for index, command in enumerate(COMMANDS):
+        if command.verb != "dir":
+            continue
+        export = COMMANDS[index + 1]
+        assert (export.verb, export.object, export.exports) == (
+            "export",
+            command.object,
+            command.key,
+        )
+        assert export.arguments == tuple(
+            a for a in command.arguments if a.name not in {"limit", "after"}
+        )
+        assert export.level is command.level
+        assert export.queued and export.requester and export.changes_data
+        assert not (export.schedulable or export.deletes_data or export.confirm)
+        assert rows_field(command.result or object)  # one tuple of rows beside `next`
+    exports = [c for c in COMMANDS if c.exports is not None]
+    assert all(COMMANDS[COMMANDS.index(c) - 1].key == c.exports for c in exports)
+
+
+def test_an_export_takes_the_texts_of_its_lists_arguments() -> None:
+    export = next(c for c in COMMANDS if c.key == "export_job")
+    status = next(a for a in export.arguments if a.name == "status")
+    assert export.argument_text(status) == "command.dir_job.arguments.status"

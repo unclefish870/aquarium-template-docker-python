@@ -175,7 +175,8 @@ AppError
 ├── DomainError
 ├── ConfigError
 ├── SettingsError
-└── AdapterError
+└── AdapterError             # temporary: a job with retries is tried again
+    ├── RefusedError         # would be refused again: no retry
     ├── ToolNotFoundError
     └── ToolExecutionError   # return code + stderr
 ```

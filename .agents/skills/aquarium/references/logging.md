@@ -135,7 +135,7 @@ test. Mandatory events:
 
 **Rejected alternatives.** "Each process writes its own file": logs of one run would be scattered.
 
-**Applies when.** The `parallel` block uses processes.
+**Applies when.** A job's pool uses processes (DAT-11).
 
 ---
 

@@ -10,9 +10,9 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import BinaryIO, Protocol
+from typing import IO, BinaryIO, Protocol
 
-from app.modules.transfer.domain.uploads import Access, Upload, UploadState
+from app.modules.transfer.domain.uploads import Access, Caller, Upload, UploadState
 
 
 class Readable(Protocol):
@@ -79,12 +79,15 @@ class Download:
         modified: When it last changed, for `Last-Modified` and the `ETag`.
         read: Opens the file positioned at `start`; the caller reads up to `end` (exclusive,
             `None` to the end) and no further.
+        sent: Called once the last byte of the file was sent, such as to remove a file that is
+            fetched only once; `None` when nothing follows a download.
     """
 
     name: str
     size: int
     modified: datetime
     read: Callable[[int, int | None], AbstractContextManager[BinaryIO]]
+    sent: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,13 +97,13 @@ class DownloadPurpose:
     Attributes:
         name: The purpose's name in the API, such as `backup`.
         access: Who may use it.
-        open: Finds the file by its key, such as the backup's name; raises a `NotFoundError`
-            when there is none.
+        open: Finds the file by its key, such as the backup's name, for the caller; raises a
+            `NotFoundError` when there is none, or none for this caller.
     """
 
     name: str
     access: Access
-    open: Callable[[str], Download]
+    open: Callable[[str, Caller], Download]
 
 
 class UploadStore(Protocol):
@@ -155,4 +158,43 @@ class Uploading(Protocol):
         Raises:
             UploadBusyError: Another request holds it.
         """
+        ...
+
+
+class ExportStore(Protocol):
+    """The exported CSV files on /config, each waiting for the account that exported it."""
+
+    def writing(self, owner: str | None, name: str) -> AbstractContextManager[IO[bytes]]:
+        """A new file of the owner, written atomically; the terminal's owner is `None`.
+
+        Raises:
+            AdapterError: `config_volume_full`, or it cannot be written.
+        """
+        ...
+
+    def size(self, owner: str | None, name: str) -> int:
+        """The size of a written file in bytes."""
+        ...
+
+    def download(self, owner: str, name: str) -> Download:
+        """A file of the owner to send; once sent whole it is removed.
+
+        Raises:
+            NotFoundError: The owner has no such file, or it was removed meanwhile.
+        """
+        ...
+
+    def take(self, owner: str | None, name: str) -> AbstractContextManager[BinaryIO]:
+        """Opens a file of the owner to read it whole, and removes it afterwards.
+
+        The file is removed when the block ends without an error, and kept for another try
+        otherwise.
+
+        Raises:
+            NotFoundError: The owner has no such file.
+        """
+        ...
+
+    def older_than(self, moment: datetime) -> int:
+        """Removes every file written, or last fetched, before `moment`; returns how many."""
         ...

@@ -26,7 +26,7 @@ repos:
         types_or: [css, javascript, json, ts]
         require_serial: true
       - id: vue
-        name: eslint and vue-tsc (Vue, UI-09)
+        name: eslint, stylelint, vue-tsc, type coverage, knip and dependency-cruiser (Vue, UI-09)
         entry: python3 scripts/vue.py check
         language: system
         files: ^frontend/
@@ -44,9 +44,27 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: deptry
+        name: deptry (declared and imported packages agree)
+        entry: deptry src scripts
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: vulture
+        name: vulture (no unused code)
+        entry: vulture
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: typos
+        name: typos (spelling)
+        entry: typos --force-exclude
+        language: system
+        types: [text]
+        require_serial: true
       - id: pytest
         name: unit, contract and structural tests
-        entry: pytest -q --ignore=tests/integration --ignore=tests/e2e --ignore=tests/browser
+        entry: pytest -q -n auto --ignore=tests/integration --ignore=tests/e2e --ignore=tests/browser
         language: system
         pass_filenames: false
         always_run: true

@@ -16,6 +16,10 @@ connects, and SQLAlchemy is never imported.
   writes to both writes its business data first, then the core.
 - Tables of this version: before the first unit of work of a process, `ready` checks that the
   database holds every migration of this version and none it does not know (migration.py).
+- A refused statement: its SQLSTATE tells whether a later attempt may pass (a lost connection,
+  a serialization failure or deadlock, a lock, a statement timeout, the server short of
+  resources or shutting down); every other refusal is a `RefusedError`, and a job is not tried
+  again (DAT-10).
 """
 
 import os
@@ -27,11 +31,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import stamina
-
-from app.kernel.errors import AdapterError, AppError, ConfigError
+from app.kernel.errors import AdapterError, AppError, ConfigError, RefusedError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import ExternalDbSettings
+from app.platform import retries
 
 if TYPE_CHECKING:
     from sqlalchemy import URL, Connection, Engine
@@ -42,6 +45,11 @@ POOL_RECYCLE_SECONDS = 30 * 60
 CONNECT_TIMEOUT_SECONDS = 2  # one attempt to connect; a host that does not answer fails fast
 ATTEMPTS = 3
 RETRY_SECONDS = 5.0  # all attempts together
+# SQLSTATEs of a refusal a later attempt may pass: the classes connection exception, transaction
+# rollback, insufficient resources, operator intervention and system error, and a lock not
+# available.
+_PASSING_CLASSES = frozenset({"08", "40", "53", "57", "58"})
+_PASSING_STATES = frozenset({"55P03"})
 
 
 class ExternalDatabaseUnavailableError(AdapterError):
@@ -66,6 +74,25 @@ class _ConnectFailed(Exception):  # noqa: N818 - a step of the retry, never show
         super().__init__(
             f"{type(original).__name__} {getattr(original, 'sqlstate', None) or ''}".strip()
         )
+
+
+def refusal(error: Exception, key: str, **params: object) -> AdapterError:
+    """A statement the database refused, naming only its kind, never the server's message.
+
+    Args:
+        error: SQLAlchemy's error; the driver's is its `orig`.
+        key: The message key.
+        **params: Further values for the message.
+
+    Returns:
+        An `AdapterError` when a later attempt may pass, otherwise a `RefusedError`; one
+        without a SQLSTATE, from another driver, counts as one that may pass.
+    """
+    orig = getattr(error, "orig", None)
+    kind = type(orig if orig is not None else error).__name__
+    state = getattr(orig, "sqlstate", None)
+    passing = not state or state[:2] in _PASSING_CLASSES or state in _PASSING_STATES
+    return (AdapterError if passing else RefusedError)(key, **params, detail=kind)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +251,7 @@ class ExternalDatabase:
             except OperationalError as error:
                 raise _ConnectFailed(error) from None
 
-        connect = stamina.retry(on=_ConnectFailed, attempts=attempts, timeout=RETRY_SECONDS)(
+        connect = retries.retry(on=_ConnectFailed, attempts=attempts, timeout=RETRY_SECONDS)(
             attempt
         )
         try:
@@ -234,9 +261,7 @@ class ExternalDatabase:
 
     def refused(self, error: Exception) -> AdapterError:
         """The error of a refused statement, naming only its kind, never the server's message."""
-        orig = getattr(error, "orig", None)
-        kind = type(orig if orig is not None else error).__name__
-        return AdapterError("external_db_refused", database=self.shown, detail=kind)
+        return refusal(error, "external_db_refused", database=self.shown)
 
     def unavailable(self) -> ExternalDatabaseUnavailableError:
         """The error of a database that cannot be reached, naming host and database only."""

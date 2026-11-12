@@ -1,15 +1,19 @@
 # The data map (DAT-01, DAT-17): every place the program keeps something, and the only place where a new one is
 # added. docs/data.md shows it (scripts/generate_docs.py), the test that /config holds only known files reads it,
-# and structural tests compare it with data.folders, external_paths and what a backup leaves out.
+# and structural tests compare it with data.folders, external_paths, the tables of the program's own external
+# database and what a backup leaves out.
 #
 # One [[place]] per place:
-#   name     the file or folder as it is called in its place; a folder ends with "/"
+#   name     the file or folder as it is called in its place; a folder ends with "/"; for the kind external-db the
+#            name of a table of the program's own external database
 #   kind     database | config-file | config-folder | data-folder | external-path | external-db
 #   where    /config, /data, external_paths.<key> or external-db
 #   module   kernel, or the module that owns the place
 #   purpose  what it holds, for docs/data.md
-#   kept     how long, or what bounds it (DAT-17)
-#   backup   whether a backup holds it, with the default settings
+#   kept     how long, or what bounds it (DAT-17); for a folder of /data and a table of the external database what
+#            the user decided in planning: without end, or removed after a time or beyond a number by a scheduled
+#            command of the module that owns the data
+#   backup   whether a backup holds it, with the default settings (only /config and the own external database)
 #
 # A module keeps files on /config only in its own folder program/<module>/, with its own entry here. A building
 # block's places stand between `aquarium:begin block <name>` and `aquarium:end block <name>`.
@@ -34,16 +38,14 @@ purpose = "the program database, with its `-wal` and `-shm`; there even while no
 kept = "its tables as listed below"
 backup = true
 
-# aquarium:begin block tinydb
 [[place]]
 name = "program.tinydb"
 kind = "database"
 where = "/config"
 module = "kernel"
-purpose = "the program's documents in TinyDB"
-kept = "bounded by its content: only the start, a migration or an administrator's command writes it"
+purpose = "the program's documents in TinyDB: the tool directory with the system profile, and the program's own"
+kept = "bounded by its content: only the start, a migration or an administrator's command writes it; the start replaces the tool directory"
 backup = true
-# aquarium:end block tinydb
 
 [[place]]
 name = ".instance.lock"
@@ -147,21 +149,12 @@ kept = "a job's lock file with its job"
 backup = false
 
 [[place]]
-name = "dumps/"
-kind = "config-folder"
-where = "/config"
-module = "kernel"
-purpose = "the CSV dumps of `dump`"
-kept = "the newest `dump.keep` (5)"
-backup = false
-
-[[place]]
 name = "outbox/"
 kind = "config-folder"
 where = "/config"
 module = "kernel"
-purpose = "backups and exports, made whole and signed here before the file arm delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away"
-kept = "a waiting file until it is delivered; one sent backup; no sent export"
+purpose = "backups and exported settings, made whole and signed here before the file arm delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away; `downloads/` holds the CSV files of `export <object>` and the preference documents of `export preference` and of uploads to `import preference`, one folder per account, until they are downloaded or imported (module `transfer`)"
+kept = "a waiting file until it is delivered, of the waiting backups only the newest `backup.keep` (5); one sent backup; no sent export; a CSV file until it was downloaded whole, at most 5 minutes after it was written or a download of it last began"
 backup = false
 
 [[place]]
@@ -187,7 +180,7 @@ name = "cache/"
 kind = "config-folder"
 where = "/config"
 module = "kernel"
-purpose = "the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore"
+purpose = "the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore"
 kept = "at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first"
 backup = false
 
@@ -207,11 +200,10 @@ name = "exports/"
 kind = "data-folder"
 where = "/data"
 module = "kernel"
-purpose = "exported settings and data, delivered from the outbox"
+purpose = "settings documents (JSON) that administrators exported or uploaded to import, delivered from the outbox"
 kept = "until you remove them"
 backup = false
 
-# aquarium:begin block data-protection
 [[place]]
 name = "originals/"
 kind = "data-folder"
@@ -220,7 +212,6 @@ module = "protection"
 purpose = "copies of files before a job changes them, for `undo job` (`protection.originals`)"
 kept = "with their job: `jobs.keep_days` (90) days after it ended"
 backup = false
-# aquarium:end block data-protection
 
 [[place]]
 name = "backups/"
@@ -230,3 +221,16 @@ module = "kernel"
 purpose = "the backups of `/config` as signed archives; the one fixed folder of the data volume"
 kept = "the newest `backup.keep` (5)"
 backup = false
+
+# ---- the program's own external database: one entry per table (DAT-13) ----
+
+# aquarium:begin block example-db
+[[place]]
+name = "checksum_run"
+kind = "external-db"
+where = "external-db"
+module = "example"
+purpose = "the runs of `run checksum`: folder, numbers of files, times and account of each (`dir checksum-run`)"
+kept = "without end: every run stays, the example removes none"
+backup = true
+# aquarium:end block example-db

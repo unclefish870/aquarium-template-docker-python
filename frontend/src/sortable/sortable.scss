@@ -6,6 +6,7 @@
   .sortable-handle {
     color: var(--color-muted);
     cursor: grab;
+
     // The browser must not scroll the page while a finger drags the handle.
     touch-action: none;
   }

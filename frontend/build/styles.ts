@@ -8,11 +8,11 @@
 // without any. The canonical URL of the tokens is ui.json itself, so that the dev server builds the stylesheet again
 // when the file changes.
 import { pathToFileURL } from "node:url";
-import type { AtRule, Plugin, Rule } from "postcss";
+import type { AtRule, Plugin, Root, Rule } from "postcss";
 import { type Importer, NodePackageImporter } from "sass";
 import { readTokens, tokensModule } from "./tokens.ts";
 
-export const TOKENS = "aquarium:tokens";
+const TOKENS = "aquarium:tokens";
 
 // The prefix of every custom property that is not a token (STK-06): Bootstrap's, which BootstrapVueNext reads too.
 export const PREFIX = "--bs-";
@@ -41,7 +41,7 @@ export function sassOptions(
   };
 }
 
-export function tokenImporter(uiJson: string): Importer<"sync"> {
+function tokenImporter(uiJson: string): Importer<"sync"> {
   const tokens = pathToFileURL(uiJson);
   return {
     canonicalize(url) {
@@ -65,6 +65,11 @@ export function tokenImporter(uiJson: string): Importer<"sync"> {
 //   written only for a dark device (BootstrapVueNext's sort icons) applies to the account's dark mode as well, and on
 //   a dark device only without the account's "light".
 // - Tabler's theme switches leave the selectors; a rule with nothing else leaves the stylesheet.
+// - A part with a colour mode of its own (`data-bs-theme` on an element, such as the dark sidebar or a pane of the
+//   workbench) works out Tabler's derived properties again: a custom property of :root that reads another one, such as
+//   the text colour of fields from the body's or the light shade of a colour, gets its value there once, with the
+//   page's colours, and the part would inherit them. Each such declaration is repeated for `[data-bs-theme]` right
+//   after its rule, unless a rule of one colour mode sets the property itself.
 export function cssProperties(uiJson: string): Plugin {
   return {
     postcssPlugin: "aquarium-css-properties",
@@ -92,8 +97,47 @@ export function cssProperties(uiJson: string): Plugin {
       root.walkAtRules("property", (atRule: AtRule) => {
         atRule.params = rename(atRule.params.trim());
       });
+      workOutAgainInEachColourMode(root);
     },
   };
+}
+
+// A rule of the whole page (`:root`, `:host`) at the top of the stylesheet, not one of a media query: a dark device's
+// values must not reach a light part.
+const PAGE = new Set([":root", ":host"]);
+const THEMED = /data-bs-theme/;
+
+function workOutAgainInEachColourMode(root: Root): void {
+  const page = (rule: Rule) => rule.selectors.some((selector) => PAGE.has(selector));
+  const ownMode = new Set<string>();
+  root.walkRules((rule) => {
+    if (!page(rule) && rule.selectors.some((selector) => THEMED.test(selector))) {
+      rule.each((node) => {
+        if (node.type === "decl" && node.prop.startsWith("--")) {
+          ownMode.add(node.prop);
+        }
+      });
+    }
+  });
+  root.each((node) => {
+    if (node.type !== "rule" || !page(node)) {
+      return;
+    }
+    const copy = node.clone({ selectors: ["[data-bs-theme]"] });
+    copy.each((child) => {
+      const derived =
+        child.type === "decl" &&
+        child.prop.startsWith("--") &&
+        child.value.includes("var(") &&
+        !ownMode.has(child.prop);
+      if (!derived) {
+        child.remove();
+      }
+    });
+    if (copy.nodes.length > 0) {
+      node.after(copy);
+    }
+  });
 }
 
 function withoutThemeSwitches(rule: Rule): boolean {
@@ -132,8 +176,8 @@ function followTheAccount(media: AtRule): void {
 
 /** The selector below the given root: `:root` or `html` at its start become that root. */
 function within(selector: string, root: string): string {
-  return /^(:root|html)\b/.test(selector)
-    ? selector.replace(/^(:root|html)/, root)
+  return /^(?::root|html)\b/.test(selector)
+    ? selector.replace(/^(?::root|html)/, root)
     : `${root} ${selector}`;
 }
 

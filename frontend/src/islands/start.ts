@@ -22,12 +22,14 @@ export interface SetupStart extends Start {
   backups: string[];
   /** The fingerprint of each backup that another key than this installation's signed, by name. */
   other_keys: Record<string, string>;
+  /** The backups that hold an external database while none is set up here: only /config comes back. */
+  without_database: string[];
   minimum: number;
   job: number | null;
 }
 
 /** Why the browser is signed out, as the API's 401 tells it. */
-export type SignOutReason = "signed-out" | "expired" | "password" | "removed";
+type SignOutReason = "signed-out" | "expired" | "password" | "removed";
 
 /** Signed out: why, the sign-in to open, after how many seconds. */
 export interface SignedOutStart extends Start {

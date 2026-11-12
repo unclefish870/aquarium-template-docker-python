@@ -16,10 +16,20 @@ afterEach(() => {
 
 describe("the app", () => {
   it("shows placeholders until the session and the texts are there", async () => {
-    server.use(http.get("/api/v1/texts", () => new Promise<never>(() => undefined)));
+    let answer = () => {};
+    const texts = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get("/api/v1/texts", async () => {
+        await texts;
+        return HttpResponse.json(TEXTS);
+      }),
+    );
     const { wrapper } = await mountApp("/");
     expect(wrapper.find("[aria-busy=true] .placeholder").exists()).toBe(true);
     expect(wrapper.find("nav").exists()).toBe(false);
+    answer(); // the call ends within its test (tests/setup.ts)
   });
 
   it("shows the account, the program and the administrator's navigation", async () => {

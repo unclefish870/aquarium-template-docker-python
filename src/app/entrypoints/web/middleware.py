@@ -62,6 +62,7 @@ PUBLIC = frozenset(
         "api_setup_uploads",  # guarded by the one-time code (transfer.py)
         "api_setup_upload",
         "icon",
+        "icon_alert",
         "service_worker",
         "app_manifest",  # aquarium:block installable-app
         "app_icon",  # aquarium:block installable-app

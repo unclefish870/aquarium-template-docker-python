@@ -44,7 +44,13 @@ class ProgramInfo:
     license: str = ""
     aquarium: Standards = field(default_factory=Standards)
 
-    def version_line(self) -> str:
-        """The line of `--version`, for example `myprog 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`."""
+    def version_line(self, *, dos: bool = False) -> str:
+        """The line of `--version`, for example `myprog 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`.
+
+        Args:
+            dos: In the tone of MS-DOS, which a person at a terminal gets under the banner:
+                `myprog Version 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`.
+        """
         built = f"Aquarium {self.aquarium.version}, " if self.aquarium.version else ""
-        return f"{self.name} {self.version} ({built}Python {self.python})"
+        word = f"{self.name} Version {self.version}" if dos else f"{self.name} {self.version}"
+        return f"{word} ({built}Python {self.python})"

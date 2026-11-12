@@ -2,7 +2,7 @@
 // parameters against RouteNamedMap below. Every address below /app/ shows a view; the server answers all of them
 // with the same page, so a reload keeps the view. Administration views only for administrators; the server checks
 // every call of theirs again (UI-18). They live below /admin/, reached through the tiles of the administration view,
-// and lead back to it (`meta.area`).
+// and lead back to it (`meta.area`). A change of view cross-fades where the browser can (transitions.ts).
 import { useQueryCache } from "@pinia/colada";
 import {
   createRouter,
@@ -13,6 +13,7 @@ import {
 } from "vue-router";
 import type { CommandName } from "./palette";
 import { sessionQuery } from "./session";
+import { useViewTransitions } from "./transitions";
 import AboutView from "./views/AboutView.vue";
 import AccountView from "./views/AccountView.vue";
 import AdminView from "./views/AdminView.vue";
@@ -81,7 +82,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         path: "/jobs",
         name: "jobs",
         component: JobsView,
-        meta: { title: "vue.jobs.title", commands: ["dirJob", "stopJob", "resumeJob", "retryJob"] },
+        meta: {
+          title: "vue.jobs.title",
+          commands: ["dirJob", "exportJob", "stopJob", "resumeJob", "retryJob"],
+        },
       },
       {
         path: "/jobs/:job(\\d+)",
@@ -95,7 +99,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         component: SchedulesView,
         meta: {
           title: "vue.schedules.title",
-          commands: ["dirSchedule", "newSchedule", "editSchedule", "delSchedule", "runSchedule"],
+          commands: [
+            "dirSchedule",
+            "exportSchedule",
+            "newSchedule",
+            "editSchedule",
+            "delSchedule",
+            "runSchedule",
+          ],
         },
       },
       {
@@ -105,7 +116,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         meta: {
           title: "vue.backups.title",
           admin: true,
-          commands: ["dirBackup", "backup", "verify", "restore"],
+          commands: ["dirBackup", "exportBackup", "backup", "verify", "restore"],
         },
       },
       {
@@ -146,6 +157,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
           area: "admin",
           commands: [
             "dirUser",
+            "exportUser",
             "newUser",
             "editPassword",
             "delUser",
@@ -157,7 +169,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         path: "/admin/audit",
         name: "audit",
         component: AuditView,
-        meta: { title: "vue.audit.title", admin: true, area: "admin", commands: ["dirAudit"] },
+        meta: {
+          title: "vue.audit.title",
+          admin: true,
+          area: "admin",
+          commands: ["dirAudit", "exportAudit"],
+        },
       },
       {
         path: "/admin/events",
@@ -169,7 +186,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         path: "/admin/metrics",
         name: "metrics",
         component: MetricsView,
-        meta: { title: "vue.metrics.title", admin: true, area: "admin", commands: ["dirMetric"] },
+        meta: {
+          title: "vue.metrics.title",
+          admin: true,
+          area: "admin",
+          commands: ["dirMetric", "exportMetric"],
+        },
       },
       {
         path: "/admin/settings",
@@ -201,7 +223,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
             },
           ]
         : []),
-      { path: "/:unknown(.*)*", redirect: { name: "status" } },
+      { path: "/:unknown(.*)*", redirect: { name: "status", params: {} } },
     ],
   });
   router.beforeEach(async (to) => {
@@ -212,5 +234,6 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
     const found = await cache.refresh(cache.ensure(sessionQuery));
     return found.data?.account.admin === true || { name: "status" };
   });
+  useViewTransitions(router);
   return router;
 }

@@ -1,11 +1,13 @@
-"""Notifications through Apprise for chosen log events (UI-16), building block `notifications`.
+"""Notifications through Apprise for chosen log events (UI-16).
 
 The events that notify are listed in `notifications.events`, for example `backup_failed`; the
 Apprise URLs come from the Docker secret `notification_urls`, one per line, because they hold
 tokens and passwords (SEC-05). The handler sits beside the other log handlers: it only passes on
 what the program logs anyway, and nothing in the program depends on it. Sending runs in a thread of
 its own, so that a slow service never holds up the program; the process waits for it at the end
-(`notifications.timeout_seconds`).
+(`notifications.timeout_seconds`). A service that does not take a notification is tried again, each
+service on its own, with growing pauses (stamina), so that a service away for a moment still gets
+it and the others never get it twice.
 """
 
 import contextlib
@@ -15,6 +17,7 @@ import threading
 from collections.abc import Callable, Collection, Mapping
 
 from app.kernel.events import Event
+from app.platform import retries
 from app.platform.i18n import Translator
 from app.platform.log import context_fields
 
@@ -24,6 +27,15 @@ logger = logging.getLogger(__name__)
 type Sender = Callable[[str, str], bool]
 
 _QUEUE_SIZE = 100
+# How often one service is tried before the notification counts as failed (stamina).
+ATTEMPTS = 3
+
+
+class NotSentError(Exception):
+    """A service did not take a notification; it is tried again.
+
+    It names no service: an Apprise URL holds tokens and passwords, and every retry is logged.
+    """
 
 
 def notification_urls(secret: str) -> list[str]:
@@ -39,21 +51,35 @@ def notification_urls(secret: str) -> list[str]:
     return [line for line in lines if line and not line.startswith("#")]
 
 
-def apprise_sender(urls: Collection[str], timeout: float) -> Sender:
-    """Returns a sender that notifies every Apprise URL.
+def apprise_sender(urls: Collection[str], timeout: float, attempts: int = ATTEMPTS) -> Sender:
+    """Returns a sender that notifies every Apprise URL, each tried up to `attempts` times.
 
     Args:
         urls: The Apprise URLs, for example `ntfy://ntfy.sh/topic` or `mailtos://…`.
-        timeout: Seconds per service.
+        timeout: Seconds per try of a service.
+        attempts: How often a service is tried.
     """
 
-    def send(title: str, body: str) -> bool:
+    def once(url: str, title: str, body: str) -> None:
         import apprise  # noqa: PLC0415 - loaded only when a notification is sent
 
         notifier = apprise.Apprise()
-        for url in urls:
-            notifier.add(url)
-        return bool(notifier.notify(body=body, title=title, timeout=timeout))
+        notifier.add(url)
+        if not notifier.notify(body=body, title=title, timeout=timeout):
+            raise NotSentError
+
+    def tried(url: str, title: str, body: str) -> bool:
+        try:
+            for attempt in retries.retry_context(on=NotSentError, attempts=attempts, timeout=None):
+                with attempt:
+                    once(url, title, body)
+        except NotSentError:
+            return False
+        return True
+
+    def send(title: str, body: str) -> bool:
+        results = [tried(url, title, body) for url in urls]  # every service, also after a failure
+        return all(results)
 
     return send
 

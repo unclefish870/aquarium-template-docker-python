@@ -100,6 +100,17 @@ export const STATUS: StatusReport = {
   backup_key: "3f2a 91bc 0d4e 77a1",
   waiting_backups: 0,
   connections: [],
+  system: {
+    architecture: "x86_64",
+    cores: 4,
+    cpu_quota: null,
+    memory_limit: 2_000_000_000,
+    python: "3.14.0",
+    django: "6.0",
+    granian: "2.5",
+    base_image: "debian:13-slim@sha256:4876",
+  },
+  tools: [],
   server: {
     running: true,
     cores: 4,
@@ -168,7 +179,7 @@ export const DETAILS: JobDetails = {
   output: null,
 };
 
-export const OUTPUT: JobOutput = {
+const OUTPUT: JobOutput = {
   schema_version: 1,
   lines: [
     { id: 1, stream: "stderr", text: "ts=2026-10-29 level=info event=job_started" },
@@ -236,7 +247,7 @@ export const SCHEDULES: ScheduleList = {
   next: null,
 };
 
-export const BACKUPS: BackupList = {
+const BACKUPS: BackupList = {
   schema_version: 1,
   folder: "/data/backups",
   backups: [

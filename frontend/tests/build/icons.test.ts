@@ -2,7 +2,7 @@
 // icons.svg (UI-03): one symbol per Lucide icon a page template names.
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { iconNames, sprite } from "../../build/icons.ts";
 
@@ -28,6 +28,13 @@ describe("icons", () => {
     expect(svg).toContain('<path d="M20 6 9 17l-5-5"/></symbol>');
     expect(svg).toContain('<symbol id="circle-check"');
     expect(svg).not.toContain("key=");
+  });
+
+  it("of the program's own templates all exist in Lucide", async () => {
+    const templates = resolve(import.meta.dirname, "../../../src/app/entrypoints/web/templates");
+    const names = iconNames(templates);
+    expect(names.length).toBeGreaterThan(0);
+    await expect(sprite(names)).resolves.toContain(`<symbol id="${names[0]}"`);
   });
 
   it("stops the build at a name Lucide does not have", async () => {

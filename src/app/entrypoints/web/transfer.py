@@ -118,7 +118,8 @@ def download(request: HttpRequest, purpose: str, key: str) -> HttpResponseBase:
     if request.method == "HEAD":
         response = HttpResponse()
     else:
-        response = StreamingHttpResponse(_pieces(file.read, start, length))
+        last = file.sent if start + length == file.size else None
+        response = StreamingHttpResponse(_pieces(file.read, start, length, last))
     if part is not None:
         response.status_code = HTTPStatus.PARTIAL_CONTENT
         response["Content-Range"] = part.content_range
@@ -237,9 +238,16 @@ def upload_json(state: UploadState) -> dict[str, object]:
 
 
 def _pieces(
-    read: Callable[[int, int | None], AbstractContextManager[BinaryIO]], start: int, length: int
+    read: Callable[[int, int | None], AbstractContextManager[BinaryIO]],
+    start: int,
+    length: int,
+    last: Callable[[], None] | None = None,
 ) -> Iterator[bytes]:
-    """The bytes of the range, read and sent a piece at a time; the file closes at the end."""
+    """The bytes of the range, read and sent a piece at a time; the file closes at the end.
+
+    `last` runs once the range, which reaches the end of the file, went out whole; never after a
+    broken connection, which closes the stream before.
+    """
     with ExitStack() as stack:
         stream = stack.enter_context(read(start, start + length))
         left = length
@@ -249,6 +257,8 @@ def _pieces(
                 return  # the file got shorter; the browser sees the download end early
             left -= len(chunk)
             yield chunk
+    if last is not None:
+        last()
 
 
 def _caller(request: HttpRequest) -> Caller:

@@ -33,6 +33,7 @@ from app.modules.backup import (
     ListBackups,
     ManifestFile,
     RestoreBackup,
+    RestoreReport,
     VerifyBackup,
 )
 from app.modules.backup.adapters import tar_archives
@@ -91,7 +92,7 @@ class Volumes:
         self.source = LocalData(
             ConfigFiles(self.config),
             self.config / "outbox",
-            ("logs", "dumps"),
+            ("logs", "cache"),
             self.config / "locks",
             kept_out=(str(KEY_FILE),),
         )
@@ -443,6 +444,62 @@ def test_an_entry_that_vanishes_before_it_is_moved_aside_is_no_failure(
     monkeypatch.undo()
     assert "core.sqlite-shm" in seen  # listed, gone by the time it was moved aside
     assert volumes.notes() == ["kept"]
+    assert not [p for p in volumes.config.iterdir() if p.name.startswith(".restore-")]
+
+
+def _opened_while_moving_aside(monkeypatch: pytest.MonkeyPatch, volumes: Volumes) -> bytes:
+    """Another process begins to read the core database while its entries go aside.
+
+    Its new -wal comes after the listing, beside the database's place; returns its content.
+    """
+    late = b"pages of the database that went aside"
+    moved = ConfigFiles.move
+
+    def opened_meanwhile(self: ConfigFiles, source: str, target: str) -> None:
+        moved(self, source, target)
+        if source == "core.sqlite":
+            (volumes.config / "core.sqlite-wal").write_bytes(late)
+
+    monkeypatch.setattr(ConfigFiles, "move", opened_meanwhile)
+    return late
+
+
+def test_a_wal_made_during_the_switch_goes_aside_with_its_database(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A -wal beside the restored database would hand it the pages of the old one."""
+    name = volumes.create().name
+    for companion in ("core.sqlite-wal", "core.sqlite-shm"):
+        (volumes.config / companion).unlink(missing_ok=True)
+    late = _opened_while_moving_aside(monkeypatch, volumes)
+    volumes.restore()(name)
+    monkeypatch.undo()
+    wal = volumes.config / "core.sqlite-wal"
+    assert not wal.exists() or wal.read_bytes() != late
+    assert volumes.notes() == ["kept"]
+    assert not [p for p in volumes.config.iterdir() if p.name.startswith(".restore-")]
+
+
+def test_a_wal_made_during_a_failing_switch_comes_back_with_its_database(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = volumes.create().name
+    for companion in ("core.sqlite-wal", "core.sqlite-shm"):
+        (volumes.config / companion).unlink(missing_ok=True)
+    late = _opened_while_moving_aside(monkeypatch, volumes)
+    moved = ConfigFiles.move
+
+    def full_when_moving_in(self: ConfigFiles, source: str, target: str) -> None:
+        moving_in = source.startswith(".restore-") and not source.startswith(".restore-old-")
+        if moving_in and not target.startswith(".restore-"):
+            raise OSError(28, "No space left on device")
+        moved(self, source, target)
+
+    monkeypatch.setattr(ConfigFiles, "move", full_when_moving_in)
+    with pytest.raises(AdapterError):
+        volumes.restore()(name)
+    monkeypatch.undo()
+    assert (volumes.config / "core.sqlite-wal").read_bytes() == late
     assert not [p for p in volumes.config.iterdir() if p.name.startswith(".restore-")]
 
 
@@ -1018,6 +1075,87 @@ def test_the_old_backups_stay_while_a_new_one_waits_and_go_once_it_is_delivered(
     assert sorted(p.name for p in volumes.backups.iterdir()) == sorted([second, third.name])
 
 
+def _waiting(volumes: Volumes) -> list[str]:
+    return sorted(backup.name for backup in volumes.archives.list() if backup.waiting)
+
+
+def test_the_waiting_backups_are_bounded_by_backup_keep_and_the_oldest_go_first(
+    tmp_path: Path, events: pytest.LogCaptureFixture
+) -> None:
+    """BAK-05: while /data stays away, /config never fills up with backups that cannot leave."""
+    volumes = Volumes(tmp_path, keep=3)
+    delivered = volumes.create().name
+    volumes.backups.chmod(0o500)  # mounted, but the share refuses writes
+    try:
+        reports = []
+        for _ in range(5):
+            volumes.clock.now += timedelta(seconds=1)
+            reports.append(volumes.create())
+        names = [report.name for report in reports]
+        assert [report.waiting for report in reports] == [True] * 5
+        assert [report.removed for report in reports] == [(), (), (), (names[0],), (names[1],)]
+        assert _waiting(volumes) == sorted(names[2:])
+        outbox = volumes.config / "outbox" / "backups"
+        assert sorted(p.name for p in outbox.iterdir() if p.is_file()) == sorted(names[2:])
+        # The backups on the data volume are neither counted nor touched, nor the local copy.
+        assert [p.name for p in volumes.backups.iterdir()] == [delivered]
+        assert [p.name for p in (outbox / "sent").iterdir()] == [delivered]
+    finally:
+        volumes.backups.chmod(0o700)
+    dropped = [r for r in events.records if r.msg == Event.BACKUP_DROPPED]
+    assert [(r.levelname, r.backup, r.keep) for r in dropped] == [  # type: ignore[attr-defined]
+        ("WARNING", names[0], 3),
+        ("WARNING", names[1], 3),
+    ]
+    assert DeliverBackups(volumes.archives, 3, volumes.clock)() == tuple(names[2:])
+    assert sorted(p.name for p in volumes.backups.iterdir()) == sorted(names[2:])
+
+
+def test_the_worker_bounds_the_waiting_backups_too_and_never_fewer_than_two_stay(
+    tmp_path: Path,
+) -> None:
+    volumes = Volumes(tmp_path, keep=10)
+    volumes.backups.chmod(0o500)
+    try:
+        names = []
+        for _ in range(4):
+            volumes.clock.now += timedelta(seconds=1)
+            names.append(volumes.create().name)
+        assert _waiting(volumes) == sorted(names)
+        # `backup.keep` was lowered meanwhile: the next round of the worker follows it.
+        assert DeliverBackups(volumes.archives, 1, volumes.clock)() == ()
+        assert _waiting(volumes) == sorted(names[2:])
+    finally:
+        volumes.backups.chmod(0o700)
+
+
+def test_a_protected_waiting_backup_stays_beyond_the_bound(tmp_path: Path) -> None:
+    volumes = Volumes(tmp_path, keep=2)
+    volumes.backups.chmod(0o500)
+    try:
+        names = []
+        for _ in range(2):
+            volumes.clock.now += timedelta(seconds=1)
+            names.append(volumes.create().name)
+        volumes.clock.now += timedelta(seconds=1)
+        third = volumes.create(protect=[names[0]])  # the one a restore is about to take
+        assert third.removed == ()  # the oldest is protected, the other two are the newest
+        assert _waiting(volumes) == sorted([*names, third.name])
+        volumes.clock.now += timedelta(seconds=1)
+        fourth = volumes.create()
+        assert fourth.removed == (names[0], names[1])
+        assert _waiting(volumes) == sorted([third.name, fourth.name])
+    finally:
+        volumes.backups.chmod(0o700)
+
+
+def test_dropping_a_waiting_backup_leaves_a_delivered_one_alone(volumes: Volumes) -> None:
+    delivered = volumes.create().name
+    volumes.archives.drop_waiting(delivered)
+    assert (volumes.backups / delivered).is_file()
+    assert (volumes.config / "outbox" / "backups" / "sent" / delivered).is_file()
+
+
 def test_a_restore_without_the_data_volume_takes_the_local_copy(volumes: Volumes) -> None:
     name = volumes.create().name
     (volumes.backups / name).unlink()  # the share is away, or lost the archive
@@ -1225,12 +1363,66 @@ def test_a_backup_with_the_external_database_needs_one_to_restore_it(
     name = volumes.create().name
     external.present = False
     with pytest.raises(ConfigError) as raised:
-        volumes.restore()(name, dry_run=True)
+        volumes.restore()(name)
     assert raised.value.message_key == "backup_external_missing"
+    assert raised.value.params == {"name": name}
+    assert len(list(volumes.backups.iterdir())) == 1  # no safety backup either
     volumes.external = None  # a program without the database arm
     with pytest.raises(ConfigError):
         volumes.restore()(name)
     assert volumes.restore()(name, internal_only=True).restored
+
+
+def test_the_preview_says_that_only_config_comes_back_where_no_database_is_set_up(
+    volumes: Volumes, external: ExternalTables
+) -> None:
+    """BAK-04: the preview does not refuse; a yes to it restores only /config."""
+    name = volumes.create().name
+    with closing(sqlite3.connect(volumes.database)) as connection, connection:
+        connection.execute("INSERT INTO note VALUES ('later')")
+    external.present = False
+    preview = volumes.restore()(name, dry_run=True)
+    assert (preview.external, preview.external_missing) == (True, True)
+    assert (preview.external_database, preview.external_tables) == (None, ())
+    assert preview.confirmed() == {"internal_only": True}
+    report = volumes.restore()(name, internal_only=True)  # what the yes confirmed
+    assert (report.restored, report.external, report.external_missing) == (True, True, False)
+    assert volumes.notes() == ["kept"]
+    assert external.restores == []
+    volumes.external = None  # a program without the database arm
+    assert volumes.restore()(name, dry_run=True).external_missing
+
+
+def test_the_preview_misses_no_database_that_is_there_or_not_asked_for(
+    volumes: Volumes, external: ExternalTables
+) -> None:
+    name = volumes.create().name
+    preview = volumes.restore()(name, dry_run=True)
+    assert (preview.external_missing, preview.confirmed()) == (False, {})
+    external.present = False
+    assert not volumes.restore()(name, dry_run=True, internal_only=True).external_missing
+    volumes.external = None
+    plain = volumes.create().name  # a backup without the database
+    preview = volumes.restore()(plain, dry_run=True)
+    assert (preview.external, preview.external_missing) == (False, False)
+
+
+def test_a_yes_confirms_the_fingerprint_and_the_restore_of_config_alone_together() -> None:
+    preview = RestoreReport(
+        "aquarium-backup.tar.gz",
+        "1.0.0",
+        datetime(2026, 10, 19, tzinfo=UTC),
+        (),
+        (),
+        None,
+        False,
+        signer="ab12",
+        other_key=True,
+        confirm_key=True,
+        external=True,
+        external_missing=True,
+    )
+    assert preview.confirmed() == {"signed_by": "ab12", "internal_only": True}
 
 
 def test_a_backup_from_a_newer_external_database_is_refused_before_anything_changes(

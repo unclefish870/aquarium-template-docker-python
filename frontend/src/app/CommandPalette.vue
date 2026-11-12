@@ -76,6 +76,7 @@ function run(entry: PaletteEntry | undefined): void {
       class="list-group"
       :aria-label="t('vue.palette.hits')"
     >
+      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/interactive-supports-focus -- the field keeps the focus and names the chosen option (aria-activedescendant) -->
       <li
         v-for="(entry, index) in hits"
         :id="`${id}-${entry.id}`"

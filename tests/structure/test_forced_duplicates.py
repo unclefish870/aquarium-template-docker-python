@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from app.entrypoints.cli.output import ACCENT
 from app.entrypoints.web.assets import DEV_SERVER_HEADER
 from app.entrypoints.web.theme import load_theme
 
@@ -89,3 +90,9 @@ def test_the_program_icon_has_only_colours_of_ui_json() -> None:
     used = {found.lower() for found in re.findall(r"#[0-9a-fA-F]{3,8}\b", icon)}
     assert used
     assert used <= colours, used - colours
+
+
+def test_the_accent_color_of_the_cli_is_the_dark_accent_of_ui_json() -> None:
+    """CLI-12: a terminal is dark by default, so the banner, commands and prompt use that value."""
+    theme = load_theme(ROOT / "config" / "frontend" / "ui.json")
+    assert theme.dark["color-accent"].lower() == ACCENT.lower()

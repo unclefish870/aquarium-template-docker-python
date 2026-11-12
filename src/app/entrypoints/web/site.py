@@ -117,6 +117,8 @@ class WebParts:
         connections: Probes the connections to services outside the program, for `/metrics`.
         accounts_exist: Tells whether any account exists (module `accounts`): until then the
             pages lead to the first setup (PLN-05).
+        tidy_exports: Removes exported files nobody fetched in time (DAT-17); the worker
+            process calls it every minute.
     """
 
     registry: SecretRegistry
@@ -137,6 +139,7 @@ class WebParts:
     transfer: TransferParts | None = None
     connections: Callable[[], tuple[ConnectionStatus, ...]] = lambda: ()
     accounts_exist: Callable[[], bool] = lambda: True
+    tidy_exports: Callable[[], None] = lambda: None
 
 
 class Site:

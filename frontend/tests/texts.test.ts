@@ -1,5 +1,6 @@
 // t() of the app (UI-15): placeholders as the server fills them, numbers and dates through Intl, plural forms; the
 // same text in pieces, with its numbers apart for RollingText.vue.
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { formatted, segments, type Texts, translate } from "../src/texts";
 
@@ -59,5 +60,36 @@ describe("segments", () => {
     ]);
     expect(segments(german, "a.files", { count: 1 })).toEqual([{ number: 1 }, { text: " Datei" }]);
     expect(segments(english, "a.missing")).toEqual([{ text: "a.missing" }]);
+  });
+});
+
+describe("any text", () => {
+  const name = fc.stringMatching(/^[a-z]{1,8}$/);
+  const params = fc.dictionary(name, fc.oneof(fc.string(), fc.integer()));
+
+  it("without a placeholder stays as it is", () => {
+    fc.assert(
+      fc.property(
+        fc.string().filter((text) => !text.includes("{")),
+        params,
+        (text, values) => {
+          expect(translate({ language: "en", texts: { key: text } }, "key", values)).toBe(text);
+        },
+      ),
+    );
+  });
+
+  it("in pieces reads as the filled-in text", () => {
+    const placeholder = name.map((word) => `{${word}}`);
+    const text = fc.array(fc.oneof(fc.string(), placeholder)).map((parts) => parts.join(""));
+    fc.assert(
+      fc.property(text, params, fc.constantFrom("en", "de"), (template, values, language) => {
+        const texts: Texts = { language, texts: { key: template } };
+        const whole = segments(texts, "key", values)
+          .map((piece) => ("text" in piece ? piece.text : formatted(language, piece.number)))
+          .join("");
+        expect(whole).toBe(translate(texts, "key", values));
+      }),
+    );
   });
 });

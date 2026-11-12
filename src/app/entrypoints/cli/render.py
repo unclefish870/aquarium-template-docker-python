@@ -5,8 +5,10 @@ missing.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
+from app.catalog.commands import COMMANDS
 from app.entrypoints.cli import units
 from app.entrypoints.cli.render_accounts import render_account, render_account_list
 from app.entrypoints.cli.render_backup import (
@@ -15,7 +17,7 @@ from app.entrypoints.cli.render_backup import (
     render_restore,
     render_verify,
 )
-from app.entrypoints.cli.render_data import render_dump
+from app.entrypoints.cli.render_data import render_list_export
 from app.entrypoints.cli.render_external_db import (  # aquarium:block external-db
     render_migrate_external,  # aquarium:block external-db
 )  # aquarium:block external-db
@@ -25,7 +27,7 @@ from app.entrypoints.cli.render_jobs import (
     render_job_report,
     render_stop,
 )
-from app.entrypoints.cli.render_protection import render_undo  # aquarium:block data-protection
+from app.entrypoints.cli.render_protection import render_undo
 from app.entrypoints.cli.render_records import render_audit_list, render_metric_list
 from app.entrypoints.cli.render_schedules import render_schedule, render_schedule_list
 
@@ -33,6 +35,7 @@ from app.entrypoints.cli.render_schedules import render_schedule, render_schedul
 from app.entrypoints.cli.render_two_factor import render_two_factor, render_two_factor_setup
 
 # aquarium:end block two-factor
+from app.entrypoints.cli.styled import FAIL_MARK, NO_MARK, OK_MARK, Role, Styled
 from app.kernel.settings import Source
 
 # aquarium:begin block example
@@ -51,11 +54,15 @@ from app.modules.system import (
     ConnectionStatus,
     HealthReport,
     LastDay,
+    PreferencesExport,
     ServerStatus,
     SettingsExport,
     SettingsImport,
     SettingsView,
     StatusReport,
+    ToolEntry,
+    ToolState,
+    VolumeStatus,
 )
 from app.platform.i18n import Translator
 
@@ -93,8 +100,26 @@ def render_export(report: SettingsExport, t: Translator) -> list[str]:
     return lines
 
 
+def render_preferences(report: PreferencesExport, t: Translator) -> list[str]:
+    """`export preference`: whose preferences and how many; the file itself goes to stdout."""
+    if report.file is None:
+        return [
+            t.text(
+                "settings.preferences_export_planned", values=report.values, account=report.account
+            )
+        ]
+    return [
+        t.text(
+            "settings.preferences_exported",
+            values=report.values,
+            account=report.account,
+            file=report.file,
+        )
+    ]
+
+
 def render_import(report: SettingsImport, t: Translator) -> list[str]:
-    """`import setting`: how many values apply, every change, then every value left out and why."""
+    """`import setting` and `import preference`: the values that apply, the changes, the rest."""
     key = "settings.imported" if report.changed else "settings.import_planned"
     lines = [t.text(key, values=report.values, file=report.file)]
     for change in report.changes:
@@ -136,7 +161,7 @@ def render_health(report: HealthReport, t: Translator) -> list[str]:
 
 
 def render_status(report: StatusReport, t: Translator) -> list[str]:
-    """`status`: the overview.
+    """`status`: the overview, with the parts that can be up or down as marked rows (CLI-12).
 
     Args:
         report: The result of `status`.
@@ -145,18 +170,20 @@ def render_status(report: StatusReport, t: Translator) -> list[str]:
     Returns:
         The lines for stdout.
     """
-    lines = [
+    lines: list[str] = [
         f"{report.program} {report.version}",
         t.text("status.platform", python=report.python, architecture=report.architecture),
         t.text("status.language", language=report.language),
         t.text("status.log_files_on" if report.log_files else "status.log_files_off"),
     ]
-    for volume in report.volumes:
-        free = "?" if volume.free_bytes is None else units.size_text(volume.free_bytes)
-        state = t.text("status.writable" if volume.writable else "status.not_writable")
-        lines.append(
-            t.text("status.volume", name=volume.name, path=volume.path, free=free, state=state)
-        )
+    lines += _row_lines(
+        [
+            *(_volume_row(volume, t) for volume in report.volumes),
+            *(_connection_row(c, t) for c in report.connections if c.configured),
+            _web_row(report.server, t),
+            *(_tool_row(tool, t) for tool in report.tools),
+        ]
+    )
     if report.same_device:
         lines.append(t.text("status.same_device"))
     if report.waiting_backups:
@@ -169,22 +196,115 @@ def render_status(report: StatusReport, t: Translator) -> list[str]:
         parts = ", ".join(f"{part.name} {units.size_text(part.size)}" for part in report.data)
         total = units.size_text(sum(part.size for part in report.data))
         lines.append(t.text("status.data", total=total, parts=parts))
-    lines += [_connection_line(connection, t) for connection in report.connections]
+    lines += [
+        t.text("status.connection_none", name=t.text(f"status.connection_name.{c.name}"))
+        for c in report.connections
+        if not c.configured
+    ]
+    lines += _system_lines(report, t)
     return [*lines, *_server_lines(report.server, t), *_last_day_lines(report.last_day, t)]
 
 
-def _connection_line(connection: ConnectionStatus, t: Translator) -> str:
-    """One connection to a service outside the program: not set up, reachable or not."""
+@dataclass(frozen=True, slots=True)
+class _Row:
+    """A part of the program that is up or down: what it is, its state word and the details.
+
+    Attributes:
+        healthy: `True` for a part that works, `False` for one that does not, `None` for one that
+            is off by design, such as the web interface while `serve` does not run.
+    """
+
+    name: str
+    state: str
+    detail: str
+    healthy: bool | None
+
+
+def _row_lines(rows: list[_Row]) -> list[str]:
+    """The rows as columns: mark (flair), name, state word in its meaning color, details."""
+    if not rows:
+        return []
+    name_width = max(len(row.name) for row in rows)
+    state_width = max(len(row.state) for row in rows)
+    marks: dict[bool | None, tuple[Role, str]] = {
+        True: ("mark_ok", OK_MARK),
+        False: ("mark_fail", FAIL_MARK),
+        None: ("mark_none", NO_MARK),
+    }
+    roles: dict[bool | None, Role] = {True: "ok", False: "error", None: "dim"}
+    return [
+        Styled(
+            marks[row.healthy],
+            row.name.ljust(name_width),
+            "  ",
+            (roles[row.healthy], row.state.ljust(state_width)),
+            f"  {row.detail}",
+        )
+        for row in rows
+    ]
+
+
+def _volume_row(volume: VolumeStatus, t: Translator) -> _Row:
+    free = "?" if volume.free_bytes is None else units.size_text(volume.free_bytes)
+    detail = t.text(
+        "status.detail.volume" if volume.writable else "status.detail.volume_read_only",
+        path=volume.path,
+        free=free,
+    )
+    state = t.text("status.state.ready" if volume.writable else "status.state.not_ready")
+    return _Row(t.text("status.row.volume", name=volume.name), state, detail, volume.writable)
+
+
+def _web_row(server: ServerStatus, t: Translator) -> _Row:
+    name = t.text("status.row.web")
+    if not server.running:
+        detail = t.text("status.detail.web_stopped", by_cores=server.workers_by_cores)
+        return _Row(name, t.text("status.state.offline"), detail, None)
+    detail = t.text(
+        "status.detail.web",
+        workers=server.workers,
+        by_cores=server.workers_by_cores,
+        limit=server.threads_limit,
+        threads="?" if server.threads is None else server.threads,
+    )
+    return _Row(name, t.text("status.state.online"), detail, True)
+
+
+def _tool_row(tool: ToolEntry, t: Translator) -> _Row:
+    detail = t.text("status.detail.tool", version=tool.version or "?", path=tool.path)
+    ready = tool.state is ToolState.OK
+    if not ready:
+        detail += " \N{MIDDLE DOT} " + t.text(f"status.tool_state.{tool.state.value}")
+    state = t.text("status.state.ready" if ready else "status.state.not_ready")
+    return _Row(t.text("status.row.tool", name=tool.name), state, detail, ready)
+
+
+def _system_lines(report: StatusReport, t: Translator) -> list[str]:
+    """What the last start recorded of the system (DAT-07); the tools are rows."""
+    system = report.system
+    if system is None:
+        return [t.text("status.system_none")]
+    return [
+        t.text(
+            "status.system",
+            django=system.django,
+            granian=system.granian,
+            base_image=system.base_image or t.text("status.no_base_image"),
+        )
+    ]
+
+
+def _connection_row(connection: ConnectionStatus, t: Translator) -> _Row:
+    """One connection to a service outside the program that is set up: reachable or not."""
     name = t.text(f"status.connection_name.{connection.name}")
-    if not connection.configured:
-        return t.text("status.connection_none", name=name)
     if not connection.reachable or connection.seconds is None:
-        return t.text("status.connection_unreachable", name=name, target=connection.target)
+        detail = t.text("status.detail.connection_down", target=connection.target)
+        return _Row(name, t.text("status.state.offline"), detail, False)
     milliseconds = round(connection.seconds * 1000)
-    line = t.text("status.connection", name=name, target=connection.target, ms=milliseconds)
+    detail = t.text("status.detail.connection", target=connection.target, ms=milliseconds)
     if connection.migrations not in {None, "current"}:
-        line += "; " + t.text(f"status.migrations.{connection.migrations}")
-    return line
+        detail += " \N{MIDDLE DOT} " + t.text(f"status.migrations.{connection.migrations}")
+    return _Row(name, t.text("status.state.online"), detail, True)
 
 
 def _last_day_lines(day: LastDay, t: Translator) -> list[str]:
@@ -211,22 +331,9 @@ def _last_day_lines(day: LastDay, t: Translator) -> list[str]:
 
 
 def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
-    """Cores, web workers, threads, memory and the emergency mode (UI-02, CTR-16)."""
+    """Cores, memory and the emergency mode (UI-02, CTR-16); the web interface is a row."""
     quota = server.quota or t.text("status.no_quota")
     lines = [t.text("status.cores", cores=server.cores, quota=quota)]
-    if server.running:
-        threads = "?" if server.threads is None else server.threads
-        lines.append(
-            t.text(
-                "status.web",
-                workers=server.workers,
-                by_cores=server.workers_by_cores,
-                limit=server.threads_limit,
-                threads=threads,
-            )
-        )
-    else:
-        lines.append(t.text("status.web_stopped", by_cores=server.workers_by_cores))
     if server.memory_used is not None and server.memory_limit:
         lines.append(
             t.text(
@@ -345,10 +452,40 @@ def _checksum_run_line(run: ChecksumRun, t: Translator) -> str:
 # aquarium:end block example-db
 
 
+def _counted(key: str, items: str) -> Callable[[Any, Translator], str | None]:
+    """A footer that counts the entries of a list result: `3 job(s)`; none for an empty list."""
+
+    def footer(result: Any, t: Translator) -> str | None:
+        count = len(getattr(result, items))
+        return t.text(key, count=count) if count else None
+
+    return footer
+
+
+def _backup_footer(backups: Any, t: Translator) -> str | None:
+    if not backups.backups:
+        return None
+    size = units.size_text(sum(info.size for info in backups.backups))
+    return t.text("footer.backups", count=len(backups.backups), size=size)
+
+
+# What a question is about to do, with the number from the preview: `17 file(s) will be changed!`.
+# Returns the text key and the count, `None` where the preview counts nothing.
+WARNINGS: dict[str, Callable[[Any], tuple[str, int]]] = {
+    "restore": lambda preview: ("warning.restore", len(preview.replaced)),
+    "undo_job": lambda preview: ("warning.undo_job", len(preview.restored) + len(preview.removed)),
+    "import_setting": lambda preview: ("warning.import", preview.values),
+    "import_preference": lambda preview: ("warning.import", preview.values),
+    "run_checksum": lambda job: ("warning.run_checksum", job.counts.done),  # aquarium:block example
+}
+
+
 RENDERERS: dict[str, Renderer] = {
     "set": render_settings,
     "export_setting": render_export,
     "import_setting": render_import,
+    "export_preference": render_preferences,
+    "import_preference": render_import,
     "health": render_health,
     "status": render_status,
     "dir_audit": render_audit_list,
@@ -357,14 +494,13 @@ RENDERERS: dict[str, Renderer] = {
     "dir_backup": render_backup_list,
     "verify": render_verify,
     "restore": render_restore,
-    "dump": render_dump,
     "migrate_external": render_migrate_external,  # aquarium:block external-db
     "dir_job": render_job_list,
     "type_job": render_job,
     "stop_job": render_stop,
     "resume_job": render_job_report,
     "retry_job": render_job_report,
-    "undo_job": render_undo,  # aquarium:block data-protection
+    "undo_job": render_undo,
     "dir_file": render_file_list,  # aquarium:block example
     "type_file": render_file,  # aquarium:block example
     "run_checksum": render_job_report,  # aquarium:block example
@@ -384,6 +520,8 @@ RENDERERS: dict[str, Renderer] = {
     "edit_schedule": lambda report, t: render_schedule(report, t, "changed"),
     "del_schedule": lambda report, t: render_schedule(report, t, "deleted"),
     "run_schedule": lambda report, t: render_schedule(report, t, "queued"),
+    # Every `export <object>`, one for each list.
+    **{command.key: render_list_export for command in COMMANDS if command.exports},
 }
 
 
@@ -393,6 +531,19 @@ def _file_line(entry: FileEntry) -> str:
     return f"{units.time_text(entry.modified)}  {units.size_text(entry.size):>10}  {name}"
 
 
+def _file_footer(files: FileList, t: Translator) -> str | None:
+    """`dir file`: the files with their size, and the folders if there are any."""
+    plain = [entry for entry in files.entries if not entry.folder]
+    folders = len(files.entries) - len(plain)
+    if not files.entries:
+        return None
+    size = units.size_text(sum(entry.size for entry in plain))
+    footer = t.text("footer.files", count=len(plain), size=size)
+    return footer + (
+        f" \N{MIDDLE DOT} {t.text('footer.folders', count=folders)}" if folders else ""
+    )
+
+
 def _exclusion_line(exclusion: Exclusion, width: int, t: Translator) -> str:
     owner = exclusion.owner or t.text("example.exclusion.terminal")
     made = t.text("example.exclusion.made", owner=owner, time=units.time_text(exclusion.created))
@@ -400,3 +551,18 @@ def _exclusion_line(exclusion: Exclusion, width: int, t: Translator) -> str:
 
 
 # aquarium:end block example
+
+
+# The line below a `dir` list on stderr, as MS-DOS ended its listing (CLI-12); a person at a
+# terminal sees it, a pipe and `-q` do not.
+FOOTERS: dict[str, Callable[[Any, Translator], str | None]] = {
+    "dir_job": _counted("footer.jobs", "jobs"),
+    "dir_audit": _counted("footer.audit", "entries"),
+    "dir_metric": _counted("footer.metrics", "series"),
+    "dir_backup": _backup_footer,
+    "dir_user": _counted("footer.users", "accounts"),
+    "dir_schedule": _counted("footer.schedules", "schedules"),
+    "dir_file": _file_footer,  # aquarium:block example
+    "dir_exclusion": _counted("footer.exclusions", "exclusions"),  # aquarium:block example
+    "dir_checksum-run": _counted("footer.runs", "runs"),  # aquarium:block example-db
+}

@@ -21,6 +21,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("metrics", views.metrics, name="metrics"),
     path("llms.txt", views.llms, name="llms"),
     path("icon.svg", public_files.icon, name="icon"),
+    path("icon-alert.svg", public_files.icon_alert, name="icon_alert"),
     # aquarium:begin block installable-app
     path("manifest.webmanifest", public_files.app_manifest, name="app_manifest"),
     path("app-icons/<str:name>", public_files.app_icon, name="app_icon"),

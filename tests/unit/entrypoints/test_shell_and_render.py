@@ -10,13 +10,15 @@ import pytest
 
 from app.entrypoints.application import Application, Terminal
 from app.entrypoints.cli import render
+from app.entrypoints.cli.render_backup import render_restore
 from app.entrypoints.cli.render_records import render_audit_list, render_metric_list
 from app.entrypoints.shell.shell import run_shell
 from app.kernel.changes import Change
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
-from app.kernel.settings import LogSettings, Source, UiSettings
+from app.kernel.settings import LogSettings, Source
+from app.modules.backup import RestoreReport
 from app.modules.system import (
     AuditList,
     AuditRecord,
@@ -36,6 +38,9 @@ from app.modules.system import (
     SkippedValue,
     StatusReport,
     StoredValue,
+    SystemProfile,
+    ToolEntry,
+    ToolState,
     VolumeStatus,
 )
 from app.platform.i18n import Translator, load_texts
@@ -58,9 +63,7 @@ def _app(calls: list[str]) -> Application:
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=settings_with(
-            LogSettings("info", False, 1, 1, 30, 365), UiSettings("en", "system")
-        ),
+        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), "en"),
         translator=T,
         commands=COMMANDS,
         actions={"health": health},
@@ -146,11 +149,20 @@ def test_the_shell_runs_commands_until_exit() -> None:
 
 def test_the_shell_greets_a_person_at_a_terminal_with_the_banner() -> None:
     """CLI-09: the banner above the welcome, on stderr with the prompts; never for a pipe."""
-    stdout, stderr = Tty(), io.StringIO()
-    run_shell(_app([]), Terminal(io.StringIO("exit\n"), stdout, stderr))
+    stdout, stderr = io.StringIO(), Tty()
+    run_shell(_app([]), Terminal(io.StringIO("exit\n"), stdout, stderr, no_color=True))
     assert stderr.getvalue().startswith(f"{read_banner()}\n\nmyprog 1.2.3 shell.")
     assert stdout.getvalue() == ""
     assert read_banner() not in _shell("exit\n")[2]
+
+
+def test_cls_shows_the_banner_again_at_a_terminal() -> None:
+    """CLI-12: `cls` clears the screen and shows the banner, as the shell does at its start."""
+    stderr = Tty()
+    run_shell(_app([]), Terminal(io.StringIO("cls\nexit\n"), io.StringIO(), stderr, no_color=True))
+    shown = stderr.getvalue()
+    assert shown.count(read_banner()) == 2
+    assert shown.index("\x1b[H\x1b[2J") > shown.index("shell.")
 
 
 def test_the_end_of_input_ends_the_shell() -> None:
@@ -248,20 +260,54 @@ def test_status_lists_the_volumes() -> None:
         "Python 3.14.8 on aarch64",
         "Language: en",
         "Log files: on (/config/logs)",
-        "Volume config at /config: 2.5 MB free, writable",
-        "Volume data at /data: ? free, NOT writable",
+        "\N{HEAVY CHECK MARK} volume config  READY      /config \N{MIDDLE DOT} 2.5 MB free",
+        "\N{HEAVY BALLOT X} volume data    NOT READY  /data \N{MIDDLE DOT} ? free "
+        "\N{MIDDLE DOT} NOT writable",
+        "\N{HEAVY CHECK MARK} web            ONLINE     "
+        "2 of 3 workers, up to 32 threads each, 41 threads now",
         "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
         "Backup signing key: 3f2a 91bc (note it down: after the loss of /config a restore asks "
         "for it)",
         "/config holds 2.5 MB: core.sqlite 2.0 MB, logs 500.0 KB",
+        "Tool directory: nothing recorded yet; the next start of the program records it",
         "Cores: 3 (CPU quota: 250000 100000)",
-        "Web: 2 of 3 workers, up to 32 threads each, 41 threads now",
         "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5 %",
         "Memory emergency mode: stage 2",
         "Last 24 hours: 812 minutes measured, memory at most 63.2 %, emergency mode at most "
         "stage 1, at most 3 jobs at once, 12400 requests",
         "Jobs ended in the last 24 hours: 40 finished, 2 failed, 1 stopped",
     ]
+
+
+def test_status_shows_what_the_start_recorded_of_the_system_and_the_tools() -> None:
+    """DAT-07: the versions and the base image, then every tool with its state."""
+    report = StatusReport(
+        "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, SERVING, (), QUIET_DAY, None
+    )
+    system = SystemProfile(
+        "aarch64", 3, None, 1_000_000_000, "3.14.8", "6.0", "2.5", "debian:13-slim@sha256:ab12"
+    )
+    tools = (
+        ToolEntry("exiftool", Path("/opt/tools/exiftool/exiftool"), ToolState.OK, "13.25", "ab"),
+        ToolEntry("ffmpeg", Path("/usr/bin/ffmpeg"), ToolState.MISSING),
+        ToolEntry("jq", Path("/usr/bin/jq"), ToolState.UNFIT, "1.5", "cd"),
+        ToolEntry("magick", Path("/usr/bin/magick"), ToolState.FAILED, None, "ef"),
+    )
+    lines = render.render_status(replace(report, system=system, tools=tools), T)
+    dot = "\N{MIDDLE DOT}"
+    ok, bad = "\N{HEAVY CHECK MARK} ", "\N{HEAVY BALLOT X} "
+    assert [line for line in lines if "tool " in line] == [
+        f"{ok}tool exiftool  READY      13.25 at /opt/tools/exiftool/exiftool",
+        f"{bad}tool ffmpeg    NOT READY  ? at /usr/bin/ffmpeg {dot} MISSING",
+        f"{bad}tool jq        NOT READY  1.5 at /usr/bin/jq {dot} does NOT fit this program",
+        f"{bad}tool magick    NOT READY  ? at /usr/bin/magick {dot} does NOT answer as expected",
+    ]
+    system_line = (
+        "Recorded at the start: Django 6.0, Granian 2.5, base image debian:13-slim@sha256:ab12"
+    )
+    assert system_line in lines
+    unnamed = render.render_status(replace(report, system=replace(system, base_image="")), T)
+    assert "Recorded at the start: Django 6.0, Granian 2.5, base image not named" in unnamed
 
 
 # aquarium:begin block external-db
@@ -275,10 +321,12 @@ def test_status_names_the_external_database_and_whether_it_answers() -> None:
         ConnectionStatus("external_db", "app on db:5432", True, reachable=False, seconds=None),
     )
     lines = render.render_status(replace(report, connections=connections), T)
-    assert [line for line in lines if line.startswith("External database")] == [
+    dot = "\N{MIDDLE DOT}"
+    assert [line for line in lines if "External database" in line] == [
+        f"\N{HEAVY CHECK MARK} External database  ONLINE   app on db:5432 {dot} answered in 4 ms",
+        "\N{HEAVY BALLOT X} External database  OFFLINE  "
+        f"app on db:5432 {dot} only the commands that need it fail",
         "External database: none set up",
-        "External database app on db:5432: reachable, answered in 4 ms",
-        "External database app on db:5432: NOT reachable; only the commands that need it fail",
     ]
 
 
@@ -296,9 +344,34 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
     report = StatusReport(
         "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), QUIET_DAY, None
     )
-    assert render.render_status(report, T)[-4:] == [
+    lines = render.render_status(report, T)
+    assert lines[-3:] == [
         "Cores: 3 (CPU quota: none)",
-        "Web: serve does not run (3 workers by the cores)",
         "Last 24 hours: nothing measured; serve measures once a minute while it runs",
         "Jobs ended in the last 24 hours: 0 finished, 0 failed, 0 stopped",
     ]
+    assert "  web  OFFLINE  serve does not run (3 workers by the cores)" in lines[4]
+
+
+def test_a_restore_preview_says_what_happens_to_the_external_database() -> None:
+    """BAK-04: replaced, left as it is, or missing here, so that only /config comes back."""
+    preview = RestoreReport(
+        "aquarium-backup.tar.gz",
+        "1.0.0",
+        datetime(2026, 10, 19, tzinfo=UTC),
+        ("core.sqlite",),
+        (),
+        None,
+        False,
+    )
+    replaced = replace(
+        preview, external=True, external_database="aquarium on db:5432", external_tables=("run",)
+    )
+    kept = replace(preview, external=True)
+    missing = replace(preview, external=True, external_missing=True)
+    lines = [render_restore(report, T)[-1] for report in (preview, replaced, kept, missing)]
+    assert lines[0].startswith("It replaces or removes 0 files")
+    assert lines[1].startswith("It replaces the external database aquarium on db:5432: 1 tables")
+    assert lines[2] == "It leaves the external database as it is (--internal-only)."
+    assert lines[3].startswith("It holds the external database, but none is set up here")
+    assert lines[3].endswith("A yes restores only the data on /config (--internal-only).")

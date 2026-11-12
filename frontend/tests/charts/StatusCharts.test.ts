@@ -1,4 +1,4 @@
-// The status page's charts (block charts, UI-13, UI-14): what each chart gets drawn, aria and decal on, tooltips in
+// The status page's charts (UI-13, UI-14): what each chart gets drawn, aria and decal on, tooltips in
 // the canvas, the data as a table, and a bar or its table cell leading to the jobs of that hour.
 import { flushPromises } from "@vue/test-utils";
 import type { EChartsOption } from "echarts";

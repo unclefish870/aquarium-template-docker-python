@@ -14,7 +14,7 @@ from app.kernel.events import Event
 from app.kernel.requester import Requester
 from app.modules.jobs.application.ports.job_store import JobStore
 from app.modules.jobs.application.ports.queue_store import QueueStore
-from app.modules.jobs.application.ports.task import Task
+from app.modules.jobs.application.ports.task import JobStart, Task
 from app.modules.jobs.application.runner import plain
 from app.modules.jobs.domain.job import JobNotFoundError, JobRunningError, JobState, JobSummary
 
@@ -25,10 +25,7 @@ logger = logging.getLogger(__name__)
 _CONTINUE = {"resume_job": False, "retry_job": True}
 CONTINUING = frozenset(_CONTINUE)
 # The commands that act on an earlier job; who asks must be allowed to touch it.
-ON_A_JOB = frozenset({
-    *_CONTINUE,
-    "undo_job",  # aquarium:block data-protection
-})  # fmt: skip
+ON_A_JOB = frozenset({*_CONTINUE, "undo_job"})
 
 
 class SubmitJob:
@@ -42,6 +39,7 @@ class SubmitJob:
         store: The job table.
         tasks: The task behind each `run <task>` command, by command key.
         admin_commands: The keys of the commands only administrators may run.
+        starts: What must hold before a job of a task starts, by the task's name.
     """
 
     def __init__(
@@ -50,11 +48,13 @@ class SubmitJob:
         store: JobStore,
         tasks: Mapping[str, Task],
         admin_commands: frozenset[str] = frozenset(),
+        starts: Mapping[str, JobStart] | None = None,
     ) -> None:
         self._queue = queue
         self._store = store
         self._tasks = tasks
         self._admin_commands = admin_commands
+        self._starts = starts or {}
 
     def __call__(  # noqa: PLR0913 - one value per column of the job
         self,
@@ -86,7 +86,8 @@ class SubmitJob:
             The job.
 
         Raises:
-            AppError: The arguments of a `run` do not fit its task; no job is queued.
+            AppError: The arguments of a `run` do not fit its task, or what its start needs does
+                not hold, such as its external program; no job is queued.
             JobNotFoundError: `resume job` or `retry job` for a job that does not exist.
             JobRunningError: The job to continue runs or waits already.
             NotAllowedError: The job belongs to another account, or its command is for
@@ -99,6 +100,8 @@ class SubmitJob:
                 return self._continue(summary, retry=_CONTINUE[command])
         task = self._tasks.get(command)
         if task is not None:
+            if task.name in self._starts:
+                self._starts[task.name]()
             # The first item is listed now, so that wrong arguments queue no job.
             list(itertools.islice(task.items(values), 1))
         queued = self._queue.enqueue(

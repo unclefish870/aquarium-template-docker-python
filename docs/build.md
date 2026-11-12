@@ -243,6 +243,31 @@ scripts/update_toolchain upload --confirm  # only with the owner's permission (G
 back to the security archive and then to Debian's main archives under the same path. On another computer, before new
 archived files are uploaded, `scripts/dev` cannot fetch them; `update` then still runs and loads them itself.
 
+## The tests
+
+pytest runs the tests in the dev container, in a random order, each with a limit of five minutes and without any
+connection except to the computer itself (QUA-09).
+
+| Command | What it does |
+| --- | --- |
+| `scripts/dev pytest tests/unit` | runs a folder, a file or one test |
+| `scripts/dev pytest -n auto -m "not serial"` | runs the tests in parallel, as the full gates do |
+| `scripts/dev pytest -m serial` | runs the tests that need the machine for themselves, one at a time: a browser, a build of the interface, web workers under load |
+| `scripts/dev pytest --randomly-seed=<seed> …` | repeats the order of an earlier run, which names its seed in its first lines |
+| `scripts/dev pytest -p no:randomly …` | runs the tests in the order of their files |
+| `scripts/dev pytest tests/browser/test_screens.py --update-screenshots` | writes the reference images of the visual comparison anew for this machine's architecture (`tests/browser/screenshots/<architecture>/`), after a change of the look that is meant; look at each before it is committed. A missing reference is written and fails once; an image that differs goes to `frontend/reports/screenshots/` with its changes in red |
+
+A test that only fails in some orders depends on what another test left behind. Run it again with the seed of the
+failed run, and fix the test that leaves something behind, not the order.
+
+Three checks of the fast gates look at the Python code as a whole (QUA-16); each is configured in `pyproject.toml`:
+
+| Command | What it does |
+| --- | --- |
+| `scripts/dev vulture` | names functions, classes, constants and fields of `src/` and `scripts/` that nothing uses; a use in a test alone does not count. Delete what it finds; what a framework calls by its name goes into `ignore_names`, in the group with its reason |
+| `scripts/dev deptry src scripts` | compares the imports with the dependencies of `pyproject.toml`: an import without a dependency, a dependency without an import, a development package in the program |
+| `scripts/dev typos` | finds common misspellings in every text file; a word that is right goes into the word list `[tool.typos.default.extend-words]` |
+
 ## The app with Vue
 
 `frontend/` holds the Vue sources: `package.json` with exact versions, `package-lock.json` with the integrity checksum
@@ -254,8 +279,10 @@ scripts), then runs the command:
 | --- | --- |
 | `scripts/dev scripts/vue.py build` | builds the app with its page `index.html`, the stylesheet and `icons.svg` into `src/app/entrypoints/web/static/build/vue/`, as the image has them, and writes a Brotli and a gzip copy beside each file they make smaller |
 | `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
-| `scripts/dev scripts/vue.py check` | ESLint and `vue-tsc`; part of the fast gates, and of a commit that changes `frontend/` |
-| `scripts/dev scripts/vue.py test` | Vitest; part of the full gates |
+| `scripts/dev scripts/vue.py check` | ESLint, stylelint, `vue-tsc`, type coverage, knip and dependency-cruiser; part of the fast gates, and of a commit that changes `frontend/`. knip leaves out `axe-core` (`knip.json`): the browser tests load it from `node_modules`, no frontend code imports it |
+| `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` (QUA-10); part of the full gates |
+| `scripts/dev scripts/vue.py mutation` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the full gates |
+| `scripts/dev scripts/vue.py treemap` | builds once more and draws `frontend/reports/treemap.html`: which package takes how much of which built file |
 | `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit-exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13) |
 
 The build writes every file with a content hash in its name and lists them in `.vite/manifest.json`; Django links
@@ -270,14 +297,18 @@ checks them as the program's start check does; `frontend/src/styles/_config.scss
 variables from it before they are compiled. `frontend/src/styles/_tabler.scss` lists the parts of Tabler that are
 used, `_utilities.scss` the utilities that stay (spacing, alignment, grid). `frontend/build/styles.ts` gives every
 custom property that is not a token Bootstrap's prefix `--bs-`, repeats the dark mode for a device set to dark, and
-removes Tabler's theme switches. `frontend/tests/build/classes.test.ts` checks that every class of the Vue components
+removes Tabler's theme switches. The stylesheet is built for browsers with `light-dark()` (`cssTarget` in
+`vite.config.ts`: Chrome and Edge 123, Firefox 120, Safari 17.5, all since 2024), so that a part of the page with a
+colour mode of its own, such as a dark pane in a light page, gets its own colours for fields and surfaces.
+`frontend/tests/build/classes.test.ts` checks that every class of the Vue components
 and the Django pages exists in the stylesheet. Tabler's documentation of the loaded parts, for the version in the
 lock file, is in `docs/reference/tabler/`. Geist and Geist Mono come from `@fontsource-variable`, Latin only. Images
 in the stylesheet become files of their own (`frontend/build/data-urls.ts`), because the content security policy
 refuses `data:` addresses. `icons.svg` holds the Lucide icons that the page templates name with
 `{% icon "name" %}` (`frontend/build/icons.ts`). The app takes the texts under `offline` of every i18n file into its
 build (`frontend/src/app/connection.ts`): it needs them to say that the program cannot be reached, when the API
-cannot deliver texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page.
+cannot deliver texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page, and as `/icon-alert.svg`
+with a red dot in the colour of errors, the tab's icon after one of the account's jobs failed.
 
 After Vite, `build` compresses every file of the build with Brotli and gzip (`.br` and `.gz` beside it, kept only when
 at least 5% smaller; pictures other than SVG, fonts and archives are left as they are). WhiteNoise sends Brotli, else

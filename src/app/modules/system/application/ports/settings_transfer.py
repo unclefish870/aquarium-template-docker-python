@@ -1,8 +1,9 @@
-"""Ports of `export setting` and `import setting` (FMT-07): values out of and into the settings."""
+"""Ports of exported settings (FMT-07): values out of and into the settings, and their documents."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Protocol
+from typing import IO, BinaryIO, Protocol
 
 from app.kernel.settings import Scope
 from app.modules.system.domain.setting import SkippedValue, StoredValue
@@ -26,10 +27,23 @@ class SettingsTransfer(Protocol):
         """
         ...
 
+    def owned(self) -> frozenset[str]:
+        """The keys every account changes for itself, such as its theme (`change="owner"`)."""
+        ...
+
+    def typed(self, key: str, text: str) -> object:
+        """A valid value's text form as the definition reads it: a truth value, a number, a list."""
+        ...
+
     def check(
         self, values: Sequence[StoredValue]
     ) -> tuple[tuple[StoredValue, ...], tuple[SkippedValue, ...]]:
-        """Splits values into those that may be stored and those that may not, with the reason."""
+        """Splits values into those that may be stored and those that may not, with the reason.
+
+        Values that the definition refuses are left out one by one; then, for each subject, the
+        values of a module that do not fit together with the others in effect (the module's
+        `check`) are left out together.
+        """
         ...
 
     def load(self, values: Sequence[StoredValue]) -> int:
@@ -40,19 +54,39 @@ class SettingsTransfer(Protocol):
         ...
 
 
+class DocumentText(Protocol):
+    """A settings document as the text of JSON; the parser stays in its loader module (FMT-12)."""
+
+    def dumps(self, document: Mapping[str, object]) -> bytes:
+        """The document as UTF-8 JSON, indented for people."""
+        ...
+
+    def loads(self, content: bytes) -> object:
+        """The parsed document.
+
+        Raises:
+            ValueError: It is no UTF-8 JSON.
+        """
+        ...
+
+
 class SettingsDocuments(Protocol):
-    """Settings documents in one folder, by file name."""
+    """Settings documents of administrators in /data/exports, by file name (the outbox, DAT-01)."""
 
     def path(self, name: str) -> Path:
         """The file of a document.
 
         Raises:
-            InvocationError: The name is no plain file name ending in `.xml`.
+            InvocationError: The name is no plain file name ending in `.json`.
         """
         ...
 
-    def write(self, name: str, values: Sequence[StoredValue]) -> bool:
-        """Writes a document with these values; an existing one is never replaced.
+    def exists(self, name: str) -> bool:
+        """Whether a document of the name is there, or waits on /config to get there."""
+        ...
+
+    def write(self, name: str, content: bytes) -> bool:
+        """Writes a document; an existing one is never replaced.
 
         Returns:
             Whether it reached /data/exports; `False` while it waits on /config for the data
@@ -63,11 +97,45 @@ class SettingsDocuments(Protocol):
         """
         ...
 
-    def read(self, name: str) -> tuple[StoredValue, ...]:
-        """Reads a document, checked against the schema.
+    def read(self, name: str) -> bytes:
+        """Reads a document, at most a little more than the largest one taken.
 
         Raises:
             NotFoundError: There is no such document.
-            ConfigError: It is no valid settings document.
+        """
+        ...
+
+
+class PreferenceFiles(Protocol):
+    """Preference documents of accounts on /config, each only for its account (module `transfer`).
+
+    They are never kept: the browser fetches an exported one, an uploaded one is imported, and
+    the clean-up removes what is left after a few minutes. The terminal's owner is `None`.
+    """
+
+    def writing(self, owner: str | None, name: str) -> AbstractContextManager[IO[bytes]]:
+        """A new file of the owner, written atomically.
+
+        Raises:
+            FileExistsError: The owner has a file of the name.
+        """
+        ...
+
+    def reading(self, owner: str | None, name: str) -> AbstractContextManager[BinaryIO]:
+        """Opens a file of the owner to read it; it stays.
+
+        Raises:
+            NotFoundError: The owner has no such file.
+        """
+        ...
+
+    def take(self, owner: str | None, name: str) -> AbstractContextManager[BinaryIO]:
+        """Opens a file of the owner to read it whole, and removes it afterwards.
+
+        The file is removed when the block ends without an error, and kept for another try
+        otherwise.
+
+        Raises:
+            NotFoundError: The owner has no such file.
         """
         ...

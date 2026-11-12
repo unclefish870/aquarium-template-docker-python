@@ -1,5 +1,6 @@
 """Human output of the job commands (building block `jobs`)."""
 
+from app.entrypoints.cli.styled import Styled
 from app.entrypoints.cli.units import time_text
 from app.modules.jobs import (
     Counts,
@@ -134,12 +135,23 @@ def render_job_report(report: JobReport, t: Translator) -> list[str]:
         lines = [t.text("jobs.report", job=report.job, task=report.task, state=state)]
         lines.append(_counts(report.counts, t))
     lines += _failure_lines(report.failures, t)
-    if report.job is not None and report.counts.pending:
-        lines.append(t.text("jobs.hint_resume", job=report.job))
-    if report.job is not None and report.counts.failed:
-        lines.append(t.text("jobs.hint_retry", job=report.job))
+    if report.job is not None:
+        lines += _next_steps(report, t)
     lines += [t.text("jobs.hint_interrupted", job=job) for job in report.interrupted]
     return lines
+
+
+def _next_steps(report: JobReport, t: Translator) -> list[str]:
+    """After a job that did not go through: `resume`, `retry` and `undo` as hint lines (CLI-12)."""
+    steps = []
+    if report.counts.pending:
+        steps.append("jobs.hint_resume")
+    if report.counts.failed:
+        steps.append("jobs.hint_retry")
+    if steps and report.counts.done:  # something changed already, which can be taken back
+        steps.append("jobs.hint_undo")
+    prefix = t.text("cli.hint_prefix")
+    return [Styled(("dim", prefix), " ", t.text(step, job=report.job)) for step in steps]
 
 
 def _what(job: JobSummary) -> str:

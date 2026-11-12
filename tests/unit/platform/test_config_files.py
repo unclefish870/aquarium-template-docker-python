@@ -113,6 +113,7 @@ def test_a_large_write_keeps_the_reserve_free(tmp_path: Path) -> None:
         files.write("large", bytes(1024 * 1024))
     assert refused.value.message_key == "config_volume_full"
     assert refused.value.params["folder"] == str(tmp_path)
+    assert str(refused.value.params["needed"]).endswith(" TB")  # sizes for people, never raw bytes
     assert not (tmp_path / "large").exists()
 
 

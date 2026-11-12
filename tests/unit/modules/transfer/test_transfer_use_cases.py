@@ -92,7 +92,7 @@ def _at(start: int) -> Iterator[BinaryIO]:
     yield stream
 
 
-def _note(key: str) -> Download:
+def _note(key: str, _caller: Caller) -> Download:
     if key != "n.txt":
         raise NotFoundError("file_missing", path=key)
     return Download("n.txt", len(NOTE), MOMENT, lambda start, _end: _at(start))

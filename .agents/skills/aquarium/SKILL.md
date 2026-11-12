@@ -84,7 +84,7 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     components; never Tabler's or Bootstrap's JavaScript. `serve` supervises Granian and the worker process; no shared
     state in memory; all background work and schedules go through the one queue; every upload and download goes
     through `transfer`. (UI-01–UI-07, UI-19, CTR-15, ARC-01, DAT-10, DAT-16)
-19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
+19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV exports.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/config` volume through its one writer, working data outside (`/data`, external paths
     or an external database), reached only through the file arm and the database arm; every place is in the data map;
@@ -168,9 +168,14 @@ like to tell me more first?" (PLN-04). Start the questions only when the user ag
   one (mark a recommendation only on expert questions), otherwise answers like `1a 2b`.
 - Review depth (PLN-08): level 2 "senior architect" by default; mention levels 1 and 3 once.
 - Recommend actively on these expert questions: where working data lives (DAT-02), reverse proxy and HTTPS beyond
-  "this machine" (SEC-07), backup schedule, location and encryption (BAK), the building blocks (BLK-04), the license
-  (LIC-01). Two-factor sign-in, the installable app and agents changing schedules (`two_factor`, `installable_app`,
-  `mcp_schedule_changes`) are the user's preference.
+  "this machine" (SEC-07), backup schedule, location and encryption (BAK), the license (LIC-01), and how long working
+  data stay (`data_retention`, DAT-17): a rule that removes data counts only when the user states or confirms it.
+- Building blocks come in two kinds (BLK-02). The asked ones are the user's preference, each a question in every
+  planning: two-factor sign-in, the installable app, tones and notifications in the browser, access from outside
+  (`two_factor`, `installable_app`, `feedback`, `external_access`); so is whether agents change schedules
+  (`mcp_schedule_changes`). The blocks by need (`sortable`, `dashboard`, `panes`) are never asked one by one: list
+  those the program's functions call for under `building_blocks`, each with its function (BLK-04).
+- No GPU: Aquarium programs compute on the CPU only. Say so openly as soon as a GPU comes up (CTR-09).
 - Before naming any tool, check the purpose table (STK-02): what the package covers comes from the package.
 - Brainstorm only open project questions, never fixed rules (PLN-12).
 

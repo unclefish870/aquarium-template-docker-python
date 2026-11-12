@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "project": ["src/**/*.{ts,vue,scss}", "build/**/*.ts", "tests/**/*.ts"],
+  "ignore": ["src/api/generated.ts"],
+  "ignoreDependencies": ["axe-core"]
+}

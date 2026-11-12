@@ -32,6 +32,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
 .hypothesis/
 mutants/
@@ -39,6 +40,9 @@ mutants.log
 
 # Frontend
 node_modules/
+# Written by scripts/vue.py: coverage, the mutation test's sandbox and report, the treemap of the build
+/frontend/.stryker-tmp/
+/frontend/reports/
 
 # Editors and OS
 .vscode/*

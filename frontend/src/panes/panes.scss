@@ -1,0 +1,67 @@
+// Panes side by side on the tokens of ui.json (block panes): splitpanes' own stylesheet lays them out, this one draws
+// them. A splitter is a line with a grip the width of a finger; the line shows where it is, the focus ring when the
+// keyboard holds it (UI-14). splitpanes' default theme is not used.
+
+@use "pkg:splitpanes/dist/splitpanes";
+
+.pane-split {
+  // A split needs a height of its own; a view gives it another one through a class of its own.
+  height: 24rem;
+  max-height: 70vh;
+
+  &.pane-split-stacked {
+    height: auto;
+    max-height: none;
+  }
+
+  .splitpanes__pane {
+    overflow: auto;
+    background: var(--color-surface);
+  }
+
+  .splitpanes__splitter {
+    position: relative;
+    flex-shrink: 0;
+    background: var(--color-border);
+
+    // The grip: wider than the line, so that a pointer or a finger finds it.
+    &::before {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      content: "";
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: var(--color-focus);
+    }
+
+    &:focus-visible {
+      outline: var(--outline) solid var(--color-focus);
+      outline-offset: 0;
+    }
+  }
+
+  .splitpanes--vertical > .splitpanes__splitter {
+    width: var(--line);
+
+    &::before {
+      inset: 0 calc(-1 * var(--space));
+    }
+  }
+
+  .splitpanes--horizontal > .splitpanes__splitter {
+    height: var(--line);
+
+    &::before {
+      inset: calc(-1 * var(--space)) 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-split .splitpanes__pane {
+    transition: none;
+  }
+}

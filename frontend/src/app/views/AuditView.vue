@@ -7,11 +7,12 @@ import { History } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, defineAsyncComponent, reactive, ref, useId } from "vue";
-import { type DirAuditInput, dirAudit, keys } from "../../api/generated";
+import { type DirAuditInput, dirAudit, exportAudit, keys } from "../../api/generated";
 import EmptyState from "../../components/EmptyState.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import WordDiff from "../../components/WordDiff.vue";
+import ExportButton from "../../transfer/ExportButton.vue";
 import { argumentText, commandWords, long, origin, WAYS, type Way } from "../audit";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
@@ -30,12 +31,13 @@ const filter = reactive<{ command: string; user: string; via: Way | null }>({
   user: "",
   via: null,
 });
-const input = computed<DirAuditInput>(() => ({
-  limit: limit.value,
+// What the list shows; the export takes every row of it, without paging.
+const shown = computed<DirAuditInput>(() => ({
   ...(filter.command.trim() === "" ? {} : { command: filter.command.trim() }),
   ...(filter.user.trim() === "" ? {} : { user: filter.user.trim() }),
   ...(filter.via === null ? {} : { via: filter.via }),
 }));
+const input = computed<DirAuditInput>(() => ({ limit: limit.value, ...shown.value }));
 const list = useQuery({
   key: computed(() => keys.dirAudit(input.value)),
   query: ({ signal }) => dirAudit(input.value, { signal }),
@@ -49,7 +51,11 @@ const ways = computed(() => [
 </script>
 
 <template>
-  <PageHeader :title="t('vue.audit.title')" />
+  <PageHeader :title="t('vue.audit.title')">
+    <template #actions>
+      <ExportButton :export="exportAudit" :input="shown" />
+    </template>
+  </PageHeader>
   <form class="row g-3 align-items-end mb-3" @submit.prevent>
     <BFormGroup :label="t('vue.audit.command')" :label-for="`${id}-command`" class="col-sm-6 col-md-4">
       <BFormInput :id="`${id}-command`" v-model.lazy="filter.command" :placeholder="t('vue.audit.command_example')" />

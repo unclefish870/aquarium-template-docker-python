@@ -16,9 +16,10 @@ from app.catalog.commands import COMMANDS
 from app.catalog.model import Argument, Command, Kind, Level
 from app.entrypoints.application import Application, StartOptions, Terminal
 from app.entrypoints.cli import render
-from app.entrypoints.cli.help import argument_label, usage
+from app.entrypoints.cli.help import argument_label, program_help, usage
 from app.entrypoints.cli.output import Output
 from app.entrypoints.cli.parser import program_words
+from app.entrypoints.cli.render import FOOTERS, WARNINGS
 from app.entrypoints.cli.run import execute, main
 from app.kernel.errors import (
     AdapterError,
@@ -34,7 +35,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo, Standards
 from app.kernel.requester import TERMINAL
-from app.kernel.settings import LogSettings, Source, UiSettings
+from app.kernel.settings import LogSettings, Source
 from app.modules.system import CheckResult, HealthReport, SettingEntry, SettingsView
 from app.platform.i18n import Translator, load_texts
 from app.platform.secrets import SecretRegistry, SecretsReader
@@ -155,9 +156,7 @@ def _app(
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=settings_with(
-            LogSettings("info", False, 1, 1, 30, 365), UiSettings("en", "system")
-        ),
+        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), "en"),
         translator=Translator(TEXTS, language),
         commands=(*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE),
         actions={
@@ -192,8 +191,11 @@ def test_version_prints_name_and_version(calls: Calls) -> None:
     assert _run(_app(calls), "--version") == Outcome(0, "myprog 1.2.3 (Python 3.14.8)\n", "")
 
 
-def test_version_shows_the_banner_only_to_a_person_at_a_terminal(calls: Calls) -> None:
-    """CLI-05: above the version line in a terminal; never with --json, -q or in a pipe."""
+def test_version_shows_the_banner_only_to_a_person_at_a_terminal(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI-05, CLI-12: banner and MS-DOS tone at a terminal; not with --json, -q or a pipe."""
+    monkeypatch.setenv("NO_COLOR", "1")
     app = replace(_app(calls), program=replace(_app(calls).program, aquarium=Standards("1.0.0")))
     line = "myprog 1.2.3 (Aquarium 1.0.0, Python 3.14.8)"
     for argv in (["--version"], ["--version", "--json"], ["--version", "-q"]):
@@ -201,18 +203,38 @@ def test_version_shows_the_banner_only_to_a_person_at_a_terminal(calls: Calls) -
         assert execute(app, argv, Terminal(io.StringIO(), stdout, stderr)) == ExitCode.SUCCESS
         shown = stdout.getvalue()
         if argv == ["--version"]:
-            assert shown == f"{read_banner()}\n\n{line}\n"
+            dos = line.replace("myprog ", "myprog Version ")
+            assert shown == f"{read_banner()}\n\n{dos}\n"
         else:
             assert shown == f"{line}\n"
     assert _run(app, "--version").out == f"{line}\n"  # a pipe
+
+
+def test_the_banner_is_painted_in_the_accent_color(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI-12: a terminal with colors gets the accent color #6aa9e3; no color without one."""
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("COLORTERM", "truecolor")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    stdout = Tty()
+    execute(_app(calls), ["--version"], Terminal(io.StringIO(), stdout, io.StringIO()))
+    assert stdout.getvalue().startswith("\x1b[38;2;106;169;227m")
+    stdout = Tty()
+    terminal = Terminal(io.StringIO(), stdout, io.StringIO())
+    execute(_app(calls), ["--version", "--no-color"], terminal)
+    assert "\x1b[" not in stdout.getvalue()
 
 
 def test_program_help_lists_every_command(calls: Calls) -> None:
     outcome = _run(_app(calls), "--help")
     assert outcome.code == ExitCode.SUCCESS
     assert outcome.out.startswith("myprog 1.2.3 - ")
-    for command in (*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE):
-        assert f"\n  {command.name} " in outcome.out
+    assert "Commands:" in outcome.out
+    # One line per verb (CLI-12): a command without an object shows its summary, a verb its objects.
+    assert "\n  set  " in outcome.out
+    assert re.search(r"\n  dir +note\n", outcome.out)
+    assert "dir note" not in outcome.out
 
 
 def test_command_help_works_with_missing_arguments(calls: Calls) -> None:
@@ -228,7 +250,7 @@ def test_command_help_works_with_missing_arguments(calls: Calls) -> None:
 def test_help_for_an_unknown_command_is_a_usage_error(calls: Calls) -> None:
     outcome = _run(_app(calls), "frobnicate", "--help")
     assert outcome.code == ExitCode.USAGE
-    assert "Unknown command: frobnicate" in outcome.err
+    assert outcome.err.startswith("Error: Bad command or file name: 'frobnicate'\n")
 
 
 def test_help_json_describes_the_whole_catalog(calls: Calls) -> None:
@@ -258,19 +280,90 @@ def test_without_a_command_the_help_goes_to_stderr(calls: Calls) -> None:
     outcome = _run(_app(calls))
     assert outcome.code == ExitCode.USAGE
     assert outcome.out == ""
-    assert "Commands:" in outcome.err
+    assert outcome.err == (
+        "myprog 1.2.3 - Aquarium program template\n"
+        "\n"
+        "Usage: myprog [options] <command> [<arguments>]\n"
+        "\n"
+        "Hint: myprog --help lists every command\n"
+        "Hint: myprog status shows the state of the program\n"
+        "Hint: myprog shell starts the interactive shell\n"
+    )
+
+
+def test_without_a_command_a_terminal_gets_the_banner(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI-12: the banner above the same text; the text alone without a terminal."""
+    monkeypatch.setenv("NO_COLOR", "1")
+    stderr = Tty()
+    code = execute(_app(calls), [], Terminal(io.StringIO(), io.StringIO(), stderr))
+    assert code == ExitCode.USAGE
+    assert stderr.getvalue().startswith(f"{read_banner()}\n\nmyprog 1.2.3 - ")
+    assert "Commands:" not in stderr.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("argv", "error", "hints"),
+    [
+        (["frobnicate"], "Bad command or file name: 'frobnicate'", ["Hint: myprog --help lists"]),
+        (["Set"], "Bad command or file name: 'Set'", ["Hint: Did you mean 'myprog set'?"]),
+        (
+            ["dir", "nots"],
+            "Bad command or file name: 'dir nots'",
+            ["Did you mean 'myprog dir note'?"],
+        ),
+        (["dir", "note", "/data", "--force"], "Invalid switch: --force", ["Hint: Help for one"]),
+        (["status", "--frob=1"], "Invalid switch: --frob", ["Hint: Help for one"]),
+    ],
+)
+def test_a_wrong_command_or_switch_answers_in_the_tone_of_ms_dos(
+    calls: Calls, argv: list[str], error: str, hints: list[str]
+) -> None:
+    outcome = _run(_app(calls), *argv)
+    assert outcome.code == ExitCode.USAGE
+    first, *rest = outcome.err.splitlines()
+    assert first == f"Error: {error}"
+    assert all(any(hint in line for line in rest) for hint in hints)
+    assert calls.received == []
+
+
+def test_the_program_help_breaks_long_lists_and_cuts_nothing() -> None:
+    """The real catalog has verbs with many objects: every object stays, no line is too long."""
+    program = ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64")
+    lines = program_help(program, COMMANDS, Translator(TEXTS, "en"))
+    verbs = lines[lines.index("Commands:") + 1 :]
+    assert all(len(line) <= 80 for line in verbs[: verbs.index("")])
+    text = "\n".join(lines)
+    assert "\N{HORIZONTAL ELLIPSIS}" not in text
+    for command in COMMANDS:
+        assert command.verb in text
+        assert command.object is None or command.object in text
+    assert len(lines) < len(COMMANDS)  # not one line per command
+
+
+def test_the_help_roles_become_colors_only_at_a_terminal(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI-12: headings bold, commands in the accent color; the text itself never changes."""
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("COLORTERM", "truecolor")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    shown = Tty()
+    execute(_app(calls), ["--help"], Terminal(io.StringIO(), shown, io.StringIO()))
+    plain = _run(_app(calls), "--help").out
+    assert "\x1b[1mCommands:\x1b[0m" in shown.getvalue()
+    assert "\x1b[38;2;106;169;227mset" in shown.getvalue()
+    assert re.sub(r"\x1b\[[0-9;]*m", "", shown.getvalue()) == plain
 
 
 @pytest.mark.parametrize(
     "argv",
     [
-        ["frobnicate"],
         ["dir", "note"],
         ["dir", "note", "/data", "--sort", "colour"],
         ["dir", "note", "/data", "--limit", "-1"],
         ["dir", "note", "/data", "--limit", str(2**63)],  # too large for the database
-        ["dir", "note", "/data", "--force"],
-        ["Set"],
         ["status", "--version"],
     ],
 )
@@ -485,7 +578,7 @@ def test_a_confirmed_command_runs_after_the_preview(calls: Calls, answer: str) -
     assert outcome.code == ExitCode.SUCCESS
     assert [arguments["dry_run"] for _, arguments in calls.received] == [True, False]
     assert outcome.out == "deleted shopping\n"
-    assert outcome.err == "would delete shopping\nContinue? [y/N] "
+    assert outcome.err == "would delete shopping\nAre you sure (Y/N)? "
 
 
 @pytest.mark.parametrize("answer", ["\n", "n\n", ""])
@@ -885,7 +978,7 @@ def test_the_error_prefix_keeps_its_color_on_a_terminal(monkeypatch: pytest.Monk
     monkeypatch.delenv("NO_COLOR", raising=False)
     stderr = Answer()
     Output(io.StringIO(), stderr, Translator(TEXTS, "en"), no_color=False).error("x\x1by")
-    assert stderr.getvalue() == "\x1b[31mError:\x1b[0m x\\u001by\n"
+    assert stderr.getvalue() == "\x1b[1;31mError:\x1b[0m x\\u001by\n"
 
 
 def test_a_service_logs_at_the_level_of_the_settings(calls: Calls) -> None:
@@ -918,3 +1011,63 @@ def test_django_is_set_up_for_every_command_but_serve_health_help_and_version(
     main(argv, starter, Terminal(io.StringIO(), io.StringIO(), io.StringIO()))
     assert starter.options is not None
     assert starter.options.django is django
+
+
+def test_a_mark_is_flair_for_a_terminal_and_the_words_stay_the_same(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CLI-12: ✔ and ✖ lead a message at a terminal only; a pipe and -q get the words alone."""
+    monkeypatch.setenv("NO_COLOR", "1")
+    texts = Translator(TEXTS, "en")
+    pipe, terminal, quiet = io.StringIO(), Answer(), Answer()
+    Output(io.StringIO(), pipe, texts, no_color=False).mark("cli.job_finished", ok=True, job=7)
+    Output(io.StringIO(), terminal, texts, no_color=False).mark("cli.job_finished", ok=True, job=7)
+    Output(io.StringIO(), terminal, texts, no_color=False).mark("cli.job_failed", ok=False, job=8)
+    Output(io.StringIO(), quiet, texts, no_color=False, quiet=True).mark(
+        "cli.job_finished", ok=True, job=7
+    )
+    assert pipe.getvalue() == "Job 7 is finished.\n"
+    assert terminal.getvalue() == (
+        "\N{HEAVY CHECK MARK} Job 7 is finished.\n"
+        "\N{HEAVY BALLOT X} Job 8 failed; type job 8 shows why.\n"
+    )
+    assert quiet.getvalue() == "Job 7 is finished.\n"
+
+
+def test_a_hint_follows_the_error_and_a_file_name_cannot_forge_markup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`[bold]` is no markup and a control character is escaped, though rich draws the line."""
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("COLORTERM", "truecolor")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    stderr = Answer()
+    output = Output(io.StringIO(), stderr, Translator(TEXTS, "en"), no_color=False)
+    output.error("[bold red]x[/] \x1b[2J")
+    output.hint("cli.hint_help", program="myprog")
+    shown = re.sub(r"\x1b\[[0-9;]*m", "", stderr.getvalue())
+    assert shown == "Error: [bold red]x[/] \\u001b[2J\nHint: myprog --help lists every command\n"
+    assert "\x1b[2J" not in stderr.getvalue()
+
+
+def test_a_warning_with_a_number_comes_between_the_preview_and_the_question(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI-12: `17 value(s) will be replaced!` above `Are you sure (Y/N)?`."""
+    monkeypatch.setitem(WARNINGS, "del_note", lambda _preview: ("warning.import", 17))
+    outcome = _run(_app(calls), "del", "note", "shopping", stdin=Tty("y\n"))
+    assert outcome.err == (
+        "would delete shopping\n17 value(s) will be replaced!\nAre you sure (Y/N)? "
+    )
+
+
+def test_a_list_ends_with_its_footer_at_a_terminal_only(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setitem(FOOTERS, "dir_note", lambda _result, _t: "3 note(s)")
+    app = _app(calls, {"dir_note": VIEW})
+    stderr = Tty()
+    execute(app, ["dir", "note", "/data"], Terminal(io.StringIO(), io.StringIO(), stderr))
+    assert stderr.getvalue() == "3 note(s)\n"
+    assert _run(app, "dir", "note", "/data").err == ""  # a pipe

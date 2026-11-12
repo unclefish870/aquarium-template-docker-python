@@ -19,11 +19,9 @@ import { BADGE, load, messageParams, progress, resumable, retryable, stoppable, 
 import { useJobActions } from "../jobActions";
 import { usePolling } from "../polling";
 import { sessionQuery, useTexts } from "../session";
-// aquarium:begin block logview
 import { ApiError } from "../../api/http";
 import LogView from "../../logview/LogView.vue";
 import { useJobOutput } from "../../logview/output";
-// aquarium:end block logview
 
 const { t, format } = useTexts();
 const route = useRoute("job");
@@ -73,10 +71,8 @@ const attempts = computed<TimelineEntry[]>(() =>
     tone: "danger",
   })),
 );
-// aquarium:begin block logview
 const output = useJobOutput(number);
 const hidden = computed(() => output.error.value instanceof ApiError && output.error.value.status === 403);
-// aquarium:end block logview
 </script>
 
 <template>
@@ -180,7 +176,6 @@ const hidden = computed(() => output.error.value instanceof ApiError && output.e
       </h2>
       <TimelineList :entries="attempts" />
     </section>
-    <!-- aquarium:begin block logview -->
     <section aria-labelledby="output-title" class="card">
       <div class="card-header">
         <h2 id="output-title" class="card-title">
@@ -211,6 +206,5 @@ const hidden = computed(() => output.error.value instanceof ApiError && output.e
         </template>
       </div>
     </section>
-    <!-- aquarium:end block logview -->
   </template>
 </template>

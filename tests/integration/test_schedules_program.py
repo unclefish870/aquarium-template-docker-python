@@ -52,15 +52,19 @@ def test_the_backup_schedule_is_there_and_switched_off(cli: Cli) -> None:
 
 
 def test_a_schedule_takes_a_command_line_and_short_forms(cli: Cli) -> None:
-    run = cli("new", "schedule", "often", "every 15m", "--command", "dump")
+    run = cli("new", "schedule", "often", "every 15m", "--command", "verify b.tar.gz")
     assert run.code == ExitCode.SUCCESS, run.stderr
     assert "often" in run.stdout
     often = _schedules(cli)["often"]
-    assert (often["when"], often["line"], often["owner"]) == ("*/15 * * * *", "dump", None)
+    assert (often["when"], often["line"], often["owner"]) == (
+        "*/15 * * * *",
+        "verify b.tar.gz",
+        None,
+    )
     for when, line, detail in (
-        ("every 7m", "dump", "*/7 * * * *"),
+        ("every 7m", "verify b.tar.gz", "*/7 * * * *"),
         ("@daily", "serve", "cannot be scheduled"),
-        ("@daily", "dump --json", "takes no options"),
+        ("@daily", "verify b.tar.gz --json", "takes no options"),
         ("@daily", "unknown thing", "no command line"),
     ):
         refused = cli("new", "schedule", "x", when, "--command", line)
@@ -93,7 +97,7 @@ def test_a_schedule_of_a_deleting_command_asks_first_with_its_dry_run(
 
 def test_run_schedule_queues_a_run_and_dir_job_shows_the_history(cli: Cli) -> None:
     cli("status")  # migrates the core database
-    assert cli("new", "schedule", "nightly", "@daily", "--command", "dump").code == 0
+    assert cli("new", "schedule", "nightly", "@daily", "--command", "verify b.tar.gz").code == 0
     run = cli("run", "schedule", "nightly", "--json")
     assert run.code == ExitCode.SUCCESS, run.stderr
     job = json.loads(run.stdout)["job"]
@@ -109,7 +113,7 @@ def test_run_schedule_queues_a_run_and_dir_job_shows_the_history(cli: Cli) -> No
 
 def test_the_clock_of_the_worker_process_queues_a_due_schedule(cli: Cli, paths: AppPaths) -> None:
     cli("status")
-    assert cli("new", "schedule", "nightly", "@hourly", "--command", "dump").code == 0
+    assert cli("new", "schedule", "nightly", "@hourly", "--command", "verify b.tar.gz").code == 0
     app = _program(paths)
     clock = app.sessions["serve"].parts.clock  # type: ignore[attr-defined]
     assert isinstance(clock, ScheduleClock)
@@ -120,7 +124,7 @@ def test_the_clock_of_the_worker_process_queues_a_due_schedule(cli: Cli, paths: 
     assert app.queue is not None
     queued = app.queue.store.get(job)
     assert queued is not None
-    assert (queued.command, queued.way, queued.actor) == ("dump", "schedule", None)
+    assert (queued.command, queued.way, queued.actor) == ("verify", "schedule", None)
     assert clock.tick() == ()  # the run still waits: no overlap
 
 

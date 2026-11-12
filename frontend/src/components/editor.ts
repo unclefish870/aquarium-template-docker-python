@@ -94,7 +94,7 @@ const PHRASES: Readonly<Record<string, string>> = {
 };
 
 /** CodeMirror's words in the program's language; `$` stays, CodeMirror puts the number there. */
-export function phrases(t: UseTexts["t"]): Extension {
+function phrases(t: UseTexts["t"]): Extension {
   return EditorState.phrases.of(
     Object.fromEntries(Object.entries(PHRASES).map(([phrase, key]) => [phrase, t(key)])),
   );

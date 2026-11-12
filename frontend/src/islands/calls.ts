@@ -39,8 +39,6 @@ export function islandCalls(csrfCookie: string) {
   };
 }
 
-export type IslandCalls = ReturnType<typeof islandCalls>;
-
 /** How a failed call ended, for the form: the throttle's wait, a refusal at a field, or a message. */
 export type Failure =
   | { kind: "wait"; seconds: number }

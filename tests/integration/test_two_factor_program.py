@@ -149,6 +149,20 @@ def test_the_second_step_waits_only_a_few_minutes(web: WebFactory) -> None:
     assert browser.client.get("/app/").status_code == 302
 
 
+def test_the_second_step_outlasts_a_small_step_of_the_clock_back(web: WebFactory) -> None:
+    browser = web()
+    from app.entrypoints.web.accounts import CLOCK_STEP_SECONDS  # noqa: PLC0415 - after setup
+
+    secret, _ = _enable(browser)
+    for step, status in ((CLOCK_STEP_SECONDS + 5, 401), (30, 200)):  # the clock went back
+        browser.sign_in()
+        session = browser.client.session
+        pending = session["aquarium_sign_in"]
+        session["aquarium_sign_in"] = {**pending, "at": pending["at"] + step}
+        session.save()
+        assert browser.call(CODE_STEP, {"code": _code(secret, later=1)}).status_code == status
+
+
 def test_an_administrator_sets_it_up_at_the_sign_in_when_it_is_required(
     web: WebFactory, events: pytest.LogCaptureFixture
 ) -> None:

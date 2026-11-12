@@ -1,4 +1,4 @@
-// The colours of a tool's output (block logview, STK-02): ansi_up reads the escape codes, and its HTML is turned into
+// The colours of a tool's output (STK-02): ansi_up reads the escape codes, and its HTML is turned into
 // pieces of text with classes. Nothing goes into the page as markup, and nothing as an inline style, which
 // the CSP refuses (SEC-08): every colour is rounded to one of the eight terminal colours, whose classes logview.scss
 // maps to the tokens of ui.json, so that the contrast holds in light and dark (UI-14).

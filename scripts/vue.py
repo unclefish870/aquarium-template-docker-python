@@ -4,9 +4,12 @@
     scripts/dev scripts/vue.py build      build app, stylesheet and icons.svg into static/build/vue/
                                           and compress each file with Brotli and gzip
     scripts/dev scripts/vue.py dev        serve behind Vite's dev server: http://localhost:5173/
-    scripts/dev scripts/vue.py check      ESLint and vue-tsc (fast gates)
-    scripts/dev scripts/vue.py test       Vitest (full gates)
+    scripts/dev scripts/vue.py check      ESLint, stylelint, vue-tsc, type coverage, knip and
+                                          dependency-cruiser (fast gates)
+    scripts/dev scripts/vue.py test       Vitest with coverage (full gates)
+    scripts/dev scripts/vue.py mutation   Stryker: do the tests notice a changed line? (full gates)
     scripts/dev scripts/vue.py audit      known vulnerabilities of the locked packages (full gates)
+    scripts/dev scripts/vue.py treemap    frontend/reports/treemap.html: what each built file holds
 
 Every command first installs the npm packages when frontend/node_modules does not match
 package-lock.json: `npm ci` installs exactly the lock file from the npm registry, its integrity
@@ -19,6 +22,12 @@ accepts with its reason until its review date (SEC-13): a low one, or a moderate
 not report without the devDependencies, because only development and build use the package. An
 accepted advisory that npm no longer reports fails as well, so that the list stays true.
 
+`mutation` lets Stryker change the TypeScript modules line by line and run the tests that cover
+the line (QUA-11). Stryker works on a copy of frontend/ in a folder below frontend/.stryker-tmp/;
+the tests also read config/, the rule files and the Django templates beside frontend/, so the same
+names beside the copy lead to them. The reports of `test`, `mutation` and `treemap` are in
+frontend/reports/, which is never committed.
+
 `dev` starts the program's `serve` in the dev container and Vite's dev server in front of it: Vite
 answers its own files under /static/build/vue/ and passes everything else to `serve`, so pages,
 API, cookie and CSRF work as in production on one origin. Ctrl+C ends both. scripts/dev publishes
@@ -30,7 +39,9 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -52,9 +63,22 @@ SERVE_STOP_SECONDS = 60
 BUILT = Path("../src/app/entrypoints/web/static/build/vue")
 COMMANDS = {
     "build": [["run", "build"]],
-    "check": [["run", "lint"], ["run", "typecheck"]],
+    "check": [
+        ["run", "lint"],
+        ["run", "lint:styles"],
+        ["run", "typecheck"],
+        ["run", "types"],
+        ["run", "unused"],
+        ["run", "imports"],
+    ],
     "test": [["run", "test"]],
 }
+# Where Stryker keeps its copies of the frontend: tempDirName of frontend/stryker.config.json.
+SANDBOXES = ".stryker-tmp"
+# What the tests and the build read beside frontend/: tokens, texts, Django templates, rule files.
+BESIDE = ("config", "src", ".agents")
+# Where `treemap` writes, relative to the frontend.
+TREEMAP = Path("reports/treemap.html")
 # What an exception may accept (SEC-13): low in any package, moderate only in development and build.
 ACCEPTABLE = "low"
 DEVELOPMENT_ONLY = "moderate"
@@ -123,6 +147,26 @@ def dev(frontend: Path) -> int:
             serving.kill()
             serving.wait()
     return done.returncode
+
+
+def mutation(frontend: Path) -> None:
+    """Runs Stryker on a fresh copy of the frontend, with what the tests read beside it (QUA-11)."""
+    sandboxes = frontend / SANDBOXES
+    shutil.rmtree(sandboxes, ignore_errors=True)
+    sandboxes.mkdir()
+    for name in BESIDE:
+        (sandboxes / name).symlink_to(frontend.resolve().parent / name, target_is_directory=True)
+    npm(frontend, "run", "mutation")
+    shutil.rmtree(sandboxes, ignore_errors=True)
+
+
+def treemap(frontend: Path) -> Path:
+    """Builds into a folder that is thrown away and returns the picture of the build (UI-10)."""
+    picture = (frontend / TREEMAP).resolve()
+    os.environ["AQUARIUM_TREEMAP"] = str(picture)  # read by frontend/vite.config.ts
+    with tempfile.TemporaryDirectory() as out:
+        npm(frontend, "run", "build", "--", "--outDir", out, "--emptyOutDir")
+    return picture
 
 
 def advisories(report: dict[str, Any]) -> dict[str, tuple[str, str, str]]:
@@ -218,7 +262,9 @@ def audit(frontend: Path, exceptions: Path = EXCEPTIONS) -> int:
 def main(argv: list[str] | None = None) -> int:
     """Installs when needed, then runs the command."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=[*COMMANDS, "audit", "dev", "install"])
+    parser.add_argument(
+        "command", choices=[*COMMANDS, "audit", "dev", "install", "mutation", "treemap"]
+    )
     parser.add_argument("--frontend", type=Path, default=FRONTEND, help=f"default: {FRONTEND}")
     parser.add_argument("--out", type=Path, help="build into this folder instead (the image)")
     options = parser.parse_args(argv)
@@ -227,6 +273,12 @@ def main(argv: list[str] | None = None) -> int:
         return dev(options.frontend)
     if options.command == "audit":
         return audit(options.frontend)
+    if options.command == "mutation":
+        mutation(options.frontend)
+        return 0
+    if options.command == "treemap":
+        sys.stdout.write(f"vue: {treemap(options.frontend)}\n")
+        return 0
     out = ["--", "--outDir", str(options.out.resolve())] if options.out else []
     for arguments in COMMANDS.get(options.command, []):
         npm(options.frontend, *arguments, *(out if options.command == "build" else []))

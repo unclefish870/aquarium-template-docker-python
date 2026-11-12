@@ -16,6 +16,7 @@ import {
 import { computed } from "vue";
 import { useTexts } from "../../app/session";
 import { demo } from "../demo";
+import { vScrollable } from "../../components/scrolling";
 
 interface Row {
   name: string;
@@ -59,7 +60,7 @@ const order = (direction: false | "asc" | "desc") =>
 </script>
 
 <template>
-  <div class="table-responsive">
+  <div v-scrollable class="table-responsive">
     <table class="table table-vcenter mb-0">
       <caption class="visually-hidden">
         {{ t("vue.workbench.sample.table") }}

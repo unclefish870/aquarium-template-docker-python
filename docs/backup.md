@@ -134,7 +134,10 @@ delivered backup stays in `/config/outbox/backups/sent/` as a local copy, for a 
 archive on `/data` is still the one that `verify` checks and a restore takes when it is there. If `/data` cannot be
 reached, the backup waits on `/config`: `backup` says so, `dir backup` marks it `waits for /data`, `status` and the
 status page count it, and the worker delivers it as soon as `/data` is back; the clean-up of older backups waits for
-that too. `/config` needs room for about three times the data (docs/operations.md).
+that too. While `/data` stays away, only the newest `backup.keep` waiting backups stay on `/config`: each further
+backup removes the oldest waiting one and logs the warning `backup_dropped`, so that `/config` does not fill up. The
+backups already on `/data` are not counted and not touched. `/config` needs room for about three times the data, and
+while `/data` is away for up to `backup.keep` archives more (docs/operations.md).
 
 ## Schedule and clean-up
 
@@ -148,11 +151,9 @@ in local time (`TZ`).
 
 Besides the archives, `/data/backups` holds a hidden part file while an archive is delivered; the archive is made
 whole on `/config` first (docs/data.md).
-<!-- aquarium:begin block data-protection -->
 
 The copies of files a job changed (`protection.originals`, for `undo job`) are in `/data/originals`; they go with
 their job after `jobs.keep_days`.
-<!-- aquarium:end block data-protection -->
 <!-- aquarium:begin block backup-encryption -->
 
 ## Encryption
@@ -175,4 +176,15 @@ A restore brings both parts back together, because the database's revisions must
 database cannot be reached and the program has to run again at once, `restore <name> --internal-only` (on the
 backups page the check box "Only the data on /config") restores `/config` alone; the database keeps what it holds and is migrated
 at the next start.
+
+One moment remains in which a stopped program cannot bring both parts back together, because a database and files
+never change in one step: when it is stopped after the database took the restored data and before the switch of
+`/config` ended, its next start puts `/config` back as it was, while the database keeps the restored data. Then
+restore the same archive again; the backup the restore made of the state before it holds that state, if it is the one
+wanted after all.
+
+When the backup holds the external database but none is set up here (`DB_HOST` is empty, for example on a new
+computer), the preview says so, and a yes restores `/config` alone: in the terminal, on the backups page and on the
+setup page. To get the database back as well, set it up first and restore again. With `--yes` nobody is asked, so the
+restore stops and names `--internal-only`.
 <!-- aquarium:end block external-db -->

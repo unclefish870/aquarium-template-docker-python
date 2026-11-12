@@ -4,8 +4,8 @@
 // light value where ui.json has no dark one). The maps `$light` and `$dark` hold the same values for loops.
 import { readFileSync } from "node:fs";
 
-export const SCHEMA_VERSION = 1;
-const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const SCHEMA_VERSION = 1;
+const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 // A value cannot end its declaration or the rule (Sass and CSS injection).
 const UNSAFE = /[;{}<>\\\n\r]/;
 const COLOR = /^#[0-9a-f]{6}$/i;

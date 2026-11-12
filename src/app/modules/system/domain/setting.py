@@ -100,6 +100,7 @@ class SettingsExport:
 
     Attributes:
         file: The document.
+        name: Its file name in /data/exports, which administrators download it by.
         values: How many values it holds: every setting of every subject of the scopes.
         written: Whether it was written; `False` for a dry run.
         waiting: It is written on /config but waits for the data volume, which cannot be reached
@@ -107,9 +108,26 @@ class SettingsExport:
     """
 
     file: Path
+    name: str
     values: int
     written: bool
     waiting: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PreferencesExport:
+    """The result of `export preference`.
+
+    Attributes:
+        account: Whose preferences.
+        values: How many values the document holds: every preference of the account.
+        file: The file to download through `transfer` (purpose `export`), which removes it;
+            `None` for a dry run. The terminal gets it on stdout.
+    """
+
+    account: str
+    values: int
+    file: str | None
 
 
 @dataclass(frozen=True, slots=True)

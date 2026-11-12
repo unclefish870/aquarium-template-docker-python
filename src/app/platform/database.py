@@ -2,9 +2,10 @@
 
 Django's ORM keeps the program's data (platform/django_setup.py); its migrations make the schema.
 This module stays for Spezial-SQL without Django: `serve`'s own events (it loads no Django), the
-checkpoint at its end, and the dumps, which read every table with the reference database attached
-as `reference`. Each connection here is short-lived and used by one thread; a write transaction
-starts with `BEGIN IMMEDIATE`, so that it waits for the one writer instead of failing (DAT-11).
+checkpoint at its end, and the seeds of the reference database, which `scripts/reference.py dump`
+writes from its tables. Each connection here is short-lived and used by one thread; a write
+transaction starts with `BEGIN IMMEDIATE`, so that it waits for the one writer instead of failing
+(DAT-11).
 """
 
 import logging
@@ -12,15 +13,13 @@ import os
 import sqlite3
 import stat
 import time
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import closing, contextmanager
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.kernel.errors import AdapterError
 from app.platform.config_files import ConfigFiles
 from app.platform.files import write_csv
-from app.platform.log import MASK
 from app.platform.meter import Meter, labels
 
 logger = logging.getLogger(__name__)
@@ -70,11 +69,6 @@ class Database:
     def migration_lock(self) -> Path:
         """The lock file migrations, and loads of shipped information, hold (DAT-15)."""
         return self._locks / f"{self.path.name}.migrate.lock"
-
-    @property
-    def attached(self) -> bool:
-        """Whether the reference database is attached as `reference`."""
-        return self._reference is not None
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -251,23 +245,12 @@ def _identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-@dataclass(frozen=True, slots=True)
-class Secrets:
-    """What a dump never shows (DAT-06, SEC-05): whole tables, and columns written as `***`.
-
-    Attributes:
-        tables: Tables left out, such as the sessions.
-        columns: Columns masked, by table, such as the accounts' password hashes.
-    """
-
-    tables: frozenset[str] = frozenset()
-    columns: Mapping[str, frozenset[str]] = field(default_factory=dict)
-
-
 def dump_tables(
-    database: Database, targets: Sequence[tuple[str, ConfigFiles]], secrets: Secrets | None = None
+    database: Database,
+    targets: Sequence[tuple[str, ConfigFiles]],
+    leave_out: frozenset[str] = frozenset(),
 ) -> dict[tuple[str, str], int]:
-    """Writes every table as `<table>.csv`, sorted by primary key (DAT-06, FMT-08).
+    """Writes every table as `<table>.csv`, sorted by primary key (DAT-09, FMT-08).
 
     All tables are read in one read transaction, so that they show the same moment, also while
     a job writes.
@@ -276,12 +259,11 @@ def dump_tables(
         database: The database.
         targets: Per schema, `main` or the attached `reference`, the writer of the folder its
             files go to; files of the same name are replaced.
-        secrets: Tables left out and columns masked.
+        leave_out: Tables not written, such as Django's record of its migrations.
 
     Returns:
         The number of rows per schema and table.
     """
-    secrets = secrets or Secrets()
     counts = {}
     with database.connect() as connection:
         connection.execute("BEGIN")
@@ -290,34 +272,23 @@ def dump_tables(
                 (schema, folder, t)
                 for schema, folder in targets
                 for t in _tables(connection, schema)
-                if t not in secrets.tables
+                if t not in leave_out
             ]
             for schema, folder, table in pairs:
-                counts[schema, table] = _dump_table(connection, schema, table, folder, secrets)
+                counts[schema, table] = _dump_table(connection, schema, table, folder)
         finally:
             connection.execute("ROLLBACK")
     return counts
 
 
 def _dump_table(
-    connection: sqlite3.Connection, schema: str, table: str, folder: ConfigFiles, secrets: Secrets
+    connection: sqlite3.Connection, schema: str, table: str, folder: ConfigFiles
 ) -> int:
     """Writes one table as `<table>.csv` into the folder; returns its number of rows."""
     cursor = _sorted_rows(connection, table, schema)
     header = [str(column[0]) for column in cursor.description]
-    rows = _masked(cursor, header, secrets.columns.get(table, frozenset()))
     with folder.writing(f"{table}.csv") as file:
-        return write_csv(file, header, rows)
-
-
-def _masked(
-    rows: Iterable[Sequence[object]], header: Sequence[str], masked: frozenset[str]
-) -> Iterable[Sequence[object]]:
-    """The rows with the values of the masked columns written as `***`."""
-    if not masked:
-        return rows
-    hidden = [name in masked for name in header]
-    return ([MASK if hide else v for hide, v in zip(hidden, row, strict=True)] for row in rows)
+        return write_csv(file, header, cursor)
 
 
 def _tables(connection: sqlite3.Connection, schema: str) -> tuple[str, ...]:

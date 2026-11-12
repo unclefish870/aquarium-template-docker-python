@@ -1,13 +1,12 @@
 <script setup lang="ts">
 // The status page (UI-13), the first view: is the program working, and what went wrong? The server's measurement as
 // tiles (cores, workers, memory, the emergency mode), the volumes, the jobs that run (with what each uses now), wait
-// or were interrupted, the last backup and where it went, the charts of the last day, and for administrators the
-// recent events. Every part is polled.
+// or were interrupted, the external programs as the last start found them (DAT-07), the last backup and where it
+// went, the charts of the last day, and for administrators the recent events. Every part is polled.
 import { Archive, ListChecks } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BButton, BProgress } from "bootstrap-vue-next";
-import { computed } from "vue";
-import { defineAsyncComponent } from "vue"; // aquarium:block charts
+import { computed, defineAsyncComponent } from "vue";
 import { dirBackup, keys, status } from "../../api/generated";
 import EmptyState from "../../components/EmptyState.vue";
 import EventSummary from "../../components/EventSummary.vue";
@@ -23,11 +22,10 @@ import { problem } from "../feedback";
 import { BADGE, load, progress, resumable, useJobList, what } from "../jobs";
 import { usePolling } from "../polling";
 import { sessionQuery, useTexts } from "../session";
+import { TOOL_TONE } from "../tools";
 import { useJobActions } from "../jobActions";
 
-// aquarium:begin block charts
 const StatusCharts = defineAsyncComponent(() => import("../../charts/StatusCharts.vue"));
-// aquarium:end block charts
 
 const { t, format } = useTexts();
 const session = useQuery(sessionQuery);
@@ -102,6 +100,9 @@ const connections = computed(() =>
   }),
 );
 const connection = (key: string) => connections.value.find((item) => item.key === key);
+
+// The external programs: a job that needs one starts only while the tool is ready.
+const tools = computed(() => report.data.value?.tools ?? []);
 </script>
 
 <template>
@@ -284,6 +285,26 @@ const connection = (key: string) => connections.value.find((item) => item.key ==
         </div>
       </section>
 
+      <section v-if="tools.length > 0" aria-labelledby="tools-title" class="card">
+        <div class="card-header">
+          <h2 id="tools-title" class="card-title">
+            {{ t("vue.status.tools") }}
+          </h2>
+        </div>
+        <ul class="list-group list-group-flush">
+          <li v-for="tool in tools" :key="tool.name" class="list-group-item d-flex flex-wrap align-items-center gap-2">
+            <span>{{ tool.name }}</span>
+            <span v-if="tool.version" class="text-secondary">{{ tool.version }}</span>
+            <StatusBadge
+              :tone="TOOL_TONE[tool.state]"
+              :label="t(`vue.status.tool_${tool.state}`)"
+              dot
+              class="ms-auto"
+            />
+          </li>
+        </ul>
+      </section>
+
       <section v-if="admin" aria-labelledby="backup-title" class="card">
         <div class="card-header">
           <h2 id="backup-title" class="card-title">
@@ -330,13 +351,11 @@ const connection = (key: string) => connections.value.find((item) => item.key ==
     </div>
   </div>
 
-  <!-- aquarium:begin block charts -->
   <div v-if="report.data.value" class="card mb-4">
     <div class="card-body">
       <StatusCharts :jobs="report.data.value.last_day.jobs" />
     </div>
   </div>
-  <!-- aquarium:end block charts -->
 
   <EventSummary v-if="admin" />
 </template>

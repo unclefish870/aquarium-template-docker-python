@@ -15,6 +15,18 @@
       <choice>light</choice>
       <choice>dark</choice>
     </setting>
+    <!-- aquarium:begin block dashboard -->
+    <setting key="ui.dashboard" type="string" default="{}" scopes="user" change="owner" widget="code"
+             language="json" label="settings.label.ui.dashboard" help="settings.help.ui.dashboard"/>
+    <!-- aquarium:end block dashboard -->
+    <!-- aquarium:begin block feedback -->
+    <setting key="ui.sounds" type="bool" default="false" scopes="user" change="owner"
+             label="settings.label.ui.sounds" help="settings.help.ui.sounds"/>
+    <setting key="ui.speech" type="bool" default="false" scopes="user" change="owner"
+             label="settings.label.ui.speech" help="settings.help.ui.speech"/>
+    <setting key="ui.notifications" type="bool" default="false" scopes="user" change="owner"
+             label="settings.label.ui.notifications" help="settings.help.ui.notifications"/>
+    <!-- aquarium:end block feedback -->
   </group>
   <group name="log" label="settings.group.log">
     <setting key="log.level" type="enum" default="info" scopes="system" restart="true" env="LOG_LEVEL"
@@ -44,7 +56,6 @@
              unit="settings.unit.gb"
              label="settings.label.transfer.max_upload_gb" help="settings.help.transfer.max_upload_gb"/>
   </group>
-  <!-- aquarium:begin block parallel -->
   <group name="jobs" label="settings.group.jobs">
     <setting key="jobs.executor" type="enum" default="thread" scopes="" restart="true" env="JOBS_EXECUTOR"
              label="settings.label.jobs.executor" help="settings.help.jobs.executor">
@@ -52,7 +63,6 @@
       <choice>process</choice>
     </setting>
   </group>
-  <!-- aquarium:end block parallel -->
   <!-- aquarium:begin block external-db -->
   <group name="external_db" label="settings.group.external_db">
     <setting key="external_db.host" type="string" default="" scopes="" restart="true" env="DB_HOST"

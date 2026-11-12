@@ -28,7 +28,7 @@ export const KEPT = 500;
 export type StoredEvent = EventList["events"][number];
 
 /** An event as the views show it. */
-export function shown(entry: StoredEvent): EventEntry {
+function shown(entry: StoredEvent): EventEntry {
   return {
     id: entry.id,
     at: new Date(entry.at),

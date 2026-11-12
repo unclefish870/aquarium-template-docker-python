@@ -242,7 +242,12 @@ def test_strict_previews_an_uploaded_backup_and_restores_it_once_confirmed(tmp_p
     assert browser.call("/api/v1/setup/preview", {**form, "code": "WRONG"}).status_code == 401
     browser.site.throttle.succeeded("127.0.0.1")  # as after the wait
     preview = browser.call("/api/v1/setup/preview", form)
-    assert preview.json() == {"schema_version": 1, "backup": backup.name, "signed_by": old}
+    assert preview.json() == {
+        "schema_version": 1,
+        "backup": backup.name,
+        "signed_by": old,
+        "internal_only": False,
+    }
     queue = browser.site.app.queue
     assert queue is not None
     # Without the confirmed fingerprint the restore refuses the backup and names the key.
@@ -288,3 +293,124 @@ def test_the_example_module_takes_and_gives_files(
     for outside in ("../../config/x", "%2E%2E/backups/x", "", "."):
         refused = browser.client.get(f"/api/v1/downloads/files/{outside}")
         assert refused.status_code in {404, 422}, outside  # path_not_allowed, or no such address
+
+
+def test_a_list_exports_as_csv_that_only_its_account_downloads_once(web: WebFactory) -> None:
+    """DAT-06: `export <object>` is a job; its file waits for its account and goes once sent."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in()
+    queued = browser.call("/api/v1/export/user")
+    assert queued.status_code == 202
+    browser.wait()
+    done = browser.client.get(queued["Location"]).json()
+    report = done["result"]
+    assert (report["list"], report["rows"]) == ("user", 2)
+    address = f"/api/v1/downloads/export/{report['file']}"
+    other = browser.browser()
+    other.sign_in("ben")
+    assert other.client.get(address).status_code == 404  # another account's file is not even named
+    first = browser.client.get(address, headers={"Range": "bytes=0-9"})
+    assert first.status_code == 206
+    assert b"".join(first.streaming_content) == b"\xef\xbb\xbfname,ad"  # type: ignore[attr-defined]
+    whole = browser.client.get(address)
+    content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]
+    lines = content.decode("utf-8-sig").splitlines()
+    assert lines[0].startswith("name,admin,")
+    assert [line.split(",")[0] for line in lines[1:]] == ["anna", "ben"]
+    assert len(content) == report["size"]
+    gone = browser.client.get(address)
+    assert gone.status_code == 404  # sent whole once: removed
+    assert "export" in gone.json()["error"]["message"].lower()
+
+
+def test_a_german_account_gets_semicolons(web: WebFactory) -> None:
+    browser = web(accounts=("anna",))
+    browser.sign_in()
+    read = browser.client.get("/api/v1/set", {"key": "ui.language", "user": "anna"})
+    changed = browser.call(
+        "/api/v1/set",
+        {"key": "ui.language", "value": "de", "user": "anna"},
+        HTTP_IF_MATCH=read["ETag"],
+    )
+    assert changed.status_code == 200, changed.content
+    browser.call("/api/v1/export/user")
+    browser.wait()
+    files = list((browser.site.app.paths.config / "outbox" / "downloads").rglob("*.csv"))
+    assert len(files) == 1
+    assert files[0].read_text(encoding="utf-8-sig").startswith("name;admin;")
+
+
+def test_an_administrator_downloads_the_settings_and_imports_an_uploaded_document(
+    web: WebFactory, paths: AppPaths
+) -> None:
+    """FMT-07: the document of /data/exports downloads; an upload goes there and imports."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in()
+    exported = browser.call("/api/v1/export/setting", {"name": "nas.json"})
+    assert exported.status_code == 200, exported.content
+    assert exported.json()["name"] == "nas.json"
+    sent = browser.client.get("/api/v1/downloads/setting/nas.json")
+    assert sent.status_code == 200
+    content = b"".join(sent.streaming_content)  # type: ignore[attr-defined]
+    assert content == (paths.data / "exports" / "nas.json").read_bytes()
+    assert (paths.data / "exports" / "nas.json").is_file()  # kept: the administrators' copy
+    edited = content.replace(b'"ui.language": "en"', b'"ui.language": "de"', 1)
+    info = _upload(browser, "setting", "nas.json", edited)
+    assert info["result"] == {"setting": "nas-2.json"}  # never over the one there
+    assert (paths.data / "exports" / "nas-2.json").read_bytes() == edited
+    preview = browser.call("/api/v1/import/setting", {"name": "nas-2.json", "dry_run": True})
+    changes = preview.json()["changes"]
+    assert [(c["value"]["key"], c["before"], c["value"]["value"]) for c in changes] == [
+        ("ui.language", "en", "de")
+    ]
+    imported = browser.call("/api/v1/import/setting", {"name": "nas-2.json", "confirm": True})
+    assert imported.status_code == 200, imported.content
+    assert (
+        browser.client.get("/api/v1/set", {"key": "ui.language"}).json()["entries"][0]["value"]
+        == "de"
+    )
+    other = browser.browser()
+    other.sign_in("ben")  # no administrator
+    assert other.client.get("/api/v1/downloads/setting/nas.json").status_code == 403
+    refused = _announce(other, "setting", "nas.json", len(content))
+    assert refused.status_code == 403
+
+
+def test_an_account_takes_its_preferences_along_and_brings_them_back(
+    web: WebFactory, paths: AppPaths
+) -> None:
+    """FMT-07: own preferences download once, never to /data; an upload of them imports."""
+    browser = web(accounts=("anna", "ben"))
+    ben = browser.browser()
+    ben.sign_in("ben")
+    read = ben.client.get("/api/v1/set", {"key": "ui.theme", "user": "ben"})
+    ben.call(
+        "/api/v1/set",
+        {"key": "ui.theme", "value": "dark", "user": "ben"},
+        HTTP_IF_MATCH=read["ETag"],
+    )
+    exported = ben.call("/api/v1/export/preference", {"user": "ben"})
+    assert exported.status_code == 200, exported.content
+    name = exported.json()["file"]
+    assert ben.call("/api/v1/export/preference", {"user": "anna"}).status_code == 403
+    address = f"/api/v1/downloads/export/{name}"
+    content = b"".join(ben.client.get(address).streaming_content)  # type: ignore[attr-defined]
+    assert ben.client.get(address).status_code == 404  # sent whole once: removed
+    assert not list((paths.data / "exports").glob("*preferences*"))
+    document = content.replace(b'"ui.theme": "dark"', b'"ui.theme": "light"', 1)
+    info = _upload(ben, "preference", "mine.json", document)
+    uploaded = info["result"]["preference"]
+    preview = ben.call(
+        "/api/v1/import/preference", {"name": uploaded, "user": "ben", "dry_run": True}
+    )
+    assert [c["value"]["value"] for c in preview.json()["changes"]] == ["light"]
+    anna = browser.browser()
+    anna.sign_in()
+    stranger = anna.call("/api/v1/import/preference", {"name": uploaded, "confirm": True})
+    assert stranger.status_code == 404  # waits for ben only
+    imported = ben.call(
+        "/api/v1/import/preference", {"name": uploaded, "user": "ben", "confirm": True}
+    )
+    assert imported.status_code == 200, imported.content
+    shown = ben.client.get("/api/v1/set", {"key": "ui.theme", "user": "ben"}).json()
+    assert shown["entries"][0]["value"] == "light"

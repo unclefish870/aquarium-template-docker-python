@@ -61,7 +61,7 @@ class OpenDownload:
             NotFoundError: The purpose has no such file.
             RangeNotSatisfiableError: The range lies outside the file.
         """
-        file = self._purposes.download(purpose, caller).open(key)
+        file = self._purposes.download(purpose, caller).open(key, caller)
         tag = entity_tag(file.size, file.modified)
         part = requested_range(wanted if if_range in {None, tag} else None, file.size)
         logger.info(

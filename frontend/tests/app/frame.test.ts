@@ -46,9 +46,19 @@ describe("the theme", () => {
 
   it("starts in the theme shown last, before the session says the account's", async () => {
     localStorage.setItem("aquarium.theme", "dark");
-    server.use(http.get("/api/v1/session", () => new Promise<Response>(() => undefined)));
+    let answer = () => {};
+    const session = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get("/api/v1/session", async () => {
+        await session;
+        return HttpResponse.json(SESSION);
+      }),
+    );
     await mountApp("/");
     expect(document.documentElement.dataset.bsTheme).toBe("dark");
+    answer(); // the call ends within its test (tests/setup.ts)
   });
 
   it("remembers the account's theme for the next start", async () => {
@@ -234,6 +244,31 @@ describe("the notices", () => {
     answer(HttpResponse.error());
     await vi.advanceTimersByTimeAsync(FIRST_TRY * 2 + 100);
     expect(checks).toBe(2);
+    answer(HttpResponse.error()); // the call ends within its test (tests/setup.ts)
+  });
+
+  it("asks no more once the app is gone, also when a check was under way", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { wrapper } = await mountApp("/");
+    let checks = 0;
+    let answer: (response: Response) => void = () => undefined;
+    server.use(
+      http.get("/api/v1/session", () => HttpResponse.error()),
+      http.get("/health", () => {
+        checks++;
+        return new Promise<Response>((resolve) => {
+          answer = resolve;
+        });
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.waitFor(() => expect(wrapper.text()).toContain("reconnecting"));
+    await vi.advanceTimersByTimeAsync(FIRST_TRY + 100);
+    await vi.waitFor(() => expect(checks).toBe(1));
+    unmountAll();
+    answer(HttpResponse.error());
+    await vi.advanceTimersByTimeAsync(FIRST_TRY * 4 + 100);
+    expect(checks).toBe(1);
   });
 
   it("says a backup is being restored while the program answers 503, then loads again by itself", async () => {

@@ -71,8 +71,9 @@ class StartOptions:
         django: Set Django up for the core database (DAT-03). Off for `serve` itself
             (PID 1), `--help`, `--version` and `health`, which must stay quick and light.
         external_migrations: Migrate the databases outside /config at the start too, such as the
-            external one (DAT-13). Off for the web workers, the worker process and the job
-            processes: `serve`'s preparing child or the command that started them did it.
+            external one (DAT-13), and record the tool directory with the system profile
+            (DAT-07). Off for the web workers, the worker process and the job processes: `serve`'s
+            preparing child or the command that started them did it.
     """
 
     language: str | None

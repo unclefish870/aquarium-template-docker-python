@@ -6,13 +6,15 @@
 // reload. The frame also holds what every view shares (STK-02): the account's theme on <html>, the keyboard shortcuts
 // with the command palette and their help, the notices for a lost connection and a new version, the error ID of an
 // error no view caught, the step with the other tabs (tabs.ts), and motion-v following the device's reduced motion
-// (components/motion.ts).
+// (components/motion.ts), and the signals of the account's jobs outside the page (signals.ts), with the block feedback
+// also its tones, speech and notifications (feedback/cues.ts).
 import { useQuery } from "@pinia/colada";
 import { useTitle } from "@vueuse/core";
 import { BOffcanvas, BPlaceholder } from "bootstrap-vue-next";
 import { MotionConfig } from "motion-v";
 import { computed, provide, ref, watch, watchEffect } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
+import { useCues } from "../feedback/cues"; // aquarium:block feedback
 import { type Params, translate } from "../texts";
 import AppFeedback from "./AppFeedback.vue";
 import AppNotices from "./AppNotices.vue";
@@ -28,6 +30,7 @@ import { usePolling } from "./polling";
 import { sessionQuery, TEXTS, textsQuery } from "./session";
 import ShortcutHelp from "./ShortcutHelp.vue";
 import { useShortcuts } from "./shortcuts";
+import { useSignals } from "./signals";
 import { useTabs } from "./tabs";
 import { applyTheme, useLastTheme, useThemeChoice } from "./theme";
 import { useUpdates } from "./updates";
@@ -54,6 +57,8 @@ const t = (key: string, params?: Params) => translate(texts.value, key, params);
 const route = useRoute();
 const program = computed(() => session.data.value?.program.name ?? "");
 useTitle(computed(() => (ready.value ? `${t(route.meta.title ?? "vue.app.title")} · ${program.value}` : null)));
+useSignals();
+useCues(t, () => texts.value.language); // aquarium:block feedback
 const lastLanguage = useLastLanguage();
 watchEffect(() => {
   document.documentElement.lang = texts.value.language;

@@ -4,6 +4,8 @@ Vite builds twice, as the dev container does and as the image's stage `frontend`
 build has no workbench and none of its development packages; in the dev container's build the
 workbench is a chunk that only its view loads. No entry loads a package up front that only some
 views need, and the service worker takes every file of the app offline, none above Workbox's limit.
+Every built file has a content hash in its name and is in the manifest, and none grows past its
+limit unnoticed.
 """
 
 import json
@@ -28,16 +30,37 @@ WORKBENCH = ("workbench-*", "WorkbenchView-*", "vendor~WorkbenchView-*")
 ON_USE = (
     *WORKBENCH,
     "editor-*",
-    "charts-*",  # aquarium:block charts
+    "charts-*",
     "swagger-*",  # aquarium:block api-docs
+)
+# Built files without a content hash: the app's page, which Django serves without caching, and the
+# service worker, whose address has to stay.
+UNHASHED = ("index.html", "sw.js")
+_HASHED = re.compile(r"-[\w-]{8}\.(?:js|css|svg|woff2|png|jpg|gif|webp)$")
+# The largest a built file may be, in bytes, by its name; the first pattern that matches counts. A
+# file that grows past its limit is looked at in `scripts/vue.py treemap` before the limit moves.
+# Swagger UI is one package of 1.5 MB that only its page loads.
+SIZE_LIMITS = (
+    ("swagger-*.js", 1_700_000),  # aquarium:block api-docs
+    ("vendor~index-*.js", 1_000_000),  # the dictionaries of the password strength, loaded on use
+    ("editor-*.js", 800_000),  # CodeMirror, only with an editor
+    ("charts-*.js", 650_000),  # ECharts, only with a chart
+    ("workbench-faker-*.js", 560_000),  # Faker, only in the workbench
+    ("site-*.css", 640_000),  # Tabler's and Bootstrap's styles
+    ("*.js", 400_000),
+    ("*.css", 200_000),
+    ("*", 100_000),
 )
 # Strings only Faker and Color.js have, development packages of the workbench.
 DEVELOPMENT_PACKAGES = {"Faker": "@faker-js", "Color.js": "chromatic-adaptation-start"}
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("npx") is None or not (FRONTEND / "node_modules").is_dir(),
-    reason="needs Node.js and the installed npm packages of the dev container",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        shutil.which("npx") is None or not (FRONTEND / "node_modules").is_dir(),
+        reason="needs Node.js and the installed npm packages of the dev container",
+    ),
+    pytest.mark.serial,  # builds the interface, on every core and into the folder other tests read
+]
 
 
 @pytest.fixture(scope="module")
@@ -121,6 +144,54 @@ def test_the_images_build_has_no_workbench_and_no_development_package(
     for path in folder.glob("*.js"):
         text = path.read_text(encoding="utf-8")
         assert [p for p, mark in DEVELOPMENT_PACKAGES.items() if mark in text] == [], path.name
+
+
+def _built_files(folder: Path) -> list[str]:
+    """The files the browser can get: the build without compressed copies and the manifest."""
+    return sorted(
+        path.name
+        for path in folder.iterdir()
+        if path.is_file() and path.suffix not in (".br", ".gz")
+    )
+
+
+@pytest.mark.parametrize("build", BUILDS)
+def test_every_built_file_has_a_hash_in_its_name_and_is_in_the_manifest(
+    built: dict[str, Path], build: str
+) -> None:
+    """UI-10: the browser keeps a hashed file for good; a new build gives it a new name."""
+    folder = built[build]
+    named = {str(entry["file"]) for entry in _manifest(folder).values()}
+    named |= {
+        str(name)
+        for entry in _manifest(folder).values()
+        for kind in ("css", "assets")
+        for name in entry.get(kind, [])  # type: ignore[attr-defined]
+    }
+    hashed = [name for name in _built_files(folder) if name not in UNHASHED]
+    assert [name for name in hashed if not _HASHED.search(name)] == []
+    page = (folder / "index.html").read_text(encoding="utf-8")
+    linked = set(re.findall(r'(?:src|href)="/static/build/vue/([^"]+)"', page))
+    assert linked != set()
+    assert linked - named == set()
+
+
+def _limit(name: str) -> int:
+    return next(limit for pattern, limit in SIZE_LIMITS if fnmatch(name, pattern))
+
+
+@pytest.mark.parametrize("build", BUILDS)
+def test_no_built_file_grows_past_its_limit(built: dict[str, Path], build: str) -> None:
+    """UI-10: a package that lands in the wrong chunk, or a chunk that keeps growing, shows here."""
+    folder = built[build]
+    sizes = {name: (folder / name).stat().st_size for name in _built_files(folder)}
+    assert {name: size for name, size in sizes.items() if size > _limit(name)} == {}
+
+
+def test_the_limits_check_the_largest_files() -> None:
+    assert _limit("editor-AbCd1234.js") == 800_000
+    assert _limit("vendor~app-AbCd1234.js") == 400_000
+    assert _limit("geist-latin-AbCd1234.woff2") == 100_000
 
 
 # aquarium:begin block installable-app

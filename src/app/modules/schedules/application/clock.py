@@ -5,8 +5,8 @@
 - Times missed while the program was down run once: the next time is counted from now.
 - Before it queues, the clock reads the command line again against the catalog of this version
   and checks that the owner may still run it; otherwise it logs why and runs nothing.
-- When a run ended badly, the clock reports it once (`schedule_failed`), which notifies when the
-  `notifications` block is kept.
+- When a run ended badly, the clock reports it once (`schedule_failed`), which notifies when
+  `notifications.events` names it (UI-16).
 """
 
 import logging

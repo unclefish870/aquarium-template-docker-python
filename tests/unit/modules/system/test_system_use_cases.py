@@ -10,12 +10,17 @@ from typing import Any
 import pytest
 
 from app.kernel.changes import Change
-from app.kernel.errors import ChangedMeanwhileError, NotAllowedError, SettingsError
+from app.kernel.errors import (
+    AdapterError,
+    ChangedMeanwhileError,
+    NotAllowedError,
+    SettingsError,
+)
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.requester import TERMINAL, Requester
-from app.kernel.settings import ExternalPath, LogSettings, Source, UiSettings
+from app.kernel.settings import ExternalPath, LogSettings, Source
 from app.modules.system import (
     ActivityList,
     CheckHealth,
@@ -29,6 +34,10 @@ from app.modules.system import (
     SettingEntry,
     ShowActivity,
     ShowStatus,
+    SystemProfile,
+    ToolDirectory,
+    ToolEntry,
+    ToolState,
     VolumeStatus,
 )
 from conftest import settings_with
@@ -65,7 +74,7 @@ SERVER = FakeServer()
 
 def test_show_status_collects_program_settings_and_volumes() -> None:
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("de", "system"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "de")
     volumes = FakeVolumes({Path("/config"): 1234}, writable={Path("/config")})
     report = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
@@ -103,7 +112,7 @@ def test_show_status_lists_the_external_paths_after_the_volumes() -> None:
         "archive": ExternalPath(Path("/mnt/archive"), read_only=True, purpose="old scans"),
     }
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"), external)
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("en", "system"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
     volumes = FakeVolumes(
         {Path("/mnt/photos"): 500, Path("/mnt/archive"): 700},
         writable={Path("/mnt/photos"), Path("/mnt/archive")},
@@ -115,6 +124,33 @@ def test_show_status_lists_the_external_paths_after_the_volumes() -> None:
         # The mount allows writing, but the setting forbids it.
         VolumeStatus("archive", Path("/mnt/archive"), 700, writable=False),
     )
+
+
+def test_show_status_shows_the_tool_directory_the_start_recorded() -> None:
+    """DAT-07: the record is read at each call; one that cannot be read leaves the rest."""
+    paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
+    program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
+    volumes = FakeVolumes({}, writable=set())
+    system = SystemProfile("aarch64", 4, None, None, "3.14.8", "6.0", "2.5", "")
+    tool = ToolEntry("exiftool", Path("/opt/tools/exiftool/exiftool"), ToolState.OK, "13.25", "ab")
+    records: list[ToolDirectory | None] = [None, ToolDirectory(system, (tool,))]
+
+    def directory() -> ToolDirectory | None:
+        if not records:
+            raise AdapterError("documents_damaged", file="program.tinydb")
+        return records.pop(0)
+
+    show = ShowStatus(
+        program, lambda: settings, paths, volumes, SERVER, directory=directory, **_history()
+    )
+    assert (show().system, show().tools) == (None, (tool,))
+    records.append(ToolDirectory(system, (tool,)))
+    assert show().system == system
+    unreadable = show()
+    assert (unreadable.system, unreadable.tools, unreadable.program) == (None, (), "myprog")
+    without = ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())()
+    assert (without.system, without.tools) == (None, ())
 
 
 class _Connection:
@@ -129,7 +165,7 @@ class _Connection:
 
 def test_show_status_probes_each_connection_once() -> None:
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("en", "system"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
     mail = _Connection(ConnectionStatus("mail", "smtp:25", True, reachable=True, seconds=0.01))
     queue = _Connection(ConnectionStatus("queue", None, False, reachable=None, seconds=None))
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
@@ -173,7 +209,7 @@ def test_the_status_sums_up_the_last_day() -> None:
         return (JobHour(eleven, finished=4, failed=1),)
 
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), UiSettings("en", "system"))
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
     day = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
         lambda: settings,

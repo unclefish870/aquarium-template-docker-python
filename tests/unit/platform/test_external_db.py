@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 import stamina
 from sqlalchemy import Engine, StaticPool, create_engine, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 
-from app.kernel.errors import AdapterError, ConfigError
+from app.kernel.errors import AdapterError, ConfigError, RefusedError
 from app.kernel.settings import ExternalDbSettings
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform.config_files import ConfigFiles
@@ -20,6 +20,7 @@ from app.platform.external_db.connection import (
     ExternalDatabase,
     ExternalDatabaseMissingError,
     ExternalDatabaseUnavailableError,
+    refusal,
 )
 from app.platform.external_db.health import ExternalDatabaseProbe
 from app.platform.external_db.migration import ExternalMigrations
@@ -105,6 +106,46 @@ def test_a_refused_statement_names_only_its_kind(memory: ExternalDatabase) -> No
     assert raised.value.__cause__ is None
     assert raised.value.__suppress_context__
     assert "missing_secret_value" not in "".join(traceback.format_exception(raised.value))
+
+
+class _DriverError(Exception):
+    """A driver's error with its SQLSTATE, as psycopg raises one."""
+
+    def __init__(self, sqlstate: str | None) -> None:
+        super().__init__("a server message that may quote a value")
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "temporary"),
+    [
+        ("08006", True),  # connection failure
+        ("40001", True),  # serialization failure
+        ("40P01", True),  # deadlock
+        ("53100", True),  # disk full
+        ("55P03", True),  # lock not available
+        ("57014", True),  # statement timeout
+        ("57P01", True),  # administrator shutdown
+        ("58030", True),  # I/O error
+        (None, True),  # another driver, without a SQLSTATE
+        ("42P01", False),  # table does not exist
+        ("42501", False),  # permission denied
+        ("22P02", False),  # invalid text representation
+        ("23505", False),  # unique violation
+        ("55000", False),  # object not in the required state
+    ],
+)
+def test_a_refusal_is_temporary_only_when_a_later_attempt_may_pass(
+    sqlstate: str | None, *, temporary: bool
+) -> None:
+    error = refusal(DBAPIError("SELECT 1", {}, _DriverError(sqlstate)), "key", database="db")
+    assert error.temporary is temporary
+    assert isinstance(error, RefusedError) is not temporary
+    assert (error.message_key, error.params) == (
+        "key",
+        {"database": "db", "detail": "_DriverError"},
+    )
+    assert error.exit_code == 4
 
 
 def test_the_check_measures_the_answer(memory: ExternalDatabase) -> None:

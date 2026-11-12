@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The form of the settings definition config/settings/settings.xml and of an exported settings document
-     (FMT-07, FMT-10). The same in every Aquarium variant; a change that old documents do not fit gets a new
-     namespace version. The gate and the image build check the definition against it, the program every document
-     it imports. -->
+<!-- The form of the settings definition config/settings/settings.xml (FMT-07, FMT-10). The same in every Aquarium
+     variant; a change that old definitions do not fit gets a new namespace version. The gate and the image build
+     check the definition against it. Exported settings are JSON documents, not XML (settings_document.py). -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            xmlns:s="urn:aquarium:settings:1"
            targetNamespace="urn:aquarium:settings:1"
@@ -170,35 +169,6 @@
     <xs:unique name="one-group-per-name">
       <xs:selector xpath="s:group"/>
       <xs:field xpath="@name"/>
-    </xs:unique>
-  </xs:element>
-
-  <!-- `export setting`: the values in effect, by scope and subject; `import setting` reads it back. -->
-  <xs:element name="export">
-    <xs:complexType>
-      <xs:sequence>
-        <xs:element name="value" minOccurs="0" maxOccurs="unbounded">
-          <xs:complexType>
-            <xs:simpleContent>
-              <xs:extension base="xs:string">
-                <xs:attribute name="scope" type="s:scope" use="required"/>
-                <!-- Empty for scope system, the role for role, the account name for user. -->
-                <xs:attribute name="subject" type="xs:string" default=""/>
-                <xs:attribute name="key" type="s:key" use="required"/>
-              </xs:extension>
-            </xs:simpleContent>
-          </xs:complexType>
-        </xs:element>
-      </xs:sequence>
-      <xs:attribute name="program" type="xs:string" use="required"/>
-      <xs:attribute name="version" type="xs:string" use="required"/>
-      <xs:attribute name="created" type="xs:dateTime" use="required"/>
-    </xs:complexType>
-    <xs:unique name="one-value-per-key">
-      <xs:selector xpath="s:value"/>
-      <xs:field xpath="@scope"/>
-      <xs:field xpath="@subject"/>
-      <xs:field xpath="@key"/>
     </xs:unique>
   </xs:element>
 </xs:schema>

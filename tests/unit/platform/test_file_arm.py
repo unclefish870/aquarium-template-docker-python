@@ -16,7 +16,8 @@ from boltons.fileutils import atomic_save  # type: ignore[import-untyped]
 from app.kernel.errors import AdapterError, PathNotAllowedError
 from app.kernel.files import FileExistsAlreadyError, FileMissingError
 from app.platform import safe_walk
-from app.platform.file_arm.area import LocalArea
+from app.platform.file_arm import StaleParts, remove_parts
+from app.platform.file_arm.area import PART_SECONDS, LocalArea, is_part, part_name
 
 
 @pytest.fixture
@@ -281,6 +282,7 @@ def test_a_large_write_leaves_the_reserve_free(root: Path) -> None:
     with pytest.raises(AdapterError) as raised:
         area.write("large", b"x" * (1 << 20))
     assert raised.value.message_key == "data_volume_full"
+    assert str(raised.value.params["needed"]).endswith(" TB")  # sizes for people, never raw bytes
     assert not (root / "large").exists()
 
 
@@ -322,3 +324,110 @@ def test_a_passing_error_of_a_share_is_tried_again_and_a_final_one_is_not(
         with pytest.raises(FileMissingError):
             area.info("missing")
         assert len(calls) == 1  # not found is final: never tried again
+
+
+NOW = 1_800_000_000.0
+OLD = PART_SECONDS + 60
+
+
+def _aged(path: Path, age: float, content: bytes = b"half") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    os.utime(path, (NOW - age, NOW - age))
+    return path
+
+
+def test_only_the_arms_own_part_names_are_part_files() -> None:
+    assert is_part(".report.csv.0a1b2c3d.part")
+    assert is_part(part_name("report.csv"))
+    assert not is_part(".report.csv.part")  # no random digits: another program's download
+    assert not is_part(".report.csv.0a1b2c3.part")  # seven digits
+    assert not is_part(".report.csv.0A1B2C3D.part")  # the arm writes lower case
+    assert not is_part(".report.csv.0a1b2c3g.part")  # no hexadecimal digit
+    assert not is_part("report.csv.0a1b2c3d.part")  # not hidden
+    assert not is_part(".0a1b2c3d.part")  # no name of a target
+    assert not is_part(".report.csv.0a1b2c3d.part.txt")
+
+
+def test_a_write_that_is_cut_off_leaves_a_file_the_clean_up_knows(
+    area: LocalArea, root: Path
+) -> None:
+    """DAT-17: the name the clean-up looks for is the one a write really uses."""
+    seen: list[str] = []
+
+    def pieces() -> Iterator[bytes]:
+        yield b"half"
+        seen.extend(path.name for path in (root / "files").iterdir())
+
+    area.write("files/report.csv", pieces())
+    assert len(seen) == 1
+    assert is_part(seen[0])
+
+
+def test_old_part_files_go_and_everything_else_stays(area: LocalArea, root: Path) -> None:
+    """DAT-17: the clean-up removes from the working data its own part files only."""
+    gone = [
+        _aged(root / "files" / ".report.csv.0a1b2c3d.part", OLD),
+        _aged(root / "files" / "2026" / "deep" / ".movie.mkv.ffffffff.part", OLD * 30),
+        _aged(root / ".top.txt.00000000.part", OLD),
+    ]
+    stays = [
+        _aged(root / "files" / ".report.csv.1a1b2c3d.part", PART_SECONDS - 60),  # may still run
+        _aged(root / "files" / ".report.csv.part", OLD),  # same pattern without the digits
+        _aged(root / "files" / ".download.crdownload.part", OLD),
+        _aged(root / "files" / "report.csv.0a1b2c3d.part", OLD),  # not hidden
+        _aged(root / "files" / "report.csv", OLD * 365),  # working data, however old
+        _aged(root / "files" / ".hidden", OLD),
+        _aged(root / "folder" / ".named.like.0a1b2c3d.part" / "inside.txt", OLD),  # a folder
+    ]
+    assert area.remove_parts(NOW - PART_SECONDS) == len(gone)
+    assert [path.exists() for path in gone] == [False] * len(gone)
+    assert [path.exists() for path in stays] == [True] * len(stays)
+    assert area.remove_parts(NOW - PART_SECONDS) == 0
+
+
+def test_the_clean_up_of_part_files_follows_no_link(
+    area: LocalArea, root: Path, outside: Path
+) -> None:
+    beyond = _aged(outside / ".secret.txt.0a1b2c3d.part", OLD)
+    (root / "linked").symlink_to(outside, target_is_directory=True)
+    (root / ".link.txt.0a1b2c3d.part").symlink_to(beyond)
+    assert area.remove_parts(NOW - PART_SECONDS) == 0
+    assert beyond.exists()
+    assert (root / ".link.txt.0a1b2c3d.part").is_symlink()
+
+
+def test_a_read_only_area_and_an_area_inside_another_keep_their_part_files(root: Path) -> None:
+    inner = root / "photos"
+    in_data = _aged(root / "files" / ".a.txt.0a1b2c3d.part", OLD)
+    in_photos = _aged(inner / "album" / ".b.jpg.0a1b2c3d.part", OLD)
+    areas = {
+        root: LocalArea("data", root, own=True, writable=True),
+        inner: LocalArea("external:photos", inner, own=False, writable=False),
+    }
+    assert remove_parts(areas, NOW) == 1
+    assert not in_data.exists()
+    assert in_photos.exists()  # read-only, and never reached through the data volume
+    areas[inner] = LocalArea("external:photos", inner, own=False, writable=True)
+    assert remove_parts(areas, NOW) == 1  # a writable external path is cleaned as its own area
+    assert not in_photos.exists()
+
+
+def test_an_area_that_is_away_costs_the_clean_up_nothing(tmp_path: Path) -> None:
+    away = LocalArea("external:nas", tmp_path / "gone", own=False, writable=True)
+    assert away.remove_parts(NOW) == 0
+
+
+def test_the_part_files_are_looked_for_at_the_first_call_and_then_once_a_day(
+    area: LocalArea, root: Path
+) -> None:
+    timer = [1000.0]
+    stale = StaleParts({root: area}, clock=lambda: NOW, timer=lambda: timer[0])
+    _aged(root / ".a.txt.0a1b2c3d.part", OLD)
+    assert stale() == 1
+    later = _aged(root / ".b.txt.0a1b2c3d.part", OLD)
+    timer[0] += PART_SECONDS - 1
+    assert stale() == 0
+    assert later.exists()
+    timer[0] += 1
+    assert stale() == 1

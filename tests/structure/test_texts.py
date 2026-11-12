@@ -60,9 +60,7 @@ def _catalog_keys() -> Iterator[str]:
     for command in COMMANDS:
         yield f"command.{command.key}.summary"
         yield f"command.{command.key}.description"
-        yield from (
-            f"command.{command.key}.arguments.{argument.name}" for argument in command.arguments
-        )
+        yield from (command.argument_text(argument) for argument in command.arguments)
         yield from (
             f"secret.{argument.name}"
             for argument in command.arguments

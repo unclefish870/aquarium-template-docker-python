@@ -1,0 +1,80 @@
+# Blocked tools (STK-07): tools that cause a real problem, each with the reason and what the package uses instead.
+# A structural test checks what the program uses directly against this list (tests/structure/test_blocked_tools.py).
+#
+# reason   a row of the table in STK-07
+# instead  the tool of the package, or why the tool is out
+# python   modules as the code imports them, in src/, scripts/ and tests/
+# npm      packages in frontend/package.json; "@scope/*" covers every package of a scope
+# imports  beginnings of import paths in the interface's sources: parts of a package that is otherwise allowed
+# text     attributes and names in the interface's sources and in the Django templates
+
+[[blocked]]
+reason = "styling or components twice"
+instead = "Tabler and its Bootstrap through Sass (UI-06), BootstrapVueNext for components (UI-07), Lucide for icons"
+npm = [
+    "bulma", "tailwindcss", "@tailwindcss/*", "@picocss/pico", "element-plus", "naive-ui", "vuetify", "quasar",
+    "primevue", "@primevue/*", "@oruga-ui/*", "buefy", "@headlessui/*", "@shoelace-style/*", "@awesome.me/webawesome",
+    "bootstrap", "@popperjs/core", "@tabler/icons", "@tabler/icons-vue", "@tabler/icons-webfont",
+    "@fortawesome/*", "font-awesome", "bootstrap-icons",
+]
+imports = [
+    "@popperjs/core", "bootstrap", "@tabler/core/dist/js", "@tabler/core/js", "@tabler/core/dist/css/tabler-vendors",
+    "@tabler/core/dist/css/tabler-flags", "@tabler/core/dist/css/tabler-payments",
+    "@tabler/core/dist/css/tabler-socials", "@tabler/core/dist/css/tabler-themes",
+    "@tabler/core/dist/css/tabler-props", "@tabler/core/dist/css/tabler-marketing", "@tabler/core/scss/tabler-vendors",
+    "@tabler/core/scss/tabler-flags", "@tabler/core/scss/tabler-payments", "@tabler/core/scss/tabler-socials",
+    "@tabler/core/scss/tabler-themes", "@tabler/core/scss/tabler-props", "@tabler/core/scss/tabler-marketing",
+]
+text = [
+    # Bootstrap's JavaScript: BootstrapVueNext opens, closes and toggles instead
+    "data-bs-toggle", "data-bs-dismiss", "data-bs-target", "data-bs-ride", "data-bs-slide", "data-bs-spy",
+    "data-bs-trigger", "data-bs-placement", "data-bs-content", "data-bs-backdrop", "data-bs-keyboard",
+    "data-bs-parent", "data-bs-auto-close", "data-bs-offset", "data-bs-scroll",
+    # Tabler's theme switches: the theme is ui.json (UI-11)
+    "data-bs-theme-primary", "data-bs-theme-base", "data-bs-theme-radius", "data-bs-theme-font",
+]
+
+[[blocked]]
+reason = "data, API or forms twice"
+instead = "the generated client on `fetch`, Pinia Colada, `useForm` with Zod, the i18n JSON files (UI-08, UI-15, UI-18)"
+npm = [
+    "axios", "ky", "vue-i18n", "pinia-plugin-persistedstate", "@formkit/vue", "@formkit/core", "vee-validate",
+    "@vee-validate/*", "@inertiajs/*", "openapi-typescript",
+]
+python = ["ninja", "rest_framework"]
+
+[[blocked]]
+reason = "interface twice"
+instead = "ECharts, BootstrapVueNext's toasts and dialogs, VueUse, the blocks `sortable` and `dashboard` (STK-02)"
+npm = [
+    "chart.js", "vue-chartjs", "apexcharts", "vue3-apexcharts", "@unovis/*", "vue-sonner", "vue-toastification",
+    "notivue", "sweetalert2", "hotkeys-js", "vue-draggable-plus", "grid-layout-plus",
+]
+
+[[blocked]]
+reason = "jobs or schedules twice"
+instead = "the jobs and schedules of the program, with Django's tasks on the same queue (DAT-10, DAT-16)"
+python = [
+    "celery", "huey", "django_q", "rq", "django_rq", "dramatiq", "apscheduler", "schedule", "django_tasks",
+    "django_tasks_db",
+]
+
+[[blocked]]
+reason = "server twice"
+instead = "Django under Granian (UI-02)"
+python = ["waitress", "gunicorn", "uvicorn", "flask", "fastapi"]
+
+[[blocked]]
+reason = "security or architecture"
+instead = "one process group without a second server, Django's own CSP and sign-in, explicit imports, the server as the place for program data (UI-02, SEC-08, SEC-09, UI-09, DAT-01)"
+python = [
+    "redis", "valkey", "channels", "cent", "corsheaders", "csp", "allauth", "two_factor", "unfold", "jazzmin",
+    "django_lifecycle",
+]
+npm = ["centrifuge", "unplugin-auto-import", "unplugin-vue-components", "dexie", "idb", "idb-keyval", "localforage"]
+text = ["indexedDB"]
+
+[[blocked]]
+reason = "license"
+instead = "AGPL-3.0 (LIC-02)"
+npm = ["shepherd.js", "vue-shepherd"]

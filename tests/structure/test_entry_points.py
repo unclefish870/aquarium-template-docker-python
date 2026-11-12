@@ -25,6 +25,7 @@ ROUTES = {
     ("metrics", "views.metrics"),
     ("llms", "views.llms"),
     ("icon", "public_files.icon"),
+    ("icon_alert", "public_files.icon_alert"),
     ("app_manifest", "public_files.app_manifest"),  # aquarium:block installable-app
     ("app_icon", "public_files.app_icon"),  # aquarium:block installable-app
     ("index", "views.index"),
@@ -340,6 +341,7 @@ WEB_PARTS = {
     "transfer",
     "connections",
     "accounts_exist",
+    "tidy_exports",
 }
 _PARTS_HINT = "use case plus catalog command, never a part handed to the web (ARC-13)"
 

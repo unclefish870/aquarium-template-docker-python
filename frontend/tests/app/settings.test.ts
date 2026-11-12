@@ -169,7 +169,7 @@ describe("the settings page", () => {
   it("imports a document after a dry run that shows every change", async () => {
     const preview: SettingsImport = {
       schema_version: 1,
-      file: "/data/exports/nas.xml",
+      file: "/data/exports/nas.json",
       values: 2,
       changes: [
         {
@@ -194,7 +194,7 @@ describe("the settings page", () => {
       }),
     );
     const { wrapper } = await mountApp("/admin/settings");
-    await wrapper.find("input.code-input").setValue("nas.xml");
+    await wrapper.find("input.code-input").setValue("nas.json");
     await (wrapper.find("input.code-input").element as HTMLInputElement).form?.dispatchEvent(
       new Event("submit"),
     );
@@ -207,9 +207,58 @@ describe("the settings page", () => {
     (await dialogButton("Import")).click();
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls).toEqual([
-      { name: "nas.xml", dry_run: true },
-      { name: "nas.xml", confirm: true },
+      { name: "nas.json", dry_run: true },
+      { name: "nas.json", confirm: true },
     ]);
+  });
+
+  it("exports the document and hands it to the browser's download", async () => {
+    server.use(
+      http.post("/api/v1/export/setting", () =>
+        HttpResponse.json({
+          schema_version: 1,
+          file: "/data/exports/settings-1.json",
+          name: "settings-1.json",
+          values: 9,
+          written: true,
+          waiting: false,
+        }),
+      ),
+    );
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this.getAttribute("href") ?? "");
+    });
+    const { wrapper } = await mountApp("/admin/settings");
+    const button = wrapper.findAll("button").find((one) => one.text() === "Export");
+    await button?.trigger("click");
+    await vi.waitFor(() => expect(clicked).toEqual(["/api/v1/downloads/setting/settings-1.json"]));
+    click.mockRestore();
+  });
+
+  it("imports an uploaded document from the name it was stored under", async () => {
+    const calls: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/import/setting", async ({ request }) => {
+        calls.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({
+          schema_version: 1,
+          file: "/data/exports/nas-2.json",
+          values: 0,
+          changes: [],
+          skipped: [],
+          changed: false,
+        });
+      }),
+    );
+    const { wrapper } = await mountApp("/admin/settings");
+    const zone = wrapper.findComponent({ name: "UploadZone" });
+    expect(zone.props("purpose")).toBe("setting");
+    zone.vm.$emit("done", { setting: "nas-2.json" }, "1", new File([], "nas.json"));
+    await vi.waitFor(() => expect(calls).toEqual([{ name: "nas-2.json", dry_run: true }]));
+    (await dialogButton("Cancel")).click();
   });
 
   it("is for administrators only", async () => {

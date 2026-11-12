@@ -16,13 +16,13 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [review.md](review.md) | REV | REV-01–REV-05 | at every milestone check and in the closing milestone |
 | [architecture.md](architecture.md) | ARC | ARC-01–ARC-14 | when writing the plan (module cut) and throughout the build |
 | [blocks.md](blocks.md) | BLK | BLK-01–BLK-05 | for the start round, discovery, the plan and the setup step |
-| [cli.md](cli.md) | CLI | CLI-01–CLI-11 | whenever a command is planned, added or changed |
+| [cli.md](cli.md) | CLI | CLI-01–CLI-12 | whenever a command is planned, added or changed |
 | [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change |
 | [interfaces.md](interfaces.md) | UI | UI-01–UI-19 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
 | [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, the settings definition, a stored setting or an export is created or changed |
 | [persistence.md](persistence.md) | DAT | DAT-01–DAT-18 | when the program stores or processes data |
-| [backup.md](backup.md) | BAK | BAK-01–BAK-09 | when the `backup` block is kept (the default) and for the mandatory item `backup` |
-| [quality.md](quality.md) | QUA | QUA-01–QUA-15 | throughout the build and at every milestone check |
+| [backup.md](backup.md) | BAK | BAK-01–BAK-09 | whenever backup or restore is touched, and for the mandatory item `backup` |
+| [quality.md](quality.md) | QUA | QUA-01–QUA-16 | throughout the build and at every milestone check |
 | [logging.md](logging.md) | LOG | LOG-01–LOG-14 | throughout the build |
 | [security.md](security.md) | SEC | SEC-01–SEC-13 | throughout the build and for every security gate |
 | [container.md](container.md) | CTR | CTR-01–CTR-16 | for the setup step, the build infrastructure and every release |
@@ -30,7 +30,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 291 rules in 24 files.
+Total: 293 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -226,6 +226,7 @@ Total: 291 rules in 24 files.
 | CLI-09 | Interactive shell |
 | CLI-10 | Creating project-specific commands |
 | CLI-11 | Discovery chain for AI agents |
+| CLI-12 | The look: a modern Linux CLI with DOS flavour |
 
 ## MCP server (MCP) – [mcp.md](mcp.md)
 
@@ -257,7 +258,7 @@ Total: 291 rules in 24 files.
 | UI-13 | Status page in every program |
 | UI-14 | Accessibility: baseline always, WCAG 2.2 AA on request |
 | UI-15 | All user-visible text from i18n JSON; UI languages are mandatory |
-| UI-16 | Notifications: optional block, service provided by the user |
+| UI-16 | Notifications: Apprise in the base, service provided by the user |
 | UI-17 | `/llms.txt` for every program |
 | UI-18 | HTTP API generated from the catalog |
 | UI-19 | Uploads and downloads only through `transfer` |
@@ -273,7 +274,7 @@ Total: 291 rules in 24 files.
 | FMT-05 | YAML |
 | FMT-06 | JSON |
 | FMT-07 | User settings: XML definition, values in the database |
-| FMT-08 | CSV dumps |
+| FMT-08 | CSV for exports and seeds |
 | FMT-09 | Validation on load |
 | FMT-10 | Settings are changed through the program only |
 | FMT-11 | Value precedence |
@@ -290,7 +291,7 @@ Total: 291 rules in 24 files.
 | DAT-03 | Reference data and user data are separate |
 | DAT-04 | Migrations: Django's, backup first, automatic at start |
 | DAT-05 | Program data lives on the local `/config` volume |
-| DAT-06 | Dumps |
+| DAT-06 | Every list exports as CSV |
 | DAT-07 | TinyDB for document-like program information, with one writer |
 | DAT-08 | Stream data that grows with the input |
 | DAT-09 | Seeds as CSV; the reference database is a build artifact |
@@ -337,6 +338,7 @@ Total: 291 rules in 24 files.
 | QUA-13 | Structural tests |
 | QUA-14 | Quality gates (fast / full) |
 | QUA-15 | Refactoring: behaviour-preserving, in small steps, separate commits |
+| QUA-16 | Unused code, dependencies, spelling and import rules |
 
 ## Logging (LOG) – [logging.md](logging.md)
 
@@ -387,7 +389,7 @@ Total: 291 rules in 24 files.
 | CTR-06 | Multi-arch images |
 | CTR-07 | No writes to the program directory; read-only file system |
 | CTR-08 | Bundled tzdata, identical time zones, `TZ` |
-| CTR-09 | GPU support on Debian |
+| CTR-09 | CPU only; no GPU support |
 | CTR-10 | The program container runs `serve` with a `HEALTHCHECK`; ldd gate |
 | CTR-11 | Development environment in the container |
 | CTR-12 | Deployment targets and their templates |

@@ -9,7 +9,6 @@ import hmac
 import ipaddress
 import math
 import secrets
-import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -52,11 +51,6 @@ DEV_SERVER_POLICY: dict[str, tuple[str, ...]] = {
 MIN_SECRET_KEY = 32
 # The one-time code: letters and digits that cannot be mistaken for each other.
 _CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-
-
-def policy_header(policy: dict[str, tuple[str, ...]] = CONTENT_SECURITY_POLICY) -> str:
-    """Returns the policy as the value of a `Content-Security-Policy` header."""
-    return "; ".join(f"{name} {' '.join(values)}" for name, values in policy.items())
 
 
 def allowed_hosts(text: str) -> frozenset[str]:
@@ -225,33 +219,6 @@ class ThrottleStore(Protocol):
     def forget(self, before: float) -> None:
         """Removes the entries whose last failure and wait both lie before `before`."""
         ...
-
-
-class MemoryThrottleStore:
-    """The throttle's state in memory, for tests; the program keeps it in its database."""
-
-    def __init__(self) -> None:
-        self._entries: dict[str, Failures] = {}
-        self._lock = threading.Lock()
-
-    def change[T](
-        self, address: str, change: Callable[[Failures | None], tuple[Failures | None, T]]
-    ) -> T:
-        """Changes one entry under a lock."""
-        with self._lock:
-            entry, result = change(self._entries.get(address))
-            if entry is None:
-                self._entries.pop(address, None)
-            else:
-                self._entries[address] = entry
-            return result
-
-    def forget(self, before: float) -> None:
-        """Removes old entries."""
-        with self._lock:
-            for address, entry in list(self._entries.items()):
-                if max(entry.last, entry.until, entry.checking) < before:
-                    del self._entries[address]
 
 
 class LoginThrottle:

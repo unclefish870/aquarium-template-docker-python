@@ -86,7 +86,8 @@ postgres_tests() {  # the suite's PostgreSQL tests, none skipped
   output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
     -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@db/postgres" \
     -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 -w /app "$(docker compose -f compose.dev.yaml config --images dev)" \
-    pytest -q -p no:randomly -p no:cacheprovider tests/integration/test_external_db_backup.py 2>&1) || {
+    pytest -q -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,db \
+    tests/integration/test_external_db_backup.py tests/browser/test_external_db_restore.py 2>&1) || {
     echo "$output"
     return 1
   }

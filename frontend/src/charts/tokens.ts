@@ -1,4 +1,4 @@
-// The tokens of ui.json for the charts (block charts, UI-11): ECharts draws into a canvas, which no stylesheet
+// The tokens of ui.json for the charts (UI-11): ECharts draws into a canvas, which no stylesheet
 // reaches, so the colours and fonts come from the custom properties of the page (src/styles/_properties.scss) and are
 // read again when the theme changes, on <html> or on the device. Series take the palette's colours in order. The
 // base of every chart: aria with its description and decal patterns on (UI-14), tooltips drawn into the canvas
@@ -38,7 +38,7 @@ const NAMES: Readonly<Record<Exclude<keyof ChartTokens, "palette">, string>> = {
 };
 
 /** The tokens as the page shows them now. */
-export function readTokens(root: HTMLElement = document.documentElement): ChartTokens {
+function readTokens(root: HTMLElement = document.documentElement): ChartTokens {
   const style = getComputedStyle(root);
   const entries = Object.entries(NAMES).map(([key, name]) => [
     key,
@@ -68,7 +68,7 @@ export function useChartTokens(): ComputedRef<ChartTokens> {
   });
 }
 
-/** The part of every chart's option that comes from the tokens and the rules of the block. */
+/** The part of every chart's option that comes from the tokens and the rules for charts (UI-14). */
 export function baseOption(tokens: ChartTokens, still: boolean): EChartsOption {
   const axis = {
     axisLine: { lineStyle: { color: tokens.control } },

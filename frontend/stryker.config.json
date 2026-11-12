@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": { "configFile": "vite.config.ts" },
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/*.d.ts",
+    "!src/**/main.ts",
+    "!src/api/generated.ts",
+    "!src/workbench/**"
+  ],
+  "coverageAnalysis": "perTest",
+  "disableTypeChecks": false,
+  "tempDirName": ".stryker-tmp",
+  "reporters": ["clear-text", "html"],
+  "clearTextReporter": { "allowColor": false, "reportTests": false },
+  "htmlReporter": { "fileName": "reports/mutation/index.html" },
+  "thresholds": { "high": 90, "low": 80, "break": 80 }
+}

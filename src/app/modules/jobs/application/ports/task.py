@@ -36,6 +36,24 @@ class Task(Protocol):
         ...
 
 
+class JobStart(Protocol):
+    """What must hold before a job of a task starts, for example that its external program is there.
+
+    bootstrap.py hands it to `SubmitJob` and `RunItems` by the task's name: the task itself never
+    knows what stands behind its ports (SEC-02). It runs when the job is queued, so that no job
+    waits for a start that cannot work, and again in the job process before the first item, also
+    for `resume job`, `retry job` and a run of a schedule.
+    """
+
+    def __call__(self) -> None:
+        """Checks it.
+
+        Raises:
+            AppError: It does not hold; no job is queued, and a queued job fails with this error.
+        """
+        ...
+
+
 class JobEnding(Protocol):
     """What a task does once every item of a job is through, for example a record of the run.
 

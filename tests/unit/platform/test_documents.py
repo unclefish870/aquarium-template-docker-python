@@ -103,7 +103,9 @@ def test_a_writer_needs_its_lock_folder(tmp_path: Path) -> None:
 
 # The modules that may write the program's documents (DAT-07): only one way, the start, a migration
 # or an administrator's command through the queue. A project adds that one module here.
-WRITERS: frozenset[str] = frozenset()
+WRITERS: frozenset[str] = frozenset(
+    {"app/modules/system/adapters/tinydb_tool_directory.py"}  # the start: the tool directory
+)
 
 
 def test_only_the_one_writer_opens_the_documents_for_writing() -> None:

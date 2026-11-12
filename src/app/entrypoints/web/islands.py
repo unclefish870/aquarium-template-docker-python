@@ -20,7 +20,14 @@ from django.views.decorators.http import require_safe
 from app.catalog.model import MAX_INTEGER
 from app.entrypoints.web.openapi import SIGN_OUT_REASONS
 from app.entrypoints.web.settings import PASSWORD_MINIMUM
-from app.entrypoints.web.sign_in import APP, backups, next_page, other_keys
+from app.entrypoints.web.sign_in import (
+    APP,
+    backups,
+    next_page,
+    other_keys,
+    previews,
+    without_database,
+)
 from app.entrypoints.web.wsgi import site
 
 # The texts an island may show: every key below these prefixes (a structural test checks the
@@ -79,18 +86,21 @@ def setup(request: HttpRequest) -> HttpResponseBase:
 
     With the one-time code first the code, then name and password. When backups lie in
     /data/backups, it offers to restore one instead (BAK-04), with the fingerprint of each one
-    that another key signed, to confirm (BAK-03); `?job=` follows a restore that runs, after a
-    reload too.
+    that another key signed, to confirm (BAK-03), and names each one of which only /config can
+    come back, because it holds an external database and none is set up here; `?job=` follows a
+    restore that runs, after a reload too.
     """
     web = site(request)
     if web.parts.accounts_exist():
         return redirect("login")
     job = request.GET.get("job", "")
     names = [backup.name for backup in backups(web)]
+    shown = previews(web, names)
     start = {
         "mode": web.app.settings.web.password_setup,
         "backups": names,
-        "other_keys": other_keys(web, names) if names else {},
+        "other_keys": other_keys(shown),
+        "without_database": without_database(shown),
         "minimum": PASSWORD_MINIMUM,
         "job": int(job) if job.isdecimal() and int(job) <= MAX_INTEGER else None,
     }

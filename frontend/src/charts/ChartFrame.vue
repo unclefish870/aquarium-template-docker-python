@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One chart (block charts, STK-02): a figure with its caption, the chart on the tokens of ui.json, and its data as a
+// One chart (STK-02): a figure with its caption, the chart on the tokens of ui.json, and its data as a
 // table, which a button shows (UI-14): screen readers and keyboards get the same numbers as the eyes, and ECharts adds
 // its own description of the chart through aria. A click on a part of the chart is passed on as `select`.
 import { BButton } from "bootstrap-vue-next";
@@ -9,6 +9,9 @@ import { useTexts } from "../app/session";
 import { VChart } from "./echarts";
 import type { Cell } from "./frame";
 import { baseOption, type ChartTokens, useChartTokens, useStill } from "./tokens";
+// Its own styles, wherever it is shown: the workbench draws it without the status page.
+import "./charts.scss";
+import { vScrollable } from "../components/scrolling";
 
 const props = defineProps<{
   title: string;
@@ -92,7 +95,12 @@ function clicked(part: { seriesId?: string; dataIndex: number }): void {
     >
       {{ table ? t("vue.charts.hide_table") : t("vue.charts.show_table") }}
     </BButton>
-    <div v-show="table" :id="`${id}-table`" class="table-responsive chart-table">
+    <div
+      v-show="table"
+      :id="`${id}-table`"
+      v-scrollable
+      class="table-responsive chart-table"
+    >
       <table class="table table-sm">
         <caption class="visually-hidden">
           {{ title }}

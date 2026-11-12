@@ -196,6 +196,11 @@ class TarArchiveStore:
         """The archives that wait on /config for the data volume."""
         return tuple(n for n in self._outbox.waiting() if BackupName.parse(n, self._program))
 
+    def drop_waiting(self, name: str) -> None:
+        """Removes an archive that waits on /config, without a call to the data volume."""
+        if name in self.waiting():
+            self._outbox.discard(name)
+
     def receive(self, stream: BinaryIO) -> str:
         """Takes an archive from a stream into the inbox, named after its signed manifest."""
         inbox = self._files.below(INBOX)
@@ -378,7 +383,7 @@ class TarArchiveStore:
         """Refuses a backup of `size` bytes that does not fit on /config beside the reserve.
 
         Raises:
-            AdapterError: `config_volume_full`, with the bytes needed and free.
+            AdapterError: `config_volume_full`, with the sizes needed and free.
         """
         self._files.ensure_space(size)
 

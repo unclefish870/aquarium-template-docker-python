@@ -12,7 +12,7 @@ import { TEXTS } from "../server";
 const mounted: VueWrapper[] = [];
 
 /** The start values every island gets. */
-export const START: Start = {
+const START: Start = {
   language: "en",
   texts: TEXTS.texts,
   csrf_cookie: "aquarium_csrf",

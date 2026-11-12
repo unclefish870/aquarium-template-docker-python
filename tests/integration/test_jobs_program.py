@@ -162,7 +162,6 @@ def test_stop_and_type_of_unknown_jobs(cli: Cli) -> None:
     assert "There is no job 7." in cli("stop", "job", "7").stderr
 
 
-# aquarium:begin block parallel
 def test_the_worker_processes_of_the_pool_write_the_undo_log(
     cli: Cli, photos: Path, paths: AppPaths
 ) -> None:
@@ -174,6 +173,3 @@ def test_the_worker_processes_of_the_pool_write_the_undo_log(
     with closing(sqlite3.connect(paths.core_db)) as connection:
         changes = connection.execute("SELECT count(*) FROM undo_change").fetchone()[0]
     assert changes == 2
-
-
-# aquarium:end block parallel

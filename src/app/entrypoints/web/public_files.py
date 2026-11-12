@@ -1,6 +1,7 @@
 """Files the browser asks for without a session (UI-05, UI-11).
 
-The program's icon, and with the block `installable-app` the web app manifest and its icons. They
+The program's icon, the same with a red dot, and with the block `installable-app` the web app
+manifest and its icons. They
 hold nothing but the program's name and look, like /health holds nothing but its state: browsers
 fetch the icon and the manifest without the session cookie. Every answer carries an `ETag` and
 `no-cache`: the browser asks again each time and gets a `304` while the file is the same, so a new
@@ -36,6 +37,22 @@ def icon(request: HttpRequest) -> HttpResponseBase:
     """`config/frontend/icon.svg`, the icon of the browser's tab on every page."""
     path = site(request).app.paths.shipped_config / ICON
     return cached_file(request, path.read_bytes(), "image/svg+xml")
+
+
+# The tab's icon once a job of the account failed (frontend/src/app/signals.ts): the program's
+# icon with a dot in the colour of errors in its upper right corner, ringed in white, so that it
+# shows on any picture. Drawn from icon.svg on every call, so that a new icon gets its dot at once.
+ALERT_DOT = '<circle cx="400" cy="112" r="96" fill="{colour}" stroke="#ffffff" stroke-width="24"/>'
+
+
+@require_safe
+def icon_alert(request: HttpRequest) -> HttpResponseBase:
+    """`/icon-alert.svg`: the program's icon with the red dot."""
+    web = site(request)
+    picture = (web.app.paths.shipped_config / ICON).read_text(encoding="utf-8")
+    head, end, tail = picture.rpartition("</svg>")
+    dot = ALERT_DOT.format(colour=web.theme.tokens["color-error"])
+    return cached_file(request, f"{head}{dot}{end}{tail}".encode(), "image/svg+xml")
 
 
 # aquarium:begin block installable-app

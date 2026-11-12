@@ -1,7 +1,7 @@
 # Building blocks (BLK)
 
-What every project keeps, which parts of the template are optional building blocks, and how blocks are removed and
-restored. "Building blocks" are removable parts of the template; "modules" are only the business modules of the
+What every project keeps, which parts of the template are optional building blocks, of which kind each is, and how
+blocks are removed and restored. "Building blocks" are removable parts of the template; "modules" are only the business modules of the
 program (ARC-02). Load this file for the start round, discovery, the plan and the setup step.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
@@ -23,6 +23,10 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
   the error pages with htmx (UI-03), the Vue app with the base of the package (STK-02), the HTTP API generated from the catalog, the
   workbench, accounts and sign-in protection, Playwright,
 - the core database, the job system with queue and schedules, backup, and the MCP server,
+- the reference database (DAT-09), TinyDB for the program's documents with the tool directory (DAT-07), parallel work
+  inside a job (DAT-11), the protection of changed data with originals, undo log and `undo job` (DAT-12),
+  notifications through Apprise (UI-16), the tool runner with one wrapper per external program (SEC-02), upload and
+  download through `transfer` (UI-19), the CSV export of every list (DAT-06), charts and the log view (STK-02),
 - tests on four levels with fakes, and the structural tests (doc drift, parity, documentation languages, blocks, pointer files),
 - all program documents, Dockerfile, Compose files, dev container, CI, release workflow, Dependabot, pre-commit,
 - `AGENTS.md`, the skill and the chat package.
@@ -41,41 +45,45 @@ could no longer rely on anything.
 
 ## BLK-02 Building blocks and what each contains
 
-**Rule.** The template contains these building blocks. The mandatory item `building_blocks` (PLN-05) decides which
-stay; the agent recommends from the confirmed requirements.
+**Rule.** Everything that is not a building block is the base: it comes with every program, is never asked for and
+never removed (BLK-01, STK-02). The building blocks are of two kinds:
 
-| Block | Contains | Keep when |
-| --- | --- | --- |
-| `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | the user chooses encryption |
-| `reference-db` | reference database built from CSV seeds | the program ships reference data |
-| `tinydb` | TinyDB for document-like program information | the program keeps document-like, mostly read program information (DAT-07) |
-| `parallel` | parallel processing inside a job and the benchmark script | parallelism is considered (`data_amount`) |
-| `data-protection` | originals backup, undo log, `undo job` | the program changes, overwrites or deletes data (`data_protection`) |
-| `tool-adapter` | calling an external program through `subprocess` | the program uses an external program |
-| `external-db` | the database arm (DAT-13): SQLAlchemy, Alembic, `psycopg` (LGPL, LIC-02) on Debian's `libpq5`, its revisions, `migrate external`, the second part of the backup, `compose.database.yaml` with PostgreSQL in the profile `postgres`, the e2e test against PostgreSQL | the program keeps working data in an external database (`working_data`); keeping it is the user's decision for the LGPL driver |
-| `example-db` | the example's own table in the external database (`dir checksum-run`) and a reader of a foreign database by reflection, the reference for both (ARC-08) | goes with `example` in the setup step, or with `external-db` |
-| `notifications` | notifications through Apprise | the user wants notifications (`notifications`) |
-| `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in island and in the account | the user chooses two-factor sign-in (`two_factor`) |
-| `charts` | Apache ECharts with vue-echarts, imported per chart type, the canvas renderer and tooltips drawn into it (CSP, SEC-08), theme from `ui.json` in light and dark, `aria` and `decal` on, the data also as a table (UI-14), NOTICE in the license collection, the charts of the status page (UI-13) | the program shows charts |
-| `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | the program has lists the user orders |
-| `dashboard` | an arrangeable dashboard with GridStack in one wrapper component, layout per user | the user arranges tiles |
-| `panes` | resizable panes with splitpanes | screens with list and detail or log and controls side by side |
-| `logview` | log and output view with ansi_up inside TanStack Virtual: colours as classes on the tokens of `ui.json`, never HTML or inline styles, display only; a job's output on its page | the program shows tool or job output |
-| `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colours of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | the user wants the program as an app (`installable_app`) |
-| `api-docs` | the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18) | administrators want the API reference in the browser |
-| `tour` | guided tour with driver.js after setup | the program has a first-run tour |
-| `confetti` | canvas-confetti at the end of long actions the user started | the program has such moments |
-| `feedback` | sounds and speech through native browser APIs, opt-in per user | the program gives audible feedback |
-| `gpu` | GPU runtime as the vendors' Python packages on the Debian base (CTR-09) | `gpu` is answered with yes |
+- **Asked.** A function that does not depend on what the program is for, like a preference. The agent asks for each of
+  them in every planning, through its mandatory item (PLN-05), and the block follows the answer. Only where the
+  confirmed requirements already call for the function is the question left out. An asked block can be added or taken
+  out again at any later time (BLK-05).
+- **By need.** A tool for one particular function of the interface. It is never offered as a question of its own. The
+  agent keeps it when the plan foresees a function that needs it and it fits the interface concept, and lists it with
+  that function under `building_blocks` (PLN-05, BLK-04).
+
+| Block | Contains | Kind | Kept when |
+| --- | --- | --- | --- |
+| `two-factor` | TOTP sign-in with recovery codes, QR code with `segno`, the two-factor step on the sign-in island and in the account | asked | the user chooses two-factor sign-in (`two_factor`) |
+| `backup-encryption` | AES-GCM encryption of backups with `cryptography`, password from a Docker secret | asked | the user chooses encryption (`backup`) |
+| `external-db` | the database arm (DAT-13): SQLAlchemy, Alembic, `psycopg` (LGPL, LIC-02) on Debian's `libpq5`, its revisions, `migrate external`, the second part of the backup, `compose.database.yaml` with PostgreSQL in the profile `postgres`, the e2e test against PostgreSQL | asked | the program keeps working data in an external database (`working_data`); keeping it is the user's decision for the LGPL driver |
+| `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colours of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | asked | the user wants the program as an app (`installable_app`) |
+| `feedback` | tones, speech and notifications of the system through native browser APIs when one of the account's jobs ended, each opt-in per account (`ui.sounds`, `ui.speech`, `ui.notifications`) on the account's page; they follow the signals of the base (STK-02) | asked | the user wants accounts to hear or be notified when their jobs end (`feedback`) |
+| `api-docs` | the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18) | asked | other programs are to reach the program from outside (`external_access`) |
+| `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | by need | the interface has a list whose order the user decides |
+| `dashboard` | `DashboardGrid`: an arrangeable dashboard with GridStack in one wrapper component, by pointer and by keyboard, every step announced; the layout per account as its setting `ui.dashboard` | by need | the interface has a view whose tiles the user arranges |
+| `panes` | `PaneSplit`: resizable panes with splitpanes, the splitters named and moved by keyboard, the sizes kept in the browser, stacked on a narrow screen | by need | the interface has screens with list and detail or log and controls side by side |
+
+`example-db` is no choice: the example's own table in the external database (`dir checksum-run`) and a reader of a
+foreign database by reflection are the reference for both (ARC-08); it goes with `example` in the setup step, or with
+`external-db`.
 
 Every block brings its workbench section and its tests (STK-03). Deployment target templates and AI tool pointer files
 are entries in the same manifest; they are kept or removed by SET-05 and SET-06.
 
 **Why.** Larger programs share most of their needs, but not all of them. Shipping every block ready-made and removing
-the unused ones is faster and more consistent than building each from scratch.
+the unused ones is faster and more consistent than building each from scratch. The two kinds put each decision where
+it can be made: whether sign-in needs a second factor or the program is installed as an app is the user's wish,
+whatever the program does; whether a view needs a dashboard follows from the functions, which the plan knows.
 
 **Rejected alternatives.** "Generate blocks on demand": generated code differs from session to session; shipped blocks
-are tested in the template CI. "Tiers instead of blocks": tiers bundle needs that do not belong together.
+are tested in the template CI. "Tiers instead of blocks": tiers bundle needs that do not belong together. "Ask for
+every block": the user would decide on tools for functions the program may not have. "Derive every block from the
+concept": a wish that no requirement shows, such as tones at the end of a job, would never be offered.
 
 **Applies when.** Planning (choice) and the setup step (pruning).
 
@@ -83,12 +91,13 @@ are tested in the template CI. "Tiers instead of blocks": tiers bundle needs tha
 
 ## BLK-03 `blocks.toml` assigns every file exactly once
 
-**Rule.** `config/build/blocks.toml` is the manifest of all blocks. For each block it lists: files (paths or globs),
-its Python packages (for `pyproject.toml`, runtime and dev group), tests, documentation sections, import-linter
-contracts, its entries in `targets.toml`, its npm packages, its texts (prefixes of the i18n keys), the names core files
-may use only on lines marked for it, the blocks it requires, and whether it is template-only. A structural test assigns
-every file of the repository to exactly one owner: the core, one block, or template-only. `playground/` is outside the
-manifest and untouched by `scripts/prune` (PLN-20).
+**Rule.** `config/build/blocks.toml` is the manifest of all blocks. For each block it lists: its kind and the one
+sentence it is explained with (BLK-02), files (paths or globs), its Python packages (for `pyproject.toml`, runtime and
+dev group), tests, documentation sections, import-linter contracts, its entries in `targets.toml`, its npm packages,
+its texts (prefixes of the i18n keys), the names core files may use only on lines marked for it, the blocks it
+requires, and whether it is template-only. A structural test assigns every file of the repository to exactly one
+owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by `scripts/prune`
+(PLN-20).
 
 **Why.** Pruning and restoring are only reliable if the manifest is complete. The test turns "complete" from a promise
 into a fact.
@@ -102,11 +111,13 @@ documents), which a folder cannot express.
 
 ## BLK-04 Building blocks follow the plan; unused ones go at the end
 
-**Rule.** The agent recommends the building blocks from the confirmed requirements; the user's answer to
-`building_blocks` (PLN-05) is recorded in the plan. The setup step removes the blocks that are not needed (SET-03). A
-block kept for a requirement that was dropped, or that turned out unused, is removed in the closing milestone (FIN-06)
-with everything that belongs to it. A block that becomes necessary later is restored (BLK-05), never replaced by
-another tool (STK-05).
+**Rule.** Which building blocks stay is decided in planning and recorded in the plan. An asked block follows the
+user's answer to its mandatory item. The blocks by need are the agent's list under `building_blocks` (PLN-05), each
+with the function that needs it; the user confirms the list with the plan, and the design phase confirms it for the
+interface (PLN-16). The setup step removes the blocks that are not needed (SET-03). A block kept for a requirement that
+was dropped, or that turned out unused, is removed in the closing milestone (FIN-06) with everything that belongs to
+it. A block that becomes necessary later, or an asked block the user wants after all, is restored (BLK-05), never
+replaced by another tool (STK-05).
 
 **Why.** Shipping every block ready-made and removing the unused ones keeps programs complete where they need it and
 lean where they do not. Removing late leftovers at the end catches what the plan could not foresee.

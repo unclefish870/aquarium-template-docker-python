@@ -134,6 +134,8 @@ def render_restore(report: RestoreReport, t: Translator) -> list[str]:
 
 def _external(report: RestoreReport, t: Translator) -> list[str]:
     """What a restore does with the external database: replace it, or leave it as it is."""
+    if report.external_missing:
+        return [t.text("backup.restore_external_missing")]
     if report.external_database is not None:
         count = len(report.external_tables)
         return [t.text("backup.restore_external", database=report.external_database, count=count)]

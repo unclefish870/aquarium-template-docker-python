@@ -8,6 +8,7 @@
   @if string.index($name, "color-palette-") == 1 {
     .avatar-#{string.slice($name, 7)} {
       --bs-avatar-bg: var(--#{$name});
+
       color: var(--color-accent-text);
     }
   }
@@ -20,6 +21,19 @@
 // A link that is a button in the accent itself: Tabler lightens it, which takes it below 4.5:1 on the background.
 .btn-link {
   color: var(--bs-btn-color);
+}
+
+// A command to type, shown as a block: it wraps at the end of the line instead of scrolling, so that a phone shows it
+// whole and no keyboard has to reach a scrolling box for it (WCAG 2.2, 2.1.1).
+pre.command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// A link inside running text is underlined: its colour alone would not set it apart from the words around it (WCAG 2.2,
+// 1.4.1). A link that stands by itself, in a menu, a list, a table or as a button, keeps Tabler's look.
+:is(p, dd, .card-footer, .form-text, .alert) > a:not(.btn) {
+  text-decoration: underline;
 }
 
 // A step still to come is not disabled, only not reached yet: muted, not in Tabler's disabled colour, which keeps
@@ -38,6 +52,12 @@
 // narrow screen they widen the table's scrolling box, not the page.
 .table-responsive {
   position: relative;
+}
+
+// A fact that is one long word, such as a checksum or an image's digest, breaks where the line ends instead of
+// widening its card on a phone.
+.datagrid-content code {
+  overflow-wrap: anywhere;
 }
 
 // The banner that heads the page "About" (CLI-05): Geist Mono in the accent; AboutView.vue sets its size from the

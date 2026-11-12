@@ -24,10 +24,13 @@ FRONTEND_BLOCKS = sorted(
 )
 SOURCES = ("*.ts", "*.vue")
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("npx") is None or not (ROOT / "frontend" / "node_modules").is_dir(),
-    reason="needs Node.js and the installed npm packages of the dev container",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        shutil.which("npx") is None or not (ROOT / "frontend" / "node_modules").is_dir(),
+        reason="needs Node.js and the installed npm packages of the dev container",
+    ),
+    pytest.mark.serial,  # builds the interface, on every core and into the folder other tests read
+]
 
 
 def _npx(frontend: Path, *command: str) -> None:

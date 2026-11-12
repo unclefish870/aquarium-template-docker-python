@@ -38,8 +38,8 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from app.kernel.errors import AdapterError, ConfigError, UnsupportedVersionError
-from app.platform.external_db.connection import ExternalDatabase
+from app.kernel.errors import ConfigError, RefusedError, UnsupportedVersionError
+from app.platform.external_db.connection import ExternalDatabase, refusal
 from app.platform.external_db.migration import (
     LOCK_KEY,
     VERSIONS,
@@ -243,8 +243,8 @@ class ExternalBackup:
         Raises:
             ExternalDatabaseUnavailableError: It cannot be reached.
             UnsupportedVersionError: The export comes from a newer version.
-            AdapterError: `external_backup_mismatch`, the export does not fit its revisions, or
-                `external_restore_failed`, the database refused it.
+            RefusedError: `external_backup_mismatch`, the export does not fit its revisions.
+            AdapterError: `external_restore_failed`, the database refused it.
         """
         self.check(revisions)
         with self._failing("external_restore_failed"), self._database.connection() as connection:
@@ -321,7 +321,7 @@ class ExternalBackup:
         """The tables with every table a foreign key refers to before it.
 
         Raises:
-            AdapterError: `external_restore_failed`, foreign keys that are not deferrable form
+            RefusedError: `external_restore_failed`, foreign keys that are not deferrable form
                 a cycle.
         """
         order: TopologicalSorter[str] = TopologicalSorter({name: () for name in sorted(tables)})
@@ -331,7 +331,7 @@ class ExternalBackup:
         try:
             return list(order.static_order())
         except CycleError as error:
-            raise AdapterError(
+            raise RefusedError(
                 "external_restore_failed", database=self.shown, detail="foreign keys in a cycle"
             ) from error
 
@@ -339,8 +339,8 @@ class ExternalBackup:
         if found != expected:
             raise self._mismatch(what)
 
-    def _mismatch(self, detail: str) -> AdapterError:
-        return AdapterError("external_backup_mismatch", database=self.shown, detail=detail)
+    def _mismatch(self, detail: str) -> RefusedError:
+        return RefusedError("external_backup_mismatch", database=self.shown, detail=detail)
 
     @staticmethod
     def _require_postgresql(connection: Connection) -> None:
@@ -360,9 +360,8 @@ class ExternalBackup:
         except DBAPIError as error:
             if error.connection_invalidated:
                 raise self._database.unavailable() from error
-            kind = type(error.orig).__name__ if error.orig is not None else type(error).__name__
             # without the cause: its traceback would quote the server's message after all
-            raise AdapterError(key, database=self.shown, detail=kind) from None
+            raise refusal(error, key, database=self.shown) from None
 
 
 def _fix_settings(connection: Connection) -> None:

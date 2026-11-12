@@ -11,8 +11,6 @@ from datetime import UTC, datetime, timedelta
 
 # How far back the status page looks.
 DAY = timedelta(hours=24)
-# One measurement per minute: at most this many in the table.
-SAMPLES_KEPT = 24 * 60
 
 
 @dataclass(frozen=True, slots=True)

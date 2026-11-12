@@ -18,8 +18,8 @@ export interface PollingOptions {
   slowest?: number;
 }
 
-export const FASTEST = 2_000;
-export const SLOWEST = 30_000;
+const FASTEST = 2_000;
+const SLOWEST = 30_000;
 
 /** Polls the query while the calling component (or effect scope) lives. */
 export function usePolling(

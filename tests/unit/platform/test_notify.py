@@ -6,15 +6,22 @@ import logging
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
+import stamina
 from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kernel.events import Event
 from app.platform.i18n import Translator, load_texts
 from app.platform.log import SecretFilter
-from app.platform.notify import NotificationHandler, apprise_sender, notification_urls
+from app.platform.notify import (
+    NotificationHandler,
+    NotSentError,
+    apprise_sender,
+    notification_urls,
+)
 from app.platform.secrets import SecretRegistry
 from conftest import ROOT
 
@@ -160,3 +167,40 @@ def test_comments_and_blank_lines_are_no_urls() -> None:
         "ntfy://a",
         "json://b",
     ]
+
+
+class _Service:
+    """Stands in for `apprise.Apprise`: each URL fails a number of times, then takes it."""
+
+    failures: ClassVar[dict[str, int]] = {}
+    taken: ClassVar[list[str]] = []
+
+    def __init__(self) -> None:
+        self.url = ""
+
+    def add(self, url: str) -> None:
+        self.url = url
+
+    def notify(self, *, body: str, title: str, timeout: float) -> bool:  # noqa: ARG002 - Apprise's
+
+        left = self.failures.get(self.url, 0)
+        if left:
+            self.failures[self.url] = left - 1
+            return False
+        self.taken.append(f"{self.url} {title}")
+        return True
+
+
+def test_each_service_is_tried_again_on_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A service away for a moment still gets it; the others never get it twice (stamina)."""
+    import apprise  # noqa: PLC0415 - only to be replaced
+
+    monkeypatch.setattr(apprise, "Apprise", _Service)
+    _Service.taken = []
+    _Service.failures = {"ntfy://a": 2, "ntfy://b": 0, "ntfy://down": 9}
+    with stamina.set_testing(True, attempts=3, cap=True):
+        assert apprise_sender(["ntfy://a", "ntfy://b"], timeout=1)("t", "b")
+        assert not apprise_sender(["ntfy://down", "ntfy://b"], timeout=1)("u", "b")
+    assert _Service.taken == ["ntfy://a t", "ntfy://b t", "ntfy://b u"]
+    assert _Service.failures["ntfy://down"] == 6  # three tries, then it counts as failed
+    assert str(NotSentError()) == ""  # never the URL with its token in a retry's log line

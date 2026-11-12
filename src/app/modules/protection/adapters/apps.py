@@ -4,7 +4,7 @@ from django.apps import AppConfig
 
 
 class ProtectionConfig(AppConfig):
-    """The undo log of the building block `data-protection` (DAT-12)."""
+    """The undo log (DAT-12)."""
 
     name = "app.modules.protection.adapters"
     label = "protection"

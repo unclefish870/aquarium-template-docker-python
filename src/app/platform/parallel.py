@@ -1,4 +1,4 @@
-"""Parallel workers for jobs (DAT-11), building block `parallel`.
+"""Parallel workers for jobs (DAT-11).
 
 Threads for I/O-bound work and external tools, processes for CPU-bound Python code; which one comes
 from `jobs.executor`, measured with scripts/benchmark. How many items run at a time is not a

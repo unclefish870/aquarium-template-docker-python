@@ -25,4 +25,6 @@ toolchain/
 **/__pycache__/
 **/static/build/
 **/node_modules/
+frontend/reports/
+frontend/.stryker-tmp/
 **/*.py[cod]

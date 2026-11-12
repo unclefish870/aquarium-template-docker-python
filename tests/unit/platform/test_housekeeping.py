@@ -33,7 +33,7 @@ def test_old_leftovers_go_and_everything_else_stays(tmp_path: Path) -> None:
     kept = [
         _file(tmp_path / "core.sqlite", LEFTOVER_SECONDS * 10),
         _file(tmp_path / "logs" / ".app.log.lock", LEFTOVER_SECONDS * 10),
-        _file(tmp_path / "dumps" / "x" / "notes.tmp", LEFTOVER_SECONDS * 10),
+        _file(tmp_path / "cache" / "x" / "notes.tmp", LEFTOVER_SECONDS * 10),
     ]
     assert remove_leftovers(ConfigFiles(tmp_path), clock=lambda: NOW) == 2
     assert not old.exists()

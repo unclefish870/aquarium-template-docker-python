@@ -1,4 +1,4 @@
-// What ChartFrame.vue shows beside its chart (block charts): the data as a table (UI-14).
+// What ChartFrame.vue shows beside its chart: the data as a table (UI-14).
 import type { RouteLocationRaw } from "vue-router";
 
 /** A cell of the table: text, or a link into the app for what the row stands for. */

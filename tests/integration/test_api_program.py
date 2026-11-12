@@ -277,7 +277,9 @@ def test_an_account_that_is_no_administrator_changes_only_its_own_preferences(
     browser.sign_in("ben")
     shown = _get(browser, "/api/v1/set", user="ben")
     assert shown.status_code == 200
-    assert [entry["key"] for entry in shown.json()["entries"]] == ["ui.language", "ui.theme"]
+    keys = [entry["key"] for entry in shown.json()["entries"]]
+    assert keys[:2] == ["ui.language", "ui.theme"]  # then those of the blocks, such as `dashboard`
+    assert all(key.startswith("ui.") for key in keys)
     version = shown.headers["ETag"]
     for refused in (
         _get(browser, "/api/v1/set"),
@@ -319,6 +321,24 @@ def test_deleting_needs_a_dry_run_or_confirm_and_a_fresh_password(web: WebFactor
     assert not account_model().objects.filter(username="ben").exists()
     gone = _delete(browser, "/api/v1/del/user", name="ben", confirm="true")
     assert gone.status_code == 404
+
+
+def test_a_fresh_confirmation_outlasts_a_small_step_of_the_clock_back(web: WebFactory) -> None:
+    """SEC-09: a time server that sets the clock back a little does not undo the confirmation."""
+    browser = web(accounts=("anna", "ben", "carla"))
+    from app.entrypoints.web.accounts import CLOCK_STEP_SECONDS  # noqa: PLC0415 - after setup
+
+    browser.sign_in()
+    assert _confirm(browser).status_code == 204
+    session = browser.client.session
+    noted = session["aquarium_confirmed_at"]
+    session["aquarium_confirmed_at"] = noted + 30  # the clock went back 30 seconds since
+    session.save()
+    assert _delete(browser, "/api/v1/del/user", name="ben", confirm="true").status_code == 200
+    session = browser.client.session
+    session["aquarium_confirmed_at"] = noted + CLOCK_STEP_SECONDS + 5
+    session.save()
+    assert _delete(browser, "/api/v1/del/user", name="carla", confirm="true").status_code == 403
 
 
 def test_a_secret_goes_only_in_the_body_and_never_back(web: WebFactory) -> None:
@@ -441,16 +461,16 @@ def test_a_long_command_answers_202_with_its_job(web: WebFactory) -> None:
 def test_an_account_continues_only_its_own_jobs_of_commands_it_may_run(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     browser.sign_in()
-    dump = _post(browser, "/api/v1/dump").json()["job"]
+    exported = _post(browser, "/api/v1/export/user").json()["job"]
     browser.wait()
     browser.sign_in("ben")
-    assert _post(browser, "/api/v1/dump").status_code == 403
+    assert _post(browser, "/api/v1/export/user").status_code == 403
     for command in ("retry/job", "resume/job"):
-        refused = _post(browser, f"/api/v1/{command}", {"job": dump})
+        refused = _post(browser, f"/api/v1/{command}", {"job": exported})
         assert (refused.status_code, _error(refused)["exit_code"]) == (403, 5)
-    assert _get(browser, f"/api/v1/jobs/{dump}").json()["job"]["state"] == "finished"
+    assert _get(browser, f"/api/v1/jobs/{exported}").json()["job"]["state"] == "finished"
     browser.sign_in()
-    assert _post(browser, "/api/v1/resume/job", {"job": dump}).status_code == 202
+    assert _post(browser, "/api/v1/resume/job", {"job": exported}).status_code == 202
     # The job keeps its account; the audit log names who continued it.
     assert ("anna", "api", "resume_job") in {(a, w, c) for a, w, c, _, _ in _audit()}
 
@@ -571,7 +591,7 @@ def test_a_jobs_output_is_kept_and_read_only_by_its_account_and_administrators(
 ) -> None:
     browser = web(accounts=("anna", "ben"))
     browser.sign_in()
-    job = _post(browser, "/api/v1/dump").json()["job"]
+    job = _post(browser, "/api/v1/export/job").json()["job"]
     queue = browser.site.app.queue
     assert queue is not None
     # The job process logs at info, as under `serve`; its log lines are its output.
@@ -579,7 +599,7 @@ def test_a_jobs_output_is_kept_and_read_only_by_its_account_and_administrators(
     output = _get(browser, f"/api/v1/jobs/{job}/output")
     body = output.json()
     assert set(body) == {"schema_version", "lines", "last", "dropped", "removed"}
-    assert any("event=dump_written" in line["text"] for line in body["lines"])
+    assert any("event=list_exported" in line["text"] for line in body["lines"])
     assert {line["stream"] for line in body["lines"]} == {"stderr"}
     assert body["last"] == body["lines"][-1]["id"]
     after = _get(browser, f"/api/v1/jobs/{job}/output", after=body["last"])

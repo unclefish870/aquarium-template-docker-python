@@ -10,6 +10,19 @@
   --bs-form-check-border: var(--bs-border-width) var(--bs-border-style) var(--color-control);
 }
 
+// Their focus: Bootstrap draws a pale glow and pulls the outline one pixel in, over the border, so that only one of its
+// two pixels stands out 3:1 from what was there before. Text fields and selects take the outline of every other
+// control, outside the border, also when they are marked valid or invalid (UI-14, WCAG 2.2 2.4.13).
+.form-control,
+.form-select {
+  &:focus-visible,
+  &.is-valid:focus-visible,
+  &.is-invalid:focus-visible {
+    outline: var(--outline) solid var(--color-focus);
+    outline-offset: calc(var(--line) * 2);
+  }
+}
+
 // A field whose value is code, such as a command line or a cron string, in the code font.
 .code-input {
   font-family: var(--font-mono);
@@ -39,4 +52,44 @@
 .form-range:focus-visible {
   outline: var(--outline) solid var(--color-focus);
   outline-offset: calc(var(--line) * 2);
+}
+
+// A disabled control (UI-14): Bootstrap dims a button to 40 % of its own colours, which leaves the white text of a
+// primary button 1.3:1 on its paler blue, and a check box's label to half. Each keeps its full opacity and takes a
+// neutral look of its own instead, which holds 3:1 and reads as not clickable: a filled or outlined button the border
+// colour as its surface with the muted text, a ghost or link button the muted text alone, a field (Tabler's own) and
+// a check box's label the muted text.
+.btn {
+  &:disabled,
+  &.disabled,
+  fieldset:disabled & {
+    --bs-btn-disabled-opacity: 1;
+    --bs-btn-disabled-color: var(--color-muted);
+    --bs-btn-disabled-bg: var(--color-border);
+    --bs-btn-disabled-border-color: var(--color-border);
+    --bs-btn-gradient: none;
+  }
+}
+
+.btn-check:disabled + .btn {
+  --bs-btn-color: var(--color-muted);
+  --bs-btn-bg: var(--color-border);
+  --bs-btn-border-color: var(--color-border);
+  --bs-btn-gradient: none;
+
+  opacity: 1;
+}
+
+:is(.btn-link, .btn-ghost, [class*="btn-ghost-"]) {
+  &:disabled,
+  &.disabled,
+  fieldset:disabled & {
+    --bs-btn-disabled-bg: transparent;
+    --bs-btn-disabled-border-color: transparent;
+  }
+}
+
+.form-check-input:disabled ~ .form-check-label {
+  color: var(--color-muted);
+  opacity: 1;
 }

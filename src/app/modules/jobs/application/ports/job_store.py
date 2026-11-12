@@ -68,10 +68,6 @@ class JobStore(Protocol):
         """Stores the outcomes of one batch in one transaction (DAT-10)."""
         ...
 
-    def reset_failed(self, job: int) -> int:
-        """Sets the failed items of the job back to pending and returns how many."""
-        ...
-
     def set_status(self, job: int, status: str) -> None:
         """Stores `running`, `stopped` or `finished` and clears a stop request."""
         ...

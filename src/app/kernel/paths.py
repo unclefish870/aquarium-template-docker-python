@@ -74,11 +74,6 @@ class AppPaths:
         return self.shipped_config / "settings" / "settings.xml"
 
     @property
-    def settings_schema(self) -> Path:
-        """The schema of the settings definition and of exported settings (FMT-07)."""
-        return self.shipped_config / "settings" / "settings.xsd"
-
-    @property
     def logs(self) -> Path:
         """The optional log files (LOG-08)."""
         return self.config / "logs"
@@ -119,12 +114,6 @@ class AppPaths:
         return shared_cache_for(self.config)
 
     @property
-    def dumps(self) -> Path:
-        """The CSV dumps of the databases (DAT-06)."""
-        return self.config / "dumps"
-
-    # aquarium:begin block reference-db
-    @property
     def reference_db(self) -> Path:
         """The reference database, built from the seeds and read-only at runtime (DAT-09)."""
         return self.program / "reference" / "reference.sqlite"
@@ -134,8 +123,6 @@ class AppPaths:
         """The reference data as CSV, and TinyDB seeds (DAT-09)."""
         return self.program / "reference" / "seed"
 
-    # aquarium:end block reference-db
-    # aquarium:begin block tinydb
     @property
     def program_documents(self) -> Path:
         """The program's document-like information (DAT-07)."""
@@ -146,7 +133,6 @@ class AppPaths:
         """The shipped schemaless documents, read-only and used as they are (DAT-03)."""
         return self.program / "reference" / "seed" / "reference.tinydb"
 
-    # aquarium:end block tinydb
     @property
     def web(self) -> Path:
         """The generated secret key (SEC-08)."""

@@ -11,9 +11,14 @@
     "exit_codes": "Exit codes:",
     "more_help": "Help for one command: {program} <command> --help",
     "error_prefix": "Error:",
+    "hint_prefix": "Hint:",
+    "hint_help": "{program} --help lists every command",
+    "hint_status": "{program} status shows the state of the program",
+    "hint_shell": "{program} shell starts the interactive shell",
+    "hint_did_you_mean": "Did you mean '{command}'?",
     "aborted": "Aborted, nothing was changed.",
     "interrupted": "Interrupted.",
-    "confirm": "Continue? [y/N]",
+    "confirm": "Are you sure (Y/N)?",
     "confirm_yes": "y,yes",
     "dry_run": "Dry run: nothing was changed.",
     "secret": "{name}:",
@@ -24,7 +29,9 @@
     "job_stopped": "Job {job} was stopped.",
     "job_interrupted": "Job {job} was interrupted; resume job {job} continues it.",
     "job_failed": "Job {job} failed; type job {job} shows why.",
-    "job_finished": "Job {job} is finished."
+    "job_finished": "Job {job} is finished.",
+    "progress": "{percent} percent completed  {handled}/{total}",
+    "progress_label": "Job {job}"
   },
   "option": {
     "help": "show help for the program or the command",
@@ -61,16 +68,16 @@
       }
     },
     "export_setting": {
-      "summary": "write the settings as an XML document",
-      "description": "Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.",
+      "summary": "write the settings as a JSON document",
+      "description": "Writes the value in effect of every setting, for the program, every role and every account, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.",
       "arguments": {
         "scope": "only the values of this scope: system, role or user",
-        "name": "the file name in /data/exports, ending in .xml; without it settings-<time>.xml"
+        "name": "the file name in /data/exports, ending in .json; without it settings-<time>.json"
       }
     },
     "import_setting": {
-      "summary": "take over the settings of an XML document",
-      "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.",
+      "summary": "take over the settings of a JSON document",
+      "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or accounts, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.",
       "arguments": {
         "name": "the file name in /data/exports"
       }
@@ -94,6 +101,10 @@
         "after": "continue after this cursor: next of the page before"
       }
     },
+    "export_audit": {
+      "summary": "export the audit log as CSV",
+      "description": "Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
     "dir_metric": {
       "summary": "list the counted metrics",
       "description": "Lists the series that /metrics counts, summed over every process: requests by URL pattern, method and status, waits for SQLite's write lock, and the Core Web Vitals the browsers measured of the interface. Each with how often, the average and the largest value. Administrators only.",
@@ -102,6 +113,10 @@
         "limit": "show only this many series",
         "after": "continue after this cursor: next of the page before"
       }
+    },
+    "export_metric": {
+      "summary": "export the counted series of /metrics as CSV",
+      "description": "Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "shell": {
       "summary": "start the interactive shell",
@@ -118,18 +133,15 @@
         "after": "continue after this cursor: next of the page before"
       }
     },
+    "export_file": {
+      "summary": "export the files of a folder as CSV",
+      "description": "Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
     "type_file": {
       "summary": "show one file",
       "description": "Shows path, kind, size and time of the last change of a file or folder below /data or a configured external folder. Example command of the template.",
       "arguments": {
         "path": "the file or folder"
-      }
-    },
-    "dump": {
-      "summary": "write the databases as CSV",
-      "description": "Writes every table of the databases as a CSV file to a new folder below /config/dumps, for spreadsheets and other tools. A dump is an export, not a backup.",
-      "arguments": {
-        "reference": "write the reference data back to reference/seed instead (in the dev container only)"
       }
     },
     "migrate_external": {
@@ -148,6 +160,10 @@
         "ended-after": "only jobs that ended at or after this time, such as 2026-10-29T13:00 (local time without a zone)",
         "ended-before": "only jobs that ended before this time"
       }
+    },
+    "export_job": {
+      "summary": "export the jobs as CSV",
+      "description": "Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "type_job": {
       "summary": "show one job",
@@ -200,6 +216,10 @@
         "after": "continue after this cursor: next of the page before"
       }
     },
+    "export_exclusion": {
+      "summary": "export the exclusions as CSV",
+      "description": "Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
     "new_exclusion": {
       "summary": "leave files out of run checksum",
       "description": "Makes an exclusion: run checksum leaves out every file the pattern matches. A pattern without / matches the file name in every folder, such as *.raw; one with / matches the path below the folder of the run, where ** stands for any number of folders, such as cache/** or **/.thumbnails/**. Upper and lower case differ. Example command of the template, kept in the program database.",
@@ -223,9 +243,13 @@
         "after": "continue after this cursor: next of the page before"
       }
     },
+    "export_checksum-run": {
+      "summary": "export the kept checksum runs as CSV",
+      "description": "Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
     "backup": {
       "summary": "back up the program's data",
-      "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later. Afterwards, older backups are removed according to backup.keep."
+      "description": "Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterwards, older backups are removed according to backup.keep."
     },
     "dir_backup": {
       "summary": "list the backups",
@@ -235,6 +259,10 @@
         "limit": "show only this many backups",
         "after": "continue after this cursor: next of the page before"
       }
+    },
+    "export_backup": {
+      "summary": "export the backups as CSV",
+      "description": "Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "verify": {
       "summary": "check a backup",
@@ -271,6 +299,10 @@
         "limit": "show only this many accounts",
         "after": "continue after this cursor: next of the page before"
       }
+    },
+    "export_user": {
+      "summary": "export the accounts as CSV",
+      "description": "Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "new_user": {
       "summary": "create an account",
@@ -323,6 +355,10 @@
         "after": "continue after this cursor: next of the page before"
       }
     },
+    "export_schedule": {
+      "summary": "export the schedules as CSV",
+      "description": "Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
     "new_schedule": {
       "summary": "run a command at set times",
       "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. An account schedules what it may run itself. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.",
@@ -355,6 +391,21 @@
       "description": "Queues one run of the schedule's command now, for the account that asks; its times stay as they are.",
       "arguments": {
         "name": "the schedule"
+      }
+    },
+    "export_preference": {
+      "summary": "export the preferences of an account",
+      "description": "Writes the preferences of one account, the settings every account changes for itself, such as its theme and language, as a JSON document. In the web interface every account exports its own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with > anna.json.",
+      "arguments": {
+        "user": "the account; an account that is no administrator names only itself, the terminal always names one"
+      }
+    },
+    "import_preference": {
+      "summary": "take over the preferences of a JSON document",
+      "description": "Takes over the preferences of a document that export preference wrote, here or in another installation, for the account, whatever account the document names. In the web interface the account uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.",
+      "arguments": {
+        "name": "the uploaded document, or - for the standard input",
+        "user": "the account; an account that is no administrator names only itself, the terminal always names one"
       }
     }
   },
@@ -390,7 +441,11 @@
       },
       "ui": {
         "language": "Language",
-        "theme": "Theme"
+        "theme": "Theme",
+        "dashboard": "Dashboard layout",
+        "sounds": "Sounds",
+        "speech": "Speech",
+        "notifications": "Notifications"
       },
       "web": {
         "allowed_hosts": "Further host names of the interface",
@@ -419,7 +474,11 @@
     "help": {
       "ui": {
         "language": "Language of messages and pages.",
-        "theme": "Light, dark, or as the device is set."
+        "theme": "Light, dark, or as the device is set.",
+        "dashboard": "Where the tiles of the dashboards stand, by dashboard; the dashboards store it themselves.",
+        "sounds": "A short tone when one of the account's jobs finished or failed.",
+        "speech": "Says aloud when one of the account's jobs finished or failed.",
+        "notifications": "A notification of the system when one of the account's jobs finished or failed while the page is not shown."
       },
       "log": {
         "level": "Log level of the services and of the log files; commands use -v and -q.",
@@ -451,7 +510,9 @@
     },
     "unit": {
       "gb": "GB"
-    }
+    },
+    "preferences_exported": "Wrote the {values} preferences of {account} to {file}.",
+    "preferences_export_planned": "Would write the {values} preferences of {account}."
   },
   "health": {
     "healthy": "healthy",
@@ -463,14 +524,10 @@
     "language": "Language: {language}",
     "log_files_on": "Log files: on (/config/logs)",
     "log_files_off": "Log files: off (log in docker logs)",
-    "volume": "Volume {name} at {path}: {free} free, {state}",
-    "writable": "writable",
     "not_writable": "NOT writable",
     "same_device": "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
     "backups_waiting": "{count} backups wait on /config for /data, which cannot be reached; they are delivered as soon as it is back.",
     "data": "/config holds {total}: {parts}",
-    "connection": "{name} {target}: reachable, answered in {ms} ms",
-    "connection_unreachable": "{name} {target}: NOT reachable; only the commands that need it fail",
     "connection_none": "{name}: none set up",
     "migrations": {
       "outdated": "its tables lack migrations of this version: migrate external",
@@ -478,8 +535,6 @@
     },
     "cores": "Cores: {cores} (CPU quota: {quota})",
     "no_quota": "none",
-    "web": "Web: {workers} of {by_cores} workers, up to {limit} threads each, {threads} threads now",
-    "web_stopped": "Web: serve does not run ({by_cores} workers by the cores)",
     "memory": "Memory: {used} of {limit} in use, pressure {pressure} %",
     "stage_normal": "Memory emergency mode: off",
     "stage": "Memory emergency mode: stage {stage}",
@@ -490,6 +545,34 @@
     "backup_key_unreadable": "Backup signing key: cannot be read; the next backup names the problem",
     "connection_name": {
       "external_db": "External database"
+    },
+    "system": "Recorded at the start: Django {django}, Granian {granian}, base image {base_image}",
+    "system_none": "Tool directory: nothing recorded yet; the next start of the program records it",
+    "no_base_image": "not named",
+    "tool_state": {
+      "missing": "MISSING",
+      "failed": "does NOT answer as expected",
+      "unfit": "does NOT fit this program"
+    },
+    "state": {
+      "online": "ONLINE",
+      "offline": "OFFLINE",
+      "ready": "READY",
+      "not_ready": "NOT READY"
+    },
+    "row": {
+      "volume": "volume {name}",
+      "web": "web",
+      "tool": "tool {name}"
+    },
+    "detail": {
+      "volume": "{path} · {free} free",
+      "volume_read_only": "{path} · {free} free · NOT writable",
+      "web": "{workers} of {by_cores} workers, up to {limit} threads each, {threads} threads now",
+      "web_stopped": "serve does not run ({by_cores} workers by the cores)",
+      "connection": "{target} · answered in {ms} ms",
+      "connection_down": "{target} · only the commands that need it fail",
+      "tool": "{version} at {path}"
     }
   },
   "audit": {
@@ -533,11 +616,9 @@
     "revision": "{revision}  {message}",
     "current": "{database} is up to date; there is nothing to migrate."
   },
-  "dump": {
-    "written": "Written to {folder}:",
-    "planned": "Would write to {folder}:",
-    "table": "{file}: {rows} rows",
-    "nothing": "There are no tables to write to {folder}."
+  "export": {
+    "planned": "{rows} rows of the list {list} would be exported.",
+    "written": "{rows} rows of the list {list} exported as {file}."
   },
   "jobs": {
     "none": "There are no jobs.",
@@ -576,7 +657,8 @@
       "running": "Job {job} stops after the items it is working on.",
       "interrupted": "Job {job} is marked as stopped.",
       "queued": "Job {job} is taken out of the queue."
-    }
+    },
+    "hint_undo": "undo job {job} takes the changes back."
   },
   "undo": {
     "nothing": "Job {job} has no changes to undo.",
@@ -609,6 +691,7 @@
     "restore_replaced": "It replaces or removes {count} files on /config. A backup of the current state is made first.",
     "restore_external": "It replaces the external database {database}: {count} tables, in one transaction that a failure rolls back; a backup of its current state is made first.",
     "restore_external_kept": "It leaves the external database as it is (--internal-only).",
+    "restore_external_missing": "It holds the external database, but none is set up here: DB_HOST is empty. A yes restores only the data on /config (--internal-only).",
     "restore_other_key": "Warning: it was signed by another key than this installation's, fingerprint {fingerprint}. Restore it only if this is the fingerprint you noted down; a yes confirms it.",
     "restore_other_key_soft": "Warning: another key than this installation's signed it, fingerprint {fingerprint}. If you did not set up this installation anew, someone may have changed it; the state before is kept in a backup.",
     "other_key": "another key",
@@ -680,20 +763,21 @@
     "backup_unreadable": "{path} cannot be read for the backup.",
     "backup_unwritable": "The backup cannot be written to {folder}. Check the free space and that the user ID of the container may write there.",
     "changed_meanwhile": "The record was changed in the meantime (version {current}, not {version}); read it again.",
-    "command_unknown": "Unknown command: {command}",
+    "command_unknown": "Bad command or file name: '{command}'",
+    "invalid_switch": "Invalid switch: {option}",
     "config_invalid": "The configuration file {file} is invalid: {detail}",
     "config_key_invalid": "In {file}, {key} {detail}.",
     "config_missing": "The configuration file {file} is missing or cannot be read.",
     "confirmation_needed": "This command needs a confirmation. Without a terminal, add --yes to confirm.",
     "cursor_invalid": "This cursor does not belong to this list; pass the next value of the page before as --after.",
     "data_volume_changed": "The data volume {folder} is not the one the program's config volume belongs to: its marker file is missing or names another data volume. Mount the right data volume. If you replaced it on purpose, start once with the environment variable {variable}=true.",
-    "data_volume_full": "There is too little space on {folder}: the program needs {needed} bytes free and has {free}. Free some space or give the volume more, then try again.",
+    "data_volume_full": "There is too little space on {folder}: the program needs {needed} free and has {free}. Free some space or give the volume more, then try again.",
     "data_volume_marker_missing": "{folder} has no marker file {marker}. Usually the data volume or one of its folders is not mounted, or another folder is mounted there. Mount the right one; the program sets up only an empty data volume by itself.",
     "data_volume_not_mounted": "{folder} is no volume of its own. Mount the data volume there: a named Docker volume or a folder of the computer or the NAS.",
     "data_volume_not_writable": "The program cannot write in the data volume {folder} as user {user}. Give the folder to that user, or start the container with --user set to the folder's owner.",
     "update_failed": "The update to version {version} failed ({detail}); the data was put back as it was with version {previous}. Use version {previous} again until the cause is fixed. The backup made before the update is {backup} in /data/backups.",
     "time_invalid": "{time} is no time; write it as 2026-10-29T13:00, with a zone such as +01:00 if it is not local time.",
-    "config_volume_full": "There is too little space on {folder}: the program needs {needed} bytes free and has {free}. Free some space or give the volume more, then try again.",
+    "config_volume_full": "There is too little space on {folder}: the program needs {needed} free and has {free}. Free some space or give the volume more, then try again.",
     "config_volume_fuse": "The config folder {folder} is on a FUSE file system ({type}), such as Unraid's /mnt/user, where the file locks of the databases are not reliable. Put /config on the disk or pool path itself, on Unraid for example /mnt/cache/appdata/<program> instead of /mnt/user/appdata/<program>.",
     "config_volume_network": "The config folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /config on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/data).",
     "config_volume_not_writable": "The program cannot write in the config folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
@@ -703,7 +787,6 @@
     "documents_damaged": "The document file {file} is damaged or cannot be read.",
     "documents_read_only": "The document file {file} is shipped with the program and cannot be changed.",
     "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /config.",
-    "dump_reference_development_only": "dump --reference writes the seeds in the repository and works only in the dev container.",
     "file_exists": "{path} exists already.",
     "file_missing": "{path} does not exist.",
     "file_unreadable": "{path} cannot be read.",
@@ -741,7 +824,7 @@
     "original_not_restored": "{path} could not be restored from {original}.",
     "password_invalid": "The password is not accepted: {detail}",
     "restore_name_or_from": "Name one backup: its file name in /data/backups, --from with a file in /data or an external folder, or - for the standard input.",
-    "restore_stdin_needs_yes": "restore - reads the backup from the standard input, which then cannot answer the question: add --yes, after a look with restore - --dry-run < <file>.",
+    "stdin_needs_yes": "{command} - reads the file from the standard input, which then cannot answer the question: add --yes, after a look with {command} - --dry-run < <file>.",
     "path_not_allowed": "{path} is not allowed. Working data lies only below /data or a configured external folder, never in /config; paths are absolute, and data is written only below /data, outside its backups, or in an external folder that is not read-only.",
     "reauthentication_needed": "Confirm your password first; a confirmation counts for five minutes.",
     "restore_failed": "The restore failed; the data on /config is as it was before: {detail}",
@@ -765,6 +848,9 @@
     "tool_not_found": "The program {tool} is missing from the image.",
     "tool_output_invalid": "The program {tool} wrote output that this program does not understand.",
     "tool_timeout": "The program {tool} did not finish within {seconds} seconds and was stopped.",
+    "tool_unusable": "The program {tool} is in the image but did not answer as expected when this program started; the log of the start names the reason.",
+    "tool_unfit": "The program {tool} {version} in the image does not fit this program.",
+    "tool_not_recorded": "The program {tool} is not in the tool directory; start this program again and look at `status`.",
     "two_factor_code_wrong": "The code is wrong or expired. Check the time of the device and try the next code.",
     "two_factor_enabled": "Two-factor sign-in is on already for {user}; switch it off first.",
     "two_factor_not_started": "Start with new two-factor for {user}; then switch it on with its first code.",
@@ -782,7 +868,7 @@
     "schedule_not_schedulable": "{command} cannot be scheduled.",
     "schedule_admin_command": "Only administrators may schedule {command}.",
     "schedule_owner_missing": "The account that made the schedule no longer exists.",
-    "settings_document_name": "{name} is no file name of a settings document in /data/exports; it ends in .xml and names no folder.",
+    "settings_document_name": "{name} is no file name of a settings document in /data/exports; it ends in .json and names no folder.",
     "settings_document_exists": "{file} exists already; choose another name with --name.",
     "settings_document_unwritable": "{file} cannot be written. Check that the user ID of the container may write to /data/exports.",
     "settings_document_unknown": "There is no settings document {name} in /data/exports.",
@@ -808,7 +894,9 @@
     "external_backup_failed": "The external database {database} could not be exported: it refused a statement ({detail}).",
     "external_restore_failed": "The external database {database} could not be restored and is as it was before: it refused a statement ({detail}).",
     "external_backup_mismatch": "The part of the backup with the external database {database} does not fit its migrations ({detail}); the database is as it was before.",
-    "external_table_name": "The table {table} of the external database has a name no file of a backup can have: rename it."
+    "external_table_name": "The table {table} of the external database has a name no file of a backup can have: rename it.",
+    "export_not_found": "There is no file {file} to download or import; it was used already or removed after five minutes. Export or upload it again.",
+    "preference_needs_user": "The terminal has no account of its own: name the account with --user."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -832,7 +920,6 @@
     "undo": "reverse the changes of a job",
     "import": "take data in from outside",
     "export": "give data out",
-    "dump": "write a database as CSV",
     "migrate": "bring a database to the revisions of this version",
     "health": "state for the health check",
     "status": "overview of the program's state",
@@ -915,6 +1002,7 @@
         "restore_submit": "Restore the backup",
         "restore_other_key": "This installation is new and has a new signing key. The backup was signed by the key with this fingerprint; compare it with the fingerprint you noted down from the status page:",
         "restore_confirm_key": "This is the fingerprint of my installation's key",
+        "restore_without_database": "This backup holds the external database too, but none is set up here: DB_HOST is empty. Only the data on /config is restored. To get the database back as well, set it up first and load this page again.",
         "restoring": "The backup is being restored (job {job}). This page goes on to the sign-in when it is done.",
         "restore_failed": "The restore failed: {error}. Choose another backup or create a new account.",
         "terminal_restore": "Or restore a backup in a terminal of the container:",
@@ -1183,6 +1271,11 @@
       "connection_reachable": "reachable, {ms} ms",
       "connection_unreachable": "not reachable",
       "connection_none": "none set up",
+      "tools": "Tools",
+      "tool_ok": "ready",
+      "tool_missing": "missing",
+      "tool_failed": "does not answer",
+      "tool_unfit": "does not fit",
       "migrations_outdated": "lacks migrations: migrate external",
       "migrations_too_new": "from a newer version"
     },
@@ -1297,6 +1390,7 @@
       "safety": "A backup of the current state is made first.",
       "external": "replaces the external database {database}: {count} tables",
       "external_kept": "the external database stays as it is",
+      "external_missing": "the backup holds the external database, but none is set up here: only the data on /config is restored",
       "internal_only": "Only the data on /config; leave the external database as it is",
       "other_key": "Warning: another key than this installation's signed this backup, fingerprint {fingerprint}. Restore it only if this is the fingerprint you noted down; restoring confirms it.",
       "other_key_soft": "Warning: another key than this installation's signed this backup, fingerprint {fingerprint}. If you did not set up this installation anew, someone may have changed it.",
@@ -1417,11 +1511,11 @@
       "saved": "Saved: {key}.",
       "undone": "{key} is as before again.",
       "document": "Settings document",
-      "document_help": "All settings as an XML document in /data/exports, for another installation or a backup by hand.",
+      "document_help": "All settings as a JSON document in /data/exports, for another installation or a backup by hand. Export downloads it as well.",
       "export": "Export",
       "import": "Import",
       "import_name": "Document",
-      "import_help": "The file name of a document in /data/exports.",
+      "import_help": "Or the file name of a document already in /data/exports.",
       "import_title": "Import settings",
       "import_question": "Take over the settings of {name}?",
       "cli": "In a terminal:",
@@ -1429,7 +1523,9 @@
       "list_invalid": "Each entry once, and none empty.",
       "entry_invalid": "The entry {entry} is not allowed.",
       "one_per_line": "One entry per line.",
-      "inactive": "Applies only when {key} is {value}."
+      "inactive": "Applies only when {key} is {value}.",
+      "upload": "Drop a settings document here to import it",
+      "upload_hint": "A .json file that export setting wrote; it is stored in /data/exports, and you see every change before it applies."
     },
     "account": {
       "title": "My account",
@@ -1446,7 +1542,16 @@
       "languages": {
         "en": "English",
         "de": "Deutsch"
-      }
+      },
+      "file": "Preferences as a file",
+      "file_help": "Your preferences as a JSON document, to take them to another installation. The file is only downloaded, never kept here.",
+      "export": "Export",
+      "upload": "Drop a preferences document here to import it",
+      "upload_hint": "A .json file of your preferences; you see every change before it applies.",
+      "import_title": "Import preferences",
+      "import_question": "Take over the preferences of {name}?",
+      "import": "Import",
+      "imported": "Took over {values} preferences."
     },
     "about": {
       "title": "About",
@@ -1457,6 +1562,18 @@
       "python": "Python",
       "architecture": "Architecture",
       "repository": "Repository",
+      "system": "System",
+      "django": "Django",
+      "granian": "Granian",
+      "base_image": "Base image",
+      "cores": "CPU limit",
+      "cores_value": "{cores} cores",
+      "cores_quota": "{cores} cores (quota {quota})",
+      "memory": "Memory limit",
+      "tools": "Tools",
+      "tool_path": "Path",
+      "tool_checksum": "SHA-256",
+      "tool_capabilities": "Can do",
       "built_with": "Built with",
       "template": "({license}, {copyright})",
       "failed": "The program's facts could not be loaded."
@@ -1639,6 +1756,10 @@
           "title": "Springs and gestures",
           "rule": "motion-v only for motion on the spring: an element that comes and goes moving, or is pulled and springs back, on the one spring of components/motion.ts. A plain fade in and out is a Vue Transition, lifting and pressing the modern layer's CSS, lists AutoAnimate, a change of colour or opacity a CSS transition. With reduced motion nothing moves, it only fades. Never AnimatePresence mode popLayout or AnimateView."
         },
+        "view-transitions": {
+          "title": "Change of page",
+          "rule": "Between two views the router cross-fades with the browser's View Transitions API (app/transitions.ts), as long as the token duration; a change of the query alone, such as a filter, never fades. For two states of one view, transition() does the same. Without the API, or with reduced motion, the view changes at once. Never a second library for it."
+        },
         "modern": {
           "title": "Modern layer",
           "rule": "The modern layer of styles/_modern.scss on Tabler, with tokens only: glass for the bar and the side panel, buttons that give way, tiles that lift with a gradient border, shimmering skeletons, a dot grid behind empty states and centred pages, toasts stacked into a deck. Nothing moves with reduced motion; text keeps its contrast."
@@ -1686,6 +1807,22 @@
         "transfer": {
           "title": "Upload and download",
           "rule": "Every upload and download of a page goes through UploadZone and DownloadButton, to a purpose the module registers on the server: large files in pieces that continue after a broken line, downloads as links that continue too."
+        },
+        "dashboard": {
+          "title": "Arrangeable dashboard",
+          "rule": "DashboardGrid where the user arranges tiles: moved by the handle, resized at the corner, the same with Space, the arrow keys and Shift, every step announced. The layout is the account's, on the server (ui.dashboard); a narrow screen shows one column."
+        },
+        "panes": {
+          "title": "Resizable panes",
+          "rule": "PaneSplit for list and detail or log and controls side by side; the splitter dragged or moved with the arrow keys, named after both panes. The sizes stay in this browser; a narrow screen stacks the panes."
+        },
+        "signals": {
+          "title": "Signals outside the page",
+          "rule": "What the account's jobs do reaches it while it looks elsewhere, always and without a sound: the number of those that wait or run in the tab's title and on the app icon, a red dot on the tab's icon after a failure until the list of jobs is seen, the screen awake during a restore or an upload. Of several tabs, one signals."
+        },
+        "cues": {
+          "title": "Tones, speech and notifications",
+          "rule": "When one of the account's jobs finished or failed: a tone, a spoken sentence and a notification of the system, each only when the account turns it on in its account; the notification only while the page is hidden."
         }
       },
       "sample": {
@@ -1705,6 +1842,9 @@
         "choice": "List",
         "option": "Option {number}",
         "check": "Check box",
+        "fixed": "Field that cannot be changed",
+        "fixed_value": "Set when installed",
+        "fixed_check": "Check box that cannot be changed",
         "date": "Date",
         "time": "Time",
         "colour": "Colour",
@@ -1792,7 +1932,19 @@
         "uploaded": "The server took the backup as {name}.",
         "setting_number": "Share",
         "setting_choices": "File types",
-        "setting_list": "Hosts"
+        "setting_list": "Hosts",
+        "tiles": "Tiles of the example",
+        "tile_jobs": "Jobs",
+        "tile_running": "Running",
+        "tile_today": "Today",
+        "tile_memory": "Memory",
+        "detail": "Details",
+        "role": "Role",
+        "view_first": "The first view.",
+        "view_second": "The second view.",
+        "view_swap": "Change the view",
+        "view_fades": "This browser fades.",
+        "view_at_once": "This browser changes at once (no View Transitions, or reduced motion)."
       },
       "tone": {
         "primary": "accent",
@@ -1811,7 +1963,55 @@
       "pause": "Pause",
       "resume": "Continue",
       "cancel": "Cancel",
-      "failed": "The upload failed."
+      "failed": "The upload failed.",
+      "export": {
+        "label": "Export CSV",
+        "busy": "Exporting …",
+        "ready": "{rows} rows exported as CSV.",
+        "failed": "The export (job {job}) did not finish."
+      }
+    },
+    "dashboard": {
+      "how": "Press Space to pick up the tile; the arrow keys move it, with Shift they change its size; Space puts it down and Escape cancels.",
+      "handle": "Move or resize {name}",
+      "picked": "{name} picked up, column {column}, row {row}, {width} by {height} cells.",
+      "moved": "{name} at column {column}, row {row}.",
+      "resized": "{name} is {width} by {height} cells.",
+      "dropped": "{name} put down at column {column}, row {row}.",
+      "cancelled": "Move cancelled, {name} back at column {column}, row {row}.",
+      "reset": "Back to the standard layout"
+    },
+    "panes": {
+      "splitter": "Between {before} and {after}"
+    },
+    "signals": {
+      "badge": "Badge: {count}",
+      "icon": "The tab's icon",
+      "icon_alert": "After a failed job",
+      "api": {
+        "badge": "Badge on the app icon",
+        "wakeLock": "Screen stays awake",
+        "locks": "One tab signals (Web Locks)"
+      }
+    },
+    "cues": {
+      "title": "Tones, speech and notifications",
+      "intro": "When one of your jobs finished or failed. Off by default; they apply in this and every other browser you sign in to.",
+      "finished": "{job} finished.",
+      "failed": "{job} failed.",
+      "sample": "This is how a finished job sounds.",
+      "not_allowed": "The browser does not allow notifications for this page. Allow them in its settings for this site, then turn them on again.",
+      "not_supported": "This browser cannot do this.",
+      "try": "Try",
+      "sound_ok": "Tone of success",
+      "sound_failed": "Tone of failure",
+      "speak": "Speak",
+      "notify": "Notification",
+      "api": {
+        "sounds": "Tones (Web Audio)",
+        "speech": "Speech",
+        "notifications": "Notifications"
+      }
     }
   },
   "secret": {
@@ -1879,5 +2079,23 @@
   "offline": {
     "lost": "No connection to the program – reconnecting …",
     "maintenance": "A backup is being restored – the app comes back by itself …"
+  },
+  "warning": {
+    "restore": "{count} file(s) on /config will be replaced or removed!",
+    "undo_job": "{count} file(s) will be restored or removed!",
+    "run_checksum": "{count} file(s) will be changed!",
+    "import": "{count} value(s) will be replaced!"
+  },
+  "footer": {
+    "jobs": "{count} job(s)",
+    "audit": "{count} entries",
+    "metrics": "{count} series",
+    "backups": "{count} backup(s) · {size}",
+    "files": "{count} file(s) · {size}",
+    "folders": "{count} folder(s)",
+    "exclusions": "{count} exclusion(s)",
+    "runs": "{count} run(s)",
+    "users": "{count} user(s)",
+    "schedules": "{count} schedule(s)"
   }
 }

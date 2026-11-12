@@ -6,7 +6,13 @@ from pathlib import Path
 
 from app.kernel.errors import ChangedMeanwhileError, NotFoundError, SettingsError
 from app.kernel.settings import Scope, Source
-from app.modules.system import ActivitySample, Measurement, ServerStatus, SettingEntry
+from app.modules.system import (
+    ActivitySample,
+    Measurement,
+    ServerStatus,
+    SettingEntry,
+    ToolDirectory,
+)
 from app.modules.system.domain.activity import DAY
 
 
@@ -218,3 +224,28 @@ class InMemoryActivity:
             for at, (measurement, requests) in sorted(self._minutes.items())
             if after is None or at > after
         )
+
+
+class InMemoryToolDirectory:
+    """The record of the start in memory; the contract tests keep it like the TinyDB file."""
+
+    def __init__(self) -> None:
+        self._record: ToolDirectory | None = None
+        self.writes = 0
+
+    def recorded(self) -> ToolDirectory | None:
+        return self._record
+
+    def record(self, directory: ToolDirectory) -> None:
+        self._record = directory
+        self.writes += 1
+
+
+class FakeDirectoryProbe:
+    """Finds the tools and the system a test hands it."""
+
+    def __init__(self, found: ToolDirectory) -> None:
+        self.found = found
+
+    def measure(self) -> ToolDirectory:
+        return self.found

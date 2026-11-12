@@ -195,6 +195,13 @@ class ArchiveStore(Protocol):
         """The archives that wait on /config for the data volume."""
         ...
 
+    def drop_waiting(self, name: str) -> None:
+        """Removes an archive that waits on /config; the data volume is not touched.
+
+        One that does not wait is left alone.
+        """
+        ...
+
     def receive(self, stream: BinaryIO) -> str:
         """Takes an archive from a stream into the inbox on /config, under its own name.
 

@@ -5,6 +5,10 @@
 # `aquarium:begin block <name>` and `aquarium:end block <name>` comments; texts of a block are the i18n keys below the
 # prefixes in "texts".
 #
+# Kind and sentence: "kind" says how a block is chosen (BLK-02): "asked" in every planning, "by need" of the interface
+# concept, "reference" for the example, which is no choice and goes in the setup step. "about" is the one sentence the
+# block is explained with, to the user when it is asked for and in the plan.
+#
 # Requirements: "requires" lists the blocks a block cannot work without; "a | b" means one of them is enough.
 #
 # Packages: "requirements" lists the Python packages a block needs at runtime, "requirements_dev" what it needs in
@@ -16,7 +20,9 @@
 # while a remaining block lists it, and package-lock.json follows it.
 
 [core]
-# always present, never pruned (BLK-01): the program with its web interface, API, MCP, jobs, schedules and backup
+# always present, never pruned (BLK-01): the program with its web interface, API, MCP, jobs, schedules and backup,
+# parallel workers, the protection of changed files, the reference database, TinyDB, notifications, the tool adapter,
+# charts and the log view
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
     ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
@@ -58,9 +64,11 @@ files = [
     "src/app/modules/system/application/ports/metric_reader.py",
     "src/app/modules/system/application/use_cases/show_metrics.py",
     "src/app/modules/system/adapters/django_metrics.py", "src/app/entrypoints/cli/render_records.py",
-    "src/app/banner.txt",
+    "src/app/banner.txt", "src/app/platform/sizes.py", "src/app/entrypoints/cli/styled.py", "src/app/entrypoints/shell/prompt.py",
+    "tests/unit/entrypoints/test_shell_prompt.py", "tests/unit/platform/test_sizes.py",
     "tests/unit/modules/system/test_records.py",
-    "src/app/modules/system/adapters/xml_settings_documents.py",
+    "src/app/modules/system/adapters/json_settings_documents.py",
+    "src/app/modules/system/domain/settings_document.py",
     "src/app/modules/system/application/ports/settings_transfer.py",
     "src/app/modules/system/application/use_cases/transfer_settings.py",
     "tests/unit/modules/system/test_transfer_settings.py",
@@ -68,7 +76,7 @@ files = [
     "tests/databases.py", "tests/next_version.py", "tests/fakes/later/**", "tests/fakes/broken/**",
     "tests/fakes/later_program/**",
     "tests/fakes/later_job.py",
-    "tests/fakes/system.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
+    "tests/fakes/system.py", "tests/fakes/throttle.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
     "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
     "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_volumes.py",
@@ -89,11 +97,9 @@ files = [
     "tests/unit/platform/test_django_setup.py", "src/app/platform/constraints.py",
     "tests/unit/platform/test_shared_cache.py", "tests/unit/platform/test_versions.py",
     "tests/unit/platform/test_file_cache.py",
-    "src/app/modules/system/adapters/models.py", "src/app/modules/system/adapters/migrations/**", "src/app/modules/system/domain/dump.py",
-    "src/app/modules/system/application/ports/data_dump.py",
-    "src/app/modules/system/application/use_cases/dump_data.py", "src/app/modules/system/adapters/sqlite_dump.py",
+    "src/app/modules/system/adapters/models.py", "src/app/modules/system/adapters/migrations/**",
     "src/app/entrypoints/cli/render_data.py", "tests/unit/platform/test_database.py",
-    "tests/unit/modules/system/test_dump.py", "tests/integration/test_data_program.py", "src/app/modules/jobs/**",
+    "tests/integration/test_data_program.py", "src/app/modules/jobs/**",
     "tests/contract/test_job_output_contract.py",
     "src/app/platform/meter.py", "src/app/platform/metrics.py",
     "src/app/platform/serve_state.py", "src/app/entrypoints/web/metrics.py", "tests/serving.py",
@@ -137,49 +143,86 @@ files = [
     "scripts/vue.py", "tests/integration/test_vue_script.py", "tests/integration/test_vue_bundles.py",
     "frontend/src/app/**", "frontend/tests/app/**",
     "frontend/src/workbench/**", "frontend/tests/workbench/**",
-    "tests/browser/**", "frontend/src/api/**", "frontend/tests/api/**", "scripts/client_code.py",
+    "tests/browsing.py", "tests/browser/test_interface.py", "tests/browser/test_accessibility.py",
+    "tests/browser/test_screens.py", "tests/browser/test_journeys.py", "tests/browser/screenshots/**",
+    "frontend/src/api/**", "frontend/tests/api/**", "scripts/client_code.py",
     "frontend/build/data-urls.ts", "frontend/build/icons.ts", "frontend/build/styles.ts", "frontend/build/tokens.ts",
     "config/frontend/icon.svg", "frontend/src/styles/**", "frontend/tests/build/**", "frontend/src/pages/**",
     "frontend/tests/pages/**", "frontend/src/islands/**", "frontend/tests/islands/**",
+    # the reference database built from CSV seeds (DAT-09)
+    "src/app/platform/reference/**", "reference/seed/*.csv", "scripts/reference.py",
+    "tests/unit/platform/test_reference.py", "tests/unit/platform/test_reference_script.py",
+    # TinyDB for the program's documents (DAT-07)
+    "src/app/platform/documents.py", "tests/fakes/documents.py", "tests/unit/platform/test_documents.py",
+    # parallel workers, tuned by adaptive-concurrency, and the benchmark script (DAT-11)
+    "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py",
+    "tests/unit/platform/test_parallel.py",
+    # originals kept before a change, the undo log, `undo job` (DAT-12)
+    "src/app/modules/protection/**", "src/app/entrypoints/cli/render_protection.py", "tests/unit/modules/protection/**",
+    # calling external programs through subprocess (SEC-02)
+    "src/app/platform/tools.py", "tests/unit/platform/test_tools.py",
+    # retries on the way out, with the program's own log line (STK-02)
+    "src/app/platform/retries.py", "tests/unit/platform/test_retries.py",
+    # the tool directory with the system profile, recorded at the start (DAT-07)
+    "src/app/modules/system/domain/tool_directory.py",
+    "src/app/modules/system/application/ports/tool_directory.py",
+    "src/app/modules/system/application/use_cases/tool_directory.py",
+    "src/app/modules/system/adapters/tinydb_tool_directory.py",
+    "src/app/modules/system/adapters/measured_tool_directory.py",
+    "tests/unit/modules/system/test_tool_directory.py", "tests/contract/test_tool_directory_store_contract.py",
+    # notifications through Apprise for chosen log events (UI-16)
+    "src/app/platform/notify.py", "tests/unit/platform/test_notify.py",
+    # charts with Apache ECharts and vue-echarts (UI-13, UI-14)
+    "frontend/src/charts/**", "frontend/tests/charts/**",
+    # the log and output view: ansi_up inside TanStack Virtual (DAT-10)
+    "frontend/src/logview/**", "frontend/tests/logview/**",
 ]
 requirements = [
-    "annotated-types", "anyio", "asgiref", "attrs", "boltons", "brotli", "cffi", "click", "croniter", "cryptography",
-    "defusedxml", "django", "elementpath", "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema",
-    "jsonschema-specifications", "mcp", "mcp-types", "opentelemetry-api", "pathvalidate", "pycparser", "pydantic",
-    "pydantic-core", "psutil", "pyjwt", "python-dateutil", "python-multipart", "pyyaml", "referencing", "rpds-py",
-    "six", "sqlparse", "sse-starlette", "stamina", "starlette", "tenacity", "truststore", "typing-extensions",
-    "typing-inspection", "tzdata", "uvicorn", "whitenoise", "xmlschema"
+    "adaptive-concurrency", "annotated-types", "anyio", "apprise", "asgiref", "attrs", "boltons", "brotli", "certifi",
+    "cffi", "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "django", "elementpath",
+    "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema", "jsonschema-specifications", "markdown",
+    "markdown-it-py", "mcp", "mcp-types", "mdurl", "oauthlib", "opentelemetry-api", "pathvalidate", "prompt-toolkit",
+    "psutil", "pycparser", "pydantic", "pydantic-core", "pygments", "pyjwt", "python-dateutil", "python-multipart",
+    "pyyaml", "referencing", "requests", "requests-oauthlib", "rich", "rpds-py", "six", "sqlparse", "sse-starlette",
+    "stamina", "starlette", "tenacity", "tinydb", "truststore", "typing-extensions", "typing-inspection", "tzdata",
+    "urllib3", "uvicorn", "wcwidth", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
     "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
-    "coverage", "cyclonedx-python-lib", "defusedxml", "distlib", "django", "django-stubs", "django-stubs-ext",
-    "filelock", "git-cliff", "greenlet", "grimp", "hypothesis", "identify", "idna", "import-linter", "iniconfig",
-    "libcst", "librt", "license-expression", "linkify-it-py", "markdown-it-py", "mdit-py-plugins", "mdurl", "msgpack",
-    "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python", "packaging", "pathspec", "pip", "pip-api",
-    "pip-audit", "pip-requirements-parser", "platformdirs", "playwright", "pluggy", "pre-commit", "py-serializable",
-    "pyee", "pygments", "pyparsing", "pytest", "pytest-cov", "python-discovery", "pyyaml", "requests", "rich", "ruff",
-    "setproctitle", "sortedcontainers", "sqlparse", "textual", "tomli", "tomli-w", "types-pyyaml",
-    "typing-extensions", "urllib3", "virtualenv"
+    "coverage", "cyclonedx-python-lib", "defusedxml", "deptry", "distlib", "django", "django-stubs",
+    "django-stubs-ext", "execnet", "filelock", "git-cliff", "greenlet", "grimp", "hypothesis", "identify", "idna",
+    "import-linter", "iniconfig", "libcst", "librt", "license-expression", "linkify-it-py", "markdown-it-py",
+    "mdit-py-plugins", "mdurl", "msgpack", "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python",
+    "packaging", "pathspec", "pillow", "pip", "pip-api", "pip-audit", "pip-requirements-parser", "platformdirs",
+    "playwright", "pluggy", "pre-commit", "py-serializable", "pyee", "pygments", "pyparsing", "pytest", "pytest-cov",
+    "pytest-randomly", "pytest-socket", "pytest-timeout", "pytest-xdist", "python-discovery", "pyyaml", "requests",
+    "requirements-parser", "rich", "ruff", "setproctitle", "sortedcontainers", "sqlparse", "textual", "tomli",
+    "tomli-w", "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture"
 ]
 toolchain = [
-    "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "node", "python", "syft"
+    "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "node", "procps", "python", "syft"
 ]
 npm = [
     "@biomejs/biome", "@codemirror/autocomplete", "@codemirror/commands", "@codemirror/lang-json",
     "@codemirror/lang-markdown", "@codemirror/lang-python", "@codemirror/lang-sql", "@codemirror/lang-yaml",
-    "@codemirror/language", "@codemirror/legacy-modes", "@codemirror/lint", "@codemirror/merge",
-    "@codemirror/search", "@codemirror/state", "@codemirror/view", "@faker-js/faker", "@fontsource-variable/geist",
+    "@codemirror/language", "@codemirror/legacy-modes", "@codemirror/lint", "@codemirror/merge", "@codemirror/search",
+    "@codemirror/state", "@codemirror/view", "@faker-js/faker", "@fontsource-variable/geist",
     "@fontsource-variable/geist-mono", "@formkit/auto-animate", "@lezer/highlight", "@lucide/vue", "@number-flow/vue",
-    "@pinia/colada", "@tabler/core", "@tanstack/vue-table", "@tanstack/vue-virtual", "@vitejs/plugin-vue",
-    "@vue/test-utils", "@vueuse/core", "@vueuse/integrations", "@zxcvbn-ts/core", "@zxcvbn-ts/language-common",
-    "@zxcvbn-ts/language-de",
-    "bootstrap-vue-next", "colorjs.io", "diff", "eslint", "eslint-plugin-vue", "focus-trap", "fuse.js", "jsdom",
-    "motion-v", "msw", "pinia", "postcss", "sass", "tus-js-client", "typescript", "typescript-eslint", "vite",
-    "vite-plugin-vue-devtools", "vitest", "vue", "vue-eslint-parser", "vue-router", "vue-tsc", "web-vitals", "zod"
+    "@pinia/colada", "@stryker-mutator/core", "@stryker-mutator/vitest-runner", "@tabler/core", "@tanstack/vue-table",
+    "@tanstack/vue-virtual", "@vitejs/plugin-vue", "@vitest/coverage-v8", "@vue/test-utils", "@vueuse/core",
+    "@vueuse/integrations", "@zxcvbn-ts/core", "@zxcvbn-ts/language-common", "@zxcvbn-ts/language-de", "ansi_up",
+    "axe-core", "bootstrap-vue-next", "colorjs.io", "dependency-cruiser", "diff", "echarts", "eslint",
+    "eslint-plugin-regexp", "eslint-plugin-vue", "eslint-plugin-vuejs-accessibility", "fast-check", "focus-trap",
+    "fuse.js", "globals", "jsdom", "knip", "motion-v", "msw", "pinia", "postcss", "rollup-plugin-visualizer", "sass",
+    "stylelint", "stylelint-config-standard-scss", "tus-js-client", "type-coverage", "typescript", "typescript-eslint",
+    "vite", "vite-plugin-checker", "vite-plugin-vue-devtools", "vitest", "vue", "vue-echarts", "vue-eslint-parser",
+    "vue-router", "vue-tsc", "web-vitals", "zod"
 ]
 
 [block.example]
 # the reference business module (ARC-08); removed in the setup step
+kind = "reference"
+about = "The reference business module that shows how a module is built; it goes in the setup step."
 files = [
     "src/app/modules/example/*.py", "src/app/modules/example/domain/**", "src/app/modules/example/application/**",
     "src/app/modules/example/adapters/__init__.py", "src/app/modules/example/adapters/apps.py",
@@ -191,10 +234,9 @@ files = [
     "tests/contract/test_exclusion_store_contract.py", "tests/integration/test_example_program.py",
     "tests/integration/test_jobs_program.py",
 ]
-requires = ["tool-adapter", "data-protection"]
 texts = [
-    "example", "command.dir_file", "command.type_file", "command.run_checksum", "command.dir_exclusion",
-    "command.new_exclusion", "command.del_exclusion", "error.exclusion_not_found", "error.exclusion_exists",
+    "example", "command.dir_file", "command.export_file", "command.type_file", "command.run_checksum",
+    "command.dir_exclusion", "command.export_exclusion", "command.new_exclusion", "command.del_exclusion", "error.exclusion_not_found", "error.exclusion_exists",
     "error.exclusion_name_invalid", "error.exclusion_pattern_invalid", "settings.group.example",
     "settings.label.example", "settings.help.example",
 ]
@@ -202,49 +244,15 @@ texts = [
 identifiers = [
     "app.modules.example", "dir_file", "type_file", "dir file", "type file", "run_checksum", "run checksum",
     "ChecksumFiles", "SaveFile", "OpenFile", "FileToSend", "dir_exclusion", "new_exclusion", "del_exclusion",
-    "dir exclusion", "new exclusion", "del exclusion", "ExclusionList", "ExclusionReport", "ExcludePattern",
+    "dir exclusion", "new exclusion", "del exclusion", "export_file", "export file", "export_exclusion",
+    "export exclusion", "ExclusionList", "ExclusionReport", "ExcludePattern",
     "exclude_pattern", "ExampleSettings",
 ]
 
-[block.reference-db]
-# the reference database built from CSV seeds (DAT-09)
-files = [
-    "src/app/platform/reference/**", "reference/seed/*.csv",
-    "tests/unit/platform/test_reference.py",
-]
-texts = ["command.dump.arguments.reference"]
-identifiers = ["app.platform.reference", "reference_db", "paths.seed"]
-
-[block.tinydb]
-# TinyDB for schemaless documents (DAT-07)
-files = [
-    "src/app/platform/documents.py", "tests/fakes/documents.py", "tests/unit/platform/test_documents.py",
-]
-requirements = ["tinydb"]
-texts = ["error.documents_damaged", "error.documents_read_only", "error.documents_unwritable"]
-identifiers = ["app.platform.documents", "program_documents", "reference_documents"]
-
-[block.parallel]
-# parallel workers, tuned by adaptive-concurrency, and the benchmark script (DAT-11)
-files = [
-    "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py", "tests/unit/platform/test_parallel.py",
-]
-requirements = ["adaptive-concurrency"]
-texts = ["settings.group.jobs", "settings.label.jobs.executor", "settings.help.jobs.executor"]
-identifiers = ["app.platform.parallel", "PoolWorkers"]
-
-[block.data-protection]
-# originals kept before a change, the undo log, `undo job` (DAT-12)
-files = [
-    "src/app/modules/protection/**", "src/app/entrypoints/cli/render_protection.py", "tests/unit/modules/protection/**",
-]
-texts = [
-    "undo", "command.undo_job", "error.original_not_kept", "error.original_not_restored",
-]
-identifiers = ["app.modules.protection", "UndoJob", "undo_job", "render_undo"]
-
 [block.two-factor]
 # two-factor sign-in: TOTP after RFC 6238, recovery codes, the QR code with segno (SEC-09)
+kind = "asked"
+about = "Sign-in with a second factor: a code from an authenticator app, with recovery codes."
 files = [
     "src/app/modules/accounts/domain/two_factor.py", "src/app/modules/accounts/application/ports/two_factor_store.py",
     "src/app/modules/accounts/application/use_cases/two_factor.py",
@@ -264,14 +272,10 @@ texts = [
 ]
 identifiers = ["TwoFactor", "app.platform.qr", "two_factor_admins", "RECOVERY_CODE_USED", "modules.accounts.two_factor"]
 
-[block.tool-adapter]
-# calling external programs through subprocess (SEC-02)
-files = ["src/app/platform/tools.py", "tests/unit/platform/test_tools.py"]
-texts = ["error.tool_not_found", "error.tool_failed", "error.tool_timeout", "error.tool_output_invalid"]
-identifiers = ["app.platform.tools", "ToolRunner", "ToolSettings"]
-
 [block.backup-encryption]
 # AES-GCM encryption of backups, the password from the Docker secret backup_password (BAK-07)
+kind = "asked"
+about = "Backups are encrypted with a password, so that nobody else can read them."
 files = [
     "src/app/platform/encryption.py", "tests/unit/platform/test_encryption.py",
     "tests/integration/test_encrypted_backup_program.py",
@@ -281,34 +285,20 @@ identifiers = ["app.platform.encryption", "AesGcmCipher"]
 
 [block.api-docs]
 # the administration page "API" with Swagger UI in one wrapper, on the tokens of ui.json (UI-18)
+kind = "asked"
+about = "An administration page that shows the program's HTTP API to those who connect other programs."
 files = ["frontend/src/api-docs/**", "frontend/tests/api-docs/**"]
 npm = ["swagger-ui-dist"]
 texts = ["vue.api", "vue.workbench.section.api_docs"]
 identifiers = ["ApiView", "vue.api"]
 
-[block.charts]
-# charts with Apache ECharts and vue-echarts: one wrapper on the tokens of ui.json, aria and decal on, the data
-# also as a table (UI-14); the charts of the status page (UI-13)
-files = ["frontend/src/charts/**", "frontend/tests/charts/**"]
-npm = ["echarts", "vue-echarts"]
-texts = [
-    "vue.charts", "vue.workbench.section.charts", "vue.workbench.sample.chart", "vue.workbench.sample.day",
-    "vue.workbench.sample.day_column", "vue.workbench.sample.series",
-]
-identifiers = ["StatusCharts", "JobTimeline", "SchedulePreview", "ChartFrame", "vue.charts"]
-
-[block.logview]
-# the log and output view: ansi_up inside TanStack Virtual, display only, never a shell; the output of a job (DAT-10)
-files = ["frontend/src/logview/**", "frontend/tests/logview/**"]
-npm = ["ansi_up"]
-texts = ["vue.logview", "vue.workbench.section.logview", "vue.workbench.sample.output"]
-identifiers = ["LogView", "vue.logview"]
-
 [block.installable-app]
 # the Vue app as an installable app: manifest, icons, the service worker from vite-plugin-pwa (UI-05)
+kind = "asked"
+about = "The program can be installed from the browser like an app, with its own icon and window."
 files = [
     "frontend/build/installable-app.ts", "frontend/src/installable-app/**", "frontend/tests/installable-app/**",
-    "config/frontend/app-icons/**", "scripts/app_icons.py",
+    "config/frontend/app-icons/**", "scripts/app_icons.py", "tests/browser/test_installable_app.py",
 ]
 npm = ["vite-plugin-pwa", "workbox-build", "workbox-window"]
 texts = [
@@ -324,24 +314,56 @@ identifiers = [
 [block.sortable]
 # drag and drop to reorder a list: useSortable of @vueuse/integrations on SortableJS, with keyboard operation and an
 # announcement for screen readers (UI-14)
+kind = "by need"
+about = "A list whose order the user decides, by dragging or with the keyboard."
 files = ["frontend/src/sortable/**", "frontend/tests/sortable/**"]
 npm = ["sortablejs"]
 texts = ["vue.sortable", "vue.workbench.section.sortable", "vue.workbench.sample.order"]
 identifiers = ["SortableList", "WorkbenchSortable", "sortable.scss", "vue.sortable", "useSortable"]
 
-[block.notifications]
-# notifications through Apprise for chosen log events (UI-16)
-files = ["src/app/platform/notify.py", "tests/unit/platform/test_notify.py"]
-texts = ["notification"]
-identifiers = ["app.platform.notify", "NotificationHandler", "_notifications"]
-requirements = [
-    "apprise", "certifi", "charset-normalizer", "click", "idna", "markdown", "oauthlib", "pyyaml", "requests",
-    "requests-oauthlib", "urllib3"
+[block.dashboard]
+# an arrangeable dashboard: GridStack in one wrapper component that owns the tile frames (STK-04), moved and resized
+# by pointer and by keyboard, every step announced (UI-14); the layout per account as its setting ui.dashboard
+kind = "by need"
+about = "A view whose tiles the user arranges and resizes."
+files = ["frontend/src/dashboard/**", "frontend/tests/dashboard/**"]
+npm = ["gridstack"]
+texts = [
+    "vue.dashboard", "vue.workbench.section.dashboard", "vue.workbench.sample.tiles", "vue.workbench.sample.tile_jobs",
+    "vue.workbench.sample.tile_running", "vue.workbench.sample.tile_today", "vue.workbench.sample.tile_memory",
+    "settings.label.ui.dashboard", "settings.help.ui.dashboard",
 ]
+identifiers = ["DashboardGrid", "WorkbenchDashboard", "dashboard.scss", "vue.dashboard", "ui.dashboard", "useDashboardLayout"]
+
+[block.panes]
+# resizable panes: splitpanes in one wrapper, the splitters named and moved by keyboard (UI-14), the sizes a comfort
+# of the device; stacked on a narrow screen
+kind = "by need"
+about = "Two areas side by side whose sizes the user changes, such as a list and its details."
+files = ["frontend/src/panes/**", "frontend/tests/panes/**"]
+npm = ["splitpanes"]
+texts = ["vue.panes", "vue.workbench.section.panes", "vue.workbench.sample.detail", "vue.workbench.sample.role"]
+identifiers = ["PaneSplit", "WorkbenchPanes", "panes.scss", "vue.panes"]
+
+[block.feedback]
+# tones, speech and notifications of the system when one of the account's jobs ended, each only when the account
+# turns it on (ui.sounds, ui.speech, ui.notifications, off by default); they follow the signals of the base
+# (frontend/src/app/signals.ts)
+kind = "asked"
+about = "A tone, a spoken sentence or a notification of the system when one of the account's jobs has ended."
+files = ["frontend/src/feedback/**", "frontend/tests/feedback/**"]
+texts = [
+    "vue.cues", "vue.workbench.section.cues", "settings.label.ui.sounds", "settings.help.ui.sounds",
+    "settings.label.ui.speech", "settings.help.ui.speech", "settings.label.ui.notifications",
+    "settings.help.ui.notifications",
+]
+identifiers = ["useCues", "CuesCard", "WorkbenchCues", "vue.cues", "ui.sounds", "ui.speech", "ui.notifications"]
 
 [block.external-db]
 # the database arm: the program's own external database through SQLAlchemy, psycopg and libpq (DAT-13); silent and
 # never loaded while DB_HOST is empty
+kind = "asked"
+about = "The program keeps working data in an external database (PostgreSQL)."
 files = [
     "compose.database.yaml", "src/app/platform/external_db/*.py", "src/app/platform/external_db/migrations/*.py",
     "src/app/platform/external_db/migrations/script.py.mako", "src/app/platform/external_db/migrations/versions/__init__.py",
@@ -353,7 +375,7 @@ files = [
     "src/app/modules/backup/adapters/external_data.py",
     "scripts/external_migration.py", "tests/unit/platform/test_external_db.py",
     "tests/unit/platform/test_external_db_migration.py", "tests/integration/test_external_db_program.py",
-    "tests/integration/test_external_db_backup.py", "tests/e2e/database",
+    "tests/integration/test_external_db_backup.py", "tests/e2e/database", "tests/browser/test_external_db_restore.py",
 ]
 requirements = ["alembic", "mako", "markupsafe", "psycopg", "sqlalchemy"]
 toolchain = ["libpq5"]
@@ -372,16 +394,19 @@ identifiers = [
 [block.example-db]
 # the example's own table in the external database, the kept runs of `run checksum` (`dir checksum-run`), and a
 # reader of a foreign database by reflection (DAT-13); goes with the example or with the database arm
+kind = "reference"
+about = "The example's own table in the external database; it goes with the example or with the database arm."
 files = [
     "src/app/modules/example/adapters/sql_*.py", "src/app/platform/external_db/migrations/versions/0001_*.py",
     "tests/contract/test_run_history_contract.py", "tests/contract/test_foreign_catalog_contract.py",
     "tests/integration/test_example_db_program.py",
 ]
 requires = ["example", "external-db"]
-texts = ["command.dir_checksum-run", "checksum_run", "error.foreign_table_invalid"]
+texts = ["command.dir_checksum-run", "command.export_checksum-run", "checksum_run", "error.foreign_table_invalid"]
 identifiers = [
     "SqlRunHistory", "sql_run_history", "sql_models", "RecordChecksumRun", "ListChecksumRuns", "ChecksumRunList",
-    "dir_checksum-run", "dir checksum-run", "DIR_CHECKSUM_RUN", "checksum_run",
+    "dir_checksum-run", "dir checksum-run", "DIR_CHECKSUM_RUN", "checksum_run", "export_checksum-run",
+    "export checksum-run", "EXPORT_CHECKSUM_RUN",
 ]
 
 [pointer.claude]

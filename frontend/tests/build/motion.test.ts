@@ -15,7 +15,7 @@ function sources(folder: string): string[] {
     if (entry.isDirectory()) {
       return sources(path);
     }
-    return /\.(ts|vue)$/.test(entry.name) ? [path] : [];
+    return /\.(?:ts|vue)$/.test(entry.name) ? [path] : [];
   });
 }
 

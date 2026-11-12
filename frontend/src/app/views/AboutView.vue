@@ -2,20 +2,26 @@
 // The page "About" (LIC-01), for everyone: the program's banner as its head, its name, version and license, the
 // Aquarium template it is built with and the Python it runs on. The banner is a picture for the eyes only; the
 // program's name beside it is the heading screen readers hear. Its font grows with the card's width, so that every
-// line fits on a phone too, without scrolling or a break.
+// line fits on a phone too, without scrolling or a break. Below it stands what the last start of the program recorded
+// (DAT-07), read from `status`: the system it runs on, and every external program with its version, path and checksum.
 import { useQuery } from "@pinia/colada";
 import { BAlert } from "bootstrap-vue-next";
 import { computed } from "vue";
-import { about, keys } from "../../api/generated";
+import { about, keys, status } from "../../api/generated";
 import KeyValueGrid, { type KeyValue } from "../../components/KeyValueGrid.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
+import StatusBadge from "../../components/StatusBadge.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
 import { useTexts } from "../session";
+import { TOOL_TONE, type Tool } from "../tools";
 
-const { t } = useTexts();
+const { t, format } = useTexts();
 const query = useQuery({ key: keys.about(), query: ({ signal }) => about({ signal }) });
 const info = computed(() => query.data.value);
+// The record of the start comes with the status; without it the page shows the rest.
+const report = useQuery({ key: keys.status(), query: ({ signal }) => status({ signal }) });
+const tools = computed(() => report.data.value?.tools ?? []);
 /**
  * The banner's size: as large as the card's width lets the widest line fit, a character of Geist Mono being 0.6 of
  * its size wide, and no larger than 1.25rem on a wide screen.
@@ -38,6 +44,33 @@ const facts = computed<KeyValue[]>(() => {
     ...(found.repository ? [{ key: "repository", label: t("vue.about.repository"), value: found.repository }] : []),
   ];
 });
+// The system the program started on: what Docker gave the container, and what the image is built from.
+const system = computed<KeyValue[]>(() => {
+  const found = report.data.value?.system;
+  if (!found) {
+    return [];
+  }
+  const cores = found.cpu_quota
+    ? t("vue.about.cores_quota", { cores: found.cores, quota: found.cpu_quota })
+    : t("vue.about.cores_value", { cores: found.cores });
+  return [
+    { key: "django", label: t("vue.about.django"), value: found.django },
+    { key: "granian", label: t("vue.about.granian"), value: found.granian },
+    { key: "cores", label: t("vue.about.cores"), value: cores },
+    ...(found.memory_limit
+      ? [{ key: "memory", label: t("vue.about.memory"), value: `${format(Math.round(found.memory_limit / 1_000_000))} MB` }]
+      : []),
+    ...(found.base_image ? [{ key: "base_image", label: t("vue.about.base_image"), value: found.base_image }] : []),
+  ];
+});
+// A tool's facts beside its name: where it is, the checksum of its file, and what this build can do.
+const toolFacts = (tool: Tool): KeyValue[] => [
+  { key: "path", label: t("vue.about.tool_path"), value: tool.path },
+  ...(tool.sha256 ? [{ key: "sha256", label: t("vue.about.tool_checksum"), value: tool.sha256 }] : []),
+  ...(tool.capabilities.length > 0
+    ? [{ key: "capabilities", label: t("vue.about.tool_capabilities"), value: tool.capabilities.join(", ") }]
+    : []),
+];
 </script>
 
 <template>
@@ -76,6 +109,52 @@ const facts = computed<KeyValue[]>(() => {
         <a :href="info.aquarium.repository" rel="noopener">Aquarium</a>
         {{ t("vue.about.template", { license: info.aquarium.license, copyright: info.aquarium.copyright }) }}
       </div>
+    </section>
+    <section v-if="system.length > 0" aria-labelledby="about-system-title" class="card">
+      <div class="card-header">
+        <h2 id="about-system-title" class="card-title">
+          {{ t("vue.about.system") }}
+        </h2>
+      </div>
+      <div class="card-body">
+        <KeyValueGrid :items="system">
+          <template #value="{ item }">
+            <code v-if="item.key === 'base_image'">{{ item.value }}</code>
+            <template v-else>
+              {{ item.value }}
+            </template>
+          </template>
+        </KeyValueGrid>
+      </div>
+    </section>
+    <section v-if="tools.length > 0" aria-labelledby="about-tools-title" class="card">
+      <div class="card-header">
+        <h2 id="about-tools-title" class="card-title">
+          {{ t("vue.about.tools") }}
+        </h2>
+      </div>
+      <ul class="list-group list-group-flush">
+        <li v-for="tool in tools" :key="tool.name" class="list-group-item">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <strong>{{ tool.name }}</strong>
+            <span v-if="tool.version">{{ tool.version }}</span>
+            <StatusBadge
+              :tone="TOOL_TONE[tool.state]"
+              :label="t(`vue.status.tool_${tool.state}`)"
+              dot
+              class="ms-auto"
+            />
+          </div>
+          <KeyValueGrid :items="toolFacts(tool)" horizontal>
+            <template #value="{ item }">
+              <code v-if="item.key !== 'capabilities'">{{ item.value }}</code>
+              <template v-else>
+                {{ item.value }}
+              </template>
+            </template>
+          </KeyValueGrid>
+        </li>
+      </ul>
     </section>
   </div>
 </template>

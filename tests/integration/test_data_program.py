@@ -1,7 +1,6 @@
 """The databases through the wired program: migrations at start, `dump` (block `program-db`)."""
 
 import io
-import json
 import shutil
 import sqlite3
 from collections.abc import Callable
@@ -149,69 +148,3 @@ def test_a_newer_program_database_stops_the_start(cli: Cli, paths: AppPaths) -> 
     run = cli("status")
     assert run.code == ExitCode.VERSION
     assert "program.sqlite" in run.stderr
-
-
-def test_dump_writes_the_user_tables_to_a_new_folder(program: AppPaths) -> None:
-    assert _run(program, "status").code == ExitCode.SUCCESS
-    for database in (program.core_db, program.program_db):
-        with closing(sqlite3.connect(database)) as connection, connection:
-            connection.execute("CREATE TABLE note (text TEXT)")
-            connection.execute("INSERT INTO note VALUES (?)", (f"Grüße {database.stem}",))
-    planned = json.loads(_run(program, "dump", "--dry-run", "--json").stdout)
-    assert not planned["written"]
-    assert not program.dumps.exists()
-    run = _run(program, "dump", "--json")
-    assert run.code == ExitCode.SUCCESS, run.stderr
-    folder = Path(json.loads(run.stdout)["folder"])
-    assert folder.parent == program.dumps
-    for name in ("core", "program"):
-        note = (folder / name / "note.csv").read_text(encoding="utf-8-sig")
-        assert note == f"text\nGrüße {name}\n"
-    second = Path(json.loads(_run(program, "dump", "--json").stdout)["folder"])
-    assert second != folder  # two dumps never share a folder, also in the same second
-    assert second.parent == program.dumps
-
-
-# aquarium:begin block reference-db
-def test_dump_writes_every_database_to_a_new_folder(program: AppPaths) -> None:
-    planned = json.loads(_run(program, "dump", "--dry-run", "--json").stdout)
-    assert not planned["written"]
-    assert not program.dumps.exists()
-    run = _run(program, "dump", "--json")
-    assert run.code == ExitCode.SUCCESS, run.stderr
-    report = json.loads(run.stdout)
-    folder = Path(report["folder"])
-    assert folder.parent == program.dumps
-    reference = folder / "reference" / "media_type.csv"
-    assert reference.read_bytes() == (program.seed / "media_type.csv").read_bytes()
-    assert {table["database"] for table in report["tables"]} >= {"reference"}
-
-
-def test_dump_reference_writes_the_seeds_back(program: AppPaths) -> None:
-    _run(program, "status")  # builds the reference database in the dev container
-    connection = sqlite3.connect(program.reference_db)
-    connection.execute("INSERT INTO media_type VALUES ('gif', 'image/gif')")
-    connection.commit()
-    connection.close()
-    run = _run(program, "dump", "--reference")
-    assert run.code == ExitCode.SUCCESS, run.stderr
-    seed = (program.seed / "media_type.csv").read_text(encoding="utf-8-sig")
-    assert "gif,image/gif\n" in seed
-    assert "Written to" in run.stdout
-
-
-def test_dump_reference_is_refused_in_the_image(
-    program: AppPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _run(program, "status")
-    (program.program / ".git").rmdir()
-    # In the image the data volume must be a mount of its own (CTR-13).
-    mounts = tmp_path / "mounts"
-    mounts.write_text(f"/dev/sdb1 {program.data} ext4 rw 0 0\n", encoding="utf-8")
-    monkeypatch.setattr("app.platform.data_volume.MOUNTS", mounts)
-    run = _run(program, "dump", "--reference")
-    assert run.code == ExitCode.BLOCKED
-    assert "only in the dev container" in run.stderr
-
-
-# aquarium:end block reference-db

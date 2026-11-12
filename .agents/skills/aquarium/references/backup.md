@@ -1,7 +1,7 @@
 # Backup and restore (BAK)
 
-Every program that owns data can back it up, verify the backup and restore it safely. Load this file when the `backup`
-block is kept (the default) and for the mandatory item `backup`.
+Every program that owns data can back it up, verify the backup and restore it safely. Load this file whenever backup or
+restore is touched, and for the mandatory item `backup`.
 
 Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies when** (PRI-10).
 
@@ -47,7 +47,7 @@ Not included: secrets mounted under `/run/secrets` (they belong to the deploymen
 `/config/cache`, whatever `backup.exclude` says (DAT-18; a restore leaves it alone too), the read-only reference
 database (it ships with the program), the record of which data volume the config volume belongs to (it belongs to the installation,
 CTR-13), the folders of a running or failed update (DAT-04; restored, they would put their old copies over the restored
-databases at the next start, so a restore leaves them alone too), the working data on `/data`, external paths and foreign databases (BAK-08). A backup and a `dump` (DAT-06) stay separate.
+databases at the next start, so a restore leaves them alone too), the working data on `/data`, external paths and foreign databases (BAK-08). A backup and an export of a list (DAT-06) stay separate.
 
 **Why.** A restore must bring back a working program, not just its data files. Copying a live SQLite file can capture
 a half-written transaction; the backup API cannot.
@@ -123,7 +123,10 @@ or an external path (`restore --from <file>`), from the standard input (`restore
 an upload through `transfer` (the backups page, the setup page); its signature and every checksum are checked there
 before anything changes (BAK-03). With an external database both parts are restored together, since the database's
 revisions must fit the program's; `--internal-only` (also in the API and on the backups page) restores `/config` alone,
-for when the database cannot be reached.
+for when the database cannot be reached. When the backup holds an external database and none is set up on this
+installation, the preview says so instead of refusing, and a yes to it restores `/config` alone: in the terminal, on
+the backups page and on the setup page. A restore nobody was asked about (`--yes`, the API without `internal_only`)
+refuses and names the option, so that no part of a backup is ever left out unnoticed.
 
 A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
 computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
@@ -149,7 +152,9 @@ terminal": the users who need it most are the ones without a terminal at hand.
 with a check of the free space); then the file arm copies it to `/data/backups` as a part file, renames it when
 complete and reads its checksum back. The newest delivered backup stays in the outbox as the one local copy, for a
 restore while `/data` is away. If `/data` cannot be reached, the backup waits in the outbox: `backup`, `dir backup`,
-`status` and the status page say so, the worker delivers it once `/data` is back, and the clean-up waits too. Only the
+`status` and the status page say so, the worker delivers it once `/data` is back, and the clean-up waits too. The
+waiting backups are bounded as well: only the newest `backup.keep` of them stay, the oldest go first, each with a
+warning in the log (`backup_dropped`), so that `/config` never fills up with backups that cannot leave. Only the
 backup function writes to `backups/`; no other command may (SEC-03). The assistant recommends placing `/data` on another
 disk or a NAS share, and warns if it is on the same disk as `/config`. Where the program can detect that both volumes
 are on the same device, it shows the warning on the status page and in `status`.

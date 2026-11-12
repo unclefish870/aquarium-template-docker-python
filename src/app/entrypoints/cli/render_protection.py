@@ -1,4 +1,4 @@
-"""Human output of `undo job` (building block `data-protection`)."""
+"""Human output of `undo job` (DAT-12)."""
 
 from app.modules.protection import UndoReport
 from app.platform.i18n import Translator

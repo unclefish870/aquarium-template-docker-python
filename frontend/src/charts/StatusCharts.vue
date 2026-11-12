@@ -1,14 +1,13 @@
 <script setup lang="ts">
 // The charts of the status page (UI-13): the last day minute by minute, memory with the emergency mode above, jobs
 // and requests below on the same time axis, and the jobs that ended per hour. A bar, or a link in its table, leads to
-// the jobs of that hour and outcome. The status page loads this file only with the block charts.
+// the jobs of that hour and outcome. The status page loads this file on its own.
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import type { StatusReport } from "../api/generated";
 import { useTexts } from "../app/session";
 import { DAY, line, minuteOf, quarters, stages, useActivity } from "./activity";
 import ChartFrame from "./ChartFrame.vue";
-import "./charts.scss";
 import { type Cell, tooltipText } from "./frame";
 import type { ChartTokens } from "./tokens";
 

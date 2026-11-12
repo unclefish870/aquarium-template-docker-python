@@ -1,6 +1,6 @@
 """TinyDB for document-like program information that is mostly read, for example tool descriptions.
 
-Building block `tinydb` (DAT-07). Everything relational or written concurrently belongs in SQLite;
+Part of the base (DAT-07). Everything relational or written concurrently belongs in SQLite;
 working data never comes here (DAT-01). The program's documents live in /config/program.tinydb, and
 only one way writes to them: the start, a migration or an administrator's command through the
 queue. The shipped ones are read straight from reference/seed/reference.tinydb and never written

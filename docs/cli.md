@@ -38,7 +38,6 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `backup` | create a backup |
 | `verify` | verify a backup |
 | `restore` | restore a backup |
-| `dump` | write a database as CSV |
 | `migrate` | bring a database to the revisions of this version |
 | `type` | show one object completely |
 | `stop` | cancel a running job |
@@ -93,9 +92,9 @@ Output with `--json`: schema version 1; `aquarium set --help --json` shows the s
 
 ### `export setting`
 
-Write the settings as an XML document.
+Write the settings as a JSON document.
 
-Writes the value in effect of every setting, for the program, every role and every account, as an XML document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it.
+Writes the value in effect of every setting, for the program, every role and every account, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.
 
 ```text
 aquarium export setting [--scope system|role|user] [--name <text>]
@@ -104,17 +103,17 @@ aquarium export setting [--scope system|role|user] [--name <text>]
 | Argument | Meaning |
 | --- | --- |
 | `--scope` | only the values of this scope: system, role or user |
-| `--name` | the file name in /data/exports, ending in .xml; without it settings-\<time\>.xml |
+| `--name` | the file name in /data/exports, ending in .json; without it settings-\<time\>.json |
 
 Examples:
 
 ```text
 aquarium export setting
 aquarium export setting --scope user
-aquarium export setting --name nas.xml
+aquarium export setting --name nas.json
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -122,9 +121,9 @@ Output with `--json`: schema version 1; `aquarium export setting --help --json` 
 
 ### `import setting`
 
-Take over the settings of an XML document.
+Take over the settings of a JSON document.
 
-Reads a document that export setting wrote, from /data/exports, and stores its values in one change. Values for unknown settings, roles or accounts, or that this program refuses, are left out and named. Shows what it would do first.
+Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or accounts, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.
 
 ```text
 aquarium import setting <name>
@@ -137,15 +136,70 @@ aquarium import setting <name>
 Examples:
 
 ```text
-aquarium import setting nas.xml --dry-run
-aquarium import setting nas.xml --yes
+aquarium import setting nas.json --dry-run
+aquarium import setting nas.json --yes
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium import setting --help --json` shows the schema.
+
+### `export preference`
+
+Export the preferences of an account.
+
+Writes the preferences of one account, the settings every account changes for itself, such as its theme and language, as a JSON document. In the web interface every account exports its own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with \> anna.json.
+
+```text
+aquarium export preference [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | the account; an account that is no administrator names only itself, the terminal always names one |
+
+Examples:
+
+```text
+aquarium export preference --user anna
+aquarium export preference --user anna --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export preference --help --json` shows the schema.
+
+### `import preference`
+
+Take over the preferences of a JSON document.
+
+Takes over the preferences of a document that export preference wrote, here or in another installation, for the account, whatever account the document names. In the web interface the account uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.
+
+```text
+aquarium import preference <name> [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the uploaded document, or - for the standard input |
+| `--user` | the account; an account that is no administrator names only itself, the terminal always names one |
+
+Examples:
+
+```text
+aquarium import preference - --user anna --dry-run
+aquarium import preference - --user anna --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium import preference --help --json` shows the schema.
 
 ### `health`
 
@@ -219,6 +273,35 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium dir audit --help --json` shows the schema.
 
+### `export audit`
+
+Export the audit log as CSV.
+
+Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--command` | only this command, by its words, such as "del user" |
+| `--user` | only this account's |
+| `--via` | only those that came this way |
+
+Examples:
+
+```text
+aquarium export audit
+aquarium export audit --user anna --via api
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export audit --help --json` shows the schema.
+
 ### `dir metric`
 
 List the counted metrics.
@@ -247,6 +330,33 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium dir metric --help --json` shows the schema.
 
+### `export metric`
+
+Export the counted series of /metrics as CSV.
+
+Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export metric [--name request|sqlite_wait|web_vital]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--name` | only the series of this name |
+
+Examples:
+
+```text
+aquarium export metric
+aquarium export metric --name web_vital --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export metric --help --json` shows the schema.
+
 ### `shell`
 
 Start the interactive shell.
@@ -271,7 +381,7 @@ Starts a session; not available as an MCP tool.
 
 Back up the program's data.
 
-Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later. Afterwards, older backups are removed according to backup.keep.
+Creates one archive in /data/backups with everything the program owns on /config except logs, caches and temporary files: the databases as a consistent snapshot, the settings and generated keys. The archive holds manifest.json and SHA256SUMS, so that it can be checked with sha256sum -c even without the program. The archive is made whole on /config first, then copied to /data/backups and read back; while /data cannot be reached, it waits on /config and is delivered later, and of the waiting backups only the newest backup.keep stay. Afterwards, older backups are removed according to backup.keep.
 
 ```text
 aquarium backup
@@ -285,7 +395,7 @@ aquarium backup --dry-run
 aquarium backup --json
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -314,9 +424,36 @@ aquarium dir backup
 aquarium dir backup --limit 3 --json
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium dir backup --help --json` shows the schema.
+
+### `export backup`
+
+Export the backups as CSV.
+
+Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export backup [--reverse]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--reverse` | oldest first |
+
+Examples:
+
+```text
+aquarium export backup
+aquarium export backup --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export backup --help --json` shows the schema.
 
 ### `verify`
 
@@ -338,7 +475,7 @@ Examples:
 aquarium verify myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium verify --help --json` shows the schema.
 
@@ -370,39 +507,11 @@ aquarium restore --from /data/files/myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar
 aquarium restore - --yes
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`. Permission level: `admin`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium restore --help --json` shows the schema.
-
-### `dump`
-
-Write the databases as CSV.
-
-Writes every table of the databases as a CSV file to a new folder below /config/dumps, for spreadsheets and other tools. A dump is an export, not a backup.
-
-```text
-aquarium dump [--reference]
-```
-
-| Argument | Meaning |
-| --- | --- |
-| `--reference` | write the reference data back to reference/seed instead (in the dev container only) |
-
-Examples:
-
-```text
-aquarium dump
-aquarium dump --dry-run
-aquarium dump --reference
-```
-
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `7`. Permission level: `admin`.
-
-Changes data; `--dry-run` only shows the effect.
-
-Output with `--json`: schema version 1; `aquarium dump --help --json` shows the schema.
 
 ### `migrate external`
 
@@ -421,7 +530,7 @@ aquarium migrate external --dry-run
 aquarium migrate external
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -458,9 +567,41 @@ aquarium dir job --limit 5 --after aQAAAAI0Mg
 aquarium dir job --schedule backup
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium dir job --help --json` shows the schema.
+
+### `export job`
+
+Export the jobs as CSV.
+
+Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--ended-after <text>] [--ended-before <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--status` | only jobs in this state |
+| `--schedule` | only the runs of this schedule |
+| `--reverse` | oldest first |
+| `--ended-after` | only jobs that ended at or after this time, such as 2026-10-29T13:00 (local time without a zone) |
+| `--ended-before` | only jobs that ended before this time |
+
+Examples:
+
+```text
+aquarium export job
+aquarium export job --status failed
+aquarium export job --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export job --help --json` shows the schema.
 
 ### `type job`
 
@@ -485,7 +626,7 @@ aquarium type job 3 --output
 aquarium type job 3 --json
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium type job --help --json` shows the schema.
 
@@ -509,7 +650,7 @@ Examples:
 aquarium stop job 3
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -535,7 +676,7 @@ Examples:
 aquarium resume job 3
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `130`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -561,7 +702,7 @@ Examples:
 aquarium retry job 3
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `130`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -588,7 +729,7 @@ aquarium undo job 3 --dry-run
 aquarium undo job 3
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `7`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`, `7`. Permission level: `operate`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
@@ -620,9 +761,38 @@ aquarium dir file /data --sort size --limit 10
 aquarium dir file /data --json
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium dir file --help --json` shows the schema.
+
+### `export file`
+
+Export the files of a folder as CSV.
+
+Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export file <path> [--sort name|date|size] [--reverse]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<path>` | the folder |
+| `--sort` | sort by name, date or size; date and size show the newest and largest first |
+| `--reverse` | reverse the order |
+
+Examples:
+
+```text
+aquarium export file /data
+aquarium export file /data --sort size --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export file --help --json` shows the schema.
 
 ### `type file`
 
@@ -644,7 +814,7 @@ Examples:
 aquarium type file /config/program.version
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium type file --help --json` shows the schema.
 
@@ -669,7 +839,7 @@ aquarium run checksum /data/photos --dry-run
 aquarium run checksum /data/photos --yes
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`, `5`, `7`, `130`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `130`. Permission level: `operate`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
@@ -701,6 +871,29 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium dir exclusion --help --json` shows the schema.
 
+### `export exclusion`
+
+Export the exclusions as CSV.
+
+Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export exclusion
+```
+
+Examples:
+
+```text
+aquarium export exclusion
+aquarium export exclusion --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export exclusion --help --json` shows the schema.
+
 ### `new exclusion`
 
 Leave files out of run checksum.
@@ -723,7 +916,7 @@ aquarium new exclusion raw "*.raw"
 aquarium new exclusion thumbnails "**/.thumbnails/**"
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -750,7 +943,7 @@ aquarium del exclusion raw --dry-run
 aquarium del exclusion raw --yes
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
@@ -778,9 +971,32 @@ aquarium dir checksum-run
 aquarium dir checksum-run --limit 10 --json
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `4`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium dir checksum-run --help --json` shows the schema.
+
+### `export checksum-run`
+
+Export the kept checksum runs as CSV.
+
+Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export checksum-run
+```
+
+Examples:
+
+```text
+aquarium export checksum-run
+aquarium export checksum-run --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export checksum-run --help --json` shows the schema.
 
 ### `dir user`
 
@@ -808,6 +1024,29 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
 
 Output with `--json`: schema version 1; `aquarium dir user --help --json` shows the schema.
 
+### `export user`
+
+Export the accounts as CSV.
+
+Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export user
+```
+
+Examples:
+
+```text
+aquarium export user
+aquarium export user --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export user --help --json` shows the schema.
+
 ### `new user`
 
 Create an account.
@@ -831,7 +1070,7 @@ aquarium new user anna
 aquarium new user ben --admin
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -858,7 +1097,7 @@ Examples:
 aquarium edit password anna
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -885,7 +1124,7 @@ aquarium del user anna --dry-run
 aquarium del user anna --yes
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
@@ -907,7 +1146,7 @@ Examples:
 aquarium new two-factor
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -933,7 +1172,7 @@ Examples:
 aquarium edit two-factor --code 123456
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -959,7 +1198,7 @@ Examples:
 aquarium del two-factor anna --yes
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
@@ -991,6 +1230,29 @@ Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
 
 Output with `--json`: schema version 1; `aquarium dir schedule --help --json` shows the schema.
 
+### `export schedule`
+
+Export the schedules as CSV.
+
+Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export schedule
+```
+
+Examples:
+
+```text
+aquarium export schedule
+aquarium export schedule --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export schedule --help --json` shows the schema.
+
 ### `new schedule`
 
 Run a command at set times.
@@ -1011,12 +1273,12 @@ aquarium new schedule <name> <when> --command <text> [--disabled]
 Examples:
 
 ```text
-aquarium new schedule nightly @daily --command dump
+aquarium new schedule nightly @daily --command backup
 aquarium new schedule photos "30 2 * * *" --command "run checksum /data/photos"
-aquarium new schedule often "every 15m" --command dump --disabled
+aquarium new schedule often "every 15m" --command backup --disabled
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -1046,7 +1308,7 @@ aquarium edit schedule backup --enabled yes
 aquarium edit schedule backup --when "0 4 * * *"
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -1073,7 +1335,7 @@ aquarium del schedule nightly --dry-run
 aquarium del schedule nightly --yes
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
@@ -1099,7 +1361,7 @@ Examples:
 aquarium run schedule backup
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`, `5`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 

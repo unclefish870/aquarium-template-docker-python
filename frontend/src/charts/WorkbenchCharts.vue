@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The workbench's section (UI-12). Charts with ECharts in ChartFrame (block charts): colours, fonts and the palette
+// The workbench's section (UI-12). Charts with ECharts in ChartFrame: colours, fonts and the palette
 // from the tokens, aria and decal patterns on, and the data as a table below; every series in the palette's order.
 import type { EChartsOption } from "echarts";
 import { computed } from "vue";

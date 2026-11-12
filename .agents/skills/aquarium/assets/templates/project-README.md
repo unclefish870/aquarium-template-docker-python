@@ -55,7 +55,8 @@ Installation on every supported system: [docs/installation.md](docs/installation
 ## Configuration
 
 <Overview of the most important settings: changed with `set` (`--user` for your own preferences) or on the settings page, moved to
-another installation with `export setting` and `import setting`.> Details: [docs/configuration.md](docs/configuration.md).
+another installation as a JSON document with `export setting` and `import setting`, your own preferences with
+`export preference` and `import preference` on your account page.> Details: [docs/configuration.md](docs/configuration.md).
 
 ## Backup and restore
 

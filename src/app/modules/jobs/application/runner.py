@@ -45,19 +45,6 @@ MAX_BATCH = 500
 PAGE = 500
 
 
-class SequentialWorkers:
-    """One item after another; the workers without the `parallel` block."""
-
-    def map[T, R](
-        self, function: Callable[[T], R], items: Iterable[T], stop: Callable[[], bool]
-    ) -> Iterator[R]:
-        """Applies the function to each item until `stop` is true."""
-        for item in items:
-            if stop():
-                return
-            yield function(item)
-
-
 @dataclass(frozen=True, slots=True)
 class Attempt:
     """Processes one item and returns its outcome as data; picklable for process workers.
@@ -106,7 +93,7 @@ class JobRunner:
 
     Args:
         store: The job table.
-        workers: Sequential, or parallel with the `parallel` block (DAT-11).
+        workers: The workers that process the items, in parallel (DAT-11).
         interruption: Ctrl+C and SIGTERM.
         batch_seconds: How often the results so far are stored.
     """

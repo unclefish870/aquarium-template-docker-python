@@ -23,6 +23,7 @@
 
   --bs-body-color-rgb: #{tb.to-rgb(t.$dark-color-text)};
   --bs-body-bg-rgb: #{tb.to-rgb(t.$dark-color-background)};
+
   // Tabler's dark headings `inherit` the custom property, which in a dark part of a light page (the sidebar, a
   // workbench pane) is the light page's dark heading colour; they take the text colour, as on a dark page.
   --bs-heading-color: var(--color-text);

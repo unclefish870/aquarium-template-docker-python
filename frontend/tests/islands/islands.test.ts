@@ -107,7 +107,14 @@ describe("the setup island", () => {
         return HttpResponse.json({ ...DONE, next: "/app/" });
       }),
     );
-    const start = { mode: "code", backups: [], other_keys: {}, minimum: 8, job: null };
+    const start = {
+      mode: "code",
+      backups: [],
+      other_keys: {},
+      without_database: [],
+      minimum: 8,
+      job: null,
+    };
     const { wrapper, opened } = await mountIsland(SetupIsland, start);
     const current = () => wrapper.find('.step-item[aria-current="step"]').text();
     expect(current()).toBe("One-time code");
@@ -134,6 +141,7 @@ describe("the setup island", () => {
       mode: "code",
       backups: [],
       other_keys: {},
+      without_database: [],
       minimum: 8,
       job: null,
     });
@@ -155,6 +163,7 @@ describe("the setup island", () => {
       mode: "first_visit",
       backups: [],
       other_keys: {},
+      without_database: [],
       minimum: 8,
       job: null,
     });
@@ -184,6 +193,7 @@ describe("the setup island", () => {
       mode: "first_visit",
       backups: [],
       other_keys: {},
+      without_database: [],
       minimum: 8,
       job: null,
     });
@@ -204,6 +214,7 @@ describe("the setup island", () => {
       mode: "first_visit",
       backups: [],
       other_keys: {},
+      without_database: [],
       minimum: 8,
       job: null,
     });
@@ -217,6 +228,7 @@ describe("the setup island", () => {
       mode: "terminal",
       backups: ["2026-11-01_backup.tar.zst"],
       other_keys: {},
+      without_database: [],
       minimum: 8,
       job: null,
     });
@@ -245,6 +257,7 @@ describe("the setup island", () => {
       mode: "first_visit",
       backups: ["a.tar.zst", "b.tar.zst"],
       other_keys: {},
+      without_database: [],
       minimum: 8,
       job: null,
     });
@@ -274,6 +287,7 @@ describe("the setup island", () => {
       mode: "first_visit",
       backups: ["a.tar.zst", "b.tar.zst"],
       other_keys: { "a.tar.zst": "3f2a 91bc" },
+      without_database: [],
       minimum: 8,
       job: null,
     });
@@ -298,6 +312,7 @@ describe("the setup island", () => {
           schema_version: 1,
           backup: "u.tar.zst",
           signed_by: previews.shift(),
+          internal_only: false,
         });
       }),
       http.post("/api/v1/setup/restore", async ({ request }) => {
@@ -308,7 +323,14 @@ describe("the setup island", () => {
         HttpResponse.json({ schema_version: 1, state: "running", error: null }),
       ),
     );
-    const start = { mode: "first_visit", backups: [], other_keys: {}, minimum: 8, job: null };
+    const start = {
+      mode: "first_visit",
+      backups: [],
+      other_keys: {},
+      without_database: [],
+      minimum: 8,
+      job: null,
+    };
     const file = new File(["x"], "u.tar.zst");
     // Signed by this installation's key (or `soft`): restored at once, as before.
     const first = await mountIsland(SetupIsland, start);
@@ -332,6 +354,76 @@ describe("the setup island", () => {
     history.replaceState(null, "", "/");
   });
 
+  it("says that only /config comes back of a backup with a database when none is set up here", async () => {
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/setup/restore", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ schema_version: 1, job: 7 }, { status: 202 });
+      }),
+      http.get("/api/v1/setup/restore/7", () =>
+        HttpResponse.json({ schema_version: 1, state: "running", error: null }),
+      ),
+    );
+    const { wrapper } = await mountIsland(SetupIsland, {
+      mode: "first_visit",
+      backups: ["a.tar.zst", "b.tar.zst"],
+      other_keys: {},
+      without_database: ["b.tar.zst"],
+      minimum: 8,
+      job: null,
+    });
+    const note = "Only the data on /config is restored";
+    expect(wrapper.text()).not.toContain(note); // the first backup holds no database
+    await wrapper.find("select").setValue("b.tar.zst");
+    expect(wrapper.text()).toContain(note);
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false); // nothing to tick: going on is the yes
+    await send(wrapper, "Restore the backup");
+    expect(sent).toEqual([{ backup: "b.tar.zst", internal_only: true }]);
+    history.replaceState(null, "", "/");
+  });
+
+  it("says the same of an uploaded backup before it restores it", async () => {
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/setup/preview", () =>
+        HttpResponse.json({
+          schema_version: 1,
+          backup: "u.tar.zst",
+          signed_by: null,
+          internal_only: true,
+        }),
+      ),
+      http.post("/api/v1/setup/restore", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ schema_version: 1, job: 7 }, { status: 202 });
+      }),
+      http.get("/api/v1/setup/restore/7", () =>
+        HttpResponse.json({ schema_version: 1, state: "running", error: null }),
+      ),
+    );
+    const start = {
+      mode: "first_visit",
+      backups: [],
+      other_keys: {},
+      without_database: [],
+      minimum: 8,
+      job: null,
+    };
+    const { wrapper } = await mountIsland(SetupIsland, start);
+    wrapper
+      .findComponent(UploadZone)
+      .vm.$emit("done", { backup: "u.tar.zst" }, "u3", new File(["x"], "u.tar.zst"));
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("Only the data on /config is restored"),
+    );
+    expect(sent).toHaveLength(0); // not before the page said so
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+    await send(wrapper, "Restore the backup");
+    expect(sent).toEqual([{ upload: "u3", internal_only: true }]);
+    history.replaceState(null, "", "/");
+  });
+
   it("goes back to the form with the reason when the restore failed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     server.use(
@@ -347,6 +439,7 @@ describe("the setup island", () => {
       mode: "first_visit",
       backups: ["a.tar.zst"],
       other_keys: {},
+      without_database: [],
       minimum: 8,
       job: 7,
     });

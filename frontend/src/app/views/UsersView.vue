@@ -14,6 +14,7 @@ import {
   delUser,
   dirUser,
   editPassword,
+  exportUser,
   keys,
   newUser,
 } from "../../api/generated";
@@ -22,10 +23,12 @@ import EmptyState from "../../components/EmptyState.vue";
 import PasswordStrength from "../../components/PasswordStrength.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
+import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem, runConfirmed, useFeedback } from "../feedback";
 import { readAgain } from "../polling";
 import { sessionQuery, useTexts } from "../session";
+import { vScrollable } from "../../components/scrolling";
 
 type Account = AccountList["accounts"][number];
 type Field = "name" | "password" | "repeat";
@@ -167,6 +170,7 @@ const switchOff = (account: Account) =>
 <template>
   <PageHeader :title="t('vue.users.title')">
     <template v-if="editing === null" #actions>
+      <ExportButton :export="exportUser" />
       <BButton variant="primary" @click="open('new')">
         {{ t("vue.users.new") }}
       </BButton>
@@ -251,7 +255,7 @@ const switchOff = (account: Account) =>
   <SkeletonLines v-if="list.isPending.value" :widths="[8, 6, 7]" />
   <div v-else class="card">
     <EmptyState v-if="accounts.length === 0" :icon="Users" :title="t('accounts.none')" />
-    <div v-else class="table-responsive">
+    <div v-else v-scrollable class="table-responsive">
       <table class="table card-table table-vcenter">
         <thead>
           <tr>

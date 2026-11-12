@@ -23,12 +23,14 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.requester import TERMINAL, Requester
 from app.kernel.threads import ProgramThread
-from app.modules.jobs import JobState
+from app.modules.jobs import JobExecutor, JobState
 from app.platform import locks
 from app.platform.audit import Way
 from conftest import Run
 
 ANNA = Requester("anna", admin=False)
+# A backup through the worker takes a few seconds, also under the load of all tests at once.
+_PATIENCE_SECONDS = 60
 
 type Cli = Callable[..., Run]
 
@@ -43,18 +45,19 @@ def _rows(paths: AppPaths, query: str) -> list[tuple[object, ...]]:
 
 
 @contextmanager
-def _serve_runs(paths: AppPaths) -> Iterator[None]:
+def _serve_runs(paths: AppPaths) -> Iterator[tuple[Application, JobExecutor]]:
     """`serve` holds the instance lock, and its worker process runs the queue."""
     app = _program(paths)
     assert app.queue is not None
     stop = threading.Event()
+    executor = app.queue.executor(logging.WARNING)
     # As in the program (processes.py): the thread closes its connections when it ends.
-    worker = ProgramThread(target=app.queue.executor(logging.WARNING).run, args=(stop, 0.05))
+    worker = ProgramThread(target=executor.run, args=(stop, 0.05))
     with locks.held(paths.instance_lock, wait=False) as mine:
         assert mine
         worker.start()
         try:
-            yield
+            yield app, executor
         finally:
             stop.set()
             worker.join()
@@ -99,8 +102,30 @@ def test_a_job_that_fails_keeps_its_error_and_the_cli_shows_it(cli: Cli) -> None
 
 def test_with_serve_running_the_cli_waits_for_the_worker(cli: Cli, paths: AppPaths) -> None:
     cli("status")
-    with _serve_runs(paths):
-        run = cli("backup")
+    seen: list[object] = []
+    with _serve_runs(paths) as (app, executor):
+        assert app.queue is not None
+        queue = app.queue
+        ended = threading.Event()
+
+        def watch() -> None:
+            """A job that does not end says what the queue saw and stops, not the time limit."""
+            if ended.wait(_PATIENCE_SECONDS):
+                return
+            jobs = _rows(paths, "SELECT id, status, attempt, due, error FROM job")
+            seen.append((jobs, executor.running, executor.waiting))
+            for job, *_ in jobs:
+                queue.request_stop(int(str(job)))
+                queue.store.cancel(int(str(job)))
+
+        watchdog = ProgramThread(target=watch)
+        watchdog.start()
+        try:
+            run = cli("backup")
+        finally:
+            ended.set()
+            watchdog.join()
+    assert not seen, f"the job did not end within {_PATIENCE_SECONDS} s: {seen}"
     assert run.code == ExitCode.SUCCESS, run.stderr
     assert "Created " in run.stdout
     assert _rows(paths, "SELECT status, exit_code FROM job") == [("finished", 0)]

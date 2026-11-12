@@ -7,15 +7,16 @@ test checks it).
 """
 
 import posixpath
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from app.kernel.errors import PathNotAllowedError
 from app.kernel.files import FileArea
 from app.kernel.paths import AppPaths
-from app.platform.file_arm.area import MEGABYTE, LocalArea, copy_between
+from app.platform.file_arm.area import MEGABYTE, PART_SECONDS, LocalArea, copy_between
 
-__all__ = ["DATA", "LocalArea", "areas", "copy_between", "locate"]
+__all__ = ["DATA", "LocalArea", "StaleParts", "areas", "copy_between", "locate", "remove_parts"]
 
 DATA = "data"
 
@@ -38,6 +39,59 @@ def areas(paths: AppPaths, *, reserve_mb: int) -> dict[Path, LocalArea]:
             reserve=reserve,
         )
     return found
+
+
+def remove_parts(areas: Mapping[Path, LocalArea], now: float) -> int:
+    """Removes the part files of killed writes from every writable area, once a day old (DAT-17).
+
+    The only thing the clean-up ever removes from the working data: the file arm's own part files
+    (`.<name>.<8 hexadecimal digits>.part`), never a file of the user or of the program's work.
+
+    Args:
+        areas: The data volume and the external paths, by their folders.
+        now: The current time in seconds since the epoch.
+
+    Returns:
+        How many files were removed.
+    """
+    before = now - PART_SECONDS
+    return sum(
+        area.remove_parts(before, skip=[other for other in areas if other != root])
+        for root, area in areas.items()
+    )
+
+
+class StaleParts:
+    """The step of the clean-up that removes old part files: at its first call, then once a day.
+
+    It walks every folder of the working data, which may be a large share of a NAS, and a part
+    file must be a day old before it goes: more often would only keep the disks busy.
+
+    Args:
+        areas: The data volume and the external paths, by their folders.
+        clock: The current time in seconds since the epoch, for the age of a part file.
+        timer: A clock that never goes back, for the day between two walks.
+    """
+
+    def __init__(
+        self,
+        areas: Mapping[Path, LocalArea],
+        *,
+        clock: Callable[[], float] = time.time,
+        timer: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._areas = areas
+        self._clock = clock
+        self._timer = timer
+        self._due: float | None = None
+
+    def __call__(self) -> int:
+        """Returns how many part files were removed now; 0 between two walks."""
+        moment = self._timer()
+        if self._due is not None and moment < self._due:
+            return 0
+        self._due = moment + PART_SECONDS
+        return remove_parts(self._areas, self._clock())
 
 
 def locate[Area: FileArea](areas: Mapping[Path, Area], path: Path) -> tuple[Path, Area, str]:

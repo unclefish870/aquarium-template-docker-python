@@ -4,18 +4,19 @@
 // Each value says where it comes from; one stored for the subject can go back to the inherited one, and one that
 // applies only when another setting has a value is inactive otherwise. Changes send the
 // version they were read at; one made meanwhile elsewhere is a 412 with "changed in the meantime". The message of a
-// change offers to undo it: the value stored before comes back, or the inherited one when none was stored. Below, the
-// settings as an XML document in /data/exports: export, and import after a dry run that shows every change.
+// change offers to undo it: the value stored before comes back, or the inherited one when none was stored. Beside, the
+// settings as a JSON document in /data/exports (module `transfer`): export, which downloads it too, and import of an
+// uploaded one or one already there, after a dry run that shows every change.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton, BFormGroup, BFormInput } from "bootstrap-vue-next";
 import { computed, ref, useId } from "vue";
 import {
+  CSRF_COOKIE,
   commands,
   dirUser,
   exportSetting,
   importSetting,
   keys,
-  type SettingsImport,
   set,
   setRead,
 } from "../../api/generated";
@@ -23,8 +24,10 @@ import { ApiError } from "../../api/http";
 import ComboBox, { type ComboOption } from "../../components/ComboBox.vue";
 import SettingField from "../../components/SettingField.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
+import UploadZone from "../../transfer/UploadZone.vue";
+import { saveDownload } from "../../transfer/upload";
 import PageHeader from "../frame/PageHeader.vue";
-import { type PreviewLine, problem, runConfirmed, useFeedback } from "../feedback";
+import { problem, runConfirmed, useFeedback } from "../feedback";
 import { readAgain } from "../polling";
 import { useTexts } from "../session";
 import {
@@ -32,6 +35,7 @@ import {
   definitionQuery,
   type Entry,
   groupsFor,
+  importLines,
   type Setting,
   type Subject,
   storedHere,
@@ -141,11 +145,15 @@ async function restore(setting: Setting, at: Subject, before: Entry, version: nu
   return t("vue.settings.undone", { key: setting.key });
 }
 
+// The purpose of `transfer` that takes and gives the documents in /data/exports.
+const DOCUMENT = "setting";
+
 async function exportAll(): Promise<void> {
   busy.value = true;
   try {
     const report = await exportSetting({});
     feedback.notify(t("settings.exported", { values: report.values, file: report.file }));
+    saveDownload(DOCUMENT, report.name);
   } catch (error) {
     feedback.notify(problem(error, t), "danger");
   } finally {
@@ -155,22 +163,8 @@ async function exportAll(): Promise<void> {
 
 const document = ref("");
 
-function changes(report: SettingsImport): PreviewLine[] {
-  const whom = (value: { scope: string; subject: string }) => [value.scope, value.subject].filter(Boolean).join(" ");
-  return [
-    ...report.changes.map((change) => ({
-      label: `${whom(change.value)} ${change.value.key}`,
-      before: change.before,
-      after: change.value.value,
-    })),
-    ...report.skipped.map((skipped) =>
-      t("settings.skipped", { whom: whom(skipped.value), key: skipped.value.key, reason: skipped.reason }),
-    ),
-  ];
-}
-
-async function importDocument(): Promise<void> {
-  const name = document.value.trim();
+/** Imports a document in /data/exports after a dry run that shows every change. */
+async function importDocument(name: string): Promise<void> {
   if (name === "") {
     return;
   }
@@ -184,7 +178,7 @@ async function importDocument(): Promise<void> {
         action: t("vue.settings.import"),
       },
       (flags) => importSetting({ name, ...flags }),
-      changes,
+      (dryRun) => importLines(dryRun, t),
     );
     if (report !== null) {
       feedback.notify(t("settings.imported", { values: report.values, file: report.file }));
@@ -195,6 +189,14 @@ async function importDocument(): Promise<void> {
   } finally {
     busy.value = false;
     await refresh();
+  }
+}
+
+// An uploaded document is stored in /data/exports, under its own name or a free one; the import takes it from there.
+function uploaded(result: Record<string, string>): void {
+  const name = result[DOCUMENT];
+  if (name !== undefined) {
+    void importDocument(name);
   }
 }
 </script>
@@ -259,7 +261,16 @@ async function importDocument(): Promise<void> {
               {{ t("vue.settings.export") }}
             </BButton>
           </div>
-          <form novalidate @submit.prevent="importDocument">
+          <UploadZone
+            :purpose="DOCUMENT"
+            :csrf-cookie="CSRF_COOKIE"
+            :label="t('vue.settings.upload')"
+            :hint="t('vue.settings.upload_hint')"
+            accept=".json"
+            :disabled="busy"
+            @done="uploaded"
+          />
+          <form novalidate @submit.prevent="importDocument(document.trim())">
             <BFormGroup
               :label="t('vue.settings.import_name')"
               :label-for="`${id}-document`"
@@ -269,7 +280,7 @@ async function importDocument(): Promise<void> {
                 :id="`${id}-document`"
                 v-model="document"
                 class="code-input"
-                placeholder="settings.xml"
+                placeholder="settings.json"
               />
             </BFormGroup>
             <BButton type="submit" variant="outline-primary" :disabled="busy || document.trim() === ''">

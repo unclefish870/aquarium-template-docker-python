@@ -1,6 +1,6 @@
 """The reference database: built from Django's migrations and CSV seeds, never committed (DAT-09).
 
-Building block `reference-db`. The image build creates it once:
+The image build creates it once:
 
     python3 -m app.platform.reference /app
 

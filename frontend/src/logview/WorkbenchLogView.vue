@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The workbench's section (UI-12). A job's output in LogView (block logview): every line as it came, ANSI colours on
+// The workbench's section (UI-12). A job's output in LogView: every line as it came, ANSI colours on
 // the tokens, stderr marked by a rule, long output virtual; display only, never a shell.
 import { computed } from "vue";
 import type { JobOutput } from "../api/generated";

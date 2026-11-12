@@ -107,8 +107,7 @@ Linux background.
 | `stop` | – | cancel a running job |
 | `resume`, `retry` | – | continue a job; retry its failed items |
 | `undo` | – | reverse the recorded changes of a job (data protection, DAT-12) |
-| `import`, `export` | – | take data in from outside; give data out |
-| `dump` | – | write a database as CSV |
+| `import`, `export` | – | take data in from outside; give data out (`export <object>`: every row of `dir <object>` as CSV, DAT-06) |
 | `migrate` | – | bring a database outside `/config` to the revisions of this version (`migrate external`, DAT-13) |
 | `health`, `status` | Linux/Docker | state for the health check (exit code and a short line only); overview like the status page |
 | `serve`, `shell`, `mcp`, `manage` | – | web server, interactive shell, MCP server, Django's maintenance commands (UI-04) |
@@ -143,8 +142,8 @@ exception to "also after the command" is `manage` (UI-04): every word after it g
 program's own options stand before it.
 
 `--version` prints the version line `myprog 1.4.2 (Aquarium 1.0.0, Python 3.14.8)`, the Aquarium version from
-`[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it; never with `--json`
-or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
+`[standards]` (REL-12). In a terminal the program's banner `src/app/banner.txt` stands above it, and the line speaks
+in the tone of MS-DOS (`myprog Version 1.4.2 (…)`, CLI-12); never with `--json` or `-q`, in a pipe or in a log. The banner is printable ASCII, LF, no tabs or trailing spaces, at most 60 columns and
 10 lines; its last line is always `><(((o> built with Aquarium`, above it only a picture or the program's name, no
 other words (SET-10). It is the one `.txt` of the program (FMT-03); a structural test keeps its form.
 
@@ -170,7 +169,7 @@ project options": they collide across programs and are hard to remember.
   cursor of the next page (`null` on the last); the human output names it on stderr. The cursor holds the sort key
   of the last entry, so a page starts behind it even when entries came or went (keyset, never an offset); stores
   read only the page. The CLI shows all without `--limit`; the API and MCP have a default and a maximum (UI-18).
-- `NO_COLOR` is respected, and information never depends on color alone.
+- `NO_COLOR` is respected, and information never depends on color alone (CLI-12).
 - Human output uses texts from i18n (UI-15); the CLI output module is the one place that writes user output.
 
 **Why.** Separate channels and a stable JSON schema let scripts and agents rely on the output; a schema version lets
@@ -225,14 +224,18 @@ next, and agents use whichever they saw first.
 
 **Rule.** `myprog shell` starts an interactive shell with the same commands as single calls, without the program name.
 The only shell-specific commands are `cls` (clear the screen) and `exit`. There are no other commands with the same
-effect (no `clear`, `quit`, `bye`). In a terminal the shell greets with the banner (CLI-05), never in a pipe. The shell
-is part of the core.
+effect (no `clear`, `quit`, `bye`). In a terminal the shell greets with the banner (CLI-05), never in a pipe; `cls`
+clears the screen and shows the banner again. The prompt is `myprog>`. At a terminal the shell edits its line with
+`prompt_toolkit`: suggestions from the history as you type, the words that name a command highlighted, and a menu on
+Tab with verbs, objects and options from the command catalog (CLI-02); a pipe reads plain lines. The shell is part of
+the core.
 
 **Why.** Users who work with the program for a while want a session instead of retyping the program name; with
 identical commands, nothing new has to be learned.
 
 **Rejected alternatives.** "A shell with its own command set": two vocabularies for one program. "No shell": the
-container would have to be started for every single command.
+container would have to be started for every single command. "`readline` from the standard library": no menu, no
+suggestions, and no highlighting from the catalog.
 
 **Applies when.** Always.
 
@@ -290,3 +293,61 @@ full command set without reading code.
 **Rejected alternatives.** "Agents can read the source": slow, error-prone and impossible from outside the container.
 
 **Applies when.** Always.
+
+---
+
+## CLI-12 The look: a modern Linux CLI with DOS flavour
+
+**Rule.** The CLI looks and behaves like a modern Linux tool (`gh`, `uv`, `cargo`); the wording of MS-DOS lives in its
+messages as a quiet easter egg, never in how it is operated (exit codes, streams, `--json` and `NO_COLOR` stay the
+Linux standard, CLI-05, CLI-06).
+
+- **Colors:** meaning colors only (green success, red errors, yellow warnings, dim for side notes), plus **one accent
+  color** for the banner, command names, options, IDs and the prompt. The accent never carries a meaning. It is the
+  dark value of `color-accent` in `config/frontend/ui.json`, repeated once in the CLI output module; a structural test
+  keeps both equal (PRI-13). Terminals with fewer colors get the nearest ones.
+- **One place:** only the CLI output module uses `rich`, and it builds a colored line from text parts, never from a
+  markup string; file names and values from outside are escaped as in the log (SEC-01) and cannot steer the terminal
+  or forge markup. Help lines carry roles (heading, accent, dim) that the output module paints; documents and tests
+  read the same lines as plain text.
+- **Flair only for people:** banner, the marks ✔ and ✖, color and the DOS tone appear only at a terminal, never with
+  `--json` or `-q`, in a pipe or in a log; `NO_COLOR` and `--no-color` switch the colors off. The words carry the
+  meaning, so nothing is lost without the flair. `serve` writes no flair to the container log, only its banner.
+- **Help:** the program's own lines from the catalog and i18n; headings bold, commands, verbs and options in the
+  accent color, objects plain, separators and placeholders dim. The help of the program is compact by verb: one line
+  per verb in catalog order, a command without an object with its summary, a verb with objects listing them with `·`;
+  a long list continues indented and is never cut. Details come with `myprog <verb> --help`. Without any argument at a
+  terminal the program shows the banner, name and version, the usage and three hints (`--help`, `status`, `shell`),
+  no list of commands; without a terminal the same text without banner and color. The exit code stays 2.
+- **Errors and hints:** `Error:` and the message in one line, then `Hint:` lines with what to do next. Sizes are
+  written for people (`1.2 GB`), never as raw bytes.
+- **The DOS flavour is a fixed list.** A pattern is added here first:
+
+| Occasion | Message |
+| --- | --- |
+| unknown command | `Error: Bad command or file name: 'dri'`, then `Hint: Did you mean 'myprog dir'?` |
+| unknown option | `Error: Invalid switch: --frobnicate` |
+| confirmation (CLI-07) | `Are you sure (Y/N)?` (German: `Sind Sie sicher (J/N)?`), Y and J in capitals like N |
+| what the answer would do | above the question, if the preview counts: `Warning: 17 file(s) will be changed!` |
+| `--version` at a terminal | `myprog Version 1.4.2 (…)` below the banner |
+| `status` | one row per part that can be up or down: `✔ volume data  READY  /data · 12.4 GB free`, `✖ …  NOT READY`, `✔ web  ONLINE`; a part that is off by design (the web interface without `serve`) has no mark and says `OFFLINE` |
+| after a `dir` list | on stderr: `214 file(s) · 1.2 GB` (a count, and the size where there is one) |
+| a long job at a terminal | a bar on stderr: `64 percent completed  1,532/2,391`, gone when the job ends |
+| job ended | `✔ Job 61 is finished.` / `✖ Job 61 failed; type job 61 shows why.` |
+| a job that did not go through | `Hint:` lines for `resume job`, `retry job` and, once something changed, `undo job` |
+| `cls` in the shell | an empty screen, then the banner |
+
+The marks ✔ and ✖, the footer and the bar are flair: a pipe, `-q` and a log get the state words (`READY`, `ONLINE`) and
+the counts in the report, never the marks.
+
+**Why.** A tool that looks like the ones people use every day needs no learning, and a little DOS wording gives the
+program a face without costing anyone a script: everything a script reads stays as it was. One accent color from the
+web theme makes the program recognizable in both interfaces. Keeping every use of `rich` in one module is how foreign
+text is kept from turning into markup or control codes.
+
+**Rejected alternatives.** "Typer or `rich-argparse`": a second place that defines commands, or a help the catalog does
+not produce (CLI-02). "DOS byte counts and a prompt `Abort, Retry, Fail?`": the first is unreadable today, the second
+blocks scripts and the web interface. "Colors from the terminal theme only": the program would have no recognizable
+color. "Flair in pipes and logs": it breaks parsers and fills logs with control codes.
+
+**Applies when.** Every command and message of the CLI and the shell.

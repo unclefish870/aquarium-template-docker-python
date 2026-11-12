@@ -39,21 +39,22 @@ from app.modules.jobs import (
     JobState,
     JobSummary,
 )
-from app.modules.protection import UndoReport  # aquarium:block data-protection
+from app.modules.protection import UndoReport
 from app.modules.schedules import ScheduleList, ScheduleReport
 from app.modules.system import (
     AuditList,
     AuditWay,
-    DumpReport,
     ExternalMigrationReport,  # aquarium:block external-db
     HealthReport,
     MetricList,
     MetricName,
+    PreferencesExport,
     SettingsExport,
     SettingsImport,
     SettingsView,
     StatusReport,
 )
+from app.modules.transfer import ExportReport
 
 # Every command can end with these: the start reads configuration and user settings (ARC-11).
 _COMMON = (
@@ -66,6 +67,40 @@ _COMMON = (
 # Every `dir` lists in pages: `next` of one page is `--after` of the next.
 _AFTER = Argument("after", Kind.TEXT)
 _LIMIT = Argument("limit", Kind.INTEGER)
+# How long an export may run before it is stopped (DAT-10): a very long list on a share.
+_EXPORT_MINUTES = 60
+
+
+def export_of(listing: Command, *examples: str) -> Command:
+    """`export <object>`: every row of `dir <object>`, with its filters, as a CSV file (DAT-06).
+
+    Every list of the catalog has one, defined right after it; a structural test keeps it so. It
+    runs as a job (DAT-10) and writes the file for the account that asks, which downloads it
+    through `transfer` (purpose `export`); the CLI writes it to stdout.
+
+    Args:
+        listing: The `dir` command.
+        examples: The examples; without, `export <object>` and its dry run.
+    """
+    obj = listing.object
+    return Command(
+        verb="export",
+        object=obj,
+        arguments=tuple(a for a in listing.arguments if a not in {_LIMIT, _AFTER}),
+        examples=examples or (f"export {obj}", f"export {obj} --dry-run"),
+        result=ExportReport,
+        exit_codes=tuple(dict.fromkeys((*listing.exit_codes, ExitCode.TOOL))),
+        level=listing.level,
+        changes_data=True,  # writes a file: never a `GET`, always in the audit log
+        prepares_data=listing.prepares_data,
+        requester=True,
+        calls_per_minute=listing.calls_per_minute,
+        queued=True,
+        time_limit=_EXPORT_MINUTES,
+        repeatable=True,
+        exports=listing.key,
+    )
+
 
 SET = Command(
     verb="set",
@@ -98,8 +133,9 @@ SET = Command(
     reads_without=("value", "reset"),
 )
 
-# Settings as an XML document in /data/exports (FMT-07): the values in effect of every subject,
-# for another installation or another Aquarium variant.
+# Settings as a JSON document in /data/exports (FMT-07): the values in effect of every subject,
+# for another installation or another Aquarium variant. Administrators download it through
+# `transfer` (purpose `setting`) and upload one there to import it.
 EXPORT_SETTING = Command(
     verb="export",
     object="setting",
@@ -107,7 +143,7 @@ EXPORT_SETTING = Command(
         Argument("scope", Kind.CHOICE, choices=("system", "role", "user")),
         Argument("name", Kind.TEXT),
     ),
-    examples=("export setting", "export setting --scope user", "export setting --name nas.xml"),
+    examples=("export setting", "export setting --scope user", "export setting --name nas.json"),
     result=SettingsExport,
     exit_codes=(*_COMMON, ExitCode.TOOL),
     level=Level.ADMIN,
@@ -118,13 +154,49 @@ IMPORT_SETTING = Command(
     verb="import",
     object="setting",
     arguments=(Argument("name", Kind.TEXT, positional=True, required=True),),
-    examples=("import setting nas.xml --dry-run", "import setting nas.xml --yes"),
+    examples=("import setting nas.json --dry-run", "import setting nas.json --yes"),
     result=SettingsImport,
     exit_codes=(*_COMMON, ExitCode.INPUT),
     level=Level.ADMIN,
     changes_data=True,
     deletes_data=True,
     confirm=True,
+)
+
+# The preferences of one account as a JSON document (FMT-07), never kept: every account exports
+# its own and downloads it through `transfer` (purpose `export`), and uploads one (purpose
+# `preference`) to import it. Administrators and the terminal name any account with --user; the
+# terminal writes the document to stdout and reads one from stdin with `-`.
+EXPORT_PREFERENCE = Command(
+    verb="export",
+    object="preference",
+    arguments=(Argument("user", Kind.TEXT),),
+    examples=("export preference --user anna", "export preference --user anna --dry-run"),
+    result=PreferencesExport,
+    exit_codes=_COMMON,
+    level=Level.READ,
+    changes_data=True,  # writes a file: never a `GET`, always in the audit log
+    requester=True,
+)
+
+IMPORT_PREFERENCE = Command(
+    verb="import",
+    object="preference",
+    arguments=(
+        Argument("name", Kind.TEXT, positional=True, required=True),
+        Argument("user", Kind.TEXT),
+    ),
+    examples=(
+        "import preference - --user anna --dry-run",
+        "import preference - --user anna --yes",
+    ),
+    result=SettingsImport,
+    exit_codes=(*_COMMON, ExitCode.INPUT),
+    level=Level.READ,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+    requester=True,
 )
 
 # What the program recorded about itself, for administrators: the audit log (LOG-14) and the
@@ -150,6 +222,8 @@ DIR_AUDIT = Command(
     level=Level.ADMIN,
 )
 
+EXPORT_AUDIT = export_of(DIR_AUDIT, "export audit", "export audit --user anna --via api")
+
 DIR_METRIC = Command(
     verb="dir",
     object="metric",
@@ -163,6 +237,8 @@ DIR_METRIC = Command(
     exit_codes=_COMMON,
     level=Level.ADMIN,
 )
+
+EXPORT_METRIC = export_of(DIR_METRIC, "export metric", "export metric --name web_vital --json")
 
 HEALTH = Command(
     verb="health",
@@ -234,6 +310,8 @@ DIR_BACKUP = Command(
     prepares_data=False,
 )
 
+EXPORT_BACKUP = export_of(DIR_BACKUP)
+
 VERIFY = Command(
     verb="verify",
     object=None,
@@ -280,28 +358,6 @@ RESTORE = Command(
     exclusive=True,
 )
 
-DUMP = Command(
-    verb="dump",
-    object=None,
-    arguments=(
-        Argument("reference", Kind.FLAG),  # aquarium:block reference-db
-    ),
-    examples=(
-        "dump",
-        "dump --dry-run",
-        "dump --reference",  # aquarium:block reference-db
-    ),
-    result=DumpReport,
-    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.BLOCKED),
-    level=Level.ADMIN,
-    changes_data=True,
-    queued=True,
-    time_limit=_ARCHIVE_MINUTES,
-    repeatable=True,
-    exclusive=True,
-    schedulable=True,
-)
-
 _JOB = Argument("job", Kind.INTEGER, positional=True, required=True)
 # A job that ran ends with 0, 130 when it was stopped, or the code of its worst failed item.
 _JOB_RUN_CODES = (*_COMMON, ExitCode.TOOL, ExitCode.INPUT, ExitCode.BLOCKED, ExitCode.ABORTED)
@@ -330,6 +386,8 @@ DIR_JOB = Command(
     exit_codes=(*_COMMON, ExitCode.TOOL),
     level=Level.READ,
 )
+
+EXPORT_JOB = export_of(DIR_JOB, "export job", "export job --status failed", "export job --dry-run")
 
 TYPE_JOB = Command(
     verb="type",
@@ -380,7 +438,6 @@ RETRY_JOB = Command(
     queued=True,
 )
 
-# aquarium:begin block data-protection
 UNDO_JOB = Command(
     verb="undo",
     object="job",
@@ -397,7 +454,6 @@ UNDO_JOB = Command(
     repeatable=True,
 )
 
-# aquarium:end block data-protection
 # aquarium:begin block example
 _SORT = Argument(
     "sort", Kind.CHOICE, default=SortKey.NAME.value, choices=tuple(key.value for key in SortKey)
@@ -424,6 +480,8 @@ DIR_FILE = Command(
     # Reads a whole folder, which may lie on a network share.
     calls_per_minute=60,
 )
+
+EXPORT_FILE = export_of(DIR_FILE, "export file /data", "export file /data --sort size --dry-run")
 
 TYPE_FILE = Command(
     verb="type",
@@ -467,6 +525,8 @@ DIR_EXCLUSION = Command(
     level=Level.READ,
 )
 
+EXPORT_EXCLUSION = export_of(DIR_EXCLUSION)
+
 NEW_EXCLUSION = Command(
     verb="new",
     object="exclusion",
@@ -505,6 +565,8 @@ DIR_CHECKSUM_RUN = Command(
     exit_codes=(*_COMMON, ExitCode.TOOL),
     level=Level.READ,
 )
+
+EXPORT_CHECKSUM_RUN = export_of(DIR_CHECKSUM_RUN)
 # aquarium:end block example-db
 # Accounts (SEC-09): passwords are secret arguments, never on the command line; in the web
 # interface and the API the account confirms its own password first; the terminal counts as
@@ -521,6 +583,8 @@ DIR_USER = Command(
     exit_codes=_COMMON,
     level=Level.ADMIN,
 )
+
+EXPORT_USER = export_of(DIR_USER)
 
 NEW_USER = Command(
     verb="new",
@@ -629,6 +693,8 @@ DIR_SCHEDULE = Command(
     level=Level.READ,
 )
 
+EXPORT_SCHEDULE = export_of(DIR_SCHEDULE)
+
 NEW_SCHEDULE = Command(
     verb="new",
     object="schedule",
@@ -639,11 +705,11 @@ NEW_SCHEDULE = Command(
         Argument("disabled", Kind.FLAG),
     ),
     examples=(
-        "new schedule nightly @daily --command dump",
+        "new schedule nightly @daily --command backup",
         # aquarium:begin block example
         'new schedule photos "30 2 * * *" --command "run checksum /data/photos"',
         # aquarium:end block example
-        'new schedule often "every 15m" --command dump --disabled',
+        'new schedule often "every 15m" --command backup --disabled',
     ),
     result=ScheduleReport,
     exit_codes=_SCHEDULE_CODES,
@@ -745,31 +811,40 @@ COMMANDS: tuple[Command, ...] = (
     SET,
     EXPORT_SETTING,
     IMPORT_SETTING,
+    EXPORT_PREFERENCE,
+    IMPORT_PREFERENCE,
     HEALTH,
     STATUS,
     DIR_AUDIT,
+    EXPORT_AUDIT,
     DIR_METRIC,
+    EXPORT_METRIC,
     SHELL,
     BACKUP,
     DIR_BACKUP,
+    EXPORT_BACKUP,
     VERIFY,
     RESTORE,
-    DUMP,
     MIGRATE_EXTERNAL,  # aquarium:block external-db
     DIR_JOB,
+    EXPORT_JOB,
     TYPE_JOB,
     STOP_JOB,
     RESUME_JOB,
     RETRY_JOB,
-    UNDO_JOB,  # aquarium:block data-protection
+    UNDO_JOB,
     DIR_FILE,  # aquarium:block example
+    EXPORT_FILE,  # aquarium:block example
     TYPE_FILE,  # aquarium:block example
     RUN_CHECKSUM,  # aquarium:block example
     DIR_EXCLUSION,  # aquarium:block example
+    EXPORT_EXCLUSION,  # aquarium:block example
     NEW_EXCLUSION,  # aquarium:block example
     DEL_EXCLUSION,  # aquarium:block example
     DIR_CHECKSUM_RUN,  # aquarium:block example-db
+    EXPORT_CHECKSUM_RUN,  # aquarium:block example-db
     DIR_USER,
+    EXPORT_USER,
     NEW_USER,
     EDIT_PASSWORD,
     DEL_USER,
@@ -777,6 +852,7 @@ COMMANDS: tuple[Command, ...] = (
     EDIT_TWO_FACTOR,  # aquarium:block two-factor
     DEL_TWO_FACTOR,  # aquarium:block two-factor
     DIR_SCHEDULE,
+    EXPORT_SCHEDULE,
     NEW_SCHEDULE,
     EDIT_SCHEDULE,
     DEL_SCHEDULE,

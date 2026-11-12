@@ -12,10 +12,16 @@ from app.kernel.errors import ConfigError
 from app.kernel.events import Event
 from app.platform import reference
 from app.platform.database import DatabaseError
-from databases import core_database
+from databases import core_database, set_up
 
 ROOT = Path(__file__).resolve().parents[3]
 SHIPPED = ROOT / "reference"
+
+
+@pytest.fixture(autouse=True)
+def _program_django() -> None:
+    """The build runs in the program's Django here; its own one is the image build's (e2e)."""
+    set_up()
 
 
 def _seeds(tmp_path: Path, content: dict[str, str]) -> Path:

@@ -23,6 +23,10 @@ logger = logging.getLogger(__name__)
 # How long a confirmation counts.
 CONFIRMATION_SECONDS = 300
 _CONFIRMED_AT = "aquarium_confirmed_at"
+# How far the clock may step back after a time was noted in the session, as a time server or a
+# computer woken from sleep sets it, without undoing what was just confirmed. Wall-clock time,
+# because the session goes from one worker process to another; the window grows by this at most.
+CLOCK_STEP_SECONDS = 60
 
 
 def account_model() -> type[AbstractUser]:
@@ -84,7 +88,14 @@ def confirm_password(request: HttpRequest, web: Site, password: str) -> Confirma
     return Confirmation(confirmed=True)
 
 
+def recent(at: object, seconds: float) -> bool:
+    """Whether `at`, a time noted in the session, lies at most `seconds` back.
+
+    Also after the clock stepped back by up to `CLOCK_STEP_SECONDS` since.
+    """
+    return isinstance(at, float) and -CLOCK_STEP_SECONDS <= time.time() - at <= seconds
+
+
 def confirmed(request: HttpRequest) -> bool:
     """Whether the account confirmed its password within `CONFIRMATION_SECONDS`."""
-    at = request.session.get(_CONFIRMED_AT)
-    return isinstance(at, float) and 0 <= time.time() - at <= CONFIRMATION_SECONDS
+    return recent(request.session.get(_CONFIRMED_AT), CONFIRMATION_SECONDS)

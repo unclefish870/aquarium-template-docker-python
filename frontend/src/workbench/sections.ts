@@ -7,9 +7,12 @@
 // that both stay apart. Examples that follow the page's scheme only, or act on the whole app, are drawn once.
 import type { Component } from "vue";
 import WorkbenchApiDocs from "../api-docs/WorkbenchApiDocs.vue"; // aquarium:block api-docs
-import WorkbenchCharts from "../charts/WorkbenchCharts.vue"; // aquarium:block charts
+import WorkbenchCharts from "../charts/WorkbenchCharts.vue";
+import WorkbenchDashboard from "../dashboard/WorkbenchDashboard.vue"; // aquarium:block dashboard
+import WorkbenchCues from "../feedback/WorkbenchCues.vue"; // aquarium:block feedback
 import WorkbenchInstallable from "../installable-app/WorkbenchInstallable.vue"; // aquarium:block installable-app
-import WorkbenchLogView from "../logview/WorkbenchLogView.vue"; // aquarium:block logview
+import WorkbenchLogView from "../logview/WorkbenchLogView.vue";
+import WorkbenchPanes from "../panes/WorkbenchPanes.vue"; // aquarium:block panes
 import WorkbenchSortable from "../sortable/WorkbenchSortable.vue"; // aquarium:block sortable
 import WorkbenchQrCode from "../two-factor/WorkbenchQrCode.vue"; // aquarium:block two-factor
 import AlertsExample from "./sections/AlertsExample.vue";
@@ -37,6 +40,7 @@ import MotionExample from "./sections/MotionExample.vue";
 import PasswordExample from "./sections/PasswordExample.vue";
 import RollingExample from "./sections/RollingExample.vue";
 import SettingExample from "./sections/SettingExample.vue";
+import SignalsExample from "./sections/SignalsExample.vue";
 import SkeletonExample from "./sections/SkeletonExample.vue";
 import StatusExample from "./sections/StatusExample.vue";
 import StepsExample from "./sections/StepsExample.vue";
@@ -47,6 +51,7 @@ import TimelineExample from "./sections/TimelineExample.vue";
 import TokensTable from "./sections/TokensTable.vue";
 import TransferExample from "./sections/TransferExample.vue";
 import TypographyExample from "./sections/TypographyExample.vue";
+import ViewTransitionExample from "./sections/ViewTransitionExample.vue";
 import VirtualExample from "./sections/VirtualExample.vue";
 
 /** The groups of the contents, in their order; each name is the text vue.workbench.group.<group>. */
@@ -59,7 +64,7 @@ export const GROUPS = [
   "pages",
   "blocks",
 ] as const;
-export type Group = (typeof GROUPS)[number];
+type Group = (typeof GROUPS)[number];
 
 export interface Section {
   /** The section's anchor and the key of its texts. */
@@ -310,6 +315,22 @@ export const SECTIONS: readonly Section[] = [
     example: VirtualExample,
   },
   {
+    id: "charts",
+    purpose: "Charts",
+    group: "data",
+    tool: "ECharts, ChartFrame",
+    schemes: false,
+    example: WorkbenchCharts,
+  },
+  {
+    id: "logview",
+    purpose: "Log and output view",
+    group: "data",
+    tool: "LogView (ansi_up)",
+    schemes: false,
+    example: WorkbenchLogView,
+  },
+  {
     id: "autoanimate",
     purpose: "Motion",
     group: "motion",
@@ -324,6 +345,14 @@ export const SECTIONS: readonly Section[] = [
     tool: "motion-v",
     schemes: false,
     example: MotionExample,
+  },
+  {
+    id: "view-transitions",
+    purpose: "Motion",
+    group: "motion",
+    tool: "View Transitions API (app/transitions.ts)",
+    schemes: false,
+    example: ViewTransitionExample,
   },
   {
     id: "modern",
@@ -365,28 +394,14 @@ export const SECTIONS: readonly Section[] = [
     schemes: false,
     example: TabsExample,
   },
-  // aquarium:begin block charts
   {
-    id: "charts",
-    purpose: "Charts",
-    group: "blocks",
-    tool: "ECharts, ChartFrame",
+    id: "signals",
+    purpose: "Signals outside the page",
+    group: "pages",
+    tool: "Badging, Wake Lock, Web Locks (useSignals)",
     schemes: false,
-    block: "charts",
-    example: WorkbenchCharts,
+    example: SignalsExample,
   },
-  // aquarium:end block charts
-  // aquarium:begin block logview
-  {
-    id: "logview",
-    purpose: "Log and output view",
-    group: "blocks",
-    tool: "LogView (ansi_up)",
-    schemes: false,
-    block: "logview",
-    example: WorkbenchLogView,
-  },
-  // aquarium:end block logview
   // aquarium:begin block sortable
   {
     id: "sortable",
@@ -398,6 +413,39 @@ export const SECTIONS: readonly Section[] = [
     example: WorkbenchSortable,
   },
   // aquarium:end block sortable
+  // aquarium:begin block dashboard
+  {
+    id: "dashboard",
+    purpose: "Arrangeable dashboard",
+    group: "blocks",
+    tool: "DashboardGrid (GridStack)",
+    schemes: false,
+    block: "dashboard",
+    example: WorkbenchDashboard,
+  },
+  // aquarium:end block dashboard
+  // aquarium:begin block panes
+  {
+    id: "panes",
+    purpose: "Resizable panes",
+    group: "blocks",
+    tool: "PaneSplit (splitpanes)",
+    schemes: false,
+    block: "panes",
+    example: WorkbenchPanes,
+  },
+  // aquarium:end block panes
+  // aquarium:begin block feedback
+  {
+    id: "cues",
+    purpose: "Tones, speech and notifications",
+    group: "blocks",
+    tool: "Web Audio, Web Speech, Notifications",
+    schemes: false,
+    block: "feedback",
+    example: WorkbenchCues,
+  },
+  // aquarium:end block feedback
   // aquarium:begin block two-factor
   {
     id: "qrcode",

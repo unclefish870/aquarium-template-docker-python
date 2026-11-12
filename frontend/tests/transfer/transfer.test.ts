@@ -6,7 +6,7 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DownloadButton from "../../src/transfer/DownloadButton.vue";
 import UploadZone from "../../src/transfer/UploadZone.vue";
-import { downloadAddress, PIECE_MB, useUpload } from "../../src/transfer/upload";
+import { activeUploads, downloadAddress, PIECE_MB, useUpload } from "../../src/transfer/upload";
 import { mountPart, unmountAll } from "../app/mount";
 
 interface Options {
@@ -162,6 +162,23 @@ describe("useUpload", () => {
     await upload.cancel();
     expect([upload.phase.value, current().aborted]).toEqual(["idle", [undefined, true]]);
     await expect(done).resolves.toBeNull();
+  });
+
+  it("counts the uploads of the page that send now, a paused one not", async () => {
+    const before = activeUploads.value; // uploads of the tests before that still run
+    const upload = useUpload({ purpose: "backup", csrfCookie: "aquarium_csrf" });
+    void upload.start(FILE);
+    await flushPromises();
+    expect([upload.phase.value, activeUploads.value]).toEqual(["running", before + 1]);
+    await upload.pause();
+    await flushPromises();
+    expect(activeUploads.value).toBe(before);
+    upload.resume();
+    await flushPromises();
+    expect(activeUploads.value).toBe(before + 1);
+    await upload.cancel();
+    await flushPromises();
+    expect(activeUploads.value).toBe(before);
   });
 });
 

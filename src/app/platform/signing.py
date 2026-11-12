@@ -35,7 +35,6 @@ from app.platform.config_files import ConfigFiles
 KEY_FILE = PurePosixPath("keys/backup_signing.key")
 SECRET = "backup_signing_key"  # noqa: S105 - the secret's name
 KEY_MODE = 0o640
-SIGNATURE_SIZE = 64
 
 
 class BadSignature(ValueError):  # noqa: N818 - a finding about an archive, no program error

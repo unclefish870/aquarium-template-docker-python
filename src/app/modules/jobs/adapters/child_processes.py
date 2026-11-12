@@ -136,6 +136,18 @@ def _parent_of(pid: int) -> int | None:
     return int(fields[1]) if fields else None
 
 
+def _character_start(data: bytes, limit: int) -> int:
+    """Where to cut `data` at `limit` bytes or just before, so that no UTF-8 character is split.
+
+    A character has at most four bytes, all but its first of the form `10xxxxxx`: the cut moves
+    back over those, by three at most, so that bytes that are no UTF-8 are still cut.
+    """
+    cut = limit
+    while cut > limit - 3 and data[cut] & 0xC0 == 0x80:  # noqa: PLR2004 - the bits of UTF-8
+        cut -= 1
+    return cut
+
+
 def _own_streams() -> dict[Stream, IO[bytes]]:
     """This process's stdout and stderr as bytes, where a job's output goes on to."""
     return {"stdout": sys.stdout.buffer, "stderr": sys.stderr.buffer}
@@ -144,11 +156,14 @@ def _own_streams() -> dict[Stream, IO[bytes]]:
 class OutputReader(ProgramThread):
     """Reads a job process's stdout and stderr until both close.
 
-    Every chunk goes on to `passes` at once. The lines go to `record` in batches (kernel/
-    background.py); a line ends at a line break, its last carriage return shows only what a
-    terminal would (a progress bar's last state), and a longer line is cut into pieces of
-    `OUTPUT_LINE_CHARS`. The pipes are always drained, whatever the store does, so that a job
-    never blocks on a full pipe.
+    The output goes on to `passes` unchanged, in whole lines: each write ends at a line break, so
+    that the lines of two jobs that write at the same time never mix inside one. Only a line
+    without a break goes on in pieces, once it is longer than `_PARTIAL_BYTES`, and its rest when
+    the stream closes. The lines go to `record` in batches (kernel/background.py); a line ends at
+    a line break, its last carriage return shows only what a terminal would (a progress bar's
+    last state), and a longer line is cut into pieces of `OUTPUT_LINE_CHARS`, never inside a
+    character. The pipes are always drained, whatever the store does, so that a job never blocks
+    on a full pipe.
 
     Args:
         job: The job.
@@ -204,16 +219,20 @@ class OutputReader(ProgramThread):
         partial = self._partial[stream]
         if not chunk:
             if partial:
+                self._pass(stream, partial)
                 self._line(stream, partial)
             self._partial[stream] = b""
             return False
-        self._pass(stream, chunk)
-        *lines, partial = (partial + chunk).split(b"\n")
-        for line in lines:
-            self._line(stream, line)
+        whole, ended, partial = (partial + chunk).rpartition(b"\n")
+        if ended:
+            self._pass(stream, whole + ended)
+            for line in whole.split(b"\n"):
+                self._line(stream, line)
         while len(partial) > _PARTIAL_BYTES:
-            self._line(stream, partial[:_PARTIAL_BYTES])
-            partial = partial[_PARTIAL_BYTES:]
+            cut = _character_start(partial, _PARTIAL_BYTES)
+            self._pass(stream, partial[:cut])
+            self._line(stream, partial[:cut])
+            partial = partial[cut:]
         self._partial[stream] = partial
         return True
 

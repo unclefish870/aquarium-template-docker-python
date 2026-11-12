@@ -26,6 +26,7 @@ from typing import IO
 
 from app.kernel.errors import AdapterError, PathNotAllowedError
 from app.platform import safe_walk
+from app.platform.sizes import size_text
 
 # Files are readable and writable for the group too, so that any user ID in group 0 can use the
 # volume; folders likewise (`safe_walk.FOLDER_MODE`, CTR-13).
@@ -275,15 +276,15 @@ class ConfigFiles:
         """Refuses a write of `size` bytes that would eat into the reserve.
 
         Raises:
-            AdapterError: `config_volume_full`, with the folder and the bytes needed and free.
+            AdapterError: `config_volume_full`, with the folder and the sizes needed and free.
         """
         free = self.free()
         if free - size < self._reserve:
             raise AdapterError(
                 "config_volume_full",
                 folder=str(self.root),
-                needed=str(size + self._reserve),
-                free=str(free),
+                needed=size_text(size + self._reserve),
+                free=size_text(free),
             )
 
     def _steps(self, relative: str | PurePosixPath) -> list[str]:

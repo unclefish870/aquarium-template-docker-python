@@ -8,7 +8,10 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import { useTexts } from "../../app/session";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import { apca, level, useWorkbenchData } from "../data";
+import { vScrollable } from "../../components/scrolling";
 
+// WCAG's minimum for text; the pairs below it are for what is no text (1.4.11).
+const TEXT = 4.5;
 const { t, format } = useTexts();
 const query = useWorkbenchData();
 const data = computed(() => query.data.value ?? null);
@@ -34,7 +37,7 @@ const pairs = computed(() =>
     <p class="mb-0">
       {{ t("vue.workbench.contrast.intro") }}
     </p>
-    <div class="table-responsive">
+    <div v-scrollable class="table-responsive">
       <table class="table table-vcenter mb-0">
         <thead>
           <tr>
@@ -68,9 +71,21 @@ const pairs = computed(() =>
             </td>
             <td>{{ t(`vue.workbench.${pair.scheme}`) }}</td>
             <td>
-              <span class="workbench-sample" :style="{ color: pair.front, background: pair.back }" aria-hidden="true">
+              <!-- A pair for text shows letters; one for borders, the focus ring or charts (3:1) a frame. -->
+              <span
+                v-if="pair.minimum >= TEXT"
+                class="workbench-sample"
+                :style="{ color: pair.front, background: pair.back }"
+                aria-hidden="true"
+              >
                 Aa
               </span>
+              <span
+                v-else
+                class="workbench-sample workbench-sample-frame"
+                :style="{ borderColor: pair.front, background: pair.back }"
+                aria-hidden="true"
+              />
             </td>
             <td>
               <StatusBadge

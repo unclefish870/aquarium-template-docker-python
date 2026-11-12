@@ -3,7 +3,6 @@
 // properties; _properties.scss sets those from the tokens in both colour modes. Here are the values Tabler compiles
 // in. Every other partial loads Tabler's functions and mixins through this one.
 @use "aquarium:tokens" as t;
-
 @forward "pkg:@tabler/core/scss/config" with (
   // Only the current names; no extra colours beside the theme colours, no colours of social networks (UI-06).
   $enable-deprecated: false,

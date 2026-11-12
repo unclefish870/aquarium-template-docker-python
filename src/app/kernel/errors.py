@@ -93,6 +93,17 @@ class AdapterError(AppError):
     """An adapter failed at a system boundary; no foreign exception type reaches the core."""
 
     exit_code = ExitCode.TOOL
+    # A later attempt may succeed: a job of a command with `retries` is tried again (DAT-10).
+    temporary: ClassVar[bool] = True
+
+
+class RefusedError(AdapterError):
+    """The other side refused the request and would refuse it again; a job is not tried again.
+
+    For example a statement on a table that does not exist, or one without the permission for it.
+    """
+
+    temporary = False
 
 
 class ToolNotFoundError(AdapterError):

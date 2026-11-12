@@ -1,4 +1,4 @@
-// ECharts draws into a canvas, which jsdom does not have (block charts): the tests see a chart as the option it would
+// ECharts draws into a canvas, which jsdom does not have: the tests see a chart as the option it would
 // get, and Playwright sees it drawn (UI-12). vite.config.ts loads this file for every test file.
 import { vi } from "vitest";
 

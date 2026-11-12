@@ -87,9 +87,9 @@ def test_a_database_that_is_away_is_named_but_keeps_the_program_healthy(
     environ = _away()
     status = cli("status", environ=environ)
     assert status.code == 0, status.stderr
-    assert f"External database aquarium on 127.0.0.1:{environ['DB_PORT']}: NOT reachable" in (
-        status.stdout
-    )
+    rows = [" ".join(line.split()) for line in status.stdout.splitlines()]
+    target = f"aquarium on 127.0.0.1:{environ['DB_PORT']}"
+    assert any(row.startswith("External database OFFLINE") and target in row for row in rows)
     health = cli("health", environ=environ)
     assert health.code == 0, health.stdout
     assert health.stdout.splitlines() == [

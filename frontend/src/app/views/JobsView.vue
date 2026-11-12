@@ -1,27 +1,26 @@
 <script setup lang="ts">
 // The jobs (DAT-10), newest first and polled: their state, how far they are, and stop, continue or repeat where the
 // account may. The filter is part of the address, so that the status page's chart leads here with the jobs of one
-// hour and outcome, and a reload keeps it. Above the list, with the block charts, the jobs of the last day on the lanes
+// hour and outcome, and a reload keeps it. Above the list, the jobs of the last day on the lanes
 // of the slots in use at a time.
 import { ListChecks } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BButton, BFormGroup, BFormSelect, BProgress } from "bootstrap-vue-next";
-import { computed, ref, useId } from "vue";
-import { defineAsyncComponent } from "vue"; // aquarium:block charts
+import { computed, defineAsyncComponent, ref, useId } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import type { DirJobInput } from "../../api/generated";
+import { type DirJobInput, exportJob } from "../../api/generated";
 import EmptyState from "../../components/EmptyState.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
+import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
 import { BADGE, type JobState, progress, resumable, retryable, STATES, stoppable, useJobList, what } from "../jobs";
 import { useJobActions } from "../jobActions";
 import { sessionQuery, useTexts } from "../session";
+import { vScrollable } from "../../components/scrolling";
 
-// aquarium:begin block charts
 const JobTimeline = defineAsyncComponent(() => import("../../charts/JobTimeline.vue"));
-// aquarium:end block charts
 
 /** Jobs a page shows; "more" asks for that many more. */
 const PAGE = 100;
@@ -48,13 +47,14 @@ const hour = computed(() => {
   const before = text("ended_before");
   return after !== undefined && before !== undefined ? { after, before } : undefined;
 });
-const filter = computed<DirJobInput>(() => ({
-  limit: limit.value,
+// What the list shows; the export takes every row of it, without paging.
+const shown = computed<DirJobInput>(() => ({
   ...(state.value === undefined ? {} : { status: state.value }),
   ...(hour.value === undefined
     ? {}
     : { ended_after: hour.value.after, ended_before: hour.value.before }),
 }));
+const filter = computed<DirJobInput>(() => ({ limit: limit.value, ...shown.value }));
 const list = useJobList(filter);
 const jobs = computed(() => list.data.value?.jobs ?? []);
 
@@ -73,14 +73,16 @@ function forgetHour(): void {
 </script>
 
 <template>
-  <PageHeader :title="t('vue.jobs.title')" />
-  <!-- aquarium:begin block charts -->
+  <PageHeader :title="t('vue.jobs.title')">
+    <template #actions>
+      <ExportButton :export="exportJob" :input="shown" />
+    </template>
+  </PageHeader>
   <div class="card mb-4">
     <div class="card-body">
       <JobTimeline />
     </div>
   </div>
-  <!-- aquarium:end block charts -->
   <form class="row g-3 align-items-end mb-3" @submit.prevent>
     <BFormGroup :label="t('vue.jobs.state')" :label-for="`${id}-state`" class="col-sm-6 col-md-4">
       <BFormSelect
@@ -108,7 +110,7 @@ function forgetHour(): void {
   <SkeletonLines v-if="list.isPending.value" :widths="[8, 6, 7]" />
   <div v-else class="card">
     <EmptyState v-if="jobs.length === 0" :icon="ListChecks" :title="t('vue.jobs.none')" />
-    <div v-else class="table-responsive">
+    <div v-else v-scrollable class="table-responsive">
       <table class="table card-table table-vcenter">
         <thead>
           <tr>

@@ -1,4 +1,5 @@
-// The colours of a tool's output become classes, never HTML or inline styles (block logview, SEC-08).
+// The colours of a tool's output become classes, never HTML or inline styles (SEC-08).
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { createReader, nearest } from "../../src/logview/ansi";
 
@@ -57,5 +58,27 @@ describe("the output's colours", () => {
       { text: " c", classes: [] },
     ]);
     expect(parse).not.toHaveBeenCalled();
+  });
+});
+
+describe("any line of output", () => {
+  it("becomes text with classes of the stylesheet only, and without colours the line itself", () => {
+    const colour = fc.constantFrom("0", "1", "31", "92", "38;5;21", "48;2;250;10;10", "7", "4");
+    const piece = fc.oneof(
+      fc.string(),
+      colour.map((code) => `${ESC}[${code}m`),
+    );
+    fc.assert(
+      fc.property(fc.array(piece), (parts) => {
+        const line = parts.join("");
+        const pieces = createReader()(line);
+        for (const name of pieces.flatMap((one) => one.classes)) {
+          expect(name).toMatch(/^ansi-[a-z]+(?:-fg|-bg)?$/);
+        }
+        if (!line.includes(ESC)) {
+          expect(pieces.map((one) => one.text).join("")).toBe(line);
+        }
+      }),
+    );
   });
 });

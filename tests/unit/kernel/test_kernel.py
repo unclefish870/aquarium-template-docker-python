@@ -40,7 +40,6 @@ def test_container_paths_are_fixed() -> None:
     assert paths.data_record == Path("/config/data.id")
     assert paths.shipped_config == Path("/app/config")
     assert paths.settings_definition == Path("/app/config/settings/settings.xml")
-    assert paths.settings_schema == Path("/app/config/settings/settings.xsd")
     assert paths.logs == Path("/config/logs")
     assert dict(paths.external) == {}
 

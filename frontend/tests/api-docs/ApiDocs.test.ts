@@ -2,7 +2,7 @@
 // operation and with "Try it out" in development mode.
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
-import { swaggerOptions } from "../../src/api-docs/swagger";
+import { fitIntoThePage, swaggerOptions } from "../../src/api-docs/swagger";
 import { mountApp, unmountAll } from "../app/mount";
 import { answers, MEMBER, server } from "../server";
 
@@ -45,5 +45,22 @@ describe("Swagger UI", () => {
     expect(options.supportedSubmitMethods).toEqual(["get", "post", "delete"]);
     const request = options.requestInterceptor({ headers: {} });
     expect(request.headers["X-CSRFToken"]).toBe("token");
+  });
+});
+
+describe("Swagger UI in the app's page", () => {
+  it("has a heading of the second level, also when it draws again", async () => {
+    const element = document.createElement("div");
+    element.innerHTML = '<h1 class="title">app 1.0.0</h1><main id="operations"></main>';
+    const watcher = fitIntoThePage(element);
+    expect(element.querySelector("h1")?.getAttribute("aria-level")).toBe("2");
+    element.querySelector("h1")?.replaceWith(document.createElement("h1"));
+    await Promise.resolve();
+    expect(element.querySelector("h1")?.getAttribute("aria-level")).toBe("2");
+    watcher.disconnect();
+    element.append(document.createElement("h1"));
+    await Promise.resolve();
+    expect(element.querySelectorAll("h1")[1]?.hasAttribute("aria-level")).toBe(false);
+    expect(element.querySelector("main")?.hasAttribute("role")).toBe(false);
   });
 });

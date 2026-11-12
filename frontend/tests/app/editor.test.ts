@@ -45,18 +45,18 @@ describe("the code editor", () => {
     const changed: unknown[] = [];
     let entered = 0;
     await mountPart(CodeEditor, {
-      modelValue: "dump",
+      modelValue: "backup",
       singleLine: true,
       onEnter: () => entered++,
       "onUpdate:modelValue": (value: unknown) => changed.push(value),
     });
     await settle();
     const view = EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement);
-    view?.dispatch({ changes: { from: 4, insert: "\n--reference\n" } });
-    expect(changed.at(-1)).toBe("dump --reference ");
+    view?.dispatch({ changes: { from: 6, insert: "\n--dry-run\n" } });
+    expect(changed.at(-1)).toBe("backup --dry-run ");
     view?.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(entered).toBe(1);
-    expect(content()?.textContent).toBe("dump --reference ");
+    expect(content()?.textContent).toBe("backup --dry-run ");
     expect(document.querySelector(".code-editor")?.classList.contains("is-line")).toBe(true);
   });
 

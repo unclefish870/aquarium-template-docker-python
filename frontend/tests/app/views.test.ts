@@ -11,7 +11,7 @@ import type { RestoreReport, ScheduleReport } from "../../src/api/generated";
 import { commands } from "../../src/api/generated";
 import { load } from "../../src/app/jobs";
 import { commandCompletion, completionFrom, cronOf, timingText } from "../../src/app/schedules";
-import { answers, DETAILS, job, MEMBER, SCHEDULES, STATUS, server } from "../server";
+import { ACTIVITY, answers, DETAILS, job, MEMBER, SCHEDULES, STATUS, server } from "../server";
 import { enabled, mountApp as mounted, unmountAll } from "./mount";
 
 /** The app at an address, once the view's own calls are answered too. */
@@ -79,6 +79,35 @@ describe("the status page", () => {
   it("shows the connections to services outside the program only when there are any", async () => {
     const { wrapper } = await mountApp("/");
     expect(wrapper.find("#connections-title").exists()).toBe(false);
+  });
+
+  it("lists the external programs with their state only when the program has any", async () => {
+    const { wrapper } = await mountApp("/");
+    expect(wrapper.find("#tools-title").exists()).toBe(false);
+    unmountAll();
+    const tool = { path: "/usr/bin/x", sha256: "ab12", capabilities: [] };
+    server.use(
+      answers.status({
+        ...STATUS,
+        tools: [
+          { ...tool, name: "exiftool", state: "ok", version: "13.25" },
+          { ...tool, name: "ffmpeg", state: "missing", version: null, sha256: null },
+          { ...tool, name: "jq", state: "unfit", version: "1.5" },
+          { ...tool, name: "magick", state: "failed", version: null },
+        ],
+      }),
+    );
+    const listed = (await mountApp("/")).wrapper.find("#tools-title").element.closest(".card");
+    const rows = [...(listed?.querySelectorAll("li") ?? [])].map((row) => [
+      ...[...row.querySelectorAll(":scope > span")].map((part) => part.textContent?.trim()),
+      row.querySelector(".badge")?.className.match(/bg-(\w+)-lt/)?.[1],
+    ]);
+    expect(rows).toEqual([
+      ["exiftool", "13.25", "ready", "success"],
+      ["ffmpeg", "missing", "danger"],
+      ["jq", "1.5", "does not fit", "warning"],
+      ["magick", "does not answer", "danger"],
+    ]);
   });
 
   // aquarium:begin block external-db
@@ -199,7 +228,9 @@ describe("the jobs", () => {
       schema_version: 1,
     });
     const { wrapper } = await mountApp("/jobs?state=running");
-    expect(asked.at(-1)).toContain("status=running");
+    // The list's own call; the timeline on the page asks for jobs too.
+    const list = asked.filter((search) => new URLSearchParams(search).get("limit") === "100");
+    expect(list.at(-1)).toContain("status=running");
     expect(wrapper.find("h1.page-title").text()).toBe("Jobs");
     // Done, skipped and failed items are handled: 4 of 10.
     expect(wrapper.find('[aria-label="4 of 10 items"]').exists()).toBe(true);
@@ -209,6 +240,35 @@ describe("the jobs", () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("Job 7 stops after the items it is working on."),
     );
+  });
+
+  it("draw the day up to the last measurement, asked for once the measurements answered", async () => {
+    const days: string[] = [];
+    let answer = () => {};
+    const measured = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get("/api/v1/activity", async () => {
+        await measured;
+        return HttpResponse.json(ACTIVITY);
+      }),
+      http.get("/api/v1/dir/job", ({ request }) => {
+        const since = new URL(request.url).searchParams.get("ended_after");
+        if (since !== null) {
+          days.push(since);
+        }
+        return HttpResponse.json({ schema_version: 1, jobs: [], next: null });
+      }),
+    );
+    await mountApp("/jobs");
+    await vi.dynamicImportSettled(); // the timeline comes in a chunk of its own
+    await flushPromises();
+    expect(days).toEqual([]); // not first by the browser's clock
+    answer();
+    await vi.waitFor(() => expect(days).toHaveLength(1));
+    const last = Date.parse(ACTIVITY.samples.at(-1)?.at ?? "");
+    expect(days).toEqual([new Date(last - 24 * 3_600_000).toISOString()]);
   });
 
   it("offer nothing to change on another account's job", async () => {
@@ -225,10 +285,9 @@ describe("one job", () => {
     expect(text).toContain("Job 7: scan");
     expect(text).toContain("/data/photos");
     expect(text).toContain("/data/photos/a.jpg");
-    expect(wrapper.find("[role=log]").exists()).toBe(true); // aquarium:block logview
+    expect(wrapper.find("[role=log]").exists()).toBe(true);
   });
 
-  // aquarium:begin block logview
   it("says when the output is another account's or gone", async () => {
     server.use(
       http.get("/api/v1/jobs/:job/output", () =>
@@ -253,7 +312,6 @@ describe("one job", () => {
     expect(again.wrapper.text()).toContain("The output is no longer kept.");
   });
 
-  // aquarium:end block logview
   it("is repeated where items failed", async () => {
     server.use(answers.job({ ...DETAILS, job: job({ state: "failed" }) }));
     const retries = recorded("post", "/api/v1/retry/job", { schema_version: 1, job: 7 });
@@ -292,7 +350,7 @@ describe("the schedules", () => {
     await vi.dynamicImportSettled();
     await flushPromises();
     EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)?.dispatch({
-      changes: { from: 0, insert: "dump" },
+      changes: { from: 0, insert: "backup" },
     });
     await wrapper.get("select[id$=-every]").setValue("week");
     await wrapper.get("select[id$=-weekday]").setValue("5");
@@ -301,8 +359,8 @@ describe("the schedules", () => {
     await wrapper.get("form.card").trigger("submit");
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     expect(calls.map((call) => call.body)).toEqual([
-      { name: "nightly", command: "dump", when: "15 22 * * 5", dry_run: true },
-      { name: "nightly", command: "dump", when: "15 22 * * 5" },
+      { name: "nightly", command: "backup", when: "15 22 * * 5", dry_run: true },
+      { name: "nightly", command: "backup", when: "15 22 * * 5" },
     ]);
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain("The schedule backup was made."),
@@ -386,6 +444,7 @@ describe("the backups", () => {
       external: false,
       external_database: null,
       external_tables: [],
+      external_missing: false,
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -433,6 +492,7 @@ describe("the backups", () => {
       external: true,
       external_database: "aquarium on db:5432",
       external_tables: ["ledger", "note"],
+      external_missing: false,
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -479,6 +539,51 @@ describe("the backups", () => {
     (await dialogButton("Cancel")).click();
   });
 
+  it("without a database set up here say that only /config comes back, and restore just that", async () => {
+    const preview: RestoreReport = {
+      schema_version: 1,
+      name: "aquarium-2026-10-29T02-00-00Z.tar.gz",
+      version: "1.2.3",
+      created: "2026-10-29T02:00:00+00:00",
+      files: ["core.sqlite"],
+      replaced: [],
+      safety_backup: null,
+      restored: false,
+      signer: "3f2a 91bc",
+      other_key: false,
+      confirm_key: false,
+      external: true,
+      external_database: null,
+      external_tables: [],
+      external_missing: true,
+    };
+    const restores: Record<string, unknown>[] = [];
+    server.use(
+      http.post("/api/v1/restore", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        restores.push(body);
+        return body.dry_run === true
+          ? HttpResponse.json(preview)
+          : HttpResponse.json({ schema_version: 1, job: 12 }, { status: 202 });
+      }),
+    );
+    const { wrapper } = await mountApp("/backups");
+    await button(wrapper, "Restore …")?.trigger("click");
+    await flushPromises();
+    await vi.waitFor(() =>
+      expect(dialogText()).toContain("none is set up here: only the data on /config is restored"),
+    );
+    expect(dialogText()).not.toContain("stays as it is");
+    // No choice to offer: there is nothing else this restore could do.
+    expect(document.querySelector(".modal input[type=checkbox]")).toBeNull();
+    (await dialogButton("Restore now")).click();
+    await vi.waitFor(() => expect(restores).toHaveLength(2));
+    expect(restores).toEqual([
+      { name: preview.name, dry_run: true },
+      { name: preview.name, confirm: true, internal_only: true },
+    ]);
+  });
+
   it("with strict, show another key's fingerprint in the preview, and the confirmation confirms it", async () => {
     const preview: RestoreReport = {
       schema_version: 1,
@@ -495,6 +600,7 @@ describe("the backups", () => {
       external: false,
       external_database: null,
       external_tables: [],
+      external_missing: false,
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -531,6 +637,7 @@ describe("the backups", () => {
       external: false,
       external_database: null,
       external_tables: [],
+      external_missing: false,
     };
     const restores: Record<string, unknown>[] = [];
     server.use(
@@ -607,11 +714,11 @@ describe("the completion of a schedule's command line", () => {
 
   it("waits for a letter unless asked, and only offers what a schedule may run", () => {
     expect(at("dir audit ", false)).toBeNull();
-    expect(labels("dump")).toEqual(["dir audit", "backup"]);
+    expect(labels("restore")).toEqual(["dir audit", "backup"]);
     expect(
       commandCompletion(
         new CompletionContext(EditorState.create({ doc: "" }), 0, true),
       )?.options.map((o) => o.label),
-    ).toContain("dump");
+    ).toContain("verify");
   });
 });

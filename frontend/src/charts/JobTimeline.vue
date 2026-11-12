@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The jobs of the last day on a time axis (UI-13, block charts): a bar per job from its start to its end, on the lanes
+// The jobs of the last day on a time axis (UI-13): a bar per job from its start to its end, on the lanes
 // of the slots in use at a time, coloured by how it ended, behind them the stages of the memory emergency mode. A bar,
-// or a link in its table, leads to the job. The jobs page loads this file only with the block charts.
+// or a link in its table, leads to the job. The jobs page loads this file on its own, so that ECharts comes only with the chart.
 import { useQuery } from "@pinia/colada";
 import type { CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams } from "echarts";
 import { computed } from "vue";
@@ -11,7 +11,6 @@ import { usePolling } from "../app/polling";
 import { useTexts } from "../app/session";
 import { DAY, minuteOf, stages, useActivity } from "./activity";
 import ChartFrame from "./ChartFrame.vue";
-import "./charts.scss";
 import type { Cell } from "./frame";
 import { type Bar, lanes, together } from "./timeline";
 import type { ChartTokens } from "./tokens";
@@ -24,9 +23,11 @@ const router = useRouter();
 const activity = useActivity();
 const now = computed(() => activity.data.value?.samples.at(-1)?.at ?? new Date().toISOString());
 const since = computed(() => new Date(Date.parse(now.value) - DAY).toISOString());
+// The day ends at the last measurement: asked once the measurements answered, not first by the browser's clock.
 const ended = useQuery({
   key: () => keys.dirJob({ ended_after: since.value, limit: LIMIT }),
   query: ({ signal }) => dirJob({ ended_after: since.value, limit: LIMIT }, { signal }),
+  enabled: () => activity.status.value !== "pending",
 });
 const running = useQuery({
   key: keys.dirJob({ status: "running" }),

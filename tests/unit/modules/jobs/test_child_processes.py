@@ -5,7 +5,7 @@ import io
 import os
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Buffer, Sequence
 from pathlib import Path
 
 import pytest
@@ -239,11 +239,25 @@ class _Kept:
         return [line for call in self.calls for line in call]
 
 
-def _run_writing(tmp_path: Path, code: str, kept: _Kept) -> tuple[int, bytes, bytes]:
+class _Passed(io.BytesIO):
+    """The container's output that records every write: where the output is cut on its way."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.writes: list[bytes] = []
+
+    def write(self, data: Buffer) -> int:
+        self.writes.append(bytes(data))
+        return super().write(data)
+
+
+def _run_writing(
+    tmp_path: Path, code: str, kept: _Kept, out: io.BytesIO | None = None
+) -> tuple[int, bytes, bytes]:
     """Runs `code` as a job process whose output is kept; returns its code and what passed on."""
     lock = locks.take(tmp_path / "job-1.lock")
     assert lock is not None
-    out, err = io.BytesIO(), io.BytesIO()
+    out, err = out or io.BytesIO(), io.BytesIO()
     processes = ChildJobProcesses(
         lambda _job: [sys.executable, "-c", code],
         dict(os.environ),
@@ -293,6 +307,37 @@ def test_a_long_line_is_kept_in_pieces_and_many_lines_in_batches(tmp_path: Path)
     assert texts[3:] == [str(n) for n in range(1000)]
     assert max(len(call) for call in kept.calls) <= OUTPUT_BATCH
     assert len(kept.calls) >= 1000 // OUTPUT_BATCH
+
+
+def test_a_long_line_is_cut_between_characters_never_inside_one(tmp_path: Path) -> None:
+    # One byte first, then characters of two bytes: a cut after a fixed number of bytes splits one.
+    text = "x" + "ä" * (6 * OUTPUT_LINE_CHARS)
+    kept = _Kept()
+    exit_code, out, _err = _run_writing(tmp_path, f"import sys\nsys.stdout.write({text!r})", kept)
+    assert exit_code == 0
+    assert out == text.encode()
+    texts = [line for _stream, line in kept.lines]
+    assert "".join(texts) == text  # no character lost or replaced
+    assert max(len(line) for line in texts) <= OUTPUT_LINE_CHARS
+
+
+def test_the_output_passes_on_in_whole_lines_so_that_two_jobs_never_mix_in_one(
+    tmp_path: Path,
+) -> None:
+    # A line that the job writes in pieces, with pauses in which another job could write.
+    code = (
+        "import sys, time\n"
+        "for piece in ('one ', 'line ', 'of a job\\n', 'two\\nthree\\n', 'and no end'):\n"
+        "    sys.stdout.write(piece)\n"
+        "    sys.stdout.flush()\n"
+        "    time.sleep(0.3)\n"
+    )
+    out = _Passed()
+    assert _run_writing(tmp_path, code, _Kept(), out)[0] == 0
+    assert out.getvalue() == b"one line of a job\ntwo\nthree\nand no end"
+    assert all(write.endswith(b"\n") for write in out.writes[:-1])
+    assert out.writes[0] == b"one line of a job\n"
+    assert out.writes[-1] == b"and no end"  # what has no end passes on when the job ends
 
 
 def test_a_store_that_fails_never_blocks_the_job(

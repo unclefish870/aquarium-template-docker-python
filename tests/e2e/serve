@@ -119,6 +119,58 @@ quiet_granian() {  # CTR-16: web_started tells the state of tcp_migrate_req; Gra
   ! grep -q 'Workers respawn is configured' <<<"$log"
 }
 
+cache_headers() {  # over HTTP through Granian and WhiteNoise: pages and the API never kept, hashed files for good
+  docker exec "$1" python3 -c '
+import http.client, re, sys
+def get(path):
+    connection = http.client.HTTPConnection("127.0.0.1", 8080, timeout=10)
+    connection.request("GET", path, headers={"Host": "localhost"})
+    answer = connection.getresponse()
+    body = answer.read().decode(errors="replace")
+    connection.close()
+    print(answer.status, answer.getheader("Cache-Control"), "ETag" if answer.getheader("ETag") else "-", path)
+    if answer.status == 302:  # before the first account the sign-in leads to the setup
+        return get(answer.getheader("Location", ""))
+    return answer.getheader("Cache-Control", ""), answer.getheader("ETag"), body
+page, _, html = get("/login")
+asset = re.search(r"/static/build/vue/[^\"]+-[A-Za-z0-9_-]{8}\.(?:js|css)", html)
+if asset is None:
+    sys.exit("no hashed file of the build on the sign-in page")
+kept, _, _ = get(asset[0])
+wrong = [] if page == get("/api/v1/session")[0] == "no-store" else ["page or API"]
+wrong += [] if "immutable" in kept and "max-age=" in kept else [asset[0]]
+for path in ("/app/sw.js", "/icon.svg"):  # asked again each time, a 304 while the same
+    cache, etag, _ = get(path)
+    wrong += [] if cache == "no-cache" and etag else [path]
+sys.exit(f"wrong Cache-Control: {wrong}" if wrong else 0)
+'
+}
+
+# aquarium:begin block example
+stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a running job; at the next start it goes on
+  local container=$1 job="" state=""
+  docker exec "$container" sh -c 'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
+  docker exec -d "$container" python3 -m app run checksum /data/many --yes
+  for _ in $(seq 100); do  # until the worker runs it, at most 10 seconds
+    job=$(in_container "$container" dir job --status running --json | grep -o '"id": [0-9]*' | head -1 | cut -d' ' -f2)
+    [[ -n $job ]] && break
+    sleep 0.1
+  done
+  [[ -n $job ]] || { echo "the job never ran"; return 1; }
+  docker stop --timeout 60 "$container" >/dev/null
+  docker start "$container" >/dev/null
+  ready "$container" || return 1
+  for _ in $(seq 120); do  # the worker queues it again and runs it to its end, at most a minute
+    state=$(in_container "$container" type job "$job" --json | grep -o '"state": "[a-z]*"' | cut -d'"' -f4)
+    [[ $state == finished ]] && break
+    sleep 0.5
+  done
+  docker logs "$container" 2>&1 | grep -oE "event=job_(interrupted|requeued) job=$job\b" | sort -u
+  in_container "$container" type job "$job" --lang en | head -3
+  [[ $state == finished ]]
+}
+# aquarium:end block example
+
 stopped_at_once() {  # docker stop ends serve and its children cleanly, well within the grace period
   local container=$1 started code
   started=$(date +%s)
@@ -136,6 +188,11 @@ check "the log tells tcp_migrate_req, without Granian's warning" 0 "tcp_migrate_
 check "health notices a web that does not answer" 0 "" web_stopped "$web"
 check "the load test: correct under load, times within the limits" 0 "Load test on" load_test "$web"
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
+check "pages and the API are never kept, the build's hashed files for good" 0 "immutable" cache_headers "$web"
+# aquarium:begin block example
+check "docker stop of serve interrupts a job, the next start finishes it" 0 "job_requeued.*finished" \
+  stopped_job_goes_on "$web"
+# aquarium:end block example
 check "docker stop ends serve at once" 0 "exit 0" stopped_at_once "$web"
 
 memory_short() {  # CTR-16: memory above 85 % of the limit for a minute steps down to stage 1

@@ -17,8 +17,8 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | YAML | how the backend works | agent (factory state) | agent, when developing | read only | replaced | PyYAML, `safe_load` only |
 | JSON | how the frontend looks and speaks | agent | agent, translators | read only | replaced | `json` (stdlib) |
 | XML | what users may set: the settings definition and its schema (FMT-07) | agent | agent, when developing | read only | replaced | defusedxml (read), `xmlschema` (schema check) |
-| XML | exported settings (FMT-07) | `export setting` | – | written, and read by `import setting` | never touched | ElementTree (write), defusedxml and `xmlschema` (read) |
-| CSV | database dumps | the `dump` command | – | export only | – | `csv` (stdlib) |
+| JSON | exported settings and preferences (FMT-07) | `export setting`, `export preference` | – | written, and read by `import setting` and `import preference` | never touched | `json` (stdlib) |
+| CSV | the lists for people, the seeds of the reference database | `export <object>`, `scripts/reference.py dump` | – | export only | – | `csv` (stdlib) |
 
 The values users set are not in a file: they are program data in `core.sqlite` (FMT-07, DAT-01).
 
@@ -173,25 +173,33 @@ own form check, which a test holds to the schema, because importing the schema l
 environment variable applies only where the definition names it, and its value is checked like a stored one: an
 invalid one stops the start (FMT-09).
 
-`export setting` writes the values in effect, per scope and subject, as an XML document of the same schema to
-`/data/exports` (DAT-01); `import setting` checks a document against the schema and stores it in one transaction
-(`--dry-run` names every value that would change, before and after). Both take a file name in that folder, never a path. Secrets are never part of
-settings (SEC-05). XML is read only with defusedxml.
+`export setting` writes the values in effect, per scope and subject, as a JSON document to `/data/exports` (DAT-01):
+`format` `aquarium-settings`, `version`, then `system` (key → value), `roles` and `users` (subject → key → value), each
+value a JSON value of its setting's type. `import setting` checks every value against the definition and every
+module's `check` against the values in effect afterwards, and stores the rest in one transaction (`--dry-run` names
+every value that would change, before and after, and every value left out). Both take a file name in that folder,
+never a path; an upload through `transfer` goes there first. Every account exports and imports its own preferences
+(`change="owner"`) with `export preference` and `import preference`: the same form with one account in `users`, only to
+download and never kept (DAT-17). The format is documented in `docs/configuration.md`. Secrets are never part of
+settings (SEC-05). The definition is read only with defusedxml.
 
 **Why.** The definition is a contract between the program, its interfaces and other installations. XML Schema is a
 W3C standard in which types, limits, choices, patterns, required attributes and the version (the namespace) are part
 of the format, not of program code: any XML tool checks a document without the program, and every Aquarium program
 reads the same contract, whatever it is built with. So one definition gives every interface the same keys, types,
 limits and texts. Stored in the database, values are migrated, backed up and changed in transactions like all other
-program data, and can differ per role and account. The XML document moves settings between installations and between
-Aquarium programs; defusedxml without DTDs protects against XXE and entity expansion in a manipulated document, and
-ruff bans every other parser (FMT-12).
+program data, and can differ per role and account. Exported documents are JSON, the usual exchange format of web
+programs: its types are unambiguous (unlike YAML), it nests by scope and subject (unlike TOML), and a person edits it
+by hand; the same form moves settings between installations and between Aquarium programs. defusedxml without DTDs
+protects the definition's reading against XXE and entity expansion, and ruff bans every other parser (FMT-12).
 
 **Rejected alternatives.** "Module settings as fields of the kernel's `Settings`": every module would change the
 kernel, and pruning a module would have to edit it. "A free mapping of untyped values per module": the dataclass gives
-each module typed values that the start checks against the definition. "JSON with JSON Schema": it would work, but JSON is the frontend's format (FMT-06) and
+each module typed values that the start checks against the definition. "JSON with JSON Schema for the definition": it would work, but JSON is the frontend's format (FMT-06) and
 the format tells what a file is (FMT-01); the frontend gets its JSON form generated from the XML, so there is one
-source. "TOML or YAML": both have a role already (FMT-04, FMT-05) and no schema language of their own; they borrow JSON
+source. "Exported documents as XML of the definition's schema": hard to edit by hand and unusual for web programs.
+"A JSON Schema of the exported document for editors": it depends on each program's definition and has no address a
+downloaded file could name; the import checks every value and names what it leaves out. "TOML or YAML": both have a role already (FMT-04, FMT-05) and no schema language of their own; they borrow JSON
 Schema. "Pydantic models as the definition": Python code, which no build step, other tool or program in another
 language reads. "A settings file in `/config` that the program writes": a
 second store beside the database, with its own locking and migration, and no values per account. "Let users edit
@@ -205,16 +213,20 @@ adds half a second to every command and web worker, and the shipped definition c
 
 ---
 
-## FMT-08 CSV dumps
+## FMT-08 CSV for exports and seeds
 
-**Rule.** CSV is used only for dumps, including the seed data of the reference database (DAT-09): encoding `utf-8-sig`
-so that Excel shows umlauts correctly, comma as separator according to RFC 4180, a header row, LF line endings.
+**Rule.** CSV is used only for the exports of the lists (DAT-06) and the seeds of the reference database (DAT-09):
+encoding `utf-8-sig` so that Excel shows umlauts correctly, a header row, LF line endings, quoting according to
+RFC 4180. A seed always separates with commas; an export follows the language of the one who asks, commas and a decimal
+point in English, semicolons and a decimal comma in German, as the spreadsheet of that language expects (DAT-06).
 
-**Why.** CSV opens in Excel and Power BI and gives clean, line-based diffs in Git.
+**Why.** CSV opens in Excel and Power BI and gives clean, line-based diffs in Git. A German spreadsheet reads commas as
+decimal marks and puts a whole English file into one column.
 
-**Rejected alternatives.** "SQL `INSERT` files": not readable in spreadsheet tools and noisy in diffs.
+**Rejected alternatives.** "SQL `INSERT` files": not readable in spreadsheet tools and noisy in diffs. "Commas
+everywhere": German Excel opens the file as one column.
 
-**Applies when.** Dumps and seeds.
+**Applies when.** Exports and seeds.
 
 ---
 

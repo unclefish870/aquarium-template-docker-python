@@ -33,7 +33,7 @@ onMounted(() => {
       {{ t("vue.workbench.sample.text") }} <span class="text-secondary">{{ t("vue.workbench.sample.hint") }}</span>
       <a href="#typography">{{ t("vue.workbench.sample.link") }}</a>
     </p>
-    <pre class="mb-0"><code>docker exec -it &lt;container&gt; program status</code></pre>
+    <pre class="command mb-0"><code>docker exec -it &lt;container&gt; program status</code></pre>
     <p class="text-secondary mb-0">
       {{ t("vue.workbench.sample.fonts", { font, mono }) }}
     </p>

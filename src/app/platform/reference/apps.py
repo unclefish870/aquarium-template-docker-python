@@ -1,4 +1,4 @@
-"""The Django app of the reference database (DAT-09), building block `reference-db`."""
+"""The Django app of the reference database (DAT-09)."""
 
 from django.apps import AppConfig
 

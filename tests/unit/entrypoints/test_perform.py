@@ -15,7 +15,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
-from app.kernel.settings import LogSettings, UiSettings
+from app.kernel.settings import LogSettings
 from app.platform.audit import AuditEntry, AuditLog, Way
 from app.platform.i18n import Translator
 from app.platform.log import MASK
@@ -69,9 +69,7 @@ def _app(audit: AuditLog | None) -> Application:
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=settings_with(
-            LogSettings("info", False, 1, 1, 30, 365), UiSettings("en", "system")
-        ),
+        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), "en"),
         translator=Translator({"en": {}}, "en"),
         commands=(EDIT, LIST),
         actions={},

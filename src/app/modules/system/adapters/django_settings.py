@@ -25,6 +25,7 @@ from app.platform.config import (
     check_together,
     format_value,
     misfitting_modules,
+    refusals,
     rejection,
     setting_keys,
     usable_values,
@@ -230,7 +231,41 @@ class DjangoSettingsRepository:
                 accepted.append(value)
             else:
                 skipped.append(SkippedValue(value, reason))
-        return tuple(accepted), tuple(skipped)
+        refused = self._refused(accepted)
+        for value in accepted:
+            problem = refused.get((value.scope, value.subject, value.key.split(".", 1)[0]))
+            if problem is not None:
+                skipped.append(SkippedValue(value, problem.message_key))
+        kept = (v for v in accepted if (v.scope, v.subject, v.key.split(".", 1)[0]) not in refused)
+        return tuple(kept), tuple(skipped)
+
+    def typed(self, key: str, text: str) -> object:
+        """A valid value's text form as the definition reads it: a truth value, a number, a list."""
+        return self._definition.get(key).parse(text)
+
+    def _refused(self, values: Sequence[StoredValue]) -> dict[tuple[str, str, str], SettingsError]:
+        """The modules whose `check` refuses their values for a subject once these are stored.
+
+        Returns:
+            The refusal by scope, subject and module, as `set` would refuse one value of them.
+        """
+        refused: dict[tuple[str, str, str], SettingsError] = {}
+        for scope, subject in dict.fromkeys((v.scope, v.subject) for v in values):
+            layers: list[Layer] = [
+                (source, found)
+                for source, found in self._layers(scope, subject)
+                if source is not Source.ARGUMENT
+            ]
+            own = {v.key: v.value for v in values if (v.scope, v.subject) == (scope, subject)}
+            source, stored = layers[-1]  # the subject's own values, as they would be stored
+            layers[-1] = (source, {**stored, **own})
+            effective = {
+                setting.key: self._entry(setting, layers).value
+                for setting in self._definition.settings.values()
+            }
+            for module, problem in refusals(self._config, effective):
+                refused[scope, subject, module] = problem
+        return refused
 
     def load(self, values: Sequence[StoredValue]) -> int:
         """Stores checked values in one change and returns how many stored values changed.

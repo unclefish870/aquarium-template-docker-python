@@ -3,7 +3,7 @@
 Only this module knows every part. Entry points receive the wired `Application`.
 """
 
-import functools  # aquarium:block parallel
+import functools
 import logging
 import os
 import sqlite3
@@ -17,6 +17,7 @@ from pathlib import Path
 
 from app.catalog.commands import COMMANDS
 from app.catalog.model import Level
+from app.catalog.table import columns, page
 from app.entrypoints.application import Application, Session, StartOptions
 from app.entrypoints.jobs import JobQueue
 from app.entrypoints.schedules import AccountOwners, CatalogLines, QueueRuns
@@ -45,6 +46,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
+from app.kernel.requester import TERMINAL, Requester
 from app.kernel.settings import (
     Language,
     LogSettings,
@@ -111,9 +113,11 @@ from app.modules.example.adapters.django_exclusions import (  # aquarium:block e
 from app.modules.example.adapters.sha256sum import Sha256sumTool  # aquarium:block example
 from app.modules.example.adapters.sql_run_history import SqlRunHistory  # aquarium:block example-db
 from app.modules.jobs import (
+    Counts,
     JobEnding,
     JobExecutor,
     JobRunner,
+    JobStart,
     ListJobs,
     Policy,
     QueueFigures,
@@ -121,7 +125,6 @@ from app.modules.jobs import (
     ResumeJob,
     RunItems,
     RunJob,  # aquarium:block example
-    SequentialWorkers,
     ShowJob,
     StopJob,
     SubmitJob,
@@ -133,14 +136,11 @@ from app.modules.jobs.adapters.container_capacity import ContainerCapacity
 from app.modules.jobs.adapters.django_jobs import DjangoJobStore
 from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.modules.jobs.adapters.signals import SignalInterruption
-from app.modules.protection import (  # aquarium:block data-protection
+from app.modules.protection import (
     ProtectChange,  # aquarium:block example
-    UndoJob,  # aquarium:block data-protection
-)  # aquarium:block data-protection
-from app.modules.protection.adapters import (  # aquarium:block data-protection
-    django_undo_log,  # aquarium:block data-protection
-    local_originals,  # aquarium:block data-protection
-)  # aquarium:block data-protection
+    UndoJob,
+)
+from app.modules.protection.adapters import django_undo_log, local_originals
 from app.modules.schedules import (
     ChangeSchedule,
     CreateSchedule,
@@ -154,19 +154,24 @@ from app.modules.schedules.adapters.django_schedules import DjangoScheduleStore
 from app.modules.system import (
     CheckHealth,
     ConnectionProbe,
-    DumpData,
+    ExportPreferences,
     ExportSettings,
     HealthProbe,
+    ImportPreferences,
     ImportSettings,
     JobHour,
     ManageSettings,
     MigrateExternal,  # aquarium:block external-db
     RecordActivity,
+    RecordToolDirectory,
+    RequireTools,  # aquarium:block example
     ShowActivity,
     ShowAudit,
     ShowMetrics,
     ShowStatus,
+    ToolDirectory,
 )
+from app.modules.system.adapters import json_settings_documents as settings_files
 from app.modules.system.adapters.django_activity import DjangoActivity
 from app.modules.system.adapters.django_audit import DjangoAuditTrail
 from app.modules.system.adapters.django_metrics import DjangoMetricReader
@@ -191,29 +196,37 @@ from app.modules.system.adapters.machine import (
     WebProbe,
     WritableFolderProbe,
 )
-from app.modules.system.adapters.sqlite_dump import SqliteDumper
-from app.modules.system.adapters.xml_settings_documents import XmlSettingsDocuments
+from app.modules.system.adapters.measured_tool_directory import MeasuredToolDirectory
+from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
+from app.modules.system.domain.settings_document import MAX_BYTES as MAX_SETTINGS_BYTES
 from app.modules.transfer import (
+    EXPORT,
     Access,
     AppendToUpload,
+    Caller,
     CancelUpload,
     Download,
     DownloadPurpose,
+    ExportList,
     OpenDownload,
+    Page,
     Purposes,
     ShowUpload,
     StartUpload,
-    TakenFile,  # aquarium:block example
+    TakenFile,
+    TidyExports,
     TidyUploads,
     UploadPurpose,
 )
+from app.modules.transfer.adapters.config_exports import FOLDER as EXPORTS
+from app.modules.transfer.adapters.config_exports import ConfigExports
 from app.modules.transfer.adapters.config_uploads import FOLDER as UPLOADS
 from app.modules.transfer.adapters.config_uploads import ConfigUploads
 from app.platform import django_setup, locks, log, versions
-from app.platform import reference as reference_db  # aquarium:block reference-db
+from app.platform import reference as reference_db
 from app.platform.audit import AuditLog
 from app.platform.call_limit import CallLimit
-from app.platform.capacity import measured_cores  # aquarium:block parallel
+from app.platform.capacity import measured_cores
 from app.platform.config import AppConfig, load_app_config, resolve, usable_values
 from app.platform.config_files import MEGABYTE, ConfigFiles
 from app.platform.cron import LocalCron, local_zone
@@ -222,7 +235,7 @@ from app.platform.data_volume import (
     check_data_volume_mounted,
     prepare_data_volume,
 )
-from app.platform.database import Database, Secrets
+from app.platform.database import Database
 from app.platform.encryption import AesGcmCipher  # aquarium:block backup-encryption
 from app.platform.event_table import EventTable, EventTableHandler, EventWriter
 
@@ -235,6 +248,7 @@ from app.platform.external_db.migration import STAMP as EXTERNAL_DB_STAMP
 from app.platform.external_db.migration import ExternalMigrations
 
 # aquarium:end block external-db
+from app.platform.file_arm import StaleParts
 from app.platform.file_arm import areas as file_areas
 from app.platform.file_arm.area import LocalArea
 from app.platform.file_cache import FileCache
@@ -247,13 +261,9 @@ from app.platform.live_settings import (
 )
 from app.platform.meter import Meter
 from app.platform.metrics import Flusher, MetricStore
-from app.platform.notify import (  # aquarium:block notifications
-    NotificationHandler,  # aquarium:block notifications
-    apprise_sender,  # aquarium:block notifications
-    notification_urls,  # aquarium:block notifications
-)  # aquarium:block notifications
+from app.platform.notify import NotificationHandler, apprise_sender, notification_urls
 from app.platform.outbox import OUTBOX, Outbox
-from app.platform.parallel import PoolWorkers  # aquarium:block parallel
+from app.platform.parallel import PoolWorkers
 from app.platform.qr import path as qr_path  # aquarium:block two-factor
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.serve_state import state_path
@@ -261,7 +271,10 @@ from app.platform.settings_definition import Definition, load_definition
 from app.platform.shipped import CommandRow, mirror_catalog, mirror_texts, read_texts
 from app.platform.signing import KEY_FILE, SECRET, SigningKey
 from app.platform.system import read_program_info
-from app.platform.tools import ToolRunner  # aquarium:block example
+from app.platform.tools import (
+    ToolRunner,  # aquarium:block example
+    ToolWrapper,
+)
 from app.platform.update import ProgramUpdate
 from app.platform.volumes import check_config_volume
 
@@ -510,19 +523,15 @@ class Bootstrap:
             ],
             optional,
         )
-        dumper = SqliteDumper(
-            database,
-            paths,
-            _now,
-            settings.dump.keep,
-            DUMP_SECRETS,
-            files=parts.files,
-            program=parts.program_database,
-        )
-        actions["dump"] = DumpData(dumper)
         # What may be uploaded and downloaded (module `transfer`); each module adds its purposes.
+        # Every list exports as a CSV file, which only the account that exported it downloads.
+        exports = ConfigExports(parts.files.below(EXPORTS))
         uploads: list[UploadPurpose] = []
-        downloads: list[DownloadPurpose] = []
+        downloads: list[DownloadPurpose] = [
+            DownloadPurpose(EXPORT, Access.ACCOUNT, lambda key, by: exports.download(by.owner, key))
+        ]
+        _wire_exports(actions, parts, exports)
+        _wire_setting_files(actions, parts, exports, uploads, downloads)
         # aquarium:begin block example
         files = AreaFileStore(parts.areas, paths.data)
         actions |= {"dir_file": ListFiles(files), "type_file": ShowFile(files)}
@@ -540,6 +549,11 @@ class Bootstrap:
         output = DjangoJobOutput()
         activity = DjangoActivity()
         server = ServeStateServer(state_path(paths.config))
+        # The tool directory (DAT-07): every wrapper of a tool is added here, the start records
+        # them with the system profile, and a task that needs a tool checks the record first.
+        wrappers: list[ToolWrapper] = []
+        directory = TinyDbToolDirectory(paths.program_documents, paths.locks)
+        starts: dict[str, JobStart] = {}  # what must hold before a job of a task starts
         # Signs every backup; the restore trusts what it signed (BAK-03).
         signing_key = SigningKey(lambda: parts.secrets.read(SECRET), parts.files)
         actions["status"] = ShowStatus(
@@ -557,9 +571,8 @@ class Bootstrap:
             now=_now,
             waiting_backups=lambda: len(archives.waiting()),
             connections=connections,
+            directory=directory.recorded,
         )
-        # What goes with a removed job elsewhere (DAT-17); the copies of `undo job`.
-        with_jobs: Callable[[tuple[int, ...]], object] = _nothing
         runner = JobRunner(jobs, self._workers(paths, settings), SignalInterruption())
         tasks: dict[str, Task] = {}  # by name
         runs: dict[str, Task] = {}  # by the key of its `run` command
@@ -571,22 +584,22 @@ class Bootstrap:
             "resume_job": ResumeJob(tasks, jobs),
             "retry_job": ResumeJob(tasks, jobs),
         }
-        # aquarium:begin block data-protection
         undo_log = django_undo_log.DjangoUndoLog(_now)
         originals = local_originals.LocalOriginals(parts.areas, settings.protection.originals)
         actions["undo_job"] = UndoJob(undo_log, originals, jobs)
-        with_jobs = originals.forget
-        # aquarium:end block data-protection
+        with_jobs = originals.forget  # what goes with a removed job: the copies of `undo job`
         # aquarium:begin block example
-        tool = ToolRunner(settings.tools.timeout_seconds, self._environ)
+        sha256sum = Sha256sumTool(ToolRunner(settings.tools.timeout_seconds, self._environ))
+        wrappers.append(sha256sum)
         checksum = ChecksumFiles(
             files,
-            Sha256sumTool(tool),
+            sha256sum,
             ProtectChange(undo_log, originals),
             exclusions,
             SettingsOf(parts.live, ExampleSettings),
         )
         tasks[checksum.name] = runs["run_checksum"] = checksum
+        starts[checksum.name] = RequireTools(directory, [sha256sum.name])
         actions["run_checksum"] = RunJob(checksum, jobs, runner)
         # aquarium:end block example
         # aquarium:begin block example-db
@@ -603,6 +616,17 @@ class Bootstrap:
         config_files = parts.files
         file_cache = FileCache(
             config_files.below(config_files.relative(paths.file_cache)), settings.cache.files_max_mb
+        )
+        record_tools = _recording(
+            RecordToolDirectory(
+                MeasuredToolDirectory(
+                    wrappers,
+                    file_cache,
+                    parts.program,
+                    paths.shipped_config / "build" / "targets.toml",
+                ),
+                directory,
+            )
         )
         outbox = Outbox(
             config_files, "backups", parts.areas[paths.data].below("backups"), keep_sent=1
@@ -650,14 +674,20 @@ class Bootstrap:
             lambda: parts.files.write(
                 parts.files.relative(paths.program_version), f"{parts.program.version}\n".encode()
             ),
+            # The restored record describes the machine the backup came from.
+            record_tools,
         ]
         maintenance = program_state.MaintenanceFlag(
             parts.files.below(parts.files.relative(paths.locks))
         )
         admin_commands = frozenset(c.key for c in COMMANDS if c.level is Level.ADMIN)
-        submit = SubmitJob(jobs, jobs, runs, admin_commands)
+        submit = SubmitJob(jobs, jobs, runs, admin_commands, starts)
         parts.wired.queue = self._queue(
-            parts, jobs, (submit, RunItems(tasks, jobs, runner, endings)), maintenance, output
+            parts,
+            jobs,
+            (submit, RunItems(tasks, jobs, runner, endings, starts)),
+            maintenance,
+            output,
         )
         restore = RestoreBackup(
             archives,
@@ -683,7 +713,9 @@ class Bootstrap:
             )
         )
         downloads.append(
-            DownloadPurpose("backup", Access.ADMIN, lambda name: _archive(archives.download(name)))
+            DownloadPurpose(
+                "backup", Access.ADMIN, lambda name, _by: _archive(archives.download(name))
+            )
         )
         actions |= {
             "backup": backup,
@@ -712,13 +744,13 @@ class Bootstrap:
                 parts,
                 lambda before: jobs.prune(before, with_jobs),
                 output.prune,
-                dumper.prune,
                 lambda: (
                     *DeliverBackups(archives, settings.backup.keep, _now)(),
                     *parts.exports.deliver_waiting(),
                 ),
                 uploads=transfer[1],
             ),
+            tidy_exports=TidyExports(exports, _now),
             activity=(
                 RecordActivity(
                     server,
@@ -731,7 +763,7 @@ class Bootstrap:
             ),
         )
         # Notifications first, so that a failing backup or migration at the start notifies.
-        self._notifications(parts)  # aquarium:block notifications
+        self._notifications(parts)
         # aquarium:begin block external-db
         actions["migrate_external"] = MigrateExternal(
             ExternalDatabaseSchema(external_migrations, migration_backup)
@@ -753,6 +785,9 @@ class Bootstrap:
                 files=parts.files,
             )
             _migrate(parts, parts.wired.update, migration_backup, later)
+            # The one start of the program, not the children it starts, writes the record (DAT-07).
+            if parts.options.django and parts.options.external_migrations:
+                _unless(maintenance.is_active, record_tools)()
 
     def _queue(
         self,
@@ -806,6 +841,8 @@ class Bootstrap:
             ready=lambda: _databases_ready(parts.paths.core_db, parts.paths.program_db),
             interruption=SignalInterruption(),
             read_output=ReadOutput(jobs, output),
+            requester_of=lambda actor: _requester_of(parts.wired.accounts, actor),
+            progress=lambda job: _item_counts(jobs, job),
         )
 
     def fallback_translator(self) -> Translator | None:
@@ -835,7 +872,7 @@ class Bootstrap:
         program: ProgramInfo,
         working: _Working,
     ) -> tuple[DjangoSettingsRepository, dict[str, Callable[..., object]]]:
-        """The stored settings (FMT-07), and `export setting` and `import setting`."""
+        """The stored settings (FMT-07), and `export setting` and `import setting` (JSON)."""
         repository = DjangoSettingsRepository(
             config,
             self._environ,
@@ -843,16 +880,14 @@ class Bootstrap:
             role_of=lambda name: _role(wired, name),
             accounts=lambda: _account_names(wired),
         )
-        documents = XmlSettingsDocuments(
-            working.exports,
-            self._paths.data / "exports",
-            self._paths.settings_schema,
-            program,
-            _now,
+        documents = settings_files.JsonSettingsDocuments(
+            working.exports, self._paths.data / "exports"
         )
         return repository, {
-            "export_setting": ExportSettings(repository, documents, _now),
-            "import_setting": ImportSettings(repository, documents),
+            "export_setting": ExportSettings(
+                repository, documents, settings_files.JsonText(), program, _now
+            ),
+            "import_setting": ImportSettings(repository, documents, settings_files.JsonText()),
         }
 
     def _config(self, backend: Path) -> AppConfig:
@@ -926,12 +961,10 @@ class Bootstrap:
         """
         if options.django and not options.peek_settings:
             django_setup.setup(_django_core(paths, settings, meter))
-        reference: Path | None = None
-        reference = Bootstrap._reference_database(paths)  # aquarium:block reference-db
+        reference = Bootstrap._reference_database(paths)
         core = Database(paths.core_db, paths.locks, reference=reference, waits=meter)
         return core, Database(paths.program_db, paths.locks, waits=meter)
 
-    # aquarium:begin block reference-db
     @staticmethod
     def _reference_database(paths: AppPaths) -> Path:
         """The reference database; the dev container builds it when it is missing or outdated."""
@@ -939,8 +972,6 @@ class Bootstrap:
             reference_db.refresh(paths.seed, paths.reference_db)
         return paths.reference_db
 
-    # aquarium:end block reference-db
-    # aquarium:begin block notifications
     @staticmethod
     def _notifications(parts: _Parts) -> None:
         """Sends the chosen events through Apprise once `notification_urls` holds URLs (UI-16)."""
@@ -963,20 +994,15 @@ class Bootstrap:
         handler.addFilter(log.SecretFilter(parts.registry))
         logging.getLogger().addHandler(handler)
 
-    # aquarium:end block notifications
     @staticmethod
     def _workers(paths: AppPaths, settings: Settings) -> Workers:
-        """One item after another, or parallel with the `parallel` block (DAT-11).
+        """The pool that works on a job's items in parallel (DAT-11).
 
         A worker process of the pool sets Django up like the job's own process.
         """
-        workers: Workers = SequentialWorkers()
-        # aquarium:begin block parallel
         cores = measured_cores()[0]
         django = functools.partial(django_setup.setup, _django_core(paths, settings, None))
-        workers = PoolWorkers(settings.jobs.executor, cores, django)
-        # aquarium:end block parallel
-        return workers
+        return PoolWorkers(settings.jobs.executor, cores, django)
 
     def _config_sources(self, definition: Definition, backend: Path) -> tuple[str, ...]:
         variables = [name for name in definition.environment().values() if name in self._environ]
@@ -1002,17 +1028,10 @@ KEPT_EVENTS = (
 # Never in the event table, which backups hold: the one-time code of the first setup belongs in the
 # container log only (SEC-09).
 LEFT_OUT_EVENTS = (Event.WEB_SETUP_CODE,)
+# How many rows an export reads per page of its list: the largest page of the API.
+EXPORT_PAGE = 1000
 
 
-# What a dump never shows (DAT-06, SEC-05): the sessions, the accounts' password hashes, the
-# second factors' secrets and recovery codes.
-DUMP_SECRETS = Secrets(
-    frozenset({"django_session"}),
-    {
-        "web_account": frozenset({"password"}),
-        "web_twofactor": frozenset({"secret", "recovery"}),  # aquarium:block two-factor
-    },
-)
 # The settings of the modules (FMT-07): each module's frozen dataclass by module name; its section
 # in app_config.yaml and its group in settings.xml have that name, its keys are `<module>.<name>`.
 MODULE_SETTINGS: Mapping[str, type] = {
@@ -1034,9 +1053,9 @@ DJANGO_APPS: tuple[str, ...] = (
     "app.modules.jobs.adapters.apps.JobsConfig",
     "app.modules.schedules.adapters.apps.SchedulesConfig",
     "app.modules.system.adapters.apps.SystemConfig",
-    "app.modules.protection.adapters.apps.ProtectionConfig",  # aquarium:block data-protection
+    "app.modules.protection.adapters.apps.ProtectionConfig",
     "app.modules.example.adapters.apps.ExampleConfig",  # aquarium:block example
-    "app.platform.reference.apps.ReferenceConfig",  # aquarium:block reference-db
+    "app.platform.reference.apps.ReferenceConfig",
     "app.entrypoints.web.apps.WebConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -1049,11 +1068,113 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _wire_exports(
+    actions: dict[str, Callable[..., object]], parts: _Parts, store: ConfigExports
+) -> None:
+    """`export <object>` for every list of the catalog (DAT-06): the list read page by page.
+
+    The use case of the list is looked up at each call, since some lists are wired later.
+    """
+    preferences = _preferences(parts.stored_settings)
+
+    def language(account: str | None) -> str:
+        if account is not None:
+            try:
+                return preferences.get(account).language
+            except NotFoundError:  # the account went meanwhile
+                pass
+        return parts.live.current().ui.language  # the terminal and MCP: the program's
+
+    lists = {command.key: command for command in COMMANDS}
+    for command in COMMANDS:
+        if command.exports is None or command.object is None:
+            continue
+        listing = lists[command.exports]
+
+        def pages(filters: Mapping[str, object], after: str | None, key: str = listing.key) -> Page:
+            return page(actions[key](**filters, after=after, limit=EXPORT_PAGE))
+
+        actions[command.key] = ExportList(
+            command.object,
+            columns(listing.result or object),
+            pages,
+            store,
+            language,
+            parts.program.name,
+            _now,
+        )
+
+
+def _wire_setting_files(
+    actions: dict[str, Callable[..., object]],
+    parts: _Parts,
+    files: ConfigExports,
+    uploads: list[UploadPurpose],
+    downloads: list[DownloadPurpose],
+) -> None:
+    """Settings documents through `transfer` (FMT-07): an administrator's, and an account's own.
+
+    `export preference` and `import preference` keep the documents of an account beside its CSV
+    files, never on /data; the documents of administrators are in /data/exports (purpose
+    `setting`), where `import setting` finds an uploaded one.
+    """
+    repository = parts.stored_settings
+    imports = typing.cast("ImportSettings", actions["import_setting"])
+    preferences = ImportPreferences(repository, files, settings_files.JsonText())
+    actions |= {
+        "export_preference": ExportPreferences(
+            repository, files, settings_files.JsonText(), parts.program, _now
+        ),
+        "import_preference": preferences,
+    }
+    documents = settings_files.JsonSettingsDocuments(parts.exports, parts.paths.data / "exports")
+
+    def setting(taken: TakenFile) -> Mapping[str, str]:
+        with taken.path.open("rb") as file:
+            return {"setting": imports.adopt(taken.name, file.read(MAX_SETTINGS_BYTES + 1))}
+
+    def preference(taken: TakenFile) -> Mapping[str, str]:
+        with taken.path.open("rb") as file:
+            return {"preference": preferences.receive(file, taken.owner, taken.name)}
+
+    def sent(name: str, _by: Caller) -> Download:
+        size, modified, read = documents.download(name)
+        return Download(name, size, modified, read)
+
+    uploads += [
+        UploadPurpose(
+            "setting", Access.ADMIN, setting, max_bytes=MAX_SETTINGS_BYTES, suffixes=(".json",)
+        ),
+        UploadPurpose(
+            "preference",
+            Access.ACCOUNT,
+            preference,
+            max_bytes=MAX_SETTINGS_BYTES,
+            suffixes=(".json",),
+        ),
+    ]
+    downloads.append(DownloadPurpose("setting", Access.ADMIN, sent))
+
+
+def _item_counts(jobs: DjangoJobStore, job: int) -> Counts | None:
+    """The items of a job per state, for the progress bar of the CLI; `None` if there is no job."""
+    summary = jobs.summary(job)
+    return None if summary is None else summary.counts
+
+
+def _requester_of(accounts: DjangoAccountStore | None, actor: str | None) -> Requester:
+    """Who a job runs for: the terminal, or the account that queued it, as it is now."""
+    if actor is None:
+        return TERMINAL
+    found = None if accounts is None else accounts.get(actor)
+    return Requester(actor, admin=found is not None and found.admin)
+
+
 def _django_core(paths: AppPaths, settings: Settings, meter: Meter | None) -> dict[str, object]:
     """Django's settings for every process with the databases (DAT-03)."""
-    reference: Path | None = None
-    reference = paths.reference_db  # aquarium:block reference-db
-    return django_core(paths.core_db, paths.program_db, settings.ui.language, meter, reference)
+    return django_core(
+        paths.core_db, paths.program_db, settings.ui.language, meter, paths.reference_db
+    )
 
 
 def django_core(
@@ -1065,10 +1186,8 @@ def django_core(
 ) -> dict[str, object]:
     """Django's settings for both databases, with the reference database where it exists."""
     more: dict[str, dict[str, object]] = {}
-    # aquarium:begin block reference-db
     if reference is not None:
         more = reference_db.database_settings(reference)
-    # aquarium:end block reference-db
     return django_setup.core_settings(
         database,
         program=program,
@@ -1169,11 +1288,10 @@ def _upkeep(parts: _Parts) -> Callable[[], None]:
     return upkeep
 
 
-def _clean_up(  # noqa: PLR0913 - one argument per kind of data the clean-up removes
+def _clean_up(
     parts: _Parts,
     jobs: Callable[[datetime], int],
     output: Callable[[datetime], int],
-    dumps: Callable[[], int],
     deliver: Callable[[], tuple[str, ...]],
     *,
     uploads: Callable[[], int],
@@ -1181,14 +1299,16 @@ def _clean_up(  # noqa: PLR0913 - one argument per kind of data the clean-up rem
     """Removes what the program keeps only for a while (DAT-17, LOG-09, LOG-14).
 
     Old events, audit entries, ended jobs (with their items, attempts, output, lock files and
-    copies of `undo job`) and before them the output of ended jobs, all but the newest dumps,
-    temporary files a killed process left in /config, and the oldest entries of the file cache
-    beyond `cache.files_max_mb` (DAT-18), and uploads that got no piece for
+    copies of `undo job`) and before them the output of ended jobs, temporary files a killed
+    process left in /config, and the oldest entries of the file cache beyond
+    `cache.files_max_mb` (DAT-18), and uploads that got no piece for
     `transfer.unfinished_hours`. Before that, the backups and exports that wait on /config for the
-    data volume are delivered (the outbox).
+    data volume are delivered (the outbox). From the working data it removes one thing only, once
+    a day: the file arm's own part files that killed writes left behind a day ago.
     """
     log, kept = parts.settings.log, parts.settings.jobs.keep_days
     output_kept = parts.settings.jobs.output_keep_days
+    part_files = StaleParts(parts.areas)
 
     def clean() -> dict[str, int]:
         now = _now()
@@ -1200,8 +1320,8 @@ def _clean_up(  # noqa: PLR0913 - one argument per kind of data the clean-up rem
             "audit": AuditLog(_now).prune(audit),
             "job_output": output(now - timedelta(days=output_kept)),
             "jobs": jobs(now - timedelta(days=kept)),
-            "dumps": dumps(),
             "leftovers": remove_leftovers(parts.files),
+            "part_files": part_files(),
             "uploads": uploads(),
             "file_cache": FileCache(
                 parts.files.below(parts.files.relative(parts.paths.file_cache)),
@@ -1252,10 +1372,10 @@ def _saved(save: SaveFile) -> Callable[[TakenFile], Mapping[str, str]]:
     return take
 
 
-def _sent(open_file: OpenFile) -> Callable[[str], Download]:
+def _sent(open_file: OpenFile) -> Callable[[str, Caller], Download]:
     """The purpose `files` gives a file of /data/files, by its path below that folder."""
 
-    def sent(key: str) -> Download:
+    def sent(key: str, _by: Caller) -> Download:
         found: FileToSend = open_file(key)
         entry = found.entry
         return Download(
@@ -1283,6 +1403,21 @@ def _housekeeping(
     return housekeeping
 
 
+def _recording(record: Callable[[], ToolDirectory]) -> Callable[[], None]:
+    """Records the tool directory; a record that cannot be written is logged, the start goes on.
+
+    `status` then shows the last record or none, and a job that needs a tool says so.
+    """
+
+    def recording() -> None:
+        try:
+            record()
+        except AppError as error:
+            logger.warning(Event.TOOLS_NOT_RECORDED, extra={"error": error.message_key})
+
+    return recording
+
+
 def _unless(restoring: Callable[[], bool], step: Callable[[], object]) -> Callable[[], None]:
     """The step of the worker process, left out while a restore replaces the database (BAK-04)."""
 
@@ -1295,10 +1430,6 @@ def _unless(restoring: Callable[[], bool], step: Callable[[], object]) -> Callab
 
 def _nothing_more() -> None:
     """Every other process has the event table from its start."""
-
-
-def _nothing(_jobs: tuple[int, ...]) -> None:
-    """Nothing else belongs to a removed job without the block `data-protection`."""
 
 
 def _migrate(
@@ -1455,6 +1586,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     activity: tuple[RecordActivity, ShowActivity],
     transfer: TransferParts | None = None,
     connections: Sequence[ConnectionProbe] = (),
+    tidy_exports: Callable[[], int] = lambda: 0,
 ) -> None:
     """Adds `serve`, `manage` and the user commands, whose accounts live in Django (UI-02, UI-04).
 
@@ -1469,6 +1601,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         activity: Measures the minute, and reads the last day back (UI-13).
         transfer: Uploads and downloads (module `transfer`).
         connections: The connections to services outside the program, for `/metrics`.
+        tidy_exports: Removes exported files nobody fetched in time; every minute.
     """
     django = DjangoInterface()
 
@@ -1509,6 +1642,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         transfer,
         lambda: tuple(connection.status() for connection in connections),
         lambda: bool(accounts.accounts(limit=1)),
+        _unless(restoring, tidy_exports),
     )
     sessions["manage"] = django.manage
     sessions["serve"] = WebServer(web, django, port=parts.port)

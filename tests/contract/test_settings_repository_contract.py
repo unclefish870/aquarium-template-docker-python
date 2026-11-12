@@ -81,7 +81,9 @@ def test_entries_follow_the_definition_with_their_sources(repository: SettingsRe
 def test_every_account_changes_its_theme_and_language_itself(
     repository: SettingsRepository,
 ) -> None:
-    assert repository.owned() == {"ui.language", "ui.theme"}
+    owned = repository.owned()
+    assert {"ui.language", "ui.theme"} <= owned  # bricks may add more, such as their sounds
+    assert all(key.startswith("ui.") for key in owned)  # never one of the administrators'
 
 
 def test_values_that_fit_together_pass_the_check(repository: SettingsRepository) -> None:
@@ -167,7 +169,9 @@ def test_an_account_inherits_from_the_program_and_its_role(repository: SettingsR
         "ui.theme", "light", "system", Source.USER
     )
     assert repository.describe("ui.theme", "role", "admin").value == "system"
-    assert [e.key for e in repository.entries("user", "anna")] == ["ui.language", "ui.theme"]
+    keys = [e.key for e in repository.entries("user", "anna")]
+    assert keys[:2] == ["ui.language", "ui.theme"]
+    assert set(keys) == repository.owned()  # an account's scope holds only preferences
 
 
 def test_a_program_setting_has_no_value_per_account(repository: SettingsRepository) -> None:

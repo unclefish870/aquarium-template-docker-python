@@ -104,7 +104,7 @@ export function useForm<S extends z.ZodObject>(
 }
 
 /** A Zod issue in the interface's language; Zod's own messages are English only (UI-15). */
-export function issueText(
+function issueText(
   issue: z.core.$ZodIssue,
   t: (key: string, params?: Record<string, number>) => string,
 ): string {

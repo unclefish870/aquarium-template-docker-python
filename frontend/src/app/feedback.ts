@@ -25,7 +25,7 @@ export interface Note {
 export type PreviewLine = string | { label: string; before: string; after: string };
 
 /** A narrower way of the same command, which the dialog offers as a checkbox beside the question. */
-export interface ConfirmOption {
+interface ConfirmOption {
   label: string;
   /** Whether the dialog offers it; asked once the dry run is there, which may tell. */
   offered: () => boolean;

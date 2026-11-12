@@ -4,7 +4,9 @@
 // dev server of scripts/vue.py dev. Vitest runs the tests with the same configuration.
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
+import { visualizer } from "rollup-plugin-visualizer";
 import type { Plugin } from "vite";
+import checker from "vite-plugin-checker";
 import vueDevTools from "vite-plugin-vue-devtools";
 import { defineConfig } from "vitest/config";
 import { dataUrlsToFiles } from "./build/data-urls.ts";
@@ -27,6 +29,8 @@ const APP = "/app/";
 // which sets this variable (compose.dev.yaml). The image's stage `frontend` never does: its app has no workbench, so
 // no development package reaches a shipped program (SEC-13), and forgetting the variable leaves it out, too.
 const WORKBENCH = process.env.AQUARIUM_DEV_CONTAINER === "1";
+// Where scripts/vue.py treemap wants the picture of the build: which package takes how much of which file.
+const TREEMAP = process.env.AQUARIUM_TREEMAP;
 
 /** On the dev server, every address of the app gets the app's page with hot reload, as Django serves the built one. */
 function appPage(): Plugin {
@@ -49,12 +53,24 @@ export default defineConfig({
     vue(),
     // Only on the dev server (not in Vitest), into the app's entry, so that the Django pages do not get it.
     process.env.VITEST ? [] : vueDevTools({ appendTo: "src/app/main.ts" }),
+    // On the dev server, vue-tsc and ESLint check in the background and show what they find in the terminal and
+    // over the page (UI-09); the gates run both for the build.
+    process.env.VITEST
+      ? []
+      : checker({
+          vueTsc: true,
+          eslint: { lintCommand: "eslint --max-warnings 0 .", useFlatConfig: true },
+          enableBuild: false,
+        }),
     appPage(),
     iconSprite(resolve(ROOT, "src/app/entrypoints/web/templates")),
     dataUrlsToFiles(),
     // aquarium:begin block installable-app
     installableApp(BASE, APP, UI_JSON),
     // aquarium:end block installable-app
+    TREEMAP
+      ? visualizer({ filename: TREEMAP, template: "treemap", gzipSize: true, brotliSize: true })
+      : [],
   ],
   define: {
     // Composition API only (UI-09), no devtools hooks in the build.
@@ -99,6 +115,10 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // The polyfill would be an inline script, which the CSP forbids (SEC-08).
     modulePreload: { polyfill: false },
+    // The stylesheet for browsers with light-dark() (all since 2024): Lightning CSS would otherwise replace Tabler's
+    // light-dark() with custom properties set once on :root, and a part of the page with a colour mode of its own,
+    // such as a dark pane of the workbench in a light page, would keep the page's colours for its fields and surfaces.
+    cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"],
     rolldownOptions: {
       input: {
         app: "index.html",
@@ -111,7 +131,7 @@ export default defineConfig({
         chunkFileNames: "[name]-[hash].js",
         assetFileNames: "[name]-[hash][extname]",
         // Vue and the other packages in one file of their own, shared by every entry. Swagger UI (block api-docs),
-        // ECharts (block charts) and CodeMirror stay apart: only their pages load them. So does the workbench with
+        // ECharts and CodeMirror stay apart: only their pages load them. So does the workbench with
         // its development packages, which the service worker leaves out.
         codeSplitting: {
           groups: [
@@ -128,11 +148,9 @@ export default defineConfig({
             // aquarium:begin block api-docs
             { name: "swagger", test: /node_modules\/swagger-ui-dist/, priority: 2 },
             // aquarium:end block api-docs
-            // aquarium:begin block charts
             // ECharts and its renderer, which bring their helper tslib along. Not vue-echarts: the group would capture
             // its dependency Vue, and every entry would load ECharts with it.
             { name: "charts", test: /node_modules\/(echarts|zrender)\//, priority: 2 },
-            // aquarium:end block charts
             // Split by the entries that load them, so that the islands load no package only the app needs.
             { name: "vendor", test: /node_modules/, priority: 1, entriesAware: true },
           ],
@@ -143,9 +161,16 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.ts"],
-    setupFiles: [
-      "tests/setup.ts",
-      "tests/charts/setup.ts", // aquarium:block charts
-    ],
+    setupFiles: ["tests/setup.ts", "tests/charts/setup.ts"],
+    // Coverage of the sources (QUA-10), with `npm test`: the generated client and the entries, which only start
+    // the app, are left out; the browser tests cover those.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,vue}"],
+      exclude: ["src/api/generated.ts", "src/**/*.d.ts", "src/**/main.ts"],
+      reporter: ["text-summary", "html"],
+      reportsDirectory: "reports/coverage",
+      thresholds: { lines: 90, statements: 90, functions: 85, branches: 75 },
+    },
   },
 });

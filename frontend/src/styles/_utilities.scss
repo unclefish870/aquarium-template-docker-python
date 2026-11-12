@@ -35,8 +35,8 @@ $kept: (
   "column-gap",
   "text-align"
 );
-
 $utilities: ();
+
 @each $key in $kept {
   $utilities: map.set($utilities, $key, map.get(tb.$utilities, $key));
 }

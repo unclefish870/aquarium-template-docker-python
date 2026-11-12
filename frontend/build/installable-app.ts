@@ -14,8 +14,8 @@ import { VitePWA } from "vite-plugin-pwa";
 import { readTokens } from "./tokens.ts";
 
 // Addresses Django serves for the block (src/app/entrypoints/web/urls.py).
-export const MANIFEST = "/manifest.webmanifest";
-export const TOUCH_ICON = "/app-icons/apple-touch-icon.png";
+const MANIFEST = "/manifest.webmanifest";
+const TOUCH_ICON = "/app-icons/apple-touch-icon.png";
 
 /**
  * base: where the build is served (Vite's `base`); app: the app's address, the service worker's scope; uiJson: the
@@ -55,6 +55,9 @@ export function serviceWorker(base: string, app: string): Parameters<typeof Vite
       ],
       // The build lies below `base`, the service worker at /app/sw.js: the addresses are absolute.
       modifyURLPrefix: { "": base },
+      // No page of the build answers a navigation: vite-plugin-pwa would name index.html, which is not kept, and
+      // the worker would fail at its start. The app's page comes through the rule below.
+      navigateFallback: null,
       runtimeCaching: [
         {
           urlPattern: new RegExp(`^https?://[^/]+${app}`),

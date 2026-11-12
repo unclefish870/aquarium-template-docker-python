@@ -2,6 +2,7 @@
 
 import gzip
 import hashlib
+import os
 import signal
 import subprocess
 from pathlib import Path
@@ -42,7 +43,7 @@ def test_the_packages_are_installed_once_per_lock_file(
     frontend: Path, npm_calls: list[tuple[str, ...]]
 ) -> None:
     assert _main(frontend, "check") == 0
-    assert [call[0] for call in npm_calls] == ["ci", "run", "run"]
+    assert [call[0] for call in npm_calls] == ["ci", *["run"] * len(vue.COMMANDS["check"])]
     assert "--ignore-scripts" in npm_calls[0]
     npm_calls.clear()
     assert _main(frontend, "test") == 0
@@ -60,7 +61,8 @@ def test_only_build_gets_the_output_folder(
     _main(frontend, "build", "--out", str(out))
     assert npm_calls[-1] == ("run", "build", "--", "--outDir", str(out.resolve()))
     _main(frontend, "check", "--out", str(out))
-    assert npm_calls[-2:] == [("run", "lint"), ("run", "typecheck")]
+    checks = ("lint", "lint:styles", "typecheck", "types", "unused", "imports")
+    assert npm_calls[-len(checks) :] == [("run", name) for name in checks]
 
 
 def test_node_modules_from_the_build_with_its_marker_is_not_installed_again(
@@ -72,6 +74,45 @@ def test_node_modules_from_the_build_with_its_marker_is_not_installed_again(
     (frontend / "node_modules" / ".aquarium-lock").write_text(lock, encoding="utf-8")
     _main(frontend, "build")
     assert npm_calls == [("run", "build")]
+
+
+def test_mutation_runs_stryker_with_what_the_tests_read_beside_its_copies(
+    frontend: Path, npm_calls: list[tuple[str, ...]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stryker tests a copy below .stryker-tmp/; `../config` there leads to the real folder."""
+    for name in vue.BESIDE:
+        (frontend.parent / name).mkdir()
+    (frontend / vue.SANDBOXES / "left-over").mkdir(parents=True)
+    beside: dict[str, Path] = {}
+
+    def stryker(folder: Path, *arguments: str) -> None:
+        npm_calls.append(arguments)
+        (folder / "node_modules").mkdir(exist_ok=True)
+        if arguments == ("run", "mutation"):
+            beside.update({p.name: p.resolve() for p in (folder / vue.SANDBOXES).iterdir()})
+
+    monkeypatch.setattr(vue, "npm", stryker)
+    assert _main(frontend, "mutation") == 0
+    assert npm_calls[-1] == ("run", "mutation")
+    assert beside == {name: frontend.parent / name for name in vue.BESIDE}
+    assert not (frontend / vue.SANDBOXES).exists()
+
+
+def test_treemap_builds_into_a_folder_that_goes_and_names_the_picture(
+    frontend: Path,
+    npm_calls: list[tuple[str, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("AQUARIUM_TREEMAP", raising=False)
+    assert _main(frontend, "treemap") == 0
+    picture = frontend / "reports" / "treemap.html"
+    assert os.environ["AQUARIUM_TREEMAP"] == str(picture)
+    out = npm_calls[-1][4]
+    assert npm_calls[-1] == ("run", "build", "--", "--outDir", out, "--emptyOutDir")
+    assert not Path(out).exists()
+    assert capsys.readouterr().out == f"vue: {picture}\n"
+    monkeypatch.delenv("AQUARIUM_TREEMAP")
 
 
 def test_a_failing_npm_ends_with_its_exit_code(tmp_path: Path) -> None:

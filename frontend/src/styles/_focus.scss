@@ -4,3 +4,9 @@
   outline: var(--outline) solid var(--color-focus);
   outline-offset: calc(var(--line) * 2);
 }
+
+// An entry of a list that acts: its neighbours and a scrolling list would cover an outline outside, so it is drawn
+// inside the entry.
+.list-group-item-action:focus-visible {
+  outline-offset: calc(var(--outline) * -1);
+}

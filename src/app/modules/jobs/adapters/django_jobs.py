@@ -182,11 +182,6 @@ class DjangoJobStore:
                 )
             _jobs().filter(id=job).update(updated=self._timestamp())
 
-    def reset_failed(self, job: int) -> int:
-        """Sets the failed items back to pending."""
-        with translated():
-            return int(_reset_failed(job))
-
     def set_status(self, job: int, status: str) -> None:
         """Stores the status and clears a stop request."""
         self._update(job, status=status, stop_requested=False)

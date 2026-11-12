@@ -10,7 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from app.kernel.errors import AdapterError, DomainError, NotAllowedError, ToolExecutionError
+from app.kernel.errors import (
+    AdapterError,
+    DomainError,
+    NotAllowedError,
+    ToolExecutionError,
+    ToolNotFoundError,
+)
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import TERMINAL, Requester
@@ -27,7 +33,6 @@ from app.modules.jobs import (
     ResumeJob,
     RunItems,
     RunJob,
-    SequentialWorkers,
     ShowJob,
     StopJob,
     SubmitJob,
@@ -36,7 +41,13 @@ from app.modules.jobs.application import runner as runner_module
 from app.modules.jobs.application.use_cases.submit_job import ON_A_JOB
 from app.modules.jobs.domain.job import ItemResult
 from conftest import logged
-from fakes.jobs import FakeInterruption, FakeTask, InMemoryJobOutput, InMemoryJobStore
+from fakes.jobs import (
+    FakeInterruption,
+    FakeTask,
+    InMemoryJobOutput,
+    InMemoryJobStore,
+    SequentialWorkers,
+)
 
 ITEMS = [f"/data/{name}" for name in "abcdefg"]
 
@@ -356,6 +367,40 @@ def test_a_job_of_a_removed_task_cannot_be_resumed() -> None:
         ResumeJob({}, store)(1, dry_run=True)
     with pytest.raises(DomainError):
         RunItems({}, store, _runner(store))(1)
+
+
+def _tool_missing() -> None:
+    raise ToolNotFoundError("tool_not_found", tool="/usr/bin/fake")
+
+
+def test_no_job_is_queued_while_what_its_start_needs_does_not_hold() -> None:
+    store, task = InMemoryJobStore(), FakeTask(ITEMS)
+    submit = SubmitJob(store, store, {"run_fake": task}, starts={"fake": _tool_missing})
+    with pytest.raises(ToolNotFoundError):
+        submit("run_fake", {"folder": "/data"}, actor=None, way="cli", time_limit=None)
+    assert store.jobs(None, None) == ()
+    # Another task, and a command without a task, are not held up by it.
+    other = SubmitJob(store, store, {"run_fake": task}, starts={"other": _tool_missing})
+    assert other("run_fake", {"folder": "/data"}, actor=None, way="cli", time_limit=None) == 1
+    assert other("backup", {}, actor=None, way="cli", time_limit=None) == 2
+
+
+def test_a_queued_job_checks_again_before_its_first_item() -> None:
+    """Also `resume job`, `retry job` and a schedule's run reach the job process this way."""
+    store, task = InMemoryJobStore(), FakeTask(ITEMS)
+    job = _submit(store, task, folder="/data")
+    assert store.take(job) is not None
+    checks: list[str] = []
+    run = RunItems(
+        {"fake": task}, store, _runner(store), starts={"fake": lambda: checks.append("")}
+    )
+    assert run(job).state is JobState.FINISHED
+    assert len(checks) == 1
+    failing = RunItems({"fake": task}, store, _runner(store), starts={"fake": _tool_missing})
+    task.seen.clear()
+    with pytest.raises(ToolNotFoundError):
+        failing(job)
+    assert task.seen == []
 
 
 def test_a_resume_dry_run_processes_nothing() -> None:

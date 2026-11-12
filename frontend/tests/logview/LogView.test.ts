@@ -1,4 +1,4 @@
-// The log and output view (block logview): lines in a virtual list, their colours as classes, the output polled
+// The log and output view: lines in a virtual list, their colours as classes, the output polled
 // with `after` and kept to the newest lines.
 import { afterEach, describe, expect, it } from "vitest";
 import type { JobOutput } from "../../src/api/generated";

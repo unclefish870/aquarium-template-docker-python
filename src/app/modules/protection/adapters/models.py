@@ -1,4 +1,4 @@
-"""The undo log (DAT-12), building block `data-protection`.
+"""The undo log (DAT-12).
 
 Every file a job is about to change, with the copy of the original; `undo job` puts them back.
 """

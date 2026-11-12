@@ -159,8 +159,9 @@ reconnecting", asks `/health` until it answers and then loads its data again, wi
 polled session reports another program version, it offers "new version, reload" and never reloads by itself. The
 tabs of one browser keep step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed
 preference makes them read the session and the texts again; without the channel the polling does it. The
-icon (`config/frontend/icon.svg`), and with the block `installable-app` the manifest, its icons and the service worker
-at `/app/sw.js`, are public like `/health`: they hold nothing but the program's name and look. The base and the
+icon (`config/frontend/icon.svg`), the same with a red dot (`/icon-alert.svg`, the tab's icon after a failed job of
+the account), and with the block `installable-app` the manifest, its icons and the service worker at `/app/sw.js`, are
+public like `/health`: they hold nothing but the program's name and look. The base and the
 building blocks of the interface are in STK-02.
 
 **Why.** One interface technique for the whole program: every screen is built the same way, with the same state
@@ -291,10 +292,17 @@ browser": a second source next to the catalog.
 - VueUse `core` for browser behaviour (keyboard, clipboard, visibility, media queries, title); `integrations` only for
   `useSortable` and what BootstrapVueNext needs. `useFetch`, `useAxios` and `useEventSource` are never used.
 - The rules of STK-04 apply: native first, the DOM belongs to Vue, fixed places for state, reduced motion.
-- Checks: ESLint with `eslint-plugin-vue` and `typescript-eslint`, and `vue-tsc`; Biome for JS, CSS and JSON and for
-  formatting TypeScript.
+- Checks: ESLint with `eslint-plugin-vue`, `typescript-eslint`, `eslint-plugin-vuejs-accessibility` and
+  `eslint-plugin-regexp`, `vue-tsc`, and stylelint for the Sass partials; Biome for JS, CSS and JSON and for
+  formatting TypeScript; type coverage, knip and dependency-cruiser (QUA-16). On the dev server,
+  `vite-plugin-checker` shows what `vue-tsc` and ESLint find while the files change.
 - Tests: Vitest for components and composables, with the API mocked only through MSW handlers typed from the
-  generated types; Playwright for the interface.
+  generated types, with coverage (QUA-10), `fast-check` for the functions that read or format (QUA-12) and Stryker
+  for the TypeScript modules (QUA-11); a warning or an error on the console fails the test that caused it.
+  Playwright for the interface: every page under the real CSP, `axe-core` through the tests' own helper
+  (`tests/browsing.py`, UI-14), contrast and focus measured in pixels, and screenshots against reference images per
+  architecture, compared with Pillow (`tests/browser/screenshots/<architecture>/`; `--update-screenshots` writes them
+  anew after a change that is meant, and a missing one is written and fails once, to be looked at).
 - Imports are written out; no automatic imports.
 
 **Why.** One way to write components keeps screens written by different sessions alike. Explicit imports keep the code
@@ -437,7 +445,7 @@ screenshot would differ.
   mode, the free space of the volumes and of each external path (DAT-01; one set `read_only` never counts as
   writable),
 - the last backup and where it went (BAK), with a warning when that is the disk of `/config`,
-- when `charts` is kept, the last 24 hours: memory with the stages of the emergency mode, and jobs and requests, minute
+- the last 24 hours as charts: memory with the stages of the emergency mode, and jobs and requests, minute
   by minute as the worker process measured them (`GET /api/v1/activity`, a missing minute stays a gap), and the jobs
   that ended per hour by outcome, each bar leading to those jobs.
 
@@ -467,10 +475,16 @@ sufficient contrast, no information conveyed by colour alone, motion only withou
 icons carry `aria-hidden`, a button with only an icon carries `aria-label`; charts have `aria` and `decal` on and show
 their data as a table as well. Contrast
 is measured, not assumed: Playwright takes every text of the workbench, in light and dark, against the pixels drawn
-behind it (tints, glass and every layer below) and checks the WCAG ratio with its own calculation; disabled controls
-are exempt, as in WCAG. WCAG 2.2 level AA, including a screen
-reader check, is decided by the user in planning (`accessibility`). Playwright tests cover keyboard paths, focus and
-labels: Tab goes through every section of the workbench, each stop with a visible focus and a name.
+behind it (tints, glass and every layer below) and checks the WCAG ratio with its own calculation. WCAG exempts
+disabled controls; here they take a neutral look of their own from the tokens instead of a dimmed one (full opacity, a
+surface in the border colour or none, the muted text) and keep at least 3:1, their texts and the values of disabled
+fields measured the same way. The focus is measured by its pixels too: each control of the
+workbench drawn with and without its focus, the pixels that change by at least 3:1 cover the area of a 2px line around
+it (WCAG 2.2, 2.4.13). `axe-core` checks every page of the app and of the islands, light, dark and on a phone, against
+WCAG 2.2 AA and its best practices; contrast is left to the pixel measurement, and a rule is left out only for a page
+with its reason in the test. WCAG 2.2 level AA, including a screen reader check, is decided by the user in planning
+(`accessibility`). Playwright tests cover keyboard paths, focus and labels: Tab goes through every section of the
+workbench, each stop with a visible focus and a name.
 
 - **WCAG decides, APCA advises:** the workbench shows APCA's lightness contrast (Lc, computed with Color.js) beside
   every WCAG ratio, with its level (body text from Lc 75, content text from 60, large text from 45). The ratios of
@@ -478,6 +492,10 @@ labels: Tab goes through every section of the workbench, each stop with a visibl
 - **Reduced motion:** with the device's setting nothing slides, springs, lifts or shimmers; position, size and
   transforms take their end at once and only a fade remains (`MotionConfig` of motion-v follows the setting, the CSS of
   the modern layer and of the components checks the media query, SortableJS gets no animation).
+- **What scrolls, the keyboard reaches:** a region that scrolls, such as a wide table on a phone, carries
+  `v-scrollable` (`components/scrolling.ts`): while it scrolls it is a stop of the keyboard, a named group; a command
+  shown as a block (`pre.command`) wraps instead. A link inside running text is underlined, not set apart by colour
+  alone.
 - **Every pointer action has a keyboard way:** what is dragged can be moved with the keyboard too. A list put in order
   (block `sortable`) has a handle per entry, a toggle button: Space or Enter picks the entry up, the arrow keys, Home
   and End move it, Space or Enter puts it down, Escape puts it back; every step is announced in a live region.
@@ -490,7 +508,8 @@ is a draft; as advice beside the WCAG gate it improves weak pairs without moving
 token pairs": derived shades and glass surfaces would go unchecked. "AA for everyone": a significant effort that not
 every private tool needs. "APCA as the gate": a draft standard would decide what passes, and WCAG 2 ratios that users
 and audits expect would no longer be guaranteed. "Drag and drop without a keyboard way": the order could not be
-changed without a pointer.
+changed without a pointer. "Bootstrap's dimmed disabled controls": the text of a disabled primary button kept 1.3:1
+and was barely readable.
 
 **Applies when.** Always.
 
@@ -524,13 +543,15 @@ English.
 
 ---
 
-## UI-16 Notifications: optional block, service provided by the user
+## UI-16 Notifications: Apprise in the base, service provided by the user
 
-**Rule.** If the user wants notifications (`notifications`, PLN-05), the `notifications` block sends them through
-Apprise (e-mail, ntfy, Gotify, Telegram and many others). Which events notify (for example job finished, job failed,
-backup failed, a stage of the memory emergency mode) is set in YAML. The service and its access are provided by the
-user; the Apprise URLs contain credentials and are therefore read from a Docker secret (SEC-05). The agent asks for the
-service as an open question and helps set it up. In-app feedback is separate: `notify()` (UI-07).
+**Rule.** The base sends notifications through Apprise (e-mail, ntfy, Gotify, Telegram and many others); whether and
+about what the program notifies, the user decides (`notifications`, PLN-05). Which events notify (for example job
+finished, job failed, backup failed, a stage of the memory emergency mode) is set in YAML (`notifications.events`).
+The service and its access are provided by the user; the Apprise URLs contain credentials and are therefore read from
+a Docker secret (SEC-05), and without it nothing is sent. A service that does not answer is tried again with growing
+pauses (`stamina`), each service on its own. The agent asks for the service as an open question and helps set it up.
+In-app feedback is separate: `notify()` (UI-07); so are the signals and the block `feedback` in the browser (STK-02).
 
 **Why.** Programs that run unattended need a way to report problems. Apprise covers almost every service through one
 interface, so the program does not need a client per service.
@@ -538,7 +559,7 @@ interface, so the program does not need a client per service.
 **Rejected alternatives.** "One fixed channel (e-mail)": users already have their preferred channel. "Notification
 URLs in YAML": they contain tokens and passwords.
 
-**Applies when.** The `notifications` block is kept.
+**Applies when.** Always; the question whenever the program has long-running jobs, schedules or backups.
 
 ---
 
@@ -635,7 +656,7 @@ A module that takes or gives files registers a **purpose** in `bootstrap.py` and
 | Purpose | Fields |
 | --- | --- |
 | `UploadPurpose` | `name` (in the API), `access` (`Access.ADMIN` or `Access.ACCOUNT`), `take` (gets the complete, checked file and answers what the browser learns), `max_bytes` (below `transfer.max_upload_gb`), `suffixes`, `setup` (also before the first account) |
-| `DownloadPurpose` | `name`, `access`, `open` (finds the file by its key, as a stream with its size) |
+| `DownloadPurpose` | `name`, `access`, `open` (finds the file by its key for the caller, as a stream with its size; its `sent` runs once the last byte went out, for a file fetched only once) |
 
 `take` is the use case's port: it writes the file through the file arm (ARC-14) and answers its SHA-256 from that
 write, never by reading the file again; the purpose `files` of the example module is the reference (ARC-08), the
@@ -643,8 +664,9 @@ backups the first purpose of the template. Pieces lie in `/config/inbox/` until 
 is checked before an upload starts and for every piece, an upload that got no piece for `transfer.unfinished_hours` is
 removed (DAT-17), and only the account that started an upload continues or sees it. On its pages the program uses the
 components of `frontend/src/transfer/`: `UploadZone` (drop zone and file choice, progress, pause, cancel, continue) and
-`DownloadButton`; the workbench shows both (UI-12). The CLI takes a file by its path in `/data` or an external path,
-or from the standard input, never through `transfer`.
+`DownloadButton`, and `ExportButton` for the CSV export of a list (DAT-06, purpose `export`); the workbench shows them
+(UI-12). The CLI takes a file by its path in `/data` or an external path, or from the standard input, and gives an
+export on the standard output, never through `transfer`.
 
 **Why.** Large files over a NAS's network break off; a form upload starts again from the first byte and holds the whole
 body in a request. One module with one protocol gets the pieces, the limits, the rights and the free space right once,

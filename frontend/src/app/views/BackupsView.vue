@@ -15,6 +15,7 @@ import {
   CSRF_COOKIE,
   commands,
   dirBackup,
+  exportBackup,
   keys,
   type RestoreReport,
   restore,
@@ -24,12 +25,14 @@ import EmptyState from "../../components/EmptyState.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import DownloadButton from "../../transfer/DownloadButton.vue";
+import ExportButton from "../../transfer/ExportButton.vue";
 import UploadZone from "../../transfer/UploadZone.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem, runConfirmed, useFeedback } from "../feedback";
 import { useJobList } from "../jobs";
 import { readAgain, usePolling } from "../polling";
 import { useTexts } from "../session";
+import { vScrollable } from "../../components/scrolling";
 
 // The commands of this page; the newest of their jobs that waits or runs holds the buttons.
 const OPERATIONS = ["backup", "verify", "restore"];
@@ -76,11 +79,13 @@ function replaced(report: RestoreReport): string[] {
   return [
     t("vue.backups.restore_from", { name: report.name, version: report.version, time: format(new Date(report.created)) }),
     ...report.replaced.map((file) => t("vue.backups.replaces", { file })),
-    ...(report.external_database
-      ? [t("vue.backups.external", { database: report.external_database, count: report.external_tables.length })]
-      : report.external
-        ? [t("vue.backups.external_kept")]
-        : []),
+    ...(report.external_missing
+      ? [t("vue.backups.external_missing")]
+      : report.external_database
+        ? [t("vue.backups.external", { database: report.external_database, count: report.external_tables.length })]
+        : report.external
+          ? [t("vue.backups.external_kept")]
+          : []),
     t("vue.backups.safety"),
     ...(report.confirm_key
       ? [t("vue.backups.other_key", { fingerprint: report.signer })]
@@ -91,11 +96,13 @@ function replaced(report: RestoreReport): string[] {
 }
 
 // A backup another key signed shows that key's fingerprint in the preview; the yes confirms it (BAK-03). One with
-// the external database offers to restore only /config (`internal_only`).
+// the external database offers to restore only /config (`internal_only`); when no external database is set up here,
+// the preview says that only /config comes back, and the yes restores just that.
 const bringBack = (name: string) =>
   start(async () => {
     let signedBy: string | undefined;
     let external = false;
+    let missing = false;
     const answer = await runConfirmed(
       commands.restore,
       {
@@ -103,14 +110,14 @@ const bringBack = (name: string) =>
         question: t("vue.backups.restore_question", { name }),
         action: t("vue.backups.restore_now"),
         danger: true,
-        option: { label: t("vue.backups.internal_only"), offered: () => external },
+        option: { label: t("vue.backups.internal_only"), offered: () => external && !missing },
       },
       ({ chosen, ...flags }) =>
         restore({
           name,
           ...flags,
           ...("confirm" in flags && signedBy ? { signed_by: signedBy } : {}),
-          ...(chosen ? { internal_only: true } : {}),
+          ...(chosen || ("confirm" in flags && missing) ? { internal_only: true } : {}),
         }),
       (preview) => {
         if (!("replaced" in preview)) {
@@ -118,6 +125,7 @@ const bringBack = (name: string) =>
         }
         signedBy = preview.confirm_key ? preview.signer : undefined;
         external = preview.external;
+        missing = preview.external_missing;
         return replaced(preview);
       },
     );
@@ -136,6 +144,7 @@ function uploaded(result: Record<string, string>): void {
 <template>
   <PageHeader :title="t('vue.backups.title')">
     <template #actions>
+      <ExportButton :export="exportBackup" />
       <BButton variant="primary" :disabled="busy" @click="backUp">
         {{ t("vue.backups.create") }}
       </BButton>
@@ -172,7 +181,7 @@ function uploaded(result: Record<string, string>): void {
         </p>
       </div>
       <EmptyState v-if="list.data.value.backups.length === 0" :icon="Archive" :title="t('vue.backups.none')" />
-      <div v-else class="table-responsive">
+      <div v-else v-scrollable class="table-responsive">
         <table class="table card-table table-vcenter">
           <thead>
             <tr>

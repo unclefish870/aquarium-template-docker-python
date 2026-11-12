@@ -7,6 +7,13 @@
   top: calc(var(--space) * 4);
   max-height: calc(100vh - var(--space) * 6);
   overflow-y: auto;
+
+  // Each entry a target of at least 24px for a finger (WCAG 2.2, 2.5.8), however close the next one stands.
+  li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
+  }
 }
 
 .workbench-pane {
@@ -44,6 +51,13 @@
   text-align: center;
   border: var(--line) solid var(--color-border);
   border-radius: var(--radius);
+}
+
+// The sample of a pair that is no text: the front colour as a frame as thick as the focus outline.
+.workbench-sample-frame {
+  height: 1.5em;
+  vertical-align: middle;
+  border-width: var(--outline);
 }
 
 // The long list's frame: a fixed height that scrolls, its rows at the places TanStack Virtual gives them.

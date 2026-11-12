@@ -21,6 +21,8 @@ class Event(StrEnum):
     SETTINGS_CHANGED = "settings_changed"
     SETTINGS_EXPORTED = "settings_exported"
     SETTINGS_IMPORTED = "settings_imported"
+    SETTINGS_RECEIVED = "settings_received"
+    PREFERENCES_EXPORTED = "preferences_exported"
     SETTINGS_KEY_IGNORED = "settings_key_ignored"
     DATA_VOLUME_SET_UP = "data_volume_set_up"
     DATA_VOLUME_FOLDER_CREATED = "data_volume_folder_created"
@@ -41,9 +43,8 @@ class Event(StrEnum):
     METRICS_FAILED = "metrics_failed"
     CACHE_FAILED = "cache_failed"
     CALL_COUNTS_FAILED = "call_counts_failed"
-    DUMP_WRITTEN = "dump_written"
-    REFERENCE_BUILT = "reference_built"  # aquarium:block reference-db
-    REFERENCE_KEPT = "reference_kept"  # aquarium:block reference-db
+    REFERENCE_BUILT = "reference_built"
+    REFERENCE_KEPT = "reference_kept"
     JOB_QUEUED = "job_queued"
     JOB_MERGED = "job_merged"
     JOB_REQUEUED = "job_requeued"
@@ -62,10 +63,14 @@ class Event(StrEnum):
     JOB_INTERRUPTED = "job_interrupted"
     JOB_PROCESS_FAILED = "job_process_failed"
     JOB_OUTPUT_FAILED = "job_output_failed"
-    JOB_UNDONE = "job_undone"  # aquarium:block data-protection
-    TOOL_FAILED = "tool_failed"  # aquarium:block tool-adapter
+    JOB_UNDONE = "job_undone"
+    TOOL_FAILED = "tool_failed"
+    TOOL_UNUSABLE = "tool_unusable"  # the start found a tool missing, failing or not fitting
+    TOOLS_RECORDED = "tools_recorded"  # the start replaced the tool directory (DAT-07)
+    TOOLS_NOT_RECORDED = "tools_not_recorded"
     BACKUP_CREATED = "backup_created"
     BACKUP_FAILED = "backup_failed"
+    BACKUP_DROPPED = "backup_dropped"  # a waiting backup beyond `backup.keep` was removed
     BACKUP_RESTORED = "backup_restored"
     BACKUP_OTHER_KEY = "backup_other_key"
     OUTBOX_WAITING = "outbox_waiting"  # a backup or export waits for the data volume
@@ -75,7 +80,8 @@ class Event(StrEnum):
     UPLOAD_FAILED = "upload_failed"
     UPLOAD_CANCELLED = "upload_cancelled"
     DOWNLOAD_STARTED = "download_started"
-    NOTIFICATION_FAILED = "notification_failed"  # aquarium:block notifications
+    LIST_EXPORTED = "list_exported"
+    NOTIFICATION_FAILED = "notification_failed"
     PASSWORD_CHANGED = "password_changed"  # noqa: S105
     WEB_STARTED = "web_started"
     WEB_STOPPED = "web_stopped"
@@ -96,6 +102,8 @@ class Event(StrEnum):
     TWO_FACTOR_DISABLED = "two_factor_disabled"  # aquarium:block two-factor
     TWO_FACTOR_UNREADABLE = "two_factor_unreadable"  # aquarium:block two-factor
     RECOVERY_CODE_USED = "recovery_code_used"  # aquarium:block two-factor
+    # A call to the outside failed and is tried again after a pause (platform/retries.py).
+    RETRY_SCHEDULED = "retry_scheduled"
     # A message from a library that does not log Aquarium events; the formatter keeps its text.
     EXTERNAL_MESSAGE = "external_message"
 

@@ -184,6 +184,16 @@ def misfitting_modules(config: AppConfig, values: Mapping[str, str]) -> tuple[st
     return tuple(name for name, _ in _misfits(_applied(config, values)))
 
 
+def refusals(config: AppConfig, values: Mapping[str, str]) -> tuple[tuple[str, SettingsError], ...]:
+    """Every module whose `check` refuses these values, with the refusal, as an import asks.
+
+    Args:
+        config: The validated configuration.
+        values: The values in effect for a subject by key, in text form.
+    """
+    return tuple(_misfits(_applied(config, values)))
+
+
 def check_together(config: AppConfig, values: Mapping[str, str]) -> None:
     """Refuses values that do not fit together, as `set` asks before it stores one.
 

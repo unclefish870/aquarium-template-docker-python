@@ -11,7 +11,8 @@ The work is split between three packages and a few lines of our own:
   packages get the path through that open folder (`/proc/self/fd/<fd>/<name>`), so that a folder
   swapped for a link meanwhile is never followed; a file is opened for reading with `O_NOFOLLOW`
   relative to its folder; the folder is synced after each change; the free space is checked
-  before a large write; a passing error of a network share is tried again (stamina).
+  before a large write; a passing error of a network share is tried again (stamina); a part file
+  that a killed write left behind is removed once it is a day old (`remove_parts`, DAT-17).
 
 fsspec and boltons are imported on first use, so that a command that touches no working file does
 not wait for them.
@@ -21,16 +22,15 @@ import errno
 import hashlib
 import io
 import os
+import re
 import secrets
 import shutil
 import stat
-from collections.abc import Buffer, Iterable, Iterator
+from collections.abc import Buffer, Collection, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import IO, BinaryIO
-
-import stamina
 
 from app.kernel.errors import AdapterError, PathNotAllowedError
 from app.kernel.files import (
@@ -41,8 +41,9 @@ from app.kernel.files import (
     FilePath,
     Written,
 )
-from app.platform import safe_walk
+from app.platform import retries, safe_walk
 from app.platform.file_arm.names import new_name
+from app.platform.sizes import size_text
 
 FILE_MODE = 0o660
 MEGABYTE = 1024 * 1024
@@ -58,7 +59,22 @@ def _passing(error: Exception) -> bool:
     return isinstance(error, OSError) and error.errno in _PASSING
 
 
-_retry = stamina.retry(on=_passing, attempts=4, timeout=30.0)
+_retry = retries.retry(on=_passing, attempts=4, timeout=30.0)
+
+# The part file of a write: hidden, next to its target, with eight random hexadecimal digits.
+_PART = re.compile(r"\..+\.[0-9a-f]{8}\.part")
+# No write takes this long; a younger part file may belong to one that still runs.
+PART_SECONDS = 24 * 3600.0
+
+
+def part_name(name: str) -> str:
+    """The name of the part file a write of `name` fills before it is renamed into place."""
+    return f".{name}.{secrets.token_hex(4)}.part"
+
+
+def is_part(name: str) -> bool:
+    """Whether a file name is one of the file arm's own part files."""
+    return _PART.fullmatch(name) is not None
 
 
 class LocalArea:
@@ -228,16 +244,39 @@ class LocalArea:
         """Refuses a write of `size` bytes that would eat into the reserve.
 
         Raises:
-            AdapterError: `data_volume_full`, with the folder and the bytes needed and free.
+            AdapterError: `data_volume_full`, with the folder and the sizes needed and free.
         """
         free = self.free_bytes()
         if free - size < self._reserve:
             raise AdapterError(
                 "data_volume_full",
                 folder=str(self._root),
-                needed=str(size + self._reserve),
-                free=str(free),
+                needed=size_text(size + self._reserve),
+                free=size_text(free),
             )
+
+    def remove_parts(self, before: float, *, skip: Collection[Path] = ()) -> int:
+        """Removes the part files that killed writes left behind in the area (DAT-17).
+
+        A write that is killed, loses its power or its share leaves its part file next to the
+        target. Only these go: regular files with the arm's own part name, last changed before
+        `before`. Nothing else in the area is touched, no link is followed, and a read-only area
+        is left alone.
+
+        Args:
+            before: The time in seconds since the epoch; a part file changed later stays.
+            skip: Folders not to enter: the other areas, one of which may lie inside this one.
+
+        Returns:
+            How many files were removed; 0 while the area cannot be reached.
+        """
+        if not self._writable:
+            return 0
+        try:
+            with safe_walk.folder(self._root, [], create=False) as fd:
+                return _remove_parts(fd, self._root, before, frozenset(skip))
+        except OSError:
+            return 0  # away now: the next round tries again
 
     def healthy(self) -> bool:
         """Whether the area's folder can be opened now."""
@@ -369,7 +408,7 @@ def _save(  # noqa: PLR0913 - one write in an open folder
         safe_walk.fd_path(parent, name),
         overwrite=not new_only,
         file_perms=FILE_MODE,
-        part_file=f".{name}.{secrets.token_hex(4)}.part",
+        part_file=part_name(name),
         text_mode=False,
     )
     try:
@@ -389,6 +428,28 @@ def _save(  # noqa: PLR0913 - one write in an open folder
         os.utime(name, ns=(moment, moment), dir_fd=parent, follow_symlinks=False)
     os.fsync(parent)
     return Written(size=total, sha256=digest.hexdigest())
+
+
+def _remove_parts(root_fd: int, root: Path, before: float, skip: frozenset[Path]) -> int:
+    """Walks an open folder without following a link and removes the old part files below it."""
+    removed = 0
+    for folder, folders, names, fd in os.fwalk(".", dir_fd=root_fd):
+        here = root / folder
+        folders[:] = [name for name in folders if here / name not in skip]
+        removed += sum(_remove_part(name, fd, before) for name in names if is_part(name))
+    return removed
+
+
+def _remove_part(name: str, folder: int, before: float) -> bool:
+    """Removes a regular file of an open folder if it was last changed before `before`."""
+    try:
+        status = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        if not stat.S_ISREG(status.st_mode) or status.st_mtime >= before:
+            return False
+        os.unlink(name, dir_fd=folder)
+    except OSError:
+        return False  # gone meanwhile, or not ours to remove
+    return True
 
 
 def _exists(name: str, parent: int) -> bool:

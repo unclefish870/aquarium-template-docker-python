@@ -13,14 +13,16 @@ import type { Texts } from "../texts";
 import { readAgain } from "./polling";
 
 export const FIRST_TRY = 2_000;
-export const LAST_TRY = 30_000;
+const LAST_TRY = 30_000;
 
 // The `offline` texts of every i18n file, bundled at build: a few lines per language.
 const I18N = "../../../config/frontend/i18n/";
+// Stryker disable all: Vite reads the pattern and the options when it builds, so they stay literals
 const bundled = import.meta.glob<Record<string, string>>("../../../config/frontend/i18n/*.json", {
   import: "offline",
   eager: true,
 });
+// Stryker restore all
 
 /** The bundled `offline.*` texts of the language; English when the build has none of it. */
 export function offlineTexts(language: string): Texts {
@@ -47,6 +49,7 @@ export function useConnectionWatch(): void {
   let wait = FIRST_TRY;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let asking = false;
+  let gone = false; // the component ended: a check still under way asks no more
 
   onReached((how) => {
     if (how === "unreached") {
@@ -81,7 +84,7 @@ export function useConnectionWatch(): void {
       asking = false;
     }
     clearTimeout(timer);
-    if (connection.lost || connection.maintenance) {
+    if (!gone && (connection.lost || connection.maintenance)) {
       wait = Math.min(wait * 2, LAST_TRY);
       timer = setTimeout(() => void ask(), wait);
     }
@@ -100,6 +103,7 @@ export function useConnectionWatch(): void {
     },
   );
   onScopeDispose(() => {
+    gone = true;
     clearTimeout(timer);
     onReached(() => undefined);
   });

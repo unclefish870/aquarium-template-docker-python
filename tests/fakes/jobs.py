@@ -157,7 +157,7 @@ class InMemoryJobStore:
                 by_seq[result.seq].state = result.state
                 by_seq[result.seq].result = result
 
-    def reset_failed(self, job: int) -> int:
+    def _reset_failed(self, job: int) -> int:
         failed = [i for i in self._jobs[job].items.values() if i.state is ItemState.FAILED]
         for item in failed:
             item.state, item.result = ItemState.PENDING, None
@@ -364,7 +364,7 @@ class InMemoryJobStore:
         found = self._jobs[job]
         if found.status == "queued" or (found.status == "running" and job in self.alive):
             raise JobRunningError(f"job_{found.status}", job=job)
-        reset = self.reset_failed(job) if retry else 0
+        reset = self._reset_failed(job) if retry else 0
         found.status, found.stop, found.exit_code, found.result, found.error = (
             "queued", False, None, None, None
         )  # fmt: skip
@@ -613,3 +613,16 @@ class Clock:
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds
+
+
+class SequentialWorkers:
+    """Workers that process one item after another, in the test's own thread."""
+
+    def map[T, R](
+        self, function: Callable[[T], R], items: Iterable[T], stop: Callable[[], bool]
+    ) -> Iterator[R]:
+        """Applies the function to each item until `stop` is true."""
+        for item in items:
+            if stop():
+                return
+            yield function(item)

@@ -18,7 +18,7 @@ from app.entrypoints.application import Terminal
 from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.paths import AppPaths
-from app.kernel.settings import LogSettings, Settings, UiSettings
+from app.kernel.settings import Language, LogSettings, Settings
 from app.platform.config import AppConfig, load_app_config
 from app.platform.log import context_fields
 from app.platform.settings_definition import Definition, load_definition, load_schema
@@ -26,6 +26,8 @@ from next_version import NextVersion
 from web_client import WebFactory, web_factory
 
 ROOT = Path(__file__).resolve().parents[1]
+# The fixtures of the browser tests (tests/browser/); they start a server and a browser when asked.
+pytest_plugins = ["browsing"]
 
 # `fast` in the fast gate, `full` in the full gate (scripts/gates sets HYPOTHESIS_PROFILE).
 settings.register_profile("fast", max_examples=50, deadline=None)
@@ -52,9 +54,10 @@ def shipped_config() -> AppConfig:
     return load_app_config(path, shipped_definition(), MODULE_SETTINGS)
 
 
-def settings_with(log: LogSettings, ui: UiSettings) -> Settings:
-    """The shipped defaults with other log and UI settings."""
-    return replace(shipped_config().defaults, log=log, ui=ui)
+def settings_with(log: LogSettings, language: Language) -> Settings:
+    """The shipped defaults with other log settings and another language of the interface."""
+    defaults = shipped_config().defaults
+    return replace(defaults, log=log, ui=replace(defaults.ui, language=language))
 
 
 @dataclass(frozen=True)

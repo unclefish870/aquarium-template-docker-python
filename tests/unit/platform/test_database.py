@@ -17,7 +17,6 @@ from app.platform.config_files import ConfigFiles
 from app.platform.database import (
     Database,
     DatabaseError,
-    Secrets,
     dump_tables,
     shared_file,
 )
@@ -73,7 +72,6 @@ def test_the_reference_database_is_attached_read_only(tmp_path: Path) -> None:
         connection.execute("CREATE TABLE kind (name TEXT)")
         connection.execute("INSERT INTO kind VALUES ('photo')")
     user = Database(tmp_path / "core.sqlite", tmp_path, reference=reference.path)
-    assert user.attached
     assert user.tables("reference") == ("kind",)
     with user.connect() as connection:
         assert connection.execute("SELECT name FROM reference.kind").fetchall() == [("photo",)]
@@ -185,21 +183,14 @@ def test_every_user_id_of_group_0_may_write_the_database(tmp_path: Path) -> None
         os.umask(previous)
 
 
-def test_a_dump_leaves_out_secret_tables_and_masks_secret_columns(
-    database: Database, tmp_path: Path
-) -> None:
-    """DAT-06, SEC-05: no session, password hash or second factor in a dump."""
+def test_a_dump_leaves_out_the_tables_it_is_told_to(database: Database, tmp_path: Path) -> None:
+    """DAT-09: Django's record of the migrations is written by the build, never by a seed."""
     with database.transaction() as connection:
-        connection.execute("CREATE TABLE secret (key TEXT PRIMARY KEY)")
-        connection.execute("CREATE TABLE account (name TEXT PRIMARY KEY, password TEXT)")
-        connection.execute("INSERT INTO secret VALUES ('session key')")
-        connection.execute("INSERT INTO account VALUES ('anna', 'scrypt$hash')")
-    secrets = Secrets(frozenset({"secret"}), {"account": frozenset({"password"})})
-    counts = dump_tables(database, [("main", ConfigFiles(tmp_path).below("dump"))], secrets)
-    assert ("main", "secret") not in counts
-    assert not (tmp_path / "dump" / "secret.csv").exists()
-    content = (tmp_path / "dump" / "account.csv").read_text(encoding="utf-8-sig")
-    assert content == "name,password\nanna,***\n"
+        connection.execute("CREATE TABLE django_migrations (app TEXT, name TEXT)")
+    leave_out = frozenset({"django_migrations"})
+    counts = dump_tables(database, [("main", ConfigFiles(tmp_path).below("seed"))], leave_out)
+    assert counts == {("main", "note"): 0}
+    assert not (tmp_path / "seed" / "django_migrations.csv").exists()
 
 
 def test_a_database_opened_once_is_never_created_anew(database: Database) -> None:

@@ -125,6 +125,8 @@ class Command:
             commands with secret arguments or commands that act for the one who asks.
         confirm_target: The argument that holds a command line, as `new schedule` has: the
             command asks first, with a dry run, when the command of that line deletes data.
+        exports: The key of the list whose rows the command writes as CSV, `dir_job` for
+            `export job` (DAT-06); its arguments and their texts are the list's filters.
     """
 
     verb: str
@@ -156,6 +158,7 @@ class Command:
     exclusive: bool = False
     schedulable: bool = False
     confirm_target: str | None = None
+    exports: str | None = None
 
     @property
     def name(self) -> str:
@@ -176,6 +179,10 @@ class Command:
     def paged(self) -> bool:
         """Whether the command lists in pages, with `--after` and `--limit`: every `dir`."""
         return self.verb == "dir"
+
+    def argument_text(self, argument: Argument) -> str:
+        """The text key of an argument; an export uses those of its list."""
+        return f"command.{self.exports or self.key}.arguments.{argument.name}"
 
     def only_reads(self, arguments: Mapping[str, builtins.object]) -> bool:  # `object` is a field
         """Whether this call only reads: none of the arguments of `reads_without` is given.

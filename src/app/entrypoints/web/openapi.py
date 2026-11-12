@@ -259,7 +259,7 @@ def _parameter(command: Command, argument: Argument, t: Translator) -> JsonSchem
         "name": argument.parameter,
         "in": "query",
         "required": argument.required,
-        "description": t.text(f"command.{command.key}.arguments.{argument.name}"),
+        "description": t.text(command.argument_text(argument)),
         "schema": _argument_schema(command, argument),
     }
 
@@ -270,7 +270,7 @@ def _body(
     properties: dict[str, JsonSchema] = {}
     for argument in arguments:
         schema = _argument_schema(command, argument)
-        schema["description"] = t.text(f"command.{command.key}.arguments.{argument.name}")
+        schema["description"] = t.text(command.argument_text(argument))
         properties[argument.parameter] = schema
     for flag in extra:
         properties[flag["name"]] = {**flag["schema"], "description": flag["description"]}
@@ -1006,8 +1006,14 @@ def _sign_in_schemas() -> dict[str, JsonSchema]:
                     "this installation's and `backup.signature` is `strict`: the user confirms "
                     "it, and the restore sends it back in `signed_by`.",
                 },
+                "internal_only": {
+                    "type": "boolean",
+                    "description": "It holds an external database, but none is set up here: the "
+                    "page says so, and the restore sends `internal_only` to bring back only "
+                    "/config.",
+                },
             },
-            "required": ["schema_version", "backup", "signed_by"],
+            "required": ["schema_version", "backup", "signed_by", "internal_only"],
             "additionalProperties": False,
         },
         "RestoreState": {
@@ -1176,10 +1182,18 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "page by its upload in `upload` (`/api/v1/setup/uploads`); afterwards the "
                 "accounts of the backup sign in. A backup signed by another key than this "
                 "installation's needs that key's fingerprint, which the page showed and the user "
-                "confirmed, in `signed_by` (BAK-03).",
+                "confirmed, in `signed_by` (BAK-03). A backup with an external database, when "
+                "none is set up here, restores only /config with `internal_only`, after the page "
+                "said so.",
                 "tags": ["sign-in"],
                 "requestBody": _form_body(
-                    {**setup_code, "backup": text, "upload": text, "signed_by": text}
+                    {
+                        **setup_code,
+                        "backup": text,
+                        "upload": text,
+                        "signed_by": text,
+                        "internal_only": {"type": "boolean", "default": False},
+                    }
                 ),
                 "responses": {
                     "202": _ok("JobQueued", "The restore runs as a job."),
@@ -1196,8 +1210,10 @@ def _sign_in_paths() -> dict[str, dict[str, JsonSchema]]:
                 "operationId": "setup_preview",
                 "summary": "preview an uploaded backup",
                 "description": "What a backup uploaded on this page (`upload`) needs before it is "
-                "restored, read from its first members only: its name, and the fingerprint to "
-                "confirm when another key signed it and `backup.signature` is `strict` (BAK-03).",
+                "restored, read from its first members only: its name, the fingerprint to "
+                "confirm when another key signed it and `backup.signature` is `strict` (BAK-03), "
+                "and whether only /config can come back, because it holds an external database "
+                "and none is set up here.",
                 "tags": ["sign-in"],
                 "requestBody": _form_body({**setup_code, "upload": text}, "upload"),
                 "responses": {

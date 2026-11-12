@@ -1,4 +1,4 @@
-// The last day for the status page's charts (block charts, UI-13): gaps stay gaps, the emergency mode becomes
+// The last day for the status page's charts (UI-13): gaps stay gaps, the emergency mode becomes
 // bands, the table sums up quarters of an hour, and the polled samples keep one day.
 import { describe, expect, it } from "vitest";
 import type { ActivityList } from "../../src/api/generated";

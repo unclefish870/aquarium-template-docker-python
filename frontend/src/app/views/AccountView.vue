@@ -4,20 +4,36 @@
 // program, with the way back to the inherited one, and the message of a change offers to undo it; they are the
 // account's settings, shown and changed with `set <key> --user <itself>` at the version they were read at (UI-08,
 // FMT-07); two-factor sign-in
-// (block two-factor). A change of preferences reaches the other tabs at once (tabs.ts). Other browsers signed in
-// to the account are signed out by a new password, this one stays.
+// (block two-factor); the tones, speech and notifications for the account's jobs (block feedback); the preferences as
+// a JSON document to take elsewhere, downloaded and never kept, and one uploaded to import after a dry run (FMT-07,
+// module `transfer`). A change of
+// preferences reaches the other tabs at once (tabs.ts). Other browsers signed in to the account are signed out by a new
+// password, this one stays.
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, reactive, ref, useId } from "vue";
-import { confirmation, editPassword, keys, set, setRead } from "../../api/generated";
+import {
+  CSRF_COOKIE,
+  commands,
+  confirmation,
+  editPassword,
+  exportPreference,
+  importPreference,
+  keys,
+  set,
+  setRead,
+} from "../../api/generated";
 import { ApiError } from "../../api/http";
 import PasswordStrength from "../../components/PasswordStrength.vue";
+import CuesCard from "../../feedback/CuesCard.vue"; // aquarium:block feedback
+import UploadZone from "../../transfer/UploadZone.vue";
+import { saveDownload } from "../../transfer/upload";
 import TwoFactorCard from "../../two-factor/TwoFactorCard.vue"; // aquarium:block two-factor
 import PageHeader from "../frame/PageHeader.vue";
-import { problem, useFeedback } from "../feedback";
+import { problem, runConfirmed, useFeedback } from "../feedback";
 import { readAgain } from "../polling";
 import { sessionQuery, useTexts } from "../session";
-import { definitionQuery, type Entry, storedHere } from "../settings";
+import { definitionQuery, type Entry, importLines, storedHere } from "../settings";
 import { tellTabs } from "../tabs";
 
 type Preference = "ui.theme" | "ui.language";
@@ -128,6 +144,50 @@ async function takeBack(key: Preference, before: Entry, version: number): Promis
 }
 
 const chose = (key: Preference) => entryOf(key)?.source === "user";
+
+// The preferences as a file: an export waits for this account until the browser fetched it (purpose `export`); an
+// upload (purpose `preference`) waits likewise until the import took it.
+async function exportOwn(): Promise<void> {
+  busy.value = true;
+  try {
+    const report = await exportPreference(own.value);
+    if (report.file) {
+      saveDownload("export", report.file);
+    }
+  } catch (error) {
+    feedback.notify(problem(error, t), "danger");
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function importOwn(result: Record<string, string>): Promise<void> {
+  const name = result.preference;
+  if (name === undefined) {
+    return;
+  }
+  busy.value = true;
+  try {
+    const report = await runConfirmed(
+      commands.importPreference,
+      {
+        title: t("vue.account.import_title"),
+        question: t("vue.account.import_question", { name }),
+        action: t("vue.account.import"),
+      },
+      (flags) => importPreference({ name, ...own.value, ...flags }),
+      (dryRun) => importLines(dryRun, t),
+    );
+    if (report !== null) {
+      feedback.notify(t("vue.account.imported", { values: report.values }));
+    }
+  } catch (error) {
+    feedback.notify(problem(error, t), "danger");
+  } finally {
+    busy.value = false;
+    await reread();
+  }
+}
 
 // aquarium:begin block two-factor
 const refreshSession = () => readAgain(cache, keys.session());
@@ -250,6 +310,35 @@ const refreshSession = () => readAgain(cache, keys.session());
           </BFormGroup>
         </div>
       </section>
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            {{ t("vue.account.file") }}
+          </h2>
+        </div>
+        <div class="card-body vstack gap-3">
+          <p class="mb-0">
+            {{ t("vue.account.file_help") }}
+          </p>
+          <div>
+            <BButton variant="outline-primary" :disabled="busy || account === undefined" @click="exportOwn">
+              {{ t("vue.account.export") }}
+            </BButton>
+          </div>
+          <UploadZone
+            purpose="preference"
+            :csrf-cookie="CSRF_COOKIE"
+            :label="t('vue.account.upload')"
+            :hint="t('vue.account.upload_hint')"
+            accept=".json"
+            :disabled="busy || account === undefined"
+            @done="importOwn"
+          />
+        </div>
+      </section>
+      <!-- aquarium:begin block feedback -->
+      <CuesCard />
+      <!-- aquarium:end block feedback -->
       <!-- aquarium:begin block two-factor -->
       <TwoFactorCard
         v-if="account && account.two_factor !== null"

@@ -1,5 +1,6 @@
 """What a job process does with its job, called here in the test's own process (DAT-10)."""
 
+import hashlib
 import logging
 import os
 import signal
@@ -13,7 +14,7 @@ import pytest
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
 from app.entrypoints.jobs import run_job
-from app.kernel.errors import DomainError, ToolExecutionError
+from app.kernel.errors import DomainError, RefusedError, ToolExecutionError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
@@ -21,6 +22,7 @@ from app.kernel.requester import TERMINAL, Requester
 from app.modules.jobs import JobFailure, JobState, QueueStore
 from app.platform.audit import Way
 from app.platform.event_table import EventTable
+from app.platform.files import parse_json
 from conftest import logged
 
 ANNA = Requester("anna", admin=False)
@@ -73,6 +75,21 @@ def test_once_a_job_ended_its_events_are_in_the_event_table(app: Application) ->
     assert seen and "backup_created" in seen[0]
 
 
+def test_an_export_runs_for_the_account_that_queued_it(app: Application) -> None:
+    """The job process gives the use case its requester: the file waits for that account."""
+    job = _taken(app, "export_job")
+    code = run_job(app, job)
+    found = _queue(app).get(job)
+    assert found is not None
+    assert code == ExitCode.SUCCESS, found.error
+    assert found.result is not None
+    result = parse_json(found.result)
+    assert result["list"] == "job"
+    assert result["rows"] >= 1  # the export itself
+    owner = hashlib.sha256(b"anna").hexdigest()[:32]
+    assert (app.paths.config / "outbox" / "downloads" / owner / result["file"]).is_file()
+
+
 def test_a_failed_command_stores_its_error(app: Application) -> None:
     job = _taken(app, "verify", name="none.tar.gz")
     assert run_job(app, job) == ExitCode.INPUT
@@ -86,8 +103,8 @@ def test_an_unexpected_error_stores_its_error_id(app: Application) -> None:
     def broken(**_arguments: object) -> object:
         raise RuntimeError("bug")
 
-    app = replace(app, actions={**app.actions, "dump": broken})
-    job = _taken(app, "dump")
+    app = replace(app, actions={**app.actions, "export_job": broken})
+    job = _taken(app, "export_job")
     assert run_job(app, job) == ExitCode.UNEXPECTED
     found = _queue(app).get(job)
     assert found is not None
@@ -100,8 +117,8 @@ def test_an_error_of_the_program_gets_an_error_id_too(app: Application) -> None:
     def refused(**_arguments: object) -> object:
         raise DomainError("folder_missing", path="/data/x")
 
-    app = replace(app, actions={**app.actions, "dump": refused})
-    job = _taken(app, "dump")
+    app = replace(app, actions={**app.actions, "export_job": refused})
+    job = _taken(app, "export_job")
     run_job(app, job)
     found = _queue(app).get(job)
     assert found is not None
@@ -139,12 +156,31 @@ def test_a_tool_failure_is_retried_twice_after_a_growing_pause(
     assert [attempt.attempt for attempt in _queue(app).attempts(job)] == [1, 2]
 
 
+def test_a_refusal_that_would_come_back_is_not_retried(
+    app: Application, events: pytest.LogCaptureFixture
+) -> None:
+    """`backup` may be retried, but not when the other side would refuse it the same way again."""
+
+    def failing(**_arguments: object) -> object:
+        raise RefusedError("external_backup_failed", database="aquarium", detail="UndefinedTable")
+
+    app = replace(app, actions={**app.actions, "backup": failing})
+    job = _taken(app, "backup")
+    assert run_job(app, job) == ExitCode.TOOL
+    found = _queue(app).get(job)
+    assert found is not None
+    assert (found.state, found.attempt) == (JobState.FAILED, 1)
+    assert found.error is not None
+    assert found.error.key == "external_backup_failed"
+    assert not [record for record in events.records if record.msg is Event.JOB_RETRY]
+
+
 def test_a_command_without_retries_fails_at_once_on_a_tool_failure(app: Application) -> None:
     def failing(**_arguments: object) -> object:
         raise ToolExecutionError("tool_failed", tool="tar", returncode=2, stderr="")
 
-    app = replace(app, actions={**app.actions, "dump": failing})
-    job = _taken(app, "dump")
+    app = replace(app, actions={**app.actions, "export_job": failing})
+    job = _taken(app, "export_job")
     assert run_job(app, job) == ExitCode.TOOL
     assert _queue(app).get(job).state is JobState.FAILED  # type: ignore[union-attr]
 
@@ -164,8 +200,8 @@ def test_sigterm_leaves_the_outcome_to_the_executor(app: Application) -> None:
         os.kill(os.getpid(), signal.SIGTERM)
         raise AssertionError("SIGTERM did not interrupt")
 
-    app = replace(app, actions={**app.actions, "dump": waits})
-    job = _taken(app, "dump")
+    app = replace(app, actions={**app.actions, "export_job": waits})
+    job = _taken(app, "export_job")
     assert run_job(app, job) == ExitCode.ABORTED
     found = _queue(app).get(job)
     assert found is not None

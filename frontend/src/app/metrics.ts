@@ -6,7 +6,7 @@ import type { MetricList } from "../api/generated";
 export type Series = MetricList["series"][number];
 
 /** The web vitals in the order the view shows them; `CLS` is a score, the others milliseconds. */
-export const VITALS = ["LCP", "INP", "CLS", "FCP", "TTFB"] as const;
+const VITALS = ["LCP", "INP", "CLS", "FCP", "TTFB"] as const;
 export type Vital = (typeof VITALS)[number];
 export const RATINGS = ["good", "needs-improvement", "poor"] as const;
 export type Rating = (typeof RATINGS)[number];

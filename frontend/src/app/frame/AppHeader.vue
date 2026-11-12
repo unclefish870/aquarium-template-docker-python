@@ -40,16 +40,17 @@ function signOut(event: Event): void {
       <RouterLink :to="{ name: 'status' }" class="navbar-brand d-lg-none">
         {{ program }}
       </RouterLink>
+      <!-- Its name is its label, shown from small screens on and there for screen readers on a phone; the shortcut
+           is in aria-keyshortcuts, not in the name. -->
       <button
         type="button"
         class="btn app-search"
         aria-keyshortcuts="Control+K Meta+K"
-        :aria-label="t('vue.palette.open')"
         @click="emit('palette')"
       >
         <Search class="icon" aria-hidden="true" />
-        <span class="d-none d-sm-inline">{{ t("vue.palette.open") }}</span>
-        <kbd class="d-none d-md-inline-block">Ctrl K</kbd>
+        <span class="app-search-label">{{ t("vue.palette.open") }}</span>
+        <kbd class="d-none d-md-inline-block" aria-hidden="true">Ctrl K</kbd>
       </button>
       <ul class="navbar-nav flex-row ms-auto align-items-center">
         <ThemeSwitch :current="theme" :busy="busy" @choose="(chosen) => emit('choose', chosen)" />

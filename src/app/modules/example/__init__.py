@@ -3,9 +3,9 @@
 It lists and shows files below the allowed roots and demonstrates domain, use case, port, adapter,
 fake and contract test. Its purpose `files` (module `transfer`) uploads to `/data/files` and
 downloads from there, the reference for uploads and downloads of a program. Its task `checksum`
-(`run checksum`) is the reference for a job, a tool adapter and data protection; it needs the
-blocks jobs, tool-adapter and data-protection. Its exclusions (`new`, `dir`, `del exclusion`)
-are the reference for a program's own data: a table in `/config/program.sqlite` (DAT-03). Its
+(`run checksum`) is the reference for a job, a tool adapter (platform/tools.py) and data
+protection (module `protection`). Its exclusions (`new`, `dir`, `del exclusion`) are the
+reference for a program's own data: a table in `/config/program.sqlite` (DAT-03). Its
 kept runs (`dir checksum-run`) are the reference for a table in the external database, its foreign
 catalogue for reading a database another system owns (DAT-13, block example-db). Its settings
 `ExampleSettings` (`example.<name>`) are the reference for a module's settings. The setup step

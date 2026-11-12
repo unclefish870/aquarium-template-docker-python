@@ -5,6 +5,8 @@ own help is switched off and its errors become `UsageError`.
 """
 
 import argparse
+import difflib
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +26,14 @@ GLOBAL_OPTIONS: tuple[tuple[str, str], ...] = (
     ("--lang <code>", "lang"),
     ("--no-color", "no_color"),
 )
+
+
+@dataclass(frozen=True, slots=True)
+class UnknownCommand:
+    """Words of the command line that name no command, and the nearest command if one is close."""
+
+    words: str
+    suggestion: str | None
 
 
 class UsageError(Exception):
@@ -189,6 +199,59 @@ def command_words(
     verb = words[0] if words else None
     has_objects = any(command.verb == verb and command.object for command in commands)
     return verb, (words[1] if has_objects and len(words) > 1 else None)
+
+
+def unknown_command(argv: Sequence[str], commands: Sequence[Command]) -> UnknownCommand | None:
+    """Returns the command words that match no command, with the closest command (CLI-12).
+
+    Args:
+        argv: The part of the command line the program reads itself.
+        commands: The catalog.
+
+    Returns:
+        The unknown words, `None` if the verb and, for a verb with objects, the object exist or
+        no word was given.
+    """
+    words = [word for _, word in _words(argv)]
+    if not words:
+        return None
+    verbs = list(dict.fromkeys(command.verb for command in commands))
+    if words[0] not in verbs:
+        return UnknownCommand(words[0], _closest(words[0], verbs))
+    objects = [
+        command.object for command in commands if command.verb == words[0] and command.object
+    ]
+    if objects and len(words) > 1 and words[1] not in objects:
+        near = _closest(words[1], objects)
+        return UnknownCommand(f"{words[0]} {words[1]}", near and f"{words[0]} {near}")
+    return None
+
+
+def unknown_switch(argv: Sequence[str], command: Command) -> str | None:
+    """Returns the first `--option` that neither the program nor the command has, or `None`.
+
+    Args:
+        argv: The part of the command line the program reads itself.
+        command: The command that the line names.
+
+    Returns:
+        The option as typed, without a `=value`.
+    """
+    known = {flag for flags, _ in GLOBAL_OPTIONS for flag in re.findall(r"--[\w-]+", flags)}
+    known |= {
+        f"--{a.name}" for a in command.arguments if not a.positional and a.kind is not Kind.SECRET
+    }
+    for item in argv:
+        if item == "--":
+            break
+        if item.startswith("--") and item.split("=", 1)[0] not in known:
+            return item.split("=", 1)[0]
+    return None
+
+
+def _closest(word: str, names: Sequence[str]) -> str | None:
+    found = difflib.get_close_matches(word, names, n=1)
+    return found[0] if found else None
 
 
 def _words(argv: Sequence[str]) -> list[tuple[int, str]]:

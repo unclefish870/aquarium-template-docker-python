@@ -1,8 +1,9 @@
 """The data map names every place the program keeps something, and nothing contradicts it (DAT-01).
 
 config/build/data_map.toml is read by scripts/data_map.py; here it is compared with the shipped
-configuration (`data.folders`, `external_paths`) and with what a backup leaves out (BAK-02), and
-each check is shown to find a difference. The test that /config holds only known files reads it
+configuration (`data.folders`, `external_paths`), with the tables of the program's own external
+database (DAT-13) and with what a backup leaves out (BAK-02), and each check is shown to find a
+difference. The test that /config holds only known files reads it
 too (tests/integration/test_internal_data_program.py).
 """
 
@@ -11,9 +12,13 @@ from dataclasses import replace
 import pytest
 
 import data_map
-from app.bootstrap import kept_out_of_backups
+from app.bootstrap import (
+    EXTERNAL_MODELS,  # aquarium:block external-db
+    kept_out_of_backups,
+)
 from app.kernel.paths import AppPaths
 from app.modules.backup.adapters.local_data import ALWAYS_EXCLUDED
+from app.platform.external_db.migration import model_modules  # aquarium:block external-db
 from blocks import ROOT
 from conftest import shipped_config
 
@@ -66,6 +71,25 @@ def test_an_external_path_without_its_entry_is_found() -> None:
     assert data_map.external_mismatches((*PLACES, photos), {"photos": object()}) == []
 
 
+# aquarium:begin block external-db
+def test_every_table_of_the_external_database_has_its_entry() -> None:
+    tables = model_modules(EXTERNAL_MODELS).tables
+    assert data_map.table_mismatches(PLACES, tables) == []
+
+
+# aquarium:end block external-db
+def test_a_table_without_its_entry_and_an_entry_without_its_table_are_found() -> None:
+    photo = _place(name="photo", kind="external-db", where="external-db", backup=True)
+    assert data_map.check([photo]) == []
+    assert data_map.table_mismatches([], ["photo"]) == [
+        "the table photo of the external database has no entry in the data map"
+    ]
+    assert data_map.table_mismatches([photo], []) == [
+        "photo is in the data map, but no model declares the table"
+    ]
+    assert data_map.table_mismatches([photo, _place()], ["photo"]) == []
+
+
 def test_the_map_says_what_a_backup_leaves_out() -> None:
     kept_out = kept_out_of_backups(AppPaths.container(), DEFAULTS)
     assert data_map.backup_mismatches(PLACES, _left_out(), kept_out) == []
@@ -73,9 +97,9 @@ def test_the_map_says_what_a_backup_leaves_out() -> None:
 
 def test_a_wrong_backup_entry_is_found() -> None:
     kept_out = kept_out_of_backups(AppPaths.container(), DEFAULTS)
-    flipped = [replace(p, backup=not p.backup) if p.name == "dumps/" else p for p in PLACES]
+    flipped = [replace(p, backup=not p.backup) if p.name == "logs/" else p for p in PLACES]
     assert data_map.backup_mismatches(flipped, _left_out(), kept_out) == [
-        "dumps/: backup = true, but a backup leaves it out"
+        "logs/: backup = true, but a backup leaves it out"
     ]
     flipped = [replace(p, backup=not p.backup) if p.name == "core.sqlite" else p for p in PLACES]
     assert data_map.backup_mismatches(flipped, _left_out(), kept_out) == [
@@ -92,7 +116,10 @@ def test_a_wrong_backup_entry_is_found() -> None:
         (_place(kind="folder"), "/data/files/: unknown kind 'folder'"),
         (_place(where="/config"), "/config/files/: its kind data-folder lies in /data"),
         (_place(kept=" "), "/data/files/ lacks kept"),
-        (_place(backup=True), "/data/files/: a backup holds only /config"),
+        (
+            _place(backup=True),
+            "/data/files/: a backup holds only /config and the own external database",
+        ),
         (
             _place(kind="config-folder", where="/config", module="example", name="example/"),
             "/config/example/: a module keeps its files on /config only in program/example/",
@@ -123,5 +150,7 @@ def test_a_database_brings_its_companions_and_only_config_is_known() -> None:
 
 def test_the_block_of_an_entry_comes_from_its_region() -> None:
     blocks = {place.name: place.block for place in PLACES}
-    assert blocks["originals/"] == "data-protection"  # aquarium:block data-protection
+    assert blocks["external_db.revision"] == "external-db"  # aquarium:block external-db
+    assert blocks["checksum_run"] == "example-db"  # aquarium:block example-db
     assert blocks["core.sqlite"] is None
+    assert blocks["originals/"] is None

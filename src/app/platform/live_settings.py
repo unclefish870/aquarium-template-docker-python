@@ -1,7 +1,7 @@
 """The settings that apply at once, in every process (ARC-01): read again when their version moved.
 
 A use case gets its module's settings as `SettingsOf(live, <Module>Settings)`, a callable that
-also goes into a worker process of the block parallel.
+also goes into a worker process of the pool (platform/parallel.py).
 
 A setting changed through the web, the API or the CLI is stored in the core database, which
 raises the version of the settings in the same transaction. Each web worker compares the version
@@ -66,7 +66,7 @@ class LiveSettings:
 class SettingsOf[T]:
     """The settings of one module as they apply now, for a use case: `Callable[[], T]`.
 
-    A task handed to a worker process (block parallel) is pickled; it takes the values of that
+    A task handed to a worker process of the pool is pickled; it takes the values of that
     moment along, so that a job runs with the settings it started with.
 
     Args:

@@ -7,7 +7,13 @@ import pytest
 
 from app.kernel.errors import ConfigError
 from app.kernel.program import Standards
-from app.platform.system import free_bytes, is_writable, read_program_info
+from app.platform.system import (
+    base_image,
+    free_bytes,
+    is_writable,
+    package_version,
+    read_program_info,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -43,3 +49,23 @@ def test_free_space_and_writability(tmp_path: Path) -> None:
     assert is_writable(tmp_path) is True
     assert is_writable(tmp_path / "missing") is False
     assert list(tmp_path.iterdir()) == []
+
+
+def test_the_base_image_is_named_by_its_digest_for_the_architecture(tmp_path: Path) -> None:
+    targets = ROOT / "config" / "build" / "targets.toml"
+    for architecture in ("x86_64", "aarch64"):
+        name, _, digest = base_image(targets, architecture).partition("@sha256:")
+        assert (name, len(digest)) == ("debian:13-slim", 64)
+    assert base_image(targets, "x86_64") != base_image(targets, "aarch64")
+    assert base_image(targets, "riscv64") == ""
+    assert base_image(tmp_path / "missing.toml", "x86_64") == ""
+    other = tmp_path / "targets.toml"
+    other.write_text('[base_image]\nname = "debian"\n', encoding="utf-8")
+    assert base_image(other, "x86_64") == ""
+
+
+def test_the_version_of_a_package_is_the_installed_one() -> None:
+    import django  # noqa: PLC0415 - only to compare
+
+    assert package_version("django") == django.get_version()
+    assert package_version("no-such-package-of-this-program") == ""

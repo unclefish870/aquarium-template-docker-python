@@ -16,7 +16,7 @@ The thresholds are constants, backed by the load test (QUA-14); there are no set
 """
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -195,11 +195,6 @@ def learned(runs: Iterable[tuple[float, int, float]]) -> Demand:
     middle = len(cores) // 2
     median = cores[middle] if len(cores) % 2 else (cores[middle - 1] + cores[middle]) / 2
     return Demand(max(MIN_CORES, median), memory or None)
-
-
-def demand_of(job: QueuedJob, demands: Mapping[str, Demand]) -> Demand:
-    """The demand of a job's command, that of an unknown one without earlier runs."""
-    return demands.get(job.command, Demand())
 
 
 def _cores(demand: Demand) -> float:

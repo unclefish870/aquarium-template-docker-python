@@ -1,13 +1,12 @@
 <script setup lang="ts">
-// The runs of the next seven days (DAT-16, block charts): a row per schedule that is on, a mark per run, on a time axis
+// The runs of the next seven days (DAT-16): a row per schedule that is on, a mark per run, on a time axis
 // with a line per day, so that crowded hours show before they come. The server names the runs (`upcoming` of
-// `dir schedule`); the table lists them too. The schedules page loads this file only with the block charts.
+// `dir schedule`); the table lists them too. The schedules page loads this file on its own.
 import type { CustomSeriesRenderItemAPI } from "echarts";
 import { computed } from "vue";
 import type { ScheduleList } from "../api/generated";
 import { useTexts } from "../app/session";
 import ChartFrame from "./ChartFrame.vue";
-import "./charts.scss";
 import type { Cell } from "./frame";
 import type { ChartTokens } from "./tokens";
 

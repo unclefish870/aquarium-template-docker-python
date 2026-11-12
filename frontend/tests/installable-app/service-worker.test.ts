@@ -21,6 +21,7 @@ const UI_JSON = resolve(import.meta.dirname, "../../../config/frontend/ui.json")
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  registered.options = undefined;
 });
 
 describe("the service worker", () => {
@@ -40,7 +41,8 @@ describe("the service worker", () => {
   });
 
   it("keeps only the app's shell, the page from the server first, nothing else", () => {
-    expect(workbox.navigateFallback).toBeUndefined();
+    // Null, not left out: vite-plugin-pwa fills in index.html, which is not kept, and the worker fails at its start.
+    expect(workbox.navigateFallback).toBeNull();
     expect(workbox.globPatterns).toEqual(["**/*.{js,css,svg}"]);
     expect(workbox.runtimeCaching).toHaveLength(1);
     const [page] = workbox.runtimeCaching ?? [];
@@ -144,6 +146,31 @@ describe("a new version", () => {
     expect(reload).not.toHaveBeenCalled();
     events.dispatchEvent(new Event("controllerchange"));
     expect(reload).toHaveBeenCalledOnce();
+    events.dispatchEvent(new Event("controllerchange")); // a later takeover, say from another tab
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the update out when one waits already, and goes on when the update fails", async () => {
+    container();
+    const reload = vi.fn();
+    const waiting = worker("installed");
+    const found = registration({ waiting });
+    await takeOver(found as unknown as ServiceWorkerRegistration, reload);
+    expect(found.update).not.toHaveBeenCalled();
+    const failing = registration();
+    failing.update.mockRejectedValueOnce(new TypeError("offline"));
+    await takeOver(failing as unknown as ServiceWorkerRegistration, reload);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("does not wait for one that finished installing before it was asked", async () => {
+    container();
+    const reload = vi.fn();
+    const installing = worker("installed");
+    const found = registration({ installing });
+    await takeOver(found as unknown as ServiceWorkerRegistration, reload);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(installing.postMessage).not.toHaveBeenCalled();
   });
 
   it("waits for one that is still installing", async () => {
@@ -151,14 +178,25 @@ describe("a new version", () => {
     const reload = vi.fn();
     const installing = worker("installing");
     const found = registration({ installing });
-    const done = takeOver(found as unknown as ServiceWorkerRegistration, reload);
+    const listens = vi.spyOn(installing, "addEventListener");
+    let finished = false;
+    const done = takeOver(found as unknown as ServiceWorkerRegistration, reload).then(() => {
+      finished = true;
+    });
+    // Only once it listens does the worker go on: before, there would be nothing to wait for.
+    await vi.waitFor(() =>
+      expect(listens).toHaveBeenCalledWith("statechange", expect.any(Function)),
+    );
+    installing.dispatchEvent(new Event("statechange")); // still installing: it keeps waiting
     await Promise.resolve();
+    expect(finished).toBe(false);
     expect(installing.postMessage).not.toHaveBeenCalled();
     installing.state = "installed";
     found.settle(installing);
     installing.dispatchEvent(new Event("statechange"));
     await done;
     expect(installing.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+    expect(reload).not.toHaveBeenCalled();
   });
 });
 
@@ -173,5 +211,40 @@ describe("another tab", () => {
     expect(registered.options?.onNeedReload).toBeTypeOf("function");
     registered.options?.onNeedReload?.();
     expect(updates.available).toBe(true);
+  });
+});
+
+describe("the registration", () => {
+  it("happens only where the browser allows a service worker: with one, in a secure context", () => {
+    setActivePinia(createPinia());
+    vi.stubGlobal("isSecureContext", false);
+    vi.stubGlobal("navigator", { serviceWorker: new EventTarget() });
+    registerServiceWorker();
+    expect(registered.options).toBeUndefined();
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("navigator", {});
+    registerServiceWorker();
+    expect(registered.options).toBeUndefined();
+  });
+
+  it("registers at once, offers a new version, and reloads through the registration it got", async () => {
+    setActivePinia(createPinia());
+    vi.stubGlobal("navigator", { serviceWorker: new EventTarget() });
+    vi.stubGlobal("isSecureContext", true);
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    registerServiceWorker();
+    const updates = useUpdates();
+    expect(registered.options?.immediate).toBe(true);
+    registered.options?.onNeedRefresh?.();
+    expect(updates.available).toBe(true);
+    const found = registration();
+    registered.options?.onRegisteredSW?.(
+      "/app/sw.js",
+      found as unknown as ServiceWorkerRegistration,
+    );
+    await updates.reload();
+    expect(found.update).toHaveBeenCalledOnce();
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

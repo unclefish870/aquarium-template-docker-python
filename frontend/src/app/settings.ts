@@ -7,14 +7,15 @@ import { defineQueryOptions } from "@pinia/colada";
 import {
   keys,
   type SettingsDefinition,
+  type SettingsImport,
   type SettingsView,
   settingsDefinition,
 } from "../api/generated";
+import type { PreviewLine } from "./feedback";
 
 export type Setting = SettingsDefinition["groups"][number]["settings"][number];
 export type Scope = Setting["scopes"][number];
 export type Entry = SettingsView["entries"][number];
-export type Source = Entry["source"];
 
 /** Whose values the page shows: the program's, a role's or an account's. */
 export interface Subject {
@@ -93,7 +94,7 @@ function onStep(setting: Setting, text: string): boolean {
 }
 
 function number(setting: Setting, text: string, t: Translate): string | null {
-  const form = setting.type === "int" ? /^-?[0-9]+$/ : /^-?[0-9]+(\.[0-9]+)?$/;
+  const form = setting.type === "int" ? /^-?\d+$/ : /^-?\d+(\.\d+)?$/;
   if (!form.test(text)) {
     return t("vue.form.invalid");
   }
@@ -138,4 +139,27 @@ export function invalid(setting: Setting, text: string, t: Translate): string | 
         ? null
         : t("vue.form.invalid");
   }
+}
+
+/**
+ * What an import of a settings document would do (`import setting`, `import preference`), for the dialog that asks:
+ * every value that changes, before and after, then every value left out and why.
+ */
+export function importLines(report: SettingsImport, t: Translate): PreviewLine[] {
+  const whom = (value: { scope: string; subject: string }) =>
+    [value.scope, value.subject].filter(Boolean).join(" ");
+  return [
+    ...report.changes.map((change) => ({
+      label: `${whom(change.value)} ${change.value.key}`,
+      before: change.before,
+      after: change.value.value,
+    })),
+    ...report.skipped.map((skipped) =>
+      t("settings.skipped", {
+        whom: whom(skipped.value),
+        key: skipped.value.key,
+        reason: skipped.reason,
+      }),
+    ),
+  ];
 }

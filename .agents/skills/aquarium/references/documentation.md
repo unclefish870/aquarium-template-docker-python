@@ -92,7 +92,7 @@ for the user and the agent, who share one working language.
 | `docs/api.md` | HTTP API: endpoints, permissions, errors, paging, versions, polling, link to the OpenAPI document (UI-18) | always |
 | `docs/configuration.md` | every file and key: type, default, meaning, overridable, precedence; format exceptions | always |
 | `docs/architecture.md` | layers and modules (Mermaid), ports and adapters, data flow per use case | always |
-| `docs/data.md` | ER diagram, data inside and outside, migrations, dumps | always |
+| `docs/data.md` | ER diagram, data inside and outside, migrations, exports | always |
 | `docs/backup.md` | backup and restore, schedule, encryption, external data | always |
 | `docs/ui.md` | the tools of the package the program uses, building blocks, design tokens, components, workbench, accessibility | always |
 | `docs/operations.md` | logs, event catalogue, error IDs, exit codes, status page, health check, troubleshooting | always |

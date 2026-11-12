@@ -41,6 +41,16 @@ def _template() -> Path:
     return _TEMPLATE[0]
 
 
+def set_up() -> None:
+    """Sets Django up as the program does, unless it is set up already.
+
+    For a test of code that otherwise sets up a Django of its own when it is the first to need
+    one, such as the build of the reference database in the image: that one would stay for every
+    test after it in the same process, whatever the order of the tests.
+    """
+    _template()
+
+
 def schema_copy(path: Path) -> Path:
     """Writes an empty core database with every table of this version to `path`.
 

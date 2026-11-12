@@ -32,6 +32,8 @@ from load_test import PASSWORD, Browser
 PARALLEL = 16
 REQUESTS = 120
 
+pytestmark = pytest.mark.serial  # several web workers under load, with times that count
+
 
 @dataclass(frozen=True)
 class Serving:
@@ -150,7 +152,10 @@ def test_signing_out_in_one_worker_counts_at_once_in_every_worker(
     assert set(statuses) == {401}
 
 
-def test_a_failed_sign_in_slows_down_the_next_on_every_worker(serving: Serving) -> None:
+def test_a_failed_sign_in_slows_down_the_next_on_every_worker(
+    serving: Serving, admin: Browser
+) -> None:
+    assert admin.request("GET", "/api/v1/session").status == 200  # the account is set up
     attacker = Browser(serving.base)
     assert attacker.sign_in(password="wrong").status == 401
     # The first failure makes the next attempt wait a second; until then every worker refuses.
@@ -170,6 +175,11 @@ def test_a_failed_sign_in_slows_down_the_next_on_every_worker(serving: Serving) 
 def test_every_worker_sees_the_events_and_jobs_of_the_others(
     serving: Serving, admin: Browser
 ) -> None:
+    def backups() -> int:
+        events = admin.request("GET", "/api/v1/events?after=0&limit=1000").json()["events"]
+        return len([e for e in events if e["event"] == "backup_created"])
+
+    before = backups()  # another test of this module may have made one, in whatever order they run
     started = {admin.request("POST", "/api/v1/backup", body={}).json()["job"] for _ in range(3)}
     deadline = time.monotonic() + 60
     for job in started:
@@ -178,10 +188,8 @@ def test_every_worker_sees_the_events_and_jobs_of_the_others(
             time.sleep(0.2)
 
     def seen(_n: int) -> tuple[int, int]:
-        events = admin.request("GET", "/api/v1/events?after=0&limit=1000").json()["events"]
         jobs = admin.request("GET", "/api/v1/dir/job").json()["jobs"]
-        backups = [e for e in events if e["event"] == "backup_created"]
-        return len(backups), len([j for j in jobs if j["id"] in started])
+        return backups() - before, len([j for j in jobs if j["id"] in started])
 
     assert set(_spread(serving, seen)) == {(len(started), len(started))}
 
@@ -195,9 +203,12 @@ def test_the_metrics_count_the_requests_of_every_worker(serving: Serving, admin:
             if line.split("{")[0].endswith("_requests_total") and "api/v1/texts" in line
         )
 
+    # Every worker writes its counts within five seconds (platform/metrics.py): those of a test
+    # before this one, in whatever order they run, are in first.
+    time.sleep(7)
     before = metrics()
     _spread(serving, lambda _n: admin.request("GET", "/api/v1/texts").status)
-    time.sleep(7)  # every worker writes its counts within five seconds (platform/metrics.py)
+    time.sleep(7)
     assert metrics() - before == REQUESTS
 
 

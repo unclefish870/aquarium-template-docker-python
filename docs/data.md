@@ -40,8 +40,9 @@ alone: a restore replaces everything in its schema. How to set it up: docs/opera
 ### What /config holds
 
 Nothing the program keeps for itself grows without bound (DAT-17): the clean-up of the worker process, every ten
-minutes, removes what is only kept for a while. It never touches `/data`, the external folders or an external
-database. `status` and `/metrics` show how much each entry takes. The column Backup says whether a backup holds the
+minutes, removes what is only kept for a while. It never touches your working data on `/data`, in the external
+folders or in an external database; the one thing it removes there are its own part files of interrupted writes (see
+What /data holds). `status` and `/metrics` show how much each entry takes. The column Backup says whether a backup holds the
 entry, with the default `backup.exclude` and `web.backup_key` (docs/backup.md).
 
 <!-- generated: data config -->
@@ -51,7 +52,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | --- | --- | --- | --- |
 | `core.sqlite` | the core database, with its `-wal` and `-shm` | its tables as listed below | yes |
 | `program.sqlite` | the program database, with its `-wal` and `-shm`; there even while no module keeps data in it | its tables as listed below | yes |
-| `program.tinydb` | the program's documents in TinyDB | bounded by its content: only the start, a migration or an administrator's command writes it | yes | <!-- aquarium:block tinydb -->
+| `program.tinydb` | the program's documents in TinyDB: the tool directory with the system profile, and the program's own | bounded by its content: only the start, a migration or an administrator's command writes it; the start replaces the tool directory | yes |
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
@@ -63,11 +64,10 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `web/setup_code` | the one-time code of the first setup, made anew at every start while the setup is open | until the first account exists | yes |
 | `keys/backup_signing.key` | the private key that signs the backups, made at the first start; none with the Docker secret `backup_signing_key`; a restore keeps the current one | one file | no |
 | `locks/` | lock files of migrations, updates, the data and each job | a job's lock file with its job | no |
-| `dumps/` | the CSV dumps of `dump` | the newest `dump.keep` (5) | no |
-| `outbox/` | backups and exports, made whole and signed here before the file arm delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away | a waiting file until it is delivered; one sent backup; no sent export | no |
+| `outbox/` | backups and exported settings, made whole and signed here before the file arm delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away; `downloads/` holds the CSV files of `export <object>` and the preference documents of `export preference` and of uploads to `import preference`, one folder per account, until they are downloaded or imported (module `transfer`) | a waiting file until it is delivered, of the waiting backups only the newest `backup.keep` (5); one sent backup; no sent export; a CSV file until it was downloaded whole, at most 5 minutes after it was written or a download of it last began | no |
 | `inbox/` | an archive a restore fetched from `/data`, checked and extracted from here, so that a restore never depends on a share that may go away meanwhile | during a restore | no |
 | `logs/` | `app.log` and `error.log` with their lock files, if `log.files` is on | `log.file_count` (5) files of `log.file_max_bytes` each | no |
-| `cache/` | the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first | no |
+| `cache/` | the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first | no |
 <!-- end generated -->
 
 Temporary files a killed process left behind, the halves of an atomic write or of the volume check, are removed once
@@ -76,7 +76,10 @@ they are an hour old.
 ### What /data holds
 
 `/data` must be mounted. Its folders are those of `data.folders` (docs/configuration.md), and always `backups/` for
-the backups (docs/backup.md); each folder of `external_paths` and an external database have their entry here as well.
+the backups (docs/backup.md); each folder of `external_paths` and each table of the program's own external database
+have their entry here as well. How long working data stay is decided when the program is planned, per folder and per
+table: without end, or removed after a time or beyond a number by a scheduled command of the program; the clean-up
+never does it.
 The first start sets up an empty data volume: a marker file `.aquarium` in it and in each folder. From then on the
 program refuses to start when the data volume is missing, unwritable, or another one than the data belongs to
 (docs/operations.md). A backup of the program holds none of it (docs/backup.md).
@@ -87,10 +90,18 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | Entry | Where | Content | Kept |
 | --- | --- | --- | --- |
 | `files/` | `/data` | the working data: what you enter or upload and what the program produces from it | until you or a command removes it |
-| `exports/` | `/data` | exported settings and data, delivered from the outbox | until you remove them |
-| `originals/` | `/data` | copies of files before a job changes them, for `undo job` (`protection.originals`) | with their job: `jobs.keep_days` (90) days after it ended | <!-- aquarium:block data-protection -->
+| `exports/` | `/data` | settings documents (JSON) that administrators exported or uploaded to import, delivered from the outbox | until you remove them |
+| `originals/` | `/data` | copies of files before a job changes them, for `undo job` (`protection.originals`) | with their job: `jobs.keep_days` (90) days after it ended |
 | `backups/` | `/data` | the backups of `/config` as signed archives; the one fixed folder of the data volume | the newest `backup.keep` (5) |
+| `checksum_run` | `external-db` | the runs of `run checksum`: folder, numbers of files, times and account of each (`dir checksum-run`) | without end: every run stays, the example removes none | <!-- aquarium:block example-db -->
 <!-- end generated -->
+
+The program writes every file on `/data` and in the external folders under a hidden name next to its target first,
+`.<name>.<8 hexadecimal digits>.part`, and renames it when it is complete. A write that is killed, loses its power
+or its share leaves that part file behind. The clean-up removes such files once they are a day old, when the worker
+starts and then once a day, in every folder of `/data` and of the external folders that are not read-only. It removes
+nothing else there: a file of another name stays, however old it is, also one that ends with `.part` without the
+eight digits, such as the unfinished download of a browser.
 
 ## Databases
 
@@ -130,14 +141,14 @@ for pending migrations.
 | `web_account` | core | an account: name, password hash (scrypt), role (`is_staff`), when it joined and last signed in (UI-04) | until `del user` | |
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
 | `web_twofactor` | core | an account's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its account | <!-- aquarium:block two-factor --> |
-| `undo_change` | core | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | <!-- aquarium:block data-protection --> |
+| `undo_change` | core | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | |
 | `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the account that made it (its name only, no relation into the core database) and when | until `del exclusion` | <!-- aquarium:block example --> |
-| `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | <!-- aquarium:block reference-db --> |
+| `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | |
 
 ## Django and the tables
 
-Every table belongs to a Django app: one per module with tables (`jobs`, `schedules`, `system`, `accounts`), one per
-building block with tables (`protection`, `two_factor`) and `platform` for what every module shares. The program reads
+Every table belongs to a Django app: one per module with tables (`jobs`, `schedules`, `system`, `accounts`,
+`protection`), one per building block with tables (`two_factor`) and `platform` for what every module shares. The program reads
 and writes them through Django's ORM; the few queries the ORM cannot express, such as the fair order of the queue or
 the counts that add up, are SQL on Django's connection. The web interface's tables keep their names (`web_account`,
 `web_signinthrottle`, `web_twofactor`). Each thread keeps its connection open, so that SQLite's cache stays warm.
@@ -162,7 +173,6 @@ erDiagram
         text text
     }
 ```
-<!-- aquarium:begin block data-protection -->
 
 ```mermaid
 erDiagram
@@ -174,14 +184,13 @@ erDiagram
         text result
     }
 ```
-<!-- aquarium:end block data-protection -->
 
 ## Migrations
 
 The schema changes in Django's migrations, one series per app (`migrations/` beside each app's `models.py`); Django
 records in the table `django_migrations` of each database which ran, every app's in both, also where it has no
 tables. At every start the program applies the pending ones, the core database first, then the program database,
-which it creates when it is missing, one process at a time, and, with the `backup` block, after a backup of the
+which it creates when it is missing, one process at a time, and after a backup of the
 data. A database with migrations this version does not
 know is refused with exit code `6`: update the program, or restore an older backup with `restore`, which works on any
 version. Removing a building block removes its app with its migrations.
@@ -195,14 +204,15 @@ SQLite file in `/tmp` for the sessions and the counts of the API calls; it lives
 container, and the sessions stay in the database. `/config/cache` keeps results that are expensive to compute, such as
 the last check of each backup, as JSON files below `cache.files_max_mb`. An empty or removed cache is never an error.
 
-## Dumps
+## Exports
 
-`dump` writes every table as a CSV file to a new folder below `/config/dumps`, one subfolder per database (`core`,
-`program`, `reference`), for spreadsheets and other tools: UTF-8 with a byte order mark, commas, a header row. An empty
-field is NULL. All tables of a database come from one consistent read. The
-sessions are left out, and the password hashes and the secret and recovery codes of the second factor are written as
-`***`. A dump is an export; a backup is the complete state for restoring.
-<!-- aquarium:begin block reference-db -->
+Every list exports as CSV: `export <object>` writes every row of `dir <object>`, with the same filters, for spreadsheets
+and other tools. The columns are the fields of `--json`, a nested object's as `<field>.<inner>`; an empty cell is no
+value. English separates with commas and writes a decimal point, German with semicolons and a decimal comma, both UTF-8
+with a byte order mark; a cell a spreadsheet would read as a formula starts with `'`. The export runs as a job and its
+file waits in `/config/outbox/downloads/` for the account that exported it: the web interface downloads it, the CLI
+writes it to standard output (`export job > jobs.csv`). It is removed once sent whole, otherwise five minutes after it
+was written or a download last began. An export is for people; a backup is the complete state for restoring.
 
 ## Reference data
 
@@ -211,9 +221,7 @@ migrations of the app `reference` (`src/app/platform/reference/migrations/`). Th
 `reference.sqlite`; the file is never committed. In the dev container the program builds it when it is missing or older
 than a seed, unless the database was changed directly since its last build: then it keeps the database and warns
 (`reference_kept`). To change reference data, change the CSV file, or change the database directly and write it back
-with `dump --reference`; then commit the CSV files.
-<!-- aquarium:end block reference-db -->
-<!-- aquarium:begin block tinydb -->
+with `scripts/dev scripts/reference.py dump`; then commit the CSV files.
 
 ## Documents
 
@@ -221,4 +229,14 @@ Program information without a fixed structure that is mostly read, for example t
 `/config/program.tinydb`, a TinyDB file. Everything relational or written by several processes belongs in the program
 database. Only one way writes to the file, under a lock: the start, a migration or an administrator's command.
 Shipped documents are read from `reference/seed/reference.tinydb` and never changed.
-<!-- aquarium:end block tinydb -->
+
+The program itself keeps one document there, the **tool directory with the system profile**. Every start describes
+the system it runs on (architecture, the CPU and memory limits of the container, the versions of Python, Django and
+Granian, and the base image by its digest) and every external program a wrapper names: its path, the version it
+reports, the SHA-256 of its file, what it can do, and its state (`ok`, `missing`, `failed` when it did not answer as
+expected, `unfit` when its wrapper cannot work with that version). The start writes the document only when something
+differs from the last record. `status`, the page Status and the page About show it, and a job that needs an external
+program is queued and started only while its entry says `ok`; otherwise the command ends with exit code 4 and names
+the program. Asking a program for its version and hashing its file are kept in the file cache under the file's path,
+size, modification time and inode, so that a start measures only programs that changed. A restore records the
+directory anew, because the restored one describes the machine the backup came from.

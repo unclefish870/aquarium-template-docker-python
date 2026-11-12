@@ -9,18 +9,19 @@ import json
 import logging
 import signal
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.catalog.model import Command
 from app.catalog.schema import to_json
 from app.entrypoints.application import Application, perform
-from app.kernel.errors import AppError, new_error_id
+from app.kernel.errors import AdapterError, AppError, new_error_id
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.requester import Requester
 from app.modules.jobs import (
+    Counts,
     Interruption,
     JobExecutor,
     JobFailure,
@@ -56,6 +57,10 @@ class JobQueue:
             that works on data of any version can go through the queue (DAT-04).
         interruption: Ctrl+C while the CLI waits.
         read_output: Reads a job's output for its account or an administrator (the API).
+        requester_of: Who a job runs for, by the account that queued it (`None`: the terminal),
+            for a command that gets the requester, such as `export <object>`.
+        progress: The items of a job per state, for the bar in a terminal; `None` for a job
+            without items.
     """
 
     submitter: SubmitJob
@@ -67,6 +72,8 @@ class JobQueue:
     ready: Callable[[], bool]
     interruption: Interruption
     read_output: ReadOutput
+    requester_of: Callable[[str | None], Requester]
+    progress: Callable[[int], Counts | None] = field(default=lambda _job: None)
 
     def submit(
         self,
@@ -150,7 +157,8 @@ def run_job(app: Application, number: int) -> ExitCode:
         return ExitCode.ABORTED
     except AppError as error:
         store_events()
-        _failed_or_retried(queue.store, job, command, _failed(error))
+        temporary = isinstance(error, AdapterError) and error.temporary
+        _failed_or_retried(queue.store, job, command, _failed(error), temporary=temporary)
         return error.exit_code
     except Exception:
         error_id = new_error_id()
@@ -195,18 +203,21 @@ def _call(
     action = app.actions[command.key]
     if command.dry_run:
         arguments["dry_run"] = False
+    if command.requester:
+        arguments["requester"] = queue.requester_of(job.actor)
     return lambda: action(**arguments)
 
 
 def _failed_or_retried(
-    store: QueueStore, job: QueuedJob, command: Command, failure: JobFailure
+    store: QueueStore, job: QueuedJob, command: Command, failure: JobFailure, *, temporary: bool
 ) -> None:
     """Stores the failure, or queues the job again when its command allows it.
 
-    The job process decides in the same transaction that ends the attempt, so that whoever
-    waits for the job never sees it failed between two attempts.
+    Only a temporary failure is tried again; a refusal that would come back the same way ends
+    the job at once. The job process decides in the same transaction that ends the attempt, so
+    that whoever waits for the job never sees it failed between two attempts.
     """
-    if not retried(failure, attempt=job.attempt, retries=command.retries):
+    if not (temporary and retried(failure, attempt=job.attempt, retries=command.retries)):
         store.complete(job.id, status="finished", exit_code=failure.exit_code, error=failure)
         return
     pause = retry_pause(job.attempt)

@@ -26,6 +26,22 @@ def test_the_icon_is_public_and_asked_for_again_each_time(web: WebFactory) -> No
     assert '<link rel="icon" href="/icon.svg" type="image/svg+xml">' in browser.text("/login")
 
 
+def test_the_alert_icon_is_the_icon_with_a_dot_of_the_error_colour(web: WebFactory) -> None:
+    """The tab's icon after a failed job (signals, STK-02): public, drawn from icon.svg."""
+    browser = web()
+    icon = browser.client.get("/icon.svg").content.decode()
+    alert = browser.client.get("/icon-alert.svg")
+    assert alert.status_code == 200
+    assert alert["Content-Type"] == "image/svg+xml"
+    assert alert["Cache-Control"] == "no-cache"
+    drawn = alert.content.decode()
+    assert drawn.startswith(icon.rpartition("</svg>")[0])
+    assert drawn.rstrip().endswith("</svg>")
+    assert f'fill="{browser.site.theme.tokens["color-error"]}"' in drawn
+    same = browser.client.get("/icon-alert.svg", headers={"If-None-Match": alert["ETag"]})
+    assert same.status_code == 304
+
+
 def test_the_service_worker_is_the_built_one_or_one_that_removes_itself(
     web: WebFactory, tmp_path: Path
 ) -> None:

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The log and output view (block logview, STK-02): the lines of a job's process in a virtual list, so that ten
+// The log and output view (STK-02): the lines of a job's process in a virtual list, so that ten
 // thousand lines scroll as smoothly as ten, with the colours of its tools. Display only, never a shell. It follows
 // the end while the user is there; scrolled up, it stays and offers to go back to the end.
 import { useVirtualizer } from "@tanstack/vue-virtual";

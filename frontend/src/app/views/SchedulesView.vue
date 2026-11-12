@@ -1,18 +1,18 @@
 <script setup lang="ts">
-// The schedules (DAT-16): with the block charts their runs of the next seven days as a week view, then when each runs,
+// The schedules (DAT-16): their runs of the next seven days as a week view, then when each runs,
 // in words, its command line, the next time and the last run, and for its owner and administrators: switch on and off
 // (the message offers to switch back), run now, change and delete. Changes send the version they were read at; one made
 // meanwhile elsewhere is a 412 with "changed in the meantime" (UI-08). Polled, so that a run shows.
 import { CalendarClock } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton, BFormCheckbox } from "bootstrap-vue-next";
-import { computed, ref } from "vue";
-import { defineAsyncComponent } from "vue"; // aquarium:block charts
+import { computed, defineAsyncComponent, ref } from "vue";
 import {
   commands,
   delSchedule,
   dirSchedule,
   editSchedule,
+  exportSchedule,
   keys,
   runSchedule,
   type ScheduleReport,
@@ -21,6 +21,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import ScheduleForm from "../../components/ScheduleForm.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
+import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem, runConfirmed, useFeedback } from "../feedback";
 import { BADGE, type JobState } from "../jobs";
@@ -28,9 +29,7 @@ import { readAgain, usePolling } from "../polling";
 import { type Schedule, timingText } from "../schedules";
 import { sessionQuery, useTexts } from "../session";
 
-// aquarium:begin block charts
 const SchedulePreview = defineAsyncComponent(() => import("../../charts/SchedulePreview.vue"));
-// aquarium:end block charts
 
 const { t, format } = useTexts();
 const feedback = useFeedback();
@@ -127,6 +126,7 @@ const remove = (schedule: Schedule) =>
 <template>
   <PageHeader :title="t('vue.schedules.title')">
     <template v-if="editing === null" #actions>
+      <ExportButton :export="exportSchedule" />
       <BButton variant="primary" @click="editing = 'new'">
         {{ t("vue.schedules.new") }}
       </BButton>
@@ -140,13 +140,11 @@ const remove = (schedule: Schedule) =>
   <div v-else-if="schedules.length === 0" class="card">
     <EmptyState :icon="CalendarClock" :title="t('schedules.none')" />
   </div>
-  <!-- aquarium:begin block charts -->
   <div v-if="schedules.length > 0" class="card mb-3">
     <div class="card-body">
       <SchedulePreview :schedules="schedules" />
     </div>
   </div>
-  <!-- aquarium:end block charts -->
   <ul v-if="schedules.length > 0" class="list-unstyled vstack gap-3">
     <li v-for="schedule in schedules" :key="schedule.name">
       <ScheduleForm

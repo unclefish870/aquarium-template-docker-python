@@ -124,13 +124,48 @@ check "the config volume is no working data" 5 "/config" app dir file /config
 # aquarium:end block example
 check "the image has a health check" 0 "health" \
   docker image inspect --format '{{json .Config.Healthcheck.Test}}' "$image"
-check "the core database dumps to the config volume" 0 '"folder": "/config/dumps/' app dump --dry-run --json
-# aquarium:begin block reference-db
+# The program's language is German since the setting above, so the list comes with semicolons, as German spreadsheets
+# read it; --lang changes the messages of one call, not the file.
+check "a list exports as CSV to standard output, in the dialect of the program's language" 0 \
+  "id;command;task;state;" app export job --lang en
+check "the system profile names the base image by its digest" 0 '"base_image": "debian:[^"]+@sha256:[0-9a-f]{64}"' \
+  app status --json
+# aquarium:begin block example
+check "the tool directory names sha256sum, where it lies and that it works" 0 \
+  '"name": "sha256sum",[[:space:]]+"path": "/[^"]+",[[:space:]]+"state": "ok"' app status --json
+# aquarium:end block example
 check "the reference database is built into the image" 0 "" \
   docker run --rm --network none --entrypoint test "$image" -f /app/reference/reference.sqlite
 check "the seeds stay out of the image" 1 "" \
   docker run --rm --network none --entrypoint test "$image" -e /app/reference/seed/media_type.csv
-# aquarium:end block reference-db
+
+# CTR-07: every precompiled file is checked by no time stamp and no source (flags 1 in the header of a .pyc).
+PYC='import pathlib, sys
+flags = {}
+for root in sys.argv[1:]:
+    for path in pathlib.Path(root).rglob("*.pyc"):
+        kind = int.from_bytes(path.read_bytes()[4:8], "little")
+        flags[kind] = flags.get(kind, 0) + 1
+print(" ".join(f"{kind}:{count}" for kind, count in sorted(flags.items())))'
+check "every .pyc of Python, the packages and the program is unchecked-hash" 0 "^1:[0-9]+$" \
+  docker run --rm --network none --entrypoint python3 "$image" -I -c "$PYC" /opt/python/lib /app/src
+
+as_nobody_on_bind_mounts() {  # Unraid's shares belong to nobody:users (99:100); the program runs as that user there
+  local base code=0
+  base=$(mktemp -d)
+  docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint sh "$image" -c \
+    'mkdir /b/config /b/data && chown 99:100 /b/config /b/data && chmod 770 /b/config /b/data'
+  bound() {
+    docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
+      --security-opt no-new-privileges:true --user 99:100 -v "$base/config:/config" -v "$base/data:/data" "$image" "$@"
+  }
+  { bound set ui.language de >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
+  docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint rm "$image" -rf /b/config /b/data
+  rmdir "$base"
+  return "$code"
+}
+
+check "user 99:100 runs on bind mounts that belong to it" 0 "tar\.gz" as_nobody_on_bind_mounts
 
 backup_round_trip() {  # backup, change, restore by another user ID in group 0, check
   local name
@@ -223,6 +258,17 @@ django_account() {  # new user creates the first account in Django's database, r
 check "new user creates the first account in the core database, beside the program database" 0 \
   "admin .*administrator" django_account
 check "manage refuses createsuperuser" 2 "new user <name> --admin" app manage createsuperuser
+
+preferences_round_trip() {  # an account's preferences leave on the standard output and come back on the standard input
+  local exported
+  app set ui.theme dark --user admin >/dev/null \
+    && exported=$(app export preference --user admin 2>/dev/null) \
+    && app set ui.theme light --user admin >/dev/null \
+    && echo "$exported" | app -i -- import preference - --user admin --yes --lang en
+}
+
+check "the preferences of an account export to the standard output and import from the standard input" 0 \
+  "ui\.theme: light .+ dark" preferences_round_trip
 
 if ((failures > 0)); then
   echo "e2e: $failures failed" >&2

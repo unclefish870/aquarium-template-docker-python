@@ -32,3 +32,35 @@ version that none of the depending packages accepts. Only in development and bui
 and workbox-build search with patterns of the project's own configuration and no AbortSignal; nothing of it is in the
 image or the browser."""
 review = 2027-02-04
+
+[[exception]]
+id = "GHSA-4mjr-xmp4-gh2g"
+package = "qs"
+reason = """Denial of service through an attacker-controlled isBuffer, fixed only above 6.16.0, while typed-rest-client pins qs to 6.15.1. Only in development:
+@stryker-mutator/core → typed-rest-client, the HTTP client of Stryker's dashboard reporter, which the project does
+not use; nothing of it is in the image or the browser."""
+review = 2027-02-12
+
+[[exception]]
+id = "GHSA-6pq8-jhm2-2vcw"
+package = "qs"
+reason = """qs.stringify with arrayFormat: 'comma' throws on array elements with a non-callable own toString, fixed only above 6.16.0, while typed-rest-client pins qs to 6.15.1. Only in development:
+@stryker-mutator/core → typed-rest-client, the HTTP client of Stryker's dashboard reporter, which the project does
+not use; nothing of it is in the image or the browser."""
+review = 2027-02-12
+
+[[exception]]
+id = "GHSA-q8mj-m7cp-5q26"
+package = "qs"
+reason = """qs.stringify throws on null or undefined entries in comma-format arrays with encodeValuesOnly, fixed only above 6.16.0, while typed-rest-client pins qs to 6.15.1. Only in development:
+@stryker-mutator/core → typed-rest-client, the HTTP client of Stryker's dashboard reporter, which the project does
+not use; nothing of it is in the image or the browser."""
+review = 2027-02-12
+
+[[exception]]
+id = "GHSA-x5fp-wj9c-mxmx"
+package = "qs"
+reason = """Array-limit bypass through bracket-key comma parsing, fixed only above 6.16.0, while typed-rest-client pins qs to 6.15.1. Only in development:
+@stryker-mutator/core → typed-rest-client, the HTTP client of Stryker's dashboard reporter, which the project does
+not use; nothing of it is in the image or the browser."""
+review = 2027-02-12

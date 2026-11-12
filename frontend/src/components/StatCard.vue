@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One figure of the status, as a card (STK-02): Tabler's subheader for what it counts, the figure large below it,
 // rolling to a new value with Number-Flow (still when the device asks for less motion), and a line on what the
-// figure means. A chart such as a sparkline goes into the slot `chart` (block charts); actions into `actions`.
+// figure means. A chart such as a sparkline goes into the slot `chart`; actions into `actions`.
 // Screen readers read the figure as the language writes it.
 import NumberFlow, { type Format } from "@number-flow/vue";
 import type { RouteLocationRaw } from "vue-router";

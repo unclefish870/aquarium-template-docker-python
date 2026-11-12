@@ -48,7 +48,7 @@ function files(folder: string, extension: string): string[] {
 function classesOfTheStylesheet(css: string): Set<string> {
   const names = new Set<string>();
   postcss.parse(css).walkRules((rule) => {
-    for (const match of rule.selector.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
+    for (const match of rule.selector.matchAll(/\.(-?[_a-z][\w-]*)/gi)) {
       names.add(match[1] ?? "");
     }
   });
@@ -77,7 +77,11 @@ function classesOfAComponent(source: string): string[] {
 // The classes of a Django page: `class` without what the template language fills in; a name it completes
 // (`swatch-{{ name }}`) is left out.
 function classesOfAPage(source: string): string[] {
-  return [...source.matchAll(/\bclass="((?:\{%.*?%\}|\{\{.*?\}\}|[^"])*)"/g)].flatMap((match) =>
+  return [
+    ...source.matchAll(
+      /\bclass="((?:\{%(?:[^%]|%(?!\}))*%\}|\{\{(?:[^}]|\}(?!\}))*\}\}|[^"{]|\{(?![%{]))*)"/g,
+    ),
+  ].flatMap((match) =>
     words((match[1] ?? "").replace(/\{%.*?%\}/g, " ").replace(/\{\{.*?\}\}/g, "{}")),
   );
 }
@@ -94,7 +98,7 @@ function isTheName(found: string, component: string): boolean {
 }
 
 function words(text: string): string[] {
-  return text.split(/\s+/).filter((name) => /^-?[_a-zA-Z][\w-]*$/.test(name));
+  return text.split(/\s+/).filter((name) => /^-?[_a-z][\w-]*$/i.test(name));
 }
 
 describe("the classes of the interface", () => {
@@ -103,8 +107,10 @@ describe("the classes of the interface", () => {
   const blocks = [
     "src/workbench/workbench.scss",
     "src/api-docs/swagger.scss", // aquarium:block api-docs
-    "src/charts/charts.scss", // aquarium:block charts
-    "src/logview/logview.scss", // aquarium:block logview
+    "src/charts/charts.scss",
+    "src/dashboard/dashboard.scss", // aquarium:block dashboard
+    "src/logview/logview.scss",
+    "src/panes/panes.scss", // aquarium:block panes
     "src/sortable/sortable.scss", // aquarium:block sortable
   ];
   for (const block of blocks) {

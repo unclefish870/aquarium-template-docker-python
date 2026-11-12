@@ -14,9 +14,14 @@ from hypothesis import strategies as st
 
 from app.kernel.errors import AdapterError, ToolNotFoundError
 from app.modules.example import ChecksumFiles, ExampleSettings, Exclusion, FileEntry
-from app.modules.example.adapters.sha256sum import Sha256sumTool, parse_digest
+from app.modules.example.adapters.sha256sum import (
+    SHA256SUM,
+    Sha256sumTool,
+    parse_digest,
+    parse_version,
+)
 from app.modules.example.domain.checksum import checksum_line, is_sidecar, sidecar_of
-from app.platform.tools import ToolRunner
+from app.platform.tools import ToolRunner, measure
 from fakes.exclusions import InMemoryExclusionStore
 from fakes.files import InMemoryFileStore
 
@@ -87,6 +92,51 @@ def test_the_real_tool_computes_the_checksum(tmp_path: Path) -> None:
     assert tool.digest(file) == hashlib.sha256(b"abc").hexdigest()
     with pytest.raises(ToolNotFoundError):
         Sha256sumTool(ToolRunner(10), Path("/nonexistent/sha256sum")).digest(file)
+
+
+@pytest.mark.parametrize(
+    ("output", "version"),
+    [
+        (
+            "sha256sum (GNU coreutils) 9.7\nCopyright (C) 2025 Free Software Foundation, Inc.\n",
+            "9.7",
+        ),
+        ("sha256sum (uutils coreutils) 0.10.0\n", "0.10.0"),
+        ("sha256sum 9.1", "9.1"),
+    ],
+)
+def test_the_version_is_the_last_word_of_the_first_line(output: str, version: str) -> None:
+    assert parse_version(output) == version
+
+
+@pytest.mark.parametrize(
+    "output", ["", "\n9.7", "sha256sum", "md5sum (GNU coreutils) 9.7", "sha256sum (GNU coreutils)"]
+)
+def test_another_answer_to_the_version_is_an_adapter_error(output: str) -> None:
+    with pytest.raises(AdapterError) as raised:
+        parse_version(output)
+    assert raised.value.message_key == "tool_output_invalid"
+
+
+@given(st.text(max_size=80))
+def test_any_answer_gives_a_version_or_an_adapter_error(output: str) -> None:
+    try:
+        version = parse_version(output)
+    except AdapterError:
+        return
+    assert version[:1].isdigit()
+    assert " " not in version
+
+
+def test_the_real_tool_describes_itself_for_the_tool_directory() -> None:
+    """DAT-07: the wrapper names its tool, its path and the version the tool tells."""
+    tool = Sha256sumTool(ToolRunner(10))
+    assert (tool.name, tool.path) == ("sha256sum", SHA256SUM)
+    assert tool.facts().version[:1].isdigit()
+    found = measure(tool)
+    assert (found.state, found.version) == ("ok", tool.facts().version)
+    assert found.sha256 == hashlib.sha256(SHA256SUM.read_bytes()).hexdigest()
+    assert measure(Sha256sumTool(ToolRunner(10), Path("/nonexistent/sha256sum"))).state == "missing"
 
 
 @dataclass(frozen=True)

@@ -3,8 +3,10 @@
 // the line; after a reload the same file continues where it stopped, found by its fingerprint (name, type, size and
 // time of change). When the last piece is there, the server's purpose takes the file, and its answer is the result,
 // for example the name of an uploaded backup. Downloads need nothing here: they are links (`downloadAddress`).
+// `activeUploads` counts the uploads that are sending now, in every component of the page, for whoever must know
+// that one runs (the screen stays awake meanwhile, app/signals.ts).
 import type { Upload as TusUpload } from "tus-js-client";
-import { type Ref, ref } from "vue";
+import { getCurrentScope, onScopeDispose, type Ref, ref, watch } from "vue";
 import { csrfToken } from "../api/http";
 
 /** The largest piece of an upload in megabytes; the server takes as much (`transfer.chunk_mb`, a test compares). */
@@ -13,8 +15,12 @@ const PIECE = PIECE_MB * 1024 * 1024;
 // How long to wait before each new try of a piece after an error of the line.
 const RETRIES = [0, 1_000, 3_000, 5_000, 10_000, 20_000];
 
+/** How many uploads of this page are sending now; a paused one is not. */
+export const activeUploads = ref(0);
+const sending = new Set<object>();
+
 /** Where an upload stands. */
-export type UploadPhase = "idle" | "running" | "paused" | "done" | "failed";
+type UploadPhase = "idle" | "running" | "paused" | "done" | "failed";
 
 /** What an upload needs. */
 export interface UploadOptions {
@@ -53,6 +59,17 @@ export function downloadAddress(purpose: string, key: string): string {
   return `/api/v1/downloads/${encodeURIComponent(purpose)}/${path}`;
 }
 
+/** Hands a file to the browser's own download, as a click on its link would; nothing is held in memory. */
+export function saveDownload(purpose: string, key: string): void {
+  const link = document.createElement("a");
+  link.href = downloadAddress(purpose, key);
+  link.download = key.split("/").pop() ?? key;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
 /** An upload to one purpose; every call of `start` begins a new one. */
 export function useUpload(options: UploadOptions): UploadHandle {
   const phase = ref<UploadPhase>("idle");
@@ -63,6 +80,19 @@ export function useUpload(options: UploadOptions): UploadHandle {
   const id = ref<string | null>(null);
   let current: TusUpload | null = null;
   let settle: (value: Record<string, string> | null) => void = () => undefined;
+  const self = {};
+  const count = (running: boolean): void => {
+    if (running) {
+      sending.add(self);
+    } else {
+      sending.delete(self);
+    }
+    activeUploads.value = sending.size;
+  };
+  watch(phase, (now) => count(now === "running"));
+  if (getCurrentScope() !== undefined) {
+    onScopeDispose(() => count(false));
+  }
 
   const headers = (): Record<string, string> => ({
     "X-CSRFToken": csrfToken(options.csrfCookie),

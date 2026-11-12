@@ -32,7 +32,6 @@
 @forward "pkg:@tabler/core/scss/bootstrap/offcanvas";
 @forward "pkg:@tabler/core/scss/bootstrap/placeholders";
 @forward "pkg:@tabler/core/scss/bootstrap/utilities/api";
-
 @forward "pkg:@tabler/core/scss/props";
 
 // The layout: vertical sidebar and header, page header and body, centred pages, footer.
@@ -85,8 +84,8 @@
 @forward "pkg:@tabler/core/scss/ui/type";
 @forward "pkg:@tabler/core/scss/ui/kbd";
 @forward "pkg:@tabler/core/scss/ui/offcanvas";
-
 @forward "pkg:@tabler/core/scss/helpers/index";
+
 // The theme colours as text, background and light background (`bg-*-lt`): only for the template's components
 // (STK-06).
 @forward "pkg:@tabler/core/scss/utils/colors";
@@ -94,6 +93,7 @@
 // Tabler's cross-module extensions (its _extends.scss, which loads all of Tabler), for the parts above: an extension
 // only reaches the modules this file loads. The parts are forwarded, as Tabler's _core.scss does, because several of
 // them share a name.
+// stylelint-disable scss/at-extend-no-missing-placeholder -- Tabler extends its own selectors; taken over as they are
 .h1 {
   @extend h1;
 }
@@ -132,6 +132,7 @@
 
 .markdown > table {
   @extend .table;
+
   font-size: var(--bs-body-font-size);
 
   th:first-child,

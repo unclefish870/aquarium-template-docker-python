@@ -6,9 +6,7 @@
 // beside WCAG, which stays the measure the checks use.
 import { useQuery } from "@pinia/colada";
 import { ColorSpace, contrastAPCA, sRGB } from "colorjs.io/fn";
-import { keys, type Workbench, workbench } from "../api/generated";
-
-export type Pair = Workbench["contrasts"][number];
+import { keys, workbench } from "../api/generated";
 
 /** The server's data for a section; the sections share one call. It fails outside development mode (404). */
 export function useWorkbenchData() {

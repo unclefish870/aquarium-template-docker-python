@@ -275,9 +275,6 @@ def test_results_are_recorded_and_failures_kept(store: Store) -> None:
         ("d", "item_unexpected", {}, "E-1234"),
     ]
     assert store.failure_codes(job) == (1, 5)
-    assert store.reset_failed(job) == 2
-    assert [item for _, item in store.pending(job, 10)] == ["c", "d"]
-    assert store.failure_codes(job) == ()
 
 
 def test_status_and_stop_requests(store: Store) -> None:

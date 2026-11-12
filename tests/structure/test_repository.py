@@ -216,8 +216,7 @@ def test_a_pruned_repository_stays_valid(tmp_path: Path, blocks: tuple[str, ...]
         if isinstance(target, ast.Name)
     }
     config = yaml.safe_load((root / "config/backend/app_config.yaml").read_text())
-    if "notifications" not in blocks:
-        assert set(config["notifications"]["events"]) <= events
+    assert set(config["notifications"]["events"]) <= events
 
 
 def test_the_npm_packages_of_the_blocks_are_those_of_package_json() -> None:
@@ -262,6 +261,27 @@ def test_block_text_prefixes_exist() -> None:
     for name, block in BLOCKS["block"].items():
         for prefix in block.get("texts", []):
             assert any(key == prefix or key.startswith(f"{prefix}.") for key in keys), name
+
+
+BLOCK_KINDS = ("asked", "by need", "reference")
+
+
+def test_every_block_says_how_it_is_chosen_and_explains_itself_in_one_sentence() -> None:
+    """BLK-02, BLK-03: the kind of the rule's table, and the sentence the block is offered with."""
+    rule = (SKILL / "references" / "blocks.md").read_text(encoding="utf-8")
+    table = rule.split("\n## BLK-02 ")[1].split("\n## ")[0]
+    kinds = {
+        cells[1].strip("`"): cells[3]
+        for cells in ([cell.strip() for cell in line.split("|")] for line in table.splitlines())
+        if len(cells) > 4 and cells[1].startswith("`")
+    }
+    assert set(kinds.values()) == {"asked", "by need"}
+    for name, block in BLOCKS["block"].items():
+        assert block.get("kind") in BLOCK_KINDS, name
+        assert block["kind"] == kinds.get(name, "reference"), name
+        about = block.get("about", "")
+        assert len(about) > 30 and about[0].isupper() and about.endswith("."), name
+        assert about.count(". ") == 0, name
 
 
 def test_no_code_imports_the_playground() -> None:
@@ -390,6 +410,14 @@ def test_every_module_is_in_the_independence_contract() -> None:
     assert sorted(independent) == [f"app.modules.{module.name}" for module in MODULES]
 
 
+# Every way of the standard library to replace or start a process without `subprocess`.
+_OS_STARTS = (
+    "execl", "execle", "execlp", "execlpe", "execv", "execve", "execvp", "execvpe",
+    "spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
+    "startfile",
+)  # fmt: skip
+
+
 def _calls_and_imports(path: Path) -> list[str]:
     names = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -417,13 +445,123 @@ def _calls_and_imports(path: Path) -> list[str]:
             {"src/app/platform/settings_definition.py"},
             {"defusedxml", "defusedxml.ElementTree", "xmlschema"},
         ),
+        # SEC-02: an external program is called by the tool runner alone. The others start the
+        # program itself: a job's process, the children of `serve`, the probe of the volume.
+        (
+            {
+                "src/app/platform/tools.py",
+                "src/app/modules/jobs/adapters/child_processes.py",
+                "src/app/entrypoints/web/supervisor.py",
+                "src/app/entrypoints/web/serve.py",
+                "src/app/platform/volumes.py",
+            },
+            {"subprocess", "pty", "os.system", "os.popen", "os.posix_spawn", "os.posix_spawnp"}
+            | {f"os.{call}" for call in _OS_STARTS},
+        ),
     ],
 )
-def test_output_and_parsers_stay_in_their_module(allowed: set[str], names: set[str]) -> None:
+def test_output_parsers_and_tool_calls_stay_in_their_module(
+    allowed: set[str], names: set[str]
+) -> None:
     for path in sorted((ROOT / "src").rglob("*.py")):
         relative = str(path.relative_to(ROOT))
         found = names & set(_calls_and_imports(path))
         assert relative in allowed or not found, f"{relative}: {sorted(found)}"
+
+
+@pytest.mark.parametrize(
+    ("package", "allowed"),
+    [
+        # CLI-12: colors come in at one place; foreign text is escaped there, never read as markup.
+        ("rich", {"src/app/entrypoints/cli/output.py"}),
+        # CLI-09: the line editing of the shell.
+        (
+            "prompt_toolkit",
+            {"src/app/entrypoints/shell/prompt.py", "src/app/entrypoints/shell/shell.py"},
+        ),
+        # STK-02: every retry is logged the program's way, never with the arguments of the call.
+        ("stamina", {"src/app/platform/retries.py"}),
+    ],
+)
+def test_a_package_with_a_place_of_its_own_is_imported_only_there(
+    package: str, allowed: set[str]
+) -> None:
+    found = []
+    for path in sorted((ROOT / "src").rglob("*.py")):
+        relative = path.relative_to(ROOT).as_posix()
+        names = _absolute_imports(path)
+        if relative not in allowed and any(name.split(".")[0] == package for name in names):
+            found.append(relative)
+    assert found == []
+
+
+def test_the_tool_runner_is_used_only_by_the_wrappers_of_the_tools() -> None:
+    """SEC-02: a tool has one wrapper, an adapter behind a port of its module.
+
+    Only an adapter of a module builds the arguments and reads the output of a tool; bootstrap.py
+    hands it the runner. Domain, application, entry points and the platform never call one.
+    """
+    runner = "app.platform.tools"
+    found = []
+    for path in sorted((ROOT / "src").rglob("*.py")):
+        relative = path.relative_to(ROOT).as_posix()
+        wrapper = relative.startswith("src/app/modules/") and "/adapters/" in relative
+        if wrapper or relative in {"src/app/bootstrap.py", "src/app/platform/tools.py"}:
+            continue
+        found += [f"{relative}: {name}" for name in _absolute_imports(path) if name == runner]
+    assert found == []
+
+
+def _wrappers_without_description(source: str) -> list[str]:
+    """The classes that take the tool runner and lack `name`, `path` or `facts` (DAT-07)."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        members = {item.name for item in node.body if isinstance(item, ast.FunctionDef)}
+        takes_runner = False
+        for item in ast.walk(node):
+            if isinstance(item, ast.Assign | ast.AnnAssign):
+                targets = item.targets if isinstance(item, ast.Assign) else [item.target]
+                members |= {t.id for t in targets if isinstance(t, ast.Name)}
+                members |= {
+                    t.attr
+                    for t in targets
+                    if isinstance(t, ast.Attribute) and ast.unparse(t.value) == "self"
+                }
+            elif isinstance(item, ast.arg) and item.annotation is not None:
+                takes_runner |= ast.unparse(item.annotation) == "ToolRunner"
+        if takes_runner and not {"name", "path", "facts"} <= members:
+            found.append(node.name)
+    return found
+
+
+def test_every_wrapper_describes_its_tool_for_the_tool_directory() -> None:
+    """SEC-02, DAT-07: a wrapper names its tool, its path and what the tool says of itself.
+
+    bootstrap.py adds each wrapper to the directory; the start records them, and a job checks its
+    tools there before it starts.
+    """
+    found = []
+    for path in sorted((ROOT / "src" / "app" / "modules").rglob("adapters/**/*.py")):
+        source = path.read_text(encoding="utf-8")
+        if "ToolRunner" in source:
+            relative = path.relative_to(ROOT).as_posix()
+            found += [f"{relative}: {name}" for name in _wrappers_without_description(source)]
+    assert found == []
+
+
+def test_the_wrapper_check_finds_a_wrapper_that_does_not_describe_its_tool() -> None:
+    described = (
+        "class A:\n    name = 'a'\n"
+        "    def __init__(self, runner: ToolRunner) -> None:\n        self.path = P\n"
+        "    def facts(self): ...\n"
+    )
+    assert _wrappers_without_description(described) == []
+    assert _wrappers_without_description(described.replace("name = 'a'", "x = 'a'")) == ["A"]
+    assert _wrappers_without_description(described.replace("self.path", "self.tool")) == ["A"]
+    assert _wrappers_without_description(described.replace("def facts", "def version")) == ["A"]
+    assert _wrappers_without_description("class B:\n    def __init__(self, n: int): ...\n") == []
 
 
 def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> None:

@@ -1,8 +1,7 @@
 """The interface in a real browser (UI-10, UI-12, UI-14, SEC-08): Playwright against `serve`.
 
-`serve` runs as its own process, with Granian and the worker process, on a free port; the first
-account is set up through its page with the one-time code `serve` wrote. Vite's dev server runs in
-front of it for the tests of `scripts/vue.py dev`.
+The server, the browser and the signed-in account come from tests/browsing.py, shared by every
+browser test. Vite's dev server runs in front of `serve` for the tests of `scripts/vue.py dev`.
 Every page must load without a console error, which includes every violation of the CSP.
 """
 
@@ -11,209 +10,64 @@ import json
 import os
 import re
 import signal
-import socket
 import subprocess
-import sys
 import time
 import urllib.request
 from collections.abc import Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from playwright.sync_api import (
-    Browser,
-    Page,
-    expect,
-    sync_playwright,
-)
+from playwright.sync_api import Browser, Page, expect
 
-from app.entrypoints.web.serve import PATHS_VARIABLE
-from app.entrypoints.web.theme import Theme, load_theme
+from browsing import (
+    APP_PATHS,
+    PASSWORD,
+    Running,
+    backup,
+    free_port,
+    rgb,
+    run,
+    serving,
+    sign_in,
+    watched,
+)
 from conftest import ROOT, program_with
 
-PASSWORD = "a browser test phrase"
-
-
-@dataclass(frozen=True)
-class Running:
-    """The interface, served on a free port.
-
-    Attributes:
-        base: The address of the interface.
-        config: The config folder, where `serve` writes the one-time code.
-        theme: The tokens of ui.json the pages must show.
-    """
-
-    base: str
-    config: Path
-    theme: Theme
-
-
-@pytest.fixture(scope="module", autouse=True)
-def vue_build() -> None:
-    """The app, built as the image has it, so every page runs with it."""
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "vue.py"), "build"], check=True)  # noqa: S603
-
-
-def _wait_until_it_answers(base: str, serving: subprocess.Popen[bytes]) -> None:
-    deadline = time.monotonic() + 60
-    while True:
-        try:
-            with urllib.request.urlopen(f"{base}/health", timeout=2):  # noqa: S310 - local
-                return
-        except OSError:
-            if serving.poll() is not None or time.monotonic() > deadline:
-                raise
-            time.sleep(0.2)
-
-
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
-
-
-def _environ(config: Path, data: Path, program: Path = ROOT) -> dict[str, str]:
-    """The environment of `serve` and of a command on the given volumes."""
-    secrets = config.parent / "secrets"
-    folders = {"program": program, "config": config, "data": data, "secrets": secrets}
-    return {**os.environ, PATHS_VARIABLE: json.dumps({k: str(v) for k, v in folders.items()})}
-
-
-@contextmanager
-def _serving(config: Path, data: Path, program: Path = ROOT) -> Iterator[Running]:
-    """`serve` on a free port with the given volumes, until the block ends.
-
-    `program` is a copy of the program with other start settings (conftest.program_with).
-    """
-    port = _free_port()
-    command = [sys.executable, str(ROOT / "tests" / "serving.py"), str(port)]
-    # The test's own script.
-    serving = subprocess.Popen(command, env=_environ(config, data, program))  # noqa: S603
-    base = f"http://127.0.0.1:{port}"
-    try:
-        _wait_until_it_answers(base, serving)
-        yield Running(base, config, load_theme(ROOT / "config" / "frontend" / "ui.json"))
-    finally:
-        serving.send_signal(signal.SIGTERM)
-        serving.wait(60)
-
-
-@pytest.fixture(scope="module")
-def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Running]:
-    root = tmp_path_factory.mktemp("web")
-    for name in ("config", "secrets", "data"):
-        (root / name).mkdir()
-    with _serving(root / "config", root / "data") as running:
-        yield running
-
-
-@pytest.fixture(scope="module")
-def browser(server: Running) -> Iterator[Browser]:  # noqa: ARG001 - the server starts first
-    with sync_playwright() as playwright:
-        chromium = playwright.chromium.launch()
-        yield chromium
-        chromium.close()
-
-
-def _set_up(page: Page, server: Running) -> None:
-    """Creates the first administrator account on the setup island, the one-time code first.
-
-    The island shows the next step without a page load, and the password rules while typing (UI-03).
-    """
-    page.goto("/setup")
-    page.get_by_label("One-time code").fill(
-        (server.config / "web" / "setup_code").read_text(encoding="ascii")
-    )
-    page.get_by_role("button", name="Check the code").click()
-    name = page.get_by_label("User name")
-    expect(name).to_be_focused()
-    name.fill("admin")
-    password = page.get_by_label("New password", exact=True)
-    password.fill("123")
-    expect(page.locator("[id$='-rules'] li")).to_have_count(3)
-    password.fill(PASSWORD)
-    page.get_by_label("Repeat the new password").fill(PASSWORD)
-    expect(page.locator("[id$='-rules']")).to_contain_text("The password meets the rules.")
-    page.get_by_role("button", name="Create the account").click()
-    page.wait_for_url("**/app/")
-
-
-def _sign_in(page: Page) -> None:
-    """Signs in as the first account on the open sign-in island."""
-    page.get_by_label("User name").fill("admin")
-    page.get_by_label("Password", exact=True).fill(PASSWORD)
-    page.get_by_role("button", name="Sign in", exact=True).click()
-
-
-@pytest.fixture(scope="module")
-def signed_in(browser: Browser, server: Running) -> Any:
-    """The cookies of a browser signed in as the first account."""
-    context = browser.new_context(base_url=server.base)
-    _set_up(context.new_page(), server)
-    state = context.storage_state()
-    context.close()
-    return state
-
-
-def _page(
-    browser: Browser, server: Running, expected: str | None = None, **options: Any
-) -> Iterator[Page]:
-    """A page whose console errors fail the test, except those matching `expected`."""
-    context = browser.new_context(base_url=server.base, **options)
-    page = context.new_page()
-    errors: list[str] = []
-    page.on(
-        "console", lambda message: errors.append(message.text) if message.type == "error" else None
-    )
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    yield page
-    context.close()
-    assert [error for error in errors if expected is None or not re.search(expected, error)] == []
-
-
-@pytest.fixture
-def page(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:
-    """A signed-in browser; any console error, a CSP violation included, fails the test."""
-    yield from _page(browser, server, storage_state=signed_in)
-
-
-@pytest.fixture
-def visitor(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:  # noqa: ARG001
-    """A browser that is not signed in, once the setup is done."""
-    yield from _page(browser, server)
-
-
-def _paths() -> list[str]:
-    return [
-        "/app/styleguide",
-        "/app/",
-        "/app/jobs",
-        "/app/schedules",
-        "/app/backups",
-        "/app/admin",
-        "/app/admin/users",
-        "/app/admin/audit",
-        "/app/admin/events",
-        "/app/admin/metrics",
-        "/app/admin/settings",
-        "/app/account",
-        "/app/about",
-    ]
+pytestmark = pytest.mark.serial  # a browser and a build of the interface, with waits that count
 
 
 def test_every_page_loads_without_a_console_error_or_csp_violation(
     page: Page,
     server: Running,  # noqa: ARG001 - starts the server
 ) -> None:
-    for path in _paths():
+    for path in APP_PATHS:
         response = page.goto(path)
         assert response is not None
         assert response.ok, path
         expect(page.locator("h1").first).to_be_visible()  # the app's after its first calls
+
+
+def test_every_section_of_the_workbench_runs_under_the_csp(page: Page) -> None:
+    """SEC-08, UI-12: each section brought into view, where some load their parts (the charts,
+    the editor, the QR code), without a console error, which a CSP violation would be."""
+    page.goto("/app/styleguide")
+    expect(page.locator("#tokens tbody tr").first).to_be_visible()
+    sections = page.locator("main section.card[id]").evaluate_all("all => all.map(s => s.id)")
+    for section in sections:
+        page.locator(f"#{section}").scroll_into_view_if_needed()
+        page.wait_for_load_state("networkidle")
+    assert len(sections) > 30
+
+
+@pytest.mark.parametrize("path", ["/login", "/logged-out?reason=password", "/setup"])
+def test_every_page_of_django_loads_under_the_csp(visitor: Page, path: str) -> None:
+    """SEC-08, UI-03: the pages a visitor reaches, the setup page after the setup too."""
+    visitor.clock.install()  # the page signed out would go on to the sign-in
+    response = visitor.goto(path)
+    assert response is not None
+    assert response.ok, path
+    expect(visitor.locator("h1").first).to_be_visible()
 
 
 def test_every_page_links_the_one_hashed_stylesheet_which_browsers_keep(visitor: Page) -> None:
@@ -245,7 +99,7 @@ def test_the_built_files_come_compressed_as_the_browser_accepts_them(visitor: Pa
 @pytest.fixture
 def lost(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:
     """A signed-in browser at an address that does not exist: its 404 is expected."""
-    yield from _page(browser, server, r"status of 404", storage_state=signed_in)
+    yield from watched(browser, server, r"status of 404", storage_state=signed_in)
 
 
 def test_the_icons_of_the_pages_come_from_icons_svg(lost: Page) -> None:
@@ -268,7 +122,7 @@ def test_the_icons_of_the_pages_come_from_icons_svg(lost: Page) -> None:
 @pytest.fixture
 def refusing(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]:
     """A signed-in browser whose CSP is expected to refuse one style element."""
-    yield from _page(
+    yield from watched(
         browser, server, r"Content Security Policy.*style-src", storage_state=signed_in
     )
 
@@ -338,7 +192,7 @@ def test_a_wrong_password_shows_its_error_and_the_wait_without_a_page_load(
     signed_in: Any,  # noqa: ARG001 - the account exists
 ) -> None:
     """UI-03, SEC-09: the island shows the refusal in place and counts the wait down."""
-    pages = _page(browser, server, expected=r"status of 40[19]|status of 429")
+    pages = watched(browser, server, expected=r"status of 40[19]|status of 429")
     page = next(pages)
     page.goto("/login?next=/app/admin/settings")
     loads = page.evaluate("performance.getEntriesByType('navigation').length")
@@ -382,7 +236,7 @@ def test_every_button_and_link_has_a_name(
     page: Page,
     server: Running,  # noqa: ARG001 - starts the server
 ) -> None:
-    for path in _paths():
+    for path in APP_PATHS:
         page.goto(path)
         nameless = page.evaluate(
             """[...document.querySelectorAll('a[href], button')]
@@ -391,11 +245,6 @@ def test_every_button_and_link_has_a_name(
                 .map(element => element.outerHTML)"""
         )
         assert nameless == [], path
-
-
-def _rgb(color: str) -> str:
-    red, green, blue = (int(color[index : index + 2], 16) for index in (1, 3, 5))
-    return f"rgb({red}, {green}, {blue})"
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -412,7 +261,7 @@ def test_the_colors_come_from_ui_json_in_both_schemes(
     body = page.evaluate("getComputedStyle(document.body).backgroundColor")
     text = page.evaluate("getComputedStyle(document.body).color")
     context.close()
-    assert (body, text) == (_rgb(expected["color-background"]), _rgb(expected["color-text"]))
+    assert (body, text) == (rgb(expected["color-background"]), rgb(expected["color-text"]))
 
 
 def test_the_workbench_shows_every_token_and_only_sufficient_contrasts(
@@ -442,8 +291,8 @@ def test_the_workbench_draws_an_example_in_both_schemes_and_finds_a_section(
     theme = server.theme
     backgrounds = panes.evaluate_all("panes => panes.map(p => getComputedStyle(p).backgroundColor)")
     assert backgrounds == [
-        _rgb(theme.tokens["color-background"]),
-        _rgb({**theme.tokens, **theme.dark}["color-background"]),
+        rgb(theme.tokens["color-background"]),
+        rgb({**theme.tokens, **theme.dark}["color-background"]),
     ]
     sections = page.locator("main section.card")
     search = page.get_by_label("Find a section")
@@ -544,8 +393,9 @@ def test_the_workbench_moves_nothing_with_reduced_motion(page: Page) -> None:
 
 
 # Every text of the page with the colour it is drawn in, the opacity of its ancestors taken in, and
-# its box in the page. Hidden texts are left out, so are disabled ones, which WCAG exempts.
-_TEXTS = """() => {
+# its box in the page. Hidden texts are left out; disabled ones, which WCAG exempts, are measured
+# apart: only they, or all but them.
+_TEXTS = """(disabled) => {
   const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const rgba = color => {
     probe.clearRect(0, 0, 1, 1);
@@ -554,33 +404,45 @@ _TEXTS = """() => {
     return [...probe.getImageData(0, 0, 1, 1).data];
   };
   const hidden = "[aria-hidden=true], .visually-hidden, .visually-hidden-focusable:not(:focus), "
-    + "svg, :disabled, [aria-disabled=true]";
+    + "svg";
+  const off = ":disabled, [aria-disabled=true]";
   const texts = [];
   const seen = new Set();
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    const element = node.parentElement;
-    if (!node.textContent.trim() || seen.has(element) || element.closest(hidden)) continue;
-    seen.add(element);
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const box = range.getBoundingClientRect();
+  const add = (element, text, box) => {
     const style = getComputedStyle(element);
     let opacity = 1;
     for (let e = element; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
     const empty = box.width < 1 || box.height < 1;
-    if (empty || style.visibility !== "visible" || opacity === 0) continue;
+    if (empty || style.visibility !== "visible" || opacity === 0) return;
     const [red, green, blue, alpha] = rgba(style.color);
     const size = parseFloat(style.fontSize);
     texts.push({
       where: element.closest("section.card[id]")?.id
         ?? element.closest("header, aside, main")?.localName,
-      text: node.textContent.trim().slice(0, 40),
+      text: text.slice(0, 40),
       color: [red, green, blue, (alpha / 255) * opacity],
       minimum: size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5,
       box: [box.left + scrollX, box.top + scrollY, box.width, box.height],
     });
+  };
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const element = node.parentElement;
+    if (!node.textContent.trim() || seen.has(element) || element.closest(hidden)
+      || (element.closest(off) !== null) !== disabled) continue;
+    seen.add(element);
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    add(element, node.textContent.trim(), range.getBoundingClientRect());
+  }
+  // A field's value is no text node: it is measured against the field it stands in.
+  for (const field of document.querySelectorAll("input, select, textarea")) {
+    const value = field.localName === "select" ? field.selectedOptions[0]?.text : field.value;
+    const kinds = ["checkbox", "radio", "range", "color", "hidden", "file", "submit", "button"];
+    if (!value?.trim() || kinds.includes(field.type) || field.closest(hidden)
+      || (field.closest(off) !== null) !== disabled) continue;
+    add(field, value.trim(), field.getBoundingClientRect());
   }
   return texts;
 }"""
@@ -625,6 +487,23 @@ _TOO_FAINT = """async ([png, texts]) => {
 }"""
 
 
+def _steady_texts_and_shot(
+    page: Page, *, disabled: bool = False
+) -> tuple[list[dict[str, Any]], bytes]:
+    """The texts and a screenshot of the whole page, taken while nothing on it moves.
+
+    A part that comes late, such as a chart or a QR code, moves everything below it; a text measured
+    before and drawn after would be compared with whatever came to lie at its old place.
+    """
+    for _ in range(10):
+        texts = page.evaluate(_TEXTS, disabled)
+        shot = page.screenshot(full_page=True, animations="disabled")
+        if page.evaluate(_TEXTS, disabled) == texts:
+            return texts, shot
+        page.wait_for_timeout(200)
+    pytest.fail("the page kept moving")
+
+
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 @pytest.mark.parametrize(
     "shown",
@@ -643,7 +522,7 @@ def test_every_text_of_the_workbench_keeps_its_contrast_as_drawn(
     """UI-12, UI-14: every text of every section in both schemes, the bar and the sidebar on the
     glass of the modern layer too, and the API's reference below its page header, measured by the
     pixels of a screenshot of the whole page."""
-    pages = _page(
+    pages = watched(
         browser, server, storage_state=signed_in, color_scheme=scheme, reduced_motion="reduce"
     )
     page = next(pages)
@@ -652,11 +531,38 @@ def test_every_text_of_the_workbench_keeps_its_contrast_as_drawn(
     expect(page.locator(ready).first).to_be_visible()
     page.wait_for_load_state("networkidle")
     page.evaluate("document.fonts.ready.then(() => true)")
-    texts = page.evaluate(_TEXTS)
-    shot = page.screenshot(full_page=True, animations="disabled")
+    texts, shot = _steady_texts_and_shot(page)
     too_faint = page.evaluate(_TOO_FAINT, [base64.b64encode(shot).decode("ascii"), texts])
     next(pages, None)
     assert len(texts) > 100
+    assert too_faint == []
+
+
+# What a disabled text keeps at least against what is drawn behind it (UI-14): Bootstrap's dimmed
+# colours left the white text of a primary button 1.3:1 on its paler blue; the template's own
+# neutral look holds 3:1.
+_DISABLED_FLOOR = 3
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_every_disabled_control_of_the_workbench_stays_readable(
+    browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"]
+) -> None:
+    """UI-14: WCAG exempts disabled controls from its contrast; measured as drawn, their texts
+    still stand out from what is behind them."""
+    pages = watched(
+        browser, server, storage_state=signed_in, color_scheme=scheme, reduced_motion="reduce"
+    )
+    page = next(pages)
+    page.goto("/app/styleguide")
+    expect(page.locator("#tokens tbody tr").first).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    page.evaluate("document.fonts.ready.then(() => true)")
+    texts, shot = _steady_texts_and_shot(page, disabled=True)
+    floored = [{**text, "minimum": _DISABLED_FLOOR} for text in texts]
+    too_faint = page.evaluate(_TOO_FAINT, [base64.b64encode(shot).decode("ascii"), floored])
+    next(pages, None)
+    assert {"buttons", "forms", "setting"} <= {text["where"] for text in texts}
     assert too_faint == []
 
 
@@ -762,6 +668,135 @@ def test_the_workbench_orders_a_list_by_pointer_and_by_keyboard_under_the_csp(pa
 
 
 # aquarium:end block sortable
+# aquarium:begin block dashboard
+# The places of the dashboard's tiles as GridStack keeps them on their frames.
+_TILES = """grid => Object.fromEntries([...grid.querySelectorAll('.grid-stack-item')]
+  .map(frame => [frame.getAttribute('gs-id'), [frame.gridstackNode.x, frame.gridstackNode.y,
+    frame.gridstackNode.w, frame.gridstackNode.h]]))"""
+
+
+def test_the_workbench_arranges_tiles_by_pointer_and_keyboard_and_keeps_the_layout(
+    page: Page,
+) -> None:
+    """UI-12, UI-14, SEC-08, STK-04: GridStack drags a tile by its handle through CSS variables, no
+    style element; the keyboard moves and resizes one, every step announced; the layout is the
+    account's on the server, there after a reload, and back to the tiles' order on request."""
+    page.goto("/app/styleguide#dashboard")
+    section = page.locator("#dashboard")
+    grid = section.locator(".grid-stack")
+    expect(grid.locator(".grid-stack-item")).to_have_count(4)
+    reset = section.get_by_role("button", name="Back to the standard layout")
+    reset.click()
+    expect(reset).to_be_enabled()
+    styles = page.evaluate(_STYLES)
+    before = grid.evaluate(_TILES)
+    assert before["jobs"][:2] == [0, 0]
+    handle = section.get_by_role("button", name="Move or resize Jobs")
+    handle.scroll_into_view_if_needed()
+    box = section.locator(".grid-stack-item[gs-id=memory]").bounding_box()
+    assert box is not None
+    handle.hover()
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] + 40, steps=12)
+    page.mouse.up()
+    page.wait_for_function(
+        "grid => grid.querySelector('[gs-id=jobs]').gridstackNode.y > 0", arg=grid.element_handle()
+    )
+    live = section.locator("[aria-live=assertive]")
+    handle.focus()
+    page.keyboard.press("Space")
+    expect(handle).to_have_attribute("aria-pressed", "true")
+    expect(live).to_have_text(re.compile(r"^Jobs picked up, column \d+, row \d+, 3 by 2 cells\.$"))
+    page.keyboard.press("Shift+ArrowDown")
+    expect(live).to_have_text("Jobs is 3 by 3 cells.")
+    page.keyboard.press("Space")
+    arranged = grid.evaluate(_TILES)
+    assert arranged["jobs"][3] == 3
+    # Stored a moment after the last change (SAVE_AFTER), then there after a reload.
+    page.wait_for_timeout(1_500)
+    page.reload()
+    expect(grid.locator(".grid-stack-item")).to_have_count(4)
+    expect(page.locator("#dashboard [gs-id=jobs]")).to_have_attribute("gs-h", "3")
+    assert grid.evaluate(_TILES) == arranged
+    reset.click()
+    page.wait_for_function(
+        "grid => grid.querySelector('[gs-id=jobs]').gridstackNode.h === 2",
+        arg=grid.element_handle(),
+    )
+    assert grid.evaluate(_TILES) == before
+    assert page.evaluate(_STYLES) == styles  # a console error, a CSP violation too, fails the test
+
+
+# aquarium:end block dashboard
+# aquarium:begin block panes
+_FIRST_PANE = "split => split.querySelector('.splitpanes__pane').getBoundingClientRect().width"
+
+
+def test_the_workbench_splits_list_and_detail_by_pointer_and_keyboard(page: Page) -> None:
+    """UI-12, UI-14, SEC-08: the splitter between the panes is dragged and moved with the arrow
+    keys, says its value, and the sizes stay in the browser after a reload."""
+    page.goto("/app/styleguide#panes")
+    split = page.locator("#panes .splitpanes")
+    splitter = split.get_by_role("separator", name="Between Names of the example and Details")
+    expect(splitter).to_have_attribute("aria-valuenow", "35")
+    styles = page.evaluate(_STYLES)
+    width = split.evaluate(_FIRST_PANE)
+    splitter.scroll_into_view_if_needed()
+    box = splitter.bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 80, box["y"] + box["height"] / 2, steps=8)
+    page.mouse.up()
+    # splitpanes moves the splitter in the next animation frame.
+    page.wait_for_function(
+        f"([split, width]) => ({_FIRST_PANE})(split) > width + 40",
+        arg=[split.element_handle(), width],
+    )
+    dragged = split.evaluate(_FIRST_PANE)
+    splitter.focus()
+    page.keyboard.press("ArrowLeft")
+    expect(splitter).not_to_have_attribute("aria-valuenow", "35")
+    now = splitter.get_attribute("aria-valuenow")
+    assert split.evaluate(_FIRST_PANE) < dragged
+    page.reload()
+    expect(page.locator("#panes .splitpanes__splitter")).to_have_attribute(
+        "aria-valuenow", now or ""
+    )
+    assert page.evaluate(_STYLES) == styles
+
+
+# aquarium:end block panes
+def test_the_tab_icon_with_the_dot_loads_under_the_csp(page: Page) -> None:
+    """UI-12, SEC-08, STK-02: the icon with the red dot is the program's own file, as the CSP wants
+    it; the workbench shows both icons and what this browser can do of the signals."""
+    page.goto("/app/styleguide#signals")
+    section = page.locator("#signals")
+    expect(section.locator("dl")).to_contain_text("Screen stays awake")
+    styles = page.evaluate(_STYLES)
+    for address in ("/icon.svg", "/icon-alert.svg"):
+        picture = section.locator(f"img[src='{address}']")
+        picture.scroll_into_view_if_needed()
+        expect(picture).to_have_js_property("complete", True)
+        assert picture.evaluate("img => img.naturalWidth") > 0
+    assert page.evaluate(_STYLES) == styles
+
+
+# aquarium:begin block feedback
+def test_the_account_offers_the_three_cues(page: Page) -> None:
+    """UI-12: the account's page offers the three cues, off by default; the workbench what this
+    browser can do of them."""
+    page.goto("/app/styleguide#cues")
+    expect(page.locator("#cues dl")).to_contain_text("Tones (Web Audio)")
+    page.goto("/app/account")
+    cues = page.locator(
+        "section.card", has=page.get_by_role("heading", name="Tones, speech and notifications")
+    )
+    for name in ("Sounds", "Speech", "Notifications"):
+        expect(cues.get_by_label(name)).not_to_be_checked()
+
+
+# aquarium:end block feedback
 
 
 def test_the_app_switches_views_without_a_page_load_and_keeps_them_on_reload(page: Page) -> None:
@@ -811,16 +846,16 @@ def leaving(browser: Browser, server: Running, signed_in: Any) -> Iterator[Page]
     app; the app then finds the session gone (`401`, which Chromium reports on the console) and
     goes to the sign-in itself (UI-05).
     """
-    yield from _page(browser, server, expected=r"status of 401 \(Unauthorized\)")
+    yield from watched(browser, server, expected=r"status of 401 \(Unauthorized\)")
 
 
-def test_the_app_signs_out_through_the_server_and_comes_back_after_the_sign_in(
+def test_the_app_signs_out_through_the_server_and_comes_back_after_thesign_in(
     leaving: Page,
 ) -> None:
     """UI-03, UI-05: a session of its own, so that the other tests stay signed in."""
     leaving.goto("/app/admin/events")
     leaving.wait_for_url(re.compile(r"/login\?next=%2Fapp%2Fadmin%2Fevents$"))
-    _sign_in(leaving)
+    sign_in(leaving)
     leaving.wait_for_url("**/app/admin/events")
     leaving.get_by_role("button", name="Signed in as admin").click()
     leaving.get_by_role("button", name="Sign out").click()
@@ -834,7 +869,7 @@ def test_the_app_signs_out_through_the_server_and_comes_back_after_the_sign_in(
 def test_signing_out_in_one_tab_signs_out_a_hidden_tab_at_once(leaving: Page) -> None:
     """UI-05: a hidden tab polls no more; the other tab's sign-out still reaches it."""
     leaving.goto("/login")
-    _sign_in(leaving)
+    sign_in(leaving)
     leaving.wait_for_url("**/app/")
     other = leaving.context.new_page()
     other.goto("/app/jobs")
@@ -880,12 +915,8 @@ def test_an_account_signs_in_with_its_second_factor_and_out_again(
     """SEC-09, UI-03: set up on the account page; then the sign-in island asks for the code."""
     from app.modules.accounts.domain import two_factor as totp  # noqa: PLC0415 - block two-factor
 
-    environ = _environ(server.config, server.config.parent / "data")
-    subprocess.run(  # noqa: S603 - the program itself
-        [sys.executable, "-c", _COMMAND, "new", "user", "dora"], env=environ, input=f"{PASSWORD}\n",
-        text=True, check=True, capture_output=True,
-    )  # fmt: skip
-    pages = _page(browser, server, expected=r"status of 401 \(Unauthorized\)")
+    run(server, "new", "user", "dora", stdin=f"{PASSWORD}\n")
+    pages = watched(browser, server, expected=r"status of 401 \(Unauthorized\)")
     page = next(pages)
     page.goto("/login")
     page.get_by_label("User name").fill("dora")
@@ -933,12 +964,12 @@ def test_the_islands_look_like_the_app_in_both_schemes_and_on_a_phone(
 ) -> None:
     """UI-03: the app's tokens and components, no CSP violation, no page wider than a phone."""
     expected = server.theme.dark if scheme == "dark" else server.theme.tokens
-    pages = _page(browser, server, color_scheme=scheme, viewport={"width": 390, "height": 800})
+    pages = watched(browser, server, color_scheme=scheme, viewport={"width": 390, "height": 800})
     page = next(pages)
     page.goto(path)
     expect(page.locator("#island .card h1")).to_be_visible()
     body = page.evaluate("getComputedStyle(document.body).backgroundColor")
-    assert body == _rgb(expected["color-background"])
+    assert body == rgb(expected["color-background"])
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert page.evaluate("typeof window.htmx") == "undefined"  # htmx and Vue never share a page
     next(pages, None)
@@ -962,11 +993,11 @@ def test_the_message_of_a_changed_preference_undoes_it(page: Page) -> None:
 @pytest.fixture(scope="module")
 def dev_server(server: Running) -> Iterator[Running]:
     """`scripts/vue.py dev` on a free port: Vite's dev server in front of the test's `serve`."""
-    port = _free_port()
-    environ = {**os.environ, "AQUARIUM_DEV_PORT": str(port), "AQUARIUM_DEV_TARGET": server.base}
+    port = free_port()
+    variables = {**os.environ, "AQUARIUM_DEV_PORT": str(port), "AQUARIUM_DEV_TARGET": server.base}
     command = ["npm", "run", "dev"]
-    serving = subprocess.Popen(  # noqa: S603 - the project's own dev server
-        command, cwd=ROOT / "frontend", env=environ, start_new_session=True
+    process = subprocess.Popen(  # noqa: S603 - the project's own dev server
+        command, cwd=ROOT / "frontend", env=variables, start_new_session=True
     )
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 60
@@ -975,12 +1006,12 @@ def dev_server(server: Running) -> Iterator[Running]:
             with urllib.request.urlopen(f"{base}/static/build/vue/@vite/client", timeout=2):  # noqa: S310
                 break
         except OSError:
-            if serving.poll() is not None or time.monotonic() > deadline:
+            if process.poll() is not None or time.monotonic() > deadline:
                 raise
             time.sleep(0.2)
     yield Running(base, server.config, server.theme)
-    os.killpg(serving.pid, signal.SIGTERM)
-    serving.wait(30)
+    os.killpg(process.pid, signal.SIGTERM)
+    process.wait(30)
 
 
 def test_through_the_dev_server_one_signs_in_as_in_production(
@@ -989,12 +1020,12 @@ def test_through_the_dev_server_one_signs_in_as_in_production(
     signed_in: Any,  # noqa: ARG001 - the account exists
 ) -> None:
     """UI-10: cookie, CSRF and addresses on the dev server's one origin, without a CSP error."""
-    pages = _page(browser, dev_server)
+    pages = watched(browser, dev_server)
     page = next(pages)
     page.goto("/login")
     scripts = page.locator("script[type=module]").evaluate_all("s => s.map(e => e.src)")
     assert f"{dev_server.base}/static/build/vue/src/islands/main.ts" in scripts
-    _sign_in(page)
+    sign_in(page)
     page.wait_for_url(f"{dev_server.base}/app/")
     expect(page.locator("h1")).to_be_visible()
     next(pages, None)
@@ -1004,7 +1035,7 @@ def test_through_the_dev_server_the_app_runs_from_its_sources_with_hot_reload(
     browser: Browser, dev_server: Running, signed_in: Any
 ) -> None:
     """UI-10: Vite's client, the sources and the Vue DevTools, under the dev server's CSP."""
-    pages = _page(browser, dev_server, storage_state=signed_in)
+    pages = watched(browser, dev_server, storage_state=signed_in)
     page = next(pages)
     messages: list[str] = []
     page.on("console", lambda message: messages.append(message.text))
@@ -1013,7 +1044,7 @@ def test_through_the_dev_server_the_app_runs_from_its_sources_with_hot_reload(
     scripts = page.locator("script[type=module]").evaluate_all("s => s.map(e => e.src)")
     assert f"{dev_server.base}/static/build/vue/src/app/main.ts" in scripts
     background = page.evaluate("getComputedStyle(document.body).backgroundColor")
-    assert background == _rgb(dev_server.theme.tokens["color-background"])
+    assert background == rgb(dev_server.theme.tokens["color-background"])
     page.wait_for_function("() => document.querySelector('#__vue-devtools-container__') !== null")
     deadline = time.monotonic() + 10
     while not any("[vite] connected" in text for text in messages):
@@ -1029,7 +1060,7 @@ def test_the_api_reference_renders_under_the_csp_on_the_tokens(
 ) -> None:
     """Swagger UI on the administration page, in both schemes, without a console error (UI-18)."""
     expected = server.theme.dark if scheme == "dark" else server.theme.tokens
-    pages = _page(browser, server, storage_state=signed_in, color_scheme=scheme)
+    pages = watched(browser, server, storage_state=signed_in, color_scheme=scheme)
     page = next(pages)
     page.goto("/app/admin")
     page.locator("main a.card", has_text="API reference").click()
@@ -1041,7 +1072,7 @@ def test_the_api_reference_renders_under_the_csp_on_the_tokens(
     expect(reference.get_by_text("/api/v1/dir/job", exact=True)).to_be_visible()
     method = reference.locator(".opblock-get .opblock-summary-method").first
     background = method.evaluate("element => getComputedStyle(element).backgroundColor")
-    assert background == _rgb(expected["color-accent"])
+    assert background == rgb(expected["color-accent"])
     # The server runs from a Git checkout, in development mode: "Try it out" is there.
     reference.locator(".opblock-summary").first.click()
     expect(reference.get_by_role("button", name="Try it out")).to_be_visible()
@@ -1063,7 +1094,7 @@ def test_the_theme_follows_the_account_across_pages_and_reloads(page: Page) -> N
         page.get_by_role("menuitemradio", name="Dark").click()
         expect(root).to_have_attribute("data-bs-theme", "dark")
         background = page.evaluate("getComputedStyle(document.body).backgroundColor")
-        assert background != _rgb("#fafafa")
+        assert background != rgb("#fafafa")
         # The browser's frame takes the chosen background, whatever the device is set to.
         frame = page.evaluate(
             "[...document.querySelectorAll('meta[name=theme-color]')].map((meta) => meta.content)"
@@ -1150,14 +1181,14 @@ def test_a_schedule_is_made_with_the_selection_fields(page: Page) -> None:
     """DAT-16: the fields write the cron string; the list says it in words, as the CLI does."""
     page.goto("/app/schedules")
     page.get_by_role("button", name="New schedule").click()
-    page.get_by_label("Name").fill("browser-dump")
-    page.get_by_label("Command line").fill("dump")
+    page.get_by_label("Name").fill("browser-verify")
+    page.get_by_label("Command line").fill("verify b.tar.gz")
     page.get_by_label("Repeat").select_option("week")
     page.get_by_label("Day of the week").select_option(label="Friday")
     page.get_by_label("Time").fill("22:15")
     expect(page.get_by_text("weekly on Friday at 22:15")).to_be_visible()
     page.get_by_role("button", name="Save").click()
-    card = page.locator("main li", has_text="browser-dump")
+    card = page.locator("main li", has_text="browser-verify")
     expect(card).to_contain_text("weekly on Friday at 22:15")
     card.get_by_role("button", name="Delete").click()
     dialog = page.get_by_role("dialog", name="Delete the schedule")
@@ -1185,14 +1216,6 @@ def test_a_list_of_a_module_is_changed_one_entry_per_line(page: Page) -> None:
 
 
 # aquarium:end block example
-# A command of the program on the given volumes, as `docker exec … app <command>` runs it.
-_COMMAND = (
-    "import os, sys; from app.bootstrap import Bootstrap, paths_from; "
-    "from app.entrypoints.cli.run import main; "
-    "sys.exit(main(sys.argv[1:], Bootstrap(paths_from(os.environ))))"
-)
-
-
 def test_a_browser_reports_its_web_vitals_when_a_page_hides(page: Page) -> None:
     """LOG-13: `web-vitals` measures the app; leaving the page sends the values, kept alive."""
     page.goto("/app/")
@@ -1216,7 +1239,7 @@ def test_an_error_no_view_caught_shows_its_error_id_which_the_log_has(
     browser: Browser, server: Running, signed_in: Any
 ) -> None:
     """LOG-05: a promise rejected without a handler goes to the log; the app shows its ID."""
-    pages = _page(browser, server, "broken on purpose", storage_state=signed_in)
+    pages = watched(browser, server, "broken on purpose", storage_state=signed_in)
     page = next(pages)
     page.goto("/app/")
     expect(page.locator("main h1")).to_have_text("Status")
@@ -1233,6 +1256,29 @@ def test_an_error_no_view_caught_shows_its_error_id_which_the_log_has(
     next(pages, None)
 
 
+def test_a_new_event_shows_on_the_events_page_by_polling(
+    page: Page, browser: Browser, server: Running, signed_in: Any
+) -> None:
+    """UI-02, LOG-09: the open page asks again and shows the event, without a page load."""
+    page.goto("/app/admin/events")
+    expect(page.locator("main h1")).to_have_text("Events")
+    expect(page.locator("main tbody tr").first).to_be_visible()
+    loads = page.evaluate("performance.getEntriesByType('navigation').length")
+    others = watched(browser, server, "seen by polling", storage_state=signed_in)
+    other = next(others)
+    other.goto("/app/")
+    expect(other.locator("main h1")).to_have_text("Status")
+    other.evaluate("() => { Promise.reject(new Error('seen by polling')); }")
+    note = other.locator(".toast", has_text="Something went wrong on this page")
+    expect(note).to_be_visible()
+    found = re.search(r"E-[0-9A-F]{4}", note.inner_text())
+    assert found is not None
+    next(others, None)
+    row = page.locator("main tbody tr", has_text=found.group())
+    expect(row).to_contain_text("browser_error", timeout=40_000)  # the slowest poll is 30 s
+    assert page.evaluate("performance.getEntriesByType('navigation').length") == loads
+
+
 @pytest.mark.parametrize(("scheme", "width"), [("light", 1280), ("dark", 1280), ("light", 360)])
 def test_the_banner_heads_the_page_about_whole_on_every_width(
     browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"], width: int
@@ -1240,7 +1286,9 @@ def test_the_banner_heads_the_page_about_whole_on_every_width(
     """CLI-05: Geist Mono in the accent, scaled to the card; for the eyes only, no scrolling."""
     expected = server.theme.dark if scheme == "dark" else server.theme.tokens
     viewport = {"width": width, "height": 900}
-    pages = _page(browser, server, storage_state=signed_in, color_scheme=scheme, viewport=viewport)
+    pages = watched(
+        browser, server, storage_state=signed_in, color_scheme=scheme, viewport=viewport
+    )
     page = next(pages)
     page.goto("/app/about")
     banner = page.locator(".about-banner pre")
@@ -1252,16 +1300,9 @@ def test_the_banner_heads_the_page_about_whole_on_every_width(
     style = banner.evaluate(
         "element => [getComputedStyle(element).color, getComputedStyle(element).fontFamily]"
     )
-    assert style[0] == _rgb(expected["color-accent"])
+    assert style[0] == rgb(expected["color-accent"])
     assert style[1].startswith('"Geist Mono')
     next(pages, None)
-
-
-def _run(server: Running, *arguments: str) -> None:
-    """Runs a command of the program on the server's volumes, as a terminal would."""
-    environ = _environ(server.config, server.config.parent / "data")
-    command = [sys.executable, "-c", _COMMAND, *arguments]
-    subprocess.run(command, env=environ, check=True, capture_output=True)  # noqa: S603
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -1270,9 +1311,9 @@ def test_the_audit_log_shows_a_long_change_in_codemirror_under_the_csp(
 ) -> None:
     """LOG-14, SEC-08: the first page with CodeMirror; its merge view styles through the nonce."""
     longer = "verify aquarium-2026-10-29T02-00-00Z-before-the-update-of-the-program.tar.gz"
-    _run(server, "new", "schedule", f"audit-{scheme}", "@daily", "--command", "dump")
-    _run(server, "edit", "schedule", f"audit-{scheme}", "--command", longer)
-    pages = _page(browser, server, storage_state=signed_in, color_scheme=scheme)
+    run(server, "new", "schedule", f"audit-{scheme}", "@daily", "--command", "verify b.tar.gz")
+    run(server, "edit", "schedule", f"audit-{scheme}", "--command", longer)
+    pages = watched(browser, server, storage_state=signed_in, color_scheme=scheme)
     page = next(pages)
     try:
         page.goto("/app/admin")
@@ -1287,7 +1328,7 @@ def test_the_audit_log_shows_a_long_change_in_codemirror_under_the_csp(
         assert page.evaluate("document.querySelector('style[nonce]') !== null")
         next(pages, None)  # closes the browser and checks the console
     finally:
-        _run(server, "del", "schedule", f"audit-{scheme}", "--yes")
+        run(server, "del", "schedule", f"audit-{scheme}", "--yes")
 
 
 def test_a_new_installation_restores_a_backup_from_its_setup_page(
@@ -1296,16 +1337,10 @@ def test_a_new_installation_restores_a_backup_from_its_setup_page(
     # BAK-04: a fresh /config on the same /data offers the backups after the one-time code; the
     # restore runs as a job, and the page then leads to the sign-in of the restored account.
     del signed_in  # the first installation has its account
-    data = server.config.parent / "data"
-    environ = _environ(server.config, data)
-    made = subprocess.run(  # noqa: S603 - the program itself
-        [sys.executable, "-c", _COMMAND, "backup", "--json"], env=environ, check=True,
-        capture_output=True, text=True,
-    )  # fmt: skip
-    name = json.loads(made.stdout)["name"]
+    name, _ = backup(server)
     (tmp_path / "config").mkdir()
     (tmp_path / "secrets").mkdir()
-    with _serving(tmp_path / "config", data) as fresh:
+    with serving(tmp_path / "config", server.data) as fresh:
         context = browser.new_context(base_url=fresh.base)
         page = context.new_page()
         page.goto("/setup")
@@ -1316,20 +1351,9 @@ def test_a_new_installation_restores_a_backup_from_its_setup_page(
         page.get_by_role("button", name="Restore the backup").click()
         expect(page.get_by_role("status")).to_contain_text("The backup is being restored")
         page.wait_for_url("**/login**", timeout=60_000)
-        _sign_in(page)
+        sign_in(page)
         page.wait_for_url("**/app/")
         context.close()
-
-
-def _backup(server: Running) -> tuple[str, Path]:
-    """A backup of the running program, made by its command; its name and its file."""
-    data = server.config.parent / "data"
-    made = subprocess.run(  # noqa: S603 - the program itself
-        [sys.executable, "-c", _COMMAND, "backup", "--json"],
-        env=_environ(server.config, data), check=True, capture_output=True, text=True,
-    )  # fmt: skip
-    name = json.loads(made.stdout)["name"]
-    return name, data / "backups" / name
 
 
 def test_a_backup_uploads_to_its_preview_and_downloads_whole_and_in_parts(
@@ -1337,7 +1361,7 @@ def test_a_backup_uploads_to_its_preview_and_downloads_whole_and_in_parts(
 ) -> None:
     # Module `transfer`: a backup from elsewhere is dropped on the backups page, goes up in pieces
     # under the CSP and comes to the restore's preview; each backup downloads as a plain link.
-    name, archive = _backup(server)
+    name, archive = backup(server)
     copy = tmp_path / "from-another-computer.tar.gz"
     copy.write_bytes(archive.read_bytes())
     page.goto("/app/backups")
@@ -1357,6 +1381,25 @@ def test_a_backup_uploads_to_its_preview_and_downloads_whole_and_in_parts(
     assert (part.status, part.body()) == (206, archive.read_bytes()[10:20])
 
 
+def test_a_list_exports_as_csv_through_the_browsers_own_download(page: Page) -> None:
+    # DAT-06, module `transfer`: the button queues `export job`, waits for its job and hands the
+    # file to the browser's download; once sent to its end, the server removes it.
+    page.goto("/app/jobs")
+    with page.expect_download(timeout=30_000) as waiting:
+        page.get_by_role("button", name="Export CSV").click()
+    download = waiting.value
+    name = download.suggested_filename
+    assert re.fullmatch(r".+-job-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ(-\d+)?\.csv", name), name
+    assert Path(download.path()).read_bytes().startswith(b"\xef\xbb\xbfid,command,task,state,")
+    expect(page.get_by_text(re.compile(r"rows exported as CSV"))).to_be_visible()
+    for _ in range(50):  # the server removes it right after the last byte went out
+        if page.request.get(f"/api/v1/downloads/export/{name}").status == 404:
+            break
+        page.wait_for_timeout(100)
+    else:
+        raise AssertionError(f"{name} is still there after its download")
+
+
 def test_a_new_installation_restores_an_uploaded_backup_from_its_setup_page(
     browser: Browser, server: Running, signed_in: Any, tmp_path: Path
 ) -> None:
@@ -1365,17 +1408,12 @@ def test_a_new_installation_restores_an_uploaded_backup_from_its_setup_page(
     # `backup.signature: strict` (BAK-03) the new installation's own key differs: the preview of
     # the upload shows the backup's fingerprint, and only a ticked box restores it.
     del signed_in  # the first installation has its account
-    _, archive = _backup(server)
-    shown = subprocess.run(  # noqa: S603 - the program itself
-        [sys.executable, "-c", _COMMAND, "status", "--json"],
-        env=_environ(server.config, server.config.parent / "data"), check=True,
-        capture_output=True, text=True,
-    )  # fmt: skip
-    fingerprint = json.loads(shown.stdout)["backup_key"]
+    _, archive = backup(server)
+    fingerprint = json.loads(run(server, "status", "--json"))["backup_key"]
     copy = tmp_path / "kept-elsewhere.tar.gz"
     copy.write_bytes(archive.read_bytes())
     paths = program_with(tmp_path / "new", "signature: soft", "signature: strict")
-    with _serving(paths.config, paths.data, paths.program) as fresh:
+    with serving(paths.config, paths.data, paths.program) as fresh:
         context = browser.new_context(base_url=fresh.base)
         page = context.new_page()
         page.goto("/setup")
@@ -1393,6 +1431,6 @@ def test_a_new_installation_restores_an_uploaded_backup_from_its_setup_page(
             "The backup is being restored", timeout=30_000
         )
         page.wait_for_url("**/login**", timeout=60_000)
-        _sign_in(page)
+        sign_in(page)
         page.wait_for_url("**/app/")
         context.close()

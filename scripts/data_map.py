@@ -1,7 +1,8 @@
 """Reads the data map, config/build/data_map.toml: every place the program keeps something (DAT-01).
 
 generate_docs.py writes its tables into docs/data.md; the tests read the files /config may hold
-from it and compare it with data.folders, external_paths and what a backup leaves out (DAT-17).
+from it and compare it with data.folders, external_paths, the tables of the program's own external
+database and what a backup leaves out (DAT-17).
 """
 
 import re
@@ -35,7 +36,8 @@ class Place:
     """One entry of the data map.
 
     Attributes:
-        name: The file or folder in its place; a folder ends with a slash.
+        name: The file or folder in its place; a folder ends with a slash. For the kind
+            `external-db` the name of a table.
         kind: What it is (`KINDS`).
         where: `/config`, `/data`, `external_paths.<key>` or `external-db`.
         module: `kernel` or the owning module.
@@ -115,8 +117,8 @@ def _problems(place: Place) -> list[str]:
     own = place.kind == "config-folder" and place.name.startswith(folder)
     if place.where == "/config" and place.module != KERNEL and not own:
         found.append(f"{label}: a module keeps its files on /config only in {folder}")
-    if place.where != "/config" and place.backup:
-        found.append(f"{label}: a backup holds only /config")
+    if place.where != "/config" and place.backup and place.kind != "external-db":
+        found.append(f"{label}: a backup holds only /config and the own external database")
     return found
 
 
@@ -173,6 +175,23 @@ def external_mismatches(places: Iterable[Place], external: Mapping[str, object])
         f"external_paths.{key} is in the data map but not configured"
         for key in mapped - external.keys()
     ]
+
+
+def table_mismatches(places: Iterable[Place], tables: Iterable[str]) -> list[str]:
+    """Tables of the program's own external database without their entry, and entries without one.
+
+    Args:
+        places: The data map.
+        tables: The names of the tables the modules' models declare (DAT-13).
+    """
+    mapped = {place.name for place in places if place.kind == "external-db"}
+    declared = set(tables)
+    return sorted(
+        f"the table {name} of the external database has no entry in the data map"
+        for name in declared - mapped
+    ) + sorted(
+        f"{name} is in the data map, but no model declares the table" for name in mapped - declared
+    )
 
 
 def table(places: Iterable[Place], *, backup: bool) -> str:

@@ -263,7 +263,7 @@ def _command(program: str, command: Command, t: Translator) -> list[str]:
         lines += [f"| {words['argument']} | {words['meaning']} |", "| --- | --- |"]
         for argument in command.arguments:
             label = argument_label(argument)
-            meaning = _plain(t.text(f"command.{key}.arguments.{argument.name}"))
+            meaning = _plain(t.text(command.argument_text(argument)))
             lines.append(f"| `{label}` | {meaning} |")
         lines.append("")
     lines += [
@@ -274,7 +274,7 @@ def _command(program: str, command: Command, t: Translator) -> list[str]:
         "```",
         "",
     ]
-    codes = ", ".join(f"`{code.value}`" for code in command.exit_codes)
+    codes = ", ".join(f"`{code.value}`" for code in sorted(command.exit_codes))
     lines.append(f"{words['codes']}: {codes}. {words['level'].format(level=command.level.value)}")
     if command.session:
         lines += ["", words["session"]]

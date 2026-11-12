@@ -18,7 +18,9 @@ const start = { language: language.value, texts: {}, csrf_cookie: "workbench", p
       <SignInIsland :start="{ ...start, next: '/app/' }" />
     </div>
     <div class="col-xl-6">
-      <SetupIsland :start="{ ...start, mode: 'first_visit', backups: [], other_keys: {}, minimum: 8, job: null }" />
+      <SetupIsland
+        :start="{ ...start, mode: 'first_visit', backups: [], other_keys: {}, without_database: [], minimum: 8, job: null }"
+      />
     </div>
     <div class="col-xl-6">
       <SignedOutIsland :start="{ ...start, reason: 'expired', login: '/login', seconds: 3600 }" />

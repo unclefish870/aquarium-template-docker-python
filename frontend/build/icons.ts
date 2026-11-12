@@ -6,9 +6,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 
-export const ICONS = "icons.svg";
+const ICONS = "icons.svg";
 const TAG = /\{%\s*icon\s+["']([^"']*)["']/g;
-const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Lucide's own attributes of every icon (@lucide/vue, defaultAttributes).
 const SYMBOL =
   'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';

@@ -166,11 +166,9 @@ COPY reference/ /app/reference/
 COPY --from=frontend /out/vue/ /app/src/app/entrypoints/web/static/build/vue/
 RUN --network=none <<'EOF'
 set -eu
-# aquarium:begin block reference-db
 # The reference database is built here, never committed; the CSV seeds stay out of the image (DAT-09).
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -m app.platform.reference /app
 rm -f /app/reference/seed/*.csv
-# aquarium:end block reference-db
 # No image ships a settings definition its schema refuses; the start then reads it without the schema (FMT-07).
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Path
 from app.platform.settings_definition import load_definition, load_schema
@@ -181,8 +179,9 @@ load_definition(folder / "settings.xml", load_schema(folder / "settings.xsd"))'
 python3 -I -m whitenoise.compress -q /app/src/app/entrypoints/web/static/vendor
 python3 -I -m pip uninstall --yes --quiet pip
 rm -rf /opt/python/lib/python3.*/ensurepip/_bundled
-# Precompiled once; the program never writes bytecode at runtime (CTR-07).
-python3 -I -m compileall -q -j 0 --invalidation-mode unchecked-hash /opt/python/lib /app/src
+# Precompiled once; the program never writes bytecode at runtime (CTR-07). -f compiles again what the Python archive
+# brings, so that every file is checked by no time stamp.
+python3 -I -m compileall -q -j 0 -f --invalidation-mode unchecked-hash /opt/python/lib /app/src
 # Readable for every user ID, whatever the umask of the computer that checked out the source.
 chmod -R u=rwX,go=rX /app
 # Mount points of the volumes (CTR-13). A new named volume takes over owner and mode: the default user and group 0
@@ -208,7 +207,7 @@ COPY --from=uv /uv /opt/tools/bin/uv
 # /opt/python, so without it every process would compile Django and the others anew. Checked by time stamp, as a
 # package may still change here.
 RUN --network=none python3 -I -m compileall -q -j 0 /opt/python/lib
-# Debian packages of the other groups of [debian_packages]: git, and the browser's system libraries. User 1000 is
+# Debian packages of the other groups of [debian_packages]: git, ps, and the browser's system libraries. User 1000 is
 # `dev`, the editor's remote user. compose.dev.yaml runs the container with the host user's ID, which may differ, so
 # the home directory (caches only) is writable for every ID.
 RUN --network=none --mount=type=bind,from=fetch,source=/fetch,target=/fetch <<'EOF'

@@ -456,6 +456,9 @@ class RestoreReport:
         external_database: The external database the restore replaces, as messages name it;
             `None` when it stays as it is: the backup has no such part, or `--internal-only`.
         external_tables: The tables it brings back into that database.
+        external_missing: The backup holds an external database, but this installation has none
+            set up. The preview says so, and a yes restores only /config (`--internal-only`); the
+            restore itself never leaves the database out unasked.
     """
 
     name: str
@@ -471,10 +474,17 @@ class RestoreReport:
     external: bool = False
     external_database: str | None = None
     external_tables: tuple[str, ...] = ()
+    external_missing: bool = False
 
     def confirmed(self) -> dict[str, object]:
-        """What a yes to this preview adds to the restore: the fingerprint it showed (CLI-07)."""
-        return {"signed_by": self.signer} if self.confirm_key else {}
+        """What a yes to this preview adds to the restore (CLI-07).
+
+        The fingerprint it showed, and `internal_only` when it said that only /config comes back.
+        """
+        confirmed: dict[str, object] = {"signed_by": self.signer} if self.confirm_key else {}
+        if self.external_missing:
+            confirmed["internal_only"] = True
+        return confirmed
 
 
 class BackupNotFoundError(NotFoundError):

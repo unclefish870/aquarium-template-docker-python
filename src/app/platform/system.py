@@ -1,6 +1,7 @@
 """Facts about the program and the machine: name, version, banner, free space, writable folders."""
 
 import functools
+import importlib.metadata
 import importlib.resources
 import platform
 import shutil
@@ -67,6 +68,37 @@ def _standards(targets: Path | None) -> Standards:
             if isinstance(value := found.get(name), str)
         }
     )
+
+
+def base_image(targets: Path, architecture: str) -> str:
+    """The base image the program's image is built on, by its digest for this architecture (CTR-02).
+
+    An image cannot name its own digest; the base image's is what the build pins, and it tells
+    which system libraries the tools found here.
+
+    Args:
+        targets: config/build/targets.toml, whose `[base_image]` names it.
+        architecture: The machine architecture, for example `x86_64` or `aarch64`.
+
+    Returns:
+        For example `debian:13-slim@sha256:…`; empty when the file or the entry is missing.
+    """
+    if not targets.is_file():
+        return ""
+    image = read_toml(targets).get("base_image", {})
+    name, release = image.get("name"), image.get("release")
+    digest = image.get("digest", {}).get(architecture)
+    if not all(isinstance(part, str) and part for part in (name, release, digest)):
+        return ""
+    return f"{name}:{release}@{digest}"
+
+
+def package_version(name: str) -> str:
+    """The installed version of a Python package, empty when it is not installed."""
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return ""
 
 
 def free_bytes(folder: Path) -> int | None:

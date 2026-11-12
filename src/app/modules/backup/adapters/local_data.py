@@ -1,6 +1,7 @@
 """Adapter: the config volume, as a backup copies it and a restore replaces it (BAK-02, BAK-04)."""
 
 import contextlib
+import dataclasses
 import hashlib
 import json
 import os
@@ -154,6 +155,7 @@ class LocalData:
                 # between the listing and here: what is gone needs no moving aside.
                 with contextlib.suppress(FileNotFoundError):
                     files.move(name, f"{aside}/{name}")
+            journal = self._late_companions(journal)
             for name in journal.new:
                 files.move(f"{folder.name}/{name}", name)
         except OSError as error:
@@ -214,6 +216,29 @@ class LocalData:
     @property
     def _journal(self) -> Path:
         return self._config / _JOURNAL
+
+    def _late_companions(self, journal: _Journal) -> _Journal:
+        """Moves aside a -wal or -shm made between the listing and the moves; returns the plan.
+
+        A process that began to read a database in that moment made them anew. They belong to
+        the database that went aside, never beside the restored one, which would take their pages
+        for its own; the journal names them first, so that a roll-back puts them back. None comes
+        later: the database is gone from its place, and a connection never creates a missing one.
+        """
+        files = self._writer
+        late = sorted(
+            entry.name
+            for entry in self._entries()
+            if entry.name.endswith(_SQLITE_COMPANIONS) and entry.name not in journal.old
+        )
+        if not late:
+            return journal
+        journal = dataclasses.replace(journal, old=[*journal.old, *late])
+        files.write(_JOURNAL, journal.text().encode("utf-8"))
+        for name in late:
+            with contextlib.suppress(FileNotFoundError):
+                files.move(name, f"{journal.aside}/{name}")
+        return journal
 
     def _roll_back(self, journal: _Journal) -> None:
         """Takes out what was moved in and puts back what was moved aside."""

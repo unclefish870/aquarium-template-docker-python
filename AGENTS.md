@@ -67,7 +67,7 @@ round of the skill (§4).
     components; never Tabler's or Bootstrap's JavaScript. `serve` supervises Granian and the worker process; no shared
     state in memory; all background work and schedules go through the one queue; every upload and download goes
     through `transfer`. (UI-01–UI-07, UI-19, CTR-15, ARC-01, DAT-10, DAT-16)
-19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV dumps.
+19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV exports.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/config` volume through its one writer, working data outside (`/data`, external paths
     or an external database), reached only through the file arm and the database arm; every place is in the data map;

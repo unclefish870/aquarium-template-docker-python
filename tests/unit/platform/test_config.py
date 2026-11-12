@@ -53,7 +53,7 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
     assert shipped.definition.environment() == {
         "log.level": "LOG_LEVEL",
         "web.allowed_hosts": "WEB_ALLOWED_HOSTS",
-        "jobs.executor": "JOBS_EXECUTOR",  # aquarium:block parallel
+        "jobs.executor": "JOBS_EXECUTOR",
         "external_db.host": "DB_HOST",  # aquarium:block external-db
         "external_db.port": "DB_PORT",  # aquarium:block external-db
         "external_db.name": "DB_NAME",  # aquarium:block external-db
@@ -73,6 +73,10 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "log.audit_keep_days",
         "ui.language",
         "ui.theme",
+        "ui.dashboard",  # aquarium:block dashboard
+        "ui.sounds",  # aquarium:block feedback
+        "ui.speech",  # aquarium:block feedback
+        "ui.notifications",  # aquarium:block feedback
         "backup.keep",
         "backup.exclude",
         "backup.signature",
@@ -80,18 +84,17 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "jobs.shutdown_grace",
         "jobs.keep_days",
         "jobs.output_keep_days",
-        "jobs.executor",  # aquarium:block parallel
-        "dump.keep",
+        "jobs.executor",
         "cache.files_max_mb",
         "transfer.max_upload_gb",
         "transfer.chunk_mb",
         "transfer.unfinished_hours",
         "config.reserve_mb",
         "data.reserve_mb",
-        "protection.originals",  # aquarium:block data-protection
-        "tools.timeout_seconds",  # aquarium:block tool-adapter
-        "notifications.events",  # aquarium:block notifications
-        "notifications.timeout_seconds",  # aquarium:block notifications
+        "protection.originals",
+        "tools.timeout_seconds",
+        "notifications.events",
+        "notifications.timeout_seconds",
         "external_db.host",  # aquarium:block external-db
         "external_db.port",  # aquarium:block external-db
         "external_db.name",  # aquarium:block external-db
@@ -119,7 +122,7 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         (lambda c: c["jobs"].update(shutdown_grace=0), "jobs.shutdown_grace must be at least 1"),
         (lambda c: c["backup"].update(keep=1), "backup.keep must be at least 2"),
         (lambda c: c["backup"].update(exclude="logs"), "backup.exclude must be a list"),
-        (lambda c: c.update(dump=5), "dump must be a mapping"),
+        (lambda c: c.update(cache=5), "cache must be a mapping"),
         (lambda c: c["log"].update(level="info"), "log.level is in the settings definition"),
         (lambda c: c.update(ui="en"), "ui.language must be a mapping"),
         (lambda c: c.update(external_paths=[]), "external_paths must be a mapping"),

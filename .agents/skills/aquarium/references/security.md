@@ -33,14 +33,33 @@ a row here.
 
 ## SEC-02 subprocess rules
 
-**Rule.** Arguments as a list, never `shell=True`, always a timeout, encoding explicit. Tools are called by their
-absolute path inside the image, never through `PATH`. File paths are passed after `--` or as absolute paths.
+**Rule.** An external program is called only through the tool runner of the base (`platform/tools.py`), and each
+tool has exactly one wrapper: an adapter of the business module that needs it, behind a port of that module. The
+wrapper builds the argument list, hands it to the runner and parses the output; domain, application and entry points
+never know that a tool exists, and no other code uses `subprocess`, `os.system` or the like (the program's own
+processes, such as a job's, are started by the base). The runner takes the arguments as a list, never `shell=True`,
+always with a timeout, the encoding explicit and an environment without secrets. Tools are called by their absolute
+path inside the image, never through `PATH`. File paths are passed after `--` or as absolute paths. Structural tests
+check where `subprocess` and the runner are used.
 
-**Why.** Shell strings and `PATH` lookups are the classic injection points when calling external programs.
+Every wrapper also describes its tool: its name, its path and what the tool says of itself (its version, what this
+build can do, and whether the wrapper can work with it). `bootstrap.py` adds every wrapper it wires to the tool
+directory, which each start of the program records with the system profile in `/config/program.tinydb` (DAT-07);
+asking the tool and hashing its file are kept in the file cache, so that a start measures only tools that changed
+(DAT-18). `status` and the pages Status and About show the directory. A task never knows its tool: `bootstrap.py`
+names the tools of a task to the jobs module, and a job of that task is queued and started only while the directory
+says each of them is there and fits.
 
-**Rejected alternatives.** "`shell=True` with careful quoting": quoting is the part that goes wrong.
+**Why.** Shell strings and `PATH` lookups are the classic injection points when calling external programs. One
+wrapper per tool keeps its arguments, its output format and its quirks in one tested place, so that a tool can be
+replaced or updated without touching the business logic. The directory tells before a job starts, not at its first
+item, that a tool is missing or another version than the wrapper was written for.
 
-**Applies when.** Every external program call (`tool-adapter` block).
+**Rejected alternatives.** "`shell=True` with careful quoting": quoting is the part that goes wrong. "Call the tool
+where its result is needed": the calls spread, each with its own timeout and error handling, and a use case can no
+longer be tested without the tool.
+
+**Applies when.** Every external program call.
 
 ---
 

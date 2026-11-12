@@ -23,7 +23,7 @@ CORE_LABELS = frozenset(
         "jobs",
         "schedules",
         "system",
-        "protection",  # aquarium:block data-protection
+        "protection",
         "web",
         "auth",
         "contenttypes",
@@ -32,11 +32,7 @@ CORE_LABELS = frozenset(
     }
 )
 # Apps of neither: the read-only reference database.
-OTHER_LABELS = frozenset(
-    {
-        "reference",  # aquarium:block reference-db
-    }
-)
+OTHER_LABELS = frozenset({"reference"})
 MODULES = ROOT / "src" / "app" / "modules"
 
 

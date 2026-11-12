@@ -134,18 +134,6 @@ export type ChecksumRunList = {
   next: string | null;
 };
 
-export type DumpReport = {
-  schema_version: number;
-  folder: string;
-  tables: {
-    database: string;
-    table: string;
-    rows: number;
-    file: string;
-  }[];
-  written: boolean;
-};
-
 export type ErrorOutput = {
   schema_version: number;
   error: {
@@ -195,6 +183,14 @@ export type ExclusionReport = {
   };
   changed: boolean;
   removed: boolean;
+};
+
+export type ExportReport = {
+  schema_version: number;
+  list: string;
+  rows: number;
+  file: string | null;
+  size: number;
 };
 
 export type ExternalMigrationReport = {
@@ -437,6 +433,13 @@ export type PasswordCheck = {
   problems: string[];
 };
 
+export type PreferencesExport = {
+  schema_version: number;
+  account: string;
+  values: number;
+  file: string | null;
+};
+
 export type RestoreReport = {
   schema_version: number;
   name: string;
@@ -452,6 +455,7 @@ export type RestoreReport = {
   external: boolean;
   external_database: string | null;
   external_tables: string[];
+  external_missing: boolean;
 };
 
 export type RestoreState = {
@@ -605,6 +609,7 @@ export type SettingsDefinition = {
 export type SettingsExport = {
   schema_version: number;
   file: string;
+  name: string;
   values: number;
   written: boolean;
   waiting: boolean;
@@ -657,6 +662,7 @@ export type SetupPreview = {
   schema_version: number;
   backup: string;
   signed_by: string | null;
+  internal_only: boolean;
 };
 
 export type SignInStep = {
@@ -725,6 +731,24 @@ export type StatusReport = {
     reachable: boolean | null;
     seconds: number | null;
     migrations: "current" | "outdated" | "too_new" | null;
+  }[];
+  system: {
+    architecture: string;
+    cores: number;
+    cpu_quota: string | null;
+    memory_limit: number | null;
+    python: string;
+    django: string;
+    granian: string;
+    base_image: string;
+  } | null;
+  tools: {
+    name: string;
+    path: string;
+    state: "ok" | "missing" | "failed" | "unfit";
+    version: string | null;
+    sha256: string | null;
+    capabilities: string[];
   }[];
 };
 
@@ -910,12 +934,6 @@ export const dirUserInput = z.object({
 });
 export type DirUserInput = z.infer<typeof dirUserInput>;
 
-export const dumpInput = z.object({
-  reference: z.boolean().optional(),
-  dry_run: z.boolean().optional(),
-});
-export type DumpInput = z.infer<typeof dumpInput>;
-
 export const editPasswordInput = z.object({
   user: z.string().optional(),
   password: z.string().min(1),
@@ -950,12 +968,84 @@ export const eventsInput = z.object({
 });
 export type EventsInput = z.infer<typeof eventsInput>;
 
+export const exportAuditInput = z.object({
+  command: z.string().optional(),
+  user: z.string().optional(),
+  via: z.enum(["cli", "web", "api", "mcp", "schedule"]).optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportAuditInput = z.infer<typeof exportAuditInput>;
+
+export const exportBackupInput = z.object({
+  reverse: z.boolean().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportBackupInput = z.infer<typeof exportBackupInput>;
+
+export const exportChecksumRunInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type ExportChecksumRunInput = z.infer<typeof exportChecksumRunInput>;
+
+export const exportExclusionInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type ExportExclusionInput = z.infer<typeof exportExclusionInput>;
+
+export const exportFileInput = z.object({
+  path: z.string(),
+  sort: z.enum(["name", "date", "size"]).optional(),
+  reverse: z.boolean().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportFileInput = z.infer<typeof exportFileInput>;
+
+export const exportJobInput = z.object({
+  status: z.enum(["queued", "running", "interrupted", "stopped", "failed", "finished"]).optional(),
+  schedule: z.string().optional(),
+  reverse: z.boolean().optional(),
+  ended_after: z.string().optional(),
+  ended_before: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportJobInput = z.infer<typeof exportJobInput>;
+
+export const exportMetricInput = z.object({
+  name: z.enum(["request", "sqlite_wait", "web_vital"]).optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportMetricInput = z.infer<typeof exportMetricInput>;
+
+export const exportPreferenceInput = z.object({
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportPreferenceInput = z.infer<typeof exportPreferenceInput>;
+
+export const exportScheduleInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type ExportScheduleInput = z.infer<typeof exportScheduleInput>;
+
 export const exportSettingInput = z.object({
   scope: z.enum(["system", "role", "user"]).optional(),
   name: z.string().optional(),
   dry_run: z.boolean().optional(),
 });
 export type ExportSettingInput = z.infer<typeof exportSettingInput>;
+
+export const exportUserInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type ExportUserInput = z.infer<typeof exportUserInput>;
+
+export const importPreferenceInput = z.object({
+  name: z.string(),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type ImportPreferenceInput = z.infer<typeof importPreferenceInput>;
 
 export const importSettingInput = z.object({
   name: z.string(),
@@ -1092,6 +1182,7 @@ export const setupRestoreInput = z.object({
   backup: z.string().optional(),
   upload: z.string().optional(),
   signed_by: z.string().optional(),
+  internal_only: z.boolean().optional(),
 });
 export type SetupRestoreInput = z.infer<typeof setupRestoreInput>;
 
@@ -1301,14 +1392,6 @@ export function dirUser(
   return api.call("GET", "/api/v1/dir/user", input, options);
 }
 
-/** write the databases as CSV (`dump`) */
-export function dump(
-  input: DumpInput = {},
-  options?: CallOptions,
-): Promise<DumpReport | JobQueued> {
-  return api.call("POST", "/api/v1/dump", input, options);
-}
-
 /** change a password (`edit password`) */
 export function editPassword(
   input: EditPasswordInput,
@@ -1349,7 +1432,79 @@ export function events(
   return api.call("GET", "/api/v1/events", input, options);
 }
 
-/** write the settings as an XML document (`export setting`) */
+/** export the audit log as CSV (`export audit`) */
+export function exportAudit(
+  input: ExportAuditInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/audit", input, options);
+}
+
+/** export the backups as CSV (`export backup`) */
+export function exportBackup(
+  input: ExportBackupInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/backup", input, options);
+}
+
+/** export the kept checksum runs as CSV (`export checksum-run`) */
+export function exportChecksumRun(
+  input: ExportChecksumRunInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/checksum-run", input, options);
+}
+
+/** export the exclusions as CSV (`export exclusion`) */
+export function exportExclusion(
+  input: ExportExclusionInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/exclusion", input, options);
+}
+
+/** export the files of a folder as CSV (`export file`) */
+export function exportFile(
+  input: ExportFileInput,
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/file", input, options);
+}
+
+/** export the jobs as CSV (`export job`) */
+export function exportJob(
+  input: ExportJobInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/job", input, options);
+}
+
+/** export the counted series of /metrics as CSV (`export metric`) */
+export function exportMetric(
+  input: ExportMetricInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/metric", input, options);
+}
+
+/** export the preferences of an account (`export preference`) */
+export function exportPreference(
+  input: ExportPreferenceInput = {},
+  options?: CallOptions,
+): Promise<PreferencesExport> {
+  return api.call("POST", "/api/v1/export/preference", input, options);
+}
+
+/** export the schedules as CSV (`export schedule`) */
+export function exportSchedule(
+  input: ExportScheduleInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/schedule", input, options);
+}
+
+/** write the settings as a JSON document (`export setting`) */
 export function exportSetting(
   input: ExportSettingInput = {},
   options?: CallOptions,
@@ -1357,12 +1512,28 @@ export function exportSetting(
   return api.call("POST", "/api/v1/export/setting", input, options);
 }
 
+/** export the accounts as CSV (`export user`) */
+export function exportUser(
+  input: ExportUserInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/user", input, options);
+}
+
 /** check whether the program is healthy (`health`) */
 export function health(options?: CallOptions): Promise<HealthReport> {
   return api.call("GET", "/api/v1/health", {}, options);
 }
 
-/** take over the settings of an XML document (`import setting`) */
+/** take over the preferences of a JSON document (`import preference`) */
+export function importPreference(
+  input: ImportPreferenceInput,
+  options?: CallOptions,
+): Promise<SettingsImport> {
+  return api.call("POST", "/api/v1/import/preference", input, options);
+}
+
+/** take over the settings of a JSON document (`import setting`) */
 export function importSetting(
   input: ImportSettingInput,
   options?: CallOptions,
@@ -1860,16 +2031,6 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
-  dump: {
-    command: "dump",
-    level: "admin",
-    confirm: false,
-    reauthenticate: false,
-    versioned: false,
-    queued: true,
-    schedulable: true,
-    options: [{ name: "--reference", choices: [] }],
-  },
   editPassword: {
     command: "edit password",
     level: "read",
@@ -1900,6 +2061,96 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--code", choices: [] }],
   },
+  exportAudit: {
+    command: "export audit",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--command", choices: [] }, { name: "--user", choices: [] }, { name: "--via", choices: ["cli", "web", "api", "mcp", "schedule"] }],
+  },
+  exportBackup: {
+    command: "export backup",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--reverse", choices: [] }],
+  },
+  exportChecksumRun: {
+    command: "export checksum-run",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
+  exportExclusion: {
+    command: "export exclusion",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
+  exportFile: {
+    command: "export file",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--sort", choices: ["name", "date", "size"] }, { name: "--reverse", choices: [] }],
+  },
+  exportJob: {
+    command: "export job",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--status", choices: ["queued", "running", "interrupted", "stopped", "failed", "finished"] }, { name: "--schedule", choices: [] }, { name: "--reverse", choices: [] }, { name: "--ended-after", choices: [] }, { name: "--ended-before", choices: [] }],
+  },
+  exportMetric: {
+    command: "export metric",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--name", choices: ["request", "sqlite_wait", "web_vital"] }],
+  },
+  exportPreference: {
+    command: "export preference",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
+  },
+  exportSchedule: {
+    command: "export schedule",
+    level: "read",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
   exportSetting: {
     command: "export setting",
     level: "admin",
@@ -1910,6 +2161,16 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--scope", choices: ["system", "role", "user"] }, { name: "--name", choices: [] }],
   },
+  exportUser: {
+    command: "export user",
+    level: "admin",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
   health: {
     command: "health",
     level: "read",
@@ -1919,6 +2180,16 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [],
+  },
+  importPreference: {
+    command: "import preference",
+    level: "read",
+    confirm: true,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
   },
   importSetting: {
     command: "import setting",

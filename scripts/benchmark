@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Measures a job with each executor (DAT-11): time and peak memory, as a table.
 
-    scripts/dev scripts/benchmark --files 2000 --size 200000 -- run checksum {folder} --yes
+    scripts/dev scripts/benchmark --files 2000 --size 200000 -- run <task> {folder} --yes
     scripts/dev scripts/benchmark --executors thread,process --repeat 3 \
-        -- run checksum {folder} --yes
+        -- run <task> {folder} --yes
 
 For every executor the script fills a fresh folder below /data with generated files ({folder} in
 the command), runs the program as `python3 -m app` with JOBS_EXECUTOR set, and measures the wall

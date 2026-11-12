@@ -8,7 +8,7 @@ from dataclasses import replace
 from app.kernel.errors import AppError, DomainError, new_error_id
 from app.kernel.events import Event
 from app.modules.jobs.application.ports.job_store import JobStore
-from app.modules.jobs.application.ports.task import JobEnding, Task
+from app.modules.jobs.application.ports.task import JobEnding, JobStart, Task
 from app.modules.jobs.application.runner import JobRunner, plain, preview
 from app.modules.jobs.domain.job import EndedRun, JobNotFoundError, JobReport, JobState
 
@@ -59,6 +59,7 @@ class RunItems:
         store: The job table.
         runner: Processes the items.
         endings: What a task does once every item of a job is through, by the task's name.
+        starts: What must hold before a job of a task starts, by the task's name.
     """
 
     def __init__(
@@ -67,11 +68,13 @@ class RunItems:
         store: JobStore,
         runner: JobRunner,
         endings: Mapping[str, JobEnding] | None = None,
+        starts: Mapping[str, JobStart] | None = None,
     ) -> None:
         self._tasks = tasks
         self._store = store
         self._runner = runner
         self._endings = endings or {}
+        self._starts = starts or {}
 
     def __call__(self, job: int) -> JobReport:
         """Lists the job's items if it has not got them all yet, then processes the pending ones.
@@ -86,6 +89,7 @@ class RunItems:
             JobNotFoundError: There is no such job.
             DomainError: The program has no task of this name any more.
             BlockedError: A restore runs.
+            AppError: What the task's start needs does not hold, such as its external program.
         """
         summary = self._store.summary(job)
         if summary is None:
@@ -93,6 +97,8 @@ class RunItems:
         task = self._tasks.get(summary.task or "")
         if task is None:
             raise DomainError("job_task_unknown", job=job, task=summary.task or summary.command)
+        if task.name in self._starts:
+            self._starts[task.name]()
         others = tuple(number for number in interrupted(self._store, task.name) if number != job)
         with self._store.share_data():
             logger.info(Event.JOB_STARTED, extra={"job": job, "task": task.name})

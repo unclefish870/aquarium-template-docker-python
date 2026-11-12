@@ -1,0 +1,76 @@
+// The arrangeable dashboard on the tokens of ui.json (block dashboard): GridStack's own stylesheet places the frames,
+// this one draws them. A tile is a card filling its frame; the handle shows that it can be grabbed, the corner that
+// it can be resized. The tile picked up, by keyboard or pointer, is marked by a dashed outline and lifted, not by
+// colour alone (UI-14); the place a dragged tile will land shows as a dashed frame. A narrow screen shows no handles.
+
+@use "pkg:gridstack/dist/gridstack";
+
+.dashboard-grid {
+  .grid-stack-item-content {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .card-header {
+    gap: calc(var(--space) / 2);
+  }
+
+  .card-body {
+    flex: 1 1 auto;
+    overflow: auto;
+  }
+
+  .dashboard-handle {
+    color: var(--color-muted);
+    cursor: grab;
+
+    // The browser must not scroll the page while a finger drags the handle.
+    touch-action: none;
+  }
+
+  .dashboard-picked,
+  .ui-draggable-dragging > .grid-stack-item-content,
+  .ui-resizable-resizing > .grid-stack-item-content {
+    outline: var(--outline) dashed var(--color-focus);
+    outline-offset: calc(-1 * var(--outline));
+    box-shadow: var(--shadow-lg);
+  }
+
+  .dashboard-picked .dashboard-handle {
+    color: var(--color-focus);
+  }
+
+  .ui-draggable-dragging .dashboard-handle {
+    cursor: grabbing;
+  }
+
+  .grid-stack-placeholder > .placeholder-content {
+    background: transparent;
+    border: var(--outline) dashed var(--color-border);
+    border-radius: var(--radius);
+  }
+
+  // The corner that resizes: a mark drawn with the borders, in the colour of muted text.
+  .grid-stack-item > .ui-resizable-se {
+    right: var(--space);
+    bottom: var(--space);
+    width: var(--space);
+    height: var(--space);
+    cursor: se-resize;
+    border-right: var(--outline) solid var(--color-muted);
+    border-bottom: var(--outline) solid var(--color-muted);
+    background: none;
+    transform: none;
+  }
+
+  &.dashboard-narrow .dashboard-handle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-grid .grid-stack-item {
+    transition: none;
+  }
+}

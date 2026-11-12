@@ -25,9 +25,11 @@ dependencies = [
     "granian==2.8.5",
     "mcp==2.3.0",
     "pathvalidate==3.3.1",
+    "prompt-toolkit==3.0.53",
     "psutil==7.2.2",
     "psycopg==3.3.7",
     "pyyaml==6.0.3",
+    "rich==15.0.0",
     "segno==1.6.6",
     "sqlalchemy==2.1.8",
     "stamina==26.1.0",
@@ -44,6 +46,7 @@ Repository = "https://github.com/unclefish870/aquarium-template-docker-python"
 [dependency-groups]
 dev = [
     "certifi==2026.10.19",
+    "deptry==0.25.1",
     "django-stubs==6.1.2",
     "git-cliff==2.14.2",
     "hypothesis==6.170.2",
@@ -52,13 +55,20 @@ dev = [
     "mutmut==3.8.0",
     "mypy==2.4.0",
     "packaging==26.3",
+    "pillow==13.0.0",
     "pip-audit==2.10.1",
     "playwright==1.64.0",
     "pre-commit==4.7.0",
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
+    "pytest-randomly==5.0.0",
+    "pytest-socket==0.8.1",
+    "pytest-timeout==2.4.0",
+    "pytest-xdist==3.8.0",
     "ruff==0.17.1",
     "skills-ref==0.1.1",
+    "typos==1.51.1",
+    "vulture==2.16",
 ]
 
 # Python packages come from PyPI only, through uv.lock (CTR-05): resolved for Linux on the architectures of
@@ -149,17 +159,113 @@ mypy_path = "src:scripts:tests"
 files = ["src", "scripts", "tests"]
 warn_unreachable = true
 
+# Declared and used packages agree (deptry, QUA-14): what `src/` and `scripts/` import is a dependency, and every
+# dependency is imported. An exception names its reason here.
+[tool.deptry]
+known_first_party = ["app"]
+
+[tool.deptry.per_rule_ignores]
+# Used without an import: Granian is started as a program (UI-02), SQLAlchemy loads psycopg by the name in the
+# database address (DAT-13), `zoneinfo` reads tzdata, and the MCP SDK waits for the MCP server (UI-01).
+DEP002 = ["granian", "mcp", "psycopg", "tzdata"]
+# Scripts of the dev container: the app icons are drawn with the browser, the toolchain update reads certifi's version.
+DEP004 = ["certifi", "playwright"]
+
+# Unused code (vulture, QUA-14) in `src/` and `scripts/`; the tests do not count as a use. Code that is used without
+# being named in the code is listed here with the reason, never a name that only waits for a use (PRI-11).
+[tool.vulture]
+paths = ["src", "scripts"]
+min_confidence = 60
+# Django and Alembic load these files by their place and read them by fixed names.
+exclude = ["*/apps.py", "*/migrations/*"]
+ignore_names = [
+    # Django: named as a text in its settings, or looked up by a fixed name
+    "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "SharedCache",
+    "allow_relation", "db_for_read", "db_for_write", "process_exception", "process_view", "csrf_failure",
+    "handler400", "handler403", "handler404", "handler500", "page_values", "urlpatterns",
+    "has_key", "touch", "cache_key_prefix", "session_data", "transaction_mode", "_csp_config",
+    "supports_async_task", "supports_defer", "supports_get_result", "supports_priority",
+    # Django models: the classes are found through the app registry, the options of `Meta` by name
+    "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
+    "TwoFactor",  # aquarium:block two-factor
+    # logging, from the log configuration; the handler of Python's HTTP server; the thread pool's hook
+    "LeaveOutRespawnWarning", "LogfmtFormatter", "SharedFileHandler", "log_message", "prepare_context",
+    # prompt_toolkit calls the completer and the lexer
+    "complete_event", "get_completions", "lex_document",
+    # a protocol's call signature
+    "__call__",
+    # fields that leave through the serializers of the API, the settings and the CLI, and columns only SQL reads
+    "background", "copyright", "cpu_quota", "extension", "foreground", "joined", "license", "media_type",
+    "open_world", "output_dropped", "output_removed", "reported_job", "stylesheet", "upcoming",
+    "dashboard",  # aquarium:block dashboard
+    "sounds", "speech",  # aquarium:block feedback
+    # members of an enumeration that arrive as stored or sent values
+    "DARK", "MCP", "PENDING",
+    # read by the structural tests: the data map's comparisons, the keys only the YAML file sets
+    "backup_mismatches", "external_mismatches", "folder_mismatches", "known_files", "table_mismatches",
+    "yaml_only_keys",
+    # offered to the program's own modules, which the base does not use itself: tasks queued for an account, the
+    # shipped documents (DAT-03), the reader of a foreign database
+    "on_behalf", "reference_documents",
+    "SqlForeignCatalog",  # aquarium:block example-db
+]
+
+# Spelling (typos, QUA-14) in every text file Git knows. German texts, files of others and lock files are left out;
+# a word that is right although the tool knows it as a mistake is added below.
+[tool.typos.files]
+extend-exclude = [
+    "config/frontend/i18n/de.json",
+    "docs/reference/",
+    "frontend/package-lock.json",
+    "src/app/entrypoints/web/static/vendor/",
+    "uv.lock",
+]
+
+[tool.typos.default.extend-identifiers]
+PNGs = "PNGs"
+
+[tool.typos.default.extend-words]
+# names
+certifi = "certifi"
+spawnve = "spawnve"
+spezial = "spezial"
+# German words in the tests of German texts
+ende = "ende"
+ist = "ist"
+offen = "offen"
+programm = "programm"
+sie = "sie"
+# wrong on purpose: input of tests
+abd = "abd"
+evnts = "evnts"
+gti = "gti"
+levl = "levl"
+warnig = "warnig"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "scripts", "tests"]
 # importlib: test files in different folders may share a name; fakes are imported as `fakes.<name>`.
-addopts = ["--strict-markers", "--strict-config", "-ra", "--import-mode=importlib"]
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "-ra",
+    "--import-mode=importlib",
+    "--disable-socket",
+    "--allow-unix-socket",
+    "--allow-hosts=127.0.0.1,::1",
+]
 xfail_strict = true
 # A connection or file left open fails the test that the garbage collector catches it in, so that
 # none comes back unnoticed; Python reports it from `__del__`, which pytest passes on as an
 # unraisable exception.
 filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
-markers = ["ac(id): acceptance criterion ID the test proves (QUA-10)"]
+markers = [
+    "ac(id): acceptance criterion ID the test proves (QUA-10)",
+    "serial: needs the machine for itself, such as a browser, a build of the interface or web workers under load; the gates run these one at a time after the parallel run (QUA-14)",
+]
+# No test hangs for good, and none reaches another computer: only this one, where the tests start their own servers.
+timeout = 300
 
 [tool.coverage.run]
 source = ["app"]
@@ -243,7 +349,7 @@ modules = [
     "app.modules.jobs",
     "app.modules.schedules",
     "app.modules.transfer",
-    "app.modules.protection",  # aquarium:block data-protection
+    "app.modules.protection",
     "app.modules.example",  # aquarium:block example
 ]
 
@@ -256,3 +362,5 @@ only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/module
 # .git/, so that the copy counts as the dev checkout and the program skips the mount check of /data (CTR-13).
 also_copy = ["config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/package-lock.json", ".git/"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
+# Every mutant meets the tests in the same order, so that two runs give the same score.
+pytest_add_cli_args = ["-p", "no:randomly"]

@@ -54,8 +54,10 @@ allowed folders, is no program error: its message explains what to change, witho
 | `settings_migrated` | info | the start check gave stored values of a renamed setting its new key `renamed_to` |
 | `settings_changed` | info | `set` stored or reset a value |
 | `settings_key_ignored` | warning | the start check found a stored setting it ignores, because it is unknown, not stored in that scope, or invalid; `scope` and `subject` say whose it is |
-| `settings_exported` | info | `export setting` wrote `values` values in effect to `file` |
-| `settings_imported` | info | `import setting` took over `values` values from `file`; `skipped` were left out |
+| `settings_exported` | info | `export setting` wrote `values` values in effect to `file` in /data/exports |
+| `settings_imported` | info | `import setting` or `import preference` took over `values` values from `file`; `skipped` were left out |
+| `settings_received` | info | an uploaded settings document was stored in /data/exports as `file` |
+| `preferences_exported` | info | `export preference` wrote the `values` preferences of the account `user` to `file`, to download |
 | `data_volume_set_up` | info | the empty data volume was marked as this program's (`folder`) |
 | `data_volume_folder_created` | info | a folder of the data volume was created with its marker (`folder`) |
 | `data_volume_accepted` | warning | another data volume than the config volume belonged to was taken because `ACCEPT_NEW_DATA_VOLUME` is set |
@@ -73,16 +75,15 @@ allowed folders, is no program error: its message explains what to change, witho
 | `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the account sets it up again: `user` | <!-- aquarium:block two-factor --> |
 | `recovery_code_used` | info | an account signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
 | `shipped_loaded` | info | the catalog or the texts changed and were loaded into the core database: `loaded` | |
-| `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `dumps`, `leftovers` (temporary files of killed processes), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions` | |
+| `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `leftovers` (temporary files of killed processes on `/config`), `part_files` (part files of interrupted writes on `/data` and in the external folders, a day old), `uploads` (unfinished uploads), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions`, and of the waiting backups and exports it `delivered` | |
 | `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
 | `upkeep_failed` | warning | the regular upkeep of the databases failed; the worker process tries again later: `detail` | |
 | `executor_failed` | error | a round of the job executor failed, for example on a database that stayed locked; the next round tries again, with the traceback under the error ID | |
 | `metrics_failed` | warning | a process could not write its counters for `/metrics`; the counts of those seconds are lost: `detail` | |
 | `call_counts_failed` | warning | a process could not write the counts of the API calls into the core database; it tries again in five seconds, and the counts stay in the shared cache meanwhile: `detail` | |
 | `cache_failed` | warning | the cache the processes share in `/tmp` could not be read or written, once per process; it answers as an empty one until it works again, so sessions are read from the database and the API calls are counted in the core database instead: `file`, `detail` | |
-| `dump_written` | info | `dump` wrote CSV files: `folder`, `tables`, `rows` | |
-| `reference_built` | info | the reference database was built from its seeds: `rows` | <!-- aquarium:block reference-db --> |
-| `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `dump --reference` saves the changes | <!-- aquarium:block reference-db --> |
+| `reference_built` | info | the reference database was built from its seeds: `rows` | |
+| `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `scripts/reference.py dump` saves the changes | |
 | `job_queued` | info | a long-running command became a job in the queue, or `resume job`/`retry job` put one back: `job`, `command`, `way` or `resumed`, `retried` | |
 | `job_merged` | info | an identical job of the same account, the terminal or the schedules was still waiting; the call got that job instead of a new one: `job`, `command`, `way` | |
 | `job_requeued` | info | the worker process put an interrupted job of a repeatable command back into the queue at its start: `job`, `command` | |
@@ -92,7 +93,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `job_end_not_recorded` | warning | a finished job's task could not record its end (`task`, `error`), for example its database was away; the job stays finished; unexpected errors at level error with `error_id` | |
 | `job_stop_requested` | info | `stop job` asked a job to stop | |
 | `job_time_limit` | warning | a job ran longer than the time limit of its command and is stopped: `job`, `seconds` | |
-| `job_retry` | warning | a job failed with exit code 4 and is tried again after a pause: `job`, `command`, `attempt`, `seconds`, `error`, `error_id` | |
+| `job_retry` | warning | a job failed with exit code 4 for a reason a later attempt may pass and is tried again after a pause: `job`, `command`, `attempt`, `seconds`, `error`, `error_id` | |
 | `schedule_changed` | info | a schedule was made, changed or deleted (`new`, `edit`, `del`): `schedule`, `change` | |
 | `schedule_queued` | info | the clock queued a run of a due schedule, or `run schedule` one now: `schedule`, `job`, `manual` | |
 | `schedule_skipped` | warning | a schedule was due while its last run still waited or ran; this time is skipped: `schedule`, `job` | |
@@ -101,10 +102,14 @@ allowed folders, is no program error: its message explains what to change, witho
 | `job_interrupted` | info | the shutdown ended a job, or a worker process that started after a crash ended one its predecessor left (`exit_code` empty); it counts as interrupted: `job`, `exit_code` | |
 | `job_process_failed` | error | a job process ended without finishing or stopping its job, for example after a crash: `job`, `exit_code`, `reason` | |
 | `job_output_failed` | warning | the output of a job could not be kept, for example while the database stayed locked; the container's log still has it, the job runs on: `job`, `detail` | |
-| `job_undone` | info | `undo job` brought back the files of a job: `restored`, `removed` | <!-- aquarium:block data-protection --> |
-| `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | <!-- aquarium:block tool-adapter --> |
+| `job_undone` | info | `undo job` brought back the files of a job: `restored`, `removed` | |
+| `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | |
+| `tools_recorded` | info | the start found other tools or another system than the last one and replaced the tool directory: `tools` (how many) | |
+| `tool_unusable` | warning | the start that replaced the tool directory found an external program it cannot use; jobs that need it do not start: `tool`, `path`, `state` (`missing`, `failed`: it did not answer as expected, `unfit`: its version does not fit) | |
+| `tools_not_recorded` | warning | the tool directory could not be written, for example because `/config/program.tinydb` is damaged; `status` shows the last record: `error` | |
 | `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed`, `waiting` (it waits on `/config` for `/data`) | |
 | `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | |
+| `backup_dropped` | warning | a backup that waited on `/config` for `/data` was removed, because more than `backup.keep` waited and it was the oldest: `backup`, `keep` | |
 | `backup_restored` | info | a backup was restored: `backup`, `files`, `safety_backup` | |
 | `backup_other_key` | warning | a restored backup was signed by another key than this installation's (`backup.signature: soft`): `backup`, `fingerprint`; expected after setting up anew, otherwise a sign that someone changed it | |
 | `outbox_waiting` | warning | a backup or export made on `/config` could not be delivered to `/data` yet, for example while a NAS share is away; the worker tries again in its clean-up round: `kind`, `file`, `detail` | |
@@ -114,7 +119,8 @@ allowed folders, is no program error: its message explains what to change, witho
 | `upload_failed` | warning | the purpose refused a complete upload, for example a file that is no backup; the file is removed: `upload`, `purpose`, `error` | |
 | `upload_cancelled` | info | an upload was cancelled in the browser, or the clean-up removed one that got no piece for `transfer.unfinished_hours`: `upload`, `purpose`, `reason` | |
 | `download_started` | info | a download began (`transfer`), also a continued one: `purpose`, `file`, `start`, `size`, `user` | |
-| `notification_failed` | warning | a notification could not be sent: `title` | <!-- aquarium:block notifications --> |
+| `list_exported` | info | `export <object>` wrote a list as a CSV file to download: `list`, `rows`, `file`, `user` (empty in the terminal) | |
+| `notification_failed` | warning | a notification could not be sent: `title` | |
 | `password_changed` | info | the password of the account `user` was set, wherever it was set; `signed_out` other sessions of the account ended | |
 | `web_started` | info | `serve` answers on `port`; `cores` and `quota` as measured, `workers` started by the rule 2 to 4, `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
 | `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
@@ -130,15 +136,16 @@ allowed folders, is no program error: its message explains what to change, witho
 | `login_failed` | warning | a wrong password, user name, one-time code or second factor: `client`, `form` (`login`, `setup`, `confirmation`, `second_factor`, `two_factor_setup`); every failure doubles the wait before the next attempt | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
 | `account_created` | info | an account was created, on the setup page or with `new user`: `user`, `staff` | |
+| `retry_scheduled` | info | a call to the outside failed for a moment and is tried again: the working data on a share, the external database, a notification or an external program; with `call`, `attempt`, `seconds` (the pause) and `cause` (the kind of error). Whoever gives up logs its own warning or error | |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
 ## Jobs
 
-Every long-running command is a job in one queue in the core database: `backup`, `verify`, `restore`, `dump`,
-`undo job` and batch work started with `run <task>`. The worker process of `serve` runs each job in a process of its
+Every long-running command is a job in one queue in the core database: `backup`, `verify`, `restore`,
+`export <object>`, `undo job` and batch work started with `run <task>`. The worker process of `serve` runs each job in a process of its
 own; a job that runs longer than the time limit of its command is stopped and says so. How many run at a time is no
 setting: a job starts when the cores, the memory and the CPU and I/O pressure of the container leave room for what
-earlier runs of its command needed; with nothing running the next job always starts. `restore` and `dump` run alone.
+earlier runs of its command needed; with nothing running the next job always starts. `restore` runs alone.
 The slots are shared fairly: interactive work before schedules, then the account with the fewest running jobs, taking
 turns; one account alone gets every slot. In the memory emergency mode new jobs start one at a time, at its last stage
 not at all. An identical job of the same account that still waits takes a second call instead of a new job. `backup`
@@ -158,7 +165,7 @@ throughput. `stop job <id>` lets it finish the items it is
 working on and save its state, and takes a waiting job out of the queue; `resume job <id>` puts it back,
 `retry job <id>` also repeats the failed items. At `docker stop` every running job gets `jobs.shutdown_grace` seconds
 to end, then it is killed; it counts as `interrupted`, and a job of a command that may run again (`backup`, `verify`,
-`dump`, `undo job`, `run <task>`) is queued again at the next start. A job whose process ended otherwise, for example
+`export <object>`, `undo job`, `run <task>`) is queued again at the next start. A job whose process ended otherwise, for example
 after a crash, also shows as `interrupted`; `run` of the same task names it. `dir job` lists the jobs, `type job <id>`
 shows one with its failed items or its error. A job with failed items ends with the exit code of its worst failure
 (`1` before `4` before `5`), a stopped one with `130`. `compose.yaml` gives a stopping container 60 seconds.
@@ -192,11 +199,18 @@ config volume belongs to (`data_volume_changed`). After a deliberate move to a n
 `ACCEPT_NEW_DATA_VOLUME=true`; the program then takes it (`data_volume_accepted`). A new installation on the same data volume
 finds the backups there (docs/backup.md).
 
+The image runs as user `10001` in group `0`, and with any other user ID as well (`--user`); no entry point changes
+owners as root. Named volumes need nothing: their folders belong to group `0`, and the program creates everything
+group-writable. On folders of the host (bind mounts), the user the container runs as must own them, or its group
+must: on Unraid, whose shares belong to `nobody:users`, set "Extra Parameters" to `--user 99:100`.
+
 A backup is made whole on `/config` first, in `/config/outbox/`, and only then copied to `/data/backups` and read back;
 the newest one stays on `/config` as a local copy (docs/data.md). So `/config` needs room for the data about three
 times over: the snapshot, the new archive and the local copy, less after compression. A backup checks the free space
 first and stops with `config_volume_full` before it copies anything. While `/data` cannot be reached, a backup waits in
-the outbox (`outbox_waiting`) and the worker delivers it as soon as `/data` is back.
+the outbox (`outbox_waiting`) and the worker delivers it as soon as `/data` is back. At most `backup.keep` backups
+wait there: a further one removes the oldest waiting one (`backup_dropped`), so plan room for that many archives if
+`/data` may stay away for long.
 
 <!-- aquarium:begin block external-db -->
 ## External database
@@ -258,6 +272,11 @@ the web workers now and by the cores (2 to 4), the threads per worker at most an
 use against the limit with its pressure, and the stage of the memory emergency mode. Without `serve` it shows what
 the cores allow. `status --json` and `GET /api/v1/status` give the same, with the web server under `server`.
 
+Before the web server it shows what the last start recorded (`docs/data.md`, Documents): the versions of Django and
+Granian and the base image of the program's image, then every external program with its version, its path and whether
+it is ready, missing, did not answer as expected or does not fit. A program that is not ready stops only the jobs that
+need it; the start that found it logs `tool_unusable`. `status --json` has the record under `system` and `tools`.
+
 ## Measurements
 
 `/metrics` shows the program's measurements as plain text, in the format Prometheus reads, for administrators only:
@@ -313,8 +332,8 @@ it, because a container with this setting does not start on older kernels (some 
 on Unraid under "Extra Parameters" `--sysctl net.ipv4.tcp_migrate_req=1`. The event `web_started` tells whether it is on
 (`tcp_migrate_req`).
 
-Every page needs a login; `/health` (for proxies), `/llms.txt` (for AI agents), the program's icon `/icon.svg` and
-the app's service worker `/app/sw.js` do not, nor, with an installable app, its manifest and icons: they hold nothing
+Every page needs a login; `/health` (for proxies), `/llms.txt` (for AI agents), the program's icon `/icon.svg` (and
+`/icon-alert.svg`, the same with a red dot) and the app's service worker `/app/sw.js` do not, nor, with an installable app, its manifest and icons: they hold nothing
 but the program's name and look. After the sign-in the
 browser goes back to the page it asked for, otherwise into the app. Wrong passwords make the next attempt wait longer
 each time, up to a minute, and the page counts the wait down; nobody is locked out. The first login is set up as
@@ -329,11 +348,9 @@ with an unknown name is refused (`request_rejected`). The app's first page, **St
 (cores, web workers and threads, memory, the stage of the emergency mode, the free space of the volumes), the running,
 waiting and interrupted jobs, the last backup and where it went, and the recent warnings and errors with their error
 IDs.
-<!-- aquarium:begin block charts -->
 Below, charts show the last 24 hours: memory with the stages of the emergency mode, jobs and requests, minute by
 minute as the worker process measured them while `serve` ran (gaps where it did not), and the jobs that ended per hour
 by outcome; a bar leads to those jobs. Each chart shows its data as a table on request.
-<!-- aquarium:end block charts -->
 The pages **Jobs**, **Schedules** and **Backups** (administrators) do what `dir job`, `stop job`, `resume job`, `retry
 job`, the schedule commands, `backup`, `verify` and `restore` do; a restore shows what it would replace first. A job's
 page shows what its process wrote, while it runs too; only the job's account and administrators see that output, which

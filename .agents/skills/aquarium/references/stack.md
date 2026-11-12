@@ -31,9 +31,10 @@ case.
 ## STK-02 The purpose table
 
 **Rule.** Every tool of the package has one row: purpose, tool, rule of use (when it is used), not for (when it is
-explicitly not used), and kind: **base** (always present, never pruned) or a **building block** (shipped and tested,
-removed when the program does not use it; BLK-02, STK-03). Every tool has tests, and every tool of the interface with
-a visible part a section in the workbench (UI-12).
+explicitly not used), and kind: **base** (always present, never asked for, never pruned) or a **building block**
+(shipped and tested, removed when the program does not use it; STK-03). A building block is either asked for in every
+planning or kept by need of the interface concept; BLK-02 names the kind of each. Every tool has tests, and every tool
+of the interface with a visible part a section in the workbench (UI-12).
 
 **Operation and backend**
 
@@ -52,24 +53,28 @@ a visible part a section in the workbench (UI-12).
 | Live updates | polling with `after` and ETag/304 through Pinia Colada (UI-02, UI-08) | no Server-Sent Events, no WebSockets | base |
 | AI agents | MCP from the catalog (MCP-01) | never password or two-factor commands | base |
 | Background work | own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) as the API in program code | fair slots by the container's offer, retries, time limit; no setting for how many | base |
-| Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | building block `parallel` |
+| Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | base |
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
 | Job load | `psutil` in the adapter of the job processes, imported only by the worker that measures | share of a core and memory per job | base |
 | Internal data | SQLite (`core.sqlite` for the frame, `program.sqlite` for the modules' own data, DAT-03) through Django's ORM, migrations per app (DAT-04, DAT-14) | the program's own information first in the database | base |
 | Other files on `/config` | `ConfigFiles` (`platform/config_files.py`), the one writer of `/config` (DAT-05, ARC-14) | atomic, relative paths, never through a symbolic link, free space checked | base |
 | Working files | the file arm (`platform/file_arm/`): fsspec for reading, listing, moving and removing, boltons' `AtomicSaver` for writing, pathvalidate for names (ARC-14) | `/data` and the external paths only through `FileArea`; the packages nowhere else | base |
 | External database | SQLAlchemy 2 (ORM for the own database, Core with reflection for a foreign one), Alembic, `psycopg` 3 on Debian's `libpq5` (DAT-13) | PostgreSQL; only in `platform/external_db/` and `adapters/sql_*.py`; silent without `DB_HOST` | building block `external-db` |
-| Retries on the way out | `stamina` (file arm, database arm) | growing waits with a limit, then an error after ARC-09 | base |
+| Retries on the way out | `stamina` (file arm, database arm, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
+| External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
+| Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
+| Protection of changed data | the module `protection`: copies of the originals, the undo log, `undo job` (DAT-12) | the safeguard per operation is the user's choice | base |
 | Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
 | Caches | Django's cache framework: `LocMemCache` per process, a SQLite file in `/tmp` per container, JSON files in `/config/cache` (DAT-18) | copies only, never pickled; kept current by versions | base |
-| Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | building block `tinydb` |
-| Reference data | reference database from CSV seeds (DAT-09) | – | building block `reference-db` |
+| Document-like program information | TinyDB (DAT-07) | one writing path under a file lock | base |
+| Reference data | reference database from CSV seeds (DAT-09) | – | base |
 | Configuration | files in JSON, YAML and XML, TOML for the build (FMT) | values may be loaded into the database at start | base |
 | Passwords | Django (scrypt), catalog commands with secret arguments (SEC-09) | never through MCP, only in a `POST` body | base |
 | Two-factor sign-in | TOTP of its own, QR code with `segno` (SEC-09) | the user decides in planning | building block `two-factor` |
 | Backup | `backup`, schedule as a preset entry (BAK) | internal data; working data only on request | base |
 | Measuring | `/metrics`, `dir metric`, the Core Web Vitals of the app with `web-vitals`, load test in the full gate | the browser reports fixed names only (LOG-13) | base |
-| Tests | pytest, Hypothesis, Vitest with MSW, Playwright, mutmut (QUA-09) | – | base |
+| Tests | pytest with `pytest-xdist`, `pytest-randomly`, `pytest-timeout` and `pytest-socket`, Hypothesis, Vitest with MSW, `@vitest/coverage-v8` and `fast-check`, Playwright with `axe-core` and a visual comparison with Pillow, mutmut and Stryker (QUA-09) | – | base |
+| Code checks | ruff, mypy, import-linter, deptry, vulture, typos; Biome, ESLint, stylelint, `vue-tsc`, type-coverage, knip, dependency-cruiser (QUA-14, QUA-16) | every finding is fixed; an exception names its reason | base |
 
 **Interface**
 
@@ -84,7 +89,7 @@ a visible part a section in the workbench (UI-12).
 | Layout | Tabler's vertical sidebar, header, page header and body and footer as the app's frame (`frontend/src/app/frame/`); every view starts with `PageHeader` | no other of Tabler's layouts | base |
 | Fonts | Geist and Geist Mono through `@fontsource-variable`, Latin only, built into the stylesheet | the template's default: the agent asks in the design phase (PLN-16), and another font replaces it self-hosted, with a free licence, only the needed character sets, named in the tokens and shown in the workbench; never a font service | base |
 | Components | BootstrapVueNext (UI-07); the template's own components on Tabler's parts, in the table below | own components only where neither has one | base |
-| Upload and download | the module `transfer` on the server: uploads in pieces after the tus protocol, downloads as streams with `Range`, each for a purpose a module registers (DAT-01); `tus-js-client` only in `frontend/src/transfer/upload.ts`, with `UploadZone` and `DownloadButton` | every file the browser sends or receives, also a small one; never `request.FILES`, `FileResponse` or `StreamingHttpResponse` outside `entrypoints/web/transfer.py` (structural tests) | base |
+| Upload and download | the module `transfer` on the server: uploads in pieces after the tus protocol, downloads as streams with `Range`, each for a purpose a module registers (DAT-01); `tus-js-client` only in `frontend/src/transfer/upload.ts`, with `UploadZone`, `DownloadButton` and `ExportButton` (every list as CSV, DAT-06) | every file the browser sends or receives, also a small one; never `request.FILES`, `FileResponse` or `StreamingHttpResponse` outside `entrypoints/web/transfer.py` (structural tests) | base |
 | Server state | Pinia Colada over the generated client (UI-08) | no hand-written `fetch`, no axios | base |
 | Forms | own `useForm` with Zod 4, schemas generated from the catalog (UI-08) | the server stays authoritative | base |
 | Data tables | TanStack Table | every interactive table; plain display stays `<table>` | base |
@@ -93,7 +98,7 @@ a visible part a section in the workbench (UI-12).
 | Behaviour | VueUse 14.2 `core`; `integrations` only for `useSortable` and what BootstrapVueNext needs (UI-09) | `useFetch`, `useAxios`, `useEventSource` never; `useStorage` only for device comfort | base |
 | Code and longer text | CodeMirror 6 in the own `CodeEditor` (JSON, YAML, Markdown, Python, SQL, TOML, Shell, each loaded on use), `DiffView` with `@codemirror/merge`, `WordDiff` with jsdiff | only for reading where a value is code (arguments, answers, configuration) or for a value that is code; Tab leaves the editor; no other editor or diff package | base |
 | Password strength | zxcvbn-ts with the common and German dictionaries, loaded on use (`PasswordStrength`) | a hint while one types; the server's password rules decide | base |
-| Motion | AutoAnimate for lists; CSS for a single element (Vue `<Transition>` to fade in and out, a change of colour or opacity, lifting and pressing on `ease-spring`); motion-v (`frontend/src/components/motion.ts`) only for motion on the spring: an element that comes and goes moving (`AnimatePresence` with `exit`), or is pulled and springs back; Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter) | off with `prefers-reduced-motion` (`MotionConfig` around the app); never motion-v's `mode="popLayout"` or `AnimateView`, which write a `<style>` element | base |
+| Motion | AutoAnimate for lists; CSS for a single element (Vue `<Transition>` to fade in and out, a change of colour or opacity, lifting and pressing on `ease-spring`); motion-v (`frontend/src/components/motion.ts`) only for motion on the spring: an element that comes and goes moving (`AnimatePresence` with `exit`), or is pulled and springs back; Number-Flow for a changing figure (`StatCard`, the numbers of a sentence with `RollingText`, the counts of the event filter); the browser's View Transitions API for the change of view (`frontend/src/app/transitions.ts`: the router cross-fades two views, `transition()` two states of one view) | off with `prefers-reduced-motion` (`MotionConfig` around the app; no view transition then, nor without the API); never motion-v's `mode="popLayout"` or `AnimateView`, which write a `<style>` element | base |
 | Icons | `@lucide/vue`; `icons.svg` and `{% icon %}` on the error and maintenance pages | the only icon set | base |
 | Texts | i18n JSON, `GET /api/v1/texts`, own `t()` with `Intl` (UI-15) | no second translation system | base |
 | Feedback and confirmation | `notify()` on BootstrapVueNext toasts, `confirm()` with the dry-run preview (UI-07) | no toast or dialog library | base |
@@ -101,6 +106,7 @@ a visible part a section in the workbench (UI-12).
 | Theme | light, dark or system per account, stored on the server (`set ui.theme … --user`), `data-bs-theme` on `<html>` | without a choice the device's setting | base |
 | Connection and new versions | the notice "no connection, reconnecting" while `/health` does not answer, and "new version, reload" when the session reports another version | never an automatic reload | base |
 | Tabs in step | a `BroadcastChannel` between the app's tabs of one browser (UI-05) | signing out and a changed preference reach the other tabs at once; a browser without it keeps the poll | base |
+| Signals outside the page | native Badging, Wake Lock and Web Locks, one composable (`useSignals`) run by the frame | for the account's own jobs, always on: the number of those that wait or run in the tab's title and on the app icon, a red dot on the tab's icon (`/icon-alert.svg`) after a failure until the list of jobs is seen, the screen awake during a restore or an upload; one tab signals | base |
 | Loading state | skeletons: `SkeletonLines` on Bootstrap's placeholders | no spinners for page content | base |
 | Avatars | initials on a colour of the palette of `ui.json`: `InitialsAvatar`, `AvatarStack` | no pictures | base |
 | Installable app | web app manifest with icons and shortcuts; service worker from vite-plugin-pwa (Workbox) | only the app's shell: the build's files, and the page from the server first (its CSP nonce), the last one kept for offline; never API, sign-in or error pages; a new version on the user's reload; no Web Push; no second service worker | building block `installable-app` |
@@ -108,15 +114,13 @@ a visible part a section in the workbench (UI-12).
 | Contrast | measured in the browser over the workbench, WCAG's ratio and APCA's Lc with Color.js; start check of `ui.json` (UI-14) | WCAG is the gate, APCA advises | base |
 | Workbench | the style guide `/app/styleguide`, only in a development build, with its data from `GET /api/v1/workbench` (UI-12) | never in the image's bundle | base |
 | Demo data | Faker with a fixed seed and reference date, development only (UI-12) | only for the workbench's examples and tests; never in program code or the image | base |
-| Charts | Apache ECharts with vue-echarts | every chart | building block `charts` |
+| Charts | Apache ECharts with vue-echarts | every chart | base |
 | Putting a list in order | `SortableList` on `useSortable` with SortableJS: dragged by a handle, the same with Space and the arrow keys, every step announced (UI-14) | an order the user decides that matters; not for sorting by a column, which is the table's | building block `sortable` |
-| Arrangeable dashboard | GridStack inside one wrapper component | layout per user on the server | building block `dashboard` |
-| Resizable panes | splitpanes | list and detail, log and controls | building block `panes` |
-| Log and output view | ansi_up inside TanStack Virtual | display only, never an interactive shell | building block `logview` |
+| Arrangeable dashboard | `DashboardGrid`: GridStack inside one wrapper component that owns the tile frames, moved by a handle and resized at a corner, the same with Space, the arrow keys and Shift, every step announced (UI-14) | layout per account on the server, its setting `ui.dashboard` (`useDashboardLayout`); one column on a narrow screen | building block `dashboard` |
+| Resizable panes | `PaneSplit`: splitpanes in one wrapper, each splitter named after its panes and moved with the arrow keys (UI-14) | list and detail, log and controls; the sizes a comfort of the device in the browser; stacked on a narrow screen | building block `panes` |
+| Log and output view | ansi_up inside TanStack Virtual | display only, never an interactive shell | base |
 | API reference | Swagger UI inside one wrapper component on the administration page "API" (UI-18) | administrators only; read-only in operation, "Try it out" in development mode; the only place Swagger UI appears | building block `api-docs` |
-| Guided tour | driver.js | the tour after setup | building block `tour` |
-| Moment of success | canvas-confetti | only at the end of long actions the user started; off with reduced motion | building block `confetti` |
-| Sounds and speech | native Web Audio and Speech, one composable | opt-in per user, off by default | building block `feedback` |
+| Tones, speech and notifications | native Web Audio, Web Speech and Notifications, one composable (`useCues`) on the signals of the base | when one of the account's jobs ended, each only when the account turns it on (`ui.sounds`, `ui.speech`, `ui.notifications`, off by default); the notification only while the page is hidden | building block `feedback` |
 
 **Interface components** (`frontend/src/components/`): each wraps one of Tabler's parts (UI-06, UI-07). Views and
 program code use the component, never the part's classes.
@@ -124,7 +128,7 @@ program code use the component, never the part's classes.
 | Component | Tabler's part | Rule of use |
 | --- | --- | --- |
 | `PageHeader` | `page-header`: pretitle, title, actions in a `btn-list` | the head of every view, its one `<h1>` |
-| `StatCard` | card with `subheader` and a large figure | a figure of the status or a metric; a sparkline in its slot `chart` (block `charts`) |
+| `StatCard` | card with `subheader` and a large figure | a figure of the status or a metric; a sparkline in its slot `chart` |
 | `StatusDot`, `StatusBadge` | `status-dot`, badge `bg-*-lt` | a state: jobs, worker, connection, roles, tags; the text says it, the colour only repeats it |
 | `EmptyState` | `empty` | every list or view without content, never a blank space |
 | `StepsBar` | `steps` | a process in order: setup, two-factor setup, restore |
@@ -145,7 +149,7 @@ the overlaps before they start. Base and building block tell the agent what is a
 
 **Rejected alternatives.** "A list of tools without rules": the overlap between tools (Fuse.js and server search,
 TanStack Table and a plain table) would be decided anew in every session. "Everything as base": every program would
-carry charts, drag and drop and a dashboard it never uses.
+carry drag and drop, a dashboard and a service worker it never uses.
 
 **Applies when.** Always; before any tool is chosen.
 
@@ -155,11 +159,13 @@ carry charts, drag and drop and a dashboard it never uses.
 
 **Rule.** Every tool of the package is shipped and tested; every tool with a visible part has a section in the
 workbench (UI-12) showing it with its rule of use, and is tested there (CSP, keyboard, labels, contrast in light and dark). The template's own pages use the base and,
-where it fits, building blocks (`charts` on the status page, `tour` and `confetti` after setup, `two-factor` at
-sign-in, `logview` for job output). In planning, the agent records which building blocks the program needs
-(`building_blocks`, PLN-05); the setup step removes the others (SET-03), and the closing milestone removes those that
-turned out unused (FIN-06), each with its code, workbench section, tests, packages and lock entries. A building block
-needed later is restored (BLK-05), never replaced by another tool.
+where it fits, building blocks (`two-factor` at sign-in and in the account, `api-docs` in the administration,
+`feedback` on the account's page); the blocks by need (`sortable`, `dashboard`, `panes`) are shown only in the
+workbench until a program uses them. In planning, the asked blocks follow the user's answers and the agent lists the
+blocks by need the program's functions call for (`building_blocks`, PLN-05, BLK-04); the setup step removes the others
+(SET-03), and the closing milestone removes those that turned out unused (FIN-06), each with its code, workbench
+section, tests, packages and lock entries. A building block needed later is restored (BLK-05), never replaced by
+another tool.
 
 **Why.** A tool that is shipped but not tested breaks unnoticed; the workbench makes every tool visible and tested
 even when the template's pages do not need it. Pruning keeps the finished program free of what it does not use.
@@ -219,27 +225,57 @@ way. "Hide the alternative": the user deserves an honest answer, including that 
 ## STK-06 Extending beyond the package
 
 **Rule.** What the package does not cover, or covers only at an unreasonable effort (PRI-07), the agent adds freely,
-without recommendation from the template:
+without recommendation from the template. Extending is wanted: a program may get every function that fits the rules
+(a calendar, a map, a guided tour, a moment of celebration and many more), also as an extension of the base itself.
+Five things hold for every addition:
 
-1. It checks the purpose table: is the purpose covered, possibly by a pruned building block (then it is restored)?
-2. It chooses the smallest maintained tool that fits (PRI-12), never a blocked tool (STK-07).
-3. It records an ADR: the purpose, why no package tool covers it (with the estimated effort when it is a question of
-   effort), the license class (LIC-02), the consequences for architectures, image size and maintenance.
-4. The tool enters the project like any other: as a package in a lock file, or as a program with its SHA-256 in
-   `targets.toml` (PRI-15, REL-02, REL-03); it follows STK-04.
-5. Tool and rule of use go into the project's purpose table in `docs/architecture.md`, so the next agent uses it the
-   same way.
+1. **The base first.** Whatever the base can do is built with it (tokens, texts, components, the generated client,
+   jobs, charts, `transfer`, the workbench), never beside it and never a second time. The agent checks the purpose
+   table (STK-02): is the purpose covered, possibly by a pruned building block (then it is restored, BLK-05)?
+2. **Search before writing.** Before writing code of its own the agent looks for finished, maintained tools and
+   packages and weighs several candidates by the selection rules below. Own code is right where no candidate passes
+   them, or where a few lines do what a dependency would (PRI-12).
+3. **Nothing twice.** An addition brings no second tool for a purpose of the package, not through its dependencies
+   either (a second library for motion, dates, charts or HTTP). Such a candidate is dropped, or bound in so that it
+   uses what is there. A blocked tool is never chosen (STK-07).
+4. **Clean integration.** Exactly one wrapper knows the tool: a component or composable in the interface, an adapter
+   behind a port in the backend (ARC-06), a wrapper of the tool runner for an external program (SEC-02). The addition
+   takes its colours, sizes and motion from the tokens, its texts from the i18n files, gets a workbench section when
+   it has a visible part, and tests. It enters the project like any other tool: as a package in a lock file, or as a
+   program with its SHA-256 in `targets.toml` (PRI-15, REL-02, REL-03), so that the SBOM names it; it follows STK-04.
+5. **The record.** An ADR holds the purpose, why no package tool covers it (with the estimated effort when it is a
+   question of effort), the candidates and how they were weighed, the license class (LIC-02), and the consequences
+   for architectures, image size and maintenance. Tool and rule of use go into the project's purpose table in
+   `docs/architecture.md`, so that the next agent uses it the same way.
+
+**Selection rules.** Every candidate is weighed by the same points:
+
+| Point | What is checked |
+| --- | --- |
+| Native first | a browser API, a native element, the standard library or the base does it already (STK-04) |
+| License | its class (LIC-02); weak copyleft, AGPL and anything not open source only after the user's explicit decision |
+| Maintenance | recent releases, answered issues, no abandoned project |
+| Platforms | x86-64 and ARM64, and the Python version of the image |
+| CSP | it works under the strict CSP of SEC-08, without inline scripts or styles and without `eval` |
+| Offline | everything is served from the image; the tool loads nothing from a CDN or another host |
+| Size | its weight with its whole dependency tree; in the interface a chunk of its own, loaded on use |
+| Accessibility | keyboard, names and contrast can meet UI-14 |
+| Overlap | none with the package, also not through its dependencies (item 3) |
+| Data | where it keeps anything follows DAT-01 and the data map |
 
 A further part of Tabler is no new tool: its line goes into `frontend/src/styles/_tabler.scss`, the agent wraps it in
 a component with a workbench section and a test, and adds the component with its rule of use to the project's
 purpose table (UI-06). No other library is added for a pattern that Tabler has.
 
 **Why.** No template can foresee every program's needs. Free extension within fixed rules keeps agents able to build
-what is needed, while the record keeps the extension visible and consistent.
+what is needed, while the record keeps the extension visible and consistent. Rules of selection serve every program;
+a list of tools would fit only the programs its authors had in mind.
 
 **Rejected alternatives.** "A list of recommended additions": recommended but untested tools would become a second
 package without its guarantees. "Ask the user for every addition": the user would decide on tools they cannot judge;
-the rules and the ADR make the agent's choice reviewable.
+the rules and the ADR make the agent's choice reviewable. "Take the first tool that works": only weighing several
+shows the overlap, the license and the weight before the tool is in the lock file. "Write everything by hand": a
+maintained tool is tested by many, own code for a solved problem by this program alone.
 
 **Applies when.** Planning and the build, whenever a need is not covered by the package.
 
@@ -250,8 +286,9 @@ the rules and the ADR make the agent's choice reviewable.
 **Rule.** Only tools that cause a real problem are blocked: (1) a second tool for a purpose of the package, (2) a tool
 that breaks security, the CSP or the architecture, (3) a tool with a license problem. The list lives in
 `config/build/blocked.toml` with the reason for each entry; a structural test checks what the program uses directly
-against it (the imports in `src/`, `scripts/` and `tests/`, the dependencies in `frontend/package.json`) and names the
-package tool or the reason on a hit. A blocked tool that comes only as a dependency of a package tool (Uvicorn and
+against it (the imports in `src/`, `scripts/` and `tests/`, the dependencies in `frontend/package.json`, the import
+paths in the interface's sources, and the attributes in its components and in the Django templates) and names the
+reason and the package tool on a hit. A blocked tool that comes only as a dependency of a package tool (Uvicorn and
 Starlette under the MCP SDK, `@popperjs/core` under Tabler) is no hit; the program never imports it itself.
 
 | Reason | Tools |

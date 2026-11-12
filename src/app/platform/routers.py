@@ -16,19 +16,17 @@ from typing import Any
 
 CORE = "default"
 PROGRAM = "program"
-REFERENCE = "reference"  # aquarium:block reference-db
+REFERENCE = "reference"
 # The alias a build writes the new reference database through (platform/reference).
-REFERENCE_BUILD = "reference_build"  # aquarium:block reference-db
+REFERENCE_BUILD = "reference_build"
 # The database of each installed app, once asked: routing runs at every query.
 _ROUTED: dict[str, str] = {}
 
 
 def database_of(app_label: str) -> str:
     """The alias of the database that holds an app's tables."""
-    # aquarium:begin block reference-db
     if app_label == REFERENCE:
         return REFERENCE
-    # aquarium:end block reference-db
     if app_label in _ROUTED:
         return _ROUTED[app_label]
     from django.apps import apps  # noqa: PLC0415 - Django is set up when it routes
@@ -60,8 +58,6 @@ class DatabaseRouter:
 
     def allow_migrate(self, db: str, app_label: str, **_hints: object) -> bool:
         """Each app only in its own database; the reference app only where a build writes it."""
-        # aquarium:begin block reference-db
         if app_label == REFERENCE:
             return db == REFERENCE_BUILD
-        # aquarium:end block reference-db
         return db == database_of(app_label)

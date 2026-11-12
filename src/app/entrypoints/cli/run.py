@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from types import FrameType
-from typing import Protocol, runtime_checkable
+from typing import IO, Protocol, runtime_checkable
 
 from app.catalog.commands import COMMANDS, HEALTH
 from app.catalog.model import (
@@ -30,6 +30,7 @@ from app.entrypoints.cli.help import (
     command_help,
     command_json,
     program_help,
+    start_lines,
     verb_help,
 )
 from app.entrypoints.cli.output import Output, fallback_error
@@ -41,19 +42,22 @@ from app.entrypoints.cli.parser import (
     global_options,
     program_words,
     scan_global_options,
+    unknown_command,
+    unknown_switch,
 )
-from app.entrypoints.cli.render import RENDERERS
+from app.entrypoints.cli.render import FOOTERS, RENDERERS, WARNINGS
+from app.entrypoints.jobs import JobQueue
 from app.kernel.errors import AppError, InvocationError, UpdateFailedError, new_error_id
 from app.kernel.events import Event, ItemCounts
 from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.requester import TERMINAL
 from app.modules.jobs import CONTINUING, JobState, QueuedJob
-from app.modules.system import CheckResult, HealthReport
+from app.modules.system import CheckResult, HealthReport, PreferencesExport
+from app.modules.transfer import ExportReport
 from app.platform.audit import Way
 from app.platform.files import parse_json
 from app.platform.i18n import Translator
 from app.platform.log import as_fields, console_level
-from app.platform.system import read_banner
 
 logger = logging.getLogger(__name__)
 # How often the CLI looks at the job it waits for, and when it says that the job still waits.
@@ -61,8 +65,11 @@ _WAIT_SECONDS = 0.5
 _WAITING_NOTE_SECONDS = 2.0
 # Global options a session such as `serve` or `manage` cannot honour.
 _NOT_FOR_SESSIONS = (("--dry-run", "dry_run"), ("--json", "json"), ("--yes", "yes"))
-# `restore -`: the backup comes from the standard input.
+# `restore -` and `import preference -`: the file comes from the standard input.
 STDIN = "-"
+# Hands an exported file to stdout and removes it (`ExportList.hand_over`,
+# `ExportPreferences.hand_over`).
+type HandOver = Callable[[ExportReport | PreferencesExport, IO[bytes]], None]
 
 
 class Starter(Protocol):
@@ -134,7 +141,9 @@ def execute(app: Application, argv: Sequence[str], terminal: Terminal) -> ExitCo
     """
     options = scan_global_options(program_words(argv, app.commands))
     no_color = options.no_color or terminal.no_color
-    output = Output(terminal.stdout, terminal.stderr, app.translator, no_color=no_color)
+    output = Output(
+        terminal.stdout, terminal.stderr, app.translator, no_color=no_color, quiet=options.quiet
+    )
     started = time.monotonic()
     code = ExitCode.UNEXPECTED
     counts = (0, 0, 0)
@@ -171,33 +180,80 @@ def _run(
     terminal: Terminal,
 ) -> tuple[ExitCode, object]:
     """Runs the command line; returns the exit code and the use case's result, if one ran."""
-    t = output.translator
     if options.version:
-        # The banner only for a person at a terminal: never in a log, a pipe or JSON (CLI-05).
+        # The banner and the tone of MS-DOS only for a person at a terminal: never in a log, a pipe
+        # or JSON (CLI-05, CLI-12).
         shown = terminal.stdout.isatty() and not options.json and not options.quiet
-        output.lines(
-            [*([*read_banner().splitlines(), ""] if shown else []), app.program.version_line()]
-        )
+        if shown:
+            output.banner(data=True)
+        output.lines([app.program.version_line(dos=shown)])
         return ExitCode.SUCCESS, None
     if options.help:
         return _help(app, argv, options, output), None
     own = program_words(argv, app.commands)
-    try:
-        namespace = build_parser(app.program.name, app.commands).parse_args(list(own))
-    except (UsageError, argparse.ArgumentError) as error:
-        logger.info(Event.RUN_STARTED, extra=_run_fields(app, None))
-        output.error(t.text("error.usage", detail=str(error)))
-        output.message("cli.more_help", program=app.program.name)
+    namespace = _parse(app, own, output)
+    if namespace is None:
         return ExitCode.USAGE, None
     command = app.command(namespace.verb, getattr(namespace, "object", None))
     logger.info(Event.RUN_STARTED, extra=_run_fields(app, command, namespace))
     if command is None:
-        output.notes(program_help(app.program, app.commands, t))
+        _start_screen(app, output)
         return ExitCode.USAGE, None
     if command.session:
         words = tuple(argv[len(own) :])
         return _session(app, command, namespace, words, output=output, terminal=terminal), None
     return _call(app, command, namespace, output, terminal)
+
+
+def _parse(app: Application, own: Sequence[str], output: Output) -> argparse.Namespace | None:
+    """Parses the command line; reports what does not fit and returns `None` then."""
+    if _rejected_words(app, own, output):
+        return None
+    try:
+        return build_parser(app.program.name, app.commands).parse_args(list(own))
+    except (UsageError, argparse.ArgumentError) as error:
+        logger.info(Event.RUN_STARTED, extra=_run_fields(app, None))
+        output.error(output.translator.text("error.usage", detail=str(error)))
+        output.hint("cli.more_help", program=app.program.name)
+        return None
+
+
+def _start_screen(app: Application, output: Output) -> None:
+    """What `myprog` without arguments shows: banner, name, usage and three signposts (CLI-12)."""
+    program = app.program.name
+    output.banner()
+    output.notes([*start_lines(app.program, output.translator), ""])
+    output.hint("cli.hint_help", program=program)
+    output.hint("cli.hint_status", program=program)
+    output.hint("cli.hint_shell", program=program)
+
+
+def _rejected_words(app: Application, own: Sequence[str], output: Output) -> bool:
+    """Reports a command or an option that does not exist, in the tone of MS-DOS (CLI-12).
+
+    Returns:
+        Whether the command line was rejected.
+    """
+    t = output.translator
+    unknown = unknown_command(own, app.commands)
+    switch = None
+    if unknown is None:
+        verb, obj = command_words(own, app.commands)
+        command = app.command(verb, obj) if verb else None
+        switch = unknown_switch(own, command) if command else None
+    if unknown is None and switch is None:
+        return False
+    logger.info(Event.RUN_STARTED, extra=_run_fields(app, None))
+    if unknown is not None:
+        output.error(t.text("error.command_unknown", command=unknown.words))
+        if unknown.suggestion:
+            suggestion = f"{app.program.name} {unknown.suggestion}"
+            output.hint("cli.hint_did_you_mean", command=suggestion)
+        output.hint("cli.hint_help", program=app.program.name)
+    else:
+        output.error(t.text("error.invalid_switch", option=switch))
+        output.hint("cli.more_help", program=app.program.name)
+    return True
 
 
 def _session(  # noqa: PLR0913 - what a session needs of the call
@@ -256,6 +312,8 @@ def _call(
     """
     options = global_options(namespace)
     action = app.actions[command.key]
+    # `export <object>` and `export preference`
+    hand_over: HandOver | None = getattr(action, "hand_over", None)
     arguments = {
         arg.parameter: getattr(namespace, arg.parameter)
         for arg in command.arguments
@@ -267,7 +325,9 @@ def _call(
     if command.dry_run:
         arguments["dry_run"] = options.dry_run
     if arguments.get("name") == STDIN and hasattr(action, "receive"):
-        arguments["name"] = _from_stdin(action, terminal, yes=options.yes or options.dry_run)
+        arguments["name"] = _from_stdin(
+            command, action, terminal, yes=options.yes or options.dry_run
+        )
     if asks_first(command, arguments, app.commands) and not options.dry_run and not options.yes:
         refused, confirmed = _confirm(command, action, arguments, output, terminal)
         if refused is not None:
@@ -277,7 +337,9 @@ def _call(
     dry_run = command.dry_run and options.dry_run
     if command.queued and not dry_run and queue is not None and queue.usable(command):
         level = _console_level(options) or logging.WARNING
-        return _queued(app, command, arguments, output, as_json=options.json, level=level)
+        return _queued(
+            app, command, arguments, output, as_json=options.json, level=level, hand_over=hand_over
+        )
     outcome = perform(
         app, command, lambda: action(**arguments), way=Way.CLI, actor=None, arguments=arguments
     )
@@ -286,7 +348,7 @@ def _call(
     if options.json:
         output.json(to_json(outcome, command.schema_version))
     else:
-        output.lines(RENDERERS[command.key](outcome, output.translator))
+        _show(command, outcome, output, hand_over)
         following = getattr(outcome, "next", None) if command.paged else None
         if following:
             output.message("cli.next_page", after=following)
@@ -294,17 +356,18 @@ def _call(
     return code, outcome
 
 
-def _from_stdin(action: object, terminal: Terminal, *, yes: bool) -> str:
-    """`restore -`: the archive read from the standard input before the restore is queued.
+def _from_stdin(command: Command, action: object, terminal: Terminal, *, yes: bool) -> str:
+    """`restore -`, `import preference -`: the file read from the standard input first.
 
-    The standard input then holds the archive, so it cannot answer the question: `--yes` or
-    `--dry-run` is needed.
+    It is read before the command runs or its job is queued, since a job never sees the caller's
+    standard input. The standard input then holds the file, so it cannot answer the question:
+    `--yes` or `--dry-run` is needed.
 
     Raises:
         InvocationError: Neither `--yes` nor `--dry-run` was given.
     """
     if not yes:
-        raise InvocationError("restore_stdin_needs_yes")
+        raise InvocationError("stdin_needs_yes", command=f"{command.verb} {command.object}")
     stream = getattr(terminal.stdin, "buffer", terminal.stdin)
     return str(action.receive(stream))  # type: ignore[attr-defined]
 
@@ -317,6 +380,7 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
     *,
     as_json: bool,
     level: int,
+    hand_over: HandOver | None = None,
 ) -> tuple[ExitCode, object]:
     """Queues a long-running command, waits for its job and shows its result.
 
@@ -339,12 +403,28 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
         )
     else:
         job = queue.submit(command, arguments, requester=TERMINAL, way=Way.CLI)
-    with queue.interruption.watch() as interrupted:
-        ran = not queue.worker_runs() and queue.executor(level).run_one(job, interrupted)
-        ended = queue.store.get(job) if ran else _wait(app, job, interrupted, output)
+    label = output.translator.text("cli.progress_label", job=job)
+    with output.progress(label) as bar, queue.interruption.watch() as interrupted:
+        watch = interrupted if bar is None else _watching(queue, job, bar, interrupted)
+        ran = not queue.worker_runs() and queue.executor(level).run_one(job, watch)
+        ended = queue.store.get(job) if ran else _wait(app, job, watch, output)
     if command.replaces_data and ended is not None and ended.command != command.key:
         ended = None  # the restored job table has another job of that number
-    return _job_outcome(app, command, job, ended, output, as_json=as_json)
+    return _job_outcome(app, command, job, ended, output, as_json=as_json, hand_over=hand_over)
+
+
+def _watching(
+    queue: JobQueue, job: int, bar: Callable[[int, int], None], interrupted: Callable[[], bool]
+) -> Callable[[], bool]:
+    """Looks at the job's items each time the wait looks for Ctrl+C, and shows the bar (CLI-12)."""
+
+    def watch() -> bool:
+        counts = queue.progress(job)
+        if counts is not None and counts.total:
+            bar(counts.handled, counts.total)
+        return interrupted()
+
+    return watch
 
 
 def _wait(
@@ -382,6 +462,7 @@ def _job_outcome(  # noqa: PLR0913 - what showing the job needs
     output: Output,
     *,
     as_json: bool,
+    hand_over: HandOver | None = None,
 ) -> tuple[ExitCode, object]:
     """Shows the result and the error of a job that ended, like a command run at once."""
     t = output.translator
@@ -394,7 +475,7 @@ def _job_outcome(  # noqa: PLR0913 - what showing the job needs
         if as_json:
             output.json(to_json(outcome, command.schema_version))
         else:
-            output.lines(RENDERERS[command.key](outcome, t))
+            _show(command, outcome, output, hand_over)
     error = ended.error
     if error is not None:
         text = t.text(f"error.{error.key}", **error.params)
@@ -403,12 +484,38 @@ def _job_outcome(  # noqa: PLR0913 - what showing the job needs
         code = _exit_code(error.exit_code)
         _report(output, text, code, error.error_id, as_json=as_json and outcome is None)
     elif outcome is None:
-        output.message(f"cli.job_{ended.state.value}", job=job)
+        key = f"cli.job_{ended.state.value}"
+        output.mark(key, ok=ended.state is JobState.FINISHED, job=job)
     if ended.exit_code is not None:
         return _exit_code(ended.exit_code), outcome
     if error is not None:
         return _exit_code(error.exit_code), outcome
     return ExitCode.ABORTED if ended.state is JobState.STOPPED else ExitCode.UNEXPECTED, outcome
+
+
+def _show(
+    command: Command, outcome: object, output: Output, hand_over: HandOver | None = None
+) -> None:
+    """Writes a result in words; an export writes its file to stdout and removes it.
+
+    The terminal is the CLI's way to download: `export job > jobs.csv`. The rows go to stderr
+    then, so that stdout holds the file alone; with `--json` the file waits for a download through
+    `transfer` instead.
+    """
+    lines = RENDERERS[command.key](outcome, output.translator)
+    if (
+        hand_over is not None
+        and isinstance(outcome, ExportReport | PreferencesExport)
+        and outcome.file is not None
+    ):
+        hand_over(outcome, output.data())
+        output.notes(lines)
+        return
+    output.lines(lines)
+    footer = FOOTERS.get(command.key)
+    text = footer(outcome, output.translator) if footer else None
+    if text:
+        output.footer(text)
 
 
 def _exit_code(code: int) -> ExitCode:
@@ -505,6 +612,10 @@ def _confirm(
         return ExitCode.USAGE, {}
     preview = action(**{**arguments, "dry_run": True})
     output.notes(RENDERERS[command.key](preview, t))
+    warn = WARNINGS.get(command.key)
+    warning = warn(preview) if warn else None
+    if warning and warning[1]:
+        output.warning(warning[0], count=warning[1])
     answer = output.ask(terminal.stdin, "cli.confirm")
     if answer.casefold() in t.text("cli.confirm_yes").split(","):
         return None, preview.confirmed() if isinstance(preview, _Confirmable) else {}
@@ -586,7 +697,9 @@ def _start_failed(
     if translator is None:
         fallback_error(terminal.stderr, f"{error!r} ({error_id})")
         return code
-    output = Output(terminal.stdout, terminal.stderr, translator, no_color=options.no_color)
+    output = Output(
+        terminal.stdout, terminal.stderr, translator, no_color=options.no_color, quiet=options.quiet
+    )
     if isinstance(error, AppError):
         text = translator.text(f"error.{error.message_key}", **error.params)
     else:

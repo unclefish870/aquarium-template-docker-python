@@ -238,9 +238,8 @@ data will be migrated.
 **Rule.** Images are tagged `X.Y.Z`, `X.Y`, `X` and `latest` (pre-releases only with their own tag, REL-08); the
 deployment templates recommend a fixed `X.Y.Z` or `X` tag. An update is: pull the new image and restart; pending
 migrations run automatically after a backup (DAT-04). A rollback is: start the previous image and restore the backup
-made before the migration, because an older program refuses a newer database (exit code 6). Without the `backup`
-block there is no such backup and therefore no rollback after a migration (DAT-04). `docs/installation.md` describes
-both for every chosen deployment target.
+made before the migration, because an older program refuses a newer database (exit code 6). `docs/installation.md`
+describes both for every chosen deployment target.
 
 **Why.** Users update by changing a tag in their NAS interface. They need a documented way back that does not depend
 on luck.

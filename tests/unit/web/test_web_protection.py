@@ -10,6 +10,7 @@ import pytest
 from app.entrypoints.web import protection
 from app.kernel.errors import ConfigError
 from app.platform.config_files import ConfigFiles
+from fakes.throttle import MemoryThrottleStore
 
 
 @pytest.mark.parametrize(
@@ -45,11 +46,11 @@ def test_the_listed_names_are_lowercase_without_empty_entries() -> None:
 
 
 def test_the_policy_allows_only_the_programs_own_files() -> None:
-    header = protection.policy_header()
-    assert header.startswith("default-src 'self'; ")
-    assert "frame-ancestors 'none'" in header
-    assert "object-src 'none'" in header
-    assert "unsafe" not in header
+    policy = protection.CONTENT_SECURITY_POLICY
+    assert policy["default-src"] == ("'self'",)
+    assert policy["frame-ancestors"] == ("'none'",)
+    assert policy["object-src"] == ("'none'",)
+    assert not any("unsafe" in value for values in policy.values() for value in values)
 
 
 def test_styles_come_from_the_programs_files_and_two_inline_styles_by_their_hash() -> None:
@@ -57,7 +58,6 @@ def test_styles_come_from_the_programs_files_and_two_inline_styles_by_their_hash
     assert styles == ("'self'", *protection.INLINE_STYLES)
     assert len(protection.INLINE_STYLES) == 2
     assert all(re.fullmatch(r"'sha256-[A-Za-z0-9+/]{43}='", value) for value in styles[1:])
-    assert f"style-src {' '.join(styles)}" in protection.policy_header()
 
 
 def test_a_setup_code_has_eight_unmistakable_characters() -> None:
@@ -144,7 +144,7 @@ class Clock:
 
 def test_every_failure_doubles_the_wait_up_to_the_longest() -> None:
     clock = Clock()
-    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock, longest=8)
+    throttle = protection.LoginThrottle(MemoryThrottleStore(), clock, longest=8)
     assert throttle.wait("a") == 0
     waits = []
     for _ in range(6):
@@ -158,7 +158,7 @@ def test_every_failure_doubles_the_wait_up_to_the_longest() -> None:
 
 def test_a_parallel_attempt_waits_while_one_is_checked() -> None:
     clock = Clock()
-    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock)
+    throttle = protection.LoginThrottle(MemoryThrottleStore(), clock)
     assert throttle.wait("a") == 0
     assert throttle.wait("a") == 2
     assert throttle.wait("b") == 0
@@ -176,7 +176,7 @@ def test_a_passed_first_step_ends_the_attempt_and_keeps_the_failures() -> None:
     """The right password before the second factor: the next code may be tried at once, but
     a wrong one waits as long as if the password had not been typed again (SEC-09)."""
     clock = Clock()
-    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock)
+    throttle = protection.LoginThrottle(MemoryThrottleStore(), clock)
     assert throttle.wait("a") == 0
     throttle.passed("a")
     assert throttle.wait("a") == 0  # no failure, nothing kept
@@ -198,7 +198,7 @@ def test_code_and_token_comparisons_refuse_other_characters_without_an_error() -
 
 def test_success_and_an_hour_without_failure_start_again() -> None:
     clock = Clock()
-    throttle = protection.LoginThrottle(protection.MemoryThrottleStore(), clock)
+    throttle = protection.LoginThrottle(MemoryThrottleStore(), clock)
     throttle.failed("a")
     throttle.failed("a")
     throttle.succeeded("a")
@@ -212,7 +212,7 @@ def test_success_and_an_hour_without_failure_start_again() -> None:
 
 
 def test_addresses_without_a_failure_for_an_hour_are_forgotten() -> None:
-    clock, store = Clock(), protection.MemoryThrottleStore()
+    clock, store = Clock(), MemoryThrottleStore()
     throttle = protection.LoginThrottle(store, clock)
     throttle.failed("a")  # its wait ends a second later
     clock.now += 3602

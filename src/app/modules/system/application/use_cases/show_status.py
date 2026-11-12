@@ -11,6 +11,7 @@ from app.modules.system.application.ports.activity import ActivityStore, JobHist
 from app.modules.system.application.ports.probes import ConnectionProbe, ServerProbe, VolumeProbe
 from app.modules.system.domain.activity import DAY, LastDay, hour_of, hours, last_day
 from app.modules.system.domain.status import DataPart, StatusReport, VolumeStatus
+from app.modules.system.domain.tool_directory import ToolDirectory
 
 
 class ShowStatus:
@@ -29,6 +30,8 @@ class ShowStatus:
         waiting_backups: How many backups wait on /config for the data volume.
         connections: The connections to services outside the program, such as its external
             database.
+        directory: Returns the tool directory with the system profile, as the last start
+            recorded it (DAT-07).
     """
 
     def __init__(  # noqa: PLR0913 - one per part of the overview
@@ -45,6 +48,7 @@ class ShowStatus:
         now: Callable[[], datetime],
         waiting_backups: Callable[[], int] = lambda: 0,
         connections: Sequence[ConnectionProbe] = (),
+        directory: Callable[[], ToolDirectory | None] = lambda: None,
     ) -> None:
         self._program = program
         self._settings = settings
@@ -57,10 +61,12 @@ class ShowStatus:
         self._now = now
         self._waiting_backups = waiting_backups
         self._connections = connections
+        self._directory = directory
 
     def __call__(self) -> StatusReport:
         """Returns the current state."""
         settings = self._settings()
+        directory = self._recorded()
         return StatusReport(
             program=self._program.name,
             version=self._program.version,
@@ -79,7 +85,16 @@ class ShowStatus:
             backup_key=self._key(),
             waiting_backups=self._waiting_backups(),
             connections=tuple(probe.status() for probe in self._connections),
+            system=None if directory is None else directory.system,
+            tools=() if directory is None else directory.tools,
         )
+
+    def _recorded(self) -> ToolDirectory | None:
+        """The record of the start; `None` when it cannot be read: the overview stays usable."""
+        try:
+            return self._directory()
+        except AppError:
+            return None
 
     def _volume_list(self) -> tuple[VolumeStatus, ...]:
         """`/config`, `/data`, then each external path by its name (DAT-01).

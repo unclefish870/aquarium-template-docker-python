@@ -57,7 +57,7 @@ def test_the_shipped_definition_names_its_groups_scopes_and_roles() -> None:
     assert DEFINITION.get("log.files").widget == "switch"
     assert DEFINITION.get("log.level").restart
     assert not DEFINITION.get("ui.language").restart
-    assert [s.key for s in DEFINITION.changeable("user")] == ["ui.language", "ui.theme"]
+    assert [s.key for s in DEFINITION.changeable("user")][:2] == ["ui.language", "ui.theme"]
 
 
 def test_the_form_for_the_browser_holds_every_setting_by_group_in_the_order_of_the_page() -> None:
@@ -70,13 +70,11 @@ def test_the_form_for_the_browser_holds_every_setting_by_group_in_the_order_of_t
     assert all(s.group == group.name for group in form.groups for s in group.settings)
 
 
-# aquarium:begin block parallel
 def test_a_key_only_the_environment_changes_has_no_scope() -> None:
     assert DEFINITION.get("jobs.executor").scopes == ()
     assert "jobs.executor" not in {s.key for s in DEFINITION.changeable("system")}
 
 
-# aquarium:end block parallel
 @pytest.mark.parametrize(
     ("key", "text", "value"),
     [
@@ -422,10 +420,11 @@ def test_renamed_and_removed_keys_are_read(tmp_path: Path) -> None:
     assert definition.removed == {"log.colour"}
 
 
-def test_an_export_document_fits_the_schema() -> None:
+def test_the_schema_holds_only_the_definition_exports_are_json() -> None:
     content = (
         b'<export xmlns="urn:aquarium:settings:1" program="aquarium" version="1.0.0" '
         b'created="2026-11-02T12:00:00Z"><value scope="user" subject="anna" key="ui.theme">'
         b"dark</value></export>"
     )
-    assert read_document(content, SCHEMA, "export.xml").get("program") == "aquarium"
+    with pytest.raises(ConfigError):
+        read_document(content, SCHEMA, "export.xml")

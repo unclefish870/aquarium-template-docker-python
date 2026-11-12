@@ -3,7 +3,8 @@
 #
 #   scripts/gates fast   every commit: the pre-commit hooks on all files, uncommitted ones included
 #   scripts/gates full   milestone, release, closing: fast gates, all tests with coverage and Hypothesis at full
-#                        strength, mutation testing, the security gate (SEC-13), the image build, the ldd gate
+#                        strength, Vitest with coverage, mutation testing of the Python code and of the interface,
+#                        the security gate (SEC-13), the image build, the ldd gate
 #                        (CTR-10), the end-to-end tests of the image and the load test against it
 #                        and of the database arm against a PostgreSQL server  # aquarium:block external-db
 #
@@ -28,13 +29,17 @@ MUTATION_MINIMUM=80
 
 full_code() {
   fast
-  echo "== all tests with coverage, Hypothesis at full strength"
-  HYPOTHESIS_PROFILE=full pytest -q --cov --cov-report=term
+  echo "== all tests with coverage, Hypothesis at full strength: in parallel, in a random order (QUA-09)"
+  HYPOTHESIS_PROFILE=full pytest -q -n auto -m "not serial" --cov --cov-report=
+  echo "== the tests that need the machine for themselves, one at a time"
+  HYPOTHESIS_PROFILE=full pytest -q -m serial --cov --cov-append --cov-report=term
   echo "== coverage of kernel, domain and application at least 90 % (QUA-10)"
   coverage report --include="$CORE" --fail-under=90 --skip-covered
-  echo "== Vitest (Vue components, UI-09)"
+  echo "== Vitest with coverage (Vue components, UI-09, QUA-10)"
   python3 scripts/vue.py test
   mutation
+  echo "== mutation testing of the interface (Stryker, QUA-11)"
+  python3 scripts/vue.py mutation
   echo "== pip-audit (every package of uv.lock)"
   local locked
   locked=$(mktemp)

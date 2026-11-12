@@ -5,7 +5,6 @@ Public interface (ARC-04): other modules, the catalog and the entry points use o
 
 from app.modules.system.application.ports.activity import ActivityStore, JobHistory, JobLoad
 from app.modules.system.application.ports.audit_trail import AuditTrail
-from app.modules.system.application.ports.data_dump import DataDumper
 
 # aquarium:begin block external-db
 from app.modules.system.application.ports.external_schema import ExternalSchema
@@ -20,12 +19,14 @@ from app.modules.system.application.ports.probes import (
 )
 from app.modules.system.application.ports.settings_repository import SettingsRepository
 from app.modules.system.application.ports.settings_transfer import (
+    DocumentText,
+    PreferenceFiles,
     SettingsDocuments,
     SettingsTransfer,
 )
+from app.modules.system.application.ports.tool_directory import DirectoryProbe, DirectoryStore
 from app.modules.system.application.use_cases.activity import RecordActivity, ShowActivity
 from app.modules.system.application.use_cases.check_health import CheckHealth
-from app.modules.system.application.use_cases.dump_data import DumpData
 from app.modules.system.application.use_cases.manage_settings import ManageSettings
 
 # aquarium:begin block external-db
@@ -35,8 +36,14 @@ from app.modules.system.application.use_cases.migrate_external import MigrateExt
 from app.modules.system.application.use_cases.show_audit import ShowAudit
 from app.modules.system.application.use_cases.show_metrics import ShowMetrics
 from app.modules.system.application.use_cases.show_status import ShowStatus
+from app.modules.system.application.use_cases.tool_directory import (
+    RecordToolDirectory,
+    RequireTools,
+)
 from app.modules.system.application.use_cases.transfer_settings import (
+    ExportPreferences,
     ExportSettings,
+    ImportPreferences,
     ImportSettings,
 )
 from app.modules.system.domain.activity import (
@@ -47,7 +54,6 @@ from app.modules.system.domain.activity import (
     Measurement,
 )
 from app.modules.system.domain.audit import AuditList, AuditRecord, AuditWay
-from app.modules.system.domain.dump import DumpedTable, DumpReport
 from app.modules.system.domain.external_db import (  # aquarium:block external-db
     ExternalMigrationReport,  # aquarium:block external-db
     MigrationStep,  # aquarium:block external-db
@@ -56,6 +62,7 @@ from app.modules.system.domain.health import CheckResult, HealthReport
 from app.modules.system.domain.metrics import MetricList, MetricName, MetricSeries
 from app.modules.system.domain.setting import (
     ChangedValue,
+    PreferencesExport,
     SettingEntry,
     SettingsExport,
     SettingsImport,
@@ -69,6 +76,13 @@ from app.modules.system.domain.status import (
     ServerStatus,
     StatusReport,
     VolumeStatus,
+)
+from app.modules.system.domain.tool_directory import (
+    SystemProfile,
+    ToolDirectory,
+    ToolEntry,
+    ToolState,
+    ToolUnusableError,
 )
 
 __all__ = [
@@ -84,16 +98,17 @@ __all__ = [
     "CheckResult",
     "ConnectionProbe",
     "ConnectionStatus",
-    "DataDumper",
     "DataPart",
-    "DumpData",
-    "DumpReport",
-    "DumpedTable",
+    "DirectoryProbe",
+    "DirectoryStore",
+    "DocumentText",
+    "ExportPreferences",
     "ExportSettings",
     "ExternalMigrationReport",  # aquarium:block external-db
     "ExternalSchema",  # aquarium:block external-db
     "HealthProbe",
     "HealthReport",
+    "ImportPreferences",
     "ImportSettings",
     "JobHistory",
     "JobHour",
@@ -107,7 +122,11 @@ __all__ = [
     "MetricSeries",
     "MigrateExternal",  # aquarium:block external-db
     "MigrationStep",  # aquarium:block external-db
+    "PreferenceFiles",
+    "PreferencesExport",
     "RecordActivity",
+    "RecordToolDirectory",
+    "RequireTools",
     "ServerProbe",
     "ServerStatus",
     "SettingEntry",
@@ -124,6 +143,11 @@ __all__ = [
     "SkippedValue",
     "StatusReport",
     "StoredValue",
+    "SystemProfile",
+    "ToolDirectory",
+    "ToolEntry",
+    "ToolState",
+    "ToolUnusableError",
     "VolumeProbe",
     "VolumeStatus",
 ]

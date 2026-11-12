@@ -117,9 +117,9 @@ def test_a_job_that_needs_more_than_is_free_holds_back_those_behind_it() -> None
     store, processes, _, executor = _setup(cores=4)
     store.record_usage(_backup(store, n=9), Usage(cpu_seconds=30.0, max_rss=0, seconds=10.0))
     store.complete(1, status="finished", exit_code=0)
-    light = _job(store, "dump")
+    light = _job(store, "verify")
     heavy = _backup(store, n=1)
-    after = _job(store, "dump", n=1)
+    after = _job(store, "verify", n=1)
     executor.round()
     assert executor.running == (light, heavy)  # 1 + 3 cores
     assert executor.waiting == (after, "cores")
@@ -199,12 +199,12 @@ def test_a_restore_that_gave_its_number_to_another_job_learns_nothing() -> None:
     store, processes, _, executor = _setup()
     job = _job(store, "restore")
     executor.round()
-    # The restore put the backup's job table in place: its number belongs to a dump there.
-    store._jobs[job].command = "dump"
+    # The restore put the backup's job table in place: its number belongs to a verify there.
+    store._jobs[job].command = "verify"
     processes.started[job].used = (12.0, 4096)
     processes.started[job].end(0)
     executor.round()
-    assert store.demands(["restore", "dump"]) == {}
+    assert store.demands(["restore", "verify"]) == {}
 
 
 def test_no_job_starts_during_a_restore() -> None:

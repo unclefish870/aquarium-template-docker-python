@@ -1,4 +1,4 @@
-// The jobs of the last day as bars on lanes (UI-13, block charts): each job that ran, from the start of its process to
+// The jobs of the last day as bars on lanes (UI-13): each job that ran, from the start of its process to
 // its end, on the first lane free at its start, so that the lanes show how many slots were in use at a time. A job
 // that still runs reaches to now; one that ended without an end time, for example interrupted, to its last change.
 import type { JobList } from "../api/generated";

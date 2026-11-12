@@ -3,10 +3,10 @@
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AccountList, AuditList, MetricList } from "../../src/api/generated";
+import type { About, AccountList, AuditList, MetricList } from "../../src/api/generated";
 import { long } from "../../src/app/audit";
 import { vitals } from "../../src/app/metrics";
-import { ACCOUNTS, answers, MEMBER, server } from "../server";
+import { ACCOUNTS, answers, MEMBER, STATUS, server } from "../server";
 import { enabled, mountApp as mounted, shown, typeInto, unmountAll } from "./mount";
 
 async function mountApp(path: string) {
@@ -207,7 +207,7 @@ describe("the audit log", () => {
           { subject: "schedule nightly when", before: "0 0 * * *", after: "0 * * * *" },
           {
             subject: "schedule nightly command",
-            before: "dump",
+            before: "backup",
             after: `clean ${"/data/x".repeat(8)}`,
           },
         ],
@@ -268,29 +268,112 @@ describe("the audit log", () => {
 });
 
 describe("the page About", () => {
-  it("heads with the banner for the eyes and names the program, its license and Aquarium", async () => {
+  const ABOUT: About = {
+    schema_version: 1,
+    name: "aquarium",
+    version: "1.2.3",
+    python: "3.14.8",
+    architecture: "aarch64",
+    description: "A program.",
+    repository: "",
+    license: "MIT",
+    aquarium: {
+      version: "1.0.0",
+      repository: "https://github.com/unclefish870/aquarium-template-docker-python",
+      license: "MIT",
+      copyright: "Copyright (c) 2026 Andreas Manz [unclefish870]",
+    },
+    banner: "><>\n><(((o> built with Aquarium",
+  };
+  const about = (body: About) =>
     server.use(
       answers.session(MEMBER), // every account
-      http.get("/api/v1/about", () =>
-        HttpResponse.json({
-          schema_version: 1,
-          name: "aquarium",
-          version: "1.2.3",
-          python: "3.14.8",
-          architecture: "aarch64",
-          description: "A program.",
-          repository: "",
-          license: "MIT",
-          aquarium: {
-            version: "1.0.0",
-            repository: "https://github.com/unclefish870/aquarium-template-docker-python",
-            license: "MIT",
-            copyright: "Copyright (c) 2026 Andreas Manz [unclefish870]",
-          },
-          banner: "><>\n><(((o> built with Aquarium",
-        }),
-      ),
+      http.get("/api/v1/about", () => HttpResponse.json(body)),
     );
+
+  it("shows the system the program started on and its external programs, as the start recorded them", async () => {
+    about(ABOUT);
+    server.use(
+      answers.status({
+        ...STATUS,
+        system: {
+          architecture: "aarch64",
+          cores: 3,
+          cpu_quota: "250000 100000",
+          memory_limit: 4_000_000_000,
+          python: "3.14.8",
+          django: "6.0",
+          granian: "2.5",
+          base_image: "debian:13-slim@sha256:a66b",
+        },
+        tools: [
+          {
+            name: "exiftool",
+            path: "/opt/tools/exiftool/exiftool",
+            state: "ok",
+            version: "13.25",
+            sha256: "ab12cd34",
+            capabilities: ["jpeg", "png"],
+          },
+          {
+            name: "ffmpeg",
+            path: "/usr/bin/ffmpeg",
+            state: "missing",
+            version: null,
+            sha256: null,
+            capabilities: [],
+          },
+        ],
+      }),
+    );
+    const { wrapper } = await mountApp("/about");
+    const system = wrapper.find("#about-system-title").element.closest(".card")?.textContent;
+    for (const fact of [
+      "Django",
+      "6.0",
+      "Granian",
+      "2.5",
+      "3 cores (quota 250000 100000)",
+      "4,000 MB",
+    ]) {
+      expect(system).toContain(fact);
+    }
+    expect(system).toContain("debian:13-slim@sha256:a66b");
+    const tools = wrapper.find("#about-tools-title").element.closest(".card");
+    const rows = [...(tools?.querySelectorAll("li") ?? [])].map((row) => [
+      row.querySelector("strong")?.textContent,
+      row.querySelector(".badge")?.textContent?.trim(),
+      ...[...row.querySelectorAll(".datagrid-item")].map((fact) =>
+        [
+          fact.querySelector("dt")?.textContent?.trim(),
+          fact.querySelector("dd")?.textContent?.trim(),
+        ].join(": "),
+      ),
+    ]);
+    expect(rows).toEqual([
+      [
+        "exiftool",
+        "ready",
+        "Path: /opt/tools/exiftool/exiftool",
+        "SHA-256: ab12cd34",
+        "Can do: jpeg, png",
+      ],
+      ["ffmpeg", "missing", "Path: /usr/bin/ffmpeg"],
+    ]);
+    expect(tools?.querySelector("li")?.textContent).toContain("13.25");
+    expect(tools?.querySelector(".badge.bg-danger-lt")?.textContent).toContain("missing");
+  });
+
+  it("leaves both out while nothing is recorded, and the tools when the program has none", async () => {
+    about(ABOUT);
+    server.use(answers.status({ ...STATUS, system: null }));
+    const { wrapper } = await mountApp("/about");
+    expect(wrapper.find("#about-system-title").exists()).toBe(false);
+    expect(wrapper.find("#about-tools-title").exists()).toBe(false);
+  });
+
+  it("heads with the banner for the eyes and names the program, its license and Aquarium", async () => {
+    about(ABOUT);
     const { wrapper } = await mountApp("/about");
     const banner = wrapper.find(".about-banner");
     expect(banner.find("pre").attributes("aria-hidden")).toBe("true");

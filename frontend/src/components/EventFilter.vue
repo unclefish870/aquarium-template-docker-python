@@ -12,6 +12,7 @@ import { countLevels, type EventEntry, levelTone } from "../app/events";
 import { useTexts } from "../texts";
 import EmptyState from "./EmptyState.vue";
 import StatusBadge from "./StatusBadge.vue";
+import { vScrollable } from "./scrolling";
 
 const props = defineProps<{ events: readonly EventEntry[] }>();
 
@@ -68,7 +69,7 @@ function toggle(level: string): void {
           {{ t("vue.events.shown", { shown: shown.length, total: events.length }) }}
         </p>
       </div>
-      <div v-if="shown.length > 0" class="table-responsive">
+      <div v-if="shown.length > 0" v-scrollable class="table-responsive">
         <table class="table card-table table-vcenter">
           <thead>
             <tr>

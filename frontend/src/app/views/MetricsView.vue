@@ -6,15 +6,17 @@ import { Gauge } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BProgress, BProgressBar } from "bootstrap-vue-next";
 import { computed } from "vue";
-import { dirMetric, keys } from "../../api/generated";
+import { dirMetric, exportMetric, keys } from "../../api/generated";
 import EmptyState from "../../components/EmptyState.vue";
 import RollingText from "../../components/RollingText.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
+import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
 import { average, RATINGS, type Rating, rows, type Series, type Vital, vitals } from "../metrics";
 import { usePolling } from "../polling";
 import { useTexts } from "../session";
+import { vScrollable } from "../../components/scrolling";
 
 /** The most series one call may ask for (the API's largest page); far more than a program counts. */
 const LIMIT = 1000;
@@ -54,7 +56,11 @@ const labels = (row: Series) =>
 </script>
 
 <template>
-  <PageHeader :title="t('vue.metrics.title')" />
+  <PageHeader :title="t('vue.metrics.title')">
+    <template #actions>
+      <ExportButton :export="exportMetric" />
+    </template>
+  </PageHeader>
   <BAlert v-if="list.error.value !== null" :model-value="true" variant="danger">
     {{ t("vue.metrics.failed") }} {{ problem(list.error.value, t) }}
   </BAlert>
@@ -111,7 +117,7 @@ const labels = (row: Series) =>
       </h2>
       <div class="card">
         <EmptyState v-if="part.found.length === 0" :icon="Gauge" :title="t('metrics.none')" />
-        <div v-else class="table-responsive">
+        <div v-else v-scrollable class="table-responsive">
           <table class="table card-table table-vcenter">
             <thead>
               <tr>

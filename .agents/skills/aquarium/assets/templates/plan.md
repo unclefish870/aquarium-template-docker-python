@@ -24,11 +24,21 @@ Option: <trial: walking skeleton / trial: playground / minimal version / single 
 
 ## Building blocks
 
-The base of the package is always there (STK-03). Building blocks this program needs (BLK-02, BLK-04):
+The base of the package is always there (STK-03). Building blocks this program keeps (BLK-02, BLK-04): an asked
+block by the user's answer to its mandatory item, a block by need for a function of the interface.
 
-| Block | Needed for (requirement or function ID) |
-| --- | --- |
-| `<block>` | <…> |
+| Block | Kind | Kept for (mandatory item, or requirement or function ID) |
+| --- | --- | --- |
+| `<block>` | <asked / by need> | <…> |
+
+## Retention of working data
+
+For every folder of the program under `/data` and every table of its own external database (`data_retention`,
+DAT-17). A rule that removes data is the user's explicit answer; the removing command and its schedule are named.
+
+| Folder or table | Holds | Kept | Removed by (command, schedule) |
+| --- | --- | --- | --- |
+| `<files/ or table>` | <…> | <without end / <n> days / the newest <n>> | <– / `<command>`, `<schedule>`> |
 
 ## Tools beyond the package
 

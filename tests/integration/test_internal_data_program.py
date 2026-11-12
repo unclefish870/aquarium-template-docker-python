@@ -110,14 +110,16 @@ def test_the_upkeep_removes_old_entries_and_checkpoints(
     assert not wal.exists() or wal.stat().st_size == 0
 
 
-def test_the_clean_up_removes_old_jobs_dumps_and_leftovers(
+def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
     cli: Cli, paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
     """DAT-17: the program never collects its own leftovers without bound."""
     assert cli("status").code == ExitCode.SUCCESS
-    for _ in range(7):
-        assert cli("dump").code == ExitCode.SUCCESS
-    assert len(list(paths.dumps.iterdir())) == 5  # `dump.keep`, after each dump
+    for _ in range(2):  # with --json each file waits for a download
+        assert cli("export", "job", "--json").code == ExitCode.SUCCESS
+    exported = sorted((paths.config / "outbox" / "downloads" / "terminal").iterdir())
+    assert len(exported) == 2
+    os.utime(exported[0], (0, 0))  # nobody fetched it for more than five minutes
     assert cli("backup").code == ExitCode.SUCCESS
     jobs = [int(str(number)) for (number,) in _rows(paths, "SELECT id FROM job ORDER BY id")]
     (paths.locks / f"job-{jobs[0]}.lock").touch()
@@ -128,15 +130,29 @@ def test_the_clean_up_removes_old_jobs_dumps_and_leftovers(
     leftover = paths.config / ".program.version.k3.tmp"
     leftover.write_text("<half", encoding="utf-8")
     os.utime(leftover, (0, 0))
+    # On /data only the file arm's own part files go; a file of the same pattern without the
+    # random digits is someone else's and stays, like every working file.
+    part = paths.data / "files" / ".report.csv.0a1b2c3d.part"
+    foreign = paths.data / "files" / ".report.csv.part"
+    work = paths.data / "files" / "report.csv"
+    for file in (part, foreign, work):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"half")
+        os.utime(file, (0, 0))
     app = _start(paths)
-    cast("WebServer", app.sessions["serve"]).parts.housekeeping()
+    parts = cast("WebServer", app.sessions["serve"]).parts
+    parts.housekeeping()
+    parts.tidy_exports()
+    assert [path.exists() for path in exported] == [False, True]
     # The waiting job and the newest stay, whatever their age.
     assert _rows(paths, "SELECT id FROM job ORDER BY id") == [(jobs[1],), (jobs[-1],)]
     assert not (paths.locks / f"job-{jobs[0]}.lock").exists()
     assert not (paths.locks / "job-0.lock").exists()
     assert not leftover.exists()
     assert paths.program_version.exists()
+    assert [file.exists() for file in (part, foreign, work)] == [False, True, True]
     assert logged(events, Event.DATA_PRUNED)["jobs"] == len(jobs) - 2
+    assert logged(events, Event.DATA_PRUNED)["part_files"] == 1
 
 
 def test_warnings_of_any_process_reach_the_event_table(paths: AppPaths) -> None:
@@ -167,7 +183,7 @@ def _unknown_in_data(paths: AppPaths) -> list[str]:
 def test_data_holds_only_the_known_files(cli: Cli, paths: AppPaths) -> None:
     """QUA-13: a project adds its own commands that write example data to this test."""
     assert cli("set", "log.level", "debug").code == ExitCode.SUCCESS
-    assert cli("dump").code == ExitCode.SUCCESS
+    assert cli("export", "job", "--json").code == ExitCode.SUCCESS  # waits for its download
     assert cli("backup").code == ExitCode.SUCCESS
     assert _unknown_in_data(paths) == []
 

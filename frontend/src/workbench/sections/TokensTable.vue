@@ -5,6 +5,7 @@ import { computed } from "vue";
 import { useTexts } from "../../app/session";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import { isColor, useWorkbenchData } from "../data";
+import { vScrollable } from "../../components/scrolling";
 
 const { t } = useTexts();
 const query = useWorkbenchData();
@@ -21,7 +22,7 @@ const data = computed(() => query.data.value ?? null);
   >
     {{ t("vue.workbench.missing") }}
   </BAlert>
-  <div v-else class="table-responsive">
+  <div v-else v-scrollable class="table-responsive">
     <table class="table table-vcenter mb-0">
       <thead>
         <tr>

@@ -137,7 +137,10 @@ class RestoreBackup:
         header = self._archives.header(name)
         manifest = header.manifest
         check_restorable(manifest, self._program.name, self._supported)
-        part = self._part(name, manifest, internal_only=internal_only)
+        missing = self._external_missing(manifest, internal_only=internal_only)
+        if missing and not dry_run:
+            raise ConfigError("backup_external_missing", name=name)
+        part = self._part(manifest, internal_only=internal_only or missing)
         own = self._key.fingerprint()
         other_key = not trusted(header.signer, own, signed_by)
         if self._strict and (not dry_run or self._key.from_secret):
@@ -151,22 +154,20 @@ class RestoreBackup:
             if problems:
                 raise BackupDamagedError("backup_damaged", detail=problems[0])
         if dry_run:
-            return self._with_external(
-                RestoreReport(
-                    name,
-                    manifest.version,
-                    manifest.created,
-                    files,
-                    self._source.current(),
-                    None,
-                    False,
-                    header.signer,
-                    other_key,
-                    other_key and self._strict,
-                ),
-                manifest,
-                part,
+            preview = RestoreReport(
+                name,
+                manifest.version,
+                manifest.created,
+                files,
+                self._source.current(),
+                None,
+                False,
+                header.signer,
+                other_key,
+                other_key and self._strict,
+                external_missing=missing,
             )
+            return self._with_external(preview, manifest, part)
         with self._maintenance.active() as alone:
             if not alone:
                 self._refuse_while_jobs_run(always=True)
@@ -236,17 +237,24 @@ class RestoreBackup:
                 self._source.replace(folder, commit=database.close)
         return extracted.signer, safety.name
 
-    def _part(self, name: str, manifest: Manifest, *, internal_only: bool) -> ExternalPart | None:
+    def _external_missing(self, manifest: Manifest, *, internal_only: bool) -> bool:
+        """Whether the backup's external database is asked for, but none is set up here.
+
+        The preview reports it, so that the caller can offer to restore only /config; the restore
+        refuses, since it never leaves a part of the backup out unasked.
+        """
+        if manifest.external is None or internal_only:
+            return False
+        return self._external is None or not self._external.present
+
+    def _part(self, manifest: Manifest, *, internal_only: bool) -> ExternalPart | None:
         """The part of the external database this restore brings back; `None` when it stays.
 
         Raises:
-            ConfigError: The backup holds one, but this installation has none set up.
             UnsupportedVersionError: Its migrations are newer than this version knows.
         """
-        if manifest.external is None or internal_only:
+        if manifest.external is None or internal_only or self._external is None:
             return None
-        if self._external is None or not self._external.present:
-            raise ConfigError("backup_external_missing", name=name)
         self._external.check(manifest.external)
         return manifest.external
 

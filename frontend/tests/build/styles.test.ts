@@ -166,6 +166,23 @@ describe("the step on the CSS", () => {
     );
   });
 
+  it("works out a derived property of the page again in each part with a colour mode of its own", () => {
+    expect(
+      step(
+        ":root, :host { --fg: var(--body-color); --gap: 1px; color: var(--fg); } " +
+          "[data-bs-theme=dark] { --dark-only: var(--x); } :root { --dark-only: var(--y); } " +
+          "@media (min-width: 1px) { :root { --wide: var(--z); } }",
+      ).replace(/\s+/g, " "),
+    ).toBe(
+      ":root, :host { --bs-fg: var(--bs-body-color); --bs-gap: 1px; color: var(--bs-fg); }" +
+        "[data-bs-theme] { --bs-fg: var(--bs-body-color); } " +
+        "[data-bs-theme=dark] { --bs-dark-only: var(--bs-x); } " +
+        "@media (prefers-color-scheme: dark) { :root:not([data-bs-theme=light]) { --bs-dark-only: var(--bs-x); } } " +
+        ":root { --bs-dark-only: var(--bs-y); } " +
+        "@media (min-width: 1px) { :root { --bs-wide: var(--bs-z); } }",
+    );
+  });
+
   it("removes Tabler's theme switches, and a rule that has nothing else", () => {
     expect(step(".theme-dark, [data-bs-theme=dark] { color: red; }")).toContain(
       "[data-bs-theme=dark] { color: red; }",

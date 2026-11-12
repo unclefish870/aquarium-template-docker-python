@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 from app.modules.system.domain.activity import LastDay
+from app.modules.system.domain.tool_directory import SystemProfile, ToolEntry
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +110,8 @@ class StatusReport:
         waiting_backups: Backups made on `/config` that wait for `/data` to be reached (the
             outbox); the worker delivers them, but until then they are not on the NAS.
         connections: The connections to services outside the program, each probed now.
+        system: The system profile the last start recorded (DAT-07); `None` without a record.
+        tools: The external programs as the last start found them, by name.
     """
 
     program: str
@@ -125,3 +128,5 @@ class StatusReport:
     backup_key: str | None
     waiting_backups: int = 0
     connections: tuple[ConnectionStatus, ...] = ()
+    system: SystemProfile | None = None
+    tools: tuple[ToolEntry, ...] = ()

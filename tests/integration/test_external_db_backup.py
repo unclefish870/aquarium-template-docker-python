@@ -9,6 +9,8 @@ the months of an `interval`, JSON `null` beside SQL `NULL`, a `json` text with i
 """
 
 import io
+import json
+import logging
 import os
 import re
 import secrets
@@ -38,8 +40,9 @@ from app.platform.external_db.backup import (
 )
 from app.platform.external_db.connection import ExternalDatabase
 from app.platform.external_db.migration import upgrade_on
-from conftest import Run, program_with
+from conftest import Answer, Run, program_with
 from next_version import NextVersion
+from web_client import CODE, WebFactory, account_model
 
 POSTGRES = os.environ.get("AQUARIUM_TEST_POSTGRES", "")
 pytestmark = pytest.mark.skipif(not POSTGRES, reason="needs PostgreSQL: AQUARIUM_TEST_POSTGRES")
@@ -534,6 +537,49 @@ def test_a_restore_without_a_database_set_up_says_what_to_do(
     refused = cli("restore", name, "--yes")
     assert refused.code == ExitCode.CONFIGURATION, refused.stderr
     assert f"restore {name} --internal-only" in refused.stderr
+    # The preview does not refuse: it says that only /config comes back (BAK-04).
+    preview = cli("restore", name, "--dry-run")
+    assert preview.code == ExitCode.SUCCESS, preview.stderr
+    assert "none is set up here" in preview.stdout
+    assert "only the data on /config" in preview.stdout
+    shown = json.loads(cli("restore", name, "--dry-run", "--json").stdout)
+    assert (shown["external"], shown["external_missing"]) == (True, True)
+    # A yes to that preview restores /config alone; --yes never does.
+    asked = cli("restore", name, stdin=Answer("y\n"))
+    assert asked.code == ExitCode.SUCCESS, asked.stderr
+    assert "none is set up here" in asked.stderr  # the preview, above the question
+    assert f"Restored {name}:" in asked.stdout
+
+
+def test_the_setup_restores_only_config_where_no_database_is_set_up(
+    cli: Callable[..., Run], web: WebFactory, environ: dict[str, str]
+) -> None:
+    """BAK-04: a new computer without DB_HOST gets its accounts back, once the page said so."""
+    browser = web(accounts=("anna",))  # no database is set up here
+    made = cli("backup", environ=environ)
+    assert "external database too" in made.stdout, made.stderr
+    name = made.stdout.split()[1].rstrip(":")
+    account_model().objects.all().delete()  # as an empty /config next to the old data volume
+    page = browser.text("/setup")
+    found = re.search(r'<script id="island-start" type="application/json">(.*?)</script>', page)
+    assert found, page[:300]
+    start = json.loads(found[1])
+    assert (start["backups"], start["without_database"]) == ([name], [name])
+    queue = browser.site.app.queue
+    assert queue is not None
+    # Without the yes to that, the restore refuses and names the way.
+    unasked = browser.call("/api/v1/setup/restore", {"code": CODE, "backup": name}).json()["job"]
+    queue.executor(logging.WARNING).run_one(unasked, lambda: False, tick=0.02)
+    failed = browser.client.get(f"/api/v1/setup/restore/{unasked}").json()
+    assert failed["state"] == "failed"
+    form = {"code": CODE, "backup": name, "internal_only": True}
+    job = browser.call("/api/v1/setup/restore", form).json()["job"]
+    assert queue.executor(logging.WARNING).run_one(job, lambda: False, tick=0.02)
+    from django.db import connections  # noqa: PLC0415 - Django's, set up by the fixture
+
+    connections.close_all()
+    assert browser.client.get(f"/api/v1/setup/restore/{job}").json()["state"] == "done"
+    assert account_model().objects.filter(username="anna").exists()
 
 
 # The program around the database: an update, another schema, the log.

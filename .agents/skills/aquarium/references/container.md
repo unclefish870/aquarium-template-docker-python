@@ -73,7 +73,7 @@ provide a C library, a few system packages and a shell for the bundled tools and
 would double the build matrix for compiled packages and tools. "scratch or distroless": no C library or shell for the
 bundled tools and the health check.
 
-**Applies when.** Always, the GPU variant included (CTR-09).
+**Applies when.** Always.
 ---
 
 ## CTR-03 Runtime: python-build-standalone
@@ -148,7 +148,7 @@ in something unchecked would multiply.
   the group `runtime` of `[debian_packages]` and goes into the stage `system`; the other groups go only into `dev`. A
   test checks that every package the image adds to the base image belongs to `runtime` or its dependencies.
 - **Very large files.** Very large packages and model files (for example AI weights) come from their source in `fetch`
-  with SHA-256 (REL-03), the GPU runtime packages among them (CTR-09).
+  with SHA-256 (REL-03).
 
 Every stage after `fetch` stays without network, and nothing is downloaded at container start or at runtime. This
 applies to the build and the image without exception. Installing in the development environment and the playground
@@ -219,30 +219,25 @@ project.
 
 ---
 
-## CTR-09 GPU support on Debian
+## CTR-09 CPU only; no GPU support
 
-**Rule.** Debian is the only base, also for GPU programs (`gpu`); there is no vendor image and no Ubuntu image. The
-`gpu` block makes the Debian base as capable as possible:
+**Rule.** An Aquarium program computes on the CPU only, also inside the tools the agent brings into it. The agent
+builds no use of a GPU: no vendor image, no GPU runtime packages, no devices passed into the container, not as an
+option and not for a single tool; a tool that could use a GPU runs in its CPU mode. When the user wants a GPU, the
+agent says so openly, in the start round or as soon as it comes up: it is not possible with this template, and GPU
+support is planned as an extension of Aquarium.
 
-- the GPU runtime as the vendors' official Python packages (for NVIDIA the CUDA runtime packages such as
-  `nvidia-*-cu12`, for AMD the ROCm packages),
-- where a program needs more (for example the `nvcc` compiler, cuDNN or GPU video encoding in FFmpeg), the vendors'
-  packages for Debian, and Debian's own packages that use the GPU,
-- single packages built for other distributions only when they improve GPU support, install cleanly on Debian and pass
-  the ldd gate (CTR-10), each recorded with its source in `targets.toml`.
+**Why.** GPU support is a world of its own: drivers from the host, vendor packages with their own licenses, images
+several times the size, and tests that need the hardware. Built halfway, it fails on the user's device, where nobody
+can test it. One base that runs everywhere stays single (STK-01), and naming the limit early lets the user choose
+another way before the plan is made.
 
-The Python packages among them come through `uv.lock` like every package; the vendors' Debian packages and other files
-come from their source in `fetch` with SHA-256 in `targets.toml` (REL-03); none of them is archived. The graphics
-driver comes from the host (NVIDIA Container Toolkit, or the ROCm devices passed into the container). The licenses of
-the vendor packages (CUDA is proprietary) are a W3 decision of the project (PRI-08).
+**Rejected alternatives.** "GPU for a single tool, with a fallback to the CPU": an untested path per vendor in every
+program that tries it. "Prepare the GPU without its packages (detection, a setting, deployment templates)": code and
+settings for something the program cannot do. "Say nothing and build on the CPU": the user learns it when the program
+is slow.
 
-**Why.** One base for every program keeps the build, the tests and the documentation single (STK-01). The vendors ship
-their GPU libraries for any glibc system, so Debian loses nothing that a program needs.
-
-**Rejected alternatives.** "The vendors' container images": built on another distribution, a second base and far too
-large to keep. "Install CUDA from source into the base": large, fragile and against the vendor's support model.
-
-**Applies when.** The `gpu` block is kept.
+**Applies when.** Always; whenever a GPU is named or a tool could use one.
 
 ---
 
@@ -425,7 +420,7 @@ restarts it (CTR-15). On hosts with cgroup v1 (older NAS systems) the program re
 quota from the v1 files (`memory.limit_in_bytes`, `cpu.cfs_quota_us`); only without them does it work with the memory
 and the cores of the machine. The pressure of CPU and I/O for the job slots comes from the container's cgroup, else
 from `/proc/pressure`. Every change is an event, a log entry, visible on
-the status page and in `/metrics`, and a notification when `notifications` is kept. Thresholds and waiting times are
+the status page and in `/metrics`, and a notification when the event is among `notifications.events` (UI-16). Thresholds and waiting times are
 constants in the code, backed by the load test (QUA-14).
 
 **Why.** Small NAS devices run many containers with little memory; stepping down in a controlled way keeps the program

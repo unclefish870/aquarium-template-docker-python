@@ -133,6 +133,8 @@ def work() -> None:
         threads.append(ProgramThread(target=clock.run, args=(stop,), name="schedules"))
     measure = serve.parts.record_activity
     threads.append(ProgramThread(target=every_minute, args=(measure, stop), name="activity"))
+    tidy = serve.parts.tidy_exports
+    threads.append(ProgramThread(target=every_minute, args=(tidy, stop), name="exports"))
     for thread in threads:
         thread.start()
     serve.parts.metrics.start()

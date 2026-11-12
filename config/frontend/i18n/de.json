@@ -11,9 +11,14 @@
     "exit_codes": "Exit-Codes:",
     "more_help": "Hilfe zu einem Befehl: {program} <befehl> --help",
     "error_prefix": "Fehler:",
+    "hint_prefix": "Hinweis:",
+    "hint_help": "{program} --help listet alle Befehle auf",
+    "hint_status": "{program} status zeigt den Zustand des Programms",
+    "hint_shell": "{program} shell startet die interaktive Shell",
+    "hint_did_you_mean": "Meinten Sie '{command}'?",
     "aborted": "Abgebrochen, nichts wurde geändert.",
     "interrupted": "Abgebrochen.",
-    "confirm": "Fortfahren? [j/N]",
+    "confirm": "Sind Sie sicher (J/N)?",
     "confirm_yes": "j,ja,y,yes",
     "dry_run": "Probelauf: nichts wurde geändert.",
     "secret": "{name}:",
@@ -24,7 +29,9 @@
     "job_stopped": "Job {job} wurde angehalten.",
     "job_interrupted": "Job {job} wurde unterbrochen; resume job {job} setzt ihn fort.",
     "job_failed": "Job {job} ist fehlgeschlagen; type job {job} zeigt den Grund.",
-    "job_finished": "Job {job} ist fertig."
+    "job_finished": "Job {job} ist fertig.",
+    "progress": "{percent} Prozent abgeschlossen  {handled}/{total}",
+    "progress_label": "Job {job}"
   },
   "option": {
     "help": "Hilfe zum Programm oder zum Befehl anzeigen",
@@ -61,16 +68,16 @@
       }
     },
     "export_setting": {
-      "summary": "die Einstellungen als XML-Dokument schreiben",
-      "description": "Schreibt den wirksamen Wert jeder Einstellung, für das Programm, jede Rolle und jedes Konto, als XML-Dokument nach /data/exports, für eine andere Installation oder eine andere Aquarium-Variante. Werte aus Umgebungsvariablen zählen mit; Geheimnisse stehen nie darin.",
+      "summary": "die Einstellungen als JSON-Dokument schreiben",
+      "description": "Schreibt den wirksamen Wert jeder Einstellung, für das Programm, jede Rolle und jedes Konto, als JSON-Dokument nach /data/exports, für eine andere Installation oder eine andere Aquarium-Variante. Werte aus Umgebungsvariablen zählen mit; Geheimnisse stehen nie darin. Administratoren laden es in der Weboberfläche herunter.",
       "arguments": {
         "scope": "nur die Werte dieses Geltungsbereichs: system, role oder user",
-        "name": "der Dateiname in /data/exports, endet auf .xml; ohne ihn settings-<Zeit>.xml"
+        "name": "der Dateiname in /data/exports, endet auf .json; ohne ihn settings-<Zeit>.json"
       }
     },
     "import_setting": {
-      "summary": "die Einstellungen eines XML-Dokuments übernehmen",
-      "description": "Liest ein Dokument, das export setting geschrieben hat, aus /data/exports und speichert seine Werte in einem Schritt. Werte für unbekannte Einstellungen, Rollen oder Konten oder solche, die dieses Programm ablehnt, werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
+      "summary": "die Einstellungen eines JSON-Dokuments übernehmen",
+      "description": "Liest ein Dokument, das export setting geschrieben hat, aus /data/exports und speichert seine Werte in einem Schritt; die Weboberfläche lädt es zuerst dorthin hoch. Werte für unbekannte Einstellungen, Rollen oder Konten, solche, die dieses Programm ablehnt, oder solche, die nicht zu den übrigen Werten ihres Moduls passen, werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
       "arguments": {
         "name": "der Dateiname in /data/exports"
       }
@@ -94,6 +101,10 @@
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
     },
+    "export_audit": {
+      "summary": "das Audit-Log als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir audit, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
     "dir_metric": {
       "summary": "die gezählten Metriken auflisten",
       "description": "Listet die Reihen, die /metrics zählt, summiert über alle Prozesse: Anfragen nach URL-Muster, Methode und Status, Wartezeiten auf die Schreibsperre von SQLite und die Core Web Vitals, die die Browser an der Oberfläche gemessen haben. Jeweils wie oft, der Durchschnitt und der größte Wert. Nur für Administratoren.",
@@ -102,6 +113,10 @@
         "limit": "nur so viele Reihen zeigen",
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
+    },
+    "export_metric": {
+      "summary": "die gezählten Reihen von /metrics als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir metric, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "shell": {
       "summary": "die interaktive Shell starten",
@@ -118,18 +133,15 @@
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
     },
+    "export_file": {
+      "summary": "die Dateien eines Ordners als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir file, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
     "type_file": {
       "summary": "eine Datei anzeigen",
       "description": "Zeigt Pfad, Art, Größe und Zeit der letzten Änderung einer Datei oder eines Ordners unter /data oder in einem konfigurierten externen Ordner. Beispielbefehl der Vorlage.",
       "arguments": {
         "path": "die Datei oder der Ordner"
-      }
-    },
-    "dump": {
-      "summary": "die Datenbanken als CSV schreiben",
-      "description": "Schreibt jede Tabelle der Datenbanken als CSV-Datei in einen neuen Ordner unter /config/dumps, für Tabellenkalkulationen und andere Werkzeuge. Ein Dump ist ein Export, keine Sicherung.",
-      "arguments": {
-        "reference": "stattdessen die Referenzdaten zurück nach reference/seed schreiben (nur im Dev-Container)"
       }
     },
     "migrate_external": {
@@ -148,6 +160,10 @@
         "ended-after": "nur Jobs, die zu oder nach dieser Zeit endeten, etwa 2026-10-29T13:00 (Ortszeit ohne Zone)",
         "ended-before": "nur Jobs, die vor dieser Zeit endeten"
       }
+    },
+    "export_job": {
+      "summary": "die Jobs als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir job, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_job": {
       "summary": "einen Job anzeigen",
@@ -200,6 +216,10 @@
         "after": "nach diesem Cursor weitermachen: next der Seite davor"
       }
     },
+    "export_exclusion": {
+      "summary": "die Ausschlüsse als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir exclusion, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
     "new_exclusion": {
       "summary": "Dateien von run checksum ausnehmen",
       "description": "Legt eine Ausnahme an: run checksum lässt jede Datei aus, auf die das Muster passt. Ein Muster ohne / passt auf den Dateinamen in jedem Ordner, etwa *.raw; eines mit / auf den Pfad unterhalb des Ordners des Laufs, wobei ** für beliebig viele Ordner steht, etwa cache/** oder **/.thumbnails/**. Groß- und Kleinschreibung zählen. Beispielbefehl des Templates, gespeichert in der Programmdatenbank.",
@@ -223,9 +243,13 @@
         "after": "nach diesem Cursor weitermachen: next der Seite davor"
       }
     },
+    "export_checksum-run": {
+      "summary": "die aufbewahrten Prüfsummenläufe als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir checksum-run, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
     "backup": {
       "summary": "die Daten des Programms sichern",
-      "description": "Legt in /data/backups ein Archiv mit allem an, was dem Programm auf /config gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Das Archiv entsteht erst vollständig auf /config, wird dann nach /data/backups kopiert und zurückgelesen; solange /data nicht erreichbar ist, wartet es auf /config und wird später ausgeliefert. Danach werden ältere Sicherungen nach backup.keep entfernt."
+      "description": "Legt in /data/backups ein Archiv mit allem an, was dem Programm auf /config gehört, außer Logs, Caches und temporären Dateien: die Datenbanken als konsistente Momentaufnahme, die Einstellungen und erzeugte Schlüssel. Das Archiv enthält manifest.json und SHA256SUMS, sodass es auch ohne das Programm mit sha256sum -c geprüft werden kann. Das Archiv entsteht erst vollständig auf /config, wird dann nach /data/backups kopiert und zurückgelesen; solange /data nicht erreichbar ist, wartet es auf /config und wird später ausgeliefert, und von den wartenden Sicherungen bleiben nur die neuesten backup.keep. Danach werden ältere Sicherungen nach backup.keep entfernt."
     },
     "dir_backup": {
       "summary": "die Sicherungen auflisten",
@@ -235,6 +259,10 @@
         "limit": "nur so viele Sicherungen anzeigen",
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
+    },
+    "export_backup": {
+      "summary": "die Backups als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir backup, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "verify": {
       "summary": "eine Sicherung prüfen",
@@ -271,6 +299,10 @@
         "limit": "nur so viele Konten zeigen",
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
+    },
+    "export_user": {
+      "summary": "die Konten als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir user, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "new_user": {
       "summary": "ein Konto anlegen",
@@ -323,6 +355,10 @@
         "after": "nach diesem Cursor weitermachen: next der Seite davor"
       }
     },
+    "export_schedule": {
+      "summary": "die Zeitpläne als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir schedule, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
     "new_schedule": {
       "summary": "einen Befehl zu festen Zeiten ausführen",
       "description": "Legt einen Zeitplan an: Der Befehl läuft als Job zu den Zeiten, angegeben als Cron-String in Ortszeit (TZ) oder als @hourly, @daily, @weekly, @monthly, every 15m oder every 6h. Die Befehlszeile ist eine, die die CLI annimmt, ohne Optionen des Programms; nur Befehle, die eingeplant werden können. Ein Konto plant ein, was es selbst ausführen darf. Ein Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Ein Zeitplan überschneidet sich nie mit sich selbst; verpasste Termine laufen einmal nach.",
@@ -355,6 +391,21 @@
       "description": "Stellt einen Lauf des Befehls des Zeitplans jetzt in die Warteschlange, für das fragende Konto; seine Termine bleiben, wie sie sind.",
       "arguments": {
         "name": "der Zeitplan"
+      }
+    },
+    "export_preference": {
+      "summary": "die Vorlieben eines Kontos exportieren",
+      "description": "Schreibt die Vorlieben eines Kontos, also die Einstellungen, die jedes Konto selbst ändert, etwa Darstellung und Sprache, als JSON-Dokument. In der Weboberfläche exportiert jedes Konto seine eigenen und lädt sie herunter; die Datei wird nie aufbewahrt und gelöscht, sobald sie heruntergeladen ist, sonst nach fünf Minuten. Die CLI schreibt sie auf die Standardausgabe, etwa mit > anna.json in eine Datei.",
+      "arguments": {
+        "user": "das Konto; ein Konto ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer eines"
+      }
+    },
+    "import_preference": {
+      "summary": "die Vorlieben eines JSON-Dokuments übernehmen",
+      "description": "Übernimmt die Vorlieben eines Dokuments, das export preference geschrieben hat, hier oder in einer anderen Installation, für das Konto, gleich welches Konto im Dokument steht. In der Weboberfläche lädt das Konto es zuerst hoch; die CLI liest es mit - von der Standardeingabe. Nur Vorlieben werden übernommen; andere Werte werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
+      "arguments": {
+        "name": "das hochgeladene Dokument oder - für die Standardeingabe",
+        "user": "das Konto; ein Konto ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer eines"
       }
     }
   },
@@ -390,7 +441,11 @@
       },
       "ui": {
         "language": "Sprache",
-        "theme": "Darstellung"
+        "theme": "Darstellung",
+        "dashboard": "Anordnung der Dashboards",
+        "sounds": "Töne",
+        "speech": "Sprachausgabe",
+        "notifications": "Benachrichtigungen"
       },
       "web": {
         "allowed_hosts": "Weitere Hostnamen der Oberfläche",
@@ -419,7 +474,11 @@
     "help": {
       "ui": {
         "language": "Sprache der Meldungen und Seiten.",
-        "theme": "Hell, dunkel oder wie das Gerät eingestellt ist."
+        "theme": "Hell, dunkel oder wie das Gerät eingestellt ist.",
+        "dashboard": "Wo die Kacheln der Dashboards stehen, je Dashboard; die Dashboards speichern sie selbst.",
+        "sounds": "Ein kurzer Ton, wenn ein Job des Kontos fertig oder fehlgeschlagen ist.",
+        "speech": "Sagt an, wenn ein Job des Kontos fertig oder fehlgeschlagen ist.",
+        "notifications": "Eine Benachrichtigung des Systems, wenn ein Job des Kontos fertig oder fehlgeschlagen ist, während die Seite nicht zu sehen ist."
       },
       "log": {
         "level": "Log-Stufe der Dienste und der Log-Dateien; Befehle nutzen -v und -q.",
@@ -451,7 +510,9 @@
     },
     "unit": {
       "gb": "GB"
-    }
+    },
+    "preferences_exported": "Die {values} Vorlieben von {account} nach {file} geschrieben.",
+    "preferences_export_planned": "Würde die {values} Vorlieben von {account} schreiben."
   },
   "health": {
     "healthy": "gesund",
@@ -463,14 +524,10 @@
     "language": "Sprache: {language}",
     "log_files_on": "Log-Dateien: an (/config/logs)",
     "log_files_off": "Log-Dateien: aus (Log in docker logs)",
-    "volume": "Volume {name} unter {path}: {free} frei, {state}",
-    "writable": "beschreibbar",
     "not_writable": "NICHT beschreibbar",
     "same_device": "Warnung: /data liegt auf derselben Platte wie /config; eine ausfallende Platte nimmt die Sicherungen mit.",
     "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
     "data": "/config belegt {total}: {parts}",
-    "connection": "{name} {target}: erreichbar, Antwort in {ms} ms",
-    "connection_unreachable": "{name} {target}: NICHT erreichbar; nur die Befehle, die sie brauchen, scheitern",
     "connection_none": "{name}: keine eingerichtet",
     "migrations": {
       "outdated": "ihren Tabellen fehlen Migrationen dieser Version: migrate external",
@@ -478,8 +535,6 @@
     },
     "cores": "Kerne: {cores} (CPU-Quote: {quota})",
     "no_quota": "keine",
-    "web": "Web: {workers} von {by_cores} Workern, je bis {limit} Threads, jetzt {threads} Threads",
-    "web_stopped": "Web: serve läuft nicht ({by_cores} Worker nach den Kernen)",
     "memory": "Speicher: {used} von {limit} belegt, Druck {pressure} %",
     "stage_normal": "Notbetrieb bei Speicherknappheit: aus",
     "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}",
@@ -490,6 +545,34 @@
     "backup_key_unreadable": "Signaturschlüssel der Sicherungen: nicht lesbar; die nächste Sicherung nennt das Problem",
     "connection_name": {
       "external_db": "Externe Datenbank"
+    },
+    "system": "Beim Start festgehalten: Django {django}, Granian {granian}, Basis-Image {base_image}",
+    "system_none": "Werkzeug-Verzeichnis: noch nichts festgehalten; der nächste Start des Programms hält es fest",
+    "no_base_image": "nicht genannt",
+    "tool_state": {
+      "missing": "FEHLT",
+      "failed": "antwortet NICHT wie erwartet",
+      "unfit": "passt NICHT zu diesem Programm"
+    },
+    "state": {
+      "online": "ONLINE",
+      "offline": "OFFLINE",
+      "ready": "BEREIT",
+      "not_ready": "NICHT BEREIT"
+    },
+    "row": {
+      "volume": "Volume {name}",
+      "web": "Web",
+      "tool": "Werkzeug {name}"
+    },
+    "detail": {
+      "volume": "{path} · {free} frei",
+      "volume_read_only": "{path} · {free} frei · NICHT beschreibbar",
+      "web": "{workers} von {by_cores} Workern, je bis zu {limit} Threads, jetzt {threads} Threads",
+      "web_stopped": "serve läuft nicht ({by_cores} Worker nach den Kernen)",
+      "connection": "{target} · antwortete in {ms} ms",
+      "connection_down": "{target} · nur die Befehle, die sie brauchen, schlagen fehl",
+      "tool": "{version} unter {path}"
     }
   },
   "audit": {
@@ -533,11 +616,9 @@
     "revision": "{revision}  {message}",
     "current": "{database} ist aktuell; es gibt nichts zu migrieren."
   },
-  "dump": {
-    "written": "Geschrieben nach {folder}:",
-    "planned": "Würde schreiben nach {folder}:",
-    "table": "{file}: {rows} Zeilen",
-    "nothing": "Es gibt keine Tabellen zum Schreiben nach {folder}."
+  "export": {
+    "planned": "{rows} Zeilen der Liste {list} würden exportiert.",
+    "written": "{rows} Zeilen der Liste {list} als {file} exportiert."
   },
   "jobs": {
     "none": "Es gibt keine Jobs.",
@@ -576,7 +657,8 @@
       "running": "Job {job} hält nach den Elementen an, an denen er gerade arbeitet.",
       "interrupted": "Job {job} ist als angehalten markiert.",
       "queued": "Job {job} wird aus der Warteschlange genommen."
-    }
+    },
+    "hint_undo": "undo job {job} nimmt die Änderungen zurück."
   },
   "undo": {
     "nothing": "Job {job} hat keine Änderungen, die rückgängig zu machen wären.",
@@ -609,6 +691,7 @@
     "restore_replaced": "Sie ersetzt oder entfernt {count} Dateien auf /config. Vorher wird der jetzige Stand gesichert.",
     "restore_external": "Sie ersetzt die externe Datenbank {database}: {count} Tabellen, in einer Transaktion, die ein Fehler zurücknimmt; vorher wird ihr jetziger Stand gesichert.",
     "restore_external_kept": "Sie lässt die externe Datenbank, wie sie ist (--internal-only).",
+    "restore_external_missing": "Sie enthält die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Ein Ja stellt nur die Daten auf /config wieder her (--internal-only).",
     "restore_other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; ein Ja bestätigt ihn.",
     "restore_other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat sie signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert; der Stand davor bleibt in einer Sicherung.",
     "other_key": "anderer Schlüssel",
@@ -680,20 +763,21 @@
     "backup_unreadable": "{path} kann für die Sicherung nicht gelesen werden.",
     "backup_unwritable": "Die Sicherung kann nicht nach {folder} geschrieben werden. Prüfen Sie den freien Platz und ob die Nutzer-ID des Containers dort schreiben darf.",
     "changed_meanwhile": "Der Datensatz wurde inzwischen geändert (Version {current}, nicht {version}); lesen Sie ihn neu.",
-    "command_unknown": "Unbekannter Befehl: {command}",
+    "command_unknown": "Befehl oder Dateiname nicht gefunden: '{command}'",
+    "invalid_switch": "Ungültiger Schalter: {option}",
     "config_invalid": "Die Konfigurationsdatei {file} ist ungültig: {detail}",
     "config_key_invalid": "In {file}: {key} {detail}.",
     "config_missing": "Die Konfigurationsdatei {file} fehlt oder ist nicht lesbar.",
     "confirmation_needed": "Dieser Befehl braucht eine Bestätigung. Ohne Terminal mit --yes bestätigen.",
     "cursor_invalid": "Dieser Cursor gehört nicht zu dieser Liste; geben Sie next der vorigen Seite als --after an.",
     "data_volume_changed": "Der Datenordner {folder} ist nicht der, zu dem der Konfigurationsordner des Programms gehört: Seine Markerdatei fehlt oder nennt einen anderen Datenordner. Binden Sie den richtigen Datenordner ein. Haben Sie ihn absichtlich ersetzt, starten Sie einmal mit der Umgebungsvariable {variable}=true.",
-    "data_volume_full": "Auf {folder} ist zu wenig Platz: Das Programm braucht {needed} Bytes frei und hat {free}. Geben Sie Platz frei oder dem Volume mehr, dann versuchen Sie es erneut.",
+    "data_volume_full": "Auf {folder} ist zu wenig Platz: Das Programm braucht {needed} frei und hat {free}. Geben Sie Platz frei oder dem Volume mehr, dann versuchen Sie es erneut.",
     "data_volume_marker_missing": "{folder} hat keine Markerdatei {marker}. Meist ist der Datenordner oder einer seiner Ordner nicht eingebunden, oder dort ist ein anderer Ordner eingebunden. Binden Sie den richtigen ein; von selbst richtet das Programm nur einen leeren Datenordner ein.",
     "data_volume_not_mounted": "{folder} ist kein eigenes Volume. Binden Sie dort den Datenordner ein: ein benanntes Docker-Volume oder einen Ordner des Rechners oder des NAS.",
     "data_volume_not_writable": "Das Programm kann im Datenordner {folder} als Nutzer {user} nicht schreiben. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user auf den Eigentümer des Ordners.",
     "update_failed": "Das Update auf Version {version} ist fehlgeschlagen ({detail}); die Daten sind wieder auf dem Stand von Version {previous}. Setzen Sie wieder Version {previous} ein, bis die Ursache behoben ist. Die Sicherung vor dem Update ist {backup} in /data/backups.",
     "time_invalid": "{time} ist keine Zeit; schreiben Sie sie als 2026-10-29T13:00, mit einer Zone wie +01:00, wenn es nicht die Ortszeit ist.",
-    "config_volume_full": "Auf {folder} ist zu wenig Platz: Das Programm braucht {needed} Bytes frei und hat {free}. Schaffen Sie Platz oder geben Sie dem Volume mehr und versuchen Sie es dann erneut.",
+    "config_volume_full": "Auf {folder} ist zu wenig Platz: Das Programm braucht {needed} frei und hat {free}. Schaffen Sie Platz oder geben Sie dem Volume mehr und versuchen Sie es dann erneut.",
     "config_volume_fuse": "Der Konfigurationsordner {folder} liegt auf einem FUSE-Dateisystem ({type}), etwa Unraids /mnt/user; dort sind die Dateisperren der Datenbanken nicht zuverlässig. Legen Sie /config direkt auf den Pfad der Platte oder des Pools, auf Unraid zum Beispiel /mnt/cache/appdata/<programm> statt /mnt/user/appdata/<programm>.",
     "config_volume_network": "Der Konfigurationsordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /config auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/data).",
     "config_volume_not_writable": "Das Programm kann im Konfigurationsordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
@@ -703,7 +787,6 @@
     "documents_damaged": "Die Dokumentdatei {file} ist beschädigt oder kann nicht gelesen werden.",
     "documents_read_only": "Die Dokumentdatei {file} wird mit dem Programm ausgeliefert und kann nicht geändert werden.",
     "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /config schreiben darf.",
-    "dump_reference_development_only": "dump --reference schreibt die Seeds im Repository und funktioniert nur im Dev-Container.",
     "file_exists": "{path} gibt es schon.",
     "file_missing": "{path} existiert nicht.",
     "file_unreadable": "{path} ist nicht lesbar.",
@@ -741,7 +824,7 @@
     "original_not_restored": "{path} konnte nicht aus {original} wiederhergestellt werden.",
     "password_invalid": "Das Passwort wird nicht angenommen: {detail}",
     "restore_name_or_from": "Nennen Sie genau eine Sicherung: ihren Dateinamen in /data/backups, --from mit einer Datei in /data oder einem externen Ordner, oder - für die Standardeingabe.",
-    "restore_stdin_needs_yes": "restore - liest die Sicherung von der Standardeingabe, die dann keine Frage beantworten kann: Ergänzen Sie --yes, nach einem Blick mit restore - --dry-run < <Datei>.",
+    "stdin_needs_yes": "{command} - liest die Datei von der Standardeingabe, die dann keine Frage beantworten kann: Ergänzen Sie --yes, nach einem Blick mit {command} - --dry-run < <Datei>.",
     "path_not_allowed": "{path} ist nicht erlaubt. Arbeitsdaten liegen nur unter /data oder in einem konfigurierten externen Ordner, nie in /config; Pfade sind absolut, und geschrieben wird nur unter /data außerhalb der Sicherungen oder in einem beschreibbaren externen Ordner.",
     "reauthentication_needed": "Bestätigen Sie zuerst Ihr Passwort; eine Bestätigung gilt fünf Minuten.",
     "restore_failed": "Die Wiederherstellung ist fehlgeschlagen; die Daten auf /config sind wie vorher: {detail}",
@@ -765,6 +848,9 @@
     "tool_not_found": "Das Programm {tool} fehlt im Image.",
     "tool_output_invalid": "Das Programm {tool} hat eine Ausgabe geschrieben, die dieses Programm nicht versteht.",
     "tool_timeout": "Das Programm {tool} wurde nicht innerhalb von {seconds} Sekunden fertig und wurde beendet.",
+    "tool_unusable": "Das Programm {tool} ist im Image, hat aber beim Start dieses Programms nicht wie erwartet geantwortet; das Log des Starts nennt den Grund.",
+    "tool_unfit": "Das Programm {tool} {version} im Image passt nicht zu diesem Programm.",
+    "tool_not_recorded": "Das Programm {tool} steht nicht im Werkzeug-Verzeichnis; dieses Programm neu starten und `status` ansehen.",
     "two_factor_code_wrong": "Der Code ist falsch oder abgelaufen. Prüfen Sie die Uhrzeit des Geräts und versuchen Sie den nächsten Code.",
     "two_factor_enabled": "Die Zwei-Faktor-Anmeldung ist für {user} schon eingeschaltet; schalten Sie sie zuerst aus.",
     "two_factor_not_started": "Beginnen Sie mit new two-factor für {user}; dann mit dem ersten Code einschalten.",
@@ -782,7 +868,7 @@
     "schedule_not_schedulable": "{command} kann nicht eingeplant werden.",
     "schedule_admin_command": "Nur Administratoren dürfen {command} einplanen.",
     "schedule_owner_missing": "Das Konto, das den Zeitplan angelegt hat, gibt es nicht mehr.",
-    "settings_document_name": "{name} ist kein Dateiname eines Einstellungsdokuments in /data/exports; er endet auf .xml und nennt keinen Ordner.",
+    "settings_document_name": "{name} ist kein Dateiname eines Einstellungsdokuments in /data/exports; er endet auf .json und nennt keinen Ordner.",
     "settings_document_exists": "{file} gibt es schon; wählen Sie mit --name einen anderen Namen.",
     "settings_document_unwritable": "{file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data/exports schreiben darf.",
     "settings_document_unknown": "In /data/exports gibt es kein Einstellungsdokument {name}.",
@@ -808,7 +894,9 @@
     "external_backup_failed": "Die externe Datenbank {database} konnte nicht exportiert werden: Sie hat eine Anweisung abgelehnt ({detail}).",
     "external_restore_failed": "Die externe Datenbank {database} konnte nicht wiederhergestellt werden und ist wie vorher: Sie hat eine Anweisung abgelehnt ({detail}).",
     "external_backup_mismatch": "Der Teil der Sicherung mit der externen Datenbank {database} passt nicht zu seinen Migrationen ({detail}); die Datenbank ist wie vorher.",
-    "external_table_name": "Die Tabelle {table} der externen Datenbank hat einen Namen, den keine Datei einer Sicherung haben kann: Benennen Sie sie um."
+    "external_table_name": "Die Tabelle {table} der externen Datenbank hat einen Namen, den keine Datei einer Sicherung haben kann: Benennen Sie sie um.",
+    "export_not_found": "Es gibt keine Datei {file} zum Herunterladen oder Einspielen; sie wurde schon verwendet oder nach fünf Minuten gelöscht. Exportieren oder laden Sie sie erneut hoch.",
+    "preference_needs_user": "Das Terminal hat kein eigenes Konto: Nennen Sie das Konto mit --user."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -832,7 +920,6 @@
     "undo": "die Änderungen eines Jobs rückgängig machen",
     "import": "Daten von außen übernehmen",
     "export": "Daten nach außen geben",
-    "dump": "eine Datenbank als CSV ausgeben",
     "migrate": "eine Datenbank auf die Revisionen dieser Version bringen",
     "health": "Zustand für den Health-Check",
     "status": "Übersicht über den Zustand des Programms",
@@ -915,6 +1002,7 @@
         "restore_submit": "Sicherung wiederherstellen",
         "restore_other_key": "Diese Installation ist neu und hat einen neuen Signaturschlüssel. Die Sicherung hat der Schlüssel mit diesem Fingerabdruck signiert; vergleichen Sie ihn mit dem Fingerabdruck, den Sie von der Statusseite notiert haben:",
         "restore_confirm_key": "Das ist der Fingerabdruck des Schlüssels meiner Installation",
+        "restore_without_database": "Diese Sicherung enthält auch die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Wiederhergestellt werden nur die Daten auf /config. Soll auch die Datenbank zurückkommen, richten Sie sie zuerst ein und laden Sie diese Seite neu.",
         "restoring": "Die Sicherung wird wiederhergestellt (Job {job}). Diese Seite wechselt zur Anmeldung, sobald sie fertig ist.",
         "restore_failed": "Die Wiederherstellung ist fehlgeschlagen: {error}. Wählen Sie eine andere Sicherung oder legen Sie ein neues Konto an.",
         "terminal_restore": "Oder stellen Sie in einem Terminal des Containers eine Sicherung wieder her:",
@@ -1183,6 +1271,11 @@
       "connection_reachable": "erreichbar, {ms} ms",
       "connection_unreachable": "nicht erreichbar",
       "connection_none": "keine eingerichtet",
+      "tools": "Werkzeuge",
+      "tool_ok": "bereit",
+      "tool_missing": "fehlt",
+      "tool_failed": "antwortet nicht",
+      "tool_unfit": "passt nicht",
       "migrations_outdated": "Migrationen fehlen: migrate external",
       "migrations_too_new": "von einer neueren Version"
     },
@@ -1297,6 +1390,7 @@
       "safety": "Vorher wird eine Sicherung des jetzigen Stands angelegt.",
       "external": "ersetzt die externe Datenbank {database}: {count} Tabellen",
       "external_kept": "die externe Datenbank bleibt, wie sie ist",
+      "external_missing": "die Sicherung enthält die externe Datenbank, aber hier ist keine eingerichtet: wiederhergestellt werden nur die Daten auf /config",
       "internal_only": "Nur die Daten auf /config; die externe Datenbank lassen, wie sie ist",
       "other_key": "Achtung: Ein anderer Schlüssel als der dieser Installation hat diese Sicherung signiert, Fingerabdruck {fingerprint}. Stellen Sie sie nur wieder her, wenn das der Fingerabdruck ist, den Sie notiert haben; die Wiederherstellung bestätigt ihn.",
       "other_key_soft": "Achtung: Ein anderer Schlüssel als der dieser Installation hat diese Sicherung signiert, Fingerabdruck {fingerprint}. Haben Sie diese Installation nicht neu aufgesetzt, hat sie vielleicht jemand verändert.",
@@ -1353,7 +1447,7 @@
     },
     "sortable": {
       "handle": "{name} verschieben",
-      "how": "Drücke die Leertaste, um den Eintrag aufzunehmen, die Pfeiltasten, um ihn zu verschieben, die Leertaste, um ihn abzulegen, und Escape zum Abbrechen.",
+      "how": "Drücken Sie die Leertaste, um den Eintrag aufzunehmen, die Pfeiltasten, um ihn zu verschieben, die Leertaste, um ihn abzulegen, und Escape zum Abbrechen.",
       "picked": "{name} aufgenommen, Position {position} von {count}.",
       "moved": "{name} auf Position {position} von {count}.",
       "dropped": "{name} abgelegt auf Position {position} von {count}.",
@@ -1417,11 +1511,11 @@
       "saved": "Gespeichert: {key}.",
       "undone": "{key} ist wieder wie vorher.",
       "document": "Einstellungsdokument",
-      "document_help": "Alle Einstellungen als XML-Dokument in /data/exports, für eine andere Installation oder als Sicherung von Hand.",
+      "document_help": "Alle Einstellungen als JSON-Dokument in /data/exports, für eine andere Installation oder als Sicherung von Hand. Exportieren lädt es auch herunter.",
       "export": "Exportieren",
       "import": "Importieren",
       "import_name": "Dokument",
-      "import_help": "Der Dateiname eines Dokuments in /data/exports.",
+      "import_help": "Oder der Dateiname eines Dokuments, das schon in /data/exports liegt.",
       "import_title": "Einstellungen importieren",
       "import_question": "Die Einstellungen aus {name} übernehmen?",
       "cli": "Im Terminal:",
@@ -1429,7 +1523,9 @@
       "list_invalid": "Jeder Eintrag nur einmal, keiner leer.",
       "entry_invalid": "Der Eintrag {entry} ist nicht erlaubt.",
       "one_per_line": "Ein Eintrag je Zeile.",
-      "inactive": "Gilt nur, wenn {key} den Wert {value} hat."
+      "inactive": "Gilt nur, wenn {key} den Wert {value} hat.",
+      "upload": "Einstellungsdokument hier ablegen, um es einzuspielen",
+      "upload_hint": "Eine .json-Datei, die export setting geschrieben hat; sie wird in /data/exports abgelegt, und Sie sehen jede Änderung, bevor sie gilt."
     },
     "account": {
       "title": "Mein Konto",
@@ -1446,7 +1542,16 @@
       "languages": {
         "en": "English",
         "de": "Deutsch"
-      }
+      },
+      "file": "Vorlieben als Datei",
+      "file_help": "Ihre Vorlieben als JSON-Dokument, um sie in eine andere Installation mitzunehmen. Die Datei wird nur heruntergeladen, hier nie aufbewahrt.",
+      "export": "Exportieren",
+      "upload": "Vorlieben-Dokument hier ablegen, um es einzuspielen",
+      "upload_hint": "Eine .json-Datei Ihrer Vorlieben; Sie sehen jede Änderung, bevor sie gilt.",
+      "import_title": "Vorlieben einspielen",
+      "import_question": "Die Vorlieben aus {name} übernehmen?",
+      "import": "Einspielen",
+      "imported": "{values} Vorlieben übernommen."
     },
     "about": {
       "title": "Über",
@@ -1457,6 +1562,18 @@
       "python": "Python",
       "architecture": "Architektur",
       "repository": "Repository",
+      "system": "System",
+      "django": "Django",
+      "granian": "Granian",
+      "base_image": "Basis-Image",
+      "cores": "CPU-Grenze",
+      "cores_value": "{cores} Kerne",
+      "cores_quota": "{cores} Kerne (Quota {quota})",
+      "memory": "Speichergrenze",
+      "tools": "Werkzeuge",
+      "tool_path": "Pfad",
+      "tool_checksum": "SHA-256",
+      "tool_capabilities": "Kann",
       "built_with": "Gebaut mit",
       "template": "({license}, {copyright})",
       "failed": "Die Angaben zum Programm konnten nicht geladen werden."
@@ -1639,6 +1756,10 @@
           "title": "Federn und Gesten",
           "rule": "motion-v nur für Bewegung auf der Feder: ein Element, das sich bewegend kommt und geht oder gezogen wird und zurückfedert, auf der einen Feder aus components/motion.ts. Einfaches Ein- und Ausblenden ist eine Vue-Transition, Anheben und Drücken CSS der Modern-Schicht, Listen AutoAnimate, Wechsel von Farbe oder Deckkraft ein CSS-Übergang. Bei reduzierter Bewegung bewegt sich nichts, es blendet nur. Nie AnimatePresence mit mode popLayout oder AnimateView."
         },
+        "view-transitions": {
+          "title": "Seitenwechsel",
+          "rule": "Zwischen zwei Ansichten blendet der Router mit der View-Transitions-API des Browsers über (app/transitions.ts), so lange wie das Token duration; eine Änderung nur der Query, etwa ein Filter, blendet nie. Für zwei Zustände einer Ansicht tut transition() dasselbe. Ohne die API oder mit reduzierter Bewegung wechselt die Ansicht sofort. Nie eine zweite Bibliothek dafür."
+        },
         "modern": {
           "title": "Modern-Schicht",
           "rule": "Die Modern-Schicht aus styles/_modern.scss auf Tabler, nur mit Tokens: Glas für Kopfleiste und Seitenfeld, Knöpfe, die nachgeben, Kacheln, die sich mit Verlaufsrahmen heben, schimmernde Skeletons, ein Punktraster hinter Leerzuständen und zentrierten Seiten, Toasts als Stapel. Bei reduzierter Bewegung bewegt sich nichts; Text behält seinen Kontrast."
@@ -1686,6 +1807,22 @@
         "transfer": {
           "title": "Hoch- und Herunterladen",
           "rule": "Jeder Upload und Download einer Seite läuft über UploadZone und DownloadButton, zu einem Zweck, den das Modul auf dem Server anmeldet: große Dateien in Stücken, die nach einer Störung weitergehen, Downloads als Links, die ebenfalls weitergehen."
+        },
+        "dashboard": {
+          "title": "Anordenbares Dashboard",
+          "rule": "DashboardGrid, wo der Nutzer Kacheln anordnet: am Griff verschoben, an der Ecke in der Größe geändert, genauso mit Leertaste, Pfeiltasten und Umschalt, jeder Schritt angesagt. Die Anordnung gehört dem Konto und liegt auf dem Server (ui.dashboard); ein schmaler Bildschirm zeigt eine Spalte."
+        },
+        "panes": {
+          "title": "Verstellbare Bereiche",
+          "rule": "PaneSplit für Liste und Detail oder Log und Bedienung nebeneinander; der Trenner wird gezogen oder mit den Pfeiltasten bewegt und nach beiden Bereichen benannt. Die Größen bleiben in diesem Browser; ein schmaler Bildschirm stapelt die Bereiche."
+        },
+        "signals": {
+          "title": "Signale außerhalb der Seite",
+          "rule": "Was die Jobs des Kontos tun, erreicht es auch, wenn es woanders hinsieht, immer und ohne Ton: die Zahl der wartenden oder laufenden Jobs im Titel des Tabs und am App-Symbol, ein roter Punkt am Symbol des Tabs nach einem Fehler, bis die Jobliste angesehen wurde, der Bildschirm bleibt an während eines Restores oder Uploads. Von mehreren Tabs meldet einer."
+        },
+        "cues": {
+          "title": "Töne, Sprache und Benachrichtigungen",
+          "rule": "Wenn ein Job des Kontos fertig oder fehlgeschlagen ist: ein Ton, ein gesprochener Satz und eine Benachrichtigung des Systems, jedes nur, wenn das Konto es in seinem Konto einschaltet; die Benachrichtigung nur, während die Seite nicht zu sehen ist."
         }
       },
       "sample": {
@@ -1705,6 +1842,9 @@
         "choice": "Liste",
         "option": "Option {number}",
         "check": "Kontrollkästchen",
+        "fixed": "Feld, das sich nicht ändern lässt",
+        "fixed_value": "Bei der Installation festgelegt",
+        "fixed_check": "Kontrollkästchen, das sich nicht ändern lässt",
         "date": "Datum",
         "time": "Uhrzeit",
         "colour": "Farbe",
@@ -1792,7 +1932,19 @@
         "uploaded": "Der Server hat die Sicherung als {name} übernommen.",
         "setting_number": "Anteil",
         "setting_choices": "Dateitypen",
-        "setting_list": "Hosts"
+        "setting_list": "Hosts",
+        "tiles": "Kacheln des Beispiels",
+        "tile_jobs": "Jobs",
+        "tile_running": "Laufend",
+        "tile_today": "Heute",
+        "tile_memory": "Speicher",
+        "detail": "Details",
+        "role": "Rolle",
+        "view_first": "Die erste Ansicht.",
+        "view_second": "Die zweite Ansicht.",
+        "view_swap": "Ansicht wechseln",
+        "view_fades": "Dieser Browser blendet über.",
+        "view_at_once": "Dieser Browser wechselt sofort (keine View Transitions oder reduzierte Bewegung)."
       },
       "tone": {
         "primary": "Akzent",
@@ -1811,7 +1963,55 @@
       "pause": "Anhalten",
       "resume": "Fortsetzen",
       "cancel": "Abbrechen",
-      "failed": "Der Upload ist fehlgeschlagen."
+      "failed": "Der Upload ist fehlgeschlagen.",
+      "export": {
+        "label": "CSV exportieren",
+        "busy": "Exportiere …",
+        "ready": "{rows} Zeilen als CSV exportiert.",
+        "failed": "Der Export (Job {job}) wurde nicht fertig."
+      }
+    },
+    "dashboard": {
+      "how": "Drücken Sie die Leertaste, um die Kachel aufzunehmen; die Pfeiltasten verschieben sie, mit Umschalt ändern sie ihre Größe; die Leertaste legt sie ab und Escape bricht ab.",
+      "handle": "{name} verschieben oder Größe ändern",
+      "picked": "{name} aufgenommen, Spalte {column}, Zeile {row}, {width} mal {height} Felder.",
+      "moved": "{name} auf Spalte {column}, Zeile {row}.",
+      "resized": "{name} ist {width} mal {height} Felder groß.",
+      "dropped": "{name} abgelegt auf Spalte {column}, Zeile {row}.",
+      "cancelled": "Verschieben abgebrochen, {name} wieder auf Spalte {column}, Zeile {row}.",
+      "reset": "Zurück zur Standardanordnung"
+    },
+    "panes": {
+      "splitter": "Zwischen {before} und {after}"
+    },
+    "signals": {
+      "badge": "Badge: {count}",
+      "icon": "Symbol des Tabs",
+      "icon_alert": "Nach einem fehlgeschlagenen Job",
+      "api": {
+        "badge": "Badge am App-Symbol",
+        "wakeLock": "Bildschirm bleibt an",
+        "locks": "Ein Tab meldet (Web Locks)"
+      }
+    },
+    "cues": {
+      "title": "Töne, Sprache und Benachrichtigungen",
+      "intro": "Wenn einer Ihrer Jobs fertig oder fehlgeschlagen ist. Standardmäßig aus; sie gelten in diesem und jedem anderen Browser, in dem Sie sich anmelden.",
+      "finished": "{job} ist fertig.",
+      "failed": "{job} ist fehlgeschlagen.",
+      "sample": "So klingt ein fertiger Job.",
+      "not_allowed": "Der Browser erlaubt dieser Seite keine Benachrichtigungen. Erlauben Sie sie in seinen Einstellungen für diese Seite und schalten Sie sie dann noch einmal ein.",
+      "not_supported": "Dieser Browser kann das nicht.",
+      "try": "Ausprobieren",
+      "sound_ok": "Ton für Erfolg",
+      "sound_failed": "Ton für Fehler",
+      "speak": "Sprechen",
+      "notify": "Benachrichtigung",
+      "api": {
+        "sounds": "Töne (Web Audio)",
+        "speech": "Sprachausgabe",
+        "notifications": "Benachrichtigungen"
+      }
     }
   },
   "secret": {
@@ -1879,5 +2079,23 @@
   "offline": {
     "lost": "Keine Verbindung zum Programm – verbinde neu …",
     "maintenance": "Eine Sicherung wird wiederhergestellt – die App kommt von selbst zurück …"
+  },
+  "warning": {
+    "restore": "{count} Datei(en) auf /config werden ersetzt oder entfernt!",
+    "undo_job": "{count} Datei(en) werden wiederhergestellt oder entfernt!",
+    "run_checksum": "{count} Datei(en) werden geändert!",
+    "import": "{count} Wert(e) werden ersetzt!"
+  },
+  "footer": {
+    "jobs": "{count} Job(s)",
+    "audit": "{count} Einträge",
+    "metrics": "{count} Reihen",
+    "backups": "{count} Sicherung(en) · {size}",
+    "files": "{count} Datei(en) · {size}",
+    "folders": "{count} Ordner",
+    "exclusions": "{count} Ausschluss/Ausschlüsse",
+    "runs": "{count} Lauf/Läufe",
+    "users": "{count} Konto/Konten",
+    "schedules": "{count} Zeitplan/Zeitpläne"
   }
 }

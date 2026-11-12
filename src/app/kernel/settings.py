@@ -81,6 +81,10 @@ class UiSettings:
 
     language: Language
     theme: ThemeChoice
+    dashboard: str  # aquarium:block dashboard
+    sounds: bool  # aquarium:block feedback
+    speech: bool  # aquarium:block feedback
+    notifications: bool  # aquarium:block feedback
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,14 +138,7 @@ class JobSettings:
     shutdown_grace: Positive
     keep_days: Positive
     output_keep_days: Positive
-    executor: Literal["thread", "process"]  # aquarium:block parallel
-
-
-@dataclass(frozen=True, slots=True)
-class DumpSettings:
-    """Dumps of the databases (DAT-06); the clean-up keeps the newest `keep` (DAT-17)."""
-
-    keep: Positive
+    executor: Literal["thread", "process"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,7 +164,6 @@ class TransferSettings:
     unfinished_hours: Positive
 
 
-# aquarium:begin block data-protection
 @dataclass(frozen=True, slots=True)
 class ProtectionSettings:
     """Protection of user data in jobs that change it (DAT-12)."""
@@ -175,8 +171,6 @@ class ProtectionSettings:
     originals: Path
 
 
-# aquarium:end block data-protection
-# aquarium:begin block notifications
 @dataclass(frozen=True, slots=True)
 class NotificationSettings:
     """Notifications through Apprise (UI-16)."""
@@ -185,8 +179,6 @@ class NotificationSettings:
     timeout_seconds: Positive
 
 
-# aquarium:end block notifications
-# aquarium:begin block tool-adapter
 @dataclass(frozen=True, slots=True)
 class ToolSettings:
     """External programs (SEC-02)."""
@@ -194,7 +186,6 @@ class ToolSettings:
     timeout_seconds: Positive
 
 
-# aquarium:end block tool-adapter
 # aquarium:begin block external-db
 @dataclass(frozen=True, slots=True)
 class ExternalDbSettings:
@@ -283,12 +274,11 @@ class Settings:
     data: DataVolumeSettings
     backup: BackupSettings
     jobs: JobSettings
-    dump: DumpSettings
     cache: CacheSettings
     transfer: TransferSettings
-    protection: ProtectionSettings  # aquarium:block data-protection
-    tools: ToolSettings  # aquarium:block tool-adapter
-    notifications: NotificationSettings  # aquarium:block notifications
+    protection: ProtectionSettings
+    tools: ToolSettings
+    notifications: NotificationSettings
     external_db: ExternalDbSettings  # aquarium:block external-db
     web: WebSettings
     modules: ModuleSettings
