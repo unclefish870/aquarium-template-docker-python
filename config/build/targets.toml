@@ -45,8 +45,8 @@ index_digest = "sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93b
 # aquarium:begin block external-db
 
 [postgres]
-# The PostgreSQL server of the Compose profile `postgres` by digest (CTR-02), from its official image. Forced duplicate
-# of the image of the service `db` in compose.yaml, kept equal by a consistency test.
+# The PostgreSQL server of compose.database.yaml by digest (CTR-02), from its official image. Forced duplicate of the
+# image of its service `db`, kept equal by a consistency test.
 image = "postgres"
 version = "18.6-trixie"
 # The Aquarium copy, kept with the same digest by scripts/mirror_images (SET-08).
@@ -4194,6 +4194,72 @@ arch = "any"
 sha256 = "89a4c1e1e45e0b23dffe708202cb2eaffde0fe3727d7692b2e1739fec78a7dac"
 size = 812995
 source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/main/p/pixman/pixman_0.44.0.orig.tar.gz"
+from = "sources"
+release = "toolchain-2026-10-21-sources"
+
+[[file]]
+name = "postgresql-17_17.11-0+deb13u1.debian.tar.xz"
+kind = "source"
+tool = "debian"
+arch = "any"
+sha256 = "82851f4dfeb372c99b94b412e2e3046a8eee7771098e42ac1fa234bef2611cbd"
+size = 37348
+source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/main/p/postgresql-17/postgresql-17_17.11-0+deb13u1.debian.tar.xz"
+from = "sources"
+release = "toolchain-2026-10-21-sources"
+
+[[file]]
+name = "postgresql-17_17.11-0+deb13u1.dsc"
+kind = "source"
+tool = "debian"
+arch = "any"
+sha256 = "bf148ae423a982707c3f60672c3a072ef62b701bd9f5df847d9f4b8c9b3e3b18"
+size = 4284
+source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/main/p/postgresql-17/postgresql-17_17.11-0+deb13u1.dsc"
+from = "sources"
+release = "toolchain-2026-10-21-sources"
+
+[[file]]
+name = "postgresql-17_17.11.orig.tar.bz2"
+kind = "source"
+tool = "debian"
+arch = "any"
+sha256 = "dd27f2b3c59e73ed14aa3324901242bf69a032a6347805f274e6260322d42979"
+size = 21787224
+source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/main/p/postgresql-17/postgresql-17_17.11.orig.tar.bz2"
+from = "sources"
+release = "toolchain-2026-10-21-sources"
+
+[[file]]
+name = "procps_4.0.4-9.debian.tar.xz"
+kind = "source"
+tool = "debian"
+arch = "any"
+sha256 = "4821ca009f83b05522bc97ddac82661898938323ef0808416bca7830ce19bd97"
+size = 45932
+source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/main/p/procps/procps_4.0.4-9.debian.tar.xz"
+from = "sources"
+release = "toolchain-2026-10-21-sources"
+
+[[file]]
+name = "procps_4.0.4-9.dsc"
+kind = "source"
+tool = "debian"
+arch = "any"
+sha256 = "0ea43605b8d5d7ac4306af0dcd2d01e237cbaba6603b0cf248dd7cfd4364ac7a"
+size = 2124
+source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/main/p/procps/procps_4.0.4-9.dsc"
+from = "sources"
+release = "toolchain-2026-10-21-sources"
+
+[[file]]
+name = "procps_4.0.4.orig.tar.xz"
+kind = "source"
+tool = "debian"
+arch = "any"
+sha256 = "22870d6feb2478adb617ce4f09a787addaf2d260c5a8aa7b17d889a962c5e42e"
+size = 1401540
+source = "https://snapshot.debian.org/archive/debian/20261021T000000Z/pool/main/p/procps/procps_4.0.4.orig.tar.xz"
 from = "sources"
 release = "toolchain-2026-10-21-sources"
 

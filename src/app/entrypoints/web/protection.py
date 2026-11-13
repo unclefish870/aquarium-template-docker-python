@@ -66,6 +66,31 @@ def allowed_hosts(text: str) -> frozenset[str]:
     return frozenset(name for name in names if name)
 
 
+def trusted_origins(text: str) -> list[str]:
+    """The origins Django's CSRF check trusts: `localhost` and each name of `web.allowed_hosts`.
+
+    Each with `https` and `http`, as the program sees `http` behind a proxy with HTTPS; a name
+    given with a port, such as `nas.local:8443` for a proxy on a port of its own, also with it,
+    since the browser's `Origin` names the port. IP addresses need no entry.
+
+    Args:
+        text: Names separated by commas, for example `nas.local:8443, photos.example.org`.
+
+    Returns:
+        The origins, sorted.
+    """
+    hosts = {"localhost"}
+    for entry in (entry.strip().lower() for entry in text.split(",")):
+        name = _without_port(entry).rstrip(".")
+        if not name or ":" in name:  # none, or an IPv6 address
+            continue
+        hosts.add(name)
+        port = entry.rpartition(":")[2] if entry.count(":") == 1 else ""
+        if port.isdecimal():
+            hosts.add(f"{name}:{port}")
+    return [f"{scheme}://{host}" for host in sorted(hosts) for scheme in ("https", "http")]
+
+
 def host_allowed(host: str, names: frozenset[str]) -> bool:
     """Tells whether the interface answers to this `Host` header (DNS rebinding, SEC-08).
 

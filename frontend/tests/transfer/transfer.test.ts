@@ -4,6 +4,7 @@
 // its own tests cover the protocol, the integration tests of the server cover the other side.
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
 import DownloadButton from "../../src/transfer/DownloadButton.vue";
 import UploadZone from "../../src/transfer/UploadZone.vue";
 import { activeUploads, downloadAddress, PIECE_MB, useUpload } from "../../src/transfer/upload";
@@ -15,6 +16,7 @@ interface Options {
   metadata: Record<string, string>;
   headers: Record<string, string>;
   removeFingerprintOnSuccess: boolean;
+  fingerprint: () => Promise<string>;
   onProgress: (sent: number, total: number) => void;
   onSuccess: () => void;
   onError: (error: Error) => void;
@@ -24,6 +26,7 @@ interface Options {
 class FakeUpload {
   static last: FakeUpload | null = null;
   static previous: unknown[] = [];
+  static made = 0;
   url: string | null = null;
   started = 0;
   aborted: (boolean | undefined)[] = [];
@@ -34,6 +37,7 @@ class FakeUpload {
     readonly options: Options,
   ) {
     FakeUpload.last = this;
+    FakeUpload.made += 1;
   }
 
   start(): void {
@@ -78,6 +82,7 @@ async function complete(): Promise<void> {
 beforeEach(() => {
   FakeUpload.last = null;
   FakeUpload.previous = [];
+  FakeUpload.made = 0;
   document.cookie = "aquarium_csrf=token123";
   vi.spyOn(globalThis, "fetch").mockImplementation(() =>
     Promise.resolve(
@@ -164,6 +169,70 @@ describe("useUpload", () => {
     await expect(done).resolves.toBeNull();
   });
 
+  it("sends pieces as large as the server names, and the purpose belongs to the fingerprint", async () => {
+    const answer = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation((address, init) =>
+      init?.method === "OPTIONS"
+        ? Promise.resolve(
+            new Response(null, { status: 204, headers: { "Aquarium-Piece-Size": "4194304" } }),
+          )
+        : (answer?.(address, init) ?? Promise.reject(new Error("no answer"))),
+    );
+    const upload = useUpload({ purpose: "setting", csrfCookie: "aquarium_csrf" });
+    void upload.start(FILE);
+    await flushPromises();
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/uploads",
+      expect.objectContaining({ method: "OPTIONS" }),
+    );
+    expect(current().options.chunkSize).toBe(4 * 1024 * 1024);
+    const one = await current().options.fingerprint();
+    void useUpload({ purpose: "preference", csrfCookie: "aquarium_csrf" }).start(FILE);
+    await flushPromises();
+    const other = await current().options.fingerprint();
+    expect(one).toContain("setting");
+    expect(other).not.toBe(one);
+  });
+
+  it("fails when the server refuses to give the result, instead of being done", async () => {
+    vi.mocked(fetch).mockImplementation((_address, init) =>
+      Promise.resolve(
+        init?.method === "OPTIONS"
+          ? new Response(null, { status: 204 })
+          : new Response(JSON.stringify({ error: { message: "Please sign in again." } }), {
+              status: 401,
+              headers: { "Content-Type": "application/json" },
+            }),
+      ),
+    );
+    const upload = useUpload({ purpose: "backup", csrfCookie: "aquarium_csrf" });
+    const done = upload.start(FILE);
+    await flushPromises();
+    await complete();
+    await expect(done).resolves.toBeNull();
+    expect([upload.phase.value, upload.error.value]).toEqual(["failed", "Please sign in again."]);
+    expect(upload.result.value).toBeNull();
+  });
+
+  it("stops its upload when the page leaves, which the same file continues later", async () => {
+    let upload: ReturnType<typeof useUpload> | undefined;
+    let done: Promise<unknown> = Promise.resolve();
+    const wrapper = await mountPart(
+      defineComponent({
+        setup() {
+          upload = useUpload({ purpose: "backup", csrfCookie: "aquarium_csrf" });
+          done = upload.start(FILE);
+          return () => h("div");
+        },
+      }),
+    );
+    await flushPromises();
+    expect(current().started).toBe(1);
+    wrapper.unmount();
+    await expect(done).resolves.toBeNull();
+    expect(current().aborted).toEqual([undefined]);
+  });
+
   it("counts the uploads of the page that send now, a paused one not", async () => {
     const before = activeUploads.value; // uploads of the tests before that still run
     const upload = useUpload({ purpose: "backup", csrfCookie: "aquarium_csrf" });
@@ -202,10 +271,22 @@ describe("the upload zone", () => {
     current().options.onProgress(5_000_000, 10_000_000);
     await flushPromises();
     expect(wrapper.find("[role=status]").text()).toBe("Uploading: 5 of 10 MB");
+    current().options.onProgress(5_400_000, 10_000_000);
+    await flushPromises();
+    expect(wrapper.text()).toContain("Uploading: 5.4 of 10 MB");
+    expect(wrapper.find("[role=status]").text()).toBe("Uploading: 5 of 10 MB"); // said in tenths only
     expect(wrapper.find(".progress").exists()).toBe(true);
     await complete();
     expect(wrapper.emitted("done")).toEqual([[{ backup: "aquarium-1.0-backup.tar.gz" }, ID, FILE]]);
     expect(wrapper.find("input[type=file]").exists()).toBe(true); // ready for the next file
+  });
+
+  it("takes no second file while the first one starts", async () => {
+    const wrapper = await mountPart(UploadZone, props);
+    void wrapper.trigger("drop", { dataTransfer: { files: [FILE] } });
+    void wrapper.trigger("drop", { dataTransfer: { files: [FILE] } }); // before the first one has loaded tus-js-client
+    await flushPromises();
+    expect(FakeUpload.made).toBe(1);
   });
 
   it("takes a dropped file, and none while disabled", async () => {

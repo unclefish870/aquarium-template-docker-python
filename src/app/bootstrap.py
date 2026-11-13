@@ -1348,6 +1348,7 @@ def _transfer(parts: _Parts, purposes: Purposes) -> tuple[TransferParts, Callabl
             cancel=CancelUpload(store, store.holding),
             download=OpenDownload(purposes),
             max_bytes=most,
+            piece_bytes=settings.chunk_mb * 1024 * 1024,
         ),
         TidyUploads(store, settings.unfinished_hours, _now),
     )

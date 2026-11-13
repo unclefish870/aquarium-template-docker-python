@@ -243,6 +243,44 @@ scripts/update_toolchain upload --confirm  # only with the owner's permission (G
 back to the security archive and then to Debian's main archives under the same path. On another computer, before new
 archived files are uploaded, `scripts/dev` cannot fetch them; `update` then still runs and loads them itself.
 
+## The gates
+
+`scripts/gates` runs the same checks locally and in the CI (QUA-14). The code gates run in the dev container; the image
+gates need Docker and run on the host.
+
+**`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
+not yet committed:
+
+| Check | What it finds |
+| --- | --- |
+| ruff check, ruff format | errors, unsafe calls (`S` rules), style; the format of the Python code |
+| Biome | errors and the format of CSS, JavaScript, TypeScript and JSON |
+| `scripts/vue.py check` | ESLint with the rules of accessibility and regular expressions, stylelint (tokens only), `vue-tsc`, type coverage, knip and dependency-cruiser (below) |
+| mypy strict | types of the Python code |
+| import-linter | the dependency rules of the layers (ARC-05, docs/architecture.md) |
+| deptry, vulture, typos | declared and imported packages agree, no unused code, no misspellings (below) |
+| pytest | the unit, contract and structural tests, in parallel |
+| gitleaks | secrets in the files |
+
+**`scripts/gates full`**, at the end of a milestone, before a release and before a commit that closes a step, runs
+the fast gates and then, in this order:
+
+| Stage | What it checks |
+| --- | --- |
+| every test with coverage, Hypothesis at full strength | in parallel and in a random order; then the tests marked `serial` one at a time |
+| coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10) |
+| Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
+| mutmut | mutation testing of kernel, domain and application; at least 80 % of the mutants killed (QUA-11) |
+| Stryker | mutation testing of the TypeScript modules; at least 80 % killed (`frontend/stryker.config.json`) |
+| pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, docs/security.md) |
+| gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
+| image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
+| `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
+| `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test (docs/operations.md) |
+| `tests/e2e/database` | the database arm against a PostgreSQL server | <!-- aquarium:block external-db -->
+
+A gate that fails names the stage. Fix the cause and repeat that stage, not the whole run.
+
 ## The tests
 
 pytest runs the tests in the dev container, in a random order, each with a limit of five minutes and without any

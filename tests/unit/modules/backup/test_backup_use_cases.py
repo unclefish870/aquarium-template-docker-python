@@ -17,7 +17,13 @@ from typing import Any
 
 import pytest
 
-from app.kernel.errors import AdapterError, BlockedError, ConfigError, UnsupportedVersionError
+from app.kernel.errors import (
+    AdapterError,
+    BlockedError,
+    ConfigError,
+    DomainError,
+    UnsupportedVersionError,
+)
 from app.kernel.events import Event
 from app.kernel.program import ProgramInfo
 from app.modules.backup import (
@@ -311,6 +317,24 @@ def test_the_last_check_is_kept_until_the_archive_changes(volumes: Volumes) -> N
     assert (damaged.sound, damaged.problems) == (False, 1)
 
 
+def test_an_archive_put_in_place_with_the_same_size_and_time_counts_as_unchecked(
+    volumes: Volumes,
+) -> None:
+    """BAK-03: `cp -p` or `rsync -t` keep size and time; the inode tells the file apart."""
+    checks = FileCache(ConfigFiles(volumes.config).below("cache"), 1)
+    archives = _store(
+        volumes.config, volumes.backups, signer=volumes.key, checks=checks, now=volumes.clock
+    )
+    name = volumes.create().name
+    VerifyBackup(archives, volumes.key)(name)
+    assert archives.list()[0].checked is not None
+    path = volumes.backups / name
+    copy = path.with_name("copy")
+    shutil.copy2(path, copy)
+    copy.replace(path)  # same content, size and time, another file
+    assert archives.list()[0].checked is None
+
+
 def test_a_restore_never_trusts_the_kept_check(volumes: Volumes) -> None:
     """DAT-18: a check the cache claims sound, also a forged one, never spares the restore's."""
     checks = FileCache(ConfigFiles(volumes.config).below("cache"), 1)
@@ -326,7 +350,7 @@ def test_a_restore_never_trusts_the_kept_check(volumes: Volumes) -> None:
         lambda member, data: b"<x/>" if member.endswith("notes.xml") else data,
     )
     info = (volumes.backups / name).stat()
-    key = f"backup-check:{name}:{info.st_size}:{info.st_mtime:.6f}"
+    key = f"backup-check:{name}:{info.st_size}:{info.st_mtime:.6f}:{info.st_ino}"
     checks.set(key, json.loads(kept)["value"])  # forged: the changed archive claims sound
     checked = volumes.archives.list()[0].checked
     assert checked is not None
@@ -1035,6 +1059,56 @@ def _store(
         now=now,
         shown=backups,
     )
+
+
+def test_an_archive_coming_to_config_keeps_its_reserve_free(
+    volumes: Volumes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DAT-05: fetched from /data for a restore, or received from a stream of unknown size."""
+    report = volumes.create()
+    assert (volumes.backups / report.name).is_file()
+    content = (volumes.backups / report.name).read_bytes()
+    # A fixed free space: tests in parallel free and fill the same disk, more than half an archive.
+    free = 1 << 40
+    monkeypatch.setattr(ConfigFiles, "free", lambda _: free)
+    files = ConfigFiles(volumes.config, reserve=free - len(content) // 2)
+    shelf = LocalArea("data", volumes.backups.parent, own=True, writable=True).below("backups")
+    full = TarArchiveStore(
+        Outbox(files, "backups", shelf, keep_sent=1),
+        files,
+        PROGRAM.name,
+        signer=volumes.key,
+        shown=volumes.backups,
+    )
+    for attempt in (
+        lambda: full.extract(report.name, volumes.config.parent / "restored"),
+        lambda: full.receive(io.BytesIO(content)),
+    ):
+        with pytest.raises(AdapterError) as raised:
+            attempt()
+        assert raised.value.message_key == "config_volume_full"
+        assert [p for p in (volumes.config / "inbox").rglob("*") if p.is_file()] == []
+
+
+def test_an_archive_of_another_program_is_refused_when_it_comes_in(volumes: Volumes) -> None:
+    report = volumes.create()
+    content = (volumes.backups / report.name).read_bytes()
+    files = ConfigFiles(volumes.config)
+    shelf = LocalArea("data", volumes.backups.parent, own=True, writable=True).below("backups")
+    other = TarArchiveStore(
+        Outbox(files, "backups", shelf, keep_sent=1),
+        files,
+        "otherprog",
+        signer=volumes.key,
+        shown=volumes.backups,
+    )
+    with pytest.raises(DomainError) as raised:
+        other.receive(io.BytesIO(content))
+    assert (raised.value.message_key, raised.value.params) == (
+        "backup_other_program",
+        {"program": PROGRAM.name},
+    )
+    assert [p for p in (volumes.config / "inbox").rglob("*") if p.is_file()] == []
 
 
 def test_a_backup_made_while_the_data_volume_is_away_waits_and_is_delivered_later(

@@ -95,6 +95,8 @@ debs_marked() {  # CTR-05: every package the image adds to its base is in the gr
 }
 
 check "version from pyproject.toml" 0 "^$name $version \(Aquarium [0-9.]+, Python [0-9.]+\)\$" app --version
+check "the program's command has its name (CTR-10)" 0 "^$name $version " \
+  docker run --rm --pull never --network none --entrypoint "$name" "$image" --version
 check "every Debian package added comes with the group runtime" 0 "added: [1-9]" debs_marked
 check "healthy on a fresh volume" 0 "^healthy\$" app health
 check "health changes nothing on the volume" 1 "" exists /config/program.version

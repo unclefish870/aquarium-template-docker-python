@@ -128,8 +128,8 @@ Files go in and out through the module `transfer` only, never through an endpoin
 Uploads follow the tus protocol 1.0.0 (Core, Creation, Termination), so that a large file goes in pieces and continues
 after a broken line or a reload. `POST /api/v1/uploads` with `Upload-Length` and `Upload-Metadata` (`purpose` and
 `filename`, Base64) announces it and answers `201` with its address in `Location`; the free space on `/config` must
-hold the whole file. `PATCH` on that address appends a piece of at most `transfer.chunk_mb` at `Upload-Offset`
-(`Content-Type: application/offset+octet-stream`), whole or not at all; `HEAD` tells where the upload stands, `DELETE`
+hold the whole file. `PATCH` on that address appends a piece of at most `transfer.chunk_mb` (`OPTIONS` names it in bytes as
+`Aquarium-Piece-Size`, and the page sends no larger one) at `Upload-Offset` (`Content-Type: application/offset+octet-stream`), whole or not at all; `HEAD` tells where the upload stands, `DELETE`
 cancels it. Every request carries `Tus-Resumable: 1.0.0` and, where it changes something, the CSRF token. After the
 last piece the purpose takes the file; `GET` on the upload's address then answers `UploadInfo` with the purpose's
 `result`, for example `{"backup": "<name>"}`, which `restore` takes. A purpose that writes the file into the working

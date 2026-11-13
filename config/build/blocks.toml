@@ -28,7 +28,7 @@ files = [
     ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
     "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "reference/README.md",
     "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
-    "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
+    "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
     "pyproject.toml", "uv.lock", "scripts/dev", "scripts/gates", "scripts/hooks/**",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
     "scripts/generate_docs.py", "scripts/data_map.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",

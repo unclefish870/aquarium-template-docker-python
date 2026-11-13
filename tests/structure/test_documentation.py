@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 import documents
 import generate_docs
@@ -77,6 +78,22 @@ def test_every_setting_and_environment_variable_is_documented() -> None:
     for part in parts(path).values():
         for key, variable in environment.items():
             assert re.search(rf"^\| `{re.escape(key)}` \|.*\| `{variable}` \|", part, re.MULTILINE)
+
+
+def test_a_documented_list_default_is_the_list_of_app_config() -> None:
+    """A default that is a list names every entry of `config/backend/app_config.yaml`, no other."""
+    config = yaml.safe_load((ROOT / "config/backend/app_config.yaml").read_text(encoding="utf-8"))
+    row = re.compile(r"^\| `([a-z_]+\.[a-z_.]+)` \| [^|]* \| ([^|]*) \|", re.MULTILINE)
+    checked = 0
+    for part in parts(ROOT / "docs" / "configuration.md").values():
+        for key, default in row.findall(part):
+            value: object = config
+            for step in key.split("."):
+                value = value.get(step) if isinstance(value, dict) else None
+            if isinstance(value, list):
+                assert set(re.findall(r"`([^`]+)`", default)) == {str(v) for v in value}, key
+                checked += 1
+    assert checked
 
 
 @pytest.mark.parametrize("path", DOCS, ids=lambda path: path.name)

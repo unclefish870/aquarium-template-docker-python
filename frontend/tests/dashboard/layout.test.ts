@@ -89,7 +89,7 @@ function settings(value: string, version: number): SettingsView {
   };
 }
 
-function account(stored: Record<string, Place[]>, conflicts = 0) {
+function account(stored: Record<string, Place[]>, conflicts = 0, hold?: Promise<void>) {
   const sent: { body: Record<string, unknown>; version: string | null }[] = [];
   let value = JSON.stringify(stored);
   let version = 3;
@@ -99,6 +99,7 @@ function account(stored: Record<string, Place[]>, conflicts = 0) {
     http.post("/api/v1/set", async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       sent.push({ body, version: request.headers.get("If-Match") });
+      await hold;
       if (refused > 0) {
         refused -= 1;
         version += 1;
@@ -168,6 +169,27 @@ describe("the layout of a dashboard", () => {
     await later();
     await flushPromises();
     expect(sent.map((one) => one.version)).toEqual(['"3"', '"4"']);
+  });
+
+  it("keeps a change made while the one before is being stored, and stores it after", async () => {
+    let release = () => {};
+    const sent = account({ main: MAIN }, 0, new Promise<void>((resolve) => (release = resolve)));
+    const layout = await dashboard("main");
+    const first = [{ id: "a", x: 1, y: 0, w: 6, h: 2 }];
+    const second = [{ id: "a", x: 2, y: 0, w: 6, h: 2 }];
+    layout.change(first);
+    await later();
+    expect(sent).toHaveLength(1);
+    layout.change(second);
+    release();
+    await flushPromises();
+    await flushPromises();
+    expect(layout.layout.value).toEqual(second);
+    await later();
+    await flushPromises();
+    expect(sent).toHaveLength(2);
+    expect(JSON.parse(String(sent[1]?.body.value))).toEqual({ main: second });
+    expect(layout.layout.value).toEqual(second);
   });
 
   it("goes back to the tiles' order, and the setting to its default once no dashboard has one", async () => {

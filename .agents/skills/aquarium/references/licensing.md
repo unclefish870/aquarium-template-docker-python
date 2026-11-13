@@ -36,6 +36,7 @@ template's notice": violates the MIT license.
 | Class | Examples | Import / link | As a separate program |
 | --- | --- | --- | --- |
 | Permissive | MIT, BSD, Apache-2.0, PSF, ISC, Zlib, 0BSD, public domain | yes | yes |
+| Font license | OFL-1.1 | yes, as font files bundled with the program: with the license text, never sold on their own, a modified font without its Reserved Font Names | yes |
 | Weak copyleft | LGPL, MPL-2.0 | only unchanged, as replaceable files (separate package files in the image), with license and source reference, after the user's decision (W3) | yes |
 | Strong copyleft | GPL-2.0, GPL-3.0 | never | yes, with source obligation (LIC-04) |
 | Network copyleft | AGPL | never | only after the user's explicit decision (W3) |
@@ -44,7 +45,7 @@ template's notice": violates the MIT license.
 
 Development tools that are never shipped are judged by whether their license restricts publishing the project
 (PRI-08). The template itself includes one weak-copyleft runtime package, `certifi` (MPL-2.0) in the `notifications`
-block, approved by the owner and shipped unchanged.
+block, approved by the owner and shipped unchanged. Its fonts, Geist and Geist Mono, are OFL-1.1 and shipped unchanged.
 
 **Why.** The class decides what may be combined with MIT code and shipped in a public image. A fixed matrix makes the
 decision mechanical.

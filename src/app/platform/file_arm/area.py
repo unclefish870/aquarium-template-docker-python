@@ -19,6 +19,7 @@ not wait for them.
 """
 
 import errno
+import functools
 import hashlib
 import io
 import os
@@ -26,7 +27,7 @@ import re
 import secrets
 import shutil
 import stat
-from collections.abc import Buffer, Collection, Iterable, Iterator
+from collections.abc import Buffer, Callable, Collection, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -60,6 +61,35 @@ def _passing(error: Exception) -> bool:
 
 
 _retry = retries.retry(on=_passing, attempts=4, timeout=30.0)
+
+
+@contextmanager
+def _lasting(path: FilePath, key: str) -> Iterator[None]:
+    """Turns a passing error that stayed into the port's `AdapterError` with `key`."""
+    try:
+        yield
+    except OSError as error:
+        if not _passing(error):
+            raise
+        raise AdapterError(key, path=str(path)) from error
+
+
+def _retried[**P, R](key: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Tries a method again after a passing error; one that stays is an `AdapterError`."""
+
+    def wrap(method: Callable[P, R]) -> Callable[P, R]:
+        retried = _retry(method)
+
+        @functools.wraps(method)
+        def call(*args: P.args, **kwargs: P.kwargs) -> R:
+            path = args[1] if len(args) > 1 else kwargs.get("path", kwargs.get("folder", "."))
+            with _lasting(str(path), key):
+                return retried(*args, **kwargs)
+
+        return call
+
+    return wrap
+
 
 # The part file of a write: hidden, next to its target, with eight random hexadecimal digits.
 _PART = re.compile(r"\..+\.[0-9a-f]{8}\.part")
@@ -116,7 +146,7 @@ class LocalArea:
         area._prefix = (*self._prefix, *safe_walk.parts(folder))
         return area
 
-    @_retry
+    @_retried("file_unreadable")
     def info(self, path: FilePath) -> FileInfo:
         """Describes one file or folder, `.` the area itself; a link is described itself."""
         if str(path) and str(PurePosixPath(path)) == ".":
@@ -127,7 +157,7 @@ class LocalArea:
             status = os.stat(name, dir_fd=parent, follow_symlinks=False)
         return _info(PurePosixPath(path), status)
 
-    @_retry
+    @_retried("file_unreadable")
     def children(self, folder: FilePath = ".") -> list[FileInfo]:
         """The files and folders directly inside a folder, links left out."""
         base = PurePosixPath(folder)
@@ -137,19 +167,24 @@ class LocalArea:
     def files_below(self, folder: FilePath = ".") -> Iterator[FileInfo]:
         """Every file below a folder, sorted by path, one at a time, links left out (DAT-08)."""
         base = PurePosixPath(folder)
-        with self._missing(folder, folder=True), self._folder(self._steps(folder, root=True)) as fd:
+        with (
+            _lasting(folder, "file_unreadable"),
+            self._missing(folder, folder=True),
+            self._folder(self._steps(folder, root=True)) as fd,
+        ):
             yield from _walk(fd, base)
 
     @contextmanager
     def read(self, path: FilePath, *, start: int = 0, end: int | None = None) -> Iterator[BinaryIO]:
         """Opens a regular file for reading, never through a link, from `start` to `end`."""
         *folders, name = self._steps(path)
-        with self._missing(path), self._folder(folders) as parent:
-            fd = _open_file(name, parent)
-        with os.fdopen(fd, "rb") as file:
-            file.seek(start)
-            window = _Window(file, None if end is None else max(end - start, 0))
-            yield io.BufferedReader(window, _CHUNK)
+        with _lasting(path, "file_unreadable"):  # also a share that fails while the file is read
+            with self._missing(path), self._folder(folders) as parent:
+                fd = _open_file(name, parent)
+            with os.fdopen(fd, "rb") as file:
+                file.seek(start)
+                window = _Window(file, None if end is None else max(end - start, 0))
+                yield io.BufferedReader(window, _CHUNK)
 
     def write(
         self,
@@ -168,7 +203,7 @@ class LocalArea:
         if size >= LARGE:
             self.ensure_space(size)
         *folders, name = self._steps(path)
-        with self._folder(folders, create=True) as parent:
+        with _lasting(path, "file_unwritable"), self._folder(folders, create=True) as parent:
             return _save(parent, name, pieces, new_only=new_only, path=path, modified=modified)
 
     def copy(
@@ -182,7 +217,7 @@ class LocalArea:
         """Copies a regular file within the area as an independent, atomic copy."""
         return copy_between(self, source, self, target, new_only=new_only, keep_times=keep_times)
 
-    @_retry
+    @_retried("file_unwritable")
     def move(self, source: FilePath, target: FilePath) -> None:
         """Renames a file or folder within the area; an existing target file is replaced."""
         self._require_writable(target)
@@ -200,7 +235,7 @@ class LocalArea:
             if old != new:
                 os.fsync(old)
 
-    @_retry
+    @_retried("file_unwritable")
     def delete(self, path: FilePath) -> None:
         """Removes a file; a missing one is fine, a link is removed itself."""
         self._require_writable(path)
@@ -232,7 +267,7 @@ class LocalArea:
     def make_folder(self, path: FilePath) -> None:
         """Creates a folder and the folders above it, with checked names."""
         self._require_writable(path)
-        with self._folder(self._steps(path), create=True):
+        with _lasting(path, "file_unwritable"), self._folder(self._steps(path), create=True):
             pass
 
     def free_bytes(self) -> int:
@@ -501,6 +536,7 @@ def _listed(base: PurePosixPath, entry: dict[str, object]) -> FileInfo:
         size=0 if folder else int(entry["size"]),  # type: ignore[call-overload]
         modified=datetime.fromtimestamp(float(mtime)).astimezone(),  # type: ignore[arg-type]
         folder=folder,
+        inode=int(entry.get("ino", 0)),  # type: ignore[call-overload]
     )
 
 
@@ -511,4 +547,5 @@ def _info(path: PurePosixPath, status: os.stat_result) -> FileInfo:
         size=0 if folder else status.st_size,
         modified=datetime.fromtimestamp(status.st_mtime).astimezone(),
         folder=folder,
+        inode=status.st_ino,
     )

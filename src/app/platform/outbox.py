@@ -6,7 +6,8 @@ there and reads the copy back; only when the checksums agree does it count as de
 waits in `outbox/<kind>/` until then: if `/data` cannot be reached, the program says so and the
 worker delivers it later (`deliver_waiting`, from its clean-up round). A delivered file moves to
 `outbox/<kind>/sent/`, where the newest `keep_sent` stay as the local copy, for a restore while
-`/data` is away; the others are removed.
+`/data` is away; the others are removed. One delivery runs at a time per kind (the lock file
+`outbox/.<kind>.lock`): the job that wrote a file and the worker's round may both try it.
 
 The outbox is never backed up (backup/adapters/local_data.py leaves it out).
 """
@@ -21,6 +22,7 @@ from typing import IO
 from app.kernel.errors import AdapterError
 from app.kernel.events import Event
 from app.kernel.files import FileArea, FileExistsAlreadyError, FileInfo, FileMissingError
+from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.file_arm import copy_between
 from app.platform.file_arm.area import LocalArea
@@ -72,9 +74,16 @@ class Outbox:
         """Copies a waiting file to its target, reads it back and moves it to `sent/`.
 
         Returns:
-            Whether it was delivered; `False` when the target cannot be reached, refuses the write
-            or holds other content, so that the file waits for the next round.
+            Whether it was delivered, also by another process meanwhile; `False` when the target
+            cannot be reached, refuses the write or holds other content, so that the file waits for
+            the next round.
         """
+        with locks.held(self._volume.path(f"{OUTBOX}/.{self._kind}.lock")):
+            if not self._files.path(name).is_file():
+                return True  # delivered meanwhile by the other one
+            return self._deliver(name)
+
+    def _deliver(self, name: str) -> bool:
         local = self._area()
         try:
             copy_between(local, name, self._target, name, new_only=True)

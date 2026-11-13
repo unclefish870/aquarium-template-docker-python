@@ -485,7 +485,7 @@
         "files": "Also write /config/logs/app.log and error.log."
       },
       "web": {
-        "allowed_hosts": "Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local.",
+        "allowed_hosts": "Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local; behind a reverse proxy on a port of its own with that port, for example nas.local:8443.",
         "backup_key": "Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again.",
         "two_factor_admins": "Administrators must sign in with a second factor; one without it sets it up right after signing in."
       },

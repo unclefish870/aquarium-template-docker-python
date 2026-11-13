@@ -18,12 +18,14 @@ The format of a file tells who owns it and whether an update replaces it.
 | `src/app/platform/reference/migrations/*.py`, `reference/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | |
 | `/config/core.sqlite` | the program's own data: accounts, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
-| `/config/program.tinydb` | program information without a fixed structure, for example tool descriptions | the program | never touched | |
+| `/config/program.tinydb` | program information without a fixed structure: the tool directory with the system profile (docs/data.md, Documents), and the program's own | the program | the start replaces the tool directory when the tools or the system changed | |
 | `/data` | the backups in `backups/`, your working data and what the program produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
 | `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to (docs/operations.md) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
 | `/config/inbox/uploads` | uploads in pieces (module `transfer`), until their purpose takes the file | the program | removed when the upload is complete or cancelled, or after `transfer.unfinished_hours` without a piece; never in a backup | |
 | `/config/cache` | the file cache: results that are expensive to compute, such as the last check of each backup | the program | removed oldest first beyond `cache.files_max_mb`; never in a backup | |
+
+Every other file the program keeps on `/config` is listed in docs/data.md, with how long it is kept.
 
 Your settings are stored in the core database; change them with `set`, on the settings page of the app
 (administrators) or on the page "My account" (theme and language). Every account changes its own theme and language
@@ -122,7 +124,7 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `ui.notifications` | `true`, `false` | `false` | user | – | at once | A notification of the system when one of the account's jobs finished or failed while the page is not shown. | <!-- aquarium:block feedback --> |
 | `log.level` | `debug`, `info`, `warning`, `error`, `critical` | `info` | system | `LOG_LEVEL` | at the next start | Log level of the services and of the log files; commands use -v and -q. | |
 | `log.files` | `true`, `false` | `false` | system | – | at the next start | Also write /config/logs/app.log and error.log. | |
-| `web.allowed_hosts` | text matching `([A-Za-z0-9.\-]+(, *[A-Za-z0-9.\-]+)*)?` | empty | system | `WEB_ALLOWED_HOSTS` | at the next start | Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local. | |
+| `web.allowed_hosts` | text matching `([A-Za-z0-9.\-]+(:[0-9]{1,5})?(, *[A-Za-z0-9.\-]+(:[0-9]{1,5})?)*)?` | empty | system | `WEB_ALLOWED_HOSTS` | at the next start | Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local; behind a reverse proxy on a port of its own with that port, for example nas.local:8443. | |
 | `web.backup_key` | `true`, `false` | `false` | system | – | at the next start | Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again. | |
 | `web.two_factor_admins` | `true`, `false` | `false` | system | – | at the next start | Administrators must sign in with a second factor; one without it sets it up right after signing in. | <!-- aquarium:block two-factor --> |
 | `transfer.max_upload_gb` | whole number, 1 to 10000, in GB | `10` | system | – | at once | The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config. | |
@@ -163,12 +165,23 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
-| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused` | the events that send a notification | |
+| `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused` | the events that send a notification | |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | |
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator account is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
 | `web.max_request_bytes` | whole number, at least 1 | `1000000` | the largest request body the web server accepts | |
+
+## Notifications
+
+The program sends chosen log events to services such as ntfy, Gotify, e-mail, Telegram or Matrix through Apprise
+(UI-16). Each service is one Apprise URL, for example `ntfys://ntfy.sh/<topic>` or
+`mailtos://<user>:<password>@<server>`; the URLs hold tokens and passwords, so they are the Docker secret
+`notification_urls`, one per line (Secrets, below). `notifications.events` chooses the events (Settings, above): by
+default an unexpected error, a finished job, a failed backup, a backup signed with another key, a rolled-back update,
+a process that failed too often, a change of the memory emergency mode, and a schedule that failed or was refused. A service that does not take a
+notification is tried again by itself, without the others getting it twice. Without the secret no notification is sent,
+and nothing else changes.
 
 ## External folders
 

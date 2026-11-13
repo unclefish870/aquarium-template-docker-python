@@ -485,7 +485,7 @@
         "files": "Zusätzlich /config/logs/app.log und error.log schreiben."
       },
       "web": {
-        "allowed_hosts": "Hostnamen, auf die die Oberfläche außer localhost und IP-Adressen antwortet, durch Kommas getrennt, zum Beispiel nas.local.",
+        "allowed_hosts": "Hostnamen, auf die die Oberfläche außer localhost und IP-Adressen antwortet, durch Kommas getrennt, zum Beispiel nas.local; hinter einem Reverse Proxy mit eigenem Port mit diesem Port, zum Beispiel nas.local:8443.",
         "backup_key": "Sicherungen enthalten /config/web/secret_key, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen. Ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an.",
         "two_factor_admins": "Administratoren müssen sich mit einem zweiten Faktor anmelden; wer noch keinen hat, richtet ihn direkt nach der Anmeldung ein."
       },

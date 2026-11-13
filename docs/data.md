@@ -228,7 +228,8 @@ with `scripts/dev scripts/reference.py dump`; then commit the CSV files.
 Program information without a fixed structure that is mostly read, for example the descriptions of a tool, lives in
 `/config/program.tinydb`, a TinyDB file. Everything relational or written by several processes belongs in the program
 database. Only one way writes to the file, under a lock: the start, a migration or an administrator's command.
-Shipped documents are read from `reference/seed/reference.tinydb` and never changed.
+Documents shipped with the program, once it has some, are read from `reference/seed/reference.tinydb` and never
+changed.
 
 The program itself keeps one document there, the **tool directory with the system profile**. Every start describes
 the system it runs on (architecture, the CPU and memory limits of the container, the versions of Python, Django and

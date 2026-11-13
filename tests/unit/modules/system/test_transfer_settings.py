@@ -323,6 +323,19 @@ def test_texts_in_the_form_set_takes_count_as_values(source: Installation) -> No
     assert source.settings.describe("transfer.max_upload_gb").value == "12"
 
 
+def test_an_imported_value_is_stored_in_the_form_set_stores(source: Installation) -> None:
+    content = json.dumps(
+        {"format": "aquarium-settings", "version": 1, "system": {"transfer.max_upload_gb": "010"}}
+    ).encode()
+    (source.exports / "padded.json").write_bytes(content)
+    source.import_("padded.json")
+    entry = source.settings.describe("transfer.max_upload_gb")
+    assert (entry.value, entry.source) == ("10", Source.DEFAULT)  # the default: nothing stored
+    (source.exports / "eleven.json").write_bytes(content.replace(b'"010"', b'"011"'))
+    source.import_("eleven.json")
+    assert source.settings.describe("transfer.max_upload_gb").value == "11"
+
+
 @pytest.mark.parametrize("name", ["../settings.json", "sub/x.json", "settings.xml", ".x.json"])
 def test_only_file_names_in_the_exports_folder_are_accepted(
     source: Installation, name: str

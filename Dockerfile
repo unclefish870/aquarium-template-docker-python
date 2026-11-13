@@ -177,11 +177,16 @@ load_definition(folder / "settings.xml", load_schema(folder / "settings.xsd"))'
 # Brotli and gzip copies of the static files beside them, which WhiteNoise serves (UI-10); the Vue build has its own
 # from scripts/vue.py already.
 python3 -I -m whitenoise.compress -q /app/src/app/entrypoints/web/static/vendor
-python3 -I -m pip uninstall --yes --quiet pip
+# pip removes itself; its warning about running as root would only be noise in the build log.
+python3 -I -m pip uninstall --yes --quiet --root-user-action=ignore pip
 rm -rf /opt/python/lib/python3.*/ensurepip/_bundled
 # Precompiled once; the program never writes bytecode at runtime (CTR-07). -f compiles again what the Python archive
 # brings, so that every file is checked by no time stamp.
 python3 -I -m compileall -q -j 0 -f --invalidation-mode unchecked-hash /opt/python/lib /app/src
+# The program's command by its name from pyproject.toml (CTR-10, SET-10): `docker exec <container> <name> …`.
+name=$(python3 -I -c 'import tomllib; print(tomllib.load(open("/app/pyproject.toml", "rb"))["project"]["name"])')
+printf '#!/bin/sh\nexec python3 -m app "$@"\n' > "/opt/python/bin/$name"
+chmod 755 "/opt/python/bin/$name"
 # Readable for every user ID, whatever the umask of the computer that checked out the source.
 chmod -R u=rwX,go=rX /app
 # Mount points of the volumes (CTR-13). A new named volume takes over owner and mode: the default user and group 0

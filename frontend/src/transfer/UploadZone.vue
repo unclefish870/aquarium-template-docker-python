@@ -41,6 +41,15 @@ const chooser = useTemplateRef<HTMLInputElement>("chooser");
 const dragging = ref(false);
 const busy = computed(() => phase.value === "running" || phase.value === "paused");
 const megabytes = (bytes: number) => format(Math.round(bytes / 100_000) / 10);
+// What a screen reader hears: the progress in tenths of the file, not each piece of it (UI-14).
+const told = computed(() =>
+  total.value > 0 ? (Math.floor((sent.value / total.value) * 10) / 10) * total.value : 0,
+);
+const progress = (bytes: number) =>
+  t(phase.value === "paused" ? "vue.transfer.paused" : "vue.transfer.sending", {
+    sent: megabytes(bytes),
+    total: megabytes(total.value),
+  });
 
 async function take(file: File | undefined): Promise<void> {
   if (file === undefined || busy.value || props.disabled) {
@@ -96,13 +105,11 @@ function chosen(event: Event): void {
         </BButton>
       </template>
       <template v-else>
-        <p class="mb-2" role="status">
-          {{
-            t(phase === "paused" ? "vue.transfer.paused" : "vue.transfer.sending", {
-              sent: megabytes(sent),
-              total: megabytes(total),
-            })
-          }}
+        <p class="mb-2">
+          {{ progress(sent) }}
+        </p>
+        <p class="visually-hidden" role="status">
+          {{ progress(told) }}
         </p>
         <BProgress
           :value="sent"

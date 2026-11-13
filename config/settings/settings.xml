@@ -42,7 +42,7 @@
   </group>
   <group name="web" label="settings.group.web">
     <setting key="web.allowed_hosts" type="string" default="" scopes="system" restart="true"
-             env="WEB_ALLOWED_HOSTS" pattern="([A-Za-z0-9.\-]+(, *[A-Za-z0-9.\-]+)*)?"
+             env="WEB_ALLOWED_HOSTS" pattern="([A-Za-z0-9.\-]+(:[0-9]{1,5})?(, *[A-Za-z0-9.\-]+(:[0-9]{1,5})?)*)?"
              label="settings.label.web.allowed_hosts" help="settings.help.web.allowed_hosts"/>
     <setting key="web.backup_key" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.backup_key" help="settings.help.web.backup_key"/>

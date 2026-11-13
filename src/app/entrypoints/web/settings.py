@@ -11,7 +11,7 @@ from django.utils.csp import CSP
 
 from app.entrypoints.application import Application
 from app.entrypoints.web.assets import STATIC, immutable
-from app.entrypoints.web.protection import CONTENT_SECURITY_POLICY, allowed_hosts
+from app.entrypoints.web.protection import CONTENT_SECURITY_POLICY, trusted_origins
 from app.platform.django_setup import PASSWORD_MINIMUM
 
 __all__ = ["PASSWORD_MINIMUM", "SECURITY_HEADERS", "web_settings"]
@@ -52,14 +52,9 @@ def web_settings(app: Application, secret_key: str) -> dict[str, object]:
         # cannot express; GuardMiddleware makes it (SEC-08).
         "ALLOWED_HOSTS": ["*"],
         # Behind a reverse proxy with HTTPS the browser's Origin says https, while the program sees
-        # http; Django's CSRF check trusts the listed names with both. The proxy's own
-        # headers follow with SEC-07.
-        "CSRF_TRUSTED_ORIGINS": [
-            f"{scheme}://{host}"
-            for host in sorted({"localhost", *allowed_hosts(web.allowed_hosts)})
-            for scheme in ("https", "http")
-            if ":" not in host
-        ],
+        # http; Django's CSRF check trusts the listed names with both, and with a listed port. The
+        # proxy's own headers follow with SEC-07.
+        "CSRF_TRUSTED_ORIGINS": trusted_origins(web.allowed_hosts),
         # The headers first, so that the answers GuardMiddleware gives itself carry them too.
         "MIDDLEWARE": [
             "django.middleware.security.SecurityMiddleware",

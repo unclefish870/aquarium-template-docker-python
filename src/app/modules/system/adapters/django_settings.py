@@ -13,6 +13,7 @@ import logging
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -227,8 +228,9 @@ class DjangoSettingsRepository:
                     self._role_of(value.subject)
                 except NotFoundError as error:
                     reason = error.message_key
-            if reason is None:
-                accepted.append(value)
+            if reason is None:  # in the form `set` stores, so that equal values compare equal
+                text = format_value(self._definition.get(value.key).parse(value.value))
+                accepted.append(replace(value, value=text))
             else:
                 skipped.append(SkippedValue(value, reason))
         refused = self._refused(accepted)
@@ -273,7 +275,22 @@ class DjangoSettingsRepository:
         What the scopes below give anyway is stored as none, so that only differences are kept
         (FMT-07).
         """
-        before = {(s, who, k): v for s, who, k, v in _all()}
+        if not self._planned(values, _all())[1]:
+            return 0
+        with self._change(None) as rows:
+            after, changed = self._planned(values, _all())  # again: a `set` meanwhile stays
+            for scope, subject, key in changed:
+                rows.filter(scope=scope, subject=subject, key=key).delete()
+                if (scope, subject, key) in after:
+                    text = after[scope, subject, key]
+                    rows.create(scope=scope, subject=subject, key=key, value=text)
+        return len(changed)
+
+    def _planned(
+        self, values: Sequence[StoredValue], rows: Sequence[tuple[str, str, str, str]]
+    ) -> tuple[dict[tuple[str, str, str], str], set[tuple[str, str, str]]]:
+        """The stored values once these are loaded, and which of them change."""
+        before = {(s, who, k): v for s, who, k, v in rows}
         after = dict(before)
         for scope in ("system", "role", "user"):
             for value in (v for v in values if v.scope == scope):
@@ -283,15 +300,7 @@ class DjangoSettingsRepository:
                 else:
                     after[where] = value.value
         changed = {k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}
-        if not changed:
-            return 0
-        with self._change(None) as rows:
-            for scope, subject, key in changed:
-                rows.filter(scope=scope, subject=subject, key=key).delete()
-                if (scope, subject, key) in after:
-                    text = after[scope, subject, key]
-                    rows.create(scope=scope, subject=subject, key=key, value=text)
-        return len(changed)
+        return after, changed
 
     def _below(self, stored: Mapping[tuple[str, str, str], str], value: StoredValue) -> str:
         """The value the scopes below give the subject: the default, the program's, its role's."""

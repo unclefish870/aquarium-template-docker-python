@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, BinaryIO, Protocol
 
-from app.kernel.errors import AdapterError, AppError, ConfigError
+from app.kernel.errors import AdapterError, AppError, ConfigError, DomainError
 from app.kernel.files import FileArea, FileInfo, FileMissingError
 from app.modules.backup.application.ports.backup_ports import ArchiveFile
 from app.modules.backup.domain.archive import (
@@ -57,6 +57,8 @@ from app.platform.file_cache import FileCache
 from app.platform.files import parse_json
 from app.platform.outbox import Outbox
 
+# An archive as it is now: size, modification time and inode; a check holds for this one only.
+type _Version = tuple[int, datetime, int]
 _CHUNK = 1 << 20
 # Every archive is packed with the highest level, whatever it costs in time (BAK-03).
 GZIP_LEVEL = 9
@@ -201,14 +203,17 @@ class TarArchiveStore:
         if name in self.waiting():
             self._outbox.discard(name)
 
-    def receive(self, stream: BinaryIO) -> str:
-        """Takes an archive from a stream into the inbox, named after its signed manifest."""
+    def receive(self, stream: BinaryIO, size: int = 0) -> str:
+        """Takes an archive from a stream into the inbox, named after its signed manifest.
+
+        The reserve of /config stays free (DAT-05): checked once for a known `size`, else before
+        each piece.
+        """
         inbox = self._files.below(INBOX)
         part = f".receiving-{secrets.token_hex(4)}"
         try:
-            with inbox.writing(part, exclusive=True) as target:
-                while chunk := stream.read(_CHUNK):
-                    target.write(chunk)
+            with inbox.writing(part, exclusive=True, size=size) as target:
+                self._copy(stream, target, checked=size == 0)
         except OSError as error:  # writing on /config failed, a full disk
             inbox.remove(part)
             raise AdapterError("restore_failed", detail=str(error)) from error
@@ -219,6 +224,13 @@ class TarArchiveStore:
             inbox.remove(part)
             raise
         return name
+
+    def _copy(self, stream: BinaryIO, target: IO[bytes], *, checked: bool) -> None:
+        """Copies a stream in pieces; with `checked`, the reserve before each piece."""
+        while chunk := stream.read(_CHUNK):
+            if checked:
+                self._files.ensure_space(len(chunk))
+            target.write(chunk)
 
     def adopt(self, path: Path) -> str:
         """Takes a complete file on /config into the inbox by renaming it, named as `receive`."""
@@ -255,9 +267,11 @@ class TarArchiveStore:
         suffix = ENCRYPTED_SUFFIX if encrypted else ""
         with path.open("rb") as raw, self._tar(raw, encrypted) as members:
             manifest = _header(members).manifest
+        if manifest.program != self._program:  # said now, not as a missing backup at the restore
+            raise DomainError("backup_other_program", program=manifest.program)
         name = str(BackupName(manifest.program, manifest.version, manifest.created, encrypted))
-        if not name.endswith(suffix):  # pragma: no cover - BackupName adds it
-            raise BackupDamagedError("backup_damaged", detail=name)
+        if not name.endswith(suffix) or BackupName.parse(name, self._program) is None:
+            raise BackupDamagedError("backup_damaged", detail=name)  # a version no name holds
         return name
 
     def tidy_inbox(self, now: datetime) -> int:
@@ -278,8 +292,9 @@ class TarArchiveStore:
         """Takes an archive from a file in an area of the file arm into the inbox."""
         _, area, relative = locate(self._areas, path)
         try:
+            size = area.info(relative).size
             with area.read(relative) as stream:
-                return self.receive(stream)
+                return self.receive(stream, size)
         except FileMissingError as error:
             raise BackupNotFoundError("backup_not_found", name=str(path)) from error
 
@@ -295,7 +310,8 @@ class TarArchiveStore:
         except AdapterError, FileMissingError:
             shelf = []
         for entry in shelf:
-            info = self._info(entry.path.name, entry.size, entry.modified, own, waiting=False)
+            version = (entry.size, entry.modified, entry.inode)
+            info = self._info(entry.path.name, version, own, waiting=False)
             if info is not None:
                 found[info.name] = info
         for name in (*self._outbox.sent(), *self._outbox.waiting()):
@@ -305,7 +321,8 @@ class TarArchiveStore:
             status = local.stat()
             modified = datetime.fromtimestamp(status.st_mtime).astimezone()
             waiting = name in self._outbox.waiting()
-            info = self._info(name, status.st_size, modified, own, waiting=waiting)
+            version = (status.st_size, modified, status.st_ino)
+            info = self._info(name, version, own, waiting=waiting)
             if info is not None:
                 found[name] = info
         return tuple(sorted(found.values(), key=lambda i: (i.created, i.name), reverse=True))
@@ -341,7 +358,7 @@ class TarArchiveStore:
                 "problems": len(problems),
                 "signer": signer if not problems else None,
             }
-            self._checks.set(_check_key(name, *before), check)
+            self._checks.set(_check_key(name, before), check)
         return ArchiveCheck(files, tuple(problems), signer if not problems else None)
 
     def extract(self, name: str, folder: Path, external: Path | None = None) -> ArchiveHeader:
@@ -392,7 +409,7 @@ class TarArchiveStore:
         return system.same_device(self._shown, self._config)
 
     def _info(
-        self, name: str, size: int, modified: datetime, own: str | None, *, waiting: bool
+        self, name: str, version: _Version, own: str | None, *, waiting: bool
     ) -> BackupInfo | None:
         parsed = BackupName.parse(name, self._program)
         if parsed is None:
@@ -401,9 +418,9 @@ class TarArchiveStore:
             name,
             parsed.created,
             parsed.version,
-            size,
+            version[0],
             parsed.encrypted,
-            self._checked(name, size, modified, own),
+            self._checked(name, version, own),
             waiting=waiting,
         )
 
@@ -413,16 +430,17 @@ class TarArchiveStore:
         except AdapterError, FileMissingError:
             return None
 
-    def _status(self, name: str) -> tuple[int, datetime] | None:
-        """Size and modification time of the archive that counts: on /data, else the local one."""
+    def _status(self, name: str) -> _Version | None:
+        """The archive that counts as it is now: on /data, else the local one."""
         found = self._on_shelf(name)
         if found is not None:
-            return found.size, found.modified
+            return found.size, found.modified, found.inode
         local = self._outbox.local(name)
         if local is None:
             return None
         status = local.stat()
-        return status.st_size, datetime.fromtimestamp(status.st_mtime).astimezone()
+        modified = datetime.fromtimestamp(status.st_mtime).astimezone()
+        return status.st_size, modified, status.st_ino
 
     def _own(self) -> str | None:
         """This installation's fingerprint; `None` while its key cannot be read."""
@@ -431,13 +449,11 @@ class TarArchiveStore:
         except AppError:
             return None
 
-    def _checked(
-        self, name: str, size: int, modified: datetime, own: str | None
-    ) -> BackupCheck | None:
+    def _checked(self, name: str, version: _Version, own: str | None) -> BackupCheck | None:
         """The last check of the archive as it is now, from the cache; `None` without one."""
         if self._checks is None:
             return None
-        found = self._checks.get(_check_key(name, size, modified))
+        found = self._checks.get(_check_key(name, version))
         if not isinstance(found, dict):
             return None
         try:  # a damaged entry is no check
@@ -471,9 +487,11 @@ class TarArchiveStore:
             finally:
                 inbox.remove(name)
             return
-        if self._on_shelf(name) is None:
+        found = self._on_shelf(name)
+        if found is None:
             yield  # only the local copy: `_raw` reads it
             return
+        self._files.ensure_space(found.size)  # the reserve of /config stays free (DAT-05)
         try:
             with self._shelf.read(name) as source, inbox.writing(name, exclusive=True) as target:
                 while chunk := source.read(_CHUNK):
@@ -719,9 +737,10 @@ class _Plain:
         self._raw.flush()
 
 
-def _check_key(name: str, size: int, modified: datetime) -> str:
-    """The archive as it is: another size or time is another archive."""
-    return f"backup-check:{name}:{size}:{modified.timestamp():.6f}"
+def _check_key(name: str, version: _Version) -> str:
+    """The archive as it is: another size, time or inode (a file put in its place) differs."""
+    size, modified, inode = version
+    return f"backup-check:{name}:{size}:{modified.timestamp():.6f}:{inode}"
 
 
 @contextmanager

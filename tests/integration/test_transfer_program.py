@@ -128,6 +128,7 @@ def test_the_protocol_is_checked(web: WebFactory) -> None:
         "creation,termination",
     )
     assert int(options["Tus-Max-Size"]) == 10 * 1_000_000_000
+    assert int(options["Aquarium-Piece-Size"]) == 8 * 1024 * 1024
     announced = _announce(browser, "backup", "b.tar.gz", 10)
     address = announced["Location"]
     old = browser.client.head(address, headers={"Tus-Resumable": "0.2.2"})

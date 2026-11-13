@@ -1,11 +1,13 @@
 """The outbox (DAT-01): made on /config, delivered and read back, waiting while /data is away."""
 
 import shutil
+import threading
 from pathlib import Path
 
 import pytest
 
 from app.kernel.events import Event
+from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.file_arm import LocalArea
 from app.platform.outbox import Outbox
@@ -87,6 +89,30 @@ def test_a_round_that_stopped_after_the_copy_is_finished_by_the_next(
     (data / "backups").mkdir()
     (data / "backups" / "a.tar.gz").write_bytes(b"same")  # copied, but not yet moved to sent/
     assert outbox.deliver("a.tar.gz")
+    assert outbox.sent() == ("a.tar.gz",)
+
+
+def test_a_file_another_process_delivered_meanwhile_counts_as_delivered(
+    config: ConfigFiles, data: Path
+) -> None:
+    job, worker = _outbox(config, data), _outbox(config, data)
+    _write(job, "a.tar.gz", b"one")
+    assert worker.waiting() == ("a.tar.gz",)
+    assert job.deliver("a.tar.gz")
+    assert worker.deliver("a.tar.gz")  # listed before, gone now: no error, delivered
+    assert (data / "backups" / "a.tar.gz").read_bytes() == b"one"
+
+
+def test_one_delivery_runs_at_a_time(config: ConfigFiles, data: Path) -> None:
+    outbox = _outbox(config, data)
+    _write(outbox, "a.tar.gz", b"one")
+    lock = config.path("outbox/.backups.lock")
+    with locks.held(lock):
+        other = threading.Thread(target=outbox.deliver, args=("a.tar.gz",))
+        other.start()
+        other.join(0.3)
+        assert other.is_alive()  # waits for the delivery under way
+    other.join(5)
     assert outbox.sent() == ("a.tar.gz",)
 
 

@@ -1,6 +1,7 @@
 # Operations
 
-How to see what the program does, what its exit codes mean and how to check its health.
+How to run the program: its volumes, updates and the way back, a new computer, Unraid, what it logs, its exit codes,
+its health, its emergency modes and what to do when something goes wrong. How it is built: docs/architecture.md.
 
 ## Logs
 
@@ -19,7 +20,7 @@ ts=2026-10-22T09:30:05.123+02:00 level=error event=command_failed error=file_unr
 
 Levels: `debug` for details, `info` for runs, phases and changes, `warning` for skipped items, `error` for failed
 operations, `critical` when the program aborts. Commands show warnings and above on stderr, `-v` adds `info`, `-vv`
-adds `debug`, `-q` shows errors only. Services such as `serve` and `mcp` log at `log.level`. Secret values never
+adds `debug`, `-q` shows errors only. `serve` logs at `log.level`. Secret values never
 appear in the log.
 
 ## Error IDs
@@ -190,6 +191,18 @@ The container needs two volumes. `/config` holds the program's own data and must
 refuses to start (on Unraid the cache pool under `appdata`). `/data` holds the backups and your working data
 (docs/data.md) and may be a NAS share; put it on another disk than `/config`, so that the backups survive that disk.
 
+`/data` is required: the program does not start without it. Its folders are fixed by the program
+(`data.folders`, docs/data.md); `backups/` is always there:
+
+```text
+/data
+├── .aquarium      the identity of this data volume
+├── backups/       the signed backups of /config
+├── exports/       exported and uploaded settings documents
+├── files/         your working data
+└── originals/     copies of files before a job changed them, for undo job
+```
+
 The first start sets up an empty `/data`: a marker file `.aquarium` in it, which holds its identity, and one in
 each folder. `/config/data.id` records which data volume the config volume belongs to. At every start the program refuses, with a
 message that names the folder, a data volume that is not mounted (`data_volume_not_mounted`: the share is missing, and the
@@ -247,11 +260,61 @@ backup also needs room on `/config` for the export of the database's tables.
 <!-- aquarium:end block external-db -->
 ## Updates
 
-A new image starts on the config volume of the previous version: the program backs up first, then migrates (docs/backup.md,
-event `update_started`); the external database is migrated last, under the same guard (docs/data.md). If a migration fails, the databases are put back as they were (`update_rolled_back`, which
+**Updating.** Start the new image as a new container on the same volumes. With the `compose.yaml` of this repository,
+which builds the image, fetch the new version of the source and run `docker compose up -d --build`; with a Compose file
+that names a published image (`image: ghcr.io/<owner>/<program>:<tag>`), `docker compose pull` and
+`docker compose up -d`. On Unraid, change the version in the field Repository and press "Apply" (Unraid, below). Any
+other tool that replaces the container works as well; give the old container time to end (`--stop-timeout 60`, as
+`stop_grace_period` in `compose.yaml`), so that a running job saves its state. The program needs nothing else: it
+notices the new version itself at its start.
+
+**What happens.** The new version starts on the config volume of the previous one. It compares its version with the
+one in `/config/program.version`, makes a backup with the reason `update` (docs/backup.md, Before an update), and then
+migrates (event `update_started`); the external database is migrated last, under the same guard (docs/data.md). Because
+the previous container ended cleanly, that backup holds exactly the state before the update.
+
+**When an update fails.** If a migration fails, the databases are put back as they were (`update_rolled_back`, which
 notifies), and `serve` keeps running in an emergency mode (`update_failed_mode`): every request gets 503 with a page
 that names both versions and the backup, `health` reports unhealthy, and every command stops with exit code `6`. Put
-the previous image back; its data is unchanged.
+the previous image back; its data is unchanged, nothing needs to be restored. Starting the new version again tries the
+update again, without a second backup.
+
+**Going back after a successful update.** The previous version refuses data that a newer one migrated: its container
+stops with exit code `6` at each start and serves nothing. Stop it, and restore the backup the update made, named after
+the previous version (`myprog-1.3.2-backup-….tar.gz`), with the previous image in a container of its own on the same
+volumes; `restore` reads data of any version. With Compose: `docker compose run --rm app restore <name>`; otherwise
+`docker run --rm -it -v <config>:/config -v <data>:/data <previous image> restore <name>`. Then start the previous
+version as usual. Everything changed since the update is lost with it.
+
+## A new computer
+
+To move the program, or after the loss of `/config`: start the image on an empty `/config` and the same `/data`. As
+long as there is no account, the setup page offers, after the one-time code from the container log, to restore one of
+the backups in `/data/backups`, or one uploaded in the browser; then you sign in with the restored accounts
+(docs/backup.md, Restoring into a new installation). An empty `/config` takes the data volume it finds; the restore
+keeps that record. Settings from environment variables and
+Docker secrets are not in a backup: set them on the new computer as before. Without the Docker secret
+`backup_signing_key` the new installation has a new key, and with `backup.signature: strict` it asks you to confirm
+the fingerprint of the old one.
+
+## Unraid
+
+The program runs as one container from the Docker tab ("Add Container"):
+
+| Field | Value |
+| --- | --- |
+| Repository | the program's image with its version, for example `ghcr.io/<owner>/<program>:1.4.0`; for an update, change the version here and press "Apply" (a fixed version never shows "update ready") |
+| Network type | `bridge` |
+| Port | container port `8080` to a free port of the server |
+| Path `/config` | a folder on the pool by its own path, `/mnt/cache/appdata/<program>`; never `/mnt/user/…`, whose FUSE file system the program refuses for `/config` (`config_volume_fuse`), and never a share of another server |
+| Path `/data` | a share, for example `/mnt/user/<program>`, on another disk than `/config`, so that the backups survive that disk |
+| Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--sysctl net.ipv4.tcp_migrate_req=1` (Web interface); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
+| Variable `TZ` | your time zone, for example `Europe/Berlin` |
+| Variable `WEB_ALLOWED_HOSTS` | the server's name, for example `tower.local`, if you open the program by name |
+
+Unraid knows no Docker secrets. Put each secret into a file on the server, readable only by `root` and the container's
+user, and add it as a path to `/run/secrets/<name>`, read only (docs/configuration.md, Secrets). The container's log
+(the icon's menu → Logs) shows the one-time code of the first setup.
 
 ## Health check
 
@@ -305,16 +368,71 @@ the schedule commands add each value they changed, before and after. `dir audit`
 filtered with `--command "del user"`, `--user` and `--via`; the audit view of the administration shows the same, with
 the changes word by word or, for long values, in the diff view. `log.audit_keep_days` sets how long entries stay.
 
+## Emergency modes
+
+The program keeps running when something runs short, with less, and says so; it never loses data for it.
+
+**Memory.** `serve` measures the container's memory all the time against its limit (CTR-16). When more than 85 %
+of it is in use, or tasks waited for memory more than 10 % of the last minute, for 60 seconds, it steps down one stage,
+at most every ten minutes; after ten minutes below 70 % without that pressure it steps up again:
+
+| Stage | What changes |
+| --- | --- |
+| `0` | normal |
+| `1` | new jobs start one at a time |
+| `2` | Granian is restarted with one web worker less at each step, never below 2 |
+| `3` | no new job starts; running ones go on |
+
+Each change is logged as `memory_stage` with the reason and the measurements; `status`, the status page and its
+memory chart, and `/metrics` (`memory_stage`) show the stage. A container that reaches stage 3 often needs more
+memory.
+
+**A failed update.** Every request gets 503 with a page that names both versions and the backup (Updates, above).
+
+**A missing volume.** Without its `/data` the program does not start, with a message that names what is wrong
+(Volumes, above); a share that drops out while it runs makes backups and exports wait in the outbox on `/config`
+(`outbox_waiting`), and the worker delivers them once the share is back.
+<!-- aquarium:begin block external-db -->
+
+**The external database away.** The program runs on; only the commands that need it fail (External database, above).
+<!-- aquarium:end block external-db -->
+
+## Load test
+
 The load test of the full gate (`scripts/load_test.py`) runs against the image: 16 users for 30 seconds, each polling
 the events with `after` and ETag, reading the status and the job list, changing a setting with the version it read and
 now and then starting a backup. It fails on any 5xx, on any answer other than the expected ones (412 when another
-user changed the setting first), on a job that ran twice or failed, on a lost event and when `/metrics` did not count
-every request. Measured with two web workers (`--cpus 2`):
+user changed the setting first), on a job that ran twice or failed, on a lost event, when `/metrics` did not count
+every request, and when the 95th percentile of a kind of request is above the limit of the architecture. Measured with
+two web workers (`--cpus 2`):
 
 | Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
 | --- | --- | --- | --- |
-| x86-64 | 228 | 0.43 s (job list) | 1 s |
-| ARM64 | 208 | 0.25 s (job list) | 1 s |
+| x86-64 | 201 | 0.38 s (job list) | 1 s |
+| ARM64 | 227 | 0.43 s (setting change) | 2 s |
+
+## Troubleshooting
+
+Every refusal names what is wrong and what to do; the key in the first column is the event or error in the log.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| the container stops at once: `config_volume_network`, `config_volume_fuse`, `config_volume_unsafe` | `/config` is on a network share, a FUSE file system or one whose file locks fail; the databases would get damaged | put `/config` on a local disk or a named volume (Unraid: `/mnt/cache/appdata/…`) |
+| `config_volume_not_writable`, `data_volume_not_writable` | the container's user cannot write the folder | give the folder to that user, or start with `--user` set to the folder's owner (Volumes) |
+| `data_volume_not_mounted` | `/data` is not mounted, for example the share is missing | mount it; the program never writes into the container instead |
+| `data_volume_marker_missing` | `/data` holds files but is not this program's, or a folder lost its marker | mount the right volume; an empty volume is set up by itself |
+| `data_volume_changed` | `/data` is another volume than the config volume belongs to | mount the right one, or after a deliberate move start once with `ACCEPT_NEW_DATA_VOLUME=true` |
+| `config_volume_full` | too little room on `/config` for a backup or an upload | free space, or give the volume more; `status` shows what `/config` holds |
+| `outbox_waiting` | `/data` cannot be reached right now | nothing: the backup or export waits on `/config` and is delivered once `/data` is back |
+| every page answers 503 with two versions | an update failed and was rolled back | put the previous image back (Updates) |
+| `request_rejected` with `reason=host` | the program was opened by a name it does not know | add the name to `web.allowed_hosts` (Web interface) |
+| `request_rejected` with `reason=csrf` behind a reverse proxy | the proxy's name is no trusted origin | add the proxy's name to `web.allowed_hosts`, with its port when the proxy answers on another than 443, for example `nas.local:8443` |
+| a forgotten password | – | `docker exec -it <container> aquarium edit password <name>` |
+| a lost device with the second factor | – | `docker exec <container> aquarium del two-factor <name> --yes`, then set it up again | <!-- aquarium:block two-factor -->
+| the setup page asks for a code | no account exists yet | the code is the event `web_setup_code` in the container's log |
+| `memory_stage` warnings | the container runs short of memory (Emergency modes) | give the container more memory |
+| a job does not start: a tool is `missing` or `unfit` | an external program the job needs is not there or of another version | `status` names it; the start that found it logged `tool_unusable` |
+| any other error with an ID such as `E-3F9A` | an unexpected failure | search the ID in the container's log or `/config/logs/error.log` (Error IDs) and report it with that record |
 
 ## Web interface
 
@@ -362,7 +480,7 @@ The interface has accounts. The first one is an administrator; administrators ch
 backups, continue and stop jobs, see the recent events and manage the accounts. Everyone else sees the status page
 without the events, which name client addresses and accounts, and changes their own password, theme and language on
 the page "My account" (from the account's menu), the password after typing the current one. Accounts are managed with the program's commands, in the terminal as an administrator:
-`docker exec -i <container> myprog new user <name> --admin` creates an account (the password is asked twice, or read
+`docker exec -i <container> aquarium new user <name> --admin` creates an account (the password is asked twice, or read
 from one line of standard input), `dir user` lists them, `edit password <name>` replaces a forgotten password and signs
 the account out everywhere, `del user <name>` deletes one, never the last administrator. With `terminal` this is how
 the first account is created. In the web interface and the API these commands need the account's own password again,
@@ -375,7 +493,7 @@ the start, after a backup.
 
 With two-factor sign-in, an account sets up its second factor in the web interface: `new two-factor` shows a QR code
 for an authenticator app, `edit two-factor --code <code>` switches it on with the first code and shows ten recovery
-codes once. If a device is lost, `docker exec <container> myprog del two-factor <name> --yes` switches the account's
+codes once. If a device is lost, `docker exec <container> aquarium del two-factor <name> --yes` switches the account's
 second factor off. On the sign-in page, such an account types the code of its app, or one of the recovery codes, after
 the password; wrong codes wait like wrong passwords, and the right password does not start their count again.
 `web.two_factor_admins` makes it mandatory for administrators: one without a second factor sets it up on the sign-in

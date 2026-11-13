@@ -10,13 +10,14 @@ download of it last began. `outbox/` is never backed up.
 """
 
 import hashlib
+import io
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Buffer, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import IO, BinaryIO
+from typing import IO, BinaryIO, cast
 
 from app.kernel.errors import NotFoundError
 from app.modules.transfer.application.ports.transfer_ports import Download
@@ -27,6 +28,35 @@ FOLDER = "outbox/downloads"
 _TERMINAL = "terminal"
 # What waits here: CSV files and preference documents.
 _SUFFIXES = (".csv", ".json")
+# How much is written between two checks of the free space.
+_CHECKED = 1024 * 1024
+
+
+class _Reserved(io.RawIOBase):
+    """A file being written that keeps the reserve of /config free (DAT-05).
+
+    The free space is checked before each megabyte.
+    """
+
+    def __init__(self, file: IO[bytes], files: ConfigFiles) -> None:
+        self._file = file
+        self._files = files
+        self._unchecked = 0
+
+    def writable(self) -> bool:
+        return True
+
+    def write(self, data: Buffer, /) -> int:
+        size = memoryview(data).nbytes
+        if self._unchecked + size > _CHECKED or self._unchecked == 0:
+            self._files.ensure_space(max(size, _CHECKED))
+            self._unchecked = 0
+        self._unchecked += size
+        return self._file.write(data)
+
+    def flush(self) -> None:
+        if not self._file.closed:  # also called when the wrapper is collected, after the file
+            self._file.flush()
 
 
 class ConfigExports:
@@ -50,7 +80,7 @@ class ConfigExports:
         if self._files.path(relative).exists():
             raise FileExistsError(name)
         with self._files.writing(relative, exclusive=True) as file:
-            yield file
+            yield cast("IO[bytes]", _Reserved(file, self._files))  # a raw binary file, as IO wants
 
     def size(self, owner: str | None, name: str) -> int:
         """The size of a written file in bytes."""
@@ -64,9 +94,10 @@ class ConfigExports:
         """
         relative = self._relative(owner, name)
         path = self._found(relative, name)
-        now = time.time()
-        os.utime(path, (now, now))  # a new try: the clean-up waits again
         info = path.stat()
+        # A new try: the clean-up waits again. Only the access time, so that the file's version
+        # (`Last-Modified`, `ETag`) stays and a broken download continues (`If-Range`).
+        os.utime(path, (time.time(), info.st_mtime))
 
         @contextmanager
         def read(start: int, _end: int | None) -> Iterator[BinaryIO]:
@@ -105,7 +136,11 @@ class ConfigExports:
         self._files.remove(relative)
 
     def older_than(self, moment: datetime) -> int:
-        """Removes every file last touched before `moment`, and empty folders; returns how many."""
+        """Removes every file written or fetched last before `moment`, and empty folders.
+
+        Returns:
+            How many files were removed.
+        """
         root = self._files.root
         if not root.is_dir():
             return 0
@@ -115,7 +150,8 @@ class ConfigExports:
             if not folder.is_dir() or folder.is_symlink():
                 continue
             for file in folder.iterdir():
-                if file.is_file() and file.stat().st_mtime < limit:
+                status = file.stat()
+                if file.is_file() and max(status.st_mtime, status.st_atime) < limit:
                     self._files.remove(self._files.relative(file))
                     removed += 1
             if not any(folder.iterdir()):

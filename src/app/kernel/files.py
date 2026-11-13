@@ -33,12 +33,14 @@ class FileInfo:
         size: Size in bytes; 0 for folders.
         modified: Time of the last change, with time zone.
         folder: Whether it is a folder.
+        inode: Its number on its file system, which a replaced file changes; 0 where unknown.
     """
 
     path: PurePosixPath
     size: int
     modified: datetime
     folder: bool
+    inode: int = 0
 
 
 @dataclass(frozen=True, slots=True)

@@ -97,8 +97,8 @@ it after its signed manifest. `restore -` reads it from the standard input, so t
 without being put anywhere first:
 
 ```text
-docker exec -i <container> app restore - --dry-run < myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
-docker exec -i <container> app restore - --yes < myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
+docker exec -i <container> aquarium restore - --dry-run < myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
+docker exec -i <container> aquarium restore - --yes < myprog-1.4.0-backup-2026-10-19T14-30-05Z.tar.gz
 ```
 
 The standard input then holds the backup and cannot answer the question, so `-` needs `--yes` or `--dry-run`. Either

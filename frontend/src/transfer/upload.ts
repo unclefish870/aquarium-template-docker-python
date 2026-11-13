@@ -1,7 +1,8 @@
 // Uploads in pieces (module `transfer`): the one place that imports tus-js-client, loaded only when a file is
 // chosen, so that no page carries it before (a test keeps it the only import). A piece goes again after an error of
-// the line; after a reload the same file continues where it stopped, found by its fingerprint (name, type, size and
-// time of change). When the last piece is there, the server's purpose takes the file, and its answer is the result,
+// the line; after a reload the same file continues where it stopped, found by its fingerprint (purpose, name, type,
+// size and time of change). The server names the largest piece it takes in its `OPTIONS` answer; a page that leaves
+// stops its upload, which the same file continues later. When the last piece is there, the server's purpose takes the file, and its answer is the result,
 // for example the name of an uploaded backup. Downloads need nothing here: they are links (`downloadAddress`).
 // `activeUploads` counts the uploads that are sending now, in every component of the page, for whoever must know
 // that one runs (the screen stays awake meanwhile, app/signals.ts).
@@ -9,9 +10,11 @@ import type { Upload as TusUpload } from "tus-js-client";
 import { getCurrentScope, onScopeDispose, type Ref, ref, watch } from "vue";
 import { csrfToken } from "../api/http";
 
-/** The largest piece of an upload in megabytes; the server takes as much (`transfer.chunk_mb`, a test compares). */
+/** The largest piece of an upload in megabytes when the server names none: the default of `transfer.chunk_mb`. */
 export const PIECE_MB = 8;
 const PIECE = PIECE_MB * 1024 * 1024;
+/** The header of the server's `OPTIONS` answer with the largest piece in bytes. */
+const PIECE_HEADER = "Aquarium-Piece-Size";
 // How long to wait before each new try of a piece after an error of the line.
 const RETRIES = [0, 1_000, 3_000, 5_000, 10_000, 20_000];
 
@@ -81,6 +84,7 @@ export function useUpload(options: UploadOptions): UploadHandle {
   let current: TusUpload | null = null;
   let settle: (value: Record<string, string> | null) => void = () => undefined;
   const self = {};
+  let gone = false;
   const count = (running: boolean): void => {
     if (running) {
       sending.add(self);
@@ -91,7 +95,14 @@ export function useUpload(options: UploadOptions): UploadHandle {
   };
   watch(phase, (now) => count(now === "running"));
   if (getCurrentScope() !== undefined) {
-    onScopeDispose(() => count(false));
+    onScopeDispose(() => {
+      gone = true;
+      count(false);
+      const upload = current;
+      current = null;
+      settle(null);
+      void upload?.abort().catch(() => undefined); // kept on the server: the same file continues it later
+    });
   }
 
   const headers = (): Record<string, string> => ({
@@ -100,8 +111,12 @@ export function useUpload(options: UploadOptions): UploadHandle {
   });
 
   async function start(file: File): Promise<Record<string, string> | null> {
-    const { Upload } = await import("tus-js-client");
-    phase.value = "running";
+    phase.value = "running"; // before the first wait, so that no second file starts meanwhile
+    const endpoint = options.endpoint ?? "/api/v1/uploads";
+    const [{ Upload }, piece] = await Promise.all([import("tus-js-client"), pieceSize(endpoint)]);
+    if (gone) {
+      return null;
+    }
     sent.value = 0;
     total.value = file.size;
     error.value = null;
@@ -111,12 +126,25 @@ export function useUpload(options: UploadOptions): UploadHandle {
       settle = resolve;
     });
     const upload = new Upload(file, {
-      endpoint: options.endpoint ?? "/api/v1/uploads",
-      chunkSize: PIECE,
+      endpoint,
+      chunkSize: piece,
       retryDelays: RETRIES,
       metadata: { purpose: options.purpose, filename: file.name },
       headers: headers(),
       removeFingerprintOnSuccess: true,
+      // The purpose belongs to it: the same file broken off for another purpose is a new upload.
+      fingerprint: () =>
+        Promise.resolve(
+          [
+            "aquarium",
+            options.purpose,
+            file.name,
+            file.type,
+            file.size,
+            file.lastModified,
+            endpoint,
+          ].join("-"),
+        ),
       onProgress: (bytes: number, size: number) => {
         sent.value = bytes;
         total.value = size;
@@ -133,6 +161,9 @@ export function useUpload(options: UploadOptions): UploadHandle {
     if (previous !== undefined) {
       upload.resumeFromPreviousUpload(previous);
     }
+    if (current !== upload) {
+      return done; // cancelled or left meanwhile
+    }
     upload.start();
     return done;
   }
@@ -143,10 +174,15 @@ export function useUpload(options: UploadOptions): UploadHandle {
         headers: headers(),
         credentials: "same-origin",
       });
-      const body = (await response.json()) as {
+      const body = (await response.json().catch(() => ({}))) as {
         upload?: string;
         result?: Record<string, string> | null;
+        error?: { message?: string };
       };
+      if (!response.ok) {
+        fail(new Error(body.error?.message ?? `${response.status} ${response.statusText}`));
+        return;
+      }
       id.value = body.upload ?? null;
       result.value = body.result ?? {};
       sent.value = total.value;
@@ -190,6 +226,17 @@ export function useUpload(options: UploadOptions): UploadHandle {
   }
 
   return { phase, sent, total, error, result, id, start, pause, resume, cancel };
+}
+
+/** The largest piece the server takes, as its `OPTIONS` answer names it; the default when it names none. */
+async function pieceSize(endpoint: string): Promise<number> {
+  try {
+    const response = await fetch(endpoint, { method: "OPTIONS", credentials: "same-origin" });
+    const named = Number(response.headers.get(PIECE_HEADER));
+    return Number.isSafeInteger(named) && named > 0 ? named : PIECE;
+  } catch {
+    return PIECE;
+  }
 }
 
 /** The message of the server's error answer (`ErrorOutput`), if the failure carries one. */

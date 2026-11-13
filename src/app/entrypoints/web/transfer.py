@@ -55,6 +55,9 @@ logger = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
 # The header of the one-time code on the page of the first setup.
 SETUP_CODE_HEADER = "Aquarium-Setup-Code"
+# The header of `OPTIONS` that names the largest piece the server takes (`transfer.chunk_mb`);
+# the page sends no larger one.
+PIECE_SIZE_HEADER = "Aquarium-Piece-Size"
 # How much of a download is read and sent at a time.
 _SEND = 1 << 20
 _TUS = {"Tus-Resumable": TUS_VERSION}
@@ -73,7 +76,10 @@ type Upload = Callable[[HttpRequest, TransferParts, Caller, str], HttpResponseBa
 
 
 def uploads(request: HttpRequest) -> HttpResponseBase:
-    """Announces an upload of the signed-in account (`POST`), or names the protocol (`OPTIONS`)."""
+    """Announces an upload of the signed-in account (`POST`).
+
+    `OPTIONS` names the protocol and the largest piece.
+    """
     return _announce(request, _caller(request), openapi.UPLOADS_PATH)
 
 
@@ -140,6 +146,7 @@ def _announce(request: HttpRequest, caller: Caller, base: str) -> HttpResponseBa
         response["Tus-Version"] = TUS_VERSION
         response["Tus-Extension"] = TUS_EXTENSIONS
         response["Tus-Max-Size"] = str(parts.max_bytes())
+        response[PIECE_SIZE_HEADER] = str(parts.piece_bytes)
         return _tus(response)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST", "OPTIONS"])

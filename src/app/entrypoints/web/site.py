@@ -78,6 +78,7 @@ class TransferParts:
         cancel: Cancels an upload.
         download: Finds the file of a download and its range.
         max_bytes: The largest upload now (`transfer.max_upload_gb`), for `Tus-Max-Size`.
+        piece_bytes: The largest piece of an upload (`transfer.chunk_mb`), which the page sends.
     """
 
     start: StartUpload
@@ -86,6 +87,7 @@ class TransferParts:
     cancel: CancelUpload
     download: OpenDownload
     max_bytes: Callable[[], int]
+    piece_bytes: int
 
 
 @dataclass(frozen=True, slots=True)

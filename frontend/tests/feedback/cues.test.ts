@@ -131,4 +131,32 @@ describe("the outputs", () => {
     expect(opened).toHaveBeenCalledTimes(1);
     forward.mockRestore();
   });
+
+  it("go through the service worker where the browser refuses the constructor, and never throw", async () => {
+    const Refused = Object.assign(
+      function refused(): never {
+        throw new TypeError(
+          "Illegal constructor. Use ServiceWorkerRegistration.showNotification()",
+        );
+      },
+      { permission: "granted" },
+    );
+    vi.stubGlobal("Notification", Refused);
+    const showNotification = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { getRegistration: async () => ({ showNotification }) },
+    });
+    try {
+      expect(() => notifySystem("aquarium", "scan finished.", "job-1", vi.fn())).not.toThrow();
+      await flushPromises();
+      expect(showNotification).toHaveBeenCalledWith("aquarium", {
+        body: "scan finished.",
+        tag: "job-1",
+        icon: "/icon.svg",
+      });
+    } finally {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
+  });
 });

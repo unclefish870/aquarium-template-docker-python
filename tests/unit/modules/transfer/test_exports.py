@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.catalog.table import columns, page, rows_field
-from app.kernel.errors import NotFoundError
+from app.kernel.errors import AdapterError, NotFoundError
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.transfer import ExportList, ExportReport, Page, TidyExports
 from app.modules.transfer.adapters.config_exports import ConfigExports
@@ -237,3 +237,31 @@ def test_a_new_download_lets_the_file_wait_again(tmp_path: Path) -> None:
     store.download("anna", report.file)  # the browser tries again
     assert TidyExports(store, lambda: datetime.now(UTC))() == 0
     assert path.exists()
+
+
+def test_a_download_keeps_the_files_version_so_that_a_broken_one_continues(tmp_path: Path) -> None:
+    report = _export(tmp_path, [RowList(_rows("a"))])(requester=ANNA)
+    assert report.file is not None
+    store = ConfigExports(ConfigFiles(tmp_path))
+    path = next(tmp_path.rglob(report.file))
+    then = (datetime.now(UTC) - timedelta(minutes=1)).timestamp()
+    os.utime(path, (then, then))
+    first = store.download("anna", report.file).modified
+    assert store.download("anna", report.file).modified == first  # same `ETag`: `If-Range` fits
+
+
+def test_an_export_keeps_the_reserve_of_config_free(tmp_path: Path) -> None:
+    files = ConfigFiles(tmp_path, reserve=ConfigFiles(tmp_path).free() + 1)
+    export = ExportList(
+        "row",
+        columns(RowList),
+        lambda _filters, _after: page(RowList(_rows("a"))),
+        ConfigExports(files),
+        lambda _account: "en",
+        "myprog",
+        lambda: MOMENT,
+    )
+    with pytest.raises(AdapterError) as raised:
+        export(requester=ANNA)
+    assert raised.value.message_key == "config_volume_full"
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []  # nothing half written stays

@@ -77,15 +77,29 @@ export async function allowNotifications(): Promise<boolean> {
   return (await Notification.requestPermission()) === "granted";
 }
 
-/** Shows a notification of the system, if allowed; a click brings the page forward and opens what it is about. */
+/**
+ * Shows a notification of the system, if allowed; a click brings the page forward and opens what it is about. A browser
+ * that refuses the constructor (Chrome on Android) gets it through the service worker, where a click only closes it.
+ * Never throws, so the other cues of a job's end still come.
+ */
 export function notifySystem(title: string, body: string, tag: string, open: () => void): void {
   if (!supported().notifications || Notification.permission !== "granted") {
     return;
   }
-  const note = new Notification(title, { body, tag, icon: "/icon.svg" });
-  note.onclick = () => {
-    window.focus();
-    open();
-    note.close();
-  };
+  const options = { body, tag, icon: "/icon.svg" };
+  try {
+    const note = new Notification(title, options);
+    note.onclick = () => {
+      window.focus();
+      open();
+      note.close();
+    };
+  } catch {
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker
+        .getRegistration()
+        .then((registration) => registration?.showNotification(title, options))
+        .catch(() => undefined);
+    }
+  }
 }

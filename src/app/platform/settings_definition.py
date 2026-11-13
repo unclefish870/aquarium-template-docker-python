@@ -36,8 +36,8 @@ if TYPE_CHECKING:
 NAMESPACE = "urn:aquarium:settings:1"
 _NS = f"{{{NAMESPACE}}}"
 _BOOLEANS = ("true", "false")
-_WHOLE = re.compile(r"-?[0-9]+")
-_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
+_WHOLE = re.compile(r"-?[0-9]{1,18}")  # longer is no setting, and int() refuses very long texts
+_DECIMAL = re.compile(r"-?[0-9]{1,18}(\.[0-9]{1,18})?")  # always a finite float
 # What the schema demands of the definition, checked at the start without it (settings.xsd).
 _KEY = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
 _NAME = re.compile(r"[a-z][a-z0-9_]*")

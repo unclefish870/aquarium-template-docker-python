@@ -169,7 +169,10 @@ export function useDashboardLayout(name: MaybeRefOrGetter<string>) {
     } catch (error) {
       feedback.notify(problem(error, t), "danger");
     } finally {
-      waiting = null;
+      // A change made while this one was being stored waits for its own turn.
+      if (waiting === places) {
+        waiting = null;
+      }
       busy.value = false;
       await cache.invalidateQueries({ key: ["api", "set_read"] });
     }

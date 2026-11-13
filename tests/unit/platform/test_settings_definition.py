@@ -211,6 +211,17 @@ def test_decimal_numbers_keep_their_limits_and_steps(tmp_path: Path) -> None:
         assert raised.value.params["allowed"] == "0.5 to 2.0 in steps of 0.25"
 
 
+@pytest.mark.parametrize("kind", ["int", "float"])
+def test_a_number_too_long_for_a_setting_is_rejected_like_any_invalid_text(
+    tmp_path: Path, kind: str
+) -> None:
+    setting = _load(tmp_path, _document(_setting(f'type="{kind}" default="1"'))).get("log.x")
+    for text in ("9" * 5000, "9" * 400, "1." + "9" * 400):  # int() refuses, float() is infinite
+        with pytest.raises(SettingsError) as raised:
+            setting.parse(text)
+        assert raised.value.message_key == "setting_invalid"
+
+
 def test_a_list_of_choices_comes_back_in_the_order_of_the_choices(tmp_path: Path) -> None:
     setting = _load(tmp_path, _document(KINDS)).get("log.x")
     assert setting.parse("gif, jpg") == ("jpg", "gif")

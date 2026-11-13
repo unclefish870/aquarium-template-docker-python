@@ -87,6 +87,19 @@ describe("ExportButton", () => {
     });
   });
 
+  it("leaves no listener of its waits behind once the job ended", async () => {
+    jobPasses(status("running"), status("finished", REPORT));
+    const wrapper = await mountPart(ExportButton, {
+      export: () => Promise.resolve({ schema_version: 1, job: 7 }),
+    });
+    await wrapper.trigger("click");
+    await settled();
+    expect(clicked).toHaveLength(1);
+    const cleared = vi.spyOn(globalThis, "clearTimeout");
+    wrapper.unmount(); // aborts: a wait that is over has nothing left to stop
+    expect(cleared).not.toHaveBeenCalled();
+  });
+
   it("says why a job failed and downloads nothing", async () => {
     const failure = { message: "The disk is full.", exit_code: 4, error_id: "E-1", argument: null };
     jobPasses(status("failed", null, failure));

@@ -77,6 +77,8 @@ def test_the_values_come_from_the_programs_settings(paths: AppPaths) -> None:
         "http://localhost",
         "https://nas.local",
         "http://nas.local",
+        "https://nas.local:8080",  # a proxy on a port of its own: the browser's Origin names it
+        "http://nas.local:8080",
     ]
     assert values["LANGUAGE_CODE"] == "de"
     assert ("de", "de") in cast("list[tuple[str, str]]", values["LANGUAGES"])

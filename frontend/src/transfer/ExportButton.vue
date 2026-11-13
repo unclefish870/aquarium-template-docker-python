@@ -34,11 +34,15 @@ onBeforeUnmount(() => stop.abort());
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
+    const stopped = (): void => {
       clearTimeout(timer);
       reject(signal.reason);
-    });
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stopped); // one listener per wait, not one per round
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", stopped, { once: true });
   });
 }
 

@@ -8,6 +8,7 @@ import stat
 import threading
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
+from typing import NoReturn
 
 import pytest
 import stamina
@@ -324,6 +325,32 @@ def test_a_passing_error_of_a_share_is_tried_again_and_a_final_one_is_not(
         with pytest.raises(FileMissingError):
             area.info("missing")
         assert len(calls) == 1  # not found is final: never tried again
+
+
+def test_a_passing_error_that_stays_is_the_ports_adapter_error(
+    area: LocalArea, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    area.write("a.txt", b"x")
+    area.make_folder("f")
+
+    def stale(*_args: object, **_kwargs: object) -> NoReturn:
+        raise OSError(errno.ESTALE, "stale file handle")
+
+    monkeypatch.setattr(safe_walk, "folder", stale)
+    with stamina.set_testing(True, attempts=4, cap=True):
+        for call, key in (
+            (lambda: area.info("a.txt"), "file_unreadable"),
+            (lambda: area.children("."), "file_unreadable"),
+            (lambda: list(area.files_below(".")), "file_unreadable"),
+            (lambda: area.read("a.txt").__enter__(), "file_unreadable"),
+            (lambda: area.write("b.txt", b"y"), "file_unwritable"),
+            (lambda: area.make_folder("g"), "file_unwritable"),
+            (lambda: area.move("a.txt", "c.txt"), "file_unwritable"),
+            (lambda: area.delete("a.txt"), "file_unwritable"),
+        ):
+            with pytest.raises(AdapterError) as raised:
+                call()
+            assert raised.value.message_key == key
 
 
 NOW = 1_800_000_000.0
