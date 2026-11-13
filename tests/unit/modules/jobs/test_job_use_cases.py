@@ -325,7 +325,7 @@ def test_an_account_continues_or_undoes_only_its_own_jobs_of_commands_it_may_run
     command: str,
 ) -> None:
     store = InMemoryJobStore()
-    submit = SubmitJob(store, store, {}, admin_commands=frozenset({"dump"}))
+    submit = SubmitJob(store, store, {})
     jobs = {
         (actor, key): submit(key, {}, actor=actor, way="api", time_limit=None)
         for actor in ("anna", "ben")
@@ -334,7 +334,7 @@ def test_an_account_continues_or_undoes_only_its_own_jobs_of_commands_it_may_run
     for job in jobs.values():  # ended, so that each could be continued
         assert store.take(job) is not None
         store.complete(job, status="finished", exit_code=0)
-    ben = Requester("ben", admin=False)
+    ben = Requester("ben", "operate", frozenset({"backup"}))  # a role without `dump`
 
     def call(job: int, requester: Requester) -> int:
         return submit(
@@ -346,7 +346,7 @@ def test_an_account_continues_or_undoes_only_its_own_jobs_of_commands_it_may_run
             call(refused, ben)
         assert store.summary(refused).state is JobState.FINISHED  # type: ignore[union-attr]
     assert call(jobs["ben", "backup"], ben) > 0
-    assert call(jobs["anna", "dump"], Requester("cleo", admin=True)) > 0
+    assert call(jobs["anna", "dump"], Requester("cleo", "admin")) > 0
     assert call(jobs["ben", "dump"], TERMINAL) > 0
     with pytest.raises(TypeError):
         submit(command, {"job": 1}, actor=None, way="api", time_limit=None)
@@ -437,9 +437,9 @@ def test_an_account_stops_only_its_own_jobs_an_administrator_every_job() -> None
     stop = StopJob(store, store)
     for job in (anna, terminal):
         with pytest.raises(NotAllowedError):
-            stop(job, requester=Requester("ben", admin=False))
-    assert stop(anna, requester=Requester("anna", admin=False)).state is JobState.QUEUED
-    assert stop(terminal, requester=Requester("root", admin=True)).state is JobState.QUEUED
+            stop(job, requester=Requester("ben", "operate", frozenset()))
+    assert stop(anna, requester=Requester("anna", "operate", frozenset())).state is JobState.QUEUED
+    assert stop(terminal, requester=Requester("root", "admin")).state is JobState.QUEUED
 
 
 def test_stop_takes_a_waiting_job_out_of_the_queue() -> None:
@@ -505,18 +505,18 @@ def test_the_output_is_only_for_the_jobs_account_and_administrators() -> None:
     terminal = store.enqueue("backup", {}, task=None, actor=None, way="cli", time_limit=None).job
     output.append(mine, [("stdout", "first"), ("stderr", "second")])
     show = ShowJob(store, store, output)
-    lines = show(mine, requester=Requester("anna", admin=False), output=True).output
+    lines = show(mine, requester=Requester("anna", "operate", frozenset()), output=True).output
     assert lines is not None
     assert [(line.stream, line.text) for line in lines.lines] == [
         ("stdout", "first"),
         ("stderr", "second"),
     ]
-    assert show(mine, requester=Requester("cleo", admin=True), output=True).output == lines
+    assert show(mine, requester=Requester("cleo", "admin"), output=True).output == lines
     for job, account in ((mine, "ben"), (terminal, "anna")):
         # The job itself is no secret, as in `dir job`; only what its process wrote.
-        assert show(job, requester=Requester(account, admin=False)).output is None
+        assert show(job, requester=Requester(account, "operate", frozenset())).output is None
         with pytest.raises(NotAllowedError):
-            show(job, requester=Requester(account, admin=False), output=True)
+            show(job, requester=Requester(account, "operate", frozenset()), output=True)
     after = ReadOutput(store, output)(mine, requester=TERMINAL, after=lines.lines[0].id)
     assert [line.text for line in after.lines] == ["second"]
     with pytest.raises(JobNotFoundError):

@@ -59,9 +59,10 @@ class DjangoSettingsRepository:
         arguments: Values from CLI arguments of the running call; they apply to scope `system`.
         role_of: The role of an account; raises `NotFoundError` for an unknown account.
         accounts: The names of every account, for `export setting`.
+        own_roles: The names of the own roles (UI-04); the fixed ones come from the definition.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the definition, its sources, and who the subjects are
         self,
         config: AppConfig,
         environ: Mapping[str, str],
@@ -69,6 +70,7 @@ class DjangoSettingsRepository:
         *,
         role_of: Callable[[str], str],
         accounts: Callable[[], Sequence[str]] = tuple,
+        own_roles: Callable[[], Sequence[str]] = tuple,
     ) -> None:
         self._config = config
         self._definition = config.definition
@@ -76,6 +78,7 @@ class DjangoSettingsRepository:
         self._arguments = arguments
         self._role_of = role_of
         self._accounts = accounts
+        self._own_roles = own_roles
 
     def entries(self, scope: Scope = "system", subject: str = "") -> tuple[SettingEntry, ...]:
         """Returns every setting that may be stored in the scope, in the order of the definition.
@@ -193,6 +196,16 @@ class DjangoSettingsRepository:
         with self._change(None) as rows:
             rows.filter(scope="user", subject=account).delete()
 
+    def forget_role(self, role: str) -> None:
+        """Removes the values of an own role that was deleted, so that a new one starts afresh."""
+        with self._change(None) as rows:
+            rows.filter(scope="role", subject=role).delete()
+
+    def rename_role(self, role: str, name: str) -> None:
+        """Moves the values of an own role to its new name."""
+        with self._change(None) as rows:
+            rows.filter(scope="role", subject=role).update(subject=name)
+
     def scopes(self) -> tuple[Scope, ...]:
         """The scopes the program knows."""
         return self._definition.scopes
@@ -201,7 +214,7 @@ class DjangoSettingsRepository:
         """Whom values of a scope apply to: `""`, every role, or every account."""
         if scope == "system":
             return ("",)
-        return self._definition.roles if scope == "role" else tuple(self._accounts())
+        return self._roles() if scope == "role" else tuple(self._accounts())
 
     def effective(self, scope: Scope, subject: str) -> tuple[StoredValue, ...]:
         """The value in effect of every setting of the scope, without the call's options."""
@@ -395,12 +408,16 @@ class DjangoSettingsRepository:
         if reason is not None:
             raise SettingsError(reason, scope=scope, subject=subject)
 
+    def _roles(self) -> tuple[str, ...]:
+        """Every role a value of scope `role` may name: the fixed ones, then the own ones."""
+        return (*self._definition.roles, *self._own_roles())
+
     def _subject_problem(self, scope: str, subject: str) -> str | None:
         if scope not in self._definition.scopes:
             return "setting_scope_unknown"
         if (scope == "system") != (subject == ""):
             return "setting_subject_invalid"
-        if scope == "role" and subject not in self._definition.roles:
+        if scope == "role" and subject not in self._roles():
             return "setting_subject_invalid"
         return None
 

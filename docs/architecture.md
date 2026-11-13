@@ -61,7 +61,7 @@ entry points (DAT-14), and each tool of an arm in that arm (ARC-14).
 | Module | Purpose | Kind |
 | --- | --- | --- |
 | `system` | health, status, settings, measurements, the audit log, the tool directory with the system profile | base |
-| `accounts` | accounts, passwords, preferences, and the second factor where the program has one | base |
+| `accounts` | users, passwords, preferences, and the second factor where the program has one | base |
 | `jobs` | the one queue of long-running work, each job in a process of its own, resumable batch work (DAT-10) | base |
 | `schedules` | command lines at times given as cron strings, run as jobs (DAT-16) | base |
 | `backup` | backup, verify, list, restore and clean-up (BAK) | base |
@@ -80,7 +80,7 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | Module | Ports | Adapters |
 | --- | --- | --- |
 | `system` | settings repository and transfer, audit trail, activity, metrics, probes, tool directory | Django models in the core database, JSON settings documents, the machine (`/proc`, cgroups), TinyDB |
-| `accounts` | account store, preference store | Django's accounts and sessions, preferences as settings of the account |
+| `accounts` | user store, preference store | Django's users and sessions, preferences as settings of the user |
 | `jobs` | queue and job store, output store, processes, capacity, workers, task | Django models, child processes, the container's cgroup |
 | `schedules` | schedule store, command lines, cron, owners, runs | Django models; the catalog and the queue through the entry points |
 | `backup` | archive store, data source, own key, running jobs, maintenance | tar archives with a signed manifest, the files of `/config`, the maintenance flag |
@@ -201,7 +201,7 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | `backup-encryption` | asked | backups are encrypted with a password, so that nobody else can read them | <!-- aquarium:block backup-encryption -->
 | `api-docs` | asked (question `external_access`) | an administration page that shows the program's HTTP API to those who connect other programs | <!-- aquarium:block api-docs -->
 | `installable-app` | asked | the program can be installed from the browser like an app, with its own icon and window | <!-- aquarium:block installable-app -->
-| `feedback` | asked | a tone, a spoken sentence or a notification of the system when one of the account's jobs has ended | <!-- aquarium:block feedback -->
+| `feedback` | asked | a tone, a spoken sentence or a notification of the system when one of the user's jobs has ended | <!-- aquarium:block feedback -->
 | `external-db` | asked (question `working_data`) | the program keeps working data in an external database (PostgreSQL) | <!-- aquarium:block external-db -->
 | `sortable` | by need | a list whose order the user decides, by dragging or with the keyboard | <!-- aquarium:block sortable -->
 | `dashboard` | by need | a view whose tiles the user arranges and resizes | <!-- aquarium:block dashboard -->

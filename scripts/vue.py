@@ -7,7 +7,12 @@
     scripts/dev scripts/vue.py check      ESLint, stylelint, vue-tsc, type coverage, knip and
                                           dependency-cruiser (fast gates)
     scripts/dev scripts/vue.py test       Vitest with coverage (full gates)
-    scripts/dev scripts/vue.py mutation   Stryker: do the tests notice a changed line? (full gates)
+    scripts/dev scripts/vue.py related [FILE ...]
+                                          Vitest without coverage, only the tests that import a
+                                          file (below frontend/), all without files (check gates)
+    scripts/dev scripts/vue.py mutation [FILE ...]
+                                          Stryker: do the tests notice a changed line? Only the
+                                          given modules, all without files (mutation gates)
     scripts/dev scripts/vue.py audit      known vulnerabilities of the locked packages (full gates)
     scripts/dev scripts/vue.py treemap    frontend/reports/treemap.html: what each built file holds
 
@@ -23,7 +28,8 @@ not report without the devDependencies, because only development and build use t
 accepted advisory that npm no longer reports fails as well, so that the list stays true.
 
 `mutation` lets Stryker change the TypeScript modules line by line and run the tests that cover
-the line (QUA-11). Stryker works on a copy of frontend/ in a folder below frontend/.stryker-tmp/;
+the line (QUA-11); given files replace the globs of `mutate` in frontend/stryker.config.json, its
+exclusions stay. Stryker works on a copy of frontend/ in a folder below frontend/.stryker-tmp/;
 the tests also read config/, the rule files and the Django templates beside frontend/, so the same
 names beside the copy lead to them. The reports of `test`, `mutation` and `treemap` are in
 frontend/reports/, which is never committed.
@@ -73,6 +79,8 @@ COMMANDS = {
     ],
     "test": [["run", "test"]],
 }
+# Stryker's configuration, relative to the frontend; `mutate` lists the files it mutates.
+STRYKER_CONFIG = "stryker.config.json"
 # Where Stryker keeps its copies of the frontend: tempDirName of frontend/stryker.config.json.
 SANDBOXES = ".stryker-tmp"
 # What the tests and the build read beside frontend/: tokens, texts, Django templates, rule files.
@@ -149,14 +157,21 @@ def dev(frontend: Path) -> int:
     return done.returncode
 
 
-def mutation(frontend: Path) -> None:
+def mutated(frontend: Path, files: Collection[str]) -> list[str]:
+    """The `mutate` globs for only these files: the files, then every exclusion configured."""
+    configured = json.loads((frontend / STRYKER_CONFIG).read_text(encoding="utf-8"))["mutate"]
+    return [*files, *(glob for glob in configured if glob.startswith("!"))]
+
+
+def mutation(frontend: Path, files: Collection[str] = ()) -> None:
     """Runs Stryker on a fresh copy of the frontend, with what the tests read beside it (QUA-11)."""
     sandboxes = frontend / SANDBOXES
     shutil.rmtree(sandboxes, ignore_errors=True)
     sandboxes.mkdir()
     for name in BESIDE:
         (sandboxes / name).symlink_to(frontend.resolve().parent / name, target_is_directory=True)
-    npm(frontend, "run", "mutation")
+    only = ["--", "--mutate", ",".join(mutated(frontend, files))] if files else []
+    npm(frontend, "run", "mutation", *only)
     shutil.rmtree(sandboxes, ignore_errors=True)
 
 
@@ -263,8 +278,9 @@ def main(argv: list[str] | None = None) -> int:
     """Installs when needed, then runs the command."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "command", choices=[*COMMANDS, "audit", "dev", "install", "mutation", "treemap"]
+        "command", choices=[*COMMANDS, "audit", "dev", "install", "mutation", "related", "treemap"]
     )
+    parser.add_argument("files", nargs="*", help="related, mutation: paths below frontend/")
     parser.add_argument("--frontend", type=Path, default=FRONTEND, help=f"default: {FRONTEND}")
     parser.add_argument("--out", type=Path, help="build into this folder instead (the image)")
     options = parser.parse_args(argv)
@@ -274,7 +290,13 @@ def main(argv: list[str] | None = None) -> int:
     if options.command == "audit":
         return audit(options.frontend)
     if options.command == "mutation":
-        mutation(options.frontend)
+        mutation(options.frontend, options.files)
+        return 0
+    if options.command == "related":
+        if options.files:
+            npm(options.frontend, "run", "test:related", "--", *options.files)
+        else:
+            npm(options.frontend, "run", "test:all")
         return 0
     if options.command == "treemap":
         sys.stdout.write(f"vue: {treemap(options.frontend)}\n")

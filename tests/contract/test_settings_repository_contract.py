@@ -18,7 +18,7 @@ from fakes.system import FakeSettingsRepository
 
 ROOT = Path(__file__).resolve().parents[2]
 LEVELS = {"debug", "info", "warning", "error", "critical"}
-ROLES = {"anna": "user", "admin": "admin"}
+ROLES = {"anna": "operate", "admin": "admin"}
 
 
 def _role(name: str) -> str:
@@ -162,7 +162,7 @@ def test_an_account_inherits_from_the_program_and_its_role(repository: SettingsR
     assert repository.describe("ui.language", "user", "anna") == SettingEntry(
         "ui.language", "de", "en", Source.SYSTEM
     )
-    repository.store("ui.theme", "dark", scope="role", subject="user")
+    repository.store("ui.theme", "dark", scope="role", subject="operate")
     repository.store("ui.theme", "light", scope="user", subject="admin")
     assert repository.describe("ui.theme", "user", "anna").source is Source.ROLE
     assert repository.describe("ui.theme", "user", "admin") == SettingEntry(
@@ -186,10 +186,10 @@ def test_an_unknown_account_is_refused(repository: SettingsRepository) -> None:
 
 
 def test_a_preview_changes_nothing(repository: SettingsRepository) -> None:
-    repository.store("ui.theme", "dark", scope="role", subject="user")
+    repository.store("ui.theme", "dark", scope="role", subject="operate")
     start = repository.version()
     assert repository.preview("ui.theme", "light", "user", "anna").source is Source.USER
-    assert repository.preview("ui.theme", None, "role", "user").source is Source.DEFAULT
+    assert repository.preview("ui.theme", None, "role", "operate").source is Source.DEFAULT
     assert repository.describe("ui.theme", "user", "anna").value == "dark"
     assert repository.version() == start
 

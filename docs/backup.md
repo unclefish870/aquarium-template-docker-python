@@ -79,9 +79,9 @@ that you are never locked out of your own backup.
 ## Restoring into a new installation
 
 A new computer or a lost `/config` volume: mount the same `/data` and start the program. As long as there is no
-account, the page that creates the first one offers, after the one-time code from the container log, to restore one
+user, the page that creates the first one offers, after the one-time code from the container log, to restore one
 of the backups in `/data/backups` instead (with `backup.signature: strict` after confirming the fingerprint of its key,
-see Signature); afterwards you sign in with the restored accounts. From a terminal, `restore <name>` does the same.
+see Signature); afterwards you sign in with the restored users. From a terminal, `restore <name>` does the same.
 
 A restore is refused while a job runs (exit code `7`), and no job starts while a restore runs.
 

@@ -28,7 +28,7 @@ from app.platform import locks
 from app.platform.audit import Way
 from conftest import Run
 
-ANNA = Requester("anna", admin=False)
+ANNA = Requester("anna", "operate", frozenset())
 # A backup through the worker takes a few seconds, also under the load of all tests at once.
 _PATIENCE_SECONDS = 60
 

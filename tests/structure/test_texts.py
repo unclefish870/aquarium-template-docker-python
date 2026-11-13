@@ -83,6 +83,21 @@ def test_every_language_has_the_same_placeholders() -> None:
             assert _placeholders(texts[key]) == _placeholders(text), (language, key)
 
 
+# UI-04: the texts call the people who sign in users, never accounts, which a program may mean
+# otherwise.
+_ACCOUNT = {"en": re.compile(r"\b[Aa]ccounts?\b"), "de": re.compile(r"\bKont(?:o|en|os)\b")}
+
+
+def test_the_texts_call_the_people_who_sign_in_users_never_accounts() -> None:
+    for language, texts in TEXTS.items():
+        found = [
+            key
+            for key, text in texts.items()
+            if language in _ACCOUNT and _ACCOUNT[language].search(re.sub(r"\{[^}]*\}", "", text))
+        ]
+        assert found == [], language
+
+
 def test_every_offered_language_has_texts_and_english_always_exists() -> None:
     """UI-15: a project may offer German only; English texts stay for `--help --json` (CLI-06)."""
     assert set(typing.get_args(Language.__value__)) <= set(TEXTS)

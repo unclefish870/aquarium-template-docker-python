@@ -26,6 +26,7 @@ from app.entrypoints.web.accounts import (
     account_model,
     client,
     recent,  # aquarium:block two-factor
+    requester_of,  # aquarium:block two-factor
 )
 from app.entrypoints.web.api import SCHEMA_VERSION, refusal, request_values
 from app.entrypoints.web.api_answers import COMPACT, error_json
@@ -36,7 +37,7 @@ from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError, DomainError
 from app.kernel.events import Event
-from app.kernel.requester import Requester
+from app.kernel.requester import ADMIN, Requester
 from app.modules.accounts import (
     SIGN_OUT_KEY,
     AccountReport,
@@ -62,7 +63,7 @@ _PENDING = "aquarium_sign_in"
 PENDING_SECONDS = 300
 # aquarium:end block two-factor
 # Who queued the restore of the setup: no account exists yet; the audit log names the setup.
-SETUP = Requester("(setup)", admin=True)
+SETUP = Requester("(setup)", ADMIN)
 # The states of a restore the setup waits for; the job's other states are `running`.
 _ENDED = {JobState.FINISHED, JobState.FAILED, JobState.STOPPED}
 
@@ -222,7 +223,7 @@ def _expired(request: HttpRequest, web: Site) -> JsonResponse:
 
 
 def _own(request: HttpRequest, account: AbstractUser) -> Requester:
-    return Requester(account.username, admin=account.is_staff, session=request.session.session_key)
+    return requester_of(request, account)
 
 
 @require_POST
@@ -361,7 +362,7 @@ def _first_account(web: Site, values: Values, *, dry_run: bool) -> AccountReport
         "new_user",
         _text(values, "username"),
         _text(values, "password"),
-        admin=True,
+        role=ADMIN,
         first=True,
         dry_run=dry_run,
         requester=SETUP,

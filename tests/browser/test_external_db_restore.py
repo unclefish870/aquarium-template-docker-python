@@ -21,7 +21,7 @@ from browsing import Running, backup, serving, set_up, sign_in
 
 POSTGRES = os.environ.get("AQUARIUM_TEST_POSTGRES", "")
 pytestmark = [
-    pytest.mark.serial,  # a browser and a build of the interface, with waits that count
+    pytest.mark.heavy,  # its own serve and browser, with waits that count
     pytest.mark.skipif(not POSTGRES, reason="needs PostgreSQL: AQUARIUM_TEST_POSTGRES"),
 ]
 

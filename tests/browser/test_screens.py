@@ -15,7 +15,7 @@ from playwright.sync_api import Browser, Page, expect
 
 from browsing import ISLAND_PATHS, Running, Screenshots, watched
 
-pytestmark = pytest.mark.serial  # a browser and a build of the interface, with waits that count
+pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
 DESKTOP = {"width": 1280, "height": 900}
 PHONE = {"width": 390, "height": 844}

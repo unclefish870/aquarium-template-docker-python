@@ -9,6 +9,7 @@ must look like is in api_calls.py.
 import hashlib
 import logging
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime
 from http import HTTPStatus
 
@@ -25,7 +26,7 @@ from django.http import (
 )
 from django.views.decorators.http import require_POST, require_safe
 
-from app.catalog.model import MAX_INTEGER, Command, ErrorReport, Level
+from app.catalog.model import MAX_INTEGER, Command, ErrorReport
 from app.catalog.schema import JsonValue, to_json
 from app.entrypoints.web import openapi
 from app.entrypoints.web.accounts import confirm_password, confirmed, requester
@@ -49,7 +50,7 @@ from app.entrypoints.web.api_calls import (
 from app.entrypoints.web.browser_errors import LogBudget, parse_errors
 from app.entrypoints.web.middleware import staff_only
 from app.entrypoints.web.site import Site
-from app.entrypoints.web.texts import is_staff, preferences
+from app.entrypoints.web.texts import preferences
 from app.entrypoints.web.workbench import workbench_data
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError, new_error_id
@@ -77,8 +78,8 @@ def command(request: HttpRequest, key: str) -> HttpResponseBase:
     allowed = methods(entry)
     if used not in allowed and not (used == "HEAD" and "GET" in allowed):
         return HttpResponseNotAllowed([*allowed, *(["HEAD"] if "GET" in allowed else [])])
-    if entry.level is Level.ADMIN and not is_staff(request.user):
-        return refusal(web, RequestError(HTTPStatus.FORBIDDEN, "api_administrators_only"))
+    if not requester(request).may(entry.key):
+        return refusal(web, RequestError(HTTPStatus.FORBIDDEN, "api_not_granted"))
     form = "GET" if used == "HEAD" else used
     try:
         call = parse_call(entry, form, request_values(request, form))
@@ -359,8 +360,14 @@ def texts(request: HttpRequest) -> HttpResponseBase:
 
 @require_safe
 def settings_definition(request: HttpRequest) -> HttpResponseBase:
-    """The settings definition for the settings and account pages (FMT-10), made from the XML."""
-    body = to_json(site(request).app.definition.form(), SCHEMA_VERSION)
+    """The settings definition for the settings and account pages (FMT-10), made from the XML.
+
+    Its roles are the fixed ones of the XML and the own roles of now (UI-04).
+    """
+    web = site(request)
+    form = web.app.definition.form()
+    form = replace(form, roles=(*form.roles, *web.parts.own_roles()))
+    body = to_json(form, SCHEMA_VERSION)
     return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
 
 
@@ -395,17 +402,21 @@ def session(request: HttpRequest) -> HttpResponseBase:
     """The signed-in account, the program and its mode, which the Vue app needs first (UI-05).
 
     `two_factor` tells whether the account's second factor is on; `null` without two-factor
-    sign-in in this program.
+    sign-in in this program. `commands` names the commands its role grants, `null` for every one
+    (the role `admin`), so that the pages offer only what the account may do (UI-04).
     """
     web = site(request)
     account = request.user
+    asking = requester(request)
     chosen = preferences(request)
     factor = web.parts.second_factor
     body = {
         "schema_version": SCHEMA_VERSION,
         "account": {
             "name": account.get_username(),
-            "admin": is_staff(account),
+            "admin": asking.admin,
+            "role": asking.role,
+            "commands": None if asking.commands is None else sorted(asking.commands),
             "theme": chosen.theme.value,
             "language": chosen.language,
             "two_factor": None if factor is None else factor.required(account.get_username()),

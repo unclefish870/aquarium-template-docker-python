@@ -17,7 +17,7 @@ from playwright.sync_api import Browser, Page, expect
 
 from browsing import ROOT, Running, watched
 
-pytestmark = pytest.mark.serial  # a browser and a build of the interface, with waits that count
+pytestmark = pytest.mark.serial  # changes the built sw.js, which every serve shares, for a moment
 
 WORKER = ROOT / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue" / "sw.js"
 # Every address the worker's caches hold.

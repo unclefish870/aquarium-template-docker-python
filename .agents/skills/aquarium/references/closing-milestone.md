@@ -38,11 +38,12 @@ matter.
 
 ## FIN-02 Full gates on every architecture
 
-**Rule.** All gates run in full (QUA-14): including mutation testing across all modules, the security gate (SEC-13),
-the license audit (LIC-05), and for every chosen architecture the image build, a start and the `health` command, plus
-the end-to-end tests in the container. Whatever could not be run is named explicitly (REV-03).
+**Rule.** All gates run in full (QUA-14): `scripts/gates full` and mutation testing across all modules
+(`scripts/gates mutation --all`), the security gate (SEC-13), the license audit (LIC-05), and for every chosen
+architecture the image build, a start and the `health` command, plus the end-to-end tests in the container. Whatever
+could not be run is named explicitly (REV-03).
 
-**Why.** Milestones run mutation testing only for changed modules and may build one architecture locally. The release
+**Why.** Milestones run mutation testing only for changed files and may build one architecture locally. The release
 state must be proven for everything that will be shipped.
 
 **Rejected alternatives.** "The CI ran green at the last milestone": the last milestone did not run everything.

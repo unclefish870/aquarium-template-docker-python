@@ -1,4 +1,4 @@
-// Where the tiles of a dashboard stand (block dashboard): the layouts of all dashboards in the account's setting
+// Where the tiles of a dashboard stand (block dashboard): the layouts of all dashboards in the user's setting
 // `ui.dashboard`, a broken one read as none, tiles without a place after the others, and the layout stored once a
 // moment after the last change, at the version read right before, again after a conflict.
 import { flushPromises } from "@vue/test-utils";
@@ -7,6 +7,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineComponent, h } from "vue";
 import type { SettingsView } from "../../src/api/generated";
+import { useFeedback } from "../../src/app/feedback";
 import {
   arrange,
   COLUMNS,
@@ -33,7 +34,10 @@ describe("the layouts", () => {
     const one = [{ id: "a", x: 0, y: 0, w: 6, h: 2 }];
     expect(readLayouts(JSON.stringify({ main: one }))).toEqual({ main: one });
     expect(readLayouts("")).toEqual({});
+    expect(readLayouts(undefined)).toEqual({});
     expect(readLayouts("{not json")).toEqual({});
+    expect(readLayouts(JSON.stringify({ main: [{ ...one[0], id: "" }] }))).toEqual({});
+    expect(readLayouts(JSON.stringify({ main: [{ ...one[0], y: -1 }] }))).toEqual({});
     expect(readLayouts(JSON.stringify({ main: [{ id: "a", x: -1, y: 0, w: 6, h: 2 }] }))).toEqual(
       {},
     );
@@ -67,6 +71,18 @@ describe("the layouts", () => {
       w: 3,
       h: 1,
     });
+    const tall: Tile = { id: "t", title: "T", w: 2, h: 4, minH: 3 };
+    expect(arrange([tall], [{ id: "t", x: 0, y: 0, w: 2, h: 1 }])).toEqual([
+      { id: "t", x: 0, y: 0, w: 2, h: 3 },
+    ]);
+  });
+
+  it("keep only the first stored place of a tile", () => {
+    const twice: Place[] = [
+      { id: "a", x: 0, y: 0, w: 6, h: 2 },
+      { id: "a", x: 6, y: 4, w: 6, h: 2 },
+    ];
+    expect(arrange([TILES[0] as Tile], twice)).toEqual([twice[0]]);
   });
 
   it("are the same with the same places in any order", () => {
@@ -89,17 +105,36 @@ function settings(value: string, version: number): SettingsView {
   };
 }
 
-function account(stored: Record<string, Place[]>, conflicts = 0, hold?: Promise<void>) {
+/**
+ * The account's settings behind the API: what the program sent, and how often it read them. The first `conflicts`
+ * writes are refused as changed in between, every write with `failure` as another error.
+ */
+function account(
+  stored: Record<string, Place[]>,
+  conflicts = 0,
+  hold?: Promise<void>,
+  failure?: number,
+) {
   const sent: { body: Record<string, unknown>; version: string | null }[] = [];
+  const reads = { count: 0 };
   let value = JSON.stringify(stored);
   let version = 3;
   let refused = conflicts;
   server.use(
-    http.get("/api/v1/set", () => HttpResponse.json(settings(value, version))),
+    http.get("/api/v1/set", () => {
+      reads.count += 1;
+      return HttpResponse.json(settings(value, version));
+    }),
     http.post("/api/v1/set", async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       sent.push({ body, version: request.headers.get("If-Match") });
       await hold;
+      if (failure !== undefined) {
+        return HttpResponse.json(
+          { error: { code: "broken", message: "The disk is full." } },
+          { status: failure },
+        );
+      }
       if (refused > 0) {
         refused -= 1;
         version += 1;
@@ -113,7 +148,7 @@ function account(stored: Record<string, Place[]>, conflicts = 0, hold?: Promise<
       return HttpResponse.json({ ...settings(value, version), changed: true });
     }),
   );
-  return sent;
+  return Object.assign(sent, { reads });
 }
 
 async function dashboard(name: string) {
@@ -140,7 +175,7 @@ describe("the layout of a dashboard", () => {
   const MAIN: Place[] = [{ id: "a", x: 0, y: 0, w: 6, h: 2 }];
   const OTHER: Place[] = [{ id: "z", x: 0, y: 0, w: 3, h: 1 }];
 
-  it("is the account's stored one, by the dashboard's name", async () => {
+  it("is the user's stored one, by the dashboard's name", async () => {
     account({ main: MAIN, other: OTHER });
     const layout = await dashboard("main");
     expect(layout.ready.value).toBe(true);
@@ -198,6 +233,72 @@ describe("the layout of a dashboard", () => {
     await layout.reset();
     expect(layout.layout.value).toEqual([]);
     expect(sent[0]?.body).toMatchObject({ key: "ui.dashboard", reset: true, user: "ada" });
+  });
+
+  it("keeps the other dashboards' layouts when one goes back, and forgets a change not yet stored", async () => {
+    const sent = account({ main: MAIN, other: OTHER });
+    const layout = await dashboard("main");
+    layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
+    await layout.reset();
+    await later();
+    await flushPromises();
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(String(sent[0]?.body.value))).toEqual({ other: OTHER });
+  });
+
+  it("is busy while it stores, and reads the settings again after", async () => {
+    let release = () => {};
+    const sent = account({ main: MAIN }, 0, new Promise<void>((resolve) => (release = resolve)));
+    const layout = await dashboard("main");
+    expect(layout.busy.value).toBe(false);
+    const reads = sent.reads.count;
+    layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
+    await later();
+    expect(layout.busy.value).toBe(true);
+    release();
+    await flushPromises();
+    await flushPromises();
+    expect(layout.busy.value).toBe(false);
+    // One read for the version right before the write, one after it, as the cache was told.
+    expect(sent.reads.count).toBe(reads + 2);
+  });
+
+  it("says why a layout could not be stored, and tries a refused one only once more", async () => {
+    const failed = account({ main: MAIN }, 0, undefined, 507);
+    const layout = await dashboard("main");
+    layout.change([{ id: "a", x: 1, y: 0, w: 6, h: 2 }]);
+    await later();
+    await flushPromises();
+    expect(failed).toHaveLength(1);
+    expect(useFeedback().notes.at(-1)).toMatchObject({ text: "The disk is full.", kind: "danger" });
+    expect(layout.busy.value).toBe(false);
+
+    unmountAll();
+    const conflicted = account({ main: MAIN }, 5);
+    const again = await dashboard("main");
+    await again.reset();
+    expect(conflicted).toHaveLength(2);
+    expect(useFeedback().notes.at(-1)?.kind).toBe("danger");
+    expect(again.busy.value).toBe(false);
+  });
+
+  it("is not ready before the settings are read", async () => {
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("/api/v1/set", async () => {
+        await hold;
+        return HttpResponse.json(settings(JSON.stringify({ main: MAIN }), 3));
+      }),
+    );
+    const layout = await dashboard("main");
+    expect(layout.ready.value).toBe(false);
+    expect(layout.layout.value).toEqual([]);
+    release();
+    await flushPromises();
+    await flushPromises();
+    expect(layout.ready.value).toBe(true);
+    expect(layout.layout.value).toEqual(MAIN);
   });
 });
 

@@ -34,7 +34,7 @@ from browsing import (
 )
 from conftest import ROOT, program_with
 
-pytestmark = pytest.mark.serial  # a browser and a build of the interface, with waits that count
+pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
 
 def test_every_page_loads_without_a_console_error_or_csp_violation(
@@ -189,7 +189,7 @@ def test_signing_in_works_with_the_keyboard_alone(visitor: Page) -> None:
 def test_a_wrong_password_shows_its_error_and_the_wait_without_a_page_load(
     browser: Browser,
     server: Running,
-    signed_in: Any,  # noqa: ARG001 - the account exists
+    signed_in: Any,  # noqa: ARG001 - the user exists
 ) -> None:
     """UI-03, SEC-09: the island shows the refusal in place and counts the wait down."""
     pages = watched(browser, server, expected=r"status of 40[19]|status of 429")
@@ -784,7 +784,7 @@ def test_the_tab_icon_with_the_dot_loads_under_the_csp(page: Page) -> None:
 
 # aquarium:begin block feedback
 def test_the_account_offers_the_three_cues(page: Page) -> None:
-    """UI-12: the account's page offers the three cues, off by default; the workbench what this
+    """UI-12: the user's page offers the three cues, off by default; the workbench what this
     browser can do of them."""
     page.goto("/app/styleguide#cues")
     expect(page.locator("#cues dl")).to_contain_text("Tones (Web Audio)")
@@ -912,7 +912,7 @@ def test_an_account_signs_in_with_its_second_factor_and_out_again(
     server: Running,
     signed_in: Any,  # noqa: ARG001 - the setup is done
 ) -> None:
-    """SEC-09, UI-03: set up on the account page; then the sign-in island asks for the code."""
+    """SEC-09, UI-03: set up on the user page; then the sign-in island asks for the code."""
     from app.modules.accounts.domain import two_factor as totp  # noqa: PLC0415 - block two-factor
 
     run(server, "new", "user", "dora", stdin=f"{PASSWORD}\n")
@@ -976,7 +976,7 @@ def test_the_islands_look_like_the_app_in_both_schemes_and_on_a_phone(
 
 
 def test_the_message_of_a_changed_preference_undoes_it(page: Page) -> None:
-    """UI-07: "Undo" in the message gives the account its own or its inherited theme again."""
+    """UI-07: "Undo" in the message gives the user its own or its inherited theme again."""
     page.goto("/app/account")
     theme = page.locator("main").get_by_label("Theme")
     expect(theme).to_be_enabled()
@@ -1017,7 +1017,7 @@ def dev_server(server: Running) -> Iterator[Running]:
 def test_through_the_dev_server_one_signs_in_as_in_production(
     browser: Browser,
     dev_server: Running,
-    signed_in: Any,  # noqa: ARG001 - the account exists
+    signed_in: Any,  # noqa: ARG001 - the user exists
 ) -> None:
     """UI-10: cookie, CSRF and addresses on the dev server's one origin, without a CSP error."""
     pages = watched(browser, dev_server)
@@ -1220,6 +1220,10 @@ def test_a_browser_reports_its_web_vitals_when_a_page_hides(page: Page) -> None:
     """LOG-13: `web-vitals` measures the app; leaving the page sends the values, kept alive."""
     page.goto("/app/")
     expect(page.locator("main h1")).to_have_text("Status")
+    # The heading is in the page before the browser paints it; FCP exists only after that paint.
+    page.wait_for_function(
+        "() => performance.getEntriesByType('paint').some(e => e.name === 'first-contentful-paint')"
+    )
     page.goto("/app/jobs")  # the status page hides: its values go
     expect(page.locator("main h1")).to_have_text("Jobs")
 

@@ -88,6 +88,8 @@ def render(document: Schema, program: str) -> str:
         "  /** The command's name, as the CLI writes it. */",
         "  command: string;",
         '  level: "read" | "operate" | "admin";',
+        "  /** Who may run it (UI-04): its role, every account for itself, or `admin`. */",
+        '  grant: "role" | "own" | "manage";',
         "  /** Changing or deleting: the interface shows the dry run first (UI-07). */",
         "  confirm: boolean;",
         "  /** Runs only after a fresh confirmation of the own password (SEC-09). */",
@@ -225,6 +227,7 @@ def _command(operation: _Operation) -> list[str]:
     fields = {
         "command": _text(info["command"]),
         "level": _text(info["level"]),
+        "grant": _text(info["grant"]),
         "confirm": _literal(bool(info["confirm"])),
         "reauthenticate": _literal(bool(info["reauthenticate"])),
         "versioned": _literal(bool(info["versioned"])),

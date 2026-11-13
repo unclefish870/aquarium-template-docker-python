@@ -1,4 +1,4 @@
-// Signals outside the page (STK-02): the number of the account's waiting and running jobs in the tab's title and on
+// Signals outside the page (STK-02): the number of the user's waiting and running jobs in the tab's title and on
 // the app icon, a red dot on the tab's icon after a failure until the list of jobs is seen, and each job that ended
 // handed on once; the jobs of other accounts count for nothing.
 import { flushPromises } from "@vue/test-utils";
@@ -73,8 +73,11 @@ function counted(list: Job[]) {
   return calls;
 }
 
-/** Waits for the next poll of a changed list (FASTEST, polling.ts). */
-const nextPoll = () => new Promise((resolve) => setTimeout(resolve, 2_200));
+/** Moves the fake clock past the next poll of a changed list (FASTEST, polling.ts); the test starts the clock. */
+const nextPoll = () => vi.advanceTimersByTimeAsync(2_200);
+
+/** A fake clock that still runs, so that the requests of msw are answered, and is moved on by `nextPoll`. */
+const fakeClock = () => vi.useFakeTimers({ shouldAdvanceTime: true });
 
 describe("the title", () => {
   it("starts with the number of jobs that wait or run, and is the title alone without one", () => {
@@ -83,7 +86,7 @@ describe("the title", () => {
     expect(numbered("(1) Jobs · aquarium", 0)).toBe("Jobs · aquarium");
   });
 
-  it("counts the account's own jobs only", async () => {
+  it("counts the user's own jobs only", async () => {
     jobs([
       job({ id: 1, state: "running" }),
       job({ id: 2, state: "queued" }),
@@ -126,14 +129,14 @@ describe("the jobs that ended", () => {
   });
 
   it("are handed on once each, and the number leaves the title", async () => {
+    fakeClock();
     const heard: number[] = [];
     const listening = onJobEnded((one) => {
       heard.push(one.id);
     });
     const change = jobs([job({ id: 1, state: "running", task: "scan" })]);
     await mountApp("/");
-    await flushPromises();
-    expect(document.title).toMatch(/^\(1\) /);
+    await vi.waitFor(() => expect(document.title).toMatch(/^\(1\) /));
     change([job({ id: 1, state: "finished", task: "scan" })]);
     await nextPoll();
     await flushPromises();
@@ -224,7 +227,8 @@ describe("the screen", () => {
     return { request, release: sentinel.release };
   }
 
-  it("stays awake while a restore of the account waits or runs", async () => {
+  it("stays awake while a restore of the user waits or runs", async () => {
+    fakeClock();
     const { request, release } = wakeLock();
     const change = jobs([job({ id: 1, command: "restore", task: null, state: "running" })]);
     await mountApp("/");
@@ -258,7 +262,7 @@ describe("the screen", () => {
 });
 
 describe("a hidden tab", () => {
-  it("asks for the jobs every 15 seconds while one of the account's waits or runs", async () => {
+  it("asks for the jobs every 15 seconds while one of the user's waits or runs", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const calls = counted([job({ id: 1, state: "queued" })]);
     await mountApp("/");
@@ -288,6 +292,7 @@ describe("a hidden tab", () => {
 
 describe("of several tabs", () => {
   async function handedOn(request: (name: string, held: () => Promise<void>) => Promise<void>) {
+    fakeClock();
     provide(navigator, "locks", { request });
     const heard: number[] = [];
     const listening = onJobEnded((one) => {
@@ -295,7 +300,7 @@ describe("of several tabs", () => {
     });
     const change = jobs([job({ id: 1, state: "running" })]);
     await mountApp("/");
-    await flushPromises();
+    await vi.waitFor(() => expect(document.title).toMatch(/^\(1\) /));
     change([job({ id: 1, state: "finished" })]);
     await nextPoll();
     await flushPromises();

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.kernel.errors import DomainError
+from app.kernel.requester import ADMIN
 from app.modules.accounts.domain.account import SIGN_OUT_KEY, AccountSummary, SignOut
 from app.platform.versions import SESSIONS, raise_version
 
@@ -37,7 +38,7 @@ class DjangoAccountStore:
         name = account.get_username()
         return AccountSummary(
             name=name,
-            admin=bool(account.is_staff),
+            role=account.role.name,
             two_factor=self._two_factor(name),
             joined=account.date_joined,
             last_login=account.last_login,
@@ -48,7 +49,7 @@ class DjangoAccountStore:
     ) -> tuple[AccountSummary, ...]:
         """Returns the accounts by name, from `after` on."""
         self._ready()
-        found = _accounts().objects.order_by("username")
+        found = _accounts().objects.select_related("role").order_by("username")
         if after is not None:
             found = found.filter(username__gt=after)
         return tuple(self._summary(a) for a in (found if limit is None else found[:limit]))
@@ -56,7 +57,7 @@ class DjangoAccountStore:
     def get(self, name: str) -> AccountSummary | None:
         """Returns one account."""
         self._ready()
-        account = _accounts().objects.filter(username=name).first()
+        account = _accounts().objects.select_related("role").filter(username=name).first()
         return None if account is None else self._summary(account)
 
     def check_password(self, name: str, password: str) -> None:
@@ -76,19 +77,21 @@ class DjangoAccountStore:
                 "password_invalid", detail=" ".join(error.messages), problems=tuple(error.messages)
             ) from error
 
-    def create(
-        self, name: str, password: str, *, admin: bool, first: bool = False
-    ) -> AccountSummary:
-        """Creates the account; an administrator is `is_staff` and `is_superuser`.
+    def create(self, name: str, password: str, *, role: str, first: bool = False) -> AccountSummary:
+        """Creates the account with its role; one with `admin` is `is_staff` and `is_superuser`.
 
         Raises:
             DomainError: The name was taken in the meantime (`account_exists`), or with `first`
                 an account exists already (`accounts_exist`).
         """
         self._ready()
+        from django.contrib.auth.models import Group
         from django.db import IntegrityError, transaction
 
-        account = _accounts()(username=name, is_staff=admin, is_superuser=admin)
+        admin = role == ADMIN
+        account = _accounts()(
+            username=name, role=Group.objects.get(name=role), is_staff=admin, is_superuser=admin
+        )
         account.set_password(password)
         try:
             with transaction.atomic():

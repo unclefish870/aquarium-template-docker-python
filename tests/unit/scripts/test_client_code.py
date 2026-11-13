@@ -40,6 +40,7 @@ def _document() -> dict[str, Any]:
                     "x-aquarium": {
                         "command": "dir thing",
                         "level": "read",
+                        "grant": "role",
                         "confirm": False,
                         "reauthenticate": False,
                         "versioned": False,
@@ -66,6 +67,7 @@ def _document() -> dict[str, Any]:
                     "x-aquarium": {
                         "command": "new thing-kind",
                         "level": "admin",
+                        "grant": "manage",
                         "confirm": True,
                         "reauthenticate": True,
                         "versioned": True,
@@ -146,6 +148,7 @@ def test_each_command_carries_what_the_catalog_says_before_a_call() -> None:
         "  newThingKind: {\n"
         '    command: "new thing-kind",\n'
         '    level: "admin",\n'
+        '    grant: "manage",\n'
         "    confirm: true,\n"
         "    reauthenticate: true,\n"
         "    versioned: true,\n"

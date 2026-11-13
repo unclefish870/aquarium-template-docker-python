@@ -312,11 +312,11 @@ def test_a_list_exports_as_csv_that_only_its_account_downloads_once(web: WebFact
     assert other.client.get(address).status_code == 404  # another account's file is not even named
     first = browser.client.get(address, headers={"Range": "bytes=0-9"})
     assert first.status_code == 206
-    assert b"".join(first.streaming_content) == b"\xef\xbb\xbfname,ad"  # type: ignore[attr-defined]
+    assert b"".join(first.streaming_content) == b"\xef\xbb\xbfname,ro"  # type: ignore[attr-defined]
     whole = browser.client.get(address)
     content = b"".join(whole.streaming_content)  # type: ignore[attr-defined]
     lines = content.decode("utf-8-sig").splitlines()
-    assert lines[0].startswith("name,admin,")
+    assert lines[0].startswith("name,role,")
     assert [line.split(",")[0] for line in lines[1:]] == ["anna", "ben"]
     assert len(content) == report["size"]
     gone = browser.client.get(address)
@@ -338,7 +338,7 @@ def test_a_german_account_gets_semicolons(web: WebFactory) -> None:
     browser.wait()
     files = list((browser.site.app.paths.config / "outbox" / "downloads").rglob("*.csv"))
     assert len(files) == 1
-    assert files[0].read_text(encoding="utf-8-sig").startswith("name;admin;")
+    assert files[0].read_text(encoding="utf-8-sig").startswith("name;role;")
 
 
 def test_an_administrator_downloads_the_settings_and_imports_an_uploaded_document(

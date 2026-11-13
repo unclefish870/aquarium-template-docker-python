@@ -1,8 +1,9 @@
 // Vue Router only on the app level (UI-09), with typed routes: `vue-tsc` checks every route name and its
 // parameters against RouteNamedMap below. Every address below /app/ shows a view; the server answers all of them
-// with the same page, so a reload keeps the view. Administration views only for administrators; the server checks
-// every call of theirs again (UI-18). They live below /admin/, reached through the tiles of the administration view,
-// and lead back to it (`meta.area`). A change of view cross-fades where the browser can (transitions.ts).
+// with the same page, so a reload keeps the view. A view opens only for an account whose role grants it (UI-04,
+// rights.ts): the management of accounts, roles and settings for administrators, the others with the command they
+// need; the server checks every call again (UI-18). The administration's views live below /admin/, reached through
+// the tiles of the administration view, and lead back to it (`meta.area`). A change of view cross-fades where the browser can (transitions.ts).
 import { useQueryCache } from "@pinia/colada";
 import {
   createRouter,
@@ -11,7 +12,7 @@ import {
   type Router,
   type RouterHistory,
 } from "vue-router";
-import type { CommandName } from "./palette";
+import { type CommandName, grantsOf, opens } from "./rights";
 import { sessionQuery } from "./session";
 import { useViewTransitions } from "./transitions";
 import AboutView from "./views/AboutView.vue";
@@ -23,6 +24,7 @@ import EventsView from "./views/EventsView.vue";
 import JobsView from "./views/JobsView.vue";
 import JobView from "./views/JobView.vue";
 import MetricsView from "./views/MetricsView.vue";
+import RolesView from "./views/RolesView.vue";
 import SchedulesView from "./views/SchedulesView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import StatusView from "./views/StatusView.vue";
@@ -45,6 +47,7 @@ declare module "vue-router" {
       about: RouteRecordInfo<"about", "/about", NoParams, NoParams>;
       admin: RouteRecordInfo<"admin", "/admin", NoParams, NoParams>;
       users: RouteRecordInfo<"users", "/admin/users", NoParams, NoParams>;
+      roles: RouteRecordInfo<"roles", "/admin/roles", NoParams, NoParams>;
       audit: RouteRecordInfo<"audit", "/admin/audit", NoParams, NoParams>;
       events: RouteRecordInfo<"events", "/admin/events", NoParams, NoParams>;
       metrics: RouteRecordInfo<"metrics", "/admin/metrics", NoParams, NoParams>;
@@ -59,8 +62,10 @@ declare module "vue-router" {
   interface RouteMeta {
     /** The key of the view's title, for the heading and the browser's tab. */
     title: string;
-    /** Only administrators may open it. */
+    /** Only administrators may open it: the management of accounts, roles and settings. */
     admin?: boolean;
+    /** The command the account's role must grant to open it. */
+    needs?: CommandName;
     /** The view is one of the administration's; its head leads back there. */
     area?: "admin";
     /** The catalog's commands the view offers; the command palette leads to the view for them. */
@@ -115,7 +120,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         component: BackupsView,
         meta: {
           title: "vue.backups.title",
-          admin: true,
+          needs: "dirBackup",
           commands: ["dirBackup", "exportBackup", "backup", "verify", "restore"],
         },
       },
@@ -145,7 +150,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         path: "/admin",
         name: "admin",
         component: AdminView,
-        meta: { title: "vue.admin.title", admin: true },
+        // Open to every account; its tiles are the views the account may open (AdminView.vue).
+        meta: { title: "vue.admin.title" },
       },
       {
         path: "/admin/users",
@@ -160,8 +166,28 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
             "exportUser",
             "newUser",
             "editPassword",
+            "editUser",
             "delUser",
             "delTwoFactor", // aquarium:block two-factor
+          ],
+        },
+      },
+      {
+        path: "/admin/roles",
+        name: "roles",
+        component: RolesView,
+        meta: {
+          title: "vue.roles.title",
+          admin: true,
+          area: "admin",
+          commands: [
+            "dirRole",
+            "exportRole",
+            "typeRole",
+            "newRole",
+            "editRole",
+            "renRole",
+            "delRole",
           ],
         },
       },
@@ -171,7 +197,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         component: AuditView,
         meta: {
           title: "vue.audit.title",
-          admin: true,
+          needs: "dirAudit",
           area: "admin",
           commands: ["dirAudit", "exportAudit"],
         },
@@ -188,7 +214,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
         component: MetricsView,
         meta: {
           title: "vue.metrics.title",
-          admin: true,
+          needs: "dirMetric",
           area: "admin",
           commands: ["dirMetric", "exportMetric"],
         },
@@ -227,12 +253,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
     ],
   });
   router.beforeEach(async (to) => {
-    if (to.meta.admin !== true) {
+    if (to.meta.admin !== true && to.meta.needs === undefined) {
       return true;
     }
     const cache = useQueryCache();
     const found = await cache.refresh(cache.ensure(sessionQuery));
-    return found.data?.account.admin === true || { name: "status" };
+    return opens(to.meta, grantsOf(found.data?.account)) || { name: "status" };
   });
   useViewTransitions(router);
   return router;

@@ -10,7 +10,12 @@ from typing import Any
 
 from app.catalog.commands import COMMANDS
 from app.entrypoints.cli import units
-from app.entrypoints.cli.render_accounts import render_account, render_account_list
+from app.entrypoints.cli.render_accounts import (
+    render_account,
+    render_account_list,
+    render_role,
+    render_role_list,
+)
 from app.entrypoints.cli.render_backup import (
     render_backup,
     render_backup_list,
@@ -512,6 +517,13 @@ RENDERERS: dict[str, Renderer] = {
     "new_user": lambda report, t: render_account(report, t, "created"),
     "edit_password": lambda report, t: render_account(report, t, "password"),
     "del_user": lambda report, t: render_account(report, t, "deleted"),
+    "edit_user": lambda report, t: render_account(report, t, "role_changed"),
+    "dir_role": render_role_list,
+    "type_role": render_role,
+    "new_role": lambda report, t: render_role(report, t, "created"),
+    "edit_role": lambda report, t: render_role(report, t, "changed"),
+    "ren_role": lambda report, t: render_role(report, t, "renamed"),
+    "del_role": lambda report, t: render_role(report, t, "deleted"),
     "new_two-factor": render_two_factor_setup,  # aquarium:block two-factor
     "edit_two-factor": render_two_factor,  # aquarium:block two-factor
     "del_two-factor": render_two_factor,  # aquarium:block two-factor
@@ -561,6 +573,7 @@ FOOTERS: dict[str, Callable[[Any, Translator], str | None]] = {
     "dir_metric": _counted("footer.metrics", "series"),
     "dir_backup": _backup_footer,
     "dir_user": _counted("footer.users", "accounts"),
+    "dir_role": _counted("footer.roles", "roles"),
     "dir_schedule": _counted("footer.schedules", "schedules"),
     "dir_file": _file_footer,  # aquarium:block example
     "dir_exclusion": _counted("footer.exclusions", "exclusions"),  # aquarium:block example

@@ -1,4 +1,4 @@
-"""The accounts module: accounts, passwords and preferences (core, SEC-09, UI-04, UI-08).
+"""The accounts module: accounts, roles, passwords and preferences (core, SEC-09, UI-04, UI-08).
 
 Public interface (ARC-04): other modules, the catalog and the entry points use only these names;
 two-factor sign-in has its own interface, in two_factor.py (block `two-factor`).
@@ -6,11 +6,21 @@ two-factor sign-in has its own interface, in two_factor.py (block `two-factor`).
 
 from app.modules.accounts.application.ports.account_store import AccountStore
 from app.modules.accounts.application.ports.preference_store import PreferenceStore
+from app.modules.accounts.application.ports.role_store import RoleStore, RoleValues
 from app.modules.accounts.application.use_cases.manage_accounts import (
     ChangePassword,
     CreateAccount,
     DeleteAccount,
     ListAccounts,
+)
+from app.modules.accounts.application.use_cases.manage_roles import (
+    ChangeAccountRole,
+    CreateRole,
+    DeleteRole,
+    EditRole,
+    ListRoles,
+    RenameRole,
+    ShowRole,
 )
 from app.modules.accounts.domain.account import (
     SIGN_OUT_KEY,
@@ -21,6 +31,7 @@ from app.modules.accounts.domain.account import (
     SignOut,
     Theme,
 )
+from app.modules.accounts.domain.role import RoleList, RoleReport, RoleSummary
 
 __all__ = [
     "SIGN_OUT_KEY",
@@ -28,12 +39,24 @@ __all__ = [
     "AccountReport",
     "AccountStore",
     "AccountSummary",
+    "ChangeAccountRole",
     "ChangePassword",
     "CreateAccount",
+    "CreateRole",
     "DeleteAccount",
+    "DeleteRole",
+    "EditRole",
     "ListAccounts",
+    "ListRoles",
     "PreferenceStore",
     "Preferences",
+    "RenameRole",
+    "RoleList",
+    "RoleReport",
+    "RoleStore",
+    "RoleSummary",
+    "RoleValues",
+    "ShowRole",
     "SignOut",
     "Theme",
 ]

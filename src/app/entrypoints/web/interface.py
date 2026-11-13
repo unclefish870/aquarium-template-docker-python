@@ -21,7 +21,7 @@ from app.kernel.exit_codes import ExitCode
 MAINTENANCE = frozenset({"migrate", "showmigrations", "check", "clearsessions"})
 # What to use instead of the Django commands people know.
 _INSTEAD = {
-    "createsuperuser": "new user <name> --admin",
+    "createsuperuser": "new user <name> --role admin",
     "changepassword": "edit password <user>",
 }
 # Django's own servers, which the program never uses; `serve` starts its web interface.

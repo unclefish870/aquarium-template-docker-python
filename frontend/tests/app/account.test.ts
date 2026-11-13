@@ -62,16 +62,16 @@ function preferences() {
   return { sent, asked, versions };
 }
 
-describe("the account page", () => {
-  it("is everyone's, reached from the account's menu", async () => {
+describe("the user page", () => {
+  it("is everyone's, reached from the user's menu", async () => {
     server.use(answers.session(MEMBER));
     preferences();
     const { wrapper, router } = await mountApp("/account");
     expect(router.currentRoute.value.name).toBe("account");
-    expect(wrapper.find("h1").text()).toBe("My account");
+    expect(wrapper.find("h1").text()).toBe("My profile");
     expect(wrapper.find(".page-pretitle").text()).toBe("ben");
     const menu = wrapper.findAll(".dropdown-menu a").map((link) => link.text());
-    expect(menu).toContain("My account");
+    expect(menu).toContain("My profile");
   });
 
   it("changes the password after confirming the current one", async () => {
@@ -143,7 +143,7 @@ describe("the account page", () => {
     expect(asked).toContain("?user=ben"); // its own, as everyone may read them
     const [theme, language] = wrapper.findAll("select");
     expect((theme?.element as HTMLSelectElement).value).toBe("dark");
-    expect(wrapper.text()).toContain("(chosen by the account)");
+    expect(wrapper.text()).toContain("(chosen by the user)");
     expect(wrapper.text()).toContain("(inherited)");
     await language?.setValue("de");
     await vi.waitFor(() =>
@@ -232,7 +232,7 @@ describe("the preferences as a file", () => {
 describe("the undo of a preference", () => {
   const undo = async () => (await enabled(".toast button", "Undo")).click();
 
-  it("sets the account's own value again, or lets it inherit again", async () => {
+  it("sets the user's own value again, or lets it inherit again", async () => {
     const { sent, versions } = preferences();
     const { wrapper } = await mountApp("/account");
     const [theme, language] = wrapper.findAll("select");
@@ -256,7 +256,7 @@ describe("the undo of a preference", () => {
 });
 
 describe("the strength of a password", () => {
-  it("rises with what is hard to guess, and counts the account's name as guessable", async () => {
+  it("rises with what is hard to guess, and counts the user's name as guessable", async () => {
     expect(await strength("password", [])).toBe(0);
     expect(await strength("correct horse battery staple", [])).toBeGreaterThanOrEqual(3);
     expect(await strength("Kwaltrop93Fenn", ["Kwaltrop93Fenn"])).toBeLessThan(

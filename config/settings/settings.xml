@@ -2,7 +2,7 @@
 <!-- The settings users change (FMT-07, FMT-10): `set`, the API and the settings page all come
      from here. Shipped with the program and replaced by updates; the values people store are in core.sqlite.
      Every other setting is in config/backend/app_config.yaml. The order here is the order on the page. -->
-<definition xmlns="urn:aquarium:settings:1" scopes="system role user" roles="admin user">
+<definition xmlns="urn:aquarium:settings:1" scopes="system role user" roles="read operate admin">
   <group name="ui" label="settings.group.ui">
     <setting key="ui.language" type="enum" default="en" scopes="system role user" change="owner"
              label="settings.label.ui.language" help="settings.help.ui.language">

@@ -6,9 +6,9 @@ command follows CLI-10; its texts go to config/frontend/i18n/ under `command.<ke
 
 import typing
 
-from app.catalog.model import Argument, Command, Kind, Level
+from app.catalog.model import Argument, Command, Grant, Kind, Level
 from app.kernel.exit_codes import ExitCode
-from app.modules.accounts import AccountList, AccountReport
+from app.modules.accounts import AccountList, AccountReport, RoleList, RoleReport
 
 # aquarium:begin block two-factor
 from app.modules.accounts.two_factor import TwoFactorReport, TwoFactorSetup
@@ -91,6 +91,7 @@ def export_of(listing: Command, *examples: str) -> Command:
         result=ExportReport,
         exit_codes=tuple(dict.fromkeys((*listing.exit_codes, ExitCode.TOOL))),
         level=listing.level,
+        grant=listing.grant,
         changes_data=True,  # writes a file: never a `GET`, always in the audit log
         prepares_data=listing.prepares_data,
         requester=True,
@@ -117,7 +118,7 @@ SET = Command(
         "set log.level",
         "set log.level debug",
         "set log.level --reset",
-        "set ui.language de --role user",
+        "set ui.language de --role operate",
         "set ui.theme --user anna",
         "set ui.theme dark --user anna",
         "set ui.theme --reset --user anna",
@@ -127,6 +128,7 @@ SET = Command(
     # Every account changes its own preferences (`change="owner"`) with `--user <itself>`; every
     # other change is for administrators, which the use case checks (requester).
     level=Level.READ,
+    grant=Grant.OWN,
     changes_data=True,
     versioned=True,
     requester=True,
@@ -175,6 +177,7 @@ EXPORT_PREFERENCE = Command(
     result=PreferencesExport,
     exit_codes=_COMMON,
     level=Level.READ,
+    grant=Grant.OWN,
     changes_data=True,  # writes a file: never a `GET`, always in the audit log
     requester=True,
 )
@@ -193,6 +196,7 @@ IMPORT_PREFERENCE = Command(
     result=SettingsImport,
     exit_codes=(*_COMMON, ExitCode.INPUT),
     level=Level.READ,
+    grant=Grant.OWN,
     changes_data=True,
     deletes_data=True,
     confirm=True,
@@ -582,6 +586,7 @@ DIR_USER = Command(
     result=AccountList,
     exit_codes=_COMMON,
     level=Level.ADMIN,
+    grant=Grant.MANAGE,
 )
 
 EXPORT_USER = export_of(DIR_USER)
@@ -592,12 +597,13 @@ NEW_USER = Command(
     arguments=(
         Argument("name", Kind.TEXT, positional=True, required=True),
         _PASSWORD,
-        Argument("admin", Kind.FLAG),
+        Argument("role", Kind.TEXT, default="operate"),
     ),
-    examples=("new user anna", "new user ben --admin"),
+    examples=("new user anna", "new user ben --role admin", "new user cleo --role auditor"),
     result=AccountReport,
     exit_codes=_ACCOUNT_CODES,
     level=Level.ADMIN,
+    grant=Grant.MANAGE,
     changes_data=True,
     requester=True,
     reauthenticate=True,
@@ -612,6 +618,7 @@ EDIT_PASSWORD = Command(
     result=AccountReport,
     exit_codes=_ACCOUNT_CODES,
     level=Level.READ,
+    grant=Grant.OWN,
     changes_data=True,
     requester=True,
     reauthenticate=True,
@@ -625,6 +632,116 @@ DEL_USER = Command(
     result=AccountReport,
     exit_codes=_ACCOUNT_CODES,
     level=Level.ADMIN,
+    grant=Grant.MANAGE,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+# Roles (UI-04): every account has exactly one; the fixed roles `read`, `operate` and `admin` follow
+# the commands' levels, an own role grants the commands an administrator chose. Only the fixed
+# role `admin` and the terminal manage roles and give accounts theirs (`Grant.MANAGE`).
+EDIT_USER = Command(
+    verb="edit",
+    object="user",
+    arguments=(
+        Argument("name", Kind.TEXT, positional=True, required=True),
+        Argument("role", Kind.TEXT, required=True),
+    ),
+    examples=("edit user anna --role read", "edit user ben --role auditor --dry-run"),
+    result=AccountReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    grant=Grant.MANAGE,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+_ROLE = Argument("name", Kind.TEXT, positional=True, required=True)
+# A list of commands separated by commas, each as typed (`dir job`) or by its key (`dir_job`).
+_ALLOW = Argument("allow", Kind.TEXT)
+
+DIR_ROLE = Command(
+    verb="dir",
+    object="role",
+    arguments=(_LIMIT, _AFTER),
+    examples=("dir role", "dir role --json"),
+    result=RoleList,
+    exit_codes=_COMMON,
+    level=Level.ADMIN,
+    grant=Grant.MANAGE,
+)
+
+EXPORT_ROLE = export_of(DIR_ROLE)
+
+TYPE_ROLE = Command(
+    verb="type",
+    object="role",
+    arguments=(_ROLE,),
+    examples=("type role operate", "type role auditor --json"),
+    result=RoleReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    grant=Grant.MANAGE,
+)
+
+NEW_ROLE = Command(
+    verb="new",
+    object="role",
+    arguments=(_ROLE, Argument("like", Kind.TEXT), _ALLOW),
+    examples=(
+        "new role auditor --like read --allow 'dir audit,dir metric'",
+        "new role backups --allow 'dir backup,export backup'",
+    ),
+    result=RoleReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    grant=Grant.MANAGE,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+EDIT_ROLE = Command(
+    verb="edit",
+    object="role",
+    arguments=(_ROLE, _ALLOW, Argument("deny", Kind.TEXT)),
+    examples=("edit role auditor --allow 'export audit'", "edit role auditor --deny 'dir metric'"),
+    result=RoleReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    grant=Grant.MANAGE,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+REN_ROLE = Command(
+    verb="ren",
+    object="role",
+    arguments=(_ROLE, Argument("new-name", Kind.TEXT, positional=True, required=True)),
+    examples=("ren role auditor reviewer",),
+    result=RoleReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    grant=Grant.MANAGE,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+)
+
+DEL_ROLE = Command(
+    verb="del",
+    object="role",
+    arguments=(_ROLE,),
+    examples=("del role auditor --dry-run", "del role auditor --yes"),
+    result=RoleReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.ADMIN,
+    grant=Grant.MANAGE,
     changes_data=True,
     deletes_data=True,
     confirm=True,
@@ -643,6 +760,7 @@ NEW_TWO_FACTOR = Command(
     result=TwoFactorSetup,
     exit_codes=_ACCOUNT_CODES,
     level=Level.READ,
+    grant=Grant.OWN,
     changes_data=True,
     requester=True,
     reauthenticate=True,
@@ -656,6 +774,7 @@ EDIT_TWO_FACTOR = Command(
     result=TwoFactorReport,
     exit_codes=_ACCOUNT_CODES,
     level=Level.READ,
+    grant=Grant.OWN,
     changes_data=True,
     requester=True,
     reauthenticate=True,
@@ -669,6 +788,7 @@ DEL_TWO_FACTOR = Command(
     result=TwoFactorReport,
     exit_codes=_ACCOUNT_CODES,
     level=Level.READ,
+    grant=Grant.OWN,
     changes_data=True,
     deletes_data=True,
     confirm=True,
@@ -848,6 +968,14 @@ COMMANDS: tuple[Command, ...] = (
     NEW_USER,
     EDIT_PASSWORD,
     DEL_USER,
+    EDIT_USER,
+    DIR_ROLE,
+    EXPORT_ROLE,
+    TYPE_ROLE,
+    NEW_ROLE,
+    EDIT_ROLE,
+    REN_ROLE,
+    DEL_ROLE,
     NEW_TWO_FACTOR,  # aquarium:block two-factor
     EDIT_TWO_FACTOR,  # aquarium:block two-factor
     DEL_TWO_FACTOR,  # aquarium:block two-factor

@@ -121,6 +121,9 @@ class WebParts:
             pages lead to the first setup (PLN-05).
         tidy_exports: Removes exported files nobody fetched in time (DAT-17); the worker
             process calls it every minute.
+        role: An account's role and, for an own role, the keys of the commands it grants (UI-04),
+            from the process's cache per version of the accounts; `None` for an unknown account.
+        own_roles: The names of the own roles, for the values of scope `role` (FMT-07).
     """
 
     registry: SecretRegistry
@@ -142,6 +145,8 @@ class WebParts:
     connections: Callable[[], tuple[ConnectionStatus, ...]] = lambda: ()
     accounts_exist: Callable[[], bool] = lambda: True
     tidy_exports: Callable[[], None] = lambda: None
+    role: Callable[[str], tuple[str, tuple[str, ...]] | None] = lambda _name: None
+    own_roles: Callable[[], tuple[str, ...]] = lambda: ()
 
 
 class Site:
@@ -231,10 +236,13 @@ class Site:
             The result.
 
         Raises:
-            NotAllowedError: The command needs a fresh confirmation, and there is none.
+            NotAllowedError: The requester's role does not grant the command (UI-04), or it needs
+                a fresh confirmation, and there is none.
             TypeError: The use case returned another type; the catalog and the page disagree.
         """
         command = self.app.command_by_key(key)
+        if requester is not None and not requester.may(key):
+            raise NotAllowedError("command_not_granted", command=command.name)
         if command.reauthenticate and not confirmed and kwargs.get("dry_run") is not True:
             raise NotAllowedError("reauthentication_needed")
         if command.requester:
@@ -273,7 +281,8 @@ class Site:
             The job.
 
         Raises:
-            NotAllowedError: The command needs a fresh confirmation, and there is none.
+            NotAllowedError: The requester's role does not grant the command (UI-04), or it needs
+                a fresh confirmation, and there is none.
             AppError: The arguments do not fit, or the job to continue runs already.
             TypeError: The command is not queued, or the queue is missing.
         """
@@ -281,6 +290,8 @@ class Site:
         queue = self.app.queue
         if not command.queued or queue is None:
             raise TypeError(f"{key} is no queued command")
+        if not requester.may(key):
+            raise NotAllowedError("command_not_granted", command=command.name)
         if command.reauthenticate and not confirmed:
             raise NotAllowedError("reauthentication_needed")
         if command.key not in CONTINUING:

@@ -9,11 +9,12 @@ import argparse
 import shlex
 from collections.abc import Callable
 
-from app.catalog.model import Kind, Level
+from app.catalog.model import Kind
 from app.entrypoints.application import Application, call_command
 from app.entrypoints.cli.parser import UsageError, build_parser, global_options
 from app.entrypoints.cli.render import RENDERERS
 from app.kernel.errors import InvocationError
+from app.kernel.requester import Requester
 from app.modules.jobs import QueueStore, SubmitJob
 from app.modules.schedules import LastRun, Planned
 from app.platform.audit import Way
@@ -62,7 +63,6 @@ class CatalogLines:
             shlex.join(words),
             command.key,
             {name: _plain(value) for name, value in arguments.items()},
-            admin_only=command.level is Level.ADMIN,
             deletes_data=command.deletes_data,
         )
 
@@ -131,13 +131,12 @@ class AccountOwners:
     """Who a schedule's owner is now, from the accounts.
 
     Args:
-        get: Reads an account; its result tells `admin`.
+        get: The account with what its role grants now; `None` if it no longer exists.
     """
 
-    def __init__(self, get: Callable[[str], object | None]) -> None:
+    def __init__(self, get: Callable[[str], Requester | None]) -> None:
         self._get = get
 
-    def admin(self, account: str) -> bool | None:
-        """Whether the account is an administrator; `None` if it no longer exists."""
-        found = self._get(account)
-        return None if found is None else bool(getattr(found, "admin", False))
+    def requester(self, account: str) -> Requester | None:
+        """The account with what its role grants now; `None` if it no longer exists."""
+        return self._get(account)

@@ -58,18 +58,18 @@
   "command": {
     "set": {
       "summary": "show and change settings",
-      "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.",
+      "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or a user. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every user changes their own theme and language with --user and their own name; everything else is for administrators.",
       "arguments": {
         "key": "the setting, for example log.level",
         "value": "the new value",
         "reset": "remove the stored value, so that the value below applies: the default, or the value of the program or the role",
-        "user": "the values of this account instead of the program's; an account that is no administrator names itself",
-        "role": "the values of every account of this role: admin or user"
+        "user": "the values of this user instead of the program's; a user who is no administrator names themselves",
+        "role": "the values of every user of this role: read, operate, admin or an own role"
       }
     },
     "export_setting": {
       "summary": "write the settings as a JSON document",
-      "description": "Writes the value in effect of every setting, for the program, every role and every account, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.",
+      "description": "Writes the value in effect of every setting, for the program, every role and every user, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.",
       "arguments": {
         "scope": "only the values of this scope: system, role or user",
         "name": "the file name in /data/exports, ending in .json; without it settings-<time>.json"
@@ -77,7 +77,7 @@
     },
     "import_setting": {
       "summary": "take over the settings of a JSON document",
-      "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or accounts, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.",
+      "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or users, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.",
       "arguments": {
         "name": "the file name in /data/exports"
       }
@@ -95,7 +95,7 @@
       "description": "Lists who changed what, newest first: every command that changes or deletes data, through every way, with its arguments (secret ones masked), its result, and the values it changed, before and after. Administrators only.",
       "arguments": {
         "command": "only this command, by its words, such as \"del user\"",
-        "user": "only this account's",
+        "user": "only this user's",
         "via": "only those that came this way",
         "limit": "show only this many entries",
         "after": "continue after this cursor: next of the page before"
@@ -103,7 +103,7 @@
     },
     "export_audit": {
       "summary": "export the audit log as CSV",
-      "description": "Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "dir_metric": {
       "summary": "list the counted metrics",
@@ -116,7 +116,7 @@
     },
     "export_metric": {
       "summary": "export the counted series of /metrics as CSV",
-      "description": "Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "shell": {
       "summary": "start the interactive shell",
@@ -135,7 +135,7 @@
     },
     "export_file": {
       "summary": "export the files of a folder as CSV",
-      "description": "Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "type_file": {
       "summary": "show one file",
@@ -163,7 +163,7 @@
     },
     "export_job": {
       "summary": "export the jobs as CSV",
-      "description": "Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "type_job": {
       "summary": "show one job",
@@ -218,7 +218,7 @@
     },
     "export_exclusion": {
       "summary": "export the exclusions as CSV",
-      "description": "Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "new_exclusion": {
       "summary": "leave files out of run checksum",
@@ -245,7 +245,7 @@
     },
     "export_checksum-run": {
       "summary": "export the kept checksum runs as CSV",
-      "description": "Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "backup": {
       "summary": "back up the program's data",
@@ -262,7 +262,7 @@
     },
     "export_backup": {
       "summary": "export the backups as CSV",
-      "description": "Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "verify": {
       "summary": "check a backup",
@@ -287,50 +287,110 @@
     },
     "manage": {
       "summary": "run a Django administration command",
-      "description": "Runs one of Django's maintenance commands: migrate, showmigrations, check or clearsessions. They work on the core database; with --database program, migrate and showmigrations work on the program database. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.",
+      "description": "Runs one of Django's maintenance commands: migrate, showmigrations, check or clearsessions. They work on the core database; with --database program, migrate and showmigrations work on the program database. Everything after manage goes to Django unchanged. Every other Django command is refused; users are managed with new user, edit password and del user.",
       "arguments": {
         "arguments": "the Django command and its arguments"
       }
     },
     "dir_user": {
-      "summary": "list the accounts",
-      "description": "Lists every account with its last sign-in, and marks administrators and accounts with a second factor.",
+      "summary": "list the users",
+      "description": "Lists every user with their role and their last sign-in, and marks users with a second factor.",
       "arguments": {
-        "limit": "show only this many accounts",
+        "limit": "show only this many users",
         "after": "continue after this cursor: next of the page before"
       }
     },
     "export_user": {
-      "summary": "export the accounts as CSV",
-      "description": "Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "summary": "export the users as CSV",
+      "description": "Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "new_user": {
-      "summary": "create an account",
-      "description": "Creates an account that signs in to the web interface. The password is asked twice without echo, or read from one line of standard input; it must pass the password rules. With --admin the account is an administrator. In the web interface you confirm your own password first.",
+      "summary": "create a user",
+      "description": "Creates a user who signs in to the web interface, with their one role: operate unless --role names another. The password is asked twice without echo, or read from one line of standard input; it must pass the password rules. In the web interface you confirm your own password first.",
       "arguments": {
-        "name": "the name the account signs in with: letters, digits and @ . + - _",
-        "password": "the account's password, asked, never on the command line",
-        "admin": "make the account an administrator"
+        "name": "the name the user signs in with: letters, digits and @ . + - _",
+        "password": "the user's password, asked, never on the command line",
+        "role": "the user's role: read, operate, admin or an own role (dir role)"
       }
     },
     "edit_password": {
       "summary": "change a password",
-      "description": "Sets a new password. In the web interface every account changes its own after confirming the current one; administrators and the terminal name another account. Every other session of the account is signed out.",
+      "description": "Sets a new password. In the web interface every user changes their own after confirming the current one; administrators and the terminal name another user. Every other session of the user is signed out.",
       "arguments": {
-        "user": "the account; in the web interface without it, your own",
+        "user": "the user; in the web interface without it, yourself",
         "password": "the new password, asked, never on the command line"
       }
     },
     "del_user": {
-      "summary": "delete an account",
-      "description": "Deletes an account and signs it out everywhere. The last administrator is never deleted. Asks first; --dry-run shows what would happen.",
+      "summary": "delete a user",
+      "description": "Deletes a user and signs them out everywhere. The last administrator is never deleted. Asks first; --dry-run shows what would happen.",
       "arguments": {
-        "name": "the account"
+        "name": "the user"
+      }
+    },
+    "edit_user": {
+      "summary": "give a user another role",
+      "description": "Gives a user another role; they run what the new role grants from their next request on, their sessions stay. Only administrators and the terminal do it, never for themselves, and the last administrator keeps admin. In the web interface you confirm your own password first.",
+      "arguments": {
+        "name": "the user",
+        "role": "the new role: read, operate, admin or an own role"
+      }
+    },
+    "dir_role": {
+      "summary": "list the roles",
+      "description": "Lists the fixed roles read, operate and admin, then the own roles by name, each with the number of its users and of the commands an own role grants.",
+      "arguments": {
+        "limit": "show only this many roles",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "export_role": {
+      "summary": "export the roles as CSV",
+      "description": "Writes every row of dir role, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > roles.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
+    "type_role": {
+      "summary": "show a role",
+      "description": "Shows a role with every command it grants and the number of its users. A fixed role grants the commands of its level: read those of level read, operate also those of level operate, admin every command.",
+      "arguments": {
+        "name": "the role"
+      }
+    },
+    "new_role": {
+      "summary": "create an own role",
+      "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
+      "arguments": {
+        "name": "the role's name: a lowercase letter, then lowercase letters, digits and -, at most 40",
+        "like": "a role whose commands it starts with",
+        "allow": "commands it grants, separated by commas, each as typed (dir job) or by its key (dir_job)"
+      }
+    },
+    "edit_role": {
+      "summary": "change what an own role grants",
+      "description": "Adds the commands of --allow to an own role and takes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.",
+      "arguments": {
+        "name": "the own role",
+        "allow": "commands to grant, separated by commas",
+        "deny": "commands to take, separated by commas"
+      }
+    },
+    "ren_role": {
+      "summary": "rename an own role",
+      "description": "Gives an own role a new name; its users keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
+      "arguments": {
+        "name": "the own role",
+        "new-name": "its new name"
+      }
+    },
+    "del_role": {
+      "summary": "delete an own role",
+      "description": "Deletes an own role that no user has; give its users another role first (edit user). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
+      "arguments": {
+        "name": "the own role"
       }
     },
     "new_two-factor": {
       "summary": "set up two-factor sign-in",
-      "description": "Creates a secret for your own account and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows your account.",
+      "description": "Creates a secret for yourself and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows who you are.",
       "arguments": {}
     },
     "edit_two-factor": {
@@ -342,9 +402,9 @@
     },
     "del_two-factor": {
       "summary": "switch two-factor sign-in off",
-      "description": "Forgets the secret and the recovery codes; the account signs in with its password again. Administrators and the terminal do this for another account whose device is lost.",
+      "description": "Forgets the secret and the recovery codes; the user signs in with their password again. Administrators and the terminal do this for another user whose device is lost.",
       "arguments": {
-        "user": "the account; in the web interface without it, your own"
+        "user": "the user; in the web interface without it, yourself"
       }
     },
     "dir_schedule": {
@@ -357,11 +417,11 @@
     },
     "export_schedule": {
       "summary": "export the schedules as CSV",
-      "description": "Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+      "description": "Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
     },
     "new_schedule": {
       "summary": "run a command at set times",
-      "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. An account schedules what it may run itself. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.",
+      "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.",
       "arguments": {
         "name": "the schedule's name: lower-case letters, digits, - and _",
         "when": "when it runs: a cron string such as \"30 2 * * *\", or @daily, every 15m and the like",
@@ -371,7 +431,7 @@
     },
     "edit_schedule": {
       "summary": "change a schedule",
-      "description": "Changes the time, the command line or whether a schedule runs. An account changes its own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
+      "description": "Changes the time, the command line or whether a schedule runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
       "arguments": {
         "name": "the schedule",
         "when": "the new time",
@@ -388,24 +448,24 @@
     },
     "run_schedule": {
       "summary": "run a schedule now",
-      "description": "Queues one run of the schedule's command now, for the account that asks; its times stay as they are.",
+      "description": "Queues one run of the schedule's command now, for the user who asks; its times stay as they are.",
       "arguments": {
         "name": "the schedule"
       }
     },
     "export_preference": {
-      "summary": "export the preferences of an account",
-      "description": "Writes the preferences of one account, the settings every account changes for itself, such as its theme and language, as a JSON document. In the web interface every account exports its own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with > anna.json.",
+      "summary": "export the preferences of a user",
+      "description": "Writes the preferences of one user, the settings every user changes for themselves, such as their theme and language, as a JSON document. In the web interface every user exports their own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with > anna.json.",
       "arguments": {
-        "user": "the account; an account that is no administrator names only itself, the terminal always names one"
+        "user": "the user; a user who is no administrator names only themselves, the terminal always names one"
       }
     },
     "import_preference": {
       "summary": "take over the preferences of a JSON document",
-      "description": "Takes over the preferences of a document that export preference wrote, here or in another installation, for the account, whatever account the document names. In the web interface the account uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.",
+      "description": "Takes over the preferences of a document that export preference wrote, here or in another installation, for the user, whatever user the document names. In the web interface the user uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.",
       "arguments": {
         "name": "the uploaded document, or - for the standard input",
-        "user": "the account; an account that is no administrator names only itself, the terminal always names one"
+        "user": "the user; a user who is no administrator names only themselves, the terminal always names one"
       }
     }
   },
@@ -413,7 +473,7 @@
     "source": {
       "system": "(stored for the program; default: {default})",
       "role": "(stored for the role; default: {default})",
-      "user": "(stored for the account; default: {default})",
+      "user": "(stored for the user; default: {default})",
       "environment": "(from an environment variable, which wins over a stored value; default: {default})",
       "argument": "(from the command line for this call; default: {default})"
     },
@@ -466,7 +526,7 @@
         "host": "Database server",
         "port": "Port of the database server",
         "name": "Database",
-        "user": "Database account",
+        "user": "Database user",
         "dialect": "Kind of database",
         "migrate": "Migrate the database"
       }
@@ -476,9 +536,9 @@
         "language": "Language of messages and pages.",
         "theme": "Light, dark, or as the device is set.",
         "dashboard": "Where the tiles of the dashboards stand, by dashboard; the dashboards store it themselves.",
-        "sounds": "A short tone when one of the account's jobs finished or failed.",
-        "speech": "Says aloud when one of the account's jobs finished or failed.",
-        "notifications": "A notification of the system when one of the account's jobs finished or failed while the page is not shown."
+        "sounds": "A short tone when one of your jobs finished or failed.",
+        "speech": "Says aloud when one of your jobs finished or failed.",
+        "notifications": "A notification of the system when one of your jobs finished or failed while the page is not shown."
       },
       "log": {
         "level": "Log level of the services and of the log files; commands use -v and -q.",
@@ -503,7 +563,7 @@
         "host": "Host name of the server of the program's own external database, for example db; empty when the program has none. Only its environment variable sets it; the password is the Docker secret db_password.",
         "port": "The port the database server listens on.",
         "name": "The program's database on the server.",
-        "user": "The account the program connects as; it owns the program's tables, never a superuser.",
+        "user": "The database user the program connects as; it owns the program's tables, never a superuser.",
         "dialect": "Which database and driver the program speaks to: postgresql+psycopg for PostgreSQL.",
         "migrate": "start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL only); command leaves it to an administrator's migrate external."
       }
@@ -729,13 +789,12 @@
     "session": "{command} does not work inside the shell."
   },
   "error": {
-    "account_exists": "An account named {user} exists already.",
-    "account_last_admin": "{user} is the last administrator and cannot be deleted; make another account an administrator first.",
-    "account_name_invalid": "{user} is no valid account name: use up to 150 letters, digits and @ . + - _.",
-    "account_needed": "The terminal has no account of its own; name one: {command}",
-    "account_unknown": "There is no account {user}.",
-    "accounts_exist": "An account exists already; the first setup is done.",
-    "api_administrators_only": "Only administrators may call this command.",
+    "account_exists": "A user named {user} exists already.",
+    "account_last_admin": "{user} is the last administrator and cannot be deleted; make another user an administrator first.",
+    "account_name_invalid": "{user} is no valid user name: use up to 150 letters, digits and @ . + - _.",
+    "account_needed": "The terminal is no user; name one: {command}",
+    "account_unknown": "There is no user {user}.",
+    "accounts_exist": "A user exists already; the first setup is done.",
     "api_argument_choice": "The argument {name} must be one of: {choices}.",
     "api_argument_invalid": "The argument {name} has the wrong type or is given twice.",
     "api_argument_missing": "The argument {name} is missing.",
@@ -745,8 +804,8 @@
     "api_confirmation_needed": "This command needs a confirmation: call it with dry_run first, then with confirm.",
     "api_limit_too_large": "The limit may be at most {maximum}; continue with the cursor next.",
     "api_password_wrong": "The password is wrong.",
-    "api_setup_done": "An account exists already; sign in with it.",
-    "api_setup_terminal": "This program creates its first account only in a terminal of the container.",
+    "api_setup_done": "A user exists already; sign in as them.",
+    "api_setup_terminal": "This program creates its first user only in a terminal of the container.",
     "api_throttled": "Too many calls of this command; try again in {seconds} seconds.",
     "api_version_invalid": "If-Match does not name a version of this program.",
     "api_version_needed": "This change needs If-Match with the version the record had when you read it.",
@@ -812,12 +871,12 @@
     "lock_failed": "The lock file {file} cannot be used: {detail}",
     "log_hint_container": "The details are in the container log (docker logs <container>).",
     "log_hint_files": "The details are in {folder}/error.log and in the container log.",
-    "manage_instead": "manage {command} is not available: accounts are managed with the program's commands, which check and log every change. Use: {instead}",
+    "manage_instead": "manage {command} is not available: users are managed with the program's commands, which check and log every change. Use: {instead}",
     "manage_refused": "manage {command} is not available. manage runs only the maintenance commands {allowed}.",
     "manage_server": "manage {command} would start Django's own server, which the program does not use; start the web interface with serve.",
     "migration_failed": "The database migration {file} failed and was rolled back: {detail}",
     "name_not_allowed": "The name {name} cannot be used for a new file or folder ({reason}): it must work on every file system, so it may not contain / \\ : * ? \" < > | or control characters, nor be a reserved name such as con, nor be longer than 255 bytes.",
-    "not_allowed": "Only administrators may do this for another account.",
+    "not_allowed": "Only administrators may do this for another user.",
     "task_failed": "Task {task} failed with {exception}.",
     "task_unknown": "{task} is not a task of the program's queue.",
     "original_not_kept": "{path} could not be copied to {folder} before the change, so it was not changed.",
@@ -855,7 +914,7 @@
     "two_factor_enabled": "Two-factor sign-in is on already for {user}; switch it off first.",
     "two_factor_not_started": "Start with new two-factor for {user}; then switch it on with its first code.",
     "two_factor_off": "Two-factor sign-in is off for {user}.",
-    "two_factor_own_account": "Two-factor sign-in is set up in the web interface, which knows your account.",
+    "two_factor_own_account": "Two-factor sign-in is set up in the web interface, which knows who you are.",
     "unexpected": "An unexpected error occurred. {log_hint}",
     "usage": "Wrong invocation: {detail}",
     "schedule_not_found": "There is no schedule {schedule}.",
@@ -866,8 +925,7 @@
     "schedule_command_invalid": "{command} is no command line of this program. {detail}",
     "schedule_command_options": "{command}: a schedule's command line takes no options of the program such as --json, --yes or --dry-run.",
     "schedule_not_schedulable": "{command} cannot be scheduled.",
-    "schedule_admin_command": "Only administrators may schedule {command}.",
-    "schedule_owner_missing": "The account that made the schedule no longer exists.",
+    "schedule_owner_missing": "The user who made the schedule no longer exists.",
     "settings_document_name": "{name} is no file name of a settings document in /data/exports; it ends in .json and names no folder.",
     "settings_document_exists": "{file} exists already; choose another name with --name.",
     "settings_document_unwritable": "{file} cannot be written. Check that the user ID of the container may write to /data/exports.",
@@ -896,7 +954,17 @@
     "external_backup_mismatch": "The part of the backup with the external database {database} does not fit its migrations ({detail}); the database is as it was before.",
     "external_table_name": "The table {table} of the external database has a name no file of a backup can have: rename it.",
     "export_not_found": "There is no file {file} to download or import; it was used already or removed after five minutes. Export or upload it again.",
-    "preference_needs_user": "The terminal has no account of its own: name the account with --user."
+    "preference_needs_user": "The terminal is no user: name the user with --user.",
+    "command_not_granted": "Your role does not allow {command}.",
+    "api_not_granted": "Your role does not allow this command.",
+    "schedule_not_granted": "The role of the schedule's owner does not allow {command}.",
+    "role_unknown": "There is no role {role}.",
+    "role_exists": "A role {role} exists already.",
+    "role_fixed": "{role} is a fixed role: it follows the commands' levels and never changes.",
+    "role_name_invalid": "{role} is no valid role name: a lowercase letter, then lowercase letters, digits and -, at most 40.",
+    "role_in_use": "{accounts} user(s) still have the role {role}; give them another one first (edit user).",
+    "role_command_unknown": "{command} is no command a role can grant: the management of users and roles stays with admin.",
+    "role_own_account": "Nobody changes their own role; another administrator does it."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -944,7 +1012,7 @@
       "code": "One-time code",
       "wrong_code": "Wrong one-time code. It is in the container log and changes with every start.",
       "check_code": "Check the code",
-      "code_right": "The code is right. Choose the name and the password of the administrator account."
+      "code_right": "The code is right. Choose the name and the password of the administrator."
     },
     "password": {
       "title": "Password",
@@ -991,33 +1059,33 @@
         "wrong": "Wrong user name or password."
       },
       "setup": {
-        "title": "Create the administrator account",
-        "intro_code": "No account exists yet. Enter the one-time code from the container log (event web_setup_code) and create the first administrator account.",
-        "intro_first_visit": "No account exists yet. Create the first administrator account.",
-        "terminal": "No account exists yet. Create the first administrator account in a terminal of the container:",
-        "submit": "Create the account",
+        "title": "Create the administrator",
+        "intro_code": "No user exists yet. Enter the one-time code from the container log (event web_setup_code) and create the first administrator.",
+        "intro_first_visit": "No user exists yet. Create the first administrator.",
+        "terminal": "No user exists yet. Create the first administrator in a terminal of the container:",
+        "submit": "Create the user",
         "restore_title": "Restore a backup",
-        "restore_intro": "Backups were found in /data/backups. Restore one to get the accounts, settings and data back; afterwards sign in with an account from the backup.",
+        "restore_intro": "Backups were found in /data/backups. Restore one to get the users, settings and data back; afterwards sign in as a user from the backup.",
         "restore_backup": "Backup",
         "restore_submit": "Restore the backup",
         "restore_other_key": "This installation is new and has a new signing key. The backup was signed by the key with this fingerprint; compare it with the fingerprint you noted down from the status page:",
         "restore_confirm_key": "This is the fingerprint of my installation's key",
         "restore_without_database": "This backup holds the external database too, but none is set up here: DB_HOST is empty. Only the data on /config is restored. To get the database back as well, set it up first and load this page again.",
         "restoring": "The backup is being restored (job {job}). This page goes on to the sign-in when it is done.",
-        "restore_failed": "The restore failed: {error}. Choose another backup or create a new account.",
+        "restore_failed": "The restore failed: {error}. Choose another backup or create a new user.",
         "terminal_restore": "Or restore a backup in a terminal of the container:",
         "steps": "Steps of the setup",
-        "step_account": "Administrator account",
+        "step_account": "Administrator",
         "upload_title": "Upload a backup",
-        "upload_intro": "A backup from another computer, or one you kept elsewhere, restores from here; the accounts of the backup sign in afterwards.",
+        "upload_intro": "A backup from another computer, or one you kept elsewhere, restores from here; the users of the backup sign in afterwards.",
         "upload_label": "Drop the backup here"
       },
       "password": {
         "rules": "At least {minimum} characters, not only digits, not a common password and not similar to the user name.",
-        "saved": "Password saved. Other browsers signed in to this account are signed out."
+        "saved": "Password saved. Other browsers you are signed in with are signed out."
       },
       "backup": {
-        "restart": "Restart the container, so that restored settings take effect. Sign in with an account the backup holds."
+        "restart": "Restart the container, so that restored settings take effect. Sign in as a user the backup holds."
       }
     },
     "two_factor": {
@@ -1043,7 +1111,7 @@
       "reason_signed_out": "You are signed out.",
       "reason_expired": "Your session has expired.",
       "reason_password": "Your password was changed elsewhere, so this browser was signed out.",
-      "reason_removed": "Your account no longer exists. Ask an administrator.",
+      "reason_removed": "This user no longer exists. Ask an administrator.",
       "countdown": "The sign-in opens in {seconds} s.",
       "stopped": "The sign-in waits for you.",
       "now": "Sign in now"
@@ -1087,7 +1155,11 @@
       "tiles": {
         "users": {
           "title": "Users",
-          "text": "Accounts, administrators, passwords and second factors."
+          "text": "Users, their roles, passwords and second factors."
+        },
+        "roles": {
+          "title": "Roles",
+          "text": "Which user may run which commands: the fixed roles and your own."
         },
         "audit": {
           "title": "Audit log",
@@ -1103,7 +1175,7 @@
         },
         "settings": {
           "title": "Settings",
-          "text": "The program's settings, for every account or a role."
+          "text": "The program's settings, for everyone or a role."
         },
         "api": {
           "title": "API reference",
@@ -1113,34 +1185,71 @@
     },
     "users": {
       "title": "Users",
-      "new": "New account",
+      "new": "New user",
       "name": "Name",
       "role": "Role",
-      "user": "user",
-      "admin": "Administrator: may change everything",
       "you": "(you)",
       "last_login": "Last sign-in",
       "actions": "Actions",
-      "create": "Create the account",
+      "create": "Create the user",
       "cancel": "Cancel",
       "password": "Set password",
       "password_of": "New password for {user}",
-      "new_question": "Create the account {user}?",
+      "new_question": "Create the user {user}?",
       "password_question": "Set a new password for {user}? Their other sessions are signed out.",
       "delete": "Delete",
-      "delete_title": "Delete the account",
-      "delete_question": "Delete the account {user}? Its schedules and preferences go with it.",
+      "delete_title": "Delete the user",
+      "delete_question": "Delete the user {user}? Their schedules and preferences go with them.",
       "two_factor_off": "Switch off two-factor",
       "two_factor_title": "Switch off two-factor sign-in",
       "two_factor_question": "Switch off two-factor sign-in for {user}, for example after a lost device? They sign in with the password alone until they set it up again.",
       "more": "Show more",
-      "failed": "The accounts could not be loaded."
+      "failed": "The users could not be loaded.",
+      "role_help": "read only reads; operate also runs jobs, imports and schedules; admin may everything. Own roles are made on the page Roles.",
+      "role_title": "Role of {user}",
+      "role_question": "Give {user} the role {role}? It applies from their next request on.",
+      "role_change": "Change role"
+    },
+    "roles": {
+      "title": "Roles",
+      "about": "Every user has exactly one role. The fixed roles follow the levels of the commands; an own role grants the commands you tick, of any level. Managing users and roles always stays with admin, and every user changes their own password and preferences.",
+      "new": "New role",
+      "name": "Name",
+      "name_rule": "A lowercase letter, then lowercase letters, digits and -, at most 40.",
+      "new_name": "New name",
+      "like": "Start with the commands of",
+      "like_none": "no role (empty)",
+      "create": "Create the role",
+      "new_question": "Create the role {role}?",
+      "grants": "Grants",
+      "accounts": "Users",
+      "fixed_read": "the commands of level read",
+      "fixed_operate": "the commands of levels read and operate",
+      "fixed_admin": "every command",
+      "rights": "Commands",
+      "show": "Show",
+      "close": "Close",
+      "rights_title": "Commands of {role}",
+      "fixed_rights": "A fixed role follows the levels of the commands and never changes.",
+      "own_rights": "Tick the commands this role grants. The change applies to its users from their next request on.",
+      "rights_question": "Change what {role} grants: {allowed} more, {denied} fewer command(s)?",
+      "command": "Command",
+      "level": "Level",
+      "save": "Save",
+      "rename": "Rename",
+      "rename_title": "Rename the role",
+      "rename_question": "Rename {role} to {name}? Its users keep it.",
+      "delete": "Delete",
+      "delete_title": "Delete the role",
+      "delete_question": "Delete the role {role}? No user has it.",
+      "in_use": "Users still have this role; give them another one first.",
+      "failed": "The roles could not be loaded."
     },
     "audit": {
       "title": "Audit log",
       "command": "Command",
       "command_example": "for example del user",
-      "user": "Account",
+      "user": "User",
       "way": "Way",
       "every_way": "Every way",
       "ways": {
@@ -1294,7 +1403,7 @@
       "progress": "{handled} of {total} items",
       "created": "Started",
       "updated": "Last change",
-      "account": "Account",
+      "account": "User",
       "terminal": "terminal",
       "actions": "Actions",
       "stop": "Stop",
@@ -1308,7 +1417,7 @@
       "failures": "Failed items",
       "attempts": "Failed attempts before",
       "output": "Output",
-      "output_hidden": "Only the account that started the job and administrators see its output.",
+      "output_hidden": "Only the user who started the job and administrators see its output.",
       "attempt": "Attempt {attempt}",
       "details": "Details"
     },
@@ -1495,10 +1604,10 @@
       "title": "Settings",
       "pretitle": "Administration",
       "subject": "Settings of",
-      "subject_help": "The program's values apply to everyone; a role's or an account's win over them.",
+      "subject_help": "The program's values apply to everyone; a role's or a user's win over them.",
       "program": "The program",
       "role": "Role {role}",
-      "account": "Account {name}",
+      "account": "User {name}",
       "failed": "The settings could not be loaded.",
       "default": "(the default)",
       "on": "On",
@@ -1528,7 +1637,7 @@
       "upload_hint": "A .json file that export setting wrote; it is stored in /data/exports, and you see every change before it applies."
     },
     "account": {
-      "title": "My account",
+      "title": "My profile",
       "preferences": "Preferences",
       "preferences_saved": "Preferences saved.",
       "preferences_undone": "Your preferences are as before again.",
@@ -1666,7 +1775,7 @@
         },
         "theme": {
           "title": "Theme",
-          "rule": "Light, dark or as the device is set, chosen in the bar and in the command palette; the choice is the account's and follows it to every browser. Without a choice the device's setting applies."
+          "rule": "Light, dark or as the device is set, chosen in the bar and in the command palette; the choice is the user's and follows them to every browser. Without a choice the device's setting applies."
         },
         "focus": {
           "title": "Focus ring",
@@ -1810,7 +1919,7 @@
         },
         "dashboard": {
           "title": "Arrangeable dashboard",
-          "rule": "DashboardGrid where the user arranges tiles: moved by the handle, resized at the corner, the same with Space, the arrow keys and Shift, every step announced. The layout is the account's, on the server (ui.dashboard); a narrow screen shows one column."
+          "rule": "DashboardGrid where the user arranges tiles: moved by the handle, resized at the corner, the same with Space, the arrow keys and Shift, every step announced. The layout is the user's, on the server (ui.dashboard); a narrow screen shows one column."
         },
         "panes": {
           "title": "Resizable panes",
@@ -1818,11 +1927,11 @@
         },
         "signals": {
           "title": "Signals outside the page",
-          "rule": "What the account's jobs do reaches it while it looks elsewhere, always and without a sound: the number of those that wait or run in the tab's title and on the app icon, a red dot on the tab's icon after a failure until the list of jobs is seen, the screen awake during a restore or an upload. Of several tabs, one signals."
+          "rule": "What the user's jobs do reaches them while they look elsewhere, always and without a sound: the number of those that wait or run in the tab's title and on the app icon, a red dot on the tab's icon after a failure until the list of jobs is seen, the screen awake during a restore or an upload. Of several tabs, one signals."
         },
         "cues": {
           "title": "Tones, speech and notifications",
-          "rule": "When one of the account's jobs finished or failed: a tone, a spoken sentence and a notification of the system, each only when the account turns it on in its account; the notification only while the page is hidden."
+          "rule": "When one of the user's jobs finished or failed: a tone, a spoken sentence and a notification of the system, each only when the user turns it on in their profile; the notification only while the page is hidden."
         }
       },
       "sample": {
@@ -1902,7 +2011,7 @@
         "setting_select": "Log level",
         "setting_code": "Rules (YAML)",
         "password": "New password",
-        "table": "Accounts of the example",
+        "table": "Users of the example",
         "names": "Names of the example",
         "remove": "Remove {name}",
         "waiting": "{count} jobs are waiting.",
@@ -2018,30 +2127,49 @@
     "password": "Password"
   },
   "accounts": {
-    "none": "There are no accounts.",
-    "admin": "administrator",
+    "none": "There are no users.",
     "two_factor": "two-factor",
     "never": "never",
     "last_login": "last sign-in {time}",
-    "created": "The account {user} was created.",
-    "would_created": "The account {user} would be created.",
+    "created": "The user {user} was created.",
+    "would_created": "The user {user} would be created.",
     "password": "The password of {user} was changed.",
     "would_password": "The password of {user} would be changed.",
-    "deleted": "The account {user} was deleted.",
-    "would_deleted": "The account {user} would be deleted.",
+    "deleted": "The user {user} was deleted.",
+    "would_deleted": "The user {user} would be deleted.",
     "signed_out": "{count} other session(s) signed out.",
     "two_factor_setup": "Add this secret to the authenticator app for {user}:",
     "two_factor_next": "Then switch it on with: edit two-factor --code <the six digits>",
     "two_factor_on": "Two-factor sign-in is on for {user}.",
     "two_factor_off": "Two-factor sign-in is off for {user}.",
     "recovery_codes": "Recovery codes, each works once; keep them somewhere safe, they are shown only now:",
-    "own": "(chosen by the account)",
+    "own": "(chosen by the user)",
     "inherited": "(inherited)",
     "themes": {
       "light": "light",
       "dark": "dark",
       "system": "as the device is set"
-    }
+    },
+    "role": "role {role}",
+    "role_changed": "{user} has the role {role} now.",
+    "would_role_changed": "{user} would get the role {role}."
+  },
+  "roles": {
+    "none": "There are no roles.",
+    "fixed": "fixed",
+    "accounts": "{count} user(s)",
+    "commands": "{count} command(s)",
+    "every": "every command",
+    "grants": "{role} grants:",
+    "grants_nothing": "{role} grants no command of its own; every user still changes their own password and preferences.",
+    "created": "The role {role} was created.",
+    "would_created": "The role {role} would be created.",
+    "changed": "The role {role} was changed.",
+    "would_changed": "The role {role} would be changed.",
+    "renamed": "The role is called {role} now.",
+    "would_renamed": "The role would be called {role}.",
+    "deleted": "The role {role} was deleted.",
+    "would_deleted": "The role {role} would be deleted."
   },
   "schedules": {
     "none": "There are no schedules.",
@@ -2096,6 +2224,7 @@
     "exclusions": "{count} exclusion(s)",
     "runs": "{count} run(s)",
     "users": "{count} user(s)",
-    "schedules": "{count} schedule(s)"
+    "schedules": "{count} schedule(s)",
+    "roles": "{count} role(s)"
   }
 }

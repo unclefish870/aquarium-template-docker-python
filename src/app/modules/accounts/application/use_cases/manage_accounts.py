@@ -6,11 +6,12 @@ own password first; the terminal counts as an administrator.
 """
 
 import logging
+from collections.abc import Callable
 
 from app.kernel.errors import DomainError, InvocationError, NotAllowedError, NotFoundError
 from app.kernel.events import Event
 from app.kernel.paging import cut, position
-from app.kernel.requester import Requester
+from app.kernel.requester import ADMIN, DEFAULT_ROLE, Requester
 from app.modules.accounts.application.ports.account_store import AccountStore
 from app.modules.accounts.application.ports.preference_store import PreferenceStore
 from app.modules.accounts.domain.account import (
@@ -55,38 +56,42 @@ class ListAccounts:
 
 
 class CreateAccount:
-    """`new user <name>`: a new account, an administrator with `--admin`.
+    """`new user <name>`: a new account with its role, `operate` unless `--role` names another.
 
     Args:
         store: The accounts.
+        roles: The names of the roles that exist.
     """
 
-    def __init__(self, store: AccountStore) -> None:
+    def __init__(self, store: AccountStore, roles: Callable[[], frozenset[str]]) -> None:
         self._store = store
+        self._roles = roles
 
     def __call__(  # noqa: PLR0913 - the command's arguments, and `first` for the setup page
         self,
         name: str,
         password: str,
         *,
-        admin: bool = False,
+        role: str = DEFAULT_ROLE,
         first: bool = False,
         requester: Requester,
         dry_run: bool = False,
     ) -> AccountReport:
-        """Creates the account after checking its name and password.
+        """Creates the account after checking its name, its role and its password.
 
         Args:
             name: The new account's name.
             password: Its password.
-            admin: An administrator.
-            first: Only while no account exists: the first setup on the web page (PLN-05). The
-                catalog leaves it out, so neither the CLI nor the API can set it.
+            role: Its role (UI-04).
+            first: Only while no account exists: the first setup on the web page (PLN-05), whose
+                account is an administrator. The catalog leaves it out, so neither the CLI nor
+                the API can set it.
             requester: Who asks.
             dry_run: Only check.
 
         Raises:
             NotAllowedError: The requester is no administrator.
+            NotFoundError: The role does not exist.
             DomainError: The name is invalid or taken, the password breaks the rules, or with
                 `first` an account exists already (`accounts_exist`).
         """
@@ -94,13 +99,16 @@ class CreateAccount:
         if first and self._store.accounts(limit=1):
             raise DomainError("accounts_exist")
         name = checked_name(name)
+        role = ADMIN if first else role.strip()
+        if role not in self._roles():
+            raise NotFoundError("role_unknown", role=role)
         if self._store.get(name) is not None:
             raise DomainError("account_exists", user=name)
         self._store.check_password(name, password)
         if dry_run:
-            return AccountReport(name, admin, changed=False)
-        created = self._store.create(name, password, admin=admin, first=first)
-        return AccountReport(created.name, created.admin, changed=True)
+            return AccountReport(name, role, changed=False)
+        created = self._store.create(name, password, role=role, first=first)
+        return AccountReport(created.name, created.role, changed=True)
 
 
 class ChangePassword:
@@ -133,14 +141,14 @@ class ChangePassword:
         account = existing(self._store, target(user, requester, "edit password"))
         self._store.check_password(account.name, password)
         if dry_run:
-            return AccountReport(account.name, account.admin, changed=False)
+            return AccountReport(account.name, account.role, changed=False)
         self._store.set_password(account.name, password)
         own = account.name == requester.account
         ended = self._store.end_sessions(
             account.name, keep=requester.session if own else None, reason=SignOut.PASSWORD
         )
         logger.info(Event.PASSWORD_CHANGED, extra={"user": account.name, "signed_out": ended})
-        return AccountReport(account.name, account.admin, changed=True, signed_out=ended)
+        return AccountReport(account.name, account.role, changed=True, signed_out=ended)
 
 
 class DeleteAccount:
@@ -166,12 +174,12 @@ class DeleteAccount:
         account = existing(self._store, name)
         check_removable(account, self._store.accounts())
         if dry_run:
-            return AccountReport(account.name, account.admin, changed=False)
+            return AccountReport(account.name, account.role, changed=False)
         ended = self._store.end_sessions(account.name, reason=SignOut.REMOVED)
         self._store.delete(account.name)
         self._preferences.forget(account.name)
         logger.info(Event.ACCOUNT_DELETED, extra={"user": account.name, "signed_out": ended})
-        return AccountReport(account.name, account.admin, changed=True, signed_out=ended)
+        return AccountReport(account.name, account.role, changed=True, signed_out=ended)
 
 
 def _admin_only(requester: Requester) -> None:

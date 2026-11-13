@@ -160,7 +160,7 @@ class SettingsImport:
 
 
 def subject_of(value: StoredValue) -> str:
-    """Whom a value applies to and its key, as the CLI names it: `role user ui.language`."""
+    """Whom a value applies to and its key, as the CLI names it: `role operate ui.language`."""
     if value.scope == "system":
         return value.key
     return f"{value.scope} {value.subject} {value.key}"

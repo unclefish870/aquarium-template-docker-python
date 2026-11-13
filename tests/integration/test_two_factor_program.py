@@ -21,7 +21,7 @@ from conftest import Run, logged
 from web_client import Web, WebFactory
 
 type Cli = Callable[..., Run]
-ANNA = Requester("anna", admin=False)
+ANNA = Requester("anna", "operate", frozenset())
 
 # The second step of the sign-in island and the setup an administrator must do (sign_in.py).
 CODE_STEP = "/api/v1/sign-in/code"
@@ -75,8 +75,8 @@ def _decoded(text: str) -> bytes:
 
 
 def _enable(browser: Web, name: str = "anna") -> tuple[bytes, tuple[str, ...]]:
-    """Switches the account's second factor on; returns its secret and recovery codes."""
-    own = Requester(name, admin=True)
+    """Switches the user's second factor on; returns its secret and recovery codes."""
+    own = Requester(name, "admin")
     setup = browser.site.app.actions["new_two-factor"](requester=own)
     assert isinstance(setup, TwoFactorSetup)
     secret = _decoded(setup.secret)

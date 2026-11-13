@@ -239,7 +239,7 @@ const command = (words: string) => `docker exec -it <container> ${props.start.pr
       </h1>
       <template v-if="start.mode === 'terminal'">
         <p>{{ t("web.django.setup.terminal") }}</p>
-        <pre class="command mb-0"><code>{{ command("new user <name> --admin") }}</code></pre>
+        <pre class="command mb-0"><code>{{ command("new user <name> --role admin") }}</code></pre>
         <template v-if="start.backups.length > 0">
           <p class="mt-3">
             {{ t("web.django.setup.terminal_restore") }}

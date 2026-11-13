@@ -6,6 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from app.kernel.errors import DomainError
+from app.kernel.requester import ADMIN
 from app.kernel.settings import Language
 
 # Django's rules for a user name: letters, digits and @ . + - _, at most 150 characters.
@@ -18,17 +19,22 @@ class AccountSummary:
 
     Attributes:
         name: The name it signs in with.
-        admin: Whether it is an administrator (`is_staff`).
+        role: Its one role (UI-04): `read`, `operate`, `admin` or an own role.
         two_factor: Whether its second factor is switched on (block `two-factor`).
         joined: When it was created.
         last_login: When it last signed in; `None` if never.
     """
 
     name: str
-    admin: bool
+    role: str
     two_factor: bool
     joined: datetime
     last_login: datetime | None
+
+    @property
+    def admin(self) -> bool:
+        """Whether it has the fixed role `admin`."""
+        return self.role == ADMIN
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,13 +56,13 @@ class AccountReport:
 
     Attributes:
         name: The account.
-        admin: Whether it is an administrator.
+        role: Its role.
         changed: Whether something was changed; `False` after `--dry-run`.
         signed_out: How many sessions of the account were ended.
     """
 
     name: str
-    admin: bool
+    role: str
     changed: bool
     signed_out: int = 0
 

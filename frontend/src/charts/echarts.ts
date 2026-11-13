@@ -14,6 +14,7 @@ import {
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 
+// Stryker disable next-line all: a list of modules to register, no logic; the browser tests draw every chart (QUA-11).
 use([
   AriaComponent,
   BarChart,

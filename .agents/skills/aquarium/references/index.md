@@ -336,7 +336,7 @@ Total: 293 rules in 24 files.
 | QUA-11 | Mutation testing |
 | QUA-12 | Property-based testing for parsers and adapters |
 | QUA-13 | Structural tests |
-| QUA-14 | Quality gates (fast / full) |
+| QUA-14 | Quality gates (fast / check / full / mutation) |
 | QUA-15 | Refactoring: behaviour-preserving, in small steps, separate commits |
 | QUA-16 | Unused code, dependencies, spelling and import rules |
 

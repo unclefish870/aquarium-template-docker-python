@@ -305,6 +305,6 @@ def _may_change(schedule: Schedule, requester: Requester) -> None:
 
 
 def _may_run(planned: Planned, requester: Requester) -> None:
-    """An account schedules only what it may run itself."""
-    if planned.admin_only and not requester.admin:
-        raise NotAllowedError("schedule_admin_command", command=planned.line)
+    """An account schedules only what its role lets it run itself (UI-04)."""
+    if not requester.may(planned.command):
+        raise NotAllowedError("command_not_granted", command=planned.line)

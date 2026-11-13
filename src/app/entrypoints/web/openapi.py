@@ -229,6 +229,7 @@ def _operation(command: Command, used: str, t: Translator) -> JsonSchema:
     operation["x-aquarium"] = {
         "command": command.name,
         "level": command.level.value,
+        "grant": command.grant.value,
         "changes_data": command.changes_data and full,
         "deletes_data": command.deletes_data and full,
         "confirm": command.confirm and full,
@@ -529,11 +530,25 @@ def _extra_schemas() -> dict[str, JsonSchema]:
                     "properties": {
                         "name": {"type": "string"},
                         "admin": {"type": "boolean"},
+                        "role": {"type": "string"},
+                        "commands": {
+                            "type": ["array", "null"],
+                            "items": {"type": "string"},
+                            "description": "the commands the role grants; null for every one",
+                        },
                         "theme": {"type": "string", "enum": [theme.value for theme in Theme]},
                         "language": {"type": "string", "enum": list(_LANGUAGES)},
                         "two_factor": {"type": ["boolean", "null"]},
                     },
-                    "required": ["name", "admin", "theme", "language", "two_factor"],
+                    "required": [
+                        "name",
+                        "admin",
+                        "role",
+                        "commands",
+                        "theme",
+                        "language",
+                        "two_factor",
+                    ],
                     "additionalProperties": False,
                 },
                 "program": {

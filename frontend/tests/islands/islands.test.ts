@@ -120,14 +120,14 @@ describe("the setup island", () => {
     expect(current()).toBe("One-time code");
     await fill(wrapper, { code: " abcd-efgh " });
     await send(wrapper, "Check the code");
-    expect(current()).toContain("Administrator account");
+    expect(current()).toContain("Administrator");
     expect(document.activeElement?.id).toMatch(/-username$/);
     await fill(wrapper, {
       username: "anna",
       password: "correct horse battery",
       repeat: "correct horse battery",
     });
-    await send(wrapper, "Create the account");
+    await send(wrapper, "Create the user");
     expect(sent).toEqual([
       { code: "abcd-efgh", username: "anna", password: "correct horse battery" },
     ]);
@@ -175,7 +175,7 @@ describe("the setup island", () => {
     expect(asked).toEqual([{ username: "anna", password: "abc" }]);
     expect(rules().text()).toContain("This password is too short.");
     expect(rules().text()).toContain("The two new passwords differ.");
-    await send(wrapper, "Create the account");
+    await send(wrapper, "Create the user");
     expect(wrapper.find('input[id$="-repeat"] + .invalid-feedback, .invalid-feedback').text()).toBe(
       "The two new passwords differ.",
     );
@@ -198,12 +198,12 @@ describe("the setup island", () => {
       job: null,
     });
     await fill(wrapper, { username: "anna", password: "password1", repeat: "password1" });
-    await send(wrapper, "Create the account");
+    await send(wrapper, "Create the user");
     expect(wrapper.find(".invalid-feedback").text()).toBe("This password is too common.");
   });
 
   it("opens the sign-in when another browser created the first account", async () => {
-    const done = refusal(409, "An account exists already; sign in with it.");
+    const done = refusal(409, "A user exists already; sign in as them.");
     server.use(
       http.post("/api/v1/setup/check", () =>
         HttpResponse.json({ schema_version: 1, problems: [] }),
@@ -219,7 +219,7 @@ describe("the setup island", () => {
       job: null,
     });
     await fill(wrapper, { username: "anna", password: "correct horse", repeat: "correct horse" });
-    await send(wrapper, "Create the account");
+    await send(wrapper, "Create the user");
     expect(opened).toEqual(["/login"]);
   });
 
@@ -234,7 +234,7 @@ describe("the setup island", () => {
     });
     const commands = wrapper.findAll("pre").map((one) => one.text());
     expect(commands).toEqual([
-      "docker exec -it <container> aquarium new user <name> --admin",
+      "docker exec -it <container> aquarium new user <name> --role admin",
       "docker exec -it <container> aquarium restore 2026-11-01_backup.tar.zst",
     ]);
     expect(wrapper.find("form").exists()).toBe(false);
@@ -486,7 +486,7 @@ describe("the signed-out island", () => {
 
   it.each([
     ["expired", "Your session has expired."],
-    ["removed", "Your account no longer exists."],
+    ["removed", "This user no longer exists."],
   ])("names the reason %s", async (reason, text) => {
     const { wrapper } = await mountIsland(SignedOutIsland, { reason, login: "/login", seconds: 5 });
     expect(wrapper.text()).toContain(text);

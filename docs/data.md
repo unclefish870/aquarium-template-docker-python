@@ -107,7 +107,7 @@ eight digits, such as the unfinished download of a browser.
 
 | File | Content | Access |
 | --- | --- | --- |
-| `/config/core.sqlite` | the core database, the frame every program has: accounts and sessions, settings, jobs, schedules, events, the audit log, the API call counts, and the catalog and texts mirrored from the files at start | read and write |
+| `/config/core.sqlite` | the core database, the frame every program has: users and sessions, settings, jobs, schedules, events, the audit log, the API call counts, and the catalog and texts mirrored from the files at start | read and write |
 | `/config/program.sqlite` | the program database: the data of the program's own modules, such as parameters, lists, rules and states | read and write |
 | `/app/reference/reference.sqlite` | data shipped with the program, for example mappings and master data | read only |
 
@@ -122,7 +122,7 @@ for pending migrations.
 
 | Table | Database | Content | Kept |
 | --- | --- | --- | --- |
-| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, account, way and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change; waiting, running and the newest always | |
+| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change; waiting, running and the newest always | |
 | `job_attempt` | core | an attempt of a job that failed with exit code 4 and was tried again, with its error and error ID | with its job | |
 | `job_item` | core | an item of a job with its state and, if it failed, its error | with its job | |
 | `job_output` | core | what a job's process wrote to stdout and stderr, line by line with its stream; a job keeps its newest 10 000 lines and counts the older ones in `job.output_dropped` | `jobs.output_keep_days` (14) days after the job ended, then `job.output_removed` says so; with its job at the latest | |
@@ -133,16 +133,16 @@ for pending migrations.
 | `text` | core | the texts of every language, mirrored from `config/frontend/i18n/` at start | one row per text and language | |
 | `event` | core | warnings, errors and job events of every process, for the status page | `log.events_keep_days` (30) days | |
 | `audit` | core | who changed what, when, through which way and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days | |
-| `api_call` | core | how often each account called an expensive API command in the current minute | the current minute | |
-| `setting` | core | the values users stored for the settings of `config/settings/settings.xml`: scope, subject (a role or an account), key and value; only those that differ from what applies anyway | until changed back with `set --reset`; an account's values go with the account | |
+| `api_call` | core | how often each user called an expensive API command in the current minute | the current minute | |
+| `setting` | core | the values users stored for the settings of `config/settings/settings.xml`: scope, subject (a role or a user), key and value; only those that differ from what applies anyway | until changed back with `set --reset`; a user's values go with the user | |
 | `version` | core | one counter per kind of what the processes keep in memory, `settings`, `accounts` and `sessions`; every change raises its counter in the same transaction, and a process reads anew when it moved; a restore makes them jump | one row per kind | |
 | `activity` | core | the program's last day, one row per minute: memory in use and its limit, memory pressure, the stage of the emergency mode, jobs running and waiting, requests; the status page draws it (UI-13) | 24 hours; each minute removes the older rows | |
 | `metric` | core | the counters of `/metrics`: requests per URL pattern, method and status, the waits for SQLite's write lock and the Core Web Vitals the browsers reported, summed over every process (LOG-13) | one row per series; only its counts grow | |
-| `web_account` | core | an account: name, password hash (scrypt), role (`is_staff`), when it joined and last signed in (UI-04) | until `del user` | |
+| `web_account` | core | a user: name, password hash (scrypt), its one role (a group of Django: `read`, `operate`, `admin` or an own role, whose commands are permissions of Django; `is_staff` follows `admin`), when it joined and last signed in (UI-04) | until `del user` | |
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
-| `web_twofactor` | core | an account's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its account | <!-- aquarium:block two-factor --> |
+| `web_twofactor` | core | a user's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its user | <!-- aquarium:block two-factor --> |
 | `undo_change` | core | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | |
-| `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the account that made it (its name only, no relation into the core database) and when | until `del exclusion` | <!-- aquarium:block example --> |
+| `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the user who made it (its name only, no relation into the core database) and when | until `del exclusion` | <!-- aquarium:block example --> |
 | `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | |
 
 ## Django and the tables
@@ -198,7 +198,7 @@ version. Removing a building block removes its app with its migrations.
 ## Caches
 
 Three caches stand in front of the database, each holding copies only (DAT-18). Each process keeps what every request
-reads, the settings, the accounts and their roles, in its own memory, under the version of the table `version` it read
+reads, the settings, the users and their roles, in its own memory, under the version of the table `version` it read
 them at; every change raises that version, so that every process reads anew. The processes of one container share a
 SQLite file in `/tmp` for the sessions and the counts of the API calls; it lives in memory and starts empty with the
 container, and the sessions stay in the database. `/config/cache` keeps results that are expensive to compute, such as
@@ -210,7 +210,7 @@ Every list exports as CSV: `export <object>` writes every row of `dir <object>`,
 and other tools. The columns are the fields of `--json`, a nested object's as `<field>.<inner>`; an empty cell is no
 value. English separates with commas and writes a decimal point, German with semicolons and a decimal comma, both UTF-8
 with a byte order mark; a cell a spreadsheet would read as a formula starts with `'`. The export runs as a job and its
-file waits in `/config/outbox/downloads/` for the account that exported it: the web interface downloads it, the CLI
+file waits in `/config/outbox/downloads/` for the user who exported it: the web interface downloads it, the CLI
 writes it to standard output (`export job > jobs.csv`). It is removed once sent whole, otherwise five minutes after it
 was written or a download last began. An export is for people; a backup is the complete state for restoring.
 

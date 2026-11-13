@@ -1,4 +1,4 @@
-// Cues for a job's end (block feedback): the chosen ones sound and speak when one of the account's jobs ended, none
+// Cues for a job's end (block feedback): the chosen ones sound and speak when one of the user's jobs ended, none
 // without a choice; the outputs do nothing in a browser without them, and a notification shows only when allowed.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
@@ -65,7 +65,7 @@ function speech() {
 }
 
 describe("the cues of a job that ended", () => {
-  it("are said when the account chose so", async () => {
+  it("are said when the user chose so", async () => {
     const speak = speech();
     chosen({ "ui.speech": true, "ui.sounds": false, "ui.notifications": false });
     const change = jobs([job({ id: 1, state: "running", task: "scan" })]);

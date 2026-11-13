@@ -8,6 +8,7 @@ which is why the imports are searched first.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -23,13 +24,17 @@ FRONTEND_BLOCKS = sorted(
     if block.get("npm") or any(glob.startswith("frontend/") for glob in block.get("files", []))
 )
 SOURCES = ("*.ts", "*.vue")
+# The cores of one copy's Vitest: four copies run at a time (`heavy`, scripts/gates), and Vitest
+# alone takes every core, which put four times as many tests on the machine as it has cores, each
+# near its time limit.
+_SHARE = max(1, (os.cpu_count() or 4) // 4)
 
 pytestmark = [
     pytest.mark.skipif(
         shutil.which("npx") is None or not (ROOT / "frontend" / "node_modules").is_dir(),
         reason="needs Node.js and the installed npm packages of the dev container",
     ),
-    pytest.mark.serial,  # builds the interface, on every core and into the folder other tests read
+    pytest.mark.heavy,  # builds a copy of the interface in its own folder, on every core
 ]
 
 
@@ -64,7 +69,7 @@ def test_a_frontend_without_the_block_builds(tmp_path: Path, block: str) -> None
     (frontend / "node_modules").symlink_to(ROOT / "frontend" / "node_modules")
     _npx(frontend, "vue-tsc", "--noEmit")
     _npx(frontend, "eslint", "--max-warnings", "0", ".")
-    _npx(frontend, "vitest", "run")
+    _npx(frontend, "vitest", "run", f"--maxWorkers={_SHARE}")
     _npx(frontend, "vite", "build")
     built = root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue"
     page = (built / "index.html").read_text(encoding="utf-8")

@@ -208,7 +208,7 @@ def test_the_api_tells_why_a_browser_is_signed_out(web: WebFactory) -> None:
         one.sign_in("ben")
     expired.client.session.delete()  # as when it ran out: gone from the database and the cache
     assert reason(expired) == "expired"
-    anna = Requester("anna", admin=True)
+    anna = Requester("anna", "admin")
     browser.site.call(
         AccountReport, "edit_password", "another long phrase", "ben", requester=anna, confirmed=True
     )
@@ -515,7 +515,7 @@ def test_the_first_account_needs_the_code_from_the_log(
     assert browser.client.get("/setup")["Location"] == "/login"
     account = account_model().objects.get()
     assert (account.username, account.is_staff, account.is_superuser) == ("anna", True, True)
-    assert logged(events, Event.ACCOUNT_CREATED) == {"user": "anna", "staff": True}
+    assert logged(events, Event.ACCOUNT_CREATED) == {"user": "anna", "role": "admin"}
 
 
 def test_the_setup_checks_the_code_first(web: WebFactory) -> None:
@@ -583,7 +583,7 @@ def test_an_administrator_without_superuser_manages_the_accounts(
 ) -> None:
     browser = web()
     account_model().objects.create_user("cara", password=PASSWORD, is_staff=True)
-    cara = Requester("cara", admin=True)
+    cara = Requester("cara", "admin")
     report = browser.site.call(
         AccountReport,
         "edit_password",
@@ -599,7 +599,7 @@ def test_an_administrator_without_superuser_manages_the_accounts(
 def test_an_account_command_needs_a_fresh_confirmation(web: WebFactory) -> None:
     """SEC-09: in the web interface the account confirms its own password first."""
     browser = web()
-    anna = Requester("anna", admin=True)
+    anna = Requester("anna", "admin")
     with pytest.raises(NotAllowedError) as refused:
         browser.site.call(AccountReport, "edit_password", "another long phrase", requester=anna)
     assert refused.value.message_key == "reauthentication_needed"
@@ -655,7 +655,7 @@ def test_the_setups_account_comes_from_the_catalog_into_the_audit_log(web: WebFa
     assert browser.call("/api/v1/setup", form).json()["next"] == "/app/"
     with closing(sqlite3.connect(browser.site.app.paths.core_db)) as connection:
         rows = connection.execute("SELECT actor, way, command, arguments FROM audit").fetchall()
-    arguments = '{"admin": true, "first": true, "name": "anna", "password": "***"}'
+    arguments = '{"first": true, "name": "anna", "password": "***", "role": "admin"}'
     assert rows == [("(setup)", "web", "new_user", arguments)]
 
 
@@ -974,6 +974,8 @@ def test_the_session_tells_the_app_who_is_signed_in(web: WebFactory) -> None:
         "account": {
             "name": "anna",
             "admin": True,
+            "role": "admin",
+            "commands": None,  # every one
             "theme": "system",
             "language": "en",
             "two_factor": False,
@@ -995,3 +997,15 @@ def test_a_made_up_method_counts_as_other_in_the_metrics(web: WebFactory) -> Non
     requests = [labels for name, labels in taken if name == "request"]
     methods = {re.findall(r'method="([^"]*)"', labels)[0] for labels in requests}
     assert methods == {"other", "GET"}
+
+
+def test_the_migrations_hold_every_change_of_the_models(paths: AppPaths) -> None:
+    """DAT-04: a model changed without its migration would fail only on the user's machine."""
+    app = Bootstrap(paths, {}).start(StartOptions(None, None, check_volume=False))
+    DjangoInterface().ready(app)
+    from django.core.management import call_command  # noqa: PLC0415 - Django is set up now
+
+    try:
+        call_command("makemigrations", "--check", "--dry-run", verbosity=0)
+    except SystemExit as missing:  # Django exits with 1 when a migration is missing
+        pytest.fail(f"a migration is missing (exit {missing.code}): run makemigrations")

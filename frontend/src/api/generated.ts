@@ -34,7 +34,7 @@ export type AccountList = {
   schema_version: number;
   accounts: {
     name: string;
-    admin: boolean;
+    role: string;
     two_factor: boolean;
     joined: string;
     last_login: string | null;
@@ -45,7 +45,7 @@ export type AccountList = {
 export type AccountReport = {
   schema_version: number;
   name: string;
-  admin: boolean;
+  role: string;
   changed: boolean;
   signed_out: number;
 };
@@ -464,6 +464,26 @@ export type RestoreState = {
   error: string | null;
 };
 
+export type RoleList = {
+  schema_version: number;
+  roles: {
+    name: string;
+    fixed: boolean;
+    commands: string[];
+    accounts: number;
+  }[];
+  next: string | null;
+};
+
+export type RoleReport = {
+  schema_version: number;
+  name: string;
+  fixed: boolean;
+  commands: string[];
+  accounts: number;
+  changed: boolean;
+};
+
 export type ScheduleList = {
   schema_version: number;
   schedules: {
@@ -560,6 +580,8 @@ export type Session = {
   account: {
     name: string;
     admin: boolean;
+    role: string;
+    commands: string[] | null;
     theme: "light" | "dark" | "system";
     language: "en" | "de";
     two_factor: boolean | null;
@@ -846,6 +868,13 @@ export const delExclusionInput = z.object({
 });
 export type DelExclusionInput = z.infer<typeof delExclusionInput>;
 
+export const delRoleInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type DelRoleInput = z.infer<typeof delRoleInput>;
+
 export const delScheduleInput = z.object({
   name: z.string(),
   dry_run: z.boolean().optional(),
@@ -922,6 +951,12 @@ export const dirMetricInput = z.object({
 });
 export type DirMetricInput = z.infer<typeof dirMetricInput>;
 
+export const dirRoleInput = z.object({
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirRoleInput = z.infer<typeof dirRoleInput>;
+
 export const dirScheduleInput = z.object({
   limit: z.number().int().min(0).max(1000).optional(),
   after: z.string().optional(),
@@ -941,6 +976,14 @@ export const editPasswordInput = z.object({
 });
 export type EditPasswordInput = z.infer<typeof editPasswordInput>;
 
+export const editRoleInput = z.object({
+  name: z.string(),
+  allow: z.string().optional(),
+  deny: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type EditRoleInput = z.infer<typeof editRoleInput>;
+
 export const editScheduleInput = z.object({
   name: z.string(),
   when: z.string().optional(),
@@ -956,6 +999,13 @@ export const editTwoFactorInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type EditTwoFactorInput = z.infer<typeof editTwoFactorInput>;
+
+export const editUserInput = z.object({
+  name: z.string(),
+  role: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type EditUserInput = z.infer<typeof editUserInput>;
 
 export const errorsInput = z.object({
   errors: z.array(z.object({ kind: z.enum(["vue", "error", "rejection"]), message: z.string(), stack: z.string(), page: z.string() }).strict()).max(5),
@@ -1022,6 +1072,11 @@ export const exportPreferenceInput = z.object({
 });
 export type ExportPreferenceInput = z.infer<typeof exportPreferenceInput>;
 
+export const exportRoleInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type ExportRoleInput = z.infer<typeof exportRoleInput>;
+
 export const exportScheduleInput = z.object({
   dry_run: z.boolean().optional(),
 });
@@ -1078,6 +1133,14 @@ export const newExclusionInput = z.object({
 });
 export type NewExclusionInput = z.infer<typeof newExclusionInput>;
 
+export const newRoleInput = z.object({
+  name: z.string(),
+  like: z.string().optional(),
+  allow: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type NewRoleInput = z.infer<typeof newRoleInput>;
+
 export const newScheduleInput = z.object({
   name: z.string(),
   when: z.string(),
@@ -1096,10 +1159,17 @@ export type NewTwoFactorInput = z.infer<typeof newTwoFactorInput>;
 export const newUserInput = z.object({
   name: z.string(),
   password: z.string().min(1),
-  admin: z.boolean().optional(),
+  role: z.string().optional(),
   dry_run: z.boolean().optional(),
 });
 export type NewUserInput = z.infer<typeof newUserInput>;
+
+export const renRoleInput = z.object({
+  name: z.string(),
+  new_name: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type RenRoleInput = z.infer<typeof renRoleInput>;
 
 export const restoreInput = z.object({
   name: z.string().optional(),
@@ -1230,6 +1300,11 @@ export const typeJobInput = z.object({
 });
 export type TypeJobInput = z.infer<typeof typeJobInput>;
 
+export const typeRoleInput = z.object({
+  name: z.string(),
+});
+export type TypeRoleInput = z.infer<typeof typeRoleInput>;
+
 export const undoJobInput = z.object({
   job: z.number().int().min(0),
   dry_run: z.boolean().optional(),
@@ -1296,6 +1371,14 @@ export function delExclusion(
   return api.call("DELETE", "/api/v1/del/exclusion", input, options);
 }
 
+/** delete an own role (`del role`) */
+export function delRole(
+  input: DelRoleInput,
+  options?: CallOptions,
+): Promise<RoleReport> {
+  return api.call("DELETE", "/api/v1/del/role", input, options);
+}
+
 /** delete a schedule (`del schedule`) */
 export function delSchedule(
   input: DelScheduleInput,
@@ -1312,7 +1395,7 @@ export function delTwoFactor(
   return api.call("DELETE", "/api/v1/del/two-factor", input, options);
 }
 
-/** delete an account (`del user`) */
+/** delete a user (`del user`) */
 export function delUser(
   input: DelUserInput,
   options?: CallOptions,
@@ -1376,6 +1459,14 @@ export function dirMetric(
   return api.call("GET", "/api/v1/dir/metric", input, options);
 }
 
+/** list the roles (`dir role`) */
+export function dirRole(
+  input: DirRoleInput = {},
+  options?: CallOptions,
+): Promise<RoleList> {
+  return api.call("GET", "/api/v1/dir/role", input, options);
+}
+
 /** list the schedules (`dir schedule`) */
 export function dirSchedule(
   input: DirScheduleInput = {},
@@ -1384,7 +1475,7 @@ export function dirSchedule(
   return api.call("GET", "/api/v1/dir/schedule", input, options);
 }
 
-/** list the accounts (`dir user`) */
+/** list the users (`dir user`) */
 export function dirUser(
   input: DirUserInput = {},
   options?: CallOptions,
@@ -1398,6 +1489,14 @@ export function editPassword(
   options?: CallOptions,
 ): Promise<AccountReport> {
   return api.call("POST", "/api/v1/edit/password", input, options);
+}
+
+/** change what an own role grants (`edit role`) */
+export function editRole(
+  input: EditRoleInput,
+  options?: CallOptions,
+): Promise<RoleReport> {
+  return api.call("POST", "/api/v1/edit/role", input, options);
 }
 
 /** change a schedule (`edit schedule`) */
@@ -1414,6 +1513,14 @@ export function editTwoFactor(
   options?: CallOptions,
 ): Promise<TwoFactorReport> {
   return api.call("POST", "/api/v1/edit/two-factor", input, options);
+}
+
+/** give a user another role (`edit user`) */
+export function editUser(
+  input: EditUserInput,
+  options?: CallOptions,
+): Promise<AccountReport> {
+  return api.call("POST", "/api/v1/edit/user", input, options);
 }
 
 /** report errors of the interface (`errors`) */
@@ -1488,12 +1595,20 @@ export function exportMetric(
   return api.call("POST", "/api/v1/export/metric", input, options);
 }
 
-/** export the preferences of an account (`export preference`) */
+/** export the preferences of a user (`export preference`) */
 export function exportPreference(
   input: ExportPreferenceInput = {},
   options?: CallOptions,
 ): Promise<PreferencesExport> {
   return api.call("POST", "/api/v1/export/preference", input, options);
+}
+
+/** export the roles as CSV (`export role`) */
+export function exportRole(
+  input: ExportRoleInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/role", input, options);
 }
 
 /** export the schedules as CSV (`export schedule`) */
@@ -1512,7 +1627,7 @@ export function exportSetting(
   return api.call("POST", "/api/v1/export/setting", input, options);
 }
 
-/** export the accounts as CSV (`export user`) */
+/** export the users as CSV (`export user`) */
 export function exportUser(
   input: ExportUserInput = {},
   options?: CallOptions,
@@ -1575,6 +1690,14 @@ export function newExclusion(
   return api.call("POST", "/api/v1/new/exclusion", input, options);
 }
 
+/** create an own role (`new role`) */
+export function newRole(
+  input: NewRoleInput,
+  options?: CallOptions,
+): Promise<RoleReport> {
+  return api.call("POST", "/api/v1/new/role", input, options);
+}
+
 /** run a command at set times (`new schedule`) */
 export function newSchedule(
   input: NewScheduleInput,
@@ -1591,12 +1714,20 @@ export function newTwoFactor(
   return api.call("POST", "/api/v1/new/two-factor", input, options);
 }
 
-/** create an account (`new user`) */
+/** create a user (`new user`) */
 export function newUser(
   input: NewUserInput,
   options?: CallOptions,
 ): Promise<AccountReport> {
   return api.call("POST", "/api/v1/new/user", input, options);
+}
+
+/** rename an own role (`ren role`) */
+export function renRole(
+  input: RenRoleInput,
+  options?: CallOptions,
+): Promise<RoleReport> {
+  return api.call("POST", "/api/v1/ren/role", input, options);
 }
 
 /** restore a backup (`restore`) */
@@ -1781,6 +1912,14 @@ export function typeJob(
   return api.call("GET", "/api/v1/type/job", input, options);
 }
 
+/** show a role (`type role`) */
+export function typeRole(
+  input: TypeRoleInput,
+  options?: CallOptions,
+): Promise<RoleReport> {
+  return api.call("GET", "/api/v1/type/role", input, options);
+}
+
 /** undo the changes of a job (`undo job`) */
 export function undoJob(
   input: UndoJobInput,
@@ -1840,6 +1979,8 @@ export const keys = {
     ["api", "dir_job", input] as const,
   dirMetric: (input: DirMetricInput = {}) =>
     ["api", "dir_metric", input] as const,
+  dirRole: (input: DirRoleInput = {}) =>
+    ["api", "dir_role", input] as const,
   dirSchedule: (input: DirScheduleInput = {}) =>
     ["api", "dir_schedule", input] as const,
   dirUser: (input: DirUserInput = {}) =>
@@ -1865,6 +2006,8 @@ export const keys = {
     ["api", "type_file", input] as const,
   typeJob: (input: TypeJobInput) =>
     ["api", "type_job", input] as const,
+  typeRole: (input: TypeRoleInput) =>
+    ["api", "type_role", input] as const,
   uploadInfo: (input: UploadInfoInput) =>
     ["api", "upload_info", input] as const,
   workbench: () => ["api", "workbench"] as const,
@@ -1876,6 +2019,8 @@ export interface CommandInfo {
   /** The command's name, as the CLI writes it. */
   command: string;
   level: "read" | "operate" | "admin";
+  /** Who may run it (UI-04): its role, every account for itself, or `admin`. */
+  grant: "role" | "own" | "manage";
   /** Changing or deleting: the interface shows the dry run first (UI-07). */
   confirm: boolean;
   /** Runs only after a fresh confirmation of the own password (SEC-09). */
@@ -1894,6 +2039,7 @@ export const commands = {
   backup: {
     command: "backup",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -1904,8 +2050,20 @@ export const commands = {
   delExclusion: {
     command: "del exclusion",
     level: "operate",
+    grant: "role",
     confirm: true,
     reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
+  delRole: {
+    command: "del role",
+    level: "admin",
+    grant: "manage",
+    confirm: true,
+    reauthenticate: true,
     versioned: false,
     queued: false,
     schedulable: false,
@@ -1914,6 +2072,7 @@ export const commands = {
   delSchedule: {
     command: "del schedule",
     level: "operate",
+    grant: "role",
     confirm: true,
     reauthenticate: false,
     versioned: true,
@@ -1924,6 +2083,7 @@ export const commands = {
   delTwoFactor: {
     command: "del two-factor",
     level: "read",
+    grant: "own",
     confirm: true,
     reauthenticate: true,
     versioned: false,
@@ -1934,6 +2094,7 @@ export const commands = {
   delUser: {
     command: "del user",
     level: "admin",
+    grant: "manage",
     confirm: true,
     reauthenticate: true,
     versioned: false,
@@ -1944,6 +2105,7 @@ export const commands = {
   dirAudit: {
     command: "dir audit",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -1954,6 +2116,7 @@ export const commands = {
   dirBackup: {
     command: "dir backup",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -1964,6 +2127,7 @@ export const commands = {
   dirChecksumRun: {
     command: "dir checksum-run",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -1974,6 +2138,7 @@ export const commands = {
   dirExclusion: {
     command: "dir exclusion",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -1984,6 +2149,7 @@ export const commands = {
   dirFile: {
     command: "dir file",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -1994,6 +2160,7 @@ export const commands = {
   dirJob: {
     command: "dir job",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2004,6 +2171,7 @@ export const commands = {
   dirMetric: {
     command: "dir metric",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2011,9 +2179,21 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--name", choices: ["request", "sqlite_wait", "web_vital"] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
+  dirRole: {
+    command: "dir role",
+    level: "admin",
+    grant: "manage",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
   dirSchedule: {
     command: "dir schedule",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2024,6 +2204,7 @@ export const commands = {
   dirUser: {
     command: "dir user",
     level: "admin",
+    grant: "manage",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2034,6 +2215,7 @@ export const commands = {
   editPassword: {
     command: "edit password",
     level: "read",
+    grant: "own",
     confirm: false,
     reauthenticate: true,
     versioned: false,
@@ -2041,9 +2223,21 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  editRole: {
+    command: "edit role",
+    level: "admin",
+    grant: "manage",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--allow", choices: [] }, { name: "--deny", choices: [] }],
+  },
   editSchedule: {
     command: "edit schedule",
     level: "operate",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: true,
@@ -2054,6 +2248,7 @@ export const commands = {
   editTwoFactor: {
     command: "edit two-factor",
     level: "read",
+    grant: "own",
     confirm: false,
     reauthenticate: true,
     versioned: false,
@@ -2061,9 +2256,21 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--code", choices: [] }],
   },
+  editUser: {
+    command: "edit user",
+    level: "admin",
+    grant: "manage",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--role", choices: [] }],
+  },
   exportAudit: {
     command: "export audit",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2074,6 +2281,7 @@ export const commands = {
   exportBackup: {
     command: "export backup",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2084,6 +2292,7 @@ export const commands = {
   exportChecksumRun: {
     command: "export checksum-run",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2094,6 +2303,7 @@ export const commands = {
   exportExclusion: {
     command: "export exclusion",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2104,6 +2314,7 @@ export const commands = {
   exportFile: {
     command: "export file",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2114,6 +2325,7 @@ export const commands = {
   exportJob: {
     command: "export job",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2124,6 +2336,7 @@ export const commands = {
   exportMetric: {
     command: "export metric",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2134,6 +2347,7 @@ export const commands = {
   exportPreference: {
     command: "export preference",
     level: "read",
+    grant: "own",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2141,9 +2355,21 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--user", choices: [] }],
   },
+  exportRole: {
+    command: "export role",
+    level: "admin",
+    grant: "manage",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
   exportSchedule: {
     command: "export schedule",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2154,6 +2380,7 @@ export const commands = {
   exportSetting: {
     command: "export setting",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2164,6 +2391,7 @@ export const commands = {
   exportUser: {
     command: "export user",
     level: "admin",
+    grant: "manage",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2174,6 +2402,7 @@ export const commands = {
   health: {
     command: "health",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2184,6 +2413,7 @@ export const commands = {
   importPreference: {
     command: "import preference",
     level: "read",
+    grant: "own",
     confirm: true,
     reauthenticate: false,
     versioned: false,
@@ -2194,6 +2424,7 @@ export const commands = {
   importSetting: {
     command: "import setting",
     level: "admin",
+    grant: "role",
     confirm: true,
     reauthenticate: false,
     versioned: false,
@@ -2204,6 +2435,7 @@ export const commands = {
   migrateExternal: {
     command: "migrate external",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2214,6 +2446,7 @@ export const commands = {
   newExclusion: {
     command: "new exclusion",
     level: "operate",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2221,9 +2454,21 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  newRole: {
+    command: "new role",
+    level: "admin",
+    grant: "manage",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--like", choices: [] }, { name: "--allow", choices: [] }],
+  },
   newSchedule: {
     command: "new schedule",
     level: "operate",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2234,6 +2479,7 @@ export const commands = {
   newTwoFactor: {
     command: "new two-factor",
     level: "read",
+    grant: "own",
     confirm: false,
     reauthenticate: true,
     versioned: false,
@@ -2244,16 +2490,29 @@ export const commands = {
   newUser: {
     command: "new user",
     level: "admin",
+    grant: "manage",
     confirm: false,
     reauthenticate: true,
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--admin", choices: [] }],
+    options: [{ name: "--role", choices: [] }],
+  },
+  renRole: {
+    command: "ren role",
+    level: "admin",
+    grant: "manage",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
   },
   restore: {
     command: "restore",
     level: "admin",
+    grant: "role",
     confirm: true,
     reauthenticate: false,
     versioned: false,
@@ -2264,6 +2523,7 @@ export const commands = {
   resumeJob: {
     command: "resume job",
     level: "operate",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2274,6 +2534,7 @@ export const commands = {
   retryJob: {
     command: "retry job",
     level: "operate",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2284,6 +2545,7 @@ export const commands = {
   runChecksum: {
     command: "run checksum",
     level: "operate",
+    grant: "role",
     confirm: true,
     reauthenticate: false,
     versioned: false,
@@ -2294,6 +2556,7 @@ export const commands = {
   runSchedule: {
     command: "run schedule",
     level: "operate",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2304,6 +2567,7 @@ export const commands = {
   setRead: {
     command: "set",
     level: "read",
+    grant: "own",
     confirm: false,
     reauthenticate: false,
     versioned: true,
@@ -2314,6 +2578,7 @@ export const commands = {
   set: {
     command: "set",
     level: "read",
+    grant: "own",
     confirm: false,
     reauthenticate: false,
     versioned: true,
@@ -2324,6 +2589,7 @@ export const commands = {
   status: {
     command: "status",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2334,6 +2600,7 @@ export const commands = {
   stopJob: {
     command: "stop job",
     level: "operate",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2344,6 +2611,7 @@ export const commands = {
   typeFile: {
     command: "type file",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2354,6 +2622,7 @@ export const commands = {
   typeJob: {
     command: "type job",
     level: "read",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,
@@ -2361,9 +2630,21 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--output", choices: [] }],
   },
+  typeRole: {
+    command: "type role",
+    level: "admin",
+    grant: "manage",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
   undoJob: {
     command: "undo job",
     level: "operate",
+    grant: "role",
     confirm: true,
     reauthenticate: false,
     versioned: false,
@@ -2374,6 +2655,7 @@ export const commands = {
   verify: {
     command: "verify",
     level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,

@@ -32,14 +32,14 @@ describe("the app", () => {
     answer(); // the call ends within its test (tests/setup.ts)
   });
 
-  it("shows the account, the program and the administrator's navigation", async () => {
+  it("shows the user, the program and the administrator's navigation", async () => {
     const { wrapper } = await mountApp("/");
     expect(wrapper.find(".navbar-brand").text()).toBe("aquarium");
     expect(wrapper.text()).toContain("Signed in as ada");
     expect(wrapper.find("h1").text()).toBe("Status");
     expect(wrapper.text()).toContain("Version 1.2.3");
     const links = wrapper.findAll(".navbar-nav a").map((link) => link.text());
-    // The last two are the account's menu; the workbench only in a build of the dev container, where the tests run.
+    // The last two are the user's menu; the workbench only in a build of the dev container, where the tests run.
     expect(links).toEqual([
       "Status",
       "Jobs",
@@ -47,7 +47,7 @@ describe("the app", () => {
       "Backups",
       "Administration",
       ...(__WORKBENCH__ ? ["Workbench"] : []),
-      "My account",
+      "My profile",
       "About",
     ]);
   });
@@ -69,7 +69,7 @@ describe("the app", () => {
       "Jobs",
       "Schedules",
       ...(__WORKBENCH__ ? ["Workbench"] : []),
-      "My account",
+      "My profile",
       "About",
     ]);
     expect(wrapper.text()).not.toContain("Events by level");

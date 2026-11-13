@@ -1,4 +1,4 @@
-// The administration (UI-05, LOG-13, LOG-14, SEC-09): its tiles, the accounts with their commands through the API
+// The administration (UI-05, LOG-13, LOG-14, SEC-09): its tiles, the users with their commands through the API
 // as the CLI would call them, the audit log with its filters and changes, the metrics with the web vitals.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
@@ -44,29 +44,45 @@ describe("the administration", () => {
   it("leads with a tile to each of its views", async () => {
     const { wrapper } = await mountApp("/admin");
     const tiles = wrapper.findAll("a.card").map((tile) => tile.attributes("href"));
-    const expected = ["users", "audit", "events", "metrics", "settings"];
+    const expected = ["users", "roles", "audit", "events", "metrics", "settings"];
     expected.push("api"); // aquarium:block api-docs
     expect(tiles).toEqual(expected.map((name) => `/app/admin/${name}`));
   });
 
-  it("is for administrators only", async () => {
+  it("opens to an account only the views its role grants", async () => {
     server.use(answers.session(MEMBER));
-    for (const path of ["/admin", "/admin/users", "/admin/audit", "/admin/metrics"]) {
+    for (const path of ["/admin/users", "/admin/roles", "/admin/audit", "/admin/metrics"]) {
       const { router } = await mountApp(path);
       expect(router.currentRoute.value.name).toBe("status");
       unmountAll();
     }
+    const empty = await mountApp("/admin");
+    expect(empty.wrapper.findAll("a.card")).toHaveLength(0);
+    unmountAll();
+    const auditor = { ...MEMBER.account, role: "auditor", commands: ["dir_audit"] };
+    server.use(answers.session({ ...MEMBER, account: auditor }));
+    const own = await mountApp("/admin");
+    const tiles = own.wrapper.findAll("a.card").map((tile) => tile.attributes("href"));
+    expect(tiles).toEqual(["/app/admin/audit"]);
+    unmountAll();
+    server.use(
+      http.get("/api/v1/dir/audit", () =>
+        HttpResponse.json({ schema_version: 1, entries: [], next: null }),
+      ),
+    );
+    const { router } = await mountApp("/admin/audit");
+    expect(router.currentRoute.value.name).toBe("audit");
   });
 });
 
-describe("the accounts", () => {
+describe("the users", () => {
   const listed: AccountList = {
     ...ACCOUNTS,
     accounts: [
       ...ACCOUNTS.accounts,
       {
         name: "cara",
-        admin: false,
+        role: "auditor",
         two_factor: true,
         joined: "2026-10-03T10:00:00+00:00",
         last_login: null,
@@ -76,7 +92,7 @@ describe("the accounts", () => {
   const report = (name: string) => ({
     schema_version: 1,
     name,
-    admin: false,
+    role: "operate",
     changed: true,
     signed_out: 0,
   });
@@ -87,7 +103,9 @@ describe("the accounts", () => {
     const rows = wrapper.findAll("tbody tr").map((row) => row.text());
     expect(rows[0]).toContain("ada");
     expect(rows[0]).toContain("(you)");
-    expect(rows[0]).toContain("administrator");
+    expect(rows[0]).toContain("admin");
+    expect(rows[1]).toContain("operate");
+    expect(rows[2]).toContain("auditor");
     expect(rows[2]).toContain("two-factor");
     expect(rows[2]).toContain("never");
   });
@@ -102,7 +120,7 @@ describe("the accounts", () => {
       }),
     );
     const { wrapper } = await mountApp("/admin/users");
-    await button(wrapper, "New account")?.trigger("click");
+    await button(wrapper, "New user")?.trigger("click");
     await wrapper.find("form.card").trigger("submit");
     expect(wrapper.findAll(".invalid-feedback").map((f) => f.text())).toContain(
       "Please fill this in.",
@@ -111,15 +129,15 @@ describe("the accounts", () => {
     await fields[0]?.setValue("dora");
     await fields[1]?.setValue("a long passphrase");
     await fields[2]?.setValue("a long passphrase");
-    await wrapper.find("form.card input[type=checkbox]").setValue(true);
+    await wrapper.find("form.card select").setValue("admin");
     await wrapper.find("form.card").trigger("submit");
     await flushPromises();
-    await confirmWith("Create the account");
+    await confirmWith("Create the user");
     await vi.waitFor(() => expect(made).toHaveLength(1));
     expect(passwords).toEqual(["mine"]);
-    expect(made).toEqual([{ name: "dora", password: "a long passphrase", admin: true }]);
+    expect(made).toEqual([{ name: "dora", password: "a long passphrase", role: "admin" }]);
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("The account dora was created."),
+      expect(document.body.textContent).toContain("The user dora was created."),
     );
   });
 
@@ -153,7 +171,7 @@ describe("the accounts", () => {
       .find((b) => b.text() === "Delete")
       ?.trigger("click");
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain("The account ben would be deleted."),
+      expect(document.body.textContent).toContain("The user ben would be deleted."),
     );
     await confirmWith("Delete");
     await vi.waitFor(() => expect(calls).toHaveLength(2));
@@ -188,6 +206,138 @@ describe("the accounts", () => {
     expect(calls.at(-1)).toBe("?user=cara&confirm=true");
   });
   // aquarium:end block two-factor
+});
+
+describe("the roles", () => {
+  /** Records the bodies of the calls of one changing command. */
+  function recording(path: string, answer: object): Record<string, unknown>[] {
+    const sent: Record<string, unknown>[] = [];
+    server.use(
+      http.post(path, async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ schema_version: 1, changed: true, ...answer });
+      }),
+    );
+    return sent;
+  }
+
+  it("are listed, the fixed ones first, with what they grant and their accounts", async () => {
+    const { wrapper } = await mountApp("/admin/roles");
+    const rows = wrapper.findAll("tbody tr").map((row) => row.text());
+    expect(rows.map((row) => row.split(" ")[0])).toEqual(["read", "operate", "admin", "auditor"]);
+    expect(rows[0]).toContain("fixed");
+    expect(rows[2]).toContain("every command");
+    expect(rows[3]).toContain("1 command(s)");
+    expect(button(wrapper, "Rename")).toBeDefined();
+  });
+
+  it("get a new one like another after the own password", async () => {
+    confirming();
+    const made = recording("/api/v1/new/role", {
+      name: "viewer",
+      fixed: false,
+      commands: [],
+      accounts: 0,
+    });
+    const { wrapper } = await mountApp("/admin/roles");
+    await button(wrapper, "New role")?.trigger("click");
+    await wrapper.find("form.card input").setValue("viewer");
+    await wrapper.find("form.card select").setValue("read");
+    await wrapper.find("form.card").trigger("submit");
+    await flushPromises();
+    await confirmWith("Create the role");
+    await vi.waitFor(() => expect(made).toEqual([{ name: "viewer", like: "read" }]));
+  });
+
+  it("grant the commands ticked in their table, sent as allowed and denied", async () => {
+    confirming();
+    server.use(
+      http.get("/api/v1/type/role", () =>
+        HttpResponse.json({
+          schema_version: 1,
+          name: "auditor",
+          fixed: false,
+          commands: ["dir_audit"],
+          accounts: 0,
+          changed: false,
+        }),
+      ),
+    );
+    const changed = recording("/api/v1/edit/role", {
+      name: "auditor",
+      fixed: false,
+      commands: ["dir_metric"],
+      accounts: 0,
+    });
+    const { wrapper } = await mountApp("/admin/roles");
+    const row = wrapper.findAll("tbody tr").find((found) => found.text().startsWith("auditor"));
+    await row
+      ?.findAll("button")
+      .find((found) => found.text() === "Commands")
+      ?.trigger("click");
+    await flushPromises();
+    const box = (command: string) =>
+      wrapper
+        .findAll("form.card tbody tr")
+        .find((found) => found.find("code").text() === command)
+        ?.find("input[type=checkbox]");
+    expect((box("dir audit")?.element as HTMLInputElement).checked).toBe(true);
+    expect(box("new user")).toBeUndefined(); // the management is never granted
+    await box("dir audit")?.setValue(false);
+    await box("dir metric")?.setValue(true);
+    await wrapper.find("form.card").trigger("submit");
+    await flushPromises();
+    await confirmWith("Save");
+    await vi.waitFor(() =>
+      expect(changed).toEqual([{ name: "auditor", allow: "dir_metric", deny: "dir_audit" }]),
+    );
+  });
+
+  it("show a fixed role's commands without letting them change", async () => {
+    server.use(
+      http.get("/api/v1/type/role", () =>
+        HttpResponse.json({
+          schema_version: 1,
+          name: "read",
+          fixed: true,
+          commands: ["dir_job"],
+          accounts: 0,
+          changed: false,
+        }),
+      ),
+    );
+    const { wrapper } = await mountApp("/admin/roles");
+    await wrapper
+      .findAll("tbody tr")[0]
+      ?.findAll("button")
+      .find((found) => found.text() === "Show")
+      ?.trigger("click");
+    await flushPromises();
+    const boxes = wrapper.findAll("form.card tbody input[type=checkbox]");
+    expect(boxes.every((found) => (found.element as HTMLInputElement).disabled)).toBe(true);
+    expect(boxes.filter((found) => (found.element as HTMLInputElement).checked)).toHaveLength(1);
+    expect(button(wrapper, "Save")).toBeUndefined();
+  });
+
+  it("are given to an account after the own password, never to the own one", async () => {
+    confirming();
+    const changed = recording("/api/v1/edit/user", { name: "ben", role: "auditor", signed_out: 0 });
+    const { wrapper } = await mountApp("/admin/users");
+    const rows = wrapper.findAll("tbody tr");
+    expect(rows[0]?.findAll("button").map((found) => found.text())).not.toContain("Change role");
+    await rows[1]
+      ?.findAll("button")
+      .find((found) => found.text() === "Change role")
+      ?.trigger("click");
+    await wrapper.find("form.card select").setValue("auditor");
+    await wrapper.find("form.card").trigger("submit");
+    await flushPromises();
+    await confirmWith("Change role");
+    await vi.waitFor(() => expect(changed).toEqual([{ name: "ben", role: "auditor" }]));
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("ben has the role auditor now."),
+    );
+  });
 });
 
 describe("the audit log", () => {

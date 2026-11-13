@@ -1,17 +1,55 @@
 #!/usr/bin/env bash
-# Quality gates (QUA-14), the same script locally and in the CI.
+# Quality gates (QUA-14), the same script locally and in the CI. Four levels, each with its time budget:
 #
-#   scripts/gates fast   every commit: the pre-commit hooks on all files, uncommitted ones included
-#   scripts/gates full   milestone, release, closing: fast gates, all tests with coverage and Hypothesis at full
-#                        strength, Vitest with coverage, mutation testing of the Python code and of the interface,
-#                        the security gate (SEC-13), the image build, the ldd gate
-#                        (CTR-10), the end-to-end tests of the image and the load test against it
-#                        and of the database arm against a PostgreSQL server  # aquarium:block external-db
+#   scripts/gates fast             every commit (≤ 3 min): the pre-commit hooks on all files, uncommitted ones included
+#   scripts/gates check            every work step (1–5 min): the fast gates, then only the slower tests the change
+#                                  since the last green check or full gate can break (see `selected` below)
+#   scripts/gates full             milestone end, release, closing, before a commit that closes a step (≤ 15 min): fast
+#                                  gates, all tests with coverage and Hypothesis at full strength, Vitest with coverage,
+#                                  the security gate (SEC-13), the image build, the ldd gate (CTR-10), the end-to-end
+#                                  tests of the image and the load test against it
+#                                  and of the database arm against a PostgreSQL server  # aquarium:block external-db
+#   scripts/gates mutation [--all] milestone end: mutation testing (QUA-11) of the files changed since the last green
+#                                  mutation run; --all mutates everything (before a release, in the closing milestone,
+#                                  in the CI)
 #
 # The code gates run in the dev container (scripts/dev). The image gates need Docker and run on the host, because
-# the dev container has no Docker socket; inside it, `full` runs the code gates and then names the host command.
+# the dev container has no Docker socket; inside it, `check` and `full` run the code gates and then name the host
+# command when the image gates are due. A green `check` or `full` records the state it checked, a green `mutation`
+# its own: a Git tree of every file Git would commit, in .git/aquarium/, never in the index or a commit. Without a
+# recorded state, `check` and `mutation` take everything.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+GREEN=$(git rev-parse --git-path aquarium/green)
+MUTATION_GREEN=$(git rev-parse --git-path aquarium/mutation-green)
+
+# The tree of every file Git would commit, uncommitted and untracked ones included, through a temporary index.
+worktree() {
+  local index tree
+  index=$(mktemp)
+  cp "$(git rev-parse --git-path index)" "$index"
+  GIT_INDEX_FILE=$index git add --all
+  tree=$(GIT_INDEX_FILE=$index git write-tree)
+  rm -f "$index"
+  echo "$tree"
+}
+
+# The files that differ between the recorded state in $1 and the tree $2, or `*` when nothing usable is recorded.
+changed_since() {
+  local base
+  base=$(cat "$1" 2>/dev/null || true)
+  if [[ -z $base ]] || ! git cat-file -e "$base^{tree}" 2>/dev/null; then
+    echo '*'
+    return
+  fi
+  git diff --name-only "$base" "$2"
+}
+
+record() {  # $1 = file, $2 = tree
+  mkdir -p "$(dirname "$1")"
+  echo "$2" >"$1"
+}
 
 fast() {
   # A temporary index with every file Git would commit lets the hooks see uncommitted and untracked files too.
@@ -23,23 +61,101 @@ fast() {
   rm -f "$index"
 }
 
+# How many tests marked `heavy` run at a time: each starts its own serve and browser or builds the interface (QUA-09).
+HEAVY_WORKERS=4
+
 # Coverage and mutation thresholds (QUA-10, QUA-11) for the kernel and the domain and application layers.
 CORE='src/app/kernel/*,src/app/modules/*/domain/*,src/app/modules/*/application/*'
 MUTATION_MINIMUM=80
 
+# What a change makes due beyond the fast gates; each pattern is matched against every changed path. The fast gates
+# already run the unit, contract and structure tests and all static checks on every file.
+PYTHON='src/* tests/* config/* reference/* scripts/* pyproject.toml uv.lock'
+FRONTEND='frontend/*'
+# A change that can alter what the browser gets or how serve answers it.
+WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/ui/* config/i18n/* tests/browser/* tests/browsing.py'
+# Inputs of the bundle and prune checks.
+BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
+# serve and its worker processes.
+WORKERS='src/app/entrypoints/web/* src/app/platform/* tests/integration/test_web_workers.py'
+# Inputs of the image and its end-to-end tests.
+IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/__main__.py tests/e2e/* scripts/gates'
+
+# Succeeds when one of the changed paths ($1, one per line, `*` for all) matches one of the patterns in $2.
+touches() {
+  local path pattern patterns
+  [[ $1 == '*' ]] && return 0
+  read -ra patterns <<<"$2"  # split on spaces, never expanded to file names
+  while IFS= read -r path; do
+    for pattern in "${patterns[@]}"; do
+      # shellcheck disable=SC2053  # the pattern is a glob on purpose
+      [[ $path == $pattern ]] && return 0
+    done
+  done <<<"$1"
+  return 1
+}
+
+# The changed paths in $1 that match the patterns in $2, one per line.
+matching() {
+  local path pattern patterns
+  read -ra patterns <<<"$2"
+  while IFS= read -r path; do
+    for pattern in "${patterns[@]}"; do
+      # shellcheck disable=SC2053
+      if [[ $path == $pattern ]]; then echo "$path"; break; fi
+    done
+  done <<<"$1"
+}
+
+check_code() {  # $1 = changed paths
+  local changed=$1 files
+  fast
+  if touches "$changed" "$PYTHON"; then
+    echo "== integration tests, in parallel, in a random order (QUA-09)"
+    pytest -q -n auto -m "not serial and not heavy" tests/integration
+  fi
+  if touches "$changed" "$FRONTEND"; then
+    files=$(matching "$changed" 'frontend/src/* frontend/tests/*' | sed 's|^frontend/||')
+    if [[ $changed == '*' ]] || touches "$changed" 'frontend/*.json frontend/*.ts frontend/*.js'; then
+      echo "== Vitest, all tests (the frontend's configuration changed)"
+      python3 scripts/vue.py related
+    elif [[ -n $files ]]; then
+      echo "== Vitest, the tests of the changed files"
+      # shellcheck disable=SC2086  # one argument per path
+      python3 scripts/vue.py related $files
+    fi
+  fi
+  if touches "$changed" "$WEB"; then
+    echo "== the browser tests, $HEAVY_WORKERS at a time"
+    pytest -q -n "$HEAVY_WORKERS" -m heavy tests/browser
+  fi
+  # Only the template has the matrix of pruned blocks; a project drops tests/template/ in its setup step (SET-04).
+  if touches "$changed" "$BUNDLES" && [[ -d tests/template ]]; then
+    echo "== the interface without each of its blocks, $HEAVY_WORKERS at a time"
+    pytest -q -n "$HEAVY_WORKERS" -m heavy tests/template/test_pruned_frontend.py
+  fi
+  local serial=()
+  if touches "$changed" "$WEB"; then serial+=(tests/browser); fi
+  if touches "$changed" "$BUNDLES"; then serial+=(tests/integration/test_vue_bundles.py); fi
+  if touches "$changed" "$WORKERS"; then serial+=(tests/integration/test_web_workers.py); fi
+  if ((${#serial[@]})); then
+    echo "== the tests that need the machine or a shared file for themselves: ${serial[*]}"
+    pytest -q -m serial "${serial[@]}"
+  fi
+}
+
 full_code() {
   fast
   echo "== all tests with coverage, Hypothesis at full strength: in parallel, in a random order (QUA-09)"
-  HYPOTHESIS_PROFILE=full pytest -q -n auto -m "not serial" --cov --cov-report=
-  echo "== the tests that need the machine for themselves, one at a time"
+  HYPOTHESIS_PROFILE=full pytest -q -n auto -m "not serial and not heavy" --cov --cov-report=
+  echo "== the tests with their own serve and browser or a build of the interface, $HEAVY_WORKERS at a time"
+  HYPOTHESIS_PROFILE=full pytest -q -n "$HEAVY_WORKERS" -m heavy --cov --cov-append --cov-report=
+  echo "== the tests that need the machine or a shared file for themselves, one at a time"
   HYPOTHESIS_PROFILE=full pytest -q -m serial --cov --cov-append --cov-report=term
   echo "== coverage of kernel, domain and application at least 90 % (QUA-10)"
   coverage report --include="$CORE" --fail-under=90 --skip-covered
   echo "== Vitest with coverage (Vue components, UI-09, QUA-10)"
   python3 scripts/vue.py test
-  mutation
-  echo "== mutation testing of the interface (Stryker, QUA-11)"
-  python3 scripts/vue.py mutation
   echo "== pip-audit (every package of uv.lock)"
   local locked
   locked=$(mktemp)
@@ -54,28 +170,77 @@ full_code() {
   git check-ignore --quiet .secrets/ || { echo ".secrets/ is not ignored by Git (SEC-06)" >&2; return 1; }
 }
 
+# Mutation testing (QUA-11) of the changed paths in $1 (`*` for all), each tool at least $MUTATION_MINIMUM % killed.
 mutation() {
-  echo "== mutation testing (QUA-11), at least $MUTATION_MINIMUM % killed"
+  local changed=$1 python='' typescript='' path
+  if [[ $changed == '*' ]]; then
+    python='*'
+    typescript='*'
+  else
+    # The files mutmut mutates (only_mutate in pyproject.toml) and Stryker mutates (mutate in stryker.config.json).
+    python=$(matching "$changed" 'src/app/kernel/*.py src/app/modules/*/domain/*.py src/app/modules/*/application/*.py')
+    typescript=$(matching "$changed" 'frontend/src/*.ts' | sed 's|^frontend/||')
+  fi
+  local status=0 names=()
+  if [[ $python == '*' ]]; then
+    mutmut_score || status=1
+  else
+    # A mutant's name starts with its module: app.kernel.clock.x_now__mutmut_1 for src/app/kernel/clock.py.
+    while IFS= read -r path; do
+      [[ -n $path && -f $path ]] || continue
+      path=${path#src/}
+      path=${path%.py}
+      names+=("${path//\//.}.*")
+    done <<<"$python"
+    if ((${#names[@]})); then
+      mutmut_score "${names[@]}" || status=1
+    else
+      echo "== mutation testing of the Python code: no mutated file changed"
+    fi
+  fi
+  if [[ -n $typescript ]]; then
+    echo "== mutation testing of the interface (Stryker, QUA-11)"
+    if [[ $typescript == '*' ]]; then
+      python3 scripts/vue.py mutation || status=1
+    else
+      local files=()
+      while IFS= read -r path; do [[ -f frontend/$path ]] && files+=("$path"); done <<<"$typescript"
+      if ((${#files[@]})); then python3 scripts/vue.py mutation "${files[@]}" || status=1; fi
+    fi
+  else
+    echo "== mutation testing of the interface: no mutated file changed"
+  fi
+  return $status
+}
+
+mutmut_score() {  # mutant names (globs) to run; none for all
+  echo "== mutation testing of the Python code (mutmut, QUA-11): ${*:-all}, at least $MUTATION_MINIMUM % killed"
   rm -rf mutants  # always from scratch: earlier results would hide tests that changed
-  # mutmut exits non-zero when mutants survive; the score below decides. A crash leaves no stats. A mutant that
+  # mutmut exits non-zero when mutants survive; the score below decides. A crash leaves no results. A mutant that
   # crashes its process writes no core dump: there would be gigabytes of them in mutants/.
-  (ulimit -c 0 && mutmut run >mutants.log 2>&1) || true
-  mutmut export-cicd-stats >/dev/null 2>&1 || { tail -20 mutants.log >&2; return 1; }
+  (ulimit -c 0 && mutmut run "$@" >mutants.log 2>&1) || true
   local status=0
   python3 - "$MUTATION_MINIMUM" <<'EOF' || status=$?
-import json, sys
-stats = json.load(open("mutants/mutmut-cicd-stats.json"))
-total = stats["total"] - stats["skipped"]
-caught = stats["killed"] + stats["timeout"] + stats["segfault"]
-if total == 0:
-    sys.exit("no mutants: check only_mutate in pyproject.toml")
-if caught + stats["survived"] + stats["suspicious"] + stats["no_tests"] == 0:
+import json, pathlib, sys
+from mutmut.stats import status_by_exit_code
+
+counts: dict[str, int] = {}
+for meta in pathlib.Path("mutants").rglob("*.py.meta"):
+    for code in json.loads(meta.read_text())["exit_code_by_key"].values():
+        state = status_by_exit_code[code]
+        counts[state] = counts.get(state, 0) + 1
+checked = sum(n for state, n in counts.items() if state not in ("not checked", "skipped"))
+caught = sum(counts.get(state, 0) for state in ("killed", "timeout", "segfault", "caught by type check"))
+if not counts:
+    print("no mutants: check only_mutate in pyproject.toml", file=sys.stderr)
+    sys.exit(2)
+if checked == 0:
     # mutmut first runs the tests unmutated in mutants/; a file they read is missing there (also_copy).
     print("no mutant was checked: the unmutated test run in mutants/ failed", file=sys.stderr)
     print("".join(open("mutants.log").readlines()[-20:]), file=sys.stderr)
     sys.exit(2)
-score = 100 * caught / total
-print(f"{caught} of {total} mutants killed ({score:.1f} %)")
+score = 100 * caught / checked
+print(f"{caught} of {checked} mutants killed ({score:.1f} %)")
 sys.exit(0 if score >= float(sys.argv[1]) else 1)
 EOF
   rm -f mutants.log
@@ -119,25 +284,66 @@ image_gates() {
   # aquarium:end block external-db
 }
 
+inside() { [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; }
+
 case ${1:-} in
   fast)
-    if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then fast; else scripts/dev scripts/gates fast; fi
+    if inside; then fast; else scripts/dev scripts/gates fast; fi
+    ;;
+  check)
+    tree=$(worktree)
+    changed=$(changed_since "$GREEN" "$tree")
+    if [[ -z $changed ]]; then
+      echo "Nothing changed since the last green gates."
+      exit 0
+    fi
+    if inside; then
+      check_code "$changed"
+      if touches "$changed" "$IMAGE"; then
+        echo "Code gates green. The change reaches the image: run scripts/gates check on the host." >&2
+        exit 3
+      fi
+    else
+      mapfile -t paths <<<"$changed"
+      scripts/dev scripts/gates check-code "${paths[@]}"
+      if touches "$changed" "$IMAGE"; then image_gates; fi
+    fi
+    record "$GREEN" "$tree"
+    echo "Check gates green."
+    ;;
+  check-code)  # internal: the code part of `check`, in the dev container; the changed paths as arguments
+    shift
+    check_code "$(printf '%s\n' "$@")"
     ;;
   full)
-    if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+    tree=$(worktree)
+    if inside; then
       full_code
       echo "Code gates green. The image gates need Docker: run scripts/gates full on the host." >&2
       exit 3
     fi
     scripts/dev scripts/gates full-code
     image_gates
+    record "$GREEN" "$tree"
     echo "Full gates green."
     ;;
   full-code)  # internal: the code part of `full`, in the dev container
     full_code
     ;;
+  mutation)
+    if ! inside; then exec scripts/dev scripts/gates "$@"; fi
+    tree=$(worktree)
+    if [[ ${2:-} == --all ]]; then changed='*'; else changed=$(changed_since "$MUTATION_GREEN" "$tree"); fi
+    if [[ -z $changed ]]; then
+      echo "Nothing changed since the last green mutation run."
+      exit 0
+    fi
+    mutation "$changed"
+    record "$MUTATION_GREEN" "$tree"
+    echo "Mutation gates green."
+    ;;
   *)
-    echo "usage: scripts/gates fast|full" >&2
+    echo "usage: scripts/gates fast|check|full|mutation [--all]" >&2
     exit 2
     ;;
 esac

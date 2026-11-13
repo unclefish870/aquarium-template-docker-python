@@ -248,7 +248,7 @@ def test_a_new_language_applies_at_once(web: WebFactory) -> None:
 
 
 def test_every_account_gets_the_texts_and_messages_in_its_own_language(web: WebFactory) -> None:
-    """UI-08: the account's language wins over the program's, for it alone."""
+    """UI-08: the user's language wins over the program's, for it alone."""
     browser = web(accounts=("anna", "ben"))
     other = browser.browser()
     browser.sign_in("ben")
@@ -523,7 +523,7 @@ def test_a_schedule_changes_only_with_the_version_and_asks_before_it_deletes(
     backup = {"name": "b", "when": "@daily", "command": "backup", "confirm": True}
     refused = _post(browser, "/api/v1/new/schedule", backup)  # it deletes old backups: confirm
     assert refused.status_code == 403, refused.content
-    assert "administrators" in _error(refused)["message"]
+    assert "Your role does not allow" in _error(refused)["message"]
     folder = paths.data / "files" / "photos"
     folder.mkdir(parents=True)
     sums = {"name": "sums", "when": "@daily", "command": f"run checksum {folder}"}
@@ -550,7 +550,7 @@ def test_a_schedule_changes_only_with_the_version_and_asks_before_it_deletes(
 def test_an_exclusion_keeps_its_account_and_its_pattern_lands_in_the_audit_log(
     web: WebFactory,
 ) -> None:
-    """DAT-03, LOG-14: the account is kept by its name; `del` asks first, as in the CLI."""
+    """DAT-03, LOG-14: the user is kept by its name; `del` asks first, as in the CLI."""
     browser = web(accounts=("anna", "ben"))
     browser.sign_in("ben")
     made = _post(browser, "/api/v1/new/exclusion", {"name": "raw", "pattern": "*.raw"})

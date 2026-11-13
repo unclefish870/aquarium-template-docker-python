@@ -189,3 +189,13 @@ def test_every_shipped_exception_names_its_reason_and_review_date() -> None:
         assert set(entry) == {"id", "package", "reason", "review"}, entry
         assert isinstance(entry["review"], datetime.date), entry
         assert entry["reason"].strip(), entry
+
+
+def test_mutation_of_named_files_keeps_every_exclusion_of_the_configuration() -> None:
+    """QUA-11: the mutation gate names the changed modules; what the configuration leaves out
+    stays out, such as the generated client."""
+    configured = json.loads((ROOT / "frontend" / vue.STRYKER_CONFIG).read_text())["mutate"]
+    only = vue.mutated(ROOT / "frontend", ["src/app/jobs.ts", "src/api/generated.ts"])
+    assert only[:2] == ["src/app/jobs.ts", "src/api/generated.ts"]
+    assert only[2:] == [glob for glob in configured if glob.startswith("!")]
+    assert "!src/api/generated.ts" in only

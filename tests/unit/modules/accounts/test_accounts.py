@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.kernel.errors import DomainError, InvocationError, NotAllowedError
+from app.kernel.errors import DomainError, InvocationError, NotAllowedError, NotFoundError
 from app.kernel.events import Event
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.accounts import (
@@ -19,15 +19,19 @@ from conftest import logged
 from fakes.accounts import InMemoryAccountStore, InMemoryPreferences
 from fakes.system import FakeSettingsRepository
 
-ANNA = Requester("anna", admin=True, session="s-anna")
-BEN = Requester("ben", admin=False, session="s-ben")
+ANNA = Requester("anna", "admin", session="s-anna")
+BEN = Requester("ben", "operate", frozenset(), session="s-ben")
+
+
+def _ROLES() -> frozenset[str]:  # noqa: N802 - stands for the roles that exist
+    return frozenset({"read", "operate", "admin"})
 
 
 @pytest.fixture
 def store() -> InMemoryAccountStore:
     store = InMemoryAccountStore()
-    store.create("anna", "anna's long phrase", admin=True)
-    store.create("ben", "ben's long phrase", admin=False)
+    store.create("anna", "anna's long phrase", role="admin")
+    store.create("ben", "ben's long phrase", role="operate")
     return store
 
 
@@ -37,12 +41,16 @@ def test_accounts_are_listed_by_name(store: InMemoryAccountStore) -> None:
 
 
 def test_an_administrator_creates_an_account(store: InMemoryAccountStore) -> None:
-    create = CreateAccount(store)
+    create = CreateAccount(store, _ROLES)
     preview = create(" cara ", "cara's phrase", requester=ANNA, dry_run=True)
     assert (preview.name, preview.changed) == ("cara", False)
     assert store.get("cara") is None
-    report = create("cara", "cara's phrase", admin=True, requester=TERMINAL)
-    assert (report.name, report.admin, report.changed) == ("cara", True, True)
+    report = create("cara", "cara's phrase", role="admin", requester=TERMINAL)
+    assert (report.name, report.role, report.changed) == ("cara", "admin", True)
+    assert create("dora", "dora's phrase", requester=ANNA).role == "operate"
+    with pytest.raises(NotFoundError) as unknown:
+        create("emil", "emil's phrase", role="nobody", requester=ANNA)
+    assert unknown.value.message_key == "role_unknown"
 
 
 @pytest.mark.parametrize(
@@ -54,21 +62,22 @@ def test_a_new_account_is_checked(
     store: InMemoryAccountStore, name: str, password: str, key: str
 ) -> None:
     with pytest.raises(DomainError) as refused:
-        CreateAccount(store)(name, password, requester=ANNA)
+        CreateAccount(store, _ROLES)(name, password, requester=ANNA)
     assert refused.value.message_key == key
 
 
 def test_the_first_account_is_created_only_while_none_exists(store: InMemoryAccountStore) -> None:
     """PLN-05: the setup page's account; the check and the creation refuse once one exists."""
     empty = InMemoryAccountStore()
-    create = CreateAccount(empty)
-    assert create("anna", "a long phrase", admin=True, first=True, requester=ANNA).changed
+    create = CreateAccount(empty, _ROLES)
+    first = create("anna", "a long phrase", role="read", first=True, requester=ANNA)
+    assert (first.changed, first.role) == (True, "admin")  # the first account administers
     for dry_run in (True, False):
         with pytest.raises(DomainError) as refused:
             create("ben", "a long phrase", first=True, requester=ANNA, dry_run=dry_run)
         assert refused.value.message_key == "accounts_exist"
     with pytest.raises(DomainError) as raced:  # another setup was quicker than the check
-        empty.create("ben", "a long phrase", admin=True, first=True)
+        empty.create("ben", "a long phrase", role="admin", first=True)
     assert raced.value.message_key == "accounts_exist"
     assert create("ben", "a long phrase", requester=ANNA).changed  # without `first` as before
     assert store.accounts()  # the shared store holds accounts already
@@ -76,7 +85,7 @@ def test_the_first_account_is_created_only_while_none_exists(store: InMemoryAcco
 
 def test_only_administrators_create_and_delete(store: InMemoryAccountStore) -> None:
     with pytest.raises(NotAllowedError):
-        CreateAccount(store)("cara", "cara's phrase", requester=BEN)
+        CreateAccount(store, _ROLES)("cara", "cara's phrase", requester=BEN)
     with pytest.raises(NotAllowedError):
         DeleteAccount(store, InMemoryPreferences())("anna", requester=BEN)
 
@@ -134,7 +143,7 @@ def test_the_last_administrator_is_never_deleted(
     assert (report.changed, report.signed_out) == (True, 1)
     assert store.get("ben") is None
     assert logged(events, Event.ACCOUNT_DELETED) == {"user": "ben", "signed_out": 1}
-    store.create("cara", "cara's phrase", admin=True)
+    store.create("cara", "cara's phrase", role="admin")
     delete("anna", requester=TERMINAL)  # another administrator remains
 
 
@@ -151,7 +160,7 @@ def test_a_deleted_account_loses_its_preferences(store: InMemoryAccountStore) ->
 
 def test_preferences_are_the_accounts_settings_and_inherit_from_its_role() -> None:
     settings = FakeSettingsRepository({"ui.language": "en", "ui.theme": "system"})
-    settings.store("ui.theme", "dark", scope="role", subject="user")
+    settings.store("ui.theme", "dark", scope="role", subject="operate")
     forgotten: list[str] = []
     reads: list[str] = []
 

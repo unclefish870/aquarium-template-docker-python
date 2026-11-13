@@ -12,6 +12,8 @@
     "unused": "knip --no-progress",
     "imports": "depcruise src build tests vite.config.ts",
     "test": "vitest run --coverage",
+    "test:all": "vitest run",
+    "test:related": "vitest related --run --passWithNoTests",
     "mutation": "stryker run"
   },
   "dependencies": {

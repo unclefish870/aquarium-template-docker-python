@@ -123,6 +123,11 @@ files = [
     "src/app/modules/accounts/adapters/django_accounts.py", "src/app/entrypoints/cli/render_accounts.py",
     "src/app/modules/accounts/adapters/apps.py", "src/app/modules/accounts/adapters/models.py",
     "src/app/modules/accounts/adapters/backend.py",
+    "src/app/modules/accounts/domain/role.py", "src/app/modules/accounts/application/ports/role_store.py",
+    "src/app/modules/accounts/application/use_cases/manage_roles.py",
+    "src/app/modules/accounts/adapters/django_roles.py",
+    "tests/unit/modules/accounts/test_roles.py", "tests/contract/test_role_store_contract.py",
+    "tests/integration/test_roles_program.py",
     "src/app/modules/accounts/adapters/migrations/**",
     "src/app/entrypoints/web/accounts.py", "src/app/entrypoints/web/throttle_store.py",
     "tests/unit/modules/accounts/test_accounts.py", "tests/fakes/accounts.py", "tests/contract/test_account_store_contract.py",
@@ -138,7 +143,6 @@ files = [
     "src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
     "tests/integration/test_django_program.py", "tests/integration/test_public_files_program.py",
     "tests/integration/test_django_processes.py", "tests/integration/test_query_counts.py",
-    "tests/integration/test_pruned_frontend.py",
     "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
     "scripts/vue.py", "tests/integration/test_vue_script.py", "tests/integration/test_vue_bundles.py",
     "frontend/src/app/**", "frontend/tests/app/**",
@@ -425,6 +429,6 @@ files = [".github/copilot-instructions.md"]
 files = [".aider.conf.yml"]
 
 [template_only]
-# removed in the setup step (SET-04)
-files = []
+# removed in the setup step (SET-04): the checks of the template itself (QUA-14)
+files = ["tests/template/**"]
 requirements_dev = ["click", "skills-ref", "strictyaml"]

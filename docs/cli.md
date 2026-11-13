@@ -48,6 +48,7 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `new` | create an object |
 | `del` | delete an object |
 | `edit` | change fields of an object |
+| `ren` | rename an object |
 | `serve` | start the web server |
 | `manage` | Django administration |
 
@@ -57,7 +58,7 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 
 Show and change settings.
 
-Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.
+Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or a user. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every user changes their own theme and language with --user and their own name; everything else is for administrators.
 
 ```text
 aquarium set [<key>] [<value>] [--reset] [--user <text>] [--role <text>]
@@ -68,8 +69,8 @@ aquarium set [<key>] [<value>] [--reset] [--user <text>] [--role <text>]
 | `<key>` | the setting, for example log.level |
 | `<value>` | the new value |
 | `--reset` | remove the stored value, so that the value below applies: the default, or the value of the program or the role |
-| `--user` | the values of this account instead of the program's; an account that is no administrator names itself |
-| `--role` | the values of every account of this role: admin or user |
+| `--user` | the values of this user instead of the program's; a user who is no administrator names themselves |
+| `--role` | the values of every user of this role: read, operate, admin or an own role |
 
 Examples:
 
@@ -78,7 +79,7 @@ aquarium set
 aquarium set log.level
 aquarium set log.level debug
 aquarium set log.level --reset
-aquarium set ui.language de --role user
+aquarium set ui.language de --role operate
 aquarium set ui.theme --user anna
 aquarium set ui.theme dark --user anna
 aquarium set ui.theme --reset --user anna
@@ -94,7 +95,7 @@ Output with `--json`: schema version 1; `aquarium set --help --json` shows the s
 
 Write the settings as a JSON document.
 
-Writes the value in effect of every setting, for the program, every role and every account, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.
+Writes the value in effect of every setting, for the program, every role and every user, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.
 
 ```text
 aquarium export setting [--scope system|role|user] [--name <text>]
@@ -123,7 +124,7 @@ Output with `--json`: schema version 1; `aquarium export setting --help --json` 
 
 Take over the settings of a JSON document.
 
-Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or accounts, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.
+Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or users, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.
 
 ```text
 aquarium import setting <name>
@@ -148,9 +149,9 @@ Output with `--json`: schema version 1; `aquarium import setting --help --json` 
 
 ### `export preference`
 
-Export the preferences of an account.
+Export the preferences of a user.
 
-Writes the preferences of one account, the settings every account changes for itself, such as its theme and language, as a JSON document. In the web interface every account exports its own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with \> anna.json.
+Writes the preferences of one user, the settings every user changes for themselves, such as their theme and language, as a JSON document. In the web interface every user exports their own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with \> anna.json.
 
 ```text
 aquarium export preference [--user <text>]
@@ -158,7 +159,7 @@ aquarium export preference [--user <text>]
 
 | Argument | Meaning |
 | --- | --- |
-| `--user` | the account; an account that is no administrator names only itself, the terminal always names one |
+| `--user` | the user; a user who is no administrator names only themselves, the terminal always names one |
 
 Examples:
 
@@ -177,7 +178,7 @@ Output with `--json`: schema version 1; `aquarium export preference --help --jso
 
 Take over the preferences of a JSON document.
 
-Takes over the preferences of a document that export preference wrote, here or in another installation, for the account, whatever account the document names. In the web interface the account uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.
+Takes over the preferences of a document that export preference wrote, here or in another installation, for the user, whatever user the document names. In the web interface the user uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.
 
 ```text
 aquarium import preference <name> [--user <text>]
@@ -186,7 +187,7 @@ aquarium import preference <name> [--user <text>]
 | Argument | Meaning |
 | --- | --- |
 | `<name>` | the uploaded document, or - for the standard input |
-| `--user` | the account; an account that is no administrator names only itself, the terminal always names one |
+| `--user` | the user; a user who is no administrator names only themselves, the terminal always names one |
 
 Examples:
 
@@ -255,7 +256,7 @@ aquarium dir audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|sch
 | Argument | Meaning |
 | --- | --- |
 | `--command` | only this command, by its words, such as "del user" |
-| `--user` | only this account's |
+| `--user` | only this user's |
 | `--via` | only those that came this way |
 | `--limit` | show only this many entries |
 | `--after` | continue after this cursor: next of the page before |
@@ -277,7 +278,7 @@ Output with `--json`: schema version 1; `aquarium dir audit --help --json` shows
 
 Export the audit log as CSV.
 
-Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule]
@@ -286,7 +287,7 @@ aquarium export audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|
 | Argument | Meaning |
 | --- | --- |
 | `--command` | only this command, by its words, such as "del user" |
-| `--user` | only this account's |
+| `--user` | only this user's |
 | `--via` | only those that came this way |
 
 Examples:
@@ -334,7 +335,7 @@ Output with `--json`: schema version 1; `aquarium dir metric --help --json` show
 
 Export the counted series of /metrics as CSV.
 
-Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export metric [--name request|sqlite_wait|web_vital]
@@ -432,7 +433,7 @@ Output with `--json`: schema version 1; `aquarium dir backup --help --json` show
 
 Export the backups as CSV.
 
-Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export backup [--reverse]
@@ -575,7 +576,7 @@ Output with `--json`: schema version 1; `aquarium dir job --help --json` shows t
 
 Export the jobs as CSV.
 
-Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--ended-after <text>] [--ended-before <text>]
@@ -769,7 +770,7 @@ Output with `--json`: schema version 1; `aquarium dir file --help --json` shows 
 
 Export the files of a folder as CSV.
 
-Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export file <path> [--sort name|date|size] [--reverse]
@@ -875,7 +876,7 @@ Output with `--json`: schema version 1; `aquarium dir exclusion --help --json` s
 
 Export the exclusions as CSV.
 
-Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export exclusion
@@ -979,7 +980,7 @@ Output with `--json`: schema version 1; `aquarium dir checksum-run --help --json
 
 Export the kept checksum runs as CSV.
 
-Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export checksum-run
@@ -1000,9 +1001,9 @@ Output with `--json`: schema version 1; `aquarium export checksum-run --help --j
 
 ### `dir user`
 
-List the accounts.
+List the users.
 
-Lists every account with its last sign-in, and marks administrators and accounts with a second factor.
+Lists every user with their role and their last sign-in, and marks users with a second factor.
 
 ```text
 aquarium dir user [--limit <integer>] [--after <text>]
@@ -1010,7 +1011,7 @@ aquarium dir user [--limit <integer>] [--after <text>]
 
 | Argument | Meaning |
 | --- | --- |
-| `--limit` | show only this many accounts |
+| `--limit` | show only this many users |
 | `--after` | continue after this cursor: next of the page before |
 
 Examples:
@@ -1026,9 +1027,9 @@ Output with `--json`: schema version 1; `aquarium dir user --help --json` shows 
 
 ### `export user`
 
-Export the accounts as CSV.
+Export the users as CSV.
 
-Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export user
@@ -1049,25 +1050,26 @@ Output with `--json`: schema version 1; `aquarium export user --help --json` sho
 
 ### `new user`
 
-Create an account.
+Create a user.
 
-Creates an account that signs in to the web interface. The password is asked twice without echo, or read from one line of standard input; it must pass the password rules. With --admin the account is an administrator. In the web interface you confirm your own password first.
+Creates a user who signs in to the web interface, with their one role: operate unless --role names another. The password is asked twice without echo, or read from one line of standard input; it must pass the password rules. In the web interface you confirm your own password first.
 
 ```text
-aquarium new user <name> [--admin]
+aquarium new user <name> [--role <text>]
 ```
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the name the account signs in with: letters, digits and @ . + - _ |
-| `(password)` | the account's password, asked, never on the command line |
-| `--admin` | make the account an administrator |
+| `<name>` | the name the user signs in with: letters, digits and @ . + - _ |
+| `(password)` | the user's password, asked, never on the command line |
+| `--role` | the user's role: read, operate, admin or an own role (dir role) |
 
 Examples:
 
 ```text
 aquarium new user anna
-aquarium new user ben --admin
+aquarium new user ben --role admin
+aquarium new user cleo --role auditor
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
@@ -1080,7 +1082,7 @@ Output with `--json`: schema version 1; `aquarium new user --help --json` shows 
 
 Change a password.
 
-Sets a new password. In the web interface every account changes its own after confirming the current one; administrators and the terminal name another account. Every other session of the account is signed out.
+Sets a new password. In the web interface every user changes their own after confirming the current one; administrators and the terminal name another user. Every other session of the user is signed out.
 
 ```text
 aquarium edit password [<user>]
@@ -1088,7 +1090,7 @@ aquarium edit password [<user>]
 
 | Argument | Meaning |
 | --- | --- |
-| `<user>` | the account; in the web interface without it, your own |
+| `<user>` | the user; in the web interface without it, yourself |
 | `(password)` | the new password, asked, never on the command line |
 
 Examples:
@@ -1105,9 +1107,9 @@ Output with `--json`: schema version 1; `aquarium edit password --help --json` s
 
 ### `del user`
 
-Delete an account.
+Delete a user.
 
-Deletes an account and signs it out everywhere. The last administrator is never deleted. Asks first; --dry-run shows what would happen.
+Deletes a user and signs them out everywhere. The last administrator is never deleted. Asks first; --dry-run shows what would happen.
 
 ```text
 aquarium del user <name>
@@ -1115,7 +1117,7 @@ aquarium del user <name>
 
 | Argument | Meaning |
 | --- | --- |
-| `<name>` | the account |
+| `<name>` | the user |
 
 Examples:
 
@@ -1130,11 +1132,225 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium del user --help --json` shows the schema.
 
+### `edit user`
+
+Give a user another role.
+
+Gives a user another role; they run what the new role grants from their next request on, their sessions stay. Only administrators and the terminal do it, never for themselves, and the last administrator keeps admin. In the web interface you confirm your own password first.
+
+```text
+aquarium edit user <name> --role <text>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the user |
+| `--role` | the new role: read, operate, admin or an own role |
+
+Examples:
+
+```text
+aquarium edit user anna --role read
+aquarium edit user ben --role auditor --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit user --help --json` shows the schema.
+
+### `dir role`
+
+List the roles.
+
+Lists the fixed roles read, operate and admin, then the own roles by name, each with the number of its users and of the commands an own role grants.
+
+```text
+aquarium dir role [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--limit` | show only this many roles |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir role
+aquarium dir role --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium dir role --help --json` shows the schema.
+
+### `export role`
+
+Export the roles as CSV.
+
+Writes every row of dir role, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> roles.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export role
+```
+
+Examples:
+
+```text
+aquarium export role
+aquarium export role --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export role --help --json` shows the schema.
+
+### `type role`
+
+Show a role.
+
+Shows a role with every command it grants and the number of its users. A fixed role grants the commands of its level: read those of level read, operate also those of level operate, admin every command.
+
+```text
+aquarium type role <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the role |
+
+Examples:
+
+```text
+aquarium type role operate
+aquarium type role auditor --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium type role --help --json` shows the schema.
+
+### `new role`
+
+Create an own role.
+
+Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles; every user still changes their own password and preferences. In the web interface you confirm your own password first.
+
+```text
+aquarium new role <name> [--like <text>] [--allow <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the role's name: a lowercase letter, then lowercase letters, digits and -, at most 40 |
+| `--like` | a role whose commands it starts with |
+| `--allow` | commands it grants, separated by commas, each as typed (dir job) or by its key (dir_job) |
+
+Examples:
+
+```text
+aquarium new role auditor --like read --allow 'dir audit,dir metric'
+aquarium new role backups --allow 'dir backup,export backup'
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new role --help --json` shows the schema.
+
+### `edit role`
+
+Change what an own role grants.
+
+Adds the commands of --allow to an own role and takes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.
+
+```text
+aquarium edit role <name> [--allow <text>] [--deny <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the own role |
+| `--allow` | commands to grant, separated by commas |
+| `--deny` | commands to take, separated by commas |
+
+Examples:
+
+```text
+aquarium edit role auditor --allow 'export audit'
+aquarium edit role auditor --deny 'dir metric'
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit role --help --json` shows the schema.
+
+### `ren role`
+
+Rename an own role.
+
+Gives an own role a new name; its users keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.
+
+```text
+aquarium ren role <name> <new-name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the own role |
+| `<new-name>` | its new name |
+
+Examples:
+
+```text
+aquarium ren role auditor reviewer
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium ren role --help --json` shows the schema.
+
+### `del role`
+
+Delete an own role.
+
+Deletes an own role that no user has; give its users another role first (edit user). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.
+
+```text
+aquarium del role <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the own role |
+
+Examples:
+
+```text
+aquarium del role auditor --dry-run
+aquarium del role auditor --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del role --help --json` shows the schema.
+
 ### `new two-factor`
 
 Set up two-factor sign-in.
 
-Creates a secret for your own account and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows your account.
+Creates a secret for yourself and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows who you are.
 
 ```text
 aquarium new two-factor
@@ -1182,7 +1398,7 @@ Output with `--json`: schema version 1; `aquarium edit two-factor --help --json`
 
 Switch two-factor sign-in off.
 
-Forgets the secret and the recovery codes; the account signs in with its password again. Administrators and the terminal do this for another account whose device is lost.
+Forgets the secret and the recovery codes; the user signs in with their password again. Administrators and the terminal do this for another user whose device is lost.
 
 ```text
 aquarium del two-factor [<user>]
@@ -1190,7 +1406,7 @@ aquarium del two-factor [<user>]
 
 | Argument | Meaning |
 | --- | --- |
-| `<user>` | the account; in the web interface without it, your own |
+| `<user>` | the user; in the web interface without it, yourself |
 
 Examples:
 
@@ -1234,7 +1450,7 @@ Output with `--json`: schema version 1; `aquarium dir schedule --help --json` sh
 
 Export the schedules as CSV.
 
-Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
 aquarium export schedule
@@ -1257,7 +1473,7 @@ Output with `--json`: schema version 1; `aquarium export schedule --help --json`
 
 Run a command at set times.
 
-Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. An account schedules what it may run itself. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.
+Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.
 
 ```text
 aquarium new schedule <name> <when> --command <text> [--disabled]
@@ -1288,7 +1504,7 @@ Output with `--json`: schema version 1; `aquarium new schedule --help --json` sh
 
 Change a schedule.
 
-Changes the time, the command line or whether a schedule runs. An account changes its own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.
+Changes the time, the command line or whether a schedule runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.
 
 ```text
 aquarium edit schedule <name> [--when <text>] [--command <text>] [--enabled yes|no]
@@ -1345,7 +1561,7 @@ Output with `--json`: schema version 1; `aquarium del schedule --help --json` sh
 
 Run a schedule now.
 
-Queues one run of the schedule's command now, for the account that asks; its times stay as they are.
+Queues one run of the schedule's command now, for the user who asks; its times stay as they are.
 
 ```text
 aquarium run schedule <name>
@@ -1391,7 +1607,7 @@ Starts a session; not available as an MCP tool.
 
 Run a Django administration command.
 
-Runs one of Django's maintenance commands: migrate, showmigrations, check or clearsessions. They work on the core database; with --database program, migrate and showmigrations work on the program database. Everything after manage goes to Django unchanged. Every other Django command is refused; accounts are managed with new user, edit password and del user.
+Runs one of Django's maintenance commands: migrate, showmigrations, check or clearsessions. They work on the core database; with --database program, migrate and showmigrations work on the program database. Everything after manage goes to Django unchanged. Every other Django command is refused; users are managed with new user, edit password and del user.
 
 ```text
 aquarium manage [<arguments> ...]

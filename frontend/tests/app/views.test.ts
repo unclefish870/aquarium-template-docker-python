@@ -302,7 +302,7 @@ describe("one job", () => {
     );
     const { wrapper } = await mountApp("/jobs/7");
     expect(wrapper.text()).toContain(
-      "Only the account that started the job and administrators see its output.",
+      "Only the user who started the job and administrators see its output.",
     );
     unmountAll();
     server.use(

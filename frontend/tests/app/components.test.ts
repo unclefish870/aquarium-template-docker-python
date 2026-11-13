@@ -75,7 +75,7 @@ describe("the empty state", () => {
 describe("the steps", () => {
   it("marks the current step and says which are done", async () => {
     const wrapper = await mountPart(StepsBar, {
-      steps: ["Account", "Password", "Done"],
+      steps: ["User", "Password", "Done"],
       current: 1,
       label: "Setup",
       numbered: true,
@@ -90,7 +90,7 @@ describe("the steps", () => {
       undefined,
     ]);
     expect(items[1]?.classes()).toContain("active");
-    expect(items.map((item) => item.text())).toEqual(["Account (done)", "Password", "Done"]);
+    expect(items.map((item) => item.text())).toEqual(["User (done)", "Password", "Done"]);
   });
 
   it("marks every step done past the last one, upright if asked", async () => {

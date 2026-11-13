@@ -61,8 +61,8 @@ export async function loadLanguage(language: EditorLanguage): Promise<Extension>
   }
 }
 
-// CodeMirror's own words, as its phrases name them, and the program's text for each.
-const PHRASES: Readonly<Record<string, string>> = {
+/** CodeMirror's own words, as its phrases name them, and the program's text for each. */
+const phraseKeys = (): Readonly<Record<string, string>> => ({
   Find: "vue.editor.find",
   Replace: "vue.editor.replace",
   next: "vue.editor.next",
@@ -91,12 +91,12 @@ const PHRASES: Readonly<Record<string, string>> = {
   Diagnostics: "vue.editor.diagnostics",
   "No diagnostics": "vue.editor.no_diagnostics",
   Completions: "vue.editor.completions",
-};
+});
 
 /** CodeMirror's words in the program's language; `$` stays, CodeMirror puts the number there. */
 function phrases(t: UseTexts["t"]): Extension {
   return EditorState.phrases.of(
-    Object.fromEntries(Object.entries(PHRASES).map(([phrase, key]) => [phrase, t(key)])),
+    Object.fromEntries(Object.entries(phraseKeys()).map(([phrase, key]) => [phrase, t(key)])),
   );
 }
 

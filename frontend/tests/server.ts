@@ -4,21 +4,24 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import type {
-  AccountList,
-  ActivityList,
-  BackupList,
-  EventList,
-  JobDetails,
-  JobList,
-  JobOutput,
-  ScheduleList,
-  Session,
-  SettingsDefinition,
-  SettingsView,
-  StatusReport,
-  Texts,
+import {
+  type AccountList,
+  type ActivityList,
+  type BackupList,
+  commands,
+  type EventList,
+  type JobDetails,
+  type JobList,
+  type JobOutput,
+  type RoleList,
+  type ScheduleList,
+  type Session,
+  type SettingsDefinition,
+  type SettingsView,
+  type StatusReport,
+  type Texts,
 } from "../src/api/generated";
+import { keyOf } from "../src/app/rights";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -40,7 +43,15 @@ export const TEXTS: Texts = { schema_version: 1, language: "en", texts: flatten(
 
 export const SESSION: Session = {
   schema_version: 1,
-  account: { name: "ada", admin: true, theme: "system", language: "en", two_factor: false },
+  account: {
+    name: "ada",
+    admin: true,
+    role: "admin",
+    commands: null,
+    theme: "system",
+    language: "en",
+    two_factor: false,
+  },
   program: { name: "aquarium", version: "1.2.3" },
   development: false,
 };
@@ -76,10 +87,35 @@ export const EVENTS: EventList = {
   last: 3,
 };
 
-/** The session of an account that is no administrator. */
+/** What the fixed role `operate` grants, as the server says (catalog/rights.py): its own and those up to `operate`. */
+const OPERATE = Object.values(commands)
+  .filter((info) => info.grant === "own" || (info.grant === "role" && info.level !== "admin"))
+  .map(keyOf);
+
+/** The session of an account that is no administrator: the role `operate`. */
 export const MEMBER: Session = {
   ...SESSION,
-  account: { name: "ben", admin: false, theme: "system", language: "en", two_factor: false },
+  account: {
+    name: "ben",
+    admin: false,
+    role: "operate",
+    commands: OPERATE,
+    theme: "system",
+    language: "en",
+    two_factor: false,
+  },
+};
+
+/** The roles: the fixed ones and one own role. */
+const ROLES: RoleList = {
+  schema_version: 1,
+  roles: [
+    { name: "read", fixed: true, commands: [], accounts: 0 },
+    { name: "operate", fixed: true, commands: [], accounts: 1 },
+    { name: "admin", fixed: true, commands: [], accounts: 1 },
+    { name: "auditor", fixed: false, commands: ["dir_audit"], accounts: 0 },
+  ],
+  next: null,
 };
 
 const HOUR = "2026-10-29T12:00:00+00:00";
@@ -379,14 +415,14 @@ export const ACCOUNTS: AccountList = {
   accounts: [
     {
       name: "ada",
-      admin: true,
+      role: "admin",
       two_factor: false,
       joined: "2026-10-01T10:00:00+00:00",
       last_login: null,
     },
     {
       name: "ben",
-      admin: false,
+      role: "operate",
       two_factor: false,
       joined: "2026-10-02T10:00:00+00:00",
       last_login: null,
@@ -414,6 +450,7 @@ export const answers = {
     http.get("/api/v1/settings/definition", json(definition)),
   settings: (view: SettingsView = SETTINGS) => http.get("/api/v1/set", json(view)),
   accounts: (list: AccountList = ACCOUNTS) => http.get("/api/v1/dir/user", json(list)),
+  roles: (list: RoleList = ROLES) => http.get("/api/v1/dir/role", json(list)),
 };
 
 export const server = setupServer(
@@ -430,4 +467,5 @@ export const server = setupServer(
   answers.definition(),
   answers.settings(),
   answers.accounts(),
+  answers.roles(),
 );

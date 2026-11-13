@@ -64,7 +64,7 @@ repos:
         require_serial: true
       - id: pytest
         name: unit, contract and structural tests
-        entry: pytest -q -n auto --ignore=tests/integration --ignore=tests/e2e --ignore=tests/browser
+        entry: pytest -q -n auto -m "not heavy and not serial" --ignore=tests/integration --ignore=tests/e2e --ignore=tests/browser
         language: system
         pass_filenames: false
         always_run: true

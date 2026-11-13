@@ -32,15 +32,13 @@ class AccountStore(Protocol):
         """
         ...
 
-    def create(
-        self, name: str, password: str, *, admin: bool, first: bool = False
-    ) -> AccountSummary:
+    def create(self, name: str, password: str, *, role: str, first: bool = False) -> AccountSummary:
         """Creates an account with a checked password.
 
         Args:
             name: The account's name.
             password: The checked password.
-            admin: Whether it is an administrator.
+            role: Its role, which exists; `admin` makes it an administrator.
             first: Only while no account exists, in the same transaction as the check, so that
                 of two first setups at once only one succeeds.
 

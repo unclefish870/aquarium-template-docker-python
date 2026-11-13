@@ -18,7 +18,7 @@ from playwright.sync_api import Browser, Page, ViewportSize, expect
 
 from browsing import Running, backup, watched
 
-pytestmark = pytest.mark.serial  # a browser and a build of the interface, with waits that count
+pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
 PHONE: ViewportSize = {"width": 390, "height": 844}
 DESKTOP: ViewportSize = {"width": 1280, "height": 900}

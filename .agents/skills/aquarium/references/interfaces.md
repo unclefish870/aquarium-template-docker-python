@@ -122,7 +122,7 @@ already names.
 
 | Topic | Django |
 | --- | --- |
-| Accounts | Django's accounts with two roles: `is_staff` is the administrator; every account may run commands of the levels `read` and `operate`, administrators also `admin` (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir user`, `new user`, `edit password`, `del user`), in the CLI, the Vue app and the API (SEC-09) |
+| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a bank account; code and API fields keep `account` |
 | ORM | every table of the program, with Django migrations per app (DAT-04): accounts, sessions and sign-in protection, the tables of the frame, of the blocks and of the platform in `/config/core.sqlite`, those of the program's own modules in `/config/program.sqlite` (DAT-03); the adapters use it below the ports, Spezial-SQL only where the ORM cannot (DAT-14) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
@@ -134,7 +134,9 @@ already names.
 security middleware) and nothing else keeps the program's logic in its use cases.
 
 **Rejected alternatives.** "Django's admin": it writes past the use cases (no checks, events or undo) and is a second
-interface the CLI, API and MCP know nothing about. "A separate `manage.py`": a second entry point next to the CLI. "`manage` passes everything on": `createsuperuser`
+interface the CLI, API and MCP know nothing about. "Several roles per account, their rights added up": nobody sees at
+a glance what an account may do, and an access from outside could not be held to "at most what its account may". "Own
+roles that manage accounts or roles": a role could grant itself everything. "A separate `manage.py`": a second entry point next to the CLI. "`manage` passes everything on": `createsuperuser`
 and `changepassword` would manage accounts past the use cases and the audit (LOG-14).
 "Own values in `settings.py`": they would bypass the value precedence (FMT-11).
 
@@ -146,8 +148,11 @@ and `changepassword` would manage accounts past the use cases and the audit (LOG
 
 **Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, the
 administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The administration
-is one entry of the sidebar, for administrators: its view shows a tile per view below `/app/admin/` (users, audit log,
-events, metrics, settings, the API reference of `api-docs`), and each of them leads back to the tiles. The own account
+is one entry of the sidebar: its view shows a tile per view below `/app/admin/` (users, roles, audit log, events,
+metrics, settings, the API reference of `api-docs`), and each of them leads back to the tiles. The app offers only
+what the account's role grants (UI-04): the session names the granted commands, a view opens when the role grants the
+command it needs (the backups `dir backup`, the audit log `dir audit`), the management of accounts, roles and settings
+only to administrators, and the administration's entry appears once one of its tiles opens. The own account
 and "About" are in the account's menu; "About" has the banner as its head (CLI-05), for the eyes only. It talks to the
 server only through the HTTP API (UI-18). Django serves the same `index.html` for every address below `/app/`; Vue
 Router with typed routes takes over. The page carries no data: the app reads the account, the program and the mode
@@ -589,7 +594,7 @@ its verb and object (`GET /api/v1/dir/file`, `POST /api/v1/set`), behind the log
 | verb `del` | `DELETE`, arguments in the query |
 | every other command that changes data, also one that deletes or overwrites on the way (`backup`, `restore`), and every long-running command, also a reading one (`verify`): it creates a job | `POST`, arguments as one JSON object |
 | `reads_without` (`set` without `value`) | additionally `GET` for the reading form |
-| `Level` | `read` and `operate`: every signed-in account; `admin`: administrators |
+| `Level` and role | the account's one role decides (UI-04): `read` the commands of level `read`, `operate` also those of level `operate`, `admin` every command, an own role the commands it grants; checked for every call in one place, also for a job continued or a schedule's run, else 403 |
 | exit code | HTTP status: 2 → 400, 3 → 500 (400 when the call's input is at fault), 4 → 502, 5 → 422, 6, 7 and 130 → 409, 1 → 500; a missing object → 404, not allowed → 403, an old version → 412 |
 | confirmation (CLI-07) | `dry_run` returns the preview, `confirm: true` carries it out; without either, 400 |
 | `reauthenticate` | a fresh confirmation of the own password (`POST /api/v1/confirmation`), else 403 (SEC-09) |

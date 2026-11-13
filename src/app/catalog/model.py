@@ -18,6 +18,17 @@ class Level(StrEnum):
     ADMIN = "admin"
 
 
+class Grant(StrEnum):
+    """Who may run a command: the account's role decides, every account may, or `admin` alone."""
+
+    # The account's role grants it: a fixed role by its level, an own role by its rights.
+    ROLE = "role"
+    # Every account, for itself; the use case lets only administrators reach other accounts.
+    OWN = "own"
+    # The management of accounts and roles: the fixed role `admin` only, never an own role.
+    MANAGE = "manage"
+
+
 # The largest whole number an argument takes: SQLite stores 64 bits; a larger one is a wrong call.
 MAX_INTEGER = 2**63 - 1
 
@@ -84,6 +95,8 @@ class Command:
             incompatibly.
         exit_codes: The exit codes the command can end with.
         level: The permission level.
+        grant: Who may run it beyond the level: through the role, every account for itself, or
+            the fixed role `admin` alone (UI-04).
         changes_data: The command changes data; it then supports `--dry-run`.
         deletes_data: The command deletes or overwrites data.
         confirm: The command asks before it changes anything (CLI-07).
@@ -136,6 +149,7 @@ class Command:
     result: type | None
     exit_codes: tuple[ExitCode, ...]
     level: Level
+    grant: Grant = Grant.ROLE
     schema_version: int = 1
     changes_data: bool = False
     deletes_data: bool = False

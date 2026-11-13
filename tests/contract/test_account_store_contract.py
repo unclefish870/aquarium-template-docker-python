@@ -45,8 +45,8 @@ def store(request: pytest.FixtureRequest, paths: AppPaths) -> tuple[AccountStore
 
 def test_accounts_are_created_and_listed_by_name(store: tuple[AccountStore, SignIn]) -> None:
     accounts, _ = store
-    accounts.create("ben", "a long phrase for ben", admin=False)
-    accounts.create("anna", "a long phrase for anna", admin=True)
+    accounts.create("ben", "a long phrase for ben", role="operate")
+    accounts.create("anna", "a long phrase for anna", role="admin")
     assert [(a.name, a.admin, a.two_factor) for a in accounts.accounts()] == [
         ("anna", True, False),
         ("ben", False, False),
@@ -60,7 +60,9 @@ def test_accounts_are_created_and_listed_by_name(store: tuple[AccountStore, Sign
 def test_accounts_are_listed_after_a_name(store: tuple[AccountStore, SignIn]) -> None:
     accounts, _ = store
     for name in ("dora", "anna", "ben", "carla"):
-        accounts.create(name, f"a long phrase for {name}", admin=name == "anna")
+        accounts.create(
+            name, f"a long phrase for {name}", role="admin" if name == "anna" else "operate"
+        )
     assert [a.name for a in accounts.accounts(after="anna", limit=2)] == ["ben", "carla"]
     assert [a.name for a in accounts.accounts(after="carla")] == ["dora"]
     assert accounts.accounts(after="dora") == ()
@@ -68,9 +70,9 @@ def test_accounts_are_listed_after_a_name(store: tuple[AccountStore, SignIn]) ->
 
 def test_a_name_is_taken_once(store: tuple[AccountStore, SignIn]) -> None:
     accounts, _ = store
-    accounts.create("anna", "a long phrase for anna", admin=False)
+    accounts.create("anna", "a long phrase for anna", role="operate")
     with pytest.raises(DomainError) as taken:
-        accounts.create("anna", "another long phrase", admin=False)
+        accounts.create("anna", "another long phrase", role="operate")
     assert taken.value.message_key == "account_exists"
 
 
@@ -78,9 +80,9 @@ def test_the_first_account_is_created_only_while_none_exists(
     store: tuple[AccountStore, SignIn],
 ) -> None:
     accounts, _ = store
-    assert accounts.create("anna", "a long phrase for anna", admin=True, first=True).admin
+    assert accounts.create("anna", "a long phrase for anna", role="admin", first=True).admin
     with pytest.raises(DomainError) as refused:
-        accounts.create("ben", "a long phrase for ben", admin=True, first=True)
+        accounts.create("ben", "a long phrase for ben", role="admin", first=True)
     assert refused.value.message_key == "accounts_exist"
     assert [a.name for a in accounts.accounts()] == ["anna"]
 
@@ -97,8 +99,8 @@ def test_weak_passwords_are_refused(store: tuple[AccountStore, SignIn], password
 
 def test_sessions_end_except_the_one_kept(store: tuple[AccountStore, SignIn]) -> None:
     accounts, sign_in = store
-    accounts.create("anna", "a long phrase for anna", admin=False)
-    accounts.create("ben", "a long phrase for ben", admin=False)
+    accounts.create("anna", "a long phrase for anna", role="operate")
+    accounts.create("ben", "a long phrase for ben", role="operate")
     kept = sign_in("anna")
     sign_in("anna")
     sign_in("ben")
@@ -111,7 +113,7 @@ def test_sessions_end_except_the_one_kept(store: tuple[AccountStore, SignIn]) ->
 
 def test_a_deleted_account_is_gone(store: tuple[AccountStore, SignIn]) -> None:
     accounts, _ = store
-    accounts.create("anna", "a long phrase for anna", admin=True)
+    accounts.create("anna", "a long phrase for anna", role="admin")
     accounts.delete("anna")
     assert accounts.get("anna") is None
     assert accounts.accounts() == ()

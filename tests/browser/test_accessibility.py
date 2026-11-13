@@ -25,7 +25,7 @@ from browsing import (
     with_axe,
 )
 
-pytestmark = pytest.mark.serial  # a browser and a build of the interface, with waits that count
+pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that count
 
 # Rules left out on one page, each for its reason.
 _WITHOUT: dict[str, tuple[str, ...]] = {

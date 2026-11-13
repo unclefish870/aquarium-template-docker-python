@@ -245,8 +245,15 @@ archived files are uploaded, `scripts/dev` cannot fetch them; `update` then stil
 
 ## The gates
 
-`scripts/gates` runs the same checks locally and in the CI (QUA-14). The code gates run in the dev container; the image
-gates need Docker and run on the host.
+`scripts/gates` runs the same checks locally and in the CI (QUA-14), in four levels. The code gates run in the dev
+container; the image gates need Docker and run on the host.
+
+| Level | When | Budget |
+| --- | --- | --- |
+| `scripts/gates fast` | before every commit (the pre-commit hook) | ≤ 3 min |
+| `scripts/gates check` | after every step | 1–5 min |
+| `scripts/gates full` | at the end of a milestone and before a release | ≤ 15 min |
+| `scripts/gates mutation` | at the end of a milestone; `--all` before a release and in the closing milestone | – |
 
 **`scripts/gates fast`**, before every commit, runs the hooks of `.pre-commit-config.yaml` on every file, also on files
 not yet committed:
@@ -262,22 +269,39 @@ not yet committed:
 | pytest | the unit, contract and structural tests, in parallel |
 | gitleaks | secrets in the files |
 
-**`scripts/gates full`**, at the end of a milestone, before a release and before a commit that closes a step, runs
-the fast gates and then, in this order:
+**`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
+break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
+`.git/aquarium/green` (never in the index or a commit); without one it runs everything:
+
+| A change to | adds |
+| --- | --- |
+| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel |
+| `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration |
+| the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
+| the npm packages, `vite.config.ts`, `config/build/` | the bundle and prune checks of the interface |
+| the web entry point or the platform | the web workers under load |
+| the Dockerfile, Compose, the packages, the entry points, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
+
+**`scripts/gates full`**, at the end of a milestone and before a release, runs the fast gates and then, in this
+order:
 
 | Stage | What it checks |
 | --- | --- |
-| every test with coverage, Hypothesis at full strength | in parallel and in a random order; then the tests marked `serial` one at a time |
+| every test with coverage, Hypothesis at full strength | in parallel and in a random order; then the tests marked `heavy` (their own `serve` and browser, or a build of the interface) four at a time; then the tests marked `serial` one at a time |
 | coverage | at least 90 % of the kernel and of the domain and application layers (QUA-10) |
 | Vitest with coverage | the Vue components and modules, with the limits in `vite.config.ts` |
-| mutmut | mutation testing of kernel, domain and application; at least 80 % of the mutants killed (QUA-11) |
-| Stryker | mutation testing of the TypeScript modules; at least 80 % killed (`frontend/stryker.config.json`) |
 | pip-audit, npm audit | known vulnerabilities of every locked package (SEC-13, docs/security.md) |
 | gitleaks over the history, `.secrets/` ignored | secrets in any commit (SEC-06) |
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
 | `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test (docs/operations.md) |
 | `tests/e2e/database` | the database arm against a PostgreSQL server | <!-- aquarium:block external-db -->
+
+**`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
+domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80 %
+of the mutants killed. It takes the files changed since its own last green run (`.git/aquarium/mutation-green`);
+`--all` takes every file, which lasts about an hour. Stryker leaves out values computed once at load (`ignoreStatic`);
+a module without logic is excluded with a `// Stryker disable` comment that says why.
 
 A gate that fails names the stage. Fix the cause and repeat that stage, not the whole run.
 
@@ -289,8 +313,9 @@ connection except to the computer itself (QUA-09).
 | Command | What it does |
 | --- | --- |
 | `scripts/dev pytest tests/unit` | runs a folder, a file or one test |
-| `scripts/dev pytest -n auto -m "not serial"` | runs the tests in parallel, as the full gates do |
-| `scripts/dev pytest -m serial` | runs the tests that need the machine for themselves, one at a time: a browser, a build of the interface, web workers under load |
+| `scripts/dev pytest -n auto -m "not serial and not heavy"` | runs the tests in parallel, as the check and full gates do |
+| `scripts/dev pytest -n 4 -m heavy` | runs the tests with their own `serve` and browser or a build of the interface, four at a time; the interface is built once for all of them |
+| `scripts/dev pytest -m serial` | runs the tests that need the machine or a shared file for themselves, one at a time: web workers under load, the build into the interface's folder, the changed `sw.js` |
 | `scripts/dev pytest --randomly-seed=<seed> …` | repeats the order of an earlier run, which names its seed in its first lines |
 | `scripts/dev pytest -p no:randomly …` | runs the tests in the order of their files |
 | `scripts/dev pytest tests/browser/test_screens.py --update-screenshots` | writes the reference images of the visual comparison anew for this machine's architecture (`tests/browser/screenshots/<architecture>/`), after a change of the look that is meant; look at each before it is committed. A missing reference is written and fails once; an image that differs goes to `frontend/reports/screenshots/` with its changes in red |
@@ -319,7 +344,8 @@ scripts), then runs the command:
 | `scripts/dev scripts/vue.py dev` | starts `serve` and Vite's dev server in front of it, with hot reload, on `http://localhost:5173/`; Ctrl+C ends both |
 | `scripts/dev scripts/vue.py check` | ESLint, stylelint, `vue-tsc`, type coverage, knip and dependency-cruiser; part of the fast gates, and of a commit that changes `frontend/`. knip leaves out `axe-core` (`knip.json`): the browser tests load it from `node_modules`, no frontend code imports it |
 | `scripts/dev scripts/vue.py test` | Vitest with coverage; fails below the limits in `vite.config.ts` (QUA-10); part of the full gates |
-| `scripts/dev scripts/vue.py mutation` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the full gates |
+| `scripts/dev scripts/vue.py related [<file>…]` | Vitest without coverage, only the tests that import one of the files (paths below `frontend/`), all without files; part of the check gates |
+| `scripts/dev scripts/vue.py mutation [<file>…]` | Stryker changes the TypeScript modules line by line and runs the tests that cover the line, only the given modules if named; fails below the limit in `frontend/stryker.config.json` (QUA-11); part of the mutation gates |
 | `scripts/dev scripts/vue.py treemap` | builds once more and draws `frontend/reports/treemap.html`: which package takes how much of which built file |
 | `scripts/dev scripts/vue.py audit` | `npm audit`: known vulnerabilities of every locked package, except those `config/build/audit-exceptions.toml` accepts (`docs/security.md`); part of the full gates (SEC-13) |
 
@@ -346,7 +372,7 @@ refuses `data:` addresses. `icons.svg` holds the Lucide icons that the page temp
 `{% icon "name" %}` (`frontend/build/icons.ts`). The app takes the texts under `offline` of every i18n file into its
 build (`frontend/src/app/connection.ts`): it needs them to say that the program cannot be reached, when the API
 cannot deliver texts. The program's icon is `config/frontend/icon.svg`, served as `/icon.svg` on every page, and as `/icon-alert.svg`
-with a red dot in the colour of errors, the tab's icon after one of the account's jobs failed.
+with a red dot in the colour of errors, the tab's icon after one of the user's jobs failed.
 
 After Vite, `build` compresses every file of the build with Brotli and gzip (`.br` and `.gz` beside it, kept only when
 at least 5% smaller; pictures other than SVG, fonts and archives are left as they are). WhiteNoise sends Brotli, else
@@ -375,7 +401,7 @@ on one origin. `scripts/dev`
 publishes the port on the host's `127.0.0.1` only; an editor's dev container forwards it. Only in development mode,
 and only for pages that come through the dev server, Django links its sources and allows inline styles and `data:`
 images, which the dev server needs. The data of this `serve` lives in the dev container and is gone with it; set up
-the first account with the code from its log. To see the result exactly as in the image, run `build` and open the
+the first user with the code from its log. To see the result exactly as in the image, run `build` and open the
 program without the dev server.
 
 The Dockerfile installs the same lock file in its `fetch` stage and runs the same build in a stage of its own,

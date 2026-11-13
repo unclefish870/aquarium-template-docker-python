@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 from app.kernel.errors import ChangedMeanwhileError, InvocationError
+from app.kernel.requester import Requester
 from app.modules.schedules import (
     LastRun,
     Planned,
@@ -107,15 +108,14 @@ class FakeCron:
 @dataclass(frozen=True, slots=True)
 class _Line:
     command: str
-    admin_only: bool = False
     deletes_data: bool = False
 
 
-# The command lines the fake knows: `dump`, `backup` (administrators only) and `clean <path>`,
-# which deletes data.
+# The command lines the fake knows: `dump`, `backup` (which the test roles leave to
+# administrators) and `clean <path>`, which deletes data.
 _KNOWN = {
     "dump": _Line("dump"),
-    "backup": _Line("backup", admin_only=True),
+    "backup": _Line("backup"),
     "clean": _Line("clean", deletes_data=True),
 }
 
@@ -133,9 +133,7 @@ class FakeLines:
         if known is None or words[0] in self.gone:
             raise InvocationError("schedule_command_invalid", command=line, detail="")
         arguments: Mapping[str, str | int | bool | None] = {"path": words[1]} if words[1:] else {}
-        return Planned(
-            " ".join(words), known.command, arguments, known.admin_only, known.deletes_data
-        )
+        return Planned(" ".join(words), known.command, arguments, known.deletes_data)
 
     def preview(self, planned: Planned) -> tuple[str, ...]:
         self.previews += 1
@@ -163,11 +161,18 @@ class FakeRuns:
         self.states[job] = replace(self.states[job], state=state, **fields)  # type: ignore[arg-type]
 
 
+# What the test role of accounts that are no administrators grants: not `backup`.
+MEMBER = frozenset({"dump", "clean"})
+
+
 class FakeOwners:
-    """Accounts by name: `True` for administrators."""
+    """Users by name: `True` for administrators, the others with the role of `MEMBER`."""
 
     def __init__(self, accounts: Mapping[str, bool] | None = None) -> None:
         self.accounts = dict(accounts or {})
 
-    def admin(self, account: str) -> bool | None:
-        return self.accounts.get(account)
+    def requester(self, account: str) -> Requester | None:
+        admin = self.accounts.get(account)
+        if admin is None:
+            return None
+        return Requester(account, "admin") if admin else Requester(account, "operate", MEMBER)

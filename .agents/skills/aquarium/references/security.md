@@ -207,13 +207,16 @@ django-cors-headers": Django's own policy covers the first, and the second opens
 - **Passwords** only as salted hashes (Django's hashers, scrypt first), never stored or logged in clear text, and never
   an argument on the command line: the CLI asks for them without echo, twice, or reads one line of standard input; the
   API takes them only in the body of a `POST` (UI-18); the Vue app keeps them only in the form field. Accounts are
-  managed only with the catalog commands `dir user`, `new user`, `edit password`, `del user` (UI-04), never past them;
+  managed only with the catalog commands `dir user`, `new user`, `edit user`, `edit password`, `del user` and their roles
+with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them;
   the sign-in and setup islands send passwords only to Django's sign-in endpoints of the API (UI-03).
-  In the web interface and the API, a command marked `reauthenticate` (account and two-factor commands) runs only after
+  In the web interface and the API, a command marked `reauthenticate` (account, role and two-factor commands) runs only after
   the account typed its own password again, valid for five minutes in that session; for one's own password that is the
   old one. The terminal counts as an administrator and needs no confirmation; what needs an account of its own (one's
   own password without a name, setting up one's own second factor) is refused there with the command that names the
-  account. The last administrator is never deleted. A new password signs out every other session of that account.
+  account. The last administrator is never deleted and never loses `admin`; no account changes its own role; a role
+  that accounts still have is never deleted. A changed role counts from the account's next request on, without signing
+  it out. A new password signs out every other session of that account.
   Password and two-factor commands are never MCP tools (MCP-02).
 - **Sessions:** Django's sessions in the core database, read from the container's shared cache (`cached_db`,
   DAT-18): signing out counts at once in every worker, and a session the program ends in the database (a new password,

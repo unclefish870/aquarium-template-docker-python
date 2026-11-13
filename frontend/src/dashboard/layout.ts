@@ -45,11 +45,9 @@ export type Layouts = z.infer<typeof layouts>;
 
 /** The layouts in the setting's value; none when it cannot be read. */
 export function readLayouts(value: string | undefined): Layouts {
-  if (value === undefined || value.trim() === "") {
-    return {};
-  }
   try {
-    const parsed = layouts.safeParse(JSON.parse(value));
+    // An empty or missing value is no JSON either.
+    const parsed = layouts.safeParse(JSON.parse(value ?? ""));
     return parsed.success ? parsed.data : {};
   } catch {
     return {};

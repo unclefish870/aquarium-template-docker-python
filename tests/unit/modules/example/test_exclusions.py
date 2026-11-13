@@ -26,7 +26,7 @@ from fakes.exclusions import InMemoryExclusionStore
 ROOT = Path(__file__).resolve().parents[4]
 T = Translator(load_texts(ROOT / "config" / "frontend" / "i18n"), "en")
 NOW = datetime(2026, 11, 8, 9, 30, 15, 123456, tzinfo=UTC)
-ANNA = Requester("anna", admin=False)
+ANNA = Requester("anna", "operate", frozenset())
 
 
 @pytest.mark.parametrize(

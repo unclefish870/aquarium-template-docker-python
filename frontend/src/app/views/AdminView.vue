@@ -1,19 +1,23 @@
 <script setup lang="ts">
-// The administration (UI-05), for administrators: a tile for each of its views, with what one finds there. Every
-// view behind a tile leads back here; the API reference (block api-docs) is a tile like the others.
+// The administration (UI-05): a tile for each of its views the account's role opens (rights.ts, UI-04), with what
+// one finds there; an administrator sees them all. Every view behind a tile leads back here; the API reference
+// (block api-docs) is a tile like the others.
+import { useQuery } from "@pinia/colada";
 import {
   BookOpen, // aquarium:block api-docs
   Gauge,
   History,
+  KeyRound,
   ScrollText,
   Settings,
   Users,
 } from "@lucide/vue";
-import type { Component } from "vue";
-import type { RouteLocationRaw } from "vue-router";
+import { type Component, computed } from "vue";
+import { type RouteLocationRaw, useRouter } from "vue-router";
 import TileCard from "../../components/TileCard.vue";
 import PageHeader from "../frame/PageHeader.vue";
-import { useTexts } from "../session";
+import { grantsOf, opens } from "../rights";
+import { sessionQuery, useTexts } from "../session";
 
 interface Tile {
   name: string;
@@ -22,14 +26,21 @@ interface Tile {
 }
 
 const { t } = useTexts();
-const tiles: Tile[] = [
+const router = useRouter();
+const session = useQuery(sessionQuery);
+const all: Tile[] = [
   { name: "users", to: { name: "users" }, icon: Users },
+  { name: "roles", to: { name: "roles" }, icon: KeyRound },
   { name: "audit", to: { name: "audit" }, icon: History },
   { name: "events", to: { name: "events" }, icon: ScrollText },
   { name: "metrics", to: { name: "metrics" }, icon: Gauge },
   { name: "settings", to: { name: "settings" }, icon: Settings },
   { name: "api", to: { name: "api" }, icon: BookOpen }, // aquarium:block api-docs
 ];
+const tiles = computed(() => {
+  const grants = grantsOf(session.data.value?.account);
+  return all.filter((tile) => opens(router.resolve(tile.to).meta, grants));
+});
 </script>
 
 <template>

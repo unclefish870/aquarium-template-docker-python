@@ -38,7 +38,6 @@ class SubmitJob:
         queue: The queue.
         store: The job table.
         tasks: The task behind each `run <task>` command, by command key.
-        admin_commands: The keys of the commands only administrators may run.
         starts: What must hold before a job of a task starts, by the task's name.
     """
 
@@ -47,13 +46,11 @@ class SubmitJob:
         queue: QueueStore,
         store: JobStore,
         tasks: Mapping[str, Task],
-        admin_commands: frozenset[str] = frozenset(),
         starts: Mapping[str, JobStart] | None = None,
     ) -> None:
         self._queue = queue
         self._store = store
         self._tasks = tasks
-        self._admin_commands = admin_commands
         self._starts = starts or {}
 
     def __call__(  # noqa: PLR0913 - one value per column of the job
@@ -125,8 +122,8 @@ class SubmitJob:
         summary = self._store.summary(job)
         if summary is None:
             raise JobNotFoundError("job_not_found", job=job)
-        if not requester.admin and (
-            summary.actor != requester.account or summary.command in self._admin_commands
+        if not requester.may(summary.command) or (
+            not requester.admin and summary.actor != requester.account
         ):
             raise NotAllowedError("not_allowed")
         return summary

@@ -78,10 +78,14 @@ def pruned(tmp_path: Path, blocks: set[str]) -> Path:
         if any(PurePosixPath(name).full_match(glob) for glob in globs):
             continue
         target = tmp_path / name
+        try:
+            content = text(name)
+            data = (ROOT / name).read_bytes() if content is None else None
+        except FileNotFoundError:  # a test in parallel removed its file meanwhile
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        content = text(name)
-        if content is None:
-            target.write_bytes((ROOT / name).read_bytes())
+        if data is not None:
+            target.write_bytes(data)
         else:
-            target.write_text(without_blocks(content, blocks), encoding="utf-8")
+            target.write_text(without_blocks(content or "", blocks), encoding="utf-8")
     return tmp_path

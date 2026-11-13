@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The stylesheet (UI-06, UI-11, STK-06): Tabler with its Bootstrap on the tokens of ui.json, its parts and
-// utilities, one prefix for the custom properties, the dark mode of the account and of the device, the own Sass
+// utilities, one prefix for the custom properties, the dark mode of the user and of the device, the own Sass
 // without warnings.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -74,7 +74,7 @@ describe("styles", () => {
     expect(dark).toContain(`--color-background: ${tokens.dark["color-background"]};`);
   });
 
-  it("goes dark when the account chose it, or without a choice when the device is dark", () => {
+  it("goes dark when the user chose it, or without a choice when the device is dark", () => {
     expect(css).toMatch(/\[data-bs-theme=dark\] \{\s+--color-text/);
     expect(css).toMatch(
       /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-bs-theme=light\]\) \{\s*--color-text/,
@@ -83,7 +83,7 @@ describe("styles", () => {
       /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-bs-theme=light\]\) \{\s*color-scheme: dark;/,
     );
     expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root \{/);
-    // BootstrapVueNext's sort icons, written for a dark device only, follow the account too.
+    // BootstrapVueNext's sort icons, written for a dark device only, follow the user too.
     expect(css).toMatch(/:root\[data-bs-theme=dark\] \.table\.b-table[^{]*\[aria-sort=none\]/);
     expect(css).not.toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*\.table\.b-table/);
   });
@@ -138,7 +138,7 @@ describe("the step on the CSS", () => {
     expect(step("@property --angle { syntax: '<angle>'; }")).toContain("@property --bs-angle");
   });
 
-  it("repeats a rule of the account's dark mode for a dark device, right after it", () => {
+  it("repeats a rule of the user's dark mode for a dark device, right after it", () => {
     expect(
       step(".a, [data-bs-theme=dark] .b { color: red; } .c { color: blue; }").replace(/\s+/g, " "),
     ).toBe(
@@ -150,7 +150,7 @@ describe("the step on the CSS", () => {
     );
   });
 
-  it("lets a rule of a dark device follow the account: dark when it chose dark, light when it chose light", () => {
+  it("lets a rule of a dark device follow the user: dark when it chose dark, light when it chose light", () => {
     expect(
       step(
         "@media (prefers-color-scheme: dark) { .t > th { color: red; } :root { --x: 1; } }",
@@ -160,7 +160,7 @@ describe("the step on the CSS", () => {
         ":root:not([data-bs-theme=light]) { --bs-x: 1; } } " +
         ":root[data-bs-theme=dark] .t > th { color: red; } :root[data-bs-theme=dark] { --bs-x: 1; }",
     );
-    // The copies of the account's dark mode for the device stay as they are.
+    // The copies of the user's dark mode for the device stay as they are.
     expect(step("[data-bs-theme=dark] .b { color: red; }")).not.toContain(
       ":root[data-bs-theme=dark] :root",
     );

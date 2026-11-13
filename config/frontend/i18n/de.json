@@ -53,23 +53,23 @@
     "input": "ungültige Eingabedaten",
     "version": "Daten einer neueren Programmversion",
     "blocked": "der Vorgang kann gerade nicht laufen",
-    "aborted": "vom Nutzer abgebrochen"
+    "aborted": "vom Benutzer abgebrochen"
   },
   "command": {
     "set": {
       "summary": "Einstellungen anzeigen und ändern",
-      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Wert darunter. Gespeichert wird in der Kerndatenbank, für das Programm oder mit --role oder --user für eine Rolle oder ein Konto. Eine Liste nimmt ihre Einträge durch Kommas getrennt. Umgebungsvariablen und --lang gehen gespeicherten Werten vor. Jedes Konto ändert seine eigene Darstellung und Sprache mit --user und dem eigenen Namen; alles andere ist Sache der Administratoren.",
+      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Wert darunter. Gespeichert wird in der Kerndatenbank, für das Programm oder mit --role oder --user für eine Rolle oder einen Benutzer. Eine Liste nimmt ihre Einträge durch Kommas getrennt. Umgebungsvariablen und --lang gehen gespeicherten Werten vor. Jeder Benutzer ändert seine eigene Darstellung und Sprache mit --user und dem eigenen Namen; alles andere ist Sache der Administratoren.",
       "arguments": {
         "key": "die Einstellung, zum Beispiel log.level",
         "value": "der neue Wert",
         "reset": "den gespeicherten Wert entfernen, damit der Wert darunter gilt: der Standard oder der Wert des Programms oder der Rolle",
-        "user": "die Werte dieses Kontos statt die des Programms; ein Konto ohne Administratorrechte nennt sich selbst",
-        "role": "die Werte aller Konten dieser Rolle: admin oder user"
+        "user": "die Werte dieses Benutzers statt die des Programms; ein Benutzer ohne Administratorrechte nennt sich selbst",
+        "role": "die Werte aller Benutzer dieser Rolle: read, operate, admin oder eine eigene Rolle"
       }
     },
     "export_setting": {
       "summary": "die Einstellungen als JSON-Dokument schreiben",
-      "description": "Schreibt den wirksamen Wert jeder Einstellung, für das Programm, jede Rolle und jedes Konto, als JSON-Dokument nach /data/exports, für eine andere Installation oder eine andere Aquarium-Variante. Werte aus Umgebungsvariablen zählen mit; Geheimnisse stehen nie darin. Administratoren laden es in der Weboberfläche herunter.",
+      "description": "Schreibt den wirksamen Wert jeder Einstellung, für das Programm, jede Rolle und jeden Benutzer, als JSON-Dokument nach /data/exports, für eine andere Installation oder eine andere Aquarium-Variante. Werte aus Umgebungsvariablen zählen mit; Geheimnisse stehen nie darin. Administratoren laden es in der Weboberfläche herunter.",
       "arguments": {
         "scope": "nur die Werte dieses Geltungsbereichs: system, role oder user",
         "name": "der Dateiname in /data/exports, endet auf .json; ohne ihn settings-<Zeit>.json"
@@ -77,7 +77,7 @@
     },
     "import_setting": {
       "summary": "die Einstellungen eines JSON-Dokuments übernehmen",
-      "description": "Liest ein Dokument, das export setting geschrieben hat, aus /data/exports und speichert seine Werte in einem Schritt; die Weboberfläche lädt es zuerst dorthin hoch. Werte für unbekannte Einstellungen, Rollen oder Konten, solche, die dieses Programm ablehnt, oder solche, die nicht zu den übrigen Werten ihres Moduls passen, werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
+      "description": "Liest ein Dokument, das export setting geschrieben hat, aus /data/exports und speichert seine Werte in einem Schritt; die Weboberfläche lädt es zuerst dorthin hoch. Werte für unbekannte Einstellungen, Rollen oder Benutzer, solche, die dieses Programm ablehnt, oder solche, die nicht zu den übrigen Werten ihres Moduls passen, werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
       "arguments": {
         "name": "der Dateiname in /data/exports"
       }
@@ -95,7 +95,7 @@
       "description": "Listet, wer was geändert hat, das Neueste zuerst: jeden Befehl, der Daten ändert oder löscht, auf jedem Weg, mit seinen Argumenten (geheime maskiert), seinem Ergebnis und den geänderten Werten vorher und nachher. Nur für Administratoren.",
       "arguments": {
         "command": "nur diesen Befehl, in seinen Worten, etwa \"del user\"",
-        "user": "nur die dieses Kontos",
+        "user": "nur die dieses Benutzers",
         "via": "nur die, die auf diesem Weg kamen",
         "limit": "nur so viele Einträge zeigen",
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
@@ -103,7 +103,7 @@
     },
     "export_audit": {
       "summary": "das Audit-Log als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir audit, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir audit, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "dir_metric": {
       "summary": "die gezählten Metriken auflisten",
@@ -116,7 +116,7 @@
     },
     "export_metric": {
       "summary": "die gezählten Reihen von /metrics als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir metric, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir metric, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "shell": {
       "summary": "die interaktive Shell starten",
@@ -135,7 +135,7 @@
     },
     "export_file": {
       "summary": "die Dateien eines Ordners als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir file, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir file, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_file": {
       "summary": "eine Datei anzeigen",
@@ -163,7 +163,7 @@
     },
     "export_job": {
       "summary": "die Jobs als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir job, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir job, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "type_job": {
       "summary": "einen Job anzeigen",
@@ -218,7 +218,7 @@
     },
     "export_exclusion": {
       "summary": "die Ausschlüsse als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir exclusion, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir exclusion, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "new_exclusion": {
       "summary": "Dateien von run checksum ausnehmen",
@@ -245,7 +245,7 @@
     },
     "export_checksum-run": {
       "summary": "die aufbewahrten Prüfsummenläufe als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir checksum-run, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir checksum-run, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "backup": {
       "summary": "die Daten des Programms sichern",
@@ -262,7 +262,7 @@
     },
     "export_backup": {
       "summary": "die Backups als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir backup, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir backup, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "verify": {
       "summary": "eine Sicherung prüfen",
@@ -287,50 +287,110 @@
     },
     "manage": {
       "summary": "einen Django-Verwaltungsbefehl ausführen",
-      "description": "Führt einen der Wartungsbefehle von Django aus: migrate, showmigrations, check oder clearsessions. Sie wirken auf die Kerndatenbank; mit --database program wirken migrate und showmigrations auf die Programmdatenbank. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Konten werden mit new user, edit password und del user verwaltet.",
+      "description": "Führt einen der Wartungsbefehle von Django aus: migrate, showmigrations, check oder clearsessions. Sie wirken auf die Kerndatenbank; mit --database program wirken migrate und showmigrations auf die Programmdatenbank. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Benutzer werden mit new user, edit password und del user verwaltet.",
       "arguments": {
         "arguments": "der Django-Befehl und seine Argumente"
       }
     },
     "dir_user": {
-      "summary": "die Konten auflisten",
-      "description": "Listet jedes Konto mit seiner letzten Anmeldung und markiert Administratoren und Konten mit zweitem Faktor.",
+      "summary": "die Benutzer auflisten",
+      "description": "Listet jeden Benutzer mit seiner Rolle und seiner letzten Anmeldung und markiert Benutzer mit zweitem Faktor.",
       "arguments": {
-        "limit": "nur so viele Konten zeigen",
+        "limit": "nur so viele Benutzer zeigen",
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
     },
     "export_user": {
-      "summary": "die Konten als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir user, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "summary": "die Benutzer als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir user, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "new_user": {
-      "summary": "ein Konto anlegen",
-      "description": "Legt ein Konto an, das sich an der Weboberfläche anmeldet. Das Passwort wird zweimal ohne Anzeige abgefragt oder aus einer Zeile der Standardeingabe gelesen; es muss die Passwortregeln erfüllen. Mit --admin ist das Konto Administrator. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "summary": "einen Benutzer anlegen",
+      "description": "Legt einen Benutzer an, der sich an der Weboberfläche anmeldet, mit seiner einen Rolle: operate, wenn --role keine andere nennt. Das Passwort wird zweimal ohne Anzeige abgefragt oder aus einer Zeile der Standardeingabe gelesen; es muss die Passwortregeln erfüllen. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
       "arguments": {
-        "name": "der Name, mit dem sich das Konto anmeldet: Buchstaben, Ziffern und @ . + - _",
-        "password": "das Passwort des Kontos, abgefragt, nie auf der Befehlszeile",
-        "admin": "das Konto zum Administrator machen"
+        "name": "der Name, mit dem sich der Benutzer anmeldet: Buchstaben, Ziffern und @ . + - _",
+        "password": "das Passwort des Benutzers, abgefragt, nie auf der Befehlszeile",
+        "role": "die Rolle des Benutzers: read, operate, admin oder eine eigene Rolle (dir role)"
       }
     },
     "edit_password": {
       "summary": "ein Passwort ändern",
-      "description": "Setzt ein neues Passwort. In der Weboberfläche ändert jedes Konto sein eigenes, nachdem es das jetzige bestätigt hat; Administratoren und das Terminal nennen ein anderes Konto. Alle anderen Sitzungen des Kontos werden abgemeldet.",
+      "description": "Setzt ein neues Passwort. In der Weboberfläche ändert jeder Benutzer sein eigenes, nachdem er das jetzige bestätigt hat; Administratoren und das Terminal nennen einen anderen Benutzer. Alle anderen Sitzungen des Benutzers werden abgemeldet.",
       "arguments": {
-        "user": "das Konto; in der Weboberfläche ohne Angabe Ihr eigenes",
+        "user": "der Benutzer; in der Weboberfläche ohne Angabe Sie selbst",
         "password": "das neue Passwort, abgefragt, nie auf der Befehlszeile"
       }
     },
     "del_user": {
-      "summary": "ein Konto löschen",
-      "description": "Löscht ein Konto und meldet es überall ab. Der letzte Administrator wird nie gelöscht. Fragt vorher nach; --dry-run zeigt, was geschähe.",
+      "summary": "einen Benutzer löschen",
+      "description": "Löscht einen Benutzer und meldet ihn überall ab. Der letzte Administrator wird nie gelöscht. Fragt vorher nach; --dry-run zeigt, was geschähe.",
       "arguments": {
-        "name": "das Konto"
+        "name": "der Benutzer"
+      }
+    },
+    "edit_user": {
+      "summary": "einem Benutzer eine andere Rolle geben",
+      "description": "Gibt einem Benutzer eine andere Rolle; ab seiner nächsten Anfrage darf er, was die neue Rolle erlaubt, seine Sitzungen bleiben. Nur Administratoren und das Terminal tun das, nie für sich selbst, und der letzte Administrator behält admin. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "der Benutzer",
+        "role": "die neue Rolle: read, operate, admin oder eine eigene Rolle"
+      }
+    },
+    "dir_role": {
+      "summary": "die Rollen auflisten",
+      "description": "Listet die festen Rollen read, operate und admin, danach die eigenen Rollen nach Namen, jede mit der Zahl ihrer Benutzer und der Befehle, die eine eigene Rolle erlaubt.",
+      "arguments": {
+        "limit": "nur so viele Rollen zeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
+      }
+    },
+    "export_role": {
+      "summary": "die Rollen als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir role, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > roles.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
+    "type_role": {
+      "summary": "eine Rolle zeigen",
+      "description": "Zeigt eine Rolle mit jedem Befehl, den sie erlaubt, und der Zahl ihrer Benutzer. Eine feste Rolle erlaubt die Befehle ihrer Stufe: read die der Stufe read, operate auch die der Stufe operate, admin jeden Befehl.",
+      "arguments": {
+        "name": "die Rolle"
+      }
+    },
+    "new_role": {
+      "summary": "eine eigene Rolle anlegen",
+      "description": "Legt eine eigene Rolle an, leer oder mit dem, was die Rolle von --like erlaubt, dazu die Befehle von --allow. Eine eigene Rolle darf Befehle jeder Stufe erlauben, nie die Verwaltung von Benutzern und Rollen; jeder Benutzer ändert weiterhin sein eigenes Passwort und seine Vorlieben. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "der Name der Rolle: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40",
+        "like": "eine Rolle, deren Befehle sie zu Beginn erlaubt",
+        "allow": "Befehle, die sie erlaubt, durch Kommas getrennt, jeder wie getippt (dir job) oder mit seinem Schlüssel (dir_job)"
+      }
+    },
+    "edit_role": {
+      "summary": "ändern, was eine eigene Rolle erlaubt",
+      "description": "Fügt einer eigenen Rolle die Befehle von --allow hinzu und nimmt ihr die von --deny, jeweils eine Liste mit Kommas. Ihre Benutzer dürfen ab ihrer nächsten Anfrage, was sie dann erlaubt. Die festen Rollen ändern sich nie. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "die eigene Rolle",
+        "allow": "Befehle, die sie erlauben soll, durch Kommas getrennt",
+        "deny": "Befehle, die sie nicht mehr erlauben soll, durch Kommas getrennt"
+      }
+    },
+    "ren_role": {
+      "summary": "eine eigene Rolle umbenennen",
+      "description": "Gibt einer eigenen Rolle einen neuen Namen; ihre Benutzer behalten sie. Die festen Rollen behalten ihren. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "die eigene Rolle",
+        "new-name": "ihr neuer Name"
+      }
+    },
+    "del_role": {
+      "summary": "eine eigene Rolle löschen",
+      "description": "Löscht eine eigene Rolle, die kein Benutzer hat; geben Sie ihren Benutzern zuerst eine andere Rolle (edit user). Fragt vorher nach; --dry-run zeigt, was geschähe. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "die eigene Rolle"
       }
     },
     "new_two-factor": {
       "summary": "Zwei-Faktor-Anmeldung einrichten",
-      "description": "Erzeugt ein Geheimnis für Ihr eigenes Konto und zeigt es als QR-Code für eine Authenticator-App. Eingeschaltet wird es erst mit edit two-factor und dem ersten Code. Nur in der Weboberfläche, die Ihr Konto kennt.",
+      "description": "Erzeugt ein Geheimnis für Sie selbst und zeigt es als QR-Code für eine Authenticator-App. Eingeschaltet wird es erst mit edit two-factor und dem ersten Code. Nur in der Weboberfläche, die weiß, wer Sie sind.",
       "arguments": {}
     },
     "edit_two-factor": {
@@ -342,9 +402,9 @@
     },
     "del_two-factor": {
       "summary": "Zwei-Faktor-Anmeldung ausschalten",
-      "description": "Vergisst das Geheimnis und die Wiederherstellungscodes; das Konto meldet sich wieder mit seinem Passwort an. Administratoren und das Terminal tun das für ein anderes Konto, dessen Gerät verloren ist.",
+      "description": "Vergisst das Geheimnis und die Wiederherstellungscodes; der Benutzer meldet sich wieder mit seinem Passwort an. Administratoren und das Terminal tun das für einen anderen Benutzer, dessen Gerät verloren ist.",
       "arguments": {
-        "user": "das Konto; in der Weboberfläche ohne Angabe Ihr eigenes"
+        "user": "der Benutzer; in der Weboberfläche ohne Angabe Sie selbst"
       }
     },
     "dir_schedule": {
@@ -357,11 +417,11 @@
     },
     "export_schedule": {
       "summary": "die Zeitpläne als CSV exportieren",
-      "description": "Schreibt jede Zeile von dir schedule, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf das Konto, das sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+      "description": "Schreibt jede Zeile von dir schedule, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
     },
     "new_schedule": {
       "summary": "einen Befehl zu festen Zeiten ausführen",
-      "description": "Legt einen Zeitplan an: Der Befehl läuft als Job zu den Zeiten, angegeben als Cron-String in Ortszeit (TZ) oder als @hourly, @daily, @weekly, @monthly, every 15m oder every 6h. Die Befehlszeile ist eine, die die CLI annimmt, ohne Optionen des Programms; nur Befehle, die eingeplant werden können. Ein Konto plant ein, was es selbst ausführen darf. Ein Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Ein Zeitplan überschneidet sich nie mit sich selbst; verpasste Termine laufen einmal nach.",
+      "description": "Legt einen Zeitplan an: Der Befehl läuft als Job zu den Zeiten, angegeben als Cron-String in Ortszeit (TZ) oder als @hourly, @daily, @weekly, @monthly, every 15m oder every 6h. Die Befehlszeile ist eine, die die CLI annimmt, ohne Optionen des Programms; nur Befehle, die eingeplant werden können. Ein Benutzer plant ein, was er selbst ausführen darf. Ein Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Ein Zeitplan überschneidet sich nie mit sich selbst; verpasste Termine laufen einmal nach.",
       "arguments": {
         "name": "der Name des Zeitplans: Kleinbuchstaben, Ziffern, - und _",
         "when": "wann er läuft: ein Cron-String wie \"30 2 * * *\" oder @daily, every 15m und ähnliches",
@@ -371,7 +431,7 @@
     },
     "edit_schedule": {
       "summary": "einen Zeitplan ändern",
-      "description": "Ändert die Zeit, die Befehlszeile oder ob ein Zeitplan läuft. Ein Konto ändert seine eigenen Zeitpläne, ein Administrator jeden. Ein neuer Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Über die API braucht es die gelesene Version als If-Match.",
+      "description": "Ändert die Zeit, die Befehlszeile oder ob ein Zeitplan läuft. Ein Benutzer ändert seine eigenen Zeitpläne, ein Administrator jeden. Ein neuer Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Über die API braucht es die gelesene Version als If-Match.",
       "arguments": {
         "name": "der Zeitplan",
         "when": "die neue Zeit",
@@ -388,24 +448,24 @@
     },
     "run_schedule": {
       "summary": "einen Zeitplan jetzt ausführen",
-      "description": "Stellt einen Lauf des Befehls des Zeitplans jetzt in die Warteschlange, für das fragende Konto; seine Termine bleiben, wie sie sind.",
+      "description": "Stellt einen Lauf des Befehls des Zeitplans jetzt in die Warteschlange, für den fragenden Benutzer; seine Termine bleiben, wie sie sind.",
       "arguments": {
         "name": "der Zeitplan"
       }
     },
     "export_preference": {
-      "summary": "die Vorlieben eines Kontos exportieren",
-      "description": "Schreibt die Vorlieben eines Kontos, also die Einstellungen, die jedes Konto selbst ändert, etwa Darstellung und Sprache, als JSON-Dokument. In der Weboberfläche exportiert jedes Konto seine eigenen und lädt sie herunter; die Datei wird nie aufbewahrt und gelöscht, sobald sie heruntergeladen ist, sonst nach fünf Minuten. Die CLI schreibt sie auf die Standardausgabe, etwa mit > anna.json in eine Datei.",
+      "summary": "die Vorlieben eines Benutzers exportieren",
+      "description": "Schreibt die Vorlieben eines Benutzers, also die Einstellungen, die jeder Benutzer selbst ändert, etwa Darstellung und Sprache, als JSON-Dokument. In der Weboberfläche exportiert jeder Benutzer seine eigenen und lädt sie herunter; die Datei wird nie aufbewahrt und gelöscht, sobald sie heruntergeladen ist, sonst nach fünf Minuten. Die CLI schreibt sie auf die Standardausgabe, etwa mit > anna.json in eine Datei.",
       "arguments": {
-        "user": "das Konto; ein Konto ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer eines"
+        "user": "der Benutzer; ein Benutzer ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer einen"
       }
     },
     "import_preference": {
       "summary": "die Vorlieben eines JSON-Dokuments übernehmen",
-      "description": "Übernimmt die Vorlieben eines Dokuments, das export preference geschrieben hat, hier oder in einer anderen Installation, für das Konto, gleich welches Konto im Dokument steht. In der Weboberfläche lädt das Konto es zuerst hoch; die CLI liest es mit - von der Standardeingabe. Nur Vorlieben werden übernommen; andere Werte werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
+      "description": "Übernimmt die Vorlieben eines Dokuments, das export preference geschrieben hat, hier oder in einer anderen Installation, für den Benutzer, gleich welcher Benutzer im Dokument steht. In der Weboberfläche lädt der Benutzer es zuerst hoch; die CLI liest es mit - von der Standardeingabe. Nur Vorlieben werden übernommen; andere Werte werden ausgelassen und genannt. Zeigt zuerst, was es tun würde.",
       "arguments": {
         "name": "das hochgeladene Dokument oder - für die Standardeingabe",
-        "user": "das Konto; ein Konto ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer eines"
+        "user": "der Benutzer; ein Benutzer ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer einen"
       }
     }
   },
@@ -413,7 +473,7 @@
     "source": {
       "system": "(für das Programm gespeichert; Standard: {default})",
       "role": "(für die Rolle gespeichert; Standard: {default})",
-      "user": "(für das Konto gespeichert; Standard: {default})",
+      "user": "(für den Benutzer gespeichert; Standard: {default})",
       "environment": "(aus einer Umgebungsvariablen, die einem gespeicherten Wert vorgeht; Standard: {default})",
       "argument": "(von der Befehlszeile für diesen Aufruf; Standard: {default})"
     },
@@ -476,9 +536,9 @@
         "language": "Sprache der Meldungen und Seiten.",
         "theme": "Hell, dunkel oder wie das Gerät eingestellt ist.",
         "dashboard": "Wo die Kacheln der Dashboards stehen, je Dashboard; die Dashboards speichern sie selbst.",
-        "sounds": "Ein kurzer Ton, wenn ein Job des Kontos fertig oder fehlgeschlagen ist.",
-        "speech": "Sagt an, wenn ein Job des Kontos fertig oder fehlgeschlagen ist.",
-        "notifications": "Eine Benachrichtigung des Systems, wenn ein Job des Kontos fertig oder fehlgeschlagen ist, während die Seite nicht zu sehen ist."
+        "sounds": "Ein kurzer Ton, wenn ein eigener Job fertig oder fehlgeschlagen ist.",
+        "speech": "Sagt an, wenn ein eigener Job fertig oder fehlgeschlagen ist.",
+        "notifications": "Eine Benachrichtigung des Systems, wenn ein eigener Job fertig oder fehlgeschlagen ist, während die Seite nicht zu sehen ist."
       },
       "log": {
         "level": "Log-Stufe der Dienste und der Log-Dateien; Befehle nutzen -v und -q.",
@@ -503,7 +563,7 @@
         "host": "Hostname des Servers der eigenen externen Datenbank des Programms, zum Beispiel db; leer, wenn das Programm keine hat. Nur die Umgebungsvariable setzt ihn; das Passwort ist das Docker-Secret db_password.",
         "port": "Der Port, an dem der Datenbankserver lauscht.",
         "name": "Die Datenbank des Programms auf dem Server.",
-        "user": "Das Konto, mit dem sich das Programm verbindet; ihm gehören die Tabellen des Programms, nie ein Superuser.",
+        "user": "Der Datenbank-Benutzer, mit dem sich das Programm verbindet; ihm gehören die Tabellen des Programms, nie ein Superuser.",
         "dialect": "Mit welcher Datenbank und welchem Treiber das Programm spricht: postgresql+psycopg für PostgreSQL.",
         "migrate": "start migriert die Tabellen des Programms bei jedem Start, in einer Transaktion, die ein Fehler zurückrollt (nur PostgreSQL); command überlässt es einem Administrator mit migrate external."
       }
@@ -729,13 +789,12 @@
     "session": "{command} funktioniert nicht innerhalb der Shell."
   },
   "error": {
-    "account_exists": "Ein Konto namens {user} gibt es schon.",
-    "account_last_admin": "{user} ist der letzte Administrator und kann nicht gelöscht werden; machen Sie zuerst ein anderes Konto zum Administrator.",
-    "account_name_invalid": "{user} ist kein gültiger Kontoname: bis zu 150 Buchstaben, Ziffern und @ . + - _.",
-    "account_needed": "Das Terminal hat kein eigenes Konto; nennen Sie eines: {command}",
-    "account_unknown": "Es gibt kein Konto {user}.",
-    "accounts_exist": "Es gibt schon ein Konto; die Ersteinrichtung ist erledigt.",
-    "api_administrators_only": "Nur Admins dürfen diesen Befehl aufrufen.",
+    "account_exists": "Einen Benutzer namens {user} gibt es schon.",
+    "account_last_admin": "{user} ist der letzte Administrator und kann nicht gelöscht werden; machen Sie zuerst einen anderen Benutzer zum Administrator.",
+    "account_name_invalid": "{user} ist kein gültiger Benutzername: bis zu 150 Buchstaben, Ziffern und @ . + - _.",
+    "account_needed": "Das Terminal ist kein Benutzer; nennen Sie einen: {command}",
+    "account_unknown": "Es gibt keinen Benutzer {user}.",
+    "accounts_exist": "Es gibt schon einen Benutzer; die Ersteinrichtung ist erledigt.",
     "api_argument_choice": "Das Argument {name} muss einer dieser Werte sein: {choices}.",
     "api_argument_invalid": "Das Argument {name} hat den falschen Typ oder steht doppelt da.",
     "api_argument_missing": "Das Argument {name} fehlt.",
@@ -745,8 +804,8 @@
     "api_confirmation_needed": "Dieser Befehl braucht eine Bestätigung: erst mit dry_run aufrufen, dann mit confirm.",
     "api_limit_too_large": "Das Limit darf höchstens {maximum} sein; weiter geht es mit dem Cursor next.",
     "api_password_wrong": "Das Passwort ist falsch.",
-    "api_setup_done": "Es gibt schon ein Konto; melden Sie sich damit an.",
-    "api_setup_terminal": "Dieses Programm legt sein erstes Konto nur in einem Terminal des Containers an.",
+    "api_setup_done": "Es gibt schon einen Benutzer; melden Sie sich damit an.",
+    "api_setup_terminal": "Dieses Programm legt seinen ersten Benutzer nur in einem Terminal des Containers an.",
     "api_throttled": "Zu viele Aufrufe dieses Befehls; versuchen Sie es in {seconds} Sekunden erneut.",
     "api_version_invalid": "If-Match nennt keine Version dieses Programms.",
     "api_version_needed": "Diese Änderung braucht If-Match mit der Version, die der Datensatz beim Lesen hatte.",
@@ -812,12 +871,12 @@
     "lock_failed": "Die Sperrdatei {file} kann nicht verwendet werden: {detail}",
     "log_hint_container": "Die Einzelheiten stehen im Container-Log (docker logs <container>).",
     "log_hint_files": "Die Einzelheiten stehen in {folder}/error.log und im Container-Log.",
-    "manage_instead": "manage {command} gibt es nicht: Konten werden mit den Befehlen des Programms verwaltet, die jede Änderung prüfen und protokollieren. Verwenden Sie: {instead}",
+    "manage_instead": "manage {command} gibt es nicht: Benutzer werden mit den Befehlen des Programms verwaltet, die jede Änderung prüfen und protokollieren. Verwenden Sie: {instead}",
     "manage_refused": "manage {command} gibt es nicht. manage führt nur die Wartungsbefehle {allowed} aus.",
     "manage_server": "manage {command} würde Djangos eigenen Server starten, den das Programm nicht verwendet; starten Sie die Weboberfläche mit serve.",
     "migration_failed": "Die Datenbankmigration {file} ist fehlgeschlagen und wurde zurückgenommen: {detail}",
     "name_not_allowed": "Der Name {name} kann für eine neue Datei oder einen neuen Ordner nicht verwendet werden ({reason}): Er muss auf jedem Dateisystem funktionieren, darf also weder / \\ : * ? \" < > | noch Steuerzeichen enthalten, kein reservierter Name wie con sein und höchstens 255 Bytes lang sein.",
-    "not_allowed": "Nur Administratoren dürfen das für ein anderes Konto tun.",
+    "not_allowed": "Nur Administratoren dürfen das für einen anderen Benutzer tun.",
     "task_failed": "Der Task {task} ist mit {exception} gescheitert.",
     "task_unknown": "{task} ist kein Task der Warteschlange des Programms.",
     "original_not_kept": "{path} konnte vor der Änderung nicht nach {folder} kopiert werden und wurde deshalb nicht geändert.",
@@ -855,7 +914,7 @@
     "two_factor_enabled": "Die Zwei-Faktor-Anmeldung ist für {user} schon eingeschaltet; schalten Sie sie zuerst aus.",
     "two_factor_not_started": "Beginnen Sie mit new two-factor für {user}; dann mit dem ersten Code einschalten.",
     "two_factor_off": "Die Zwei-Faktor-Anmeldung ist für {user} ausgeschaltet.",
-    "two_factor_own_account": "Die Zwei-Faktor-Anmeldung wird in der Weboberfläche eingerichtet, die Ihr Konto kennt.",
+    "two_factor_own_account": "Die Zwei-Faktor-Anmeldung wird in der Weboberfläche eingerichtet, die weiß, wer Sie sind.",
     "unexpected": "Ein unerwarteter Fehler ist aufgetreten. {log_hint}",
     "usage": "Falscher Aufruf: {detail}",
     "schedule_not_found": "Es gibt keinen Zeitplan {schedule}.",
@@ -866,8 +925,7 @@
     "schedule_command_invalid": "{command} ist keine Befehlszeile dieses Programms. {detail}",
     "schedule_command_options": "{command}: Die Befehlszeile eines Zeitplans nimmt keine Optionen des Programms wie --json, --yes oder --dry-run.",
     "schedule_not_schedulable": "{command} kann nicht eingeplant werden.",
-    "schedule_admin_command": "Nur Administratoren dürfen {command} einplanen.",
-    "schedule_owner_missing": "Das Konto, das den Zeitplan angelegt hat, gibt es nicht mehr.",
+    "schedule_owner_missing": "Den Benutzer, der den Zeitplan angelegt hat, gibt es nicht mehr.",
     "settings_document_name": "{name} ist kein Dateiname eines Einstellungsdokuments in /data/exports; er endet auf .json und nennt keinen Ordner.",
     "settings_document_exists": "{file} gibt es schon; wählen Sie mit --name einen anderen Namen.",
     "settings_document_unwritable": "{file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /data/exports schreiben darf.",
@@ -896,7 +954,17 @@
     "external_backup_mismatch": "Der Teil der Sicherung mit der externen Datenbank {database} passt nicht zu seinen Migrationen ({detail}); die Datenbank ist wie vorher.",
     "external_table_name": "Die Tabelle {table} der externen Datenbank hat einen Namen, den keine Datei einer Sicherung haben kann: Benennen Sie sie um.",
     "export_not_found": "Es gibt keine Datei {file} zum Herunterladen oder Einspielen; sie wurde schon verwendet oder nach fünf Minuten gelöscht. Exportieren oder laden Sie sie erneut hoch.",
-    "preference_needs_user": "Das Terminal hat kein eigenes Konto: Nennen Sie das Konto mit --user."
+    "preference_needs_user": "Das Terminal ist kein Benutzer: Nennen Sie den Benutzer mit --user.",
+    "command_not_granted": "Ihre Rolle erlaubt {command} nicht.",
+    "api_not_granted": "Ihre Rolle erlaubt diesen Befehl nicht.",
+    "schedule_not_granted": "Die Rolle des Besitzers erlaubt {command} nicht.",
+    "role_unknown": "Es gibt keine Rolle {role}.",
+    "role_exists": "Eine Rolle {role} gibt es schon.",
+    "role_fixed": "{role} ist eine feste Rolle: Sie folgt den Stufen der Befehle und ändert sich nie.",
+    "role_name_invalid": "{role} ist kein gültiger Rollenname: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
+    "role_in_use": "{accounts} Benutzer haben noch die Rolle {role}; geben Sie ihnen zuerst eine andere (edit user).",
+    "role_command_unknown": "{command} ist kein Befehl, den eine Rolle erlauben kann: Die Verwaltung von Benutzern und Rollen bleibt bei admin.",
+    "role_own_account": "Niemand ändert seine eigene Rolle; das tut ein anderer Administrator."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -992,32 +1060,32 @@
       },
       "setup": {
         "title": "Administratorkonto anlegen",
-        "intro_code": "Es gibt noch kein Konto. Geben Sie den Einmal-Code aus dem Container-Log ein (Ereignis web_setup_code) und legen Sie das erste Administratorkonto an.",
-        "intro_first_visit": "Es gibt noch kein Konto. Legen Sie das erste Administratorkonto an.",
-        "terminal": "Es gibt noch kein Konto. Legen Sie das erste Administratorkonto in einem Terminal des Containers an:",
-        "submit": "Konto anlegen",
+        "intro_code": "Es gibt noch keinen Benutzer. Geben Sie den Einmal-Code aus dem Container-Log ein (Ereignis web_setup_code) und legen Sie den ersten Administrator an.",
+        "intro_first_visit": "Es gibt noch keinen Benutzer. Legen Sie den ersten Administrator an.",
+        "terminal": "Es gibt noch keinen Benutzer. Legen Sie den ersten Administrator in einem Terminal des Containers an:",
+        "submit": "Benutzer anlegen",
         "restore_title": "Eine Sicherung wiederherstellen",
-        "restore_intro": "In /data/backups liegen Sicherungen. Stellen Sie eine wieder her, um Konten, Einstellungen und Daten zurückzuholen; danach melden Sie sich mit einem Konto aus der Sicherung an.",
+        "restore_intro": "In /data/backups liegen Sicherungen. Stellen Sie eine wieder her, um Benutzer, Einstellungen und Daten zurückzuholen; danach melden Sie sich als ein Benutzer aus der Sicherung an.",
         "restore_backup": "Sicherung",
         "restore_submit": "Sicherung wiederherstellen",
         "restore_other_key": "Diese Installation ist neu und hat einen neuen Signaturschlüssel. Die Sicherung hat der Schlüssel mit diesem Fingerabdruck signiert; vergleichen Sie ihn mit dem Fingerabdruck, den Sie von der Statusseite notiert haben:",
         "restore_confirm_key": "Das ist der Fingerabdruck des Schlüssels meiner Installation",
         "restore_without_database": "Diese Sicherung enthält auch die externe Datenbank, aber hier ist keine eingerichtet: DB_HOST ist leer. Wiederhergestellt werden nur die Daten auf /config. Soll auch die Datenbank zurückkommen, richten Sie sie zuerst ein und laden Sie diese Seite neu.",
         "restoring": "Die Sicherung wird wiederhergestellt (Job {job}). Diese Seite wechselt zur Anmeldung, sobald sie fertig ist.",
-        "restore_failed": "Die Wiederherstellung ist fehlgeschlagen: {error}. Wählen Sie eine andere Sicherung oder legen Sie ein neues Konto an.",
+        "restore_failed": "Die Wiederherstellung ist fehlgeschlagen: {error}. Wählen Sie eine andere Sicherung oder legen Sie einen neuen Benutzer an.",
         "terminal_restore": "Oder stellen Sie in einem Terminal des Containers eine Sicherung wieder her:",
         "steps": "Schritte der Einrichtung",
         "step_account": "Administratorkonto",
         "upload_title": "Sicherung hochladen",
-        "upload_intro": "Eine Sicherung von einem anderen Rechner oder eine, die Sie anderswo aufbewahrt haben, lässt sich hier wiederherstellen; danach melden sich die Konten der Sicherung an.",
+        "upload_intro": "Eine Sicherung von einem anderen Rechner oder eine, die Sie anderswo aufbewahrt haben, lässt sich hier wiederherstellen; danach melden sich die Benutzer der Sicherung an.",
         "upload_label": "Legen Sie die Sicherung hier ab"
       },
       "password": {
         "rules": "Mindestens {minimum} Zeichen, nicht nur Ziffern, kein gängiges Passwort und nicht ähnlich dem Benutzernamen.",
-        "saved": "Passwort gespeichert. Andere Browser, die mit diesem Konto angemeldet sind, werden abgemeldet."
+        "saved": "Passwort gespeichert. Andere Browser, in denen Sie angemeldet sind, werden abgemeldet."
       },
       "backup": {
-        "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich mit einem Konto an, das die Sicherung enthält."
+        "restart": "Starten Sie den Container neu, damit wiederhergestellte Einstellungen wirken. Melden Sie sich als ein Benutzer an, den die Sicherung enthält."
       }
     },
     "two_factor": {
@@ -1043,7 +1111,7 @@
       "reason_signed_out": "Sie sind abgemeldet.",
       "reason_expired": "Ihre Sitzung ist abgelaufen.",
       "reason_password": "Ihr Passwort wurde an anderer Stelle geändert, deshalb wurde dieser Browser abgemeldet.",
-      "reason_removed": "Ihr Konto gibt es nicht mehr. Wenden Sie sich an einen Administrator.",
+      "reason_removed": "Diesen Benutzer gibt es nicht mehr. Wenden Sie sich an einen Administrator.",
       "countdown": "Die Anmeldung öffnet sich in {seconds} s.",
       "stopped": "Die Anmeldung wartet auf Sie.",
       "now": "Jetzt anmelden"
@@ -1086,8 +1154,12 @@
       "back": "Zurück zur Administration",
       "tiles": {
         "users": {
-          "title": "Nutzer",
-          "text": "Konten, Administratoren, Passwörter und zweite Faktoren."
+          "title": "Benutzer",
+          "text": "Benutzer, ihre Rollen, Passwörter und zweite Faktoren."
+        },
+        "roles": {
+          "title": "Rollen",
+          "text": "Welcher Benutzer welche Befehle ausführen darf: die festen Rollen und Ihre eigenen."
         },
         "audit": {
           "title": "Audit-Log",
@@ -1103,7 +1175,7 @@
         },
         "settings": {
           "title": "Einstellungen",
-          "text": "Die Einstellungen des Programms, für alle Konten oder eine Rolle."
+          "text": "Die Einstellungen des Programms, für alle Benutzer oder eine Rolle."
         },
         "api": {
           "title": "API-Referenz",
@@ -1112,35 +1184,72 @@
       }
     },
     "users": {
-      "title": "Nutzer",
-      "new": "Neues Konto",
+      "title": "Benutzer",
+      "new": "Neuer Benutzer",
       "name": "Name",
       "role": "Rolle",
-      "user": "Nutzer",
-      "admin": "Administrator: darf alles ändern",
       "you": "(Sie)",
       "last_login": "Letzte Anmeldung",
       "actions": "Aktionen",
-      "create": "Konto anlegen",
+      "create": "Benutzer anlegen",
       "cancel": "Abbrechen",
       "password": "Passwort setzen",
       "password_of": "Neues Passwort für {user}",
-      "new_question": "Das Konto {user} anlegen?",
-      "password_question": "Ein neues Passwort für {user} setzen? Die anderen Sitzungen des Kontos werden abgemeldet.",
+      "new_question": "Den Benutzer {user} anlegen?",
+      "password_question": "Ein neues Passwort für {user} setzen? Die anderen Sitzungen des Benutzers werden abgemeldet.",
       "delete": "Löschen",
-      "delete_title": "Konto löschen",
-      "delete_question": "Das Konto {user} löschen? Seine Zeitpläne und Vorlieben gehen mit.",
+      "delete_title": "Benutzer löschen",
+      "delete_question": "Den Benutzer {user} löschen? Seine Zeitpläne und Vorlieben gehen mit.",
       "two_factor_off": "Zwei-Faktor abschalten",
       "two_factor_title": "Zwei-Faktor-Anmeldung abschalten",
-      "two_factor_question": "Die Zwei-Faktor-Anmeldung für {user} abschalten, etwa nach einem verlorenen Gerät? Das Konto meldet sich dann nur mit dem Passwort an, bis es sie neu einrichtet.",
+      "two_factor_question": "Die Zwei-Faktor-Anmeldung für {user} abschalten, etwa nach einem verlorenen Gerät? Der Benutzer meldet sich dann nur mit dem Passwort an, bis er sie neu einrichtet.",
       "more": "Mehr zeigen",
-      "failed": "Die Konten konnten nicht geladen werden."
+      "failed": "Die Benutzer konnten nicht geladen werden.",
+      "role_help": "read liest nur; operate startet auch Jobs, importiert und plant; admin darf alles. Eigene Rollen entstehen auf der Seite Rollen.",
+      "role_title": "Rolle von {user}",
+      "role_question": "{user} die Rolle {role} geben? Sie gilt ab der nächsten Anfrage des Benutzers.",
+      "role_change": "Rolle ändern"
+    },
+    "roles": {
+      "title": "Rollen",
+      "about": "Jeder Benutzer hat genau eine Rolle. Die festen Rollen folgen den Stufen der Befehle; eine eigene Rolle erlaubt die Befehle, die Sie ankreuzen, jeder Stufe. Die Verwaltung von Benutzern und Rollen bleibt immer bei admin, und jeder Benutzer ändert sein eigenes Passwort und seine Vorlieben.",
+      "new": "Neue Rolle",
+      "name": "Name",
+      "name_rule": "Ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
+      "new_name": "Neuer Name",
+      "like": "Mit den Befehlen beginnen von",
+      "like_none": "keiner Rolle (leer)",
+      "create": "Rolle anlegen",
+      "new_question": "Die Rolle {role} anlegen?",
+      "grants": "Erlaubt",
+      "accounts": "Benutzer",
+      "fixed_read": "die Befehle der Stufe read",
+      "fixed_operate": "die Befehle der Stufen read und operate",
+      "fixed_admin": "jeden Befehl",
+      "rights": "Befehle",
+      "show": "Zeigen",
+      "close": "Schließen",
+      "rights_title": "Befehle von {role}",
+      "fixed_rights": "Eine feste Rolle folgt den Stufen der Befehle und ändert sich nie.",
+      "own_rights": "Kreuzen Sie die Befehle an, die diese Rolle erlaubt. Die Änderung gilt für ihre Benutzer ab deren nächster Anfrage.",
+      "rights_question": "Ändern, was {role} erlaubt: {allowed} Befehl(e) mehr, {denied} weniger?",
+      "command": "Befehl",
+      "level": "Stufe",
+      "save": "Speichern",
+      "rename": "Umbenennen",
+      "rename_title": "Rolle umbenennen",
+      "rename_question": "{role} in {name} umbenennen? Ihre Benutzer behalten sie.",
+      "delete": "Löschen",
+      "delete_title": "Rolle löschen",
+      "delete_question": "Die Rolle {role} löschen? Kein Benutzer hat sie.",
+      "in_use": "Benutzer haben diese Rolle noch; geben Sie ihnen zuerst eine andere.",
+      "failed": "Die Rollen konnten nicht geladen werden."
     },
     "audit": {
       "title": "Audit-Log",
       "command": "Befehl",
       "command_example": "zum Beispiel del user",
-      "user": "Konto",
+      "user": "Benutzer",
       "way": "Weg",
       "every_way": "Jeder Weg",
       "ways": {
@@ -1294,7 +1403,7 @@
       "progress": "{handled} von {total} Elementen",
       "created": "Gestartet",
       "updated": "Letzte Änderung",
-      "account": "Konto",
+      "account": "Benutzer",
       "terminal": "Terminal",
       "actions": "Aktionen",
       "stop": "Anhalten",
@@ -1308,7 +1417,7 @@
       "failures": "Fehlgeschlagene Elemente",
       "attempts": "Fehlgeschlagene Versuche davor",
       "output": "Ausgabe",
-      "output_hidden": "Die Ausgabe sehen nur das Konto, das den Job gestartet hat, und Admins.",
+      "output_hidden": "Die Ausgabe sehen nur der Benutzer, der den Job gestartet hat, und Admins.",
       "attempt": "Versuch {attempt}",
       "details": "Angaben"
     },
@@ -1495,10 +1604,10 @@
       "title": "Einstellungen",
       "pretitle": "Verwaltung",
       "subject": "Einstellungen für",
-      "subject_help": "Die Werte des Programms gelten für alle; die einer Rolle oder eines Kontos gehen ihnen vor.",
+      "subject_help": "Die Werte des Programms gelten für alle; die einer Rolle oder eines Benutzers gehen ihnen vor.",
       "program": "Das Programm",
       "role": "Rolle {role}",
-      "account": "Konto {name}",
+      "account": "Benutzer {name}",
       "failed": "Die Einstellungen konnten nicht geladen werden.",
       "default": "(der Standard)",
       "on": "An",
@@ -1528,7 +1637,7 @@
       "upload_hint": "Eine .json-Datei, die export setting geschrieben hat; sie wird in /data/exports abgelegt, und Sie sehen jede Änderung, bevor sie gilt."
     },
     "account": {
-      "title": "Mein Konto",
+      "title": "Mein Profil",
       "preferences": "Vorlieben",
       "preferences_saved": "Vorlieben gespeichert.",
       "preferences_undone": "Ihre Vorlieben sind wieder wie vorher.",
@@ -1666,7 +1775,7 @@
         },
         "theme": {
           "title": "Farbschema",
-          "rule": "Hell, dunkel oder wie das Gerät eingestellt ist, gewählt in der Leiste und in der Befehlspalette; die Wahl gehört zum Konto und folgt ihm in jeden Browser. Ohne Wahl gilt die Einstellung des Geräts."
+          "rule": "Hell, dunkel oder wie das Gerät eingestellt ist, gewählt in der Leiste und in der Befehlspalette; die Wahl gehört dem Benutzer und folgt ihm in jeden Browser. Ohne Wahl gilt die Einstellung des Geräts."
         },
         "focus": {
           "title": "Fokusring",
@@ -1790,7 +1899,7 @@
         },
         "sortable": {
           "title": "Liste ordnen",
-          "rule": "SortableList, wo der Nutzer Einträge in eine Reihenfolge bringt, die zählt; gezogen am Griff, genauso mit Leertaste und Pfeiltasten, jeder Schritt angesagt. Nicht zum Sortieren nach einer Spalte: das kann die Tabelle."
+          "rule": "SortableList, wo der Benutzer Einträge in eine Reihenfolge bringt, die zählt; gezogen am Griff, genauso mit Leertaste und Pfeiltasten, jeder Schritt angesagt. Nicht zum Sortieren nach einer Spalte: das kann die Tabelle."
         },
         "qrcode": {
           "title": "QR-Code",
@@ -1810,7 +1919,7 @@
         },
         "dashboard": {
           "title": "Anordenbares Dashboard",
-          "rule": "DashboardGrid, wo der Nutzer Kacheln anordnet: am Griff verschoben, an der Ecke in der Größe geändert, genauso mit Leertaste, Pfeiltasten und Umschalt, jeder Schritt angesagt. Die Anordnung gehört dem Konto und liegt auf dem Server (ui.dashboard); ein schmaler Bildschirm zeigt eine Spalte."
+          "rule": "DashboardGrid, wo der Benutzer Kacheln anordnet: am Griff verschoben, an der Ecke in der Größe geändert, genauso mit Leertaste, Pfeiltasten und Umschalt, jeder Schritt angesagt. Die Anordnung gehört dem Benutzer und liegt auf dem Server (ui.dashboard); ein schmaler Bildschirm zeigt eine Spalte."
         },
         "panes": {
           "title": "Verstellbare Bereiche",
@@ -1818,11 +1927,11 @@
         },
         "signals": {
           "title": "Signale außerhalb der Seite",
-          "rule": "Was die Jobs des Kontos tun, erreicht es auch, wenn es woanders hinsieht, immer und ohne Ton: die Zahl der wartenden oder laufenden Jobs im Titel des Tabs und am App-Symbol, ein roter Punkt am Symbol des Tabs nach einem Fehler, bis die Jobliste angesehen wurde, der Bildschirm bleibt an während eines Restores oder Uploads. Von mehreren Tabs meldet einer."
+          "rule": "Was die Jobs des Benutzers tun, erreicht ihn auch, wenn er woanders hinsieht, immer und ohne Ton: die Zahl der wartenden oder laufenden Jobs im Titel des Tabs und am App-Symbol, ein roter Punkt am Symbol des Tabs nach einem Fehler, bis die Jobliste angesehen wurde, der Bildschirm bleibt an während eines Restores oder Uploads. Von mehreren Tabs meldet einer."
         },
         "cues": {
           "title": "Töne, Sprache und Benachrichtigungen",
-          "rule": "Wenn ein Job des Kontos fertig oder fehlgeschlagen ist: ein Ton, ein gesprochener Satz und eine Benachrichtigung des Systems, jedes nur, wenn das Konto es in seinem Konto einschaltet; die Benachrichtigung nur, während die Seite nicht zu sehen ist."
+          "rule": "Wenn ein Job des Benutzers fertig oder fehlgeschlagen ist: ein Ton, ein gesprochener Satz und eine Benachrichtigung des Systems, jedes nur, wenn der Benutzer es in seinem Profil einschaltet; die Benachrichtigung nur, während die Seite nicht zu sehen ist."
         }
       },
       "sample": {
@@ -1902,7 +2011,7 @@
         "setting_select": "Log-Stufe",
         "setting_code": "Regeln (YAML)",
         "password": "Neues Passwort",
-        "table": "Konten des Beispiels",
+        "table": "Benutzer des Beispiels",
         "names": "Namen des Beispiels",
         "remove": "{name} entfernen",
         "waiting": "{count} Jobs warten.",
@@ -2018,30 +2127,49 @@
     "password": "Passwort"
   },
   "accounts": {
-    "none": "Es gibt keine Konten.",
-    "admin": "Administrator",
+    "none": "Es gibt keine Benutzer.",
     "two_factor": "Zwei-Faktor",
     "never": "nie",
     "last_login": "zuletzt angemeldet {time}",
-    "created": "Das Konto {user} wurde angelegt.",
-    "would_created": "Das Konto {user} würde angelegt.",
+    "created": "Der Benutzer {user} wurde angelegt.",
+    "would_created": "Der Benutzer {user} würde angelegt.",
     "password": "Das Passwort von {user} wurde geändert.",
     "would_password": "Das Passwort von {user} würde geändert.",
-    "deleted": "Das Konto {user} wurde gelöscht.",
-    "would_deleted": "Das Konto {user} würde gelöscht.",
+    "deleted": "Der Benutzer {user} wurde gelöscht.",
+    "would_deleted": "Der Benutzer {user} würde gelöscht.",
     "signed_out": "{count} andere Sitzung(en) abgemeldet.",
     "two_factor_setup": "Tragen Sie dieses Geheimnis für {user} in die Authenticator-App ein:",
     "two_factor_next": "Dann einschalten mit: edit two-factor --code <die sechs Ziffern>",
     "two_factor_on": "Die Zwei-Faktor-Anmeldung ist für {user} eingeschaltet.",
     "two_factor_off": "Die Zwei-Faktor-Anmeldung ist für {user} ausgeschaltet.",
     "recovery_codes": "Wiederherstellungscodes, jeder gilt einmal; bewahren Sie sie sicher auf, sie werden nur jetzt gezeigt:",
-    "own": "(vom Konto gewählt)",
+    "own": "(vom Benutzer gewählt)",
     "inherited": "(geerbt)",
     "themes": {
       "light": "hell",
       "dark": "dunkel",
       "system": "wie das Gerät eingestellt ist"
-    }
+    },
+    "role": "Rolle {role}",
+    "role_changed": "{user} hat jetzt die Rolle {role}.",
+    "would_role_changed": "{user} bekäme die Rolle {role}."
+  },
+  "roles": {
+    "none": "Es gibt keine Rollen.",
+    "fixed": "fest",
+    "accounts": "{count} Benutzer",
+    "commands": "{count} Befehl(e)",
+    "every": "jeder Befehl",
+    "grants": "{role} erlaubt:",
+    "grants_nothing": "{role} erlaubt keinen eigenen Befehl; jeder Benutzer ändert weiterhin sein eigenes Passwort und seine Vorlieben.",
+    "created": "Die Rolle {role} wurde angelegt.",
+    "would_created": "Die Rolle {role} würde angelegt.",
+    "changed": "Die Rolle {role} wurde geändert.",
+    "would_changed": "Die Rolle {role} würde geändert.",
+    "renamed": "Die Rolle heißt jetzt {role}.",
+    "would_renamed": "Die Rolle hieße dann {role}.",
+    "deleted": "Die Rolle {role} wurde gelöscht.",
+    "would_deleted": "Die Rolle {role} würde gelöscht."
   },
   "schedules": {
     "none": "Es gibt keine Zeitpläne.",
@@ -2095,7 +2223,8 @@
     "folders": "{count} Ordner",
     "exclusions": "{count} Ausschluss/Ausschlüsse",
     "runs": "{count} Lauf/Läufe",
-    "users": "{count} Konto/Konten",
-    "schedules": "{count} Zeitplan/Zeitpläne"
+    "users": "{count} Benutzer",
+    "schedules": "{count} Zeitplan/Zeitpläne",
+    "roles": "{count} Rolle(n)"
   }
 }

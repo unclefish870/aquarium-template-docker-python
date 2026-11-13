@@ -342,6 +342,10 @@ WEB_PARTS = {
     "connections",
     "accounts_exist",
     "tidy_exports",
+    # The sign-in's role of an account (UI-04), for the requester of every request, and the own
+    # roles the settings of scope `role` may name.
+    "role",
+    "own_roles",
 }
 _PARTS_HINT = "use case plus catalog command, never a part handed to the web (ARC-13)"
 

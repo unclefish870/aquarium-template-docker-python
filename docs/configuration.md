@@ -16,7 +16,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `pyproject.toml`, `config/build/*.toml` | name, version, build | the developer | replaced |
 | `src/app/**/migrations/*.py` | the schema of the core and the program database, Django's migrations per app | the developer | replaced; pending migrations run at the next start, after a backup | |
 | `src/app/platform/reference/migrations/*.py`, `reference/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | |
-| `/config/core.sqlite` | the program's own data: accounts, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
+| `/config/core.sqlite` | the program's own data: users, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.tinydb` | program information without a fixed structure: the tool directory with the system profile (docs/data.md, Documents), and the program's own | the program | the start replaces the tool directory when the tools or the system changed | |
 | `/data` | the backups in `backups/`, your working data and what the program produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
@@ -28,7 +28,7 @@ The format of a file tells who owns it and whether an update replaces it.
 Every other file the program keeps on `/config` is listed in docs/data.md, with how long it is kept.
 
 Your settings are stored in the core database; change them with `set`, on the settings page of the app
-(administrators) or on the page "My account" (theme and language). Every account changes its own theme and language
+(administrators) or on the page "My profile" (theme and language). Every user changes their own theme and language
 with `set ui.theme dark --user <itself>` and `set ui.theme --reset --user <itself>`; everything else is for
 administrators.
 Only values that differ from what applies anyway are stored. A stored value that the definition no longer allows is
@@ -42,11 +42,11 @@ Later sources win:
 1. the default, in `app_config.yaml` or `settings.xml`,
 2. the value stored for the program (`set`),
 3. the value stored for a role, `admin` or `user` (`set --role`),
-4. the value stored for an account (`set --user`; the account itself for its theme and language),
+4. the value stored for a user (`set --user`; the user themselves for their theme and language),
 5. an environment variable, where one is listed below; it fixes the value for everyone,
 6. a command line option, for example `--lang`, for one call.
 
-A value of a role or an account counts only for the settings that may be stored there. `set` shows the source of every
+A value of a role or a user counts only for the settings that may be stored there. `set` shows the source of every
 value. A setting marked "at once" applies in every running process with the next request; the others at the next
 start.
 
@@ -65,19 +65,19 @@ start, like a value the definition no longer allows.
 
 ## Moving settings to another installation
 
-`export setting` writes the values in effect of every setting, for the program, every role and every account, as a
+`export setting` writes the values in effect of every setting, for the program, every role and every user, as a
 JSON document to `/data/exports` (`--scope` for one scope, `--name` for the file name, otherwise
 `settings-<time>.json`); administrators download it on the settings page as well. Values from environment variables
 count; secrets are never in it. `import setting <name>` reads such a document from `/data/exports`, shows what it would
-change and stores everything in one change; values for unknown settings, roles or accounts, values this program
+change and stores everything in one change; values for unknown settings, roles or users, values this program
 refuses, and values of a module that do not fit together with its other values are left out and named. Both commands
 take a file name in that folder, not a path. On the settings page a document is uploaded first: it is stored in
 `/data/exports` under its own name, or with `-2`, `-3` … when that is taken, and imported from there.
 
-Every account takes its own preferences along the same way, on its account page: `export preference` writes them as
+Every user takes their own preferences along the same way, on their profile page: `export preference` writes them as
 a document of the same form, which the browser downloads once and which is never kept, neither on `/config` nor on
 `/data` (removed once downloaded, otherwise after five minutes); an uploaded one is imported with `import preference`
-after the same look at every change. It applies to the account that imports it, whatever account the document names,
+after the same look at every change. It applies to the user who imports it, whatever user the document names,
 and only preferences are taken. In a terminal, `export preference --user <account>` writes the document to standard
 output and `import preference - --user <account> --yes` reads one from standard input.
 
@@ -100,9 +100,9 @@ The document is the same in every Aquarium program:
 | `format`, `version` | `aquarium-settings` and `1`; a document of another form or version is refused whole |
 | `program`, `created` | the program and the time that wrote it, for people; an import does not read them |
 | `system` | the program's values, key → value |
-| `roles`, `users` | per role or account, key → value |
+| `roles`, `users` | per role or user, key → value |
 
-A section the document does not cover is missing; a preferences document has only `users`, with one account. A value
+A section the document does not cover is missing; a preferences document has only `users`, with one user. A value
 is a JSON value of its setting's type: `true` or `false`, a number, a text, or a list of texts for a list. A text in the
 form `set` takes counts as well (`"true"`, `"12"`, `"jpg,png"`), so a document edited by hand needs no care with types;
 the settings definition decides what is valid, as it does for `set`.
@@ -119,9 +119,9 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `ui.language` | `en`, `de` | `en` | system, role, user | – | at once | Language of messages and pages. | |
 | `ui.theme` | `system`, `light`, `dark` | `system` | system, role, user | – | at once | Light, dark, or as the device is set. | |
 | `ui.dashboard` | text | `{}` | user | – | at once | Where the tiles of the dashboards stand, by dashboard; the dashboards store it themselves. | <!-- aquarium:block dashboard --> |
-| `ui.sounds` | `true`, `false` | `false` | user | – | at once | A short tone when one of the account's jobs finished or failed. | <!-- aquarium:block feedback --> |
-| `ui.speech` | `true`, `false` | `false` | user | – | at once | Says aloud when one of the account's jobs finished or failed. | <!-- aquarium:block feedback --> |
-| `ui.notifications` | `true`, `false` | `false` | user | – | at once | A notification of the system when one of the account's jobs finished or failed while the page is not shown. | <!-- aquarium:block feedback --> |
+| `ui.sounds` | `true`, `false` | `false` | user | – | at once | A short tone when one of your jobs finished or failed. | <!-- aquarium:block feedback --> |
+| `ui.speech` | `true`, `false` | `false` | user | – | at once | Says aloud when one of your jobs finished or failed. | <!-- aquarium:block feedback --> |
+| `ui.notifications` | `true`, `false` | `false` | user | – | at once | A notification of the system when one of your jobs finished or failed while the page is not shown. | <!-- aquarium:block feedback --> |
 | `log.level` | `debug`, `info`, `warning`, `error`, `critical` | `info` | system | `LOG_LEVEL` | at the next start | Log level of the services and of the log files; commands use -v and -q. | |
 | `log.files` | `true`, `false` | `false` | system | – | at the next start | Also write /config/logs/app.log and error.log. | |
 | `web.allowed_hosts` | text matching `([A-Za-z0-9.\-]+(:[0-9]{1,5})?(, *[A-Za-z0-9.\-]+(:[0-9]{1,5})?)*)?` | empty | system | `WEB_ALLOWED_HOSTS` | at the next start | Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local; behind a reverse proxy on a port of its own with that port, for example nas.local:8443. | |
@@ -132,7 +132,7 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `external_db.host` | text matching `([A-Za-z0-9.\-]+)?` | empty | only the environment | `DB_HOST` | at the next start | Host name of the server of the program's own external database, for example db; empty when the program has none. Only its environment variable sets it; the password is the Docker secret db_password. | <!-- aquarium:block external-db --> |
 | `external_db.port` | whole number, 1 to 65535 | `5432` | only the environment | `DB_PORT` | at the next start | The port the database server listens on. | <!-- aquarium:block external-db --> |
 | `external_db.name` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_NAME` | at the next start | The program's database on the server. | <!-- aquarium:block external-db --> |
-| `external_db.user` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_USER` | at the next start | The account the program connects as; it owns the program's tables, never a superuser. | <!-- aquarium:block external-db --> |
+| `external_db.user` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_USER` | at the next start | The database user the program connects as; it owns the program's tables, never a superuser. | <!-- aquarium:block external-db --> |
 | `external_db.dialect` | `postgresql+psycopg` | `postgresql+psycopg` | only the environment | `DB_DIALECT` | at the next start | Which database and driver the program speaks to: postgresql+psycopg for PostgreSQL. | <!-- aquarium:block external-db --> |
 | `external_db.migrate` | `start`, `command` | `start` | only the environment | `DB_MIGRATE` | at the next start | start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL only); command leaves it to an administrator's migrate external. | <!-- aquarium:block external-db --> |
 | `example.skip_hidden` | `true`, `false` | `false` | system | – | at once | run checksum leaves out files and folders whose names start with a dot. | <!-- aquarium:block example --> |
@@ -169,7 +169,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | |
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
-| `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator account is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
+| `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
 | `web.max_request_bytes` | whole number, at least 1 | `1000000` | the largest request body the web server accepts | |
 
 ## Notifications

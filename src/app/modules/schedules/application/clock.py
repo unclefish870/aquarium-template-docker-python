@@ -121,11 +121,11 @@ class ScheduleClock:
         """Why the owner may no longer run the command, `None` if it may."""
         if schedule.owner is None:
             return None
-        admin = self._owners.admin(schedule.owner)
-        if admin is None:
+        owner = self._owners.requester(schedule.owner)
+        if owner is None:
             return "schedule_owner_missing"
-        if planned.admin_only and not admin:
-            return "schedule_admin_command"
+        if not owner.may(planned.command):
+            return "schedule_not_granted"
         return None
 
     def _refused(self, schedule: Schedule, reason: str) -> None:

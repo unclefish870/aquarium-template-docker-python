@@ -24,6 +24,7 @@ from app.modules.schedules import (
 from app.modules.schedules.domain.schedule import UPCOMING_DAYS, UPCOMING_MOST
 from conftest import logged
 from fakes.schedules import (
+    MEMBER,
     MOMENT,
     FakeCron,
     FakeLines,
@@ -32,9 +33,9 @@ from fakes.schedules import (
     InMemoryScheduleStore,
 )
 
-ANNA = Requester("anna", admin=False)
-BEN = Requester("ben", admin=False)
-ROOT = Requester("root", admin=True)
+ANNA = Requester("anna", "operate", MEMBER)
+BEN = Requester("ben", "operate", MEMBER)
+ROOT = Requester("root", "admin")
 
 
 class Parts:
@@ -94,7 +95,7 @@ def test_a_new_schedule_checks_name_time_command_and_rights(parts: Parts) -> Non
         create("nightly", "@daily", "serve", requester=ANNA)
     with pytest.raises(NotAllowedError) as raised:
         create("nightly", "@daily", "backup", requester=ANNA)  # an administrator's command
-    assert raised.value.message_key == "schedule_admin_command"
+    assert raised.value.message_key == "command_not_granted"
     assert create("nightly", "@daily", "backup", requester=ROOT).changed
     with pytest.raises(ScheduleExistsError):
         create("nightly", "@daily", "dump", requester=ROOT)
@@ -279,11 +280,11 @@ def test_an_administrator_command_runs_only_while_its_owner_is_one(
     parts: Parts, events: pytest.LogCaptureFixture
 ) -> None:
     parts.owners.accounts["carl"] = True
-    parts.create()("backup", "@daily", "backup", requester=Requester("carl", admin=True))
+    parts.create()("backup", "@daily", "backup", requester=Requester("carl", "admin"))
     parts.owners.accounts["carl"] = False  # no longer an administrator
     parts.now += timedelta(days=1)
     assert parts.clock().tick() == ()
-    assert logged(events, Event.SCHEDULE_REFUSED)["reason"] == "schedule_admin_command"
+    assert logged(events, Event.SCHEDULE_REFUSED)["reason"] == "schedule_not_granted"
 
 
 def test_a_failed_run_is_reported_once_and_a_good_one_not_at_all(

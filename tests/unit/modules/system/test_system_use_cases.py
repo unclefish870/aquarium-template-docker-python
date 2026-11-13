@@ -383,7 +383,7 @@ def test_a_change_from_an_old_version_is_refused(repository: FakeSettingsReposit
 
 
 def test_set_for_a_role_or_an_account_stores_it_there(repository: FakeSettingsRepository) -> None:
-    _set(repository)("ui.theme", "dark", role="user")
+    _set(repository)("ui.theme", "dark", role="operate")
     view = _set(repository)("ui.theme", user="anna")
     assert view.entries == (SettingEntry("ui.theme", "dark", "system", Source.ROLE),)
     _set(repository)("ui.theme", "light", user="anna")
@@ -393,11 +393,11 @@ def test_set_for_a_role_or_an_account_stores_it_there(repository: FakeSettingsRe
 
 def test_set_takes_either_a_role_or_an_account(repository: FakeSettingsRepository) -> None:
     with pytest.raises(SettingsError) as raised:
-        _set(repository)("ui.theme", user="anna", role="user")
+        _set(repository)("ui.theme", user="anna", role="operate")
     assert raised.value.message_key == "setting_user_and_role"
 
 
-ANNA = Requester("anna", admin=False, session="s-anna")
+ANNA = Requester("anna", "operate", frozenset(), session="s-anna")
 
 
 def test_an_account_changes_its_own_preferences_with_set(
@@ -416,7 +416,7 @@ def test_an_account_changes_its_own_preferences_with_set(
     "call",
     [
         {"key": "ui.theme", "value": "dark"},  # the program's value
-        {"key": "ui.theme", "value": "dark", "role": "user"},
+        {"key": "ui.theme", "value": "dark", "role": "operate"},
         {"key": "ui.theme", "value": "dark", "user": "admin"},  # another account
         {"key": "log.level", "value": "debug", "user": "anna"},  # no preference
         {"key": "log.level", "user": "anna"},  # not even to read it
@@ -434,7 +434,7 @@ def test_an_account_that_is_no_administrator_changes_nothing_else(
 def test_an_administrator_changes_another_accounts_preferences(
     repository: FakeSettingsRepository,
 ) -> None:
-    admin = Requester("admin", admin=True)
+    admin = Requester("admin", "admin")
     _set(repository, admin)("ui.theme", "light", user="anna")
     assert repository.values[("user", "anna")] == {"ui.theme": "light"}
 

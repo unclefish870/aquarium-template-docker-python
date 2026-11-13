@@ -88,7 +88,7 @@ class FakeSettingsRepository:
         self._overrides = dict(overrides or {})
         self._fixed = fixed
         self._personal = personal
-        self._roles = dict(roles or {"anna": "user", "admin": "admin"})
+        self._roles = dict(roles or {"anna": "operate", "admin": "admin"})
         self._refused = dict(refused or {})
         self.values: dict[tuple[Scope, str], dict[str, str]] = {}
         self.revision = 0

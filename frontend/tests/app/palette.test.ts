@@ -4,11 +4,16 @@ import { describe, expect, it, vi } from "vitest";
 import { defineComponent } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { commands } from "../../src/api/generated";
-import { allowed, commandText, routeEntries, search, themeEntries } from "../../src/app/palette";
+import { commandText, routeEntries, search, themeEntries } from "../../src/app/palette";
+import { type Grants, may, opens } from "../../src/app/rights";
 import { initialsOf } from "../../src/components/InitialsAvatar.vue";
 
 const View = defineComponent({ template: "<p />" });
 const t = (key: string) => `<${key}>`;
+/** An account of the role `operate`, an administrator, and one of an own role with `backup` alone. */
+const MEMBER: Grants = { admin: false, commands: ["dir_job", "stop_job"] };
+const ADMIN: Grants = { admin: true, commands: null };
+const BACKUPS: Grants = { admin: false, commands: ["backup"] };
 
 function router() {
   return createRouter({
@@ -33,24 +38,33 @@ function router() {
 }
 
 describe("the command palette's entries", () => {
-  it("lets every account run read and operate commands, administrators also admin ones", () => {
-    expect(allowed(commands.dirJob, false)).toBe(true);
-    expect(allowed(commands.stopJob, false)).toBe(true);
-    expect(allowed(commands.backup, false)).toBe(false);
-    expect(allowed(commands.backup, true)).toBe(true);
+  it("lets an account run what its role grants, an administrator every command", () => {
+    expect(may(MEMBER, "dirJob")).toBe(true);
+    expect(may(MEMBER, "stopJob")).toBe(true);
+    expect(may(MEMBER, "backup")).toBe(false);
+    expect(may(ADMIN, "backup")).toBe(true);
+    expect(may(BACKUPS, "backup")).toBe(true);
+    expect(may(BACKUPS, "dirJob")).toBe(false);
+    expect(opens({ admin: true }, BACKUPS)).toBe(false);
+    expect(opens({ admin: true }, ADMIN)).toBe(true);
+    expect(opens({ needs: "backup" }, BACKUPS)).toBe(true);
+    expect(opens({ needs: "backup" }, MEMBER)).toBe(false);
+    expect(opens({}, MEMBER)).toBe(true);
     expect(commandText(commands.importSetting)).toBe("command.import_setting.summary");
     expect(commandText(commands.newTwoFactor)).toBe("command.new_two-factor.summary"); // aquarium:block two-factor
   });
 
   it("lists the views and their commands an account may use", () => {
-    const member = routeEntries(router(), false, t).map((entry) => [entry.label, entry.detail]);
+    const member = routeEntries(router(), MEMBER, t).map((entry) => [entry.label, entry.detail]);
     expect(member).toEqual([
       ["<vue.status.title>", "<vue.palette.view>"],
       ["<vue.app.events>", "<vue.palette.view>"],
       ["<command.dir_job.summary>", "dir job"],
       ["<command.stop_job.summary>", "stop job"],
     ]);
-    const admin = routeEntries(router(), true, t).map((entry) => entry.detail);
+    const own = routeEntries(router(), BACKUPS, t).map((entry) => entry.detail);
+    expect(own).toEqual(["<vue.palette.view>", "<vue.palette.view>", "backup"]);
+    const admin = routeEntries(router(), ADMIN, t).map((entry) => entry.detail);
     expect(admin).toEqual([
       "<vue.palette.view>",
       "<vue.palette.view>",
@@ -63,7 +77,7 @@ describe("the command palette's entries", () => {
 
   it("opens the view that offers a command", async () => {
     const routes = router();
-    const entry = routeEntries(routes, true, t).find((found) => found.detail === "stop job");
+    const entry = routeEntries(routes, ADMIN, t).find((found) => found.detail === "stop job");
     entry?.run();
     await vi.waitFor(() => expect(routes.currentRoute.value.name).toBe("events"));
   });
@@ -71,7 +85,7 @@ describe("the command palette's entries", () => {
   it("finds entries by a part of their label or command, with typing errors, best first", () => {
     const entries = routeEntries(
       router(),
-      true,
+      ADMIN,
       (key) => ({ "vue.app.events": "Events", "vue.status.title": "Status" })[key] ?? key,
     );
     expect(search(entries, "")).toHaveLength(entries.length);

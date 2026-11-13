@@ -14,9 +14,11 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import AbstractUser
 from django.http import HttpRequest
 
+from app.catalog.rights import requester_for
 from app.entrypoints.web.site import Site
+from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
-from app.kernel.requester import Requester
+from app.kernel.requester import READ, Requester
 
 logger = logging.getLogger(__name__)
 
@@ -48,14 +50,23 @@ class Confirmation:
 
 
 def requester(request: HttpRequest) -> Requester:
-    """The signed-in account as the use cases see it, with its session."""
-    user = request.user
-    name = getattr(user, "username", "") if user.is_authenticated else ""
-    return Requester(
-        account=name or None,
-        admin=bool(getattr(user, "is_staff", False)),
-        session=request.session.session_key,
-    )
+    """The signed-in account as the use cases see it, with its role and its session."""
+    return requester_of(request, request.user)
+
+
+def requester_of(request: HttpRequest, user: object) -> Requester:
+    """An account of Django as the use cases see it: its name, what its role grants (UI-04).
+
+    Nobody signed in, and an account that is gone, grant nothing; the middleware lets a request
+    without an account reach only the public pages.
+    """
+    session = request.session.session_key
+    name = getattr(user, "username", "") if getattr(user, "is_authenticated", False) else ""
+    found = site(request).parts.role(name) if name else None
+    if found is None:
+        return Requester(name or None, READ, frozenset(), session)
+    role, rights = found
+    return requester_for(name, role, rights, session)
 
 
 def client(request: HttpRequest) -> str:

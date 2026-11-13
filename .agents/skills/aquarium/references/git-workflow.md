@@ -77,7 +77,7 @@ intermediate states do not pass the gates. "Docs in a later commit": they are th
 - all gates green (full gates, QUA-14),
 - every acceptance criterion of the milestone proven by a test,
 - the container builds, starts and answers `health` (smoke test),
-- mutation testing of the changed modules passed (QUA-11),
+- mutation testing of the changed files passed (`scripts/gates mutation`, QUA-11),
 - reviews (REV-01) and own acceptance done as agreed in the working agreement (AUT-04),
 - milestone report written and the resumable state reached (GIT-12).
 

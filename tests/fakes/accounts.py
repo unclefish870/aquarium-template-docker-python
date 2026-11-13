@@ -1,20 +1,21 @@
-"""The accounts in memory, for the use cases' tests (QUA-09); the contract test keeps it honest."""
+"""Users and roles in memory, for the use cases' tests (QUA-09); contract tests check them."""
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.kernel.errors import DomainError
-from app.modules.accounts import AccountSummary, Preferences, SignOut
+from app.kernel.requester import FIXED_ROLES
+from app.modules.accounts import AccountSummary, Preferences, RoleSummary, SignOut
 
 JOINED = datetime(2026, 10, 26, 12, tzinfo=UTC)
 
 
 @dataclass
 class InMemoryAccountStore:
-    """Accounts with plain passwords and named sessions; 8 characters or more pass the rules."""
+    """Users with plain passwords and named sessions; 8 characters or more pass the rules."""
 
     passwords: dict[str, str] = field(default_factory=dict)
-    admins: set[str] = field(default_factory=set)
+    roles: dict[str, str] = field(default_factory=dict)
     sessions: dict[str, set[str]] = field(default_factory=dict)
 
     def accounts(
@@ -32,16 +33,13 @@ class InMemoryAccountStore:
                 "password_invalid", detail="too short or the name", problems=("too short",)
             )
 
-    def create(
-        self, name: str, password: str, *, admin: bool, first: bool = False
-    ) -> AccountSummary:
+    def create(self, name: str, password: str, *, role: str, first: bool = False) -> AccountSummary:
         if first and self.passwords:
             raise DomainError("accounts_exist")
         if name in self.passwords:
             raise DomainError("account_exists", user=name)
         self.passwords[name] = password
-        if admin:
-            self.admins.add(name)
+        self.roles[name] = role
         return self._summary(name)
 
     def set_password(self, name: str, password: str) -> None:
@@ -55,11 +53,11 @@ class InMemoryAccountStore:
 
     def delete(self, name: str) -> None:
         self.passwords.pop(name, None)
-        self.admins.discard(name)
+        self.roles.pop(name, None)
         self.sessions.pop(name, None)
 
     def _summary(self, name: str) -> AccountSummary:
-        return AccountSummary(name, name in self.admins, False, JOINED, None)
+        return AccountSummary(name, self.roles[name], False, JOINED, None)
 
 
 @dataclass
@@ -73,3 +71,47 @@ class InMemoryPreferences:
 
     def forget(self, name: str) -> None:
         self.chosen.pop(name, None)
+
+
+@dataclass
+class InMemoryRoleStore:
+    """The fixed roles and own roles by name, over the roles of an account store's accounts."""
+
+    accounts: InMemoryAccountStore
+    own: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def roles(self) -> tuple[RoleSummary, ...]:
+        return tuple(self._summary(name) for name in (*FIXED_ROLES, *self.own))
+
+    def get(self, name: str) -> RoleSummary | None:
+        return self._summary(name) if name in FIXED_ROLES or name in self.own else None
+
+    def create(self, name: str, commands: tuple[str, ...]) -> RoleSummary:
+        if name in FIXED_ROLES or name in self.own:
+            raise DomainError("role_exists", role=name)
+        self.own[name] = tuple(sorted(commands))
+        return self._summary(name)
+
+    def change(
+        self, name: str, *, commands: tuple[str, ...], new_name: str | None = None
+    ) -> RoleSummary:
+        target = new_name or name
+        if target != name and (target in FIXED_ROLES or target in self.own):
+            raise DomainError("role_exists", role=target)
+        del self.own[name]
+        self.own[target] = tuple(sorted(commands))
+        for account, role in self.accounts.roles.items():
+            if role == name:
+                self.accounts.roles[account] = target
+        return self._summary(target)
+
+    def delete(self, name: str) -> None:
+        self.own.pop(name, None)
+
+    def assign(self, account: str, role: str) -> None:
+        self.accounts.roles[account] = role
+
+    def _summary(self, name: str) -> RoleSummary:
+        fixed = name in FIXED_ROLES
+        members = sum(1 for role in self.accounts.roles.values() if role == name)
+        return RoleSummary(name, fixed, () if fixed else self.own[name], members)

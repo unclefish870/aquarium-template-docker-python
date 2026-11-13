@@ -18,7 +18,7 @@ from app.modules.transfer.domain.exports import ENGLISH, GERMAN, cell, defused, 
 from app.platform.config_files import ConfigFiles
 
 MOMENT = datetime(2026, 11, 10, 17, 30, 5, tzinfo=UTC)
-ANNA = Requester("anna", admin=False)
+ANNA = Requester("anna", "operate", frozenset())
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,7 +223,7 @@ def test_a_file_nobody_fetched_goes_after_five_minutes(tmp_path: Path) -> None:
     os.utime(path, (then, then))
     assert TidyExports(store, lambda: datetime.now(UTC))() == 1
     assert not path.exists()
-    assert not path.parent.exists()  # the account's empty folder goes too
+    assert not path.parent.exists()  # the user's empty folder goes too
     assert _file(tmp_path, None, new)  # the newer one stays
 
 

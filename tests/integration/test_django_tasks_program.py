@@ -103,7 +103,7 @@ def test_a_failing_task_keeps_its_error_with_an_error_id(
 def test_a_task_gets_its_context_and_counts_against_the_account_that_queued_it(
     app: Application, fake_tasks: ModuleType
 ) -> None:
-    with backend.on_behalf(Requester("anna", admin=False), "web"):
+    with backend.on_behalf(Requester("anna", "operate", frozenset()), "web"):
         result = fake_tasks.which_attempt.enqueue()
     assert app.queue is not None
     job = app.queue.store.get(int(result.id))

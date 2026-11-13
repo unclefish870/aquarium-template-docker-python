@@ -1,10 +1,11 @@
 // The entries of the command palette (STK-02): every view of the router, every command of the catalog that a view
-// offers (`meta.commands`), and the actions the frame adds, such as the theme. Only what the account may use: views
-// and commands for administrators only to administrators; the server checks every call again (UI-18). A command
-// opens the view that offers it, where its form is; the palette never runs a command with arguments itself.
+// offers (`meta.commands`), and the actions the frame adds, such as the theme. Only what the account's role grants
+// (rights.ts, UI-04): the views it may open and the commands it may run; the server checks every call again (UI-18).
+// A command opens the view that offers it, where its form is; the palette never runs a command with arguments itself.
 import Fuse from "fuse.js";
 import type { RouteRecordNormalized, Router } from "vue-router";
 import { type CommandInfo, commands } from "../api/generated";
+import { type Grants, may, opens } from "./rights";
 import { THEMES, type Theme } from "./theme";
 
 export interface PaletteEntry {
@@ -16,14 +17,7 @@ export interface PaletteEntry {
   run: () => void;
 }
 
-export type CommandName = keyof typeof commands;
-
 type Translate = (key: string, params?: Record<string, string>) => string;
-
-/** Whether the account may run a command of this level: `read` and `operate` everyone, `admin` administrators. */
-export function allowed(info: CommandInfo, admin: boolean): boolean {
-  return info.level !== "admin" || admin;
-}
 
 /** The text key of a command, as the catalog names it: `import setting` is `command.import_setting`. */
 export function commandText(info: CommandInfo): string {
@@ -31,18 +25,18 @@ export function commandText(info: CommandInfo): string {
 }
 
 /** The views the palette opens: named, with a title, without parameters (one job is reached from the list). */
-function views(router: Router, admin: boolean): RouteRecordNormalized[] {
+function views(router: Router, grants: Grants): RouteRecordNormalized[] {
   return router
     .getRoutes()
     .filter((route) => route.name !== undefined && route.meta.title !== undefined)
     .filter((route) => !route.path.includes(":"))
-    .filter((route) => route.meta.admin !== true || admin);
+    .filter((route) => opens(route.meta, grants));
 }
 
 /** The views and the commands they offer. */
-export function routeEntries(router: Router, admin: boolean, t: Translate): PaletteEntry[] {
+export function routeEntries(router: Router, grants: Grants, t: Translate): PaletteEntry[] {
   const entries: PaletteEntry[] = [];
-  for (const route of views(router, admin)) {
+  for (const route of views(router, grants)) {
     const open = () => void router.push({ name: route.name } as never);
     entries.push({
       id: `view:${String(route.name)}`,
@@ -52,7 +46,7 @@ export function routeEntries(router: Router, admin: boolean, t: Translate): Pale
     });
     for (const name of route.meta.commands ?? []) {
       const info: CommandInfo = commands[name];
-      if (allowed(info, admin)) {
+      if (may(grants, name)) {
         entries.push({
           id: `command:${String(route.name)}:${info.command}`,
           label: t(commandText(info)),

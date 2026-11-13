@@ -252,14 +252,14 @@ check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_
 
 
 django_account() {  # new user creates the first account in Django's database, read-only and as any user
-  echo "e2e password phrase" | app -i --user 4321:0 -- new user admin --admin >/dev/null \
+  echo "e2e password phrase" | app -i --user 4321:0 -- new user admin --role admin >/dev/null \
     && exists /config/core.sqlite && exists /config/program.sqlite && app manage check \
     && app manage showmigrations --database program >/dev/null && app dir user --lang en
 }
 
 check "new user creates the first account in the core database, beside the program database" 0 \
-  "admin .*administrator" django_account
-check "manage refuses createsuperuser" 2 "new user <name> --admin" app manage createsuperuser
+  "admin .*role admin" django_account
+check "manage refuses createsuperuser" 2 "new user <name> --role admin" app manage createsuperuser
 
 preferences_round_trip() {  # an account's preferences leave on the standard output and come back on the standard input
   local exported

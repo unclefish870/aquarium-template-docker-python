@@ -43,7 +43,7 @@ round of the skill (§4).
    suggestions list; experiments only in `playground/`, never moved into the program. (PLN-13, PLN-14, PLN-19, PLN-20)
 9. M1-S1 is always the setup step; the last milestone is always the closing milestone; nothing is "done" before it.
    (SET-01, FIN-01)
-10. Never work on `main`: one branch per milestone, one atomic commit per step with green fast gates, tests and
+10. Never work on `main`: one branch per milestone, one atomic commit per step with green check gates, tests and
     documentation; merge with `--no-ff`. Conventional Commits in English with `Refs:`. A refactoring is a step of its
     own that changes no behaviour. (GIT-02–GIT-08, QUA-15)
 11. Push, release, registry and repository settings only with permission. (GIT-10)
@@ -95,7 +95,9 @@ round of the skill (§4).
 | --- | --- |
 | Open the dev container | `scripts/dev` (or the editor's dev container support) |
 | Fast gates (every commit) | `scripts/gates fast` |
+| Check gates (every step) | `scripts/gates check` |
 | Full gates (milestone, release, closing) | `scripts/gates full` |
+| Mutation testing (milestone; `--all` for release and closing) | `scripts/gates mutation` |
 | Remove or restore building blocks | `scripts/prune <block>…`, `scripts/prune --restore <block>` |
 | Add or update a package (dev container) | `uv add <name>==<version>`, `npm install --save-exact <name>@<version>` |
 | Update Python, the tools, the browser, the Debian snapshot | `scripts/update_toolchain update` |

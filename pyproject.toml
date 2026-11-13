@@ -187,6 +187,7 @@ ignore_names = [
     "supports_async_task", "supports_defer", "supports_get_result", "supports_priority",
     # Django models: the classes are found through the app registry, the options of `Meta` by name
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
+    "CommandRight", "default_permissions", "managed", "is_superuser",
     "TwoFactor",  # aquarium:block two-factor
     # logging, from the log configuration; the handler of Python's HTTP server; the thread pool's hook
     "LeaveOutRespawnWarning", "LogfmtFormatter", "SharedFileHandler", "log_message", "prepare_context",
@@ -262,7 +263,8 @@ xfail_strict = true
 filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
 markers = [
     "ac(id): acceptance criterion ID the test proves (QUA-10)",
-    "serial: needs the machine for itself, such as a browser, a build of the interface or web workers under load; the gates run these one at a time after the parallel run (QUA-14)",
+    "heavy: starts its own serve and browser or builds a copy of the interface; the gates run these after the parallel run, a few at a time (QUA-09)",
+    "serial: needs the machine or a shared file for itself, such as web workers under load or the interface built into its folder; the gates run these one at a time at the end (QUA-09)",
 ]
 # No test hangs for good, and none reaches another computer: only this one, where the tests start their own servers.
 timeout = 300
@@ -358,9 +360,13 @@ modules = [
 [tool.mutmut]
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
-# Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json;
+# Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json,
+# frontend/stryker.config.json for the files Stryker leaves out;
 # .git/, so that the copy counts as the dev checkout and the program skips the mount check of /data (CTR-13).
-also_copy = ["config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/package-lock.json", ".git/"]
+also_copy = [
+    "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/package-lock.json",
+    "frontend/stryker.config.json", ".git/",
+]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]
 # Every mutant meets the tests in the same order, so that two runs give the same score.
 pytest_add_cli_args = ["-p", "no:randomly"]

@@ -31,7 +31,7 @@ RFC_CODES = {
     2000000000: "69279037",
     20000000000: "65353130",
 }
-ANNA = Requester("anna", admin=False, session="s")
+ANNA = Requester("anna", "operate", frozenset(), session="s")
 NOW = 1_800_000_000.0
 
 
@@ -110,8 +110,8 @@ class Factors:
 @pytest.fixture
 def accounts() -> InMemoryAccountStore:
     store = InMemoryAccountStore()
-    store.create("anna", "anna's long phrase", admin=False)
-    store.create("root", "root's long phrase", admin=True)
+    store.create("anna", "anna's long phrase", role="operate")
+    store.create("root", "root's long phrase", role="admin")
     return store
 
 
@@ -181,7 +181,7 @@ def test_the_terminal_and_administrators_switch_off_another_accounts_factor(
     _set_up(accounts, factors)
     remove = RemoveTwoFactor(accounts, factors)
     with pytest.raises(NotAllowedError):
-        remove("anna", requester=Requester("ben", admin=False))
+        remove("anna", requester=Requester("ben", "operate", frozenset()))
     with pytest.raises(InvocationError):
         remove(requester=TERMINAL)
     assert remove("anna", requester=TERMINAL, dry_run=True).enabled

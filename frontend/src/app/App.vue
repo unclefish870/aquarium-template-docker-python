@@ -26,6 +26,7 @@ import AppFooter from "./frame/AppFooter.vue";
 import AppHeader from "./frame/AppHeader.vue";
 import AppNav from "./frame/AppNav.vue";
 import { routeEntries, themeEntries } from "./palette";
+import { grantsOf } from "./rights";
 import { usePolling } from "./polling";
 import { sessionQuery, TEXTS, textsQuery } from "./session";
 import ShortcutHelp from "./ShortcutHelp.vue";
@@ -95,7 +96,7 @@ watch(lastErrorId, (errorId) => {
   }
 });
 
-const admin = computed(() => session.data.value?.account.admin === true);
+const grants = computed(() => grantsOf(session.data.value?.account));
 // The side panel with the views on a narrow screen; it closes once a view is chosen.
 const menu = ref(false);
 watch(
@@ -110,7 +111,7 @@ const choice = useThemeChoice(t);
 const palette = ref(false);
 const help = ref(false);
 const entries = computed(() => [
-  ...routeEntries(router, admin.value, t),
+  ...routeEntries(router, grants.value, t),
   ...themeEntries(t, session.data.value?.account.name ?? "", (chosen) => void choice.choose(chosen)),
 ]);
 useShortcuts({
@@ -143,7 +144,7 @@ useShortcuts({
             {{ program }}
           </RouterLink>
           <nav class="navbar-collapse">
-            <AppNav :admin="admin" />
+            <AppNav :grants="grants" />
           </nav>
         </div>
       </aside>
@@ -154,7 +155,7 @@ useShortcuts({
         class="app-menu"
       >
         <nav class="navbar">
-          <AppNav :admin="admin" />
+          <AppNav :grants="grants" />
         </nav>
       </BOffcanvas>
       <div class="page-wrapper">

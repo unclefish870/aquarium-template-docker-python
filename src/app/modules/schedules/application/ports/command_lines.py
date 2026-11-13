@@ -15,14 +15,12 @@ class Planned:
         line: The line, as it will be shown.
         command: The key of its command.
         arguments: The use case's arguments.
-        admin_only: Only administrators may run the command.
         deletes_data: The command deletes data; a schedule of it asks first.
     """
 
     line: str
     command: str
     arguments: Mapping[str, ArgumentValue] = field(hash=False)
-    admin_only: bool = False
     deletes_data: bool = False
 
 

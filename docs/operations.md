@@ -58,7 +58,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `settings_exported` | info | `export setting` wrote `values` values in effect to `file` in /data/exports |
 | `settings_imported` | info | `import setting` or `import preference` took over `values` values from `file`; `skipped` were left out |
 | `settings_received` | info | an uploaded settings document was stored in /data/exports as `file` |
-| `preferences_exported` | info | `export preference` wrote the `values` preferences of the account `user` to `file`, to download |
+| `preferences_exported` | info | `export preference` wrote the `values` preferences of the user `user` to `file`, to download |
 | `data_volume_set_up` | info | the empty data volume was marked as this program's (`folder`) |
 | `data_volume_folder_created` | info | a folder of the data volume was created with its marker (`folder`) |
 | `data_volume_accepted` | warning | another data volume than the config volume belonged to was taken because `ACCEPT_NEW_DATA_VOLUME` is set |
@@ -70,11 +70,16 @@ allowed folders, is no program error: its message explains what to change, witho
 | `secret_from_environment` | warning | a secret was read from a plain environment variable instead of a file |
 | `migration_applied` | info | a database migration was applied: `database`, and `migration` (Django's, `<app>.<name>`; the external database's revision, `0001`) or `version` (the reference database's) | |
 | `external_db_not_migrated` | warning | the start could not migrate the external database (`database`), which is `unavailable` or `too_new`; the program goes on, the commands that need it fail | <!-- aquarium:block external-db --> |
-| `account_deleted` | info | an account was deleted with `del user`: `user`, `signed_out` | |
-| `two_factor_enabled` | info | an account switched its second factor on: `user` | <!-- aquarium:block two-factor --> |
+| `account_deleted` | info | a user was deleted with `del user`: `user`, `signed_out` | |
+| `account_role_changed` | info | a user got another role with `edit user`: `user`, the old role `before`, the new `role`; it runs what the new role grants from its next request on | |
+| `role_created` | info | an own role was created with `new role`: `role`, the number of its `commands` | |
+| `role_changed` | info | `edit role` changed what an own role grants: `role`, the commands `allowed` and `denied`, each separated by commas | |
+| `role_renamed` | info | an own role got a new name with `ren role`: the old `role`, the new one `renamed_to`; its users keep it | |
+| `role_deleted` | info | an own role that no user had was deleted with `del role`: `role` | |
+| `two_factor_enabled` | info | a user switched their second factor on: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
-| `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the account sets it up again: `user` | <!-- aquarium:block two-factor --> |
-| `recovery_code_used` | info | an account signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
+| `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the user sets it up again: `user` | <!-- aquarium:block two-factor --> |
+| `recovery_code_used` | info | a user signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
 | `shipped_loaded` | info | the catalog or the texts changed and were loaded into the core database: `loaded` | |
 | `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `leftovers` (temporary files of killed processes on `/config`), `part_files` (part files of interrupted writes on `/data` and in the external folders, a day old), `uploads` (unfinished uploads), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions`, and of the waiting backups and exports it `delivered` | |
 | `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
@@ -86,7 +91,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `reference_built` | info | the reference database was built from its seeds: `rows` | |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `scripts/reference.py dump` saves the changes | |
 | `job_queued` | info | a long-running command became a job in the queue, or `resume job`/`retry job` put one back: `job`, `command`, `way` or `resumed`, `retried` | |
-| `job_merged` | info | an identical job of the same account, the terminal or the schedules was still waiting; the call got that job instead of a new one: `job`, `command`, `way` | |
+| `job_merged` | info | an identical job of the same user, the terminal or the schedules was still waiting; the call got that job instead of a new one: `job`, `command`, `way` | |
 | `job_requeued` | info | the worker process put an interrupted job of a repeatable command back into the queue at its start: `job`, `command` | |
 | `job_started` | info | the job process of an item job started on its items: `job`, `task` | |
 | `job_finished` | info | a job ended: `state`, `done`, `skipped`, `failed`, `pending`, `ms` | |
@@ -122,21 +127,21 @@ allowed folders, is no program error: its message explains what to change, witho
 | `download_started` | info | a download began (`transfer`), also a continued one: `purpose`, `file`, `start`, `size`, `user` | |
 | `list_exported` | info | `export <object>` wrote a list as a CSV file to download: `list`, `rows`, `file`, `user` (empty in the terminal) | |
 | `notification_failed` | warning | a notification could not be sent: `title` | |
-| `password_changed` | info | the password of the account `user` was set, wherever it was set; `signed_out` other sessions of the account ended | |
+| `password_changed` | info | the password of the user `user` was set, wherever it was set; `signed_out` other sessions of the user ended | |
 | `web_started` | info | `serve` answers on `port`; `cores` and `quota` as measured, `workers` started by the rule 2 to 4, `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
 | `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
 | `process_restarted` | warning | a child of `serve` (`child`: `web` or `worker`) ended with `exit_code` and starts again after `pause` seconds | |
 | `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
 | `memory_stage` | warning | the memory emergency mode changed to `stage` with `workers` web workers (`reason`, `used`, `limit`, `pressure`) | |
 | `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | |
-| `browser_error` | error | the Vue app reported an error no view caught: `kind` (`vue`, `error`, `rejection`), the message as `error`, `stack`, `page`, the account `user`, and the `error_id` the app shows; addresses without query string | |
+| `browser_error` | error | the Vue app reported an error no view caught: `kind` (`vue`, `error`, `rejection`), the message as `error`, `stack`, `page`, the user `user`, and the `error_id` the app shows; addresses without query string | |
 | `browser_errors_dropped` | warning | more than 60 errors of browsers came in one minute; this process logs no more of them until the minute is over | |
-| `web_setup_code` | warning | no account exists yet: `code` is the one-time code for the first setup in the browser, which also offers to restore one of the `backups` found, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows; only in the container log, never in the event table or a backup | |
-| `setup_restore` | info | the setup page queued the restore of `backup` as `job`, because no account exists yet | |
+| `web_setup_code` | warning | no user exists yet: `code` is the one-time code for the first setup in the browser, which also offers to restore one of the `backups` found, valid until it is done or the program restarts; an error instead when `log.level` hides warnings, so that it always shows; only in the container log, never in the event table or a backup | |
+| `setup_restore` | info | the setup page queued the restore of `backup` as `job`, because no user exists yet | |
 | `login_succeeded` | info | a browser signed in: `client`, with Django `user` | |
 | `login_failed` | warning | a wrong password, user name, one-time code or second factor: `client`, `form` (`login`, `setup`, `confirmation`, `second_factor`, `two_factor_setup`); every failure doubles the wait before the next attempt | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
-| `account_created` | info | an account was created, on the setup page or with `new user`: `user`, `staff` | |
+| `account_created` | info | a user was created, on the setup page or with `new user`: `user`, its `role` | |
 | `retry_scheduled` | info | a call to the outside failed for a moment and is tried again: the working data on a share, the external database, a notification or an external program; with `call`, `attempt`, `seconds` (the pause) and `cause` (the kind of error). Whoever gives up logs its own warning or error | |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
@@ -147,14 +152,14 @@ Every long-running command is a job in one queue in the core database: `backup`,
 own; a job that runs longer than the time limit of its command is stopped and says so. How many run at a time is no
 setting: a job starts when the cores, the memory and the CPU and I/O pressure of the container leave room for what
 earlier runs of its command needed; with nothing running the next job always starts. `restore` runs alone.
-The slots are shared fairly: interactive work before schedules, then the account with the fewest running jobs, taking
-turns; one account alone gets every slot. In the memory emergency mode new jobs start one at a time, at its last stage
-not at all. An identical job of the same account that still waits takes a second call instead of a new job. `backup`
+The slots are shared fairly: interactive work before schedules, then the user with the fewest running jobs, taking
+turns; one user alone gets every slot. In the memory emergency mode new jobs start one at a time, at its last stage
+not at all. An identical job of the same user who still waits takes a second call instead of a new job. `backup`
 and `verify` that fail with exit code `4` (an outside tool or target) are tried twice more, after 1 and 5 minutes;
 `type job` lists the failed attempts and what the job's process used: while it runs the share of a core and the
 memory of its process tree now (measured every 5 seconds), once it ended the average share and the peak; the job and
 status pages show the same, and the jobs page the jobs of the last day on the lanes of the slots in use at a time. An
-account stops only its own jobs; administrators and the terminal stop every
+user stops only their own jobs; administrators and the terminal stop every
 job. The CLI queues the command and waits for its job: it shows the result and ends
 with the exit code as if the command ran at once, and Ctrl+C stops the job. Without `serve`, the CLI starts the job
 process itself. Before the core database is at the program's version, `backup`, `verify` and `restore` run at once,
@@ -179,7 +184,7 @@ were waiting or running then are marked stopped, so that none of them runs by it
 A schedule runs a command line at set times: `new schedule nightly "30 2 * * *" --command "verify <name>"`. The time is
 a cron string in local time (`TZ`), or `@hourly`, `@daily`, `@weekly`, `@monthly`, `every 15m`, `every 6h`. The worker
 process of `serve` looks every 30 seconds and queues each due run as a job; a schedule never runs twice at once, and
-times missed while the program was down run once. On the night the clocks go back, a daily time runs once. An account
+times missed while the program was down run once. On the night the clocks go back, a daily time runs once. A user
 schedules what it may run itself and changes its own schedules; administrators every one. A command that deletes data
 shows its dry run and asks before the schedule is made. `dir schedule` shows the next time and the last run,
 `dir job --schedule <name>` every run, `run schedule <name>` runs one now. The backup is the preset schedule `backup`,
@@ -231,11 +236,11 @@ wait there: a further one removes the oldest waiting one (`backup_dropped`), so 
 The program's own external database (docs/data.md) is switched on in `.env` (copy `.env.example`):
 
 - **With the PostgreSQL server of `compose.database.yaml`:** `COMPOSE_FILE=compose.yaml:compose.database.yaml`,
-  `COMPOSE_PROFILES=postgres`, `DB_HOST=db`; `DB_NAME` and `DB_USER` name the database and its account, which the
+  `COMPOSE_PROFILES=postgres`, `DB_HOST=db`; `DB_NAME` and `DB_USER` name the database and its user, which the
   server creates at its first start. The server runs with the program, without a published port, in a network of its
   own, and keeps its data in the volume `database`.
 - **With a server you already run:** only `COMPOSE_FILE=compose.yaml:compose.database.yaml` and `DB_HOST`, `DB_PORT`,
-  `DB_NAME`, `DB_USER` of that server. Give the program an account of its own that owns its database, never a
+  `DB_NAME`, `DB_USER` of that server. Give the program a user of its own that owns its database, never a
   superuser.
 
 The program migrates its tables at every start. With `DB_MIGRATE=command` it leaves that to an administrator's
@@ -289,8 +294,8 @@ version as usual. Everything changed since the update is lost with it.
 ## A new computer
 
 To move the program, or after the loss of `/config`: start the image on an empty `/config` and the same `/data`. As
-long as there is no account, the setup page offers, after the one-time code from the container log, to restore one of
-the backups in `/data/backups`, or one uploaded in the browser; then you sign in with the restored accounts
+long as there is no user, the setup page offers, after the one-time code from the container log, to restore one of
+the backups in `/data/backups`, or one uploaded in the browser; then you sign in with the restored users
 (docs/backup.md, Restoring into a new installation). An empty `/config` takes the data volume it finds; the restore
 keeps that record. Settings from environment variables and
 Docker secrets are not in a backup: set them on the new computer as before. Without the Docker secret
@@ -429,7 +434,7 @@ Every refusal names what is wrong and what to do; the key in the first column is
 | `request_rejected` with `reason=csrf` behind a reverse proxy | the proxy's name is no trusted origin | add the proxy's name to `web.allowed_hosts`, with its port when the proxy answers on another than 443, for example `nas.local:8443` |
 | a forgotten password | – | `docker exec -it <container> aquarium edit password <name>` |
 | a lost device with the second factor | – | `docker exec <container> aquarium del two-factor <name> --yes`, then set it up again | <!-- aquarium:block two-factor -->
-| the setup page asks for a code | no account exists yet | the code is the event `web_setup_code` in the container's log |
+| the setup page asks for a code | no user exists yet | the code is the event `web_setup_code` in the container's log |
 | `memory_stage` warnings | the container runs short of memory (Emergency modes) | give the container more memory |
 | a job does not start: a tool is `missing` or `unfit` | an external program the job needs is not there or of another version | `status` names it; the start that found it logged `tool_unusable` |
 | any other error with an ID such as `E-3F9A` | an unexpected failure | search the ID in the container's log or `/config/logs/error.log` (Error IDs) and report it with that record |
@@ -471,35 +476,41 @@ minute as the worker process measured them while `serve` ran (gaps where it did 
 by outcome; a bar leads to those jobs. Each chart shows its data as a table on request.
 The pages **Jobs**, **Schedules** and **Backups** (administrators) do what `dir job`, `stop job`, `resume job`, `retry
 job`, the schedule commands, `backup`, `verify` and `restore` do; a restore shows what it would replace first. A job's
-page shows what its process wrote, while it runs too; only the job's account and administrators see that output, which
+page shows what its process wrote, while it runs too; only the job's user and administrators see that output, which
 the program keeps for `jobs.output_keep_days`. During a restore every page shows a maintenance
 page, which returns to where it was by itself once the restore is done. An unexpected error shows its error ID with a
 button that copies it; over plain HTTP, where browsers allow no copying, the button selects it.
 
-The interface has accounts. The first one is an administrator; administrators change the settings, make and restore
-backups, continue and stop jobs, see the recent events and manage the accounts. Everyone else sees the status page
-without the events, which name client addresses and accounts, and changes their own password, theme and language on
-the page "My account" (from the account's menu), the password after typing the current one. Accounts are managed with the program's commands, in the terminal as an administrator:
-`docker exec -i <container> aquarium new user <name> --admin` creates an account (the password is asked twice, or read
-from one line of standard input), `dir user` lists them, `edit password <name>` replaces a forgotten password and signs
-the account out everywhere, `del user <name>` deletes one, never the last administrator. With `terminal` this is how
-the first account is created. In the web interface and the API these commands need the account's own password again,
+The interface has users, each with exactly one role. The first one has `admin`: administrators change the
+settings, make and restore backups, continue and stop every job, see the recent events and manage users and roles.
+`operate`, a new user's role, runs and stops their own jobs, imports and schedules; `read` only looks. An own role,
+made on the page "Roles" of the administration or with `new role`, grants the commands an administrator ticks, of any
+level, for example only reading the audit log or only making backups; managing users and roles always stays with
+`admin`. Every user sees only what their role grants and changes their own password, theme and language on the page "My
+user" (from the user's menu), the password after typing the current one. Users are managed with the program's
+commands, in the terminal as an administrator: `docker exec -i <container> aquarium new user <name> --role admin`
+creates a user (the password is asked twice, or read from one line of standard input), `dir user` lists them,
+`edit user <name> --role <role>` gives one another role from its next request on, `edit password <name>` replaces a
+forgotten password and signs the user out everywhere, `del user <name>` deletes one, never the last administrator.
+`dir role`, `type role <role>`, `new role <role> --like <role> --allow '<command>,…'`, `edit role <role> --allow … --deny
+…`, `ren role` and `del role` manage the own roles; a role that users still have stays. With `terminal` this is how
+the first user is created. In the web interface and the API these commands need the user's own password again,
 which counts for five minutes; wrong attempts wait like failed sign-ins, and the waits are kept in the database,
 across restarts and for every process. `manage` runs only Django's maintenance commands `migrate`, `showmigrations`,
 `check` and `clearsessions`; every other one, `createsuperuser` and `changepassword` too, is refused with the command to
-use instead. Accounts, sessions and the sign-in throttle are kept in the core database, whose migrations run at
+use instead. Users, sessions and the sign-in throttle are kept in the core database, whose migrations run at
 the start, after a backup.
 <!-- aquarium:begin block two-factor -->
 
-With two-factor sign-in, an account sets up its second factor in the web interface: `new two-factor` shows a QR code
+With two-factor sign-in, a user sets up their second factor in the web interface: `new two-factor` shows a QR code
 for an authenticator app, `edit two-factor --code <code>` switches it on with the first code and shows ten recovery
-codes once. If a device is lost, `docker exec <container> aquarium del two-factor <name> --yes` switches the account's
-second factor off. On the sign-in page, such an account types the code of its app, or one of the recovery codes, after
+codes once. If a device is lost, `docker exec <container> aquarium del two-factor <name> --yes` switches the user's
+second factor off. On the sign-in page, such a user types the code of their app, or one of the recovery codes, after
 the password; wrong codes wait like wrong passwords, and the right password does not start their count again.
 `web.two_factor_admins` makes it mandatory for administrators: one without a second factor sets it up on the sign-in
 page right after the password, before the first session (QR code, first code, recovery codes). The secret is encrypted
 with the key that signs the logins: after a restore without that key (`web.backup_key` off) on a new computer, the
-second factors are off (`two_factor_unreadable`) and the accounts set them up again.
+second factors are off (`two_factor_unreadable`) and the users set them up again.
 <!-- aquarium:end block two-factor -->
 
 On the page **Events** (administrators), a filter narrows the recent events by text and level as you type; the counts
@@ -508,7 +519,7 @@ reload, opens that view.
 
 **Commands** in the app's bar, or Ctrl+K (⌘K on a Mac), open a search over the app's views and the commands they offer;
 the arrow keys choose, Enter opens. `?` shows every keyboard shortcut. The sun, moon or screen icon chooses the
-theme: light, dark, or as the device is set. The choice belongs to the account and follows it to every browser and
+theme: light, dark, or as the device is set. The choice belongs to the user and follows them to every browser and
 every page after signing in; the sign-in, error and maintenance pages show the theme the app showed last in that
 browser, else the device's. In the terminal `set ui.theme dark --user <name>`
 sets it.

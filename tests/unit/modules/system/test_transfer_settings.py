@@ -45,8 +45,8 @@ from databases import core_database, on_its_database
 ROOT = Path(__file__).resolve().parents[4]
 NOW = datetime(2026, 11, 2, 12, 30, tzinfo=UTC)
 PROGRAM = ProgramInfo("myprog", "1.4.0", "3.14.8", "x86_64")
-ANNA = Requester("anna", admin=False)
-ADA = Requester("ada", admin=True)
+ANNA = Requester("anna", "operate", frozenset())
+ADA = Requester("ada", "admin")
 
 
 class Installation:
@@ -103,9 +103,11 @@ class Installation:
 
 @pytest.fixture
 def source(tmp_path: Path) -> Installation:
-    here = Installation(tmp_path / "here", {"anna": "user", "ada": "admin"}, {"LOG_LEVEL": "error"})
+    here = Installation(
+        tmp_path / "here", {"anna": "operate", "ada": "admin"}, {"LOG_LEVEL": "error"}
+    )
     here.settings.store("log.files", "true")
-    here.settings.store("ui.theme", "dark", scope="role", subject="user")
+    here.settings.store("ui.theme", "dark", scope="role", subject="operate")
     here.settings.store("ui.language", "de", scope="user", subject="ada")
     return here
 
@@ -125,7 +127,7 @@ def test_an_export_holds_every_value_in_effect_of_every_subject(source: Installa
     assert found["system", "", "log.files"] == "true"
     assert found["system", "", "log.level"] == "error"  # the environment counts
     assert found["system", "", "ui.language"] == "en"  # --lang of the call does not
-    assert found["role", "user", "ui.theme"] == "dark"
+    assert found["role", "operate", "ui.theme"] == "dark"
     assert found["user", "anna", "ui.theme"] == "dark"  # from its role
     assert found["user", "ada", "ui.language"] == "de"
     assert {s for s, _, _ in found} == {"system", "role", "user"}
@@ -150,7 +152,7 @@ def test_an_export_of_one_scope_and_a_dry_run(source: Installation) -> None:
     assert list(source.exports.iterdir()) == []
     report = source.export(scope="role", name="roles.json")
     assert {v.scope for v in source.values("roles.json")} == {"role"}
-    assert report.values == 4  # two roles, two settings each
+    assert report.values == 6  # three fixed roles, two settings each
 
 
 def test_an_export_while_the_data_volume_is_away_says_that_it_waits(source: Installation) -> None:
@@ -175,7 +177,7 @@ def test_an_import_brings_the_same_values_into_effect_storing_only_differences(
     source: Installation, tmp_path: Path
 ) -> None:
     name = source.export().name
-    target = Installation(tmp_path / "there", {"anna": "user", "ada": "admin"}, {})
+    target = Installation(tmp_path / "there", {"anna": "operate", "ada": "admin"}, {})
     (target.exports / name).write_bytes((source.exports / name).read_bytes())
     preview = target.import_(name, dry_run=True)
     assert (preview.changed, preview.skipped) == (False, ())
@@ -185,7 +187,7 @@ def test_an_import_brings_the_same_values_into_effect_storing_only_differences(
         for c in preview.changes
     }
     assert changes["system", "", "log.level"] == ("info", "error")
-    assert changes["role", "user", "ui.theme"] == ("system", "dark")
+    assert changes["role", "operate", "ui.theme"] == ("system", "dark")
     assert changes["user", "ada", "ui.language"] == ("en", "de")
     assert ("system", "", "ui.language") not in changes  # the same here
     assert preview.audit_changes() == ()  # a dry run changes nothing
@@ -193,7 +195,7 @@ def test_an_import_brings_the_same_values_into_effect_storing_only_differences(
     assert report.changed
     audited = {c.subject: (c.before, c.after) for c in report.audit_changes()}
     assert audited["log.level"] == ("info", "error")
-    assert audited["role user ui.theme"] == ("system", "dark")
+    assert audited["role operate ui.theme"] == ("system", "dark")
     assert audited["user ada ui.language"] == ("en", "de")
     assert target.import_(name, dry_run=True).changes == ()
     assert target.settings.describe("log.level").value == "error"  # baked in, as decided
@@ -223,7 +225,7 @@ def test_every_setting_of_a_module_goes_out_and_comes_back(
     for key in module:
         for scope in config.definition.get(key).scopes:
             assert (scope, key) in found
-    target = Installation(tmp_path / "there", {"anna": "user", "ada": "admin"}, {})
+    target = Installation(tmp_path / "there", {"anna": "operate", "ada": "admin"}, {})
     (target.exports / name).write_bytes((source.exports / name).read_bytes())
     assert {s.value.key for s in target.import_(name).skipped}.isdisjoint(module)
     # aquarium:begin block example
@@ -235,7 +237,7 @@ def test_values_that_do_not_fit_are_left_out_and_the_others_apply(
     source: Installation, tmp_path: Path
 ) -> None:
     name = source.export().name
-    target = Installation(tmp_path / "there", {"anna": "user"}, {})  # no ada here
+    target = Installation(tmp_path / "there", {"anna": "operate"}, {})  # no ada here
     (target.exports / name).write_bytes((source.exports / name).read_bytes())
     report = target.import_(name)
     assert {(s.value.subject, s.reason) for s in report.skipped} == {("ada", "account_unknown")}
@@ -458,19 +460,21 @@ def test_preferences_come_back_for_the_account_whatever_name_the_document_gives(
     report = source.export_own(requester=ANNA)
     with source.files.take("anna", str(report.file)) as file:
         content = file.read()
-    target = Installation(tmp_path / "there", {"bea": "user"}, {})
+    target = Installation(tmp_path / "there", {"bea": "operate"}, {})
     name = target.import_own.receive(io.BytesIO(content), "bea", "Anna.JSON")
     assert name == "Anna.json"
-    preview = target.import_own(name, requester=Requester("bea", admin=False), dry_run=True)
+    preview = target.import_own(
+        name, requester=Requester("bea", "operate", frozenset()), dry_run=True
+    )
     assert [(c.value.subject, c.value.key, c.value.value) for c in preview.changes] == [
         ("bea", "ui.theme", "dark")
     ]
     assert target.settings.version() == 0
-    done = target.import_own(name, requester=Requester("bea", admin=False))
+    done = target.import_own(name, requester=Requester("bea", "operate", frozenset()))
     assert done.changed
     assert target.settings.describe("ui.theme", "user", "bea").value == "dark"
     with pytest.raises(NotFoundError):  # taken: gone
-        target.import_own(name, requester=Requester("bea", admin=False))
+        target.import_own(name, requester=Requester("bea", "operate", frozenset()))
 
 
 def test_only_preferences_are_taken_and_only_a_document_of_one_account(
@@ -501,7 +505,7 @@ def test_the_terminal_gives_a_document_on_its_standard_input(source: Installatio
     report = source.export_own(user="anna", requester=TERMINAL)
     target = io.BytesIO()
     source.export_own.hand_over(report, target)
-    source.settings.remove("ui.theme", scope="role", subject="user")
+    source.settings.remove("ui.theme", scope="role", subject="operate")
     name = source.import_own.receive(io.BytesIO(target.getvalue()))
     assert name == "stdin.json"
     with pytest.raises(InvocationError):

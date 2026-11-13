@@ -1,4 +1,4 @@
-"""What the browser fetches without a session, and the account's theme (UI-05, UI-08, UI-11).
+"""What the browser fetches without a session, and the user's theme (UI-05, UI-08, UI-11).
 
 The icon and the service worker always; with the block `installable-app` the manifest and its
 icons. Every answer is public and carries an `ETag` with `no-cache`.
@@ -113,7 +113,7 @@ def test_the_manifest_is_public_and_names_the_app(web: WebFactory) -> None:
         ("Status", "/app/"),
         ("Jobs", "/app/jobs"),
         ("Schedules", "/app/schedules"),
-        ("My account", "/app/account"),
+        ("My profile", "/app/account"),
     ]  # every account may open them; none of the administration
     for icon in manifest["icons"]:
         png = browser.client.get(icon["src"])

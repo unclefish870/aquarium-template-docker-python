@@ -1,5 +1,7 @@
 // CSV export of a list (module `transfer`): the button starts `export <object>` with the page's filters, waits for its
 // job and hands the file to the browser's download; a failed job is said, and nothing is downloaded.
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -133,12 +135,13 @@ describe("ExportButton", () => {
   });
 });
 
-// The views' sources, by component name, to find the button in each view that shows a list.
-const VIEWS = import.meta.glob<string>("../../src/app/views/*.vue", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+// The views' sources, read from the folder at each run: `import.meta.glob` would come from Vitest's cache of
+// transformed modules, which knows only the views of its first run.
+const VIEWS = resolve(import.meta.dirname, "../../src/app/views");
+const viewSource = (name: string | undefined) => {
+  const file = resolve(VIEWS, `${name}.vue`);
+  return name !== undefined && existsSync(file) ? readFileSync(file, "utf-8") : "";
+};
 
 describe("every view with a list", () => {
   it("offers its export and has the button for it (DAT-06)", () => {
@@ -153,7 +156,7 @@ describe("every view with a list", () => {
         const exported = `export${name.slice(3)}`;
         expect(offered, String(route.name)).toContain(exported);
         const component = route.components?.default as { __name?: string } | undefined;
-        const source = VIEWS[`../../src/app/views/${component?.__name}.vue`] ?? "";
+        const source = viewSource(component?.__name);
         expect(source, String(route.name)).toMatch(
           new RegExp(`<ExportButton[^>]*:export="${exported}"`),
         );

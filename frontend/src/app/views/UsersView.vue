@@ -1,19 +1,22 @@
 <script setup lang="ts">
-// The accounts (SEC-09), for administrators: who signs in, who administers, who has a second factor and when each
-// last signed in. A new account and another account's password take the strength hint of the own account's page;
-// deleting asks with the dry run; for a lost device the second factor is switched off (block two-factor). Each of
-// these commands asks for the own password first (`reauthenticate`), the dialog does that.
+// The accounts (SEC-09), for administrators: who signs in, with which role (UI-04), who has a second factor and when
+// each last signed in. A new account gets its role at once, another account a new one later, never the own account;
+// a new account and another account's password take the strength hint of the own account's page; deleting asks with
+// the dry run; for a lost device the second factor is switched off (block two-factor). Each of these commands asks
+// for the own password first (`reauthenticate`), the dialog does that.
 import { Users } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
-import { BAlert, BButton, BFormCheckbox, BFormGroup, BFormInput } from "bootstrap-vue-next";
+import { BAlert, BButton, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, reactive, ref, useId } from "vue";
 import {
   type AccountList,
   commands,
   delTwoFactor, // aquarium:block two-factor
   delUser,
+  dirRole,
   dirUser,
   editPassword,
+  editUser,
   exportUser,
   keys,
   newUser,
@@ -47,10 +50,17 @@ const list = useQuery({
   query: ({ signal }) => dirUser({ limit: limit.value }, { signal }),
 });
 const accounts = computed(() => list.data.value?.accounts ?? []);
+const roles = useQuery({ key: keys.dirRole({}), query: ({ signal }) => dirRole({}, { signal }) });
+const roleOptions = computed(() =>
+  (roles.data.value?.roles ?? []).map((role) => ({ value: role.name, text: role.name })),
+);
+/** The account whose role is being changed, and the role chosen for it. */
+const changing = ref<Account | null>(null);
+const newRole = ref("");
 
 /** The form that is open: a new account, the password of one, or none. */
 const editing = ref<"new" | Account | null>(null);
-const form = reactive({ name: "", admin: false, password: "", repeat: "" });
+const form = reactive({ name: "", role: "operate", password: "", repeat: "" });
 const wrong = reactive<Partial<Record<Field, string>>>({});
 const busy = ref(false);
 const words = computed(() => [
@@ -60,7 +70,8 @@ const words = computed(() => [
 
 function open(what: "new" | Account): void {
   editing.value = what;
-  Object.assign(form, { name: "", admin: false, password: "", repeat: "" });
+  changing.value = null;
+  Object.assign(form, { name: "", role: "operate", password: "", repeat: "" });
   for (const name of ["name", "password", "repeat"] as const) {
     wrong[name] = undefined;
   }
@@ -78,6 +89,7 @@ function checked(): boolean {
 
 async function refresh(): Promise<void> {
   await readAgain(cache, ["api", "dir_user"]);
+  await readAgain(cache, ["api", "dir_role"]);
 }
 
 async function save(): Promise<void> {
@@ -98,7 +110,7 @@ async function save(): Promise<void> {
       },
       () =>
         made
-          ? newUser({ name: user, password: form.password, admin: form.admin })
+          ? newUser({ name: user, password: form.password, role: form.role })
           : editPassword({ user, password: form.password }),
     );
     if (report !== null) {
@@ -147,6 +159,35 @@ const remove = (account: Account) =>
       () => [t("accounts.would_deleted", { user: account.name })],
     );
     return report === null ? null : t("accounts.deleted", { user: account.name });
+  });
+
+function openRole(account: Account): void {
+  editing.value = null;
+  changing.value = account;
+  newRole.value = account.role;
+}
+
+const changeRole = (account: Account) =>
+  act(async () => {
+    const role = newRole.value;
+    if (role === account.role) {
+      changing.value = null;
+      return null;
+    }
+    const report = await runConfirmed(
+      commands.editUser,
+      {
+        title: t("vue.users.role_title", { user: account.name }),
+        question: t("vue.users.role_question", { user: account.name, role }),
+        action: t("vue.users.role_change"),
+      },
+      () => editUser({ name: account.name, role }),
+    );
+    if (report === null) {
+      return null;
+    }
+    changing.value = null;
+    return t("accounts.role_changed", { user: account.name, role });
   });
 
 // aquarium:begin block two-factor
@@ -236,15 +277,51 @@ const switchOff = (account: Account) =>
           :state="wrong.repeat ? false : null"
         />
       </BFormGroup>
-      <BFormCheckbox v-if="editing === 'new'" v-model="form.admin">
-        {{ t("vue.users.admin") }}
-      </BFormCheckbox>
+      <BFormGroup
+        v-if="editing === 'new'"
+        :label="t('vue.users.role')"
+        :label-for="`${id}-role`"
+        :description="t('vue.users.role_help')"
+        class="mb-0"
+      >
+        <BFormSelect :id="`${id}-role`" v-model="form.role" :options="roleOptions" />
+      </BFormGroup>
     </div>
     <div class="card-footer btn-list">
       <BButton type="submit" variant="primary" :disabled="busy">
         {{ editing === "new" ? t("vue.users.create") : t("web.password.submit") }}
       </BButton>
       <BButton variant="outline-secondary" :disabled="busy" @click="editing = null">
+        {{ t("vue.users.cancel") }}
+      </BButton>
+    </div>
+  </form>
+  <form
+    v-if="changing !== null"
+    class="card mb-3"
+    novalidate
+    @submit.prevent="changeRole(changing)"
+  >
+    <div class="card-header">
+      <h2 class="card-title">
+        {{ t("vue.users.role_title", { user: changing.name }) }}
+      </h2>
+    </div>
+    <div class="card-body">
+      <BFormGroup
+        :label="t('vue.users.role')"
+        :label-for="`${id}-new-role`"
+        :description="t('vue.users.role_help')"
+        class="mb-0"
+      >
+        <BFormSelect :id="`${id}-new-role`" v-model="newRole" :options="roleOptions" />
+      </BFormGroup>
+    </div>
+    <div class="card-footer btn-list">
+      <BButton type="submit" variant="primary" :disabled="busy">
+        {{ t("vue.users.role_change") }}
+      </BButton>
+      <BButton variant="outline-secondary" :disabled="busy" @click="changing = null">
         {{ t("vue.users.cancel") }}
       </BButton>
     </div>
@@ -283,10 +360,7 @@ const switchOff = (account: Account) =>
             </td>
             <td>
               <span class="d-flex flex-wrap gap-1">
-                <StatusBadge
-                  :tone="account.admin ? 'primary' : 'secondary'"
-                  :label="account.admin ? t('accounts.admin') : t('vue.users.user')"
-                />
+                <StatusBadge :tone="account.role === 'admin' ? 'primary' : 'secondary'" :label="account.role" />
                 <StatusBadge v-if="account.two_factor" tone="success" :label="t('accounts.two_factor')" />
               </span>
             </td>
@@ -295,6 +369,15 @@ const switchOff = (account: Account) =>
             </td>
             <td class="text-end">
               <div class="btn-list justify-content-end flex-nowrap">
+                <BButton
+                  v-if="account.name !== session.data.value?.account.name"
+                  size="sm"
+                  variant="outline-secondary"
+                  :disabled="busy"
+                  @click="openRole(account)"
+                >
+                  {{ t("vue.users.role_change") }}
+                </BButton>
                 <BButton
                   size="sm"
                   variant="outline-secondary"

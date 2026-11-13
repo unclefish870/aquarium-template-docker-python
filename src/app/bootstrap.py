@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.catalog.commands import COMMANDS
-from app.catalog.model import Level
+from app.catalog.rights import grantable, granted, requester_for
 from app.catalog.table import columns, page
 from app.entrypoints.application import Application, Session, StartOptions
 from app.entrypoints.jobs import JobQueue
@@ -46,20 +46,28 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
-from app.kernel.requester import TERMINAL, Requester
+from app.kernel.requester import ADMIN, FIXED_ROLES, READ, TERMINAL, Requester
 from app.kernel.settings import (
     Language,
     LogSettings,
     Settings,
 )
 from app.modules.accounts import (
+    ChangeAccountRole,
     ChangePassword,
     CreateAccount,
+    CreateRole,
     DeleteAccount,
+    DeleteRole,
+    EditRole,
     ListAccounts,
+    ListRoles,
+    RenameRole,
+    ShowRole,
 )
 from app.modules.accounts.adapters import setting_preferences
 from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
+from app.modules.accounts.adapters.django_roles import DjangoRoleStore
 
 # aquarium:begin block two-factor
 from app.modules.accounts.adapters.django_two_factor import DjangoTwoFactorStore
@@ -296,6 +304,7 @@ class _Wired:
     queue: JobQueue | None = None
     update: ProgramUpdate | None = None
     accounts: DjangoAccountStore | None = None
+    roles: DjangoRoleStore | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -680,8 +689,7 @@ class Bootstrap:
         maintenance = program_state.MaintenanceFlag(
             parts.files.below(parts.files.relative(paths.locks))
         )
-        admin_commands = frozenset(c.key for c in COMMANDS if c.level is Level.ADMIN)
-        submit = SubmitJob(jobs, jobs, runs, admin_commands, starts)
+        submit = SubmitJob(jobs, jobs, runs, starts)
         parts.wired.queue = self._queue(
             parts,
             jobs,
@@ -841,7 +849,7 @@ class Bootstrap:
             ready=lambda: _databases_ready(parts.paths.core_db, parts.paths.program_db),
             interruption=SignalInterruption(),
             read_output=ReadOutput(jobs, output),
-            requester_of=lambda actor: _requester_of(parts.wired.accounts, actor),
+            requester_of=lambda actor: _requester_of(parts.wired, actor),
             progress=lambda job: _item_counts(jobs, job),
         )
 
@@ -879,6 +887,7 @@ class Bootstrap:
             arguments,
             role_of=lambda name: _role(wired, name),
             accounts=lambda: _account_names(wired),
+            own_roles=lambda: _own_roles(wired),
         )
         documents = settings_files.JsonSettingsDocuments(
             working.exports, self._paths.data / "exports"
@@ -1162,12 +1171,14 @@ def _item_counts(jobs: DjangoJobStore, job: int) -> Counts | None:
     return None if summary is None else summary.counts
 
 
-def _requester_of(accounts: DjangoAccountStore | None, actor: str | None) -> Requester:
-    """Who a job runs for: the terminal, or the account that queued it, as it is now."""
+def _requester_of(wired: _Wired, actor: str | None) -> Requester:
+    """Who a job runs for: the terminal, or the account that queued it, with its role of now."""
     if actor is None:
         return TERMINAL
-    found = None if accounts is None else accounts.get(actor)
-    return Requester(actor, admin=found is not None and found.admin)
+    found = _role_and_rights(wired, actor)
+    if found is None:  # the account is gone: it grants nothing
+        return Requester(actor, READ, frozenset())
+    return requester_for(actor, *found)
 
 
 def _django_core(paths: AppPaths, settings: Settings, meter: Meter | None) -> dict[str, object]:
@@ -1477,13 +1488,28 @@ def _preferences(settings: DjangoSettingsRepository) -> setting_preferences.Sett
     )
 
 
+def _own_roles(wired: _Wired) -> tuple[str, ...]:
+    """The names of the own roles (UI-04), for the settings of scope `role` (FMT-07)."""
+    if wired.roles is None:
+        return ()
+    return tuple(sorted(r.name for r in wired.roles.roles() if not r.fixed))
+
+
+def _fixed_rights() -> dict[str, tuple[str, ...]]:
+    """The commands each fixed role grants, by the levels; `admin` every command (UI-04)."""
+    every = tuple(sorted(c.key for c in COMMANDS))
+    return {
+        role: every if role == ADMIN else tuple(sorted(granted(role) or ())) for role in FIXED_ROLES
+    }
+
+
 def _account_names(wired: _Wired) -> tuple[str, ...]:
     """The name of every account, for the settings of scope `user` (FMT-07)."""
     return () if wired.accounts is None else tuple(a.name for a in wired.accounts.accounts())
 
 
 def _role(wired: _Wired, name: str) -> str:
-    """The role of an account, for its settings (FMT-07): `admin` or `user`.
+    """The role of an account, for its settings (FMT-07).
 
     Every request reads the settings of its account; the role comes from the process's cache, per
     version of the accounts (DAT-18).
@@ -1491,15 +1517,33 @@ def _role(wired: _Wired, name: str) -> str:
     Raises:
         NotFoundError: There is no such account.
     """
-
-    def read() -> str | None:
-        account = None if wired.accounts is None else wired.accounts.get(name)
-        return None if account is None else ("admin" if account.admin else "user")
-
-    role = versions.cached(versions.ACCOUNTS, f"role:{name}", read)
-    if role is None:
+    found = _role_and_rights(wired, name)
+    if found is None:
         raise NotFoundError("account_unknown", user=name)
-    return role
+    return found[0]
+
+
+def _owner(wired: _Wired, name: str) -> Requester | None:
+    """A schedule's owner with what its role grants now; `None` if the account is gone (DAT-16)."""
+    found = _role_and_rights(wired, name)
+    return None if found is None else requester_for(name, *found)
+
+
+def _role_and_rights(wired: _Wired, name: str) -> tuple[str, tuple[str, ...]] | None:
+    """An account's role and the commands an own role grants (UI-04); `None` for no such account.
+
+    Every request asks; the answer comes from the process's cache, per version of the accounts,
+    which every change of an account or a role raises (DAT-18).
+    """
+
+    def read() -> tuple[str, tuple[str, ...]] | None:
+        account = None if wired.accounts is None else wired.accounts.get(name)
+        if account is None:
+            return None
+        rights = () if wired.roles is None else wired.roles.commands(account.role)
+        return account.role, rights
+
+    return versions.cached(versions.ACCOUNTS, f"role:{name}", read)
 
 
 def _once(make: Callable[[], object]) -> Callable[[], object]:
@@ -1622,11 +1666,13 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     second_factor = CheckSecondFactor(factors, time.time)
     # aquarium:end block two-factor
     accounts = parts.wired.accounts = DjangoAccountStore(ready, two_factor)
+    keys = frozenset(c.key for c in grantable())
+    roles = parts.wired.roles = DjangoRoleStore(ready, keys)
     preferences = _preferences(parts.stored_settings)
     web = WebParts(
         parts.registry,
         restoring,
-        None if clock is None else clock(AccountOwners(accounts.get)),
+        None if clock is None else clock(AccountOwners(lambda name: _owner(parts.wired, name))),
         EventTable(),
         _unless(restoring, _upkeep(parts)),
         CallLimit(_now, paused=restoring),
@@ -1644,14 +1690,23 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         lambda: tuple(connection.status() for connection in connections),
         lambda: bool(accounts.accounts(limit=1)),
         _unless(restoring, tidy_exports),
+        lambda name: _role_and_rights(parts.wired, name),
+        lambda: _own_roles(parts.wired),
     )
     sessions["manage"] = django.manage
     sessions["serve"] = WebServer(web, django, port=parts.port)
     actions |= {
         "dir_user": ListAccounts(accounts),
-        "new_user": CreateAccount(accounts),
+        "new_user": CreateAccount(accounts, lambda: frozenset(r.name for r in roles.roles())),
         "edit_password": ChangePassword(accounts),
         "del_user": DeleteAccount(accounts, preferences),
+        "edit_user": ChangeAccountRole(accounts, roles),
+        "dir_role": ListRoles(roles),
+        "type_role": ShowRole(roles, _fixed_rights()),
+        "new_role": CreateRole(roles, keys, _fixed_rights()),
+        "edit_role": EditRole(roles, keys),
+        "ren_role": RenameRole(roles, parts.stored_settings),
+        "del_role": DeleteRole(roles, parts.stored_settings),
     }
     # aquarium:begin block two-factor
     actions |= {

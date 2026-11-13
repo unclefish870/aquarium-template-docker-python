@@ -1,4 +1,4 @@
-// The account's choice of cues on its own page (block feedback): three switches, each the account's own setting
+// The account's choice of cues on its own page (block feedback): three switches, each the user's own setting
 // stored at the version read; notifications only once the browser allows them, otherwise nothing is stored and the
 // page says how to allow them; what the browser cannot do stays switched off.
 import { flushPromises } from "@vue/test-utils";
@@ -61,7 +61,7 @@ const switchOf = (card: Awaited<ReturnType<typeof page>>, label: string) =>
     .find((one) => one.text() === label)
     ?.get("input");
 
-describe("the cues of the account", () => {
+describe("the cues of the user", () => {
   it("are three switches, off by default", async () => {
     vi.stubGlobal("AudioContext", vi.fn());
     account();
@@ -79,7 +79,7 @@ describe("the cues of the account", () => {
     expect(card.text()).toContain("This browser cannot do this.");
   });
 
-  it("store a switch as the account's own setting at the version read", async () => {
+  it("store a switch as the user's own setting at the version read", async () => {
     vi.stubGlobal("AudioContext", vi.fn());
     const sent = account();
     const card = await page();

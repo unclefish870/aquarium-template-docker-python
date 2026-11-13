@@ -1,4 +1,4 @@
-// What the frame gives every view (STK-02, UI-05): the account's theme, the command palette and the shortcut help
+// What the frame gives every view (STK-02, UI-05): the user's theme, the command palette and the shortcut help
 // on the keyboard, the notices for a lost connection and a new version.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
@@ -35,7 +35,7 @@ const dialog = async (title: string) =>
   (await shown(".modal-title", title)).closest(".modal") as HTMLElement;
 
 describe("the theme", () => {
-  it("follows the device without a choice and shows the account's choice on <html>", async () => {
+  it("follows the device without a choice and shows the user's choice on <html>", async () => {
     await mountApp("/");
     expect(document.documentElement.dataset.bsTheme).toBeUndefined();
     unmountAll();
@@ -44,7 +44,7 @@ describe("the theme", () => {
     expect(document.documentElement.dataset.bsTheme).toBe("dark");
   });
 
-  it("starts in the theme shown last, before the session says the account's", async () => {
+  it("starts in the theme shown last, before the session says the user's", async () => {
     localStorage.setItem("aquarium.theme", "dark");
     let answer = () => {};
     const session = new Promise<void>((resolve) => {
@@ -61,7 +61,7 @@ describe("the theme", () => {
     answer(); // the call ends within its test (tests/setup.ts)
   });
 
-  it("remembers the account's theme for the next start", async () => {
+  it("remembers the user's theme for the next start", async () => {
     server.use(answers.session({ ...SESSION, account: { ...SESSION.account, theme: "light" } }));
     await mountApp("/");
     expect(localStorage.getItem("aquarium.theme")).toBe("light");

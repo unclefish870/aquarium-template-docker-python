@@ -18,7 +18,7 @@ describe("the theme", () => {
     delete root.dataset.bsTheme;
   });
 
-  it("puts the account's choice on <html>, and nothing without one", () => {
+  it("puts the user's choice on <html>, and nothing without one", () => {
     applyTheme("dark");
     expect(root.dataset.bsTheme).toBe("dark");
     applyTheme("system");

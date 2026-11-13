@@ -7,6 +7,7 @@ is set up through its page with the one-time code `serve` wrote. Every page a te
 tests/conftest.py as a plugin; nothing starts until a test asks for it.
 """
 
+import fcntl
 import io
 import json
 import os
@@ -99,9 +100,20 @@ class Running:
 
 
 @pytest.fixture(scope="session")
-def vue_build() -> None:
-    """The app, built as the image has it, so every page runs with it."""
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "vue.py"), "build"], check=True)  # noqa: S603
+def vue_build(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> None:
+    """The app, built as the image has it, so every page runs with it: once per run. Parallel
+    workers share the folder of the run's temporary files; the first one builds, the others wait
+    for it."""
+    build = [sys.executable, str(ROOT / "scripts" / "vue.py"), "build"]
+    if worker_id == "master":
+        subprocess.run(build, check=True)  # noqa: S603
+        return
+    shared = tmp_path_factory.getbasetemp().parent
+    with (shared / "vue_build.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not (shared / "vue_build.done").exists():
+            subprocess.run(build, check=True)  # noqa: S603
+            (shared / "vue_build.done").touch()
 
 
 def _wait_until_it_answers(base: str, serving: subprocess.Popen[bytes]) -> None:
@@ -192,7 +204,7 @@ def set_up(page: Page, server: Running) -> None:
     password.fill(PASSWORD)
     page.get_by_label("Repeat the new password").fill(PASSWORD)
     expect(page.locator("[id$='-rules']")).to_contain_text("The password meets the rules.")
-    page.get_by_role("button", name="Create the account").click()
+    page.get_by_role("button", name="Create the user").click()
     page.wait_for_url("**/app/")
 
 

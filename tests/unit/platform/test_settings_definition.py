@@ -47,7 +47,7 @@ def _load(tmp_path: Path, content: bytes) -> Definition:
 def test_the_shipped_definition_names_its_groups_scopes_and_roles() -> None:
     assert [name for name, _ in DEFINITION.groups][:3] == ["ui", "log", "web"]
     assert DEFINITION.scopes == ("system", "role", "user")
-    assert DEFINITION.roles == ("admin", "user")
+    assert DEFINITION.roles == ("read", "operate", "admin")
     language = DEFINITION.get("ui.language")
     assert (language.scopes, language.change, language.widget) == (
         ("system", "role", "user"),

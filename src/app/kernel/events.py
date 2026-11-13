@@ -98,6 +98,11 @@ class Event(StrEnum):
     REQUEST_REJECTED = "request_rejected"
     ACCOUNT_CREATED = "account_created"
     ACCOUNT_DELETED = "account_deleted"
+    ACCOUNT_ROLE_CHANGED = "account_role_changed"
+    ROLE_CREATED = "role_created"
+    ROLE_CHANGED = "role_changed"
+    ROLE_RENAMED = "role_renamed"
+    ROLE_DELETED = "role_deleted"
     TWO_FACTOR_ENABLED = "two_factor_enabled"  # aquarium:block two-factor
     TWO_FACTOR_DISABLED = "two_factor_disabled"  # aquarium:block two-factor
     TWO_FACTOR_UNREADABLE = "two_factor_unreadable"  # aquarium:block two-factor

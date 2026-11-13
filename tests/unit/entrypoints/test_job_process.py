@@ -25,7 +25,7 @@ from app.platform.event_table import EventTable
 from app.platform.files import parse_json
 from conftest import logged
 
-ANNA = Requester("anna", admin=False)
+ANNA = Requester("anna", "operate", frozenset())
 
 
 @pytest.fixture

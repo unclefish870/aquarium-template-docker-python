@@ -348,6 +348,7 @@
         "x-aquarium": {
           "command": "backup",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": true,
           "confirm": false,
@@ -620,11 +621,189 @@
         "x-aquarium": {
           "command": "del exclusion",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
           "confirm_target": null,
           "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": []
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/del/role": {
+      "delete": {
+        "operationId": "del_role",
+        "summary": "delete an own role",
+        "description": "Deletes an own role that no user has; give its users another role first (edit user). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
+        "tags": [
+          "role"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "the own role",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dry_run",
+            "required": false,
+            "description": "Only show what would happen; change nothing.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "in": "query"
+          },
+          {
+            "name": "confirm",
+            "required": false,
+            "description": "Carry out a command that asks first (CLI-07).",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "del role",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": true,
+          "deletes_data": true,
+          "confirm": true,
+          "confirm_target": null,
+          "reauthenticate": true,
           "versioned": false,
           "paged": false,
           "calls_per_minute": null,
@@ -833,6 +1012,7 @@
         "x-aquarium": {
           "command": "del schedule",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -865,7 +1045,7 @@
       "delete": {
         "operationId": "del_two-factor",
         "summary": "switch two-factor sign-in off",
-        "description": "Forgets the secret and the recovery codes; the account signs in with its password again. Administrators and the terminal do this for another account whose device is lost.",
+        "description": "Forgets the secret and the recovery codes; the user signs in with their password again. Administrators and the terminal do this for another user whose device is lost.",
         "tags": [
           "two-factor"
         ],
@@ -874,7 +1054,7 @@
             "name": "user",
             "in": "query",
             "required": false,
-            "description": "the account; in the web interface without it, your own",
+            "description": "the user; in the web interface without it, yourself",
             "schema": {
               "type": "string"
             }
@@ -1009,6 +1189,7 @@
         "x-aquarium": {
           "command": "del two-factor",
           "level": "read",
+          "grant": "own",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -1040,8 +1221,8 @@
     "/api/v1/del/user": {
       "delete": {
         "operationId": "del_user",
-        "summary": "delete an account",
-        "description": "Deletes an account and signs it out everywhere. The last administrator is never deleted. Asks first; --dry-run shows what would happen.",
+        "summary": "delete a user",
+        "description": "Deletes a user and signs them out everywhere. The last administrator is never deleted. Asks first; --dry-run shows what would happen.",
         "tags": [
           "user"
         ],
@@ -1050,7 +1231,7 @@
             "name": "name",
             "in": "query",
             "required": true,
-            "description": "the account",
+            "description": "the user",
             "schema": {
               "type": "string"
             }
@@ -1185,6 +1366,7 @@
         "x-aquarium": {
           "command": "del user",
           "level": "admin",
+          "grant": "manage",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -1235,7 +1417,7 @@
             "name": "user",
             "in": "query",
             "required": false,
-            "description": "only this account's",
+            "description": "only this user's",
             "schema": {
               "type": "string"
             }
@@ -1370,6 +1552,7 @@
         "x-aquarium": {
           "command": "dir audit",
           "level": "admin",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -1566,6 +1749,7 @@
         "x-aquarium": {
           "command": "dir backup",
           "level": "admin",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -1729,6 +1913,7 @@
         "x-aquarium": {
           "command": "dir checksum-run",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -1878,6 +2063,7 @@
         "x-aquarium": {
           "command": "dir exclusion",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -2100,6 +2286,7 @@
         "x-aquarium": {
           "command": "dir file",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -2326,6 +2513,7 @@
         "x-aquarium": {
           "command": "dir job",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -2526,6 +2714,7 @@
         "x-aquarium": {
           "command": "dir metric",
           "level": "admin",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -2552,6 +2741,165 @@
                 "web_vital"
               ]
             },
+            {
+              "name": "--limit",
+              "choices": []
+            },
+            {
+              "name": "--after",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/dir/role": {
+      "get": {
+        "operationId": "dir_role",
+        "summary": "list the roles",
+        "description": "Lists the fixed roles read, operate and admin, then the own roles by name, each with the number of its users and of the commands an own role grants.",
+        "tags": [
+          "role"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "show only this many roles",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "continue after this cursor: next of the page before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "dir role",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": true,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "schedulable": false,
+          "options": [
             {
               "name": "--limit",
               "choices": []
@@ -2682,6 +3030,7 @@
         "x-aquarium": {
           "command": "dir schedule",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -2720,8 +3069,8 @@
     "/api/v1/dir/user": {
       "get": {
         "operationId": "dir_user",
-        "summary": "list the accounts",
-        "description": "Lists every account with its last sign-in, and marks administrators and accounts with a second factor.",
+        "summary": "list the users",
+        "description": "Lists every user with their role and their last sign-in, and marks users with a second factor.",
         "tags": [
           "user"
         ],
@@ -2730,7 +3079,7 @@
             "name": "limit",
             "in": "query",
             "required": false,
-            "description": "show only this many accounts",
+            "description": "show only this many users",
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -2840,6 +3189,7 @@
         "x-aquarium": {
           "command": "dir user",
           "level": "admin",
+          "grant": "manage",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -2981,7 +3331,7 @@
       "post": {
         "operationId": "edit_password",
         "summary": "change a password",
-        "description": "Sets a new password. In the web interface every account changes its own after confirming the current one; administrators and the terminal name another account. Every other session of the account is signed out.",
+        "description": "Sets a new password. In the web interface every user changes their own after confirming the current one; administrators and the terminal name another user. Every other session of the user is signed out.",
         "tags": [
           "password"
         ],
@@ -2994,7 +3344,7 @@
                 "properties": {
                   "user": {
                     "type": "string",
-                    "description": "the account; in the web interface without it, your own"
+                    "description": "the user; in the web interface without it, yourself"
                   },
                   "password": {
                     "type": "string",
@@ -3125,6 +3475,7 @@
         "x-aquarium": {
           "command": "edit password",
           "level": "read",
+          "grant": "own",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -3153,11 +3504,199 @@
         ]
       }
     },
+    "/api/v1/edit/role": {
+      "post": {
+        "operationId": "edit_role",
+        "summary": "change what an own role grants",
+        "description": "Adds the commands of --allow to an own role and takes those of --deny, each a list separated by commas. Its users run what it grants from their next request on. The fixed roles never change. In the web interface you confirm your own password first.",
+        "tags": [
+          "role"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the own role"
+                  },
+                  "allow": {
+                    "type": "string",
+                    "description": "commands to grant, separated by commas"
+                  },
+                  "deny": {
+                    "type": "string",
+                    "description": "commands to take, separated by commas"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "edit role",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": true,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--allow",
+              "choices": []
+            },
+            {
+              "name": "--deny",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/edit/schedule": {
       "post": {
         "operationId": "edit_schedule",
         "summary": "change a schedule",
-        "description": "Changes the time, the command line or whether a schedule runs. An account changes its own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
+        "description": "Changes the time, the command line or whether a schedule runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
         "tags": [
           "schedule"
         ],
@@ -3355,6 +3894,7 @@
         "x-aquarium": {
           "command": "edit schedule",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -3541,6 +4081,7 @@
         "x-aquarium": {
           "command": "edit two-factor",
           "level": "read",
+          "grant": "own",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -3562,6 +4103,187 @@
           "options": [
             {
               "name": "--code",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/edit/user": {
+      "post": {
+        "operationId": "edit_user",
+        "summary": "give a user another role",
+        "description": "Gives a user another role; they run what the new role grants from their next request on, their sessions stay. Only administrators and the terminal do it, never for themselves, and the last administrator keeps admin. In the web interface you confirm your own password first.",
+        "tags": [
+          "user"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the user"
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "the new role: read, operate, admin or an own role"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "role"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "edit user",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": true,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--role",
               "choices": []
             }
           ]
@@ -3806,7 +4528,7 @@
       "post": {
         "operationId": "export_audit",
         "summary": "export the audit log as CSV",
-        "description": "Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "audit"
         ],
@@ -3823,7 +4545,7 @@
                   },
                   "user": {
                     "type": "string",
-                    "description": "only this account's"
+                    "description": "only this user's"
                   },
                   "via": {
                     "type": "string",
@@ -3964,6 +4686,7 @@
         "x-aquarium": {
           "command": "export audit",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -4015,7 +4738,7 @@
       "post": {
         "operationId": "export_backup",
         "summary": "export the backups as CSV",
-        "description": "Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir backup, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "backup"
         ],
@@ -4159,6 +4882,7 @@
         "x-aquarium": {
           "command": "export backup",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -4196,7 +4920,7 @@
       "post": {
         "operationId": "export_checksum-run",
         "summary": "export the kept checksum runs as CSV",
-        "description": "Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir checksum-run, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "checksum-run"
         ],
@@ -4335,6 +5059,7 @@
         "x-aquarium": {
           "command": "export checksum-run",
           "level": "read",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -4367,7 +5092,7 @@
       "post": {
         "operationId": "export_exclusion",
         "summary": "export the exclusions as CSV",
-        "description": "Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir exclusion, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "exclusion"
         ],
@@ -4506,6 +5231,7 @@
         "x-aquarium": {
           "command": "export exclusion",
           "level": "read",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -4538,7 +5264,7 @@
       "post": {
         "operationId": "export_file",
         "summary": "export the files of a folder as CSV",
-        "description": "Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir file, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "file"
         ],
@@ -4729,6 +5455,7 @@
         "x-aquarium": {
           "command": "export file",
           "level": "read",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -4775,7 +5502,7 @@
       "post": {
         "operationId": "export_job",
         "summary": "export the jobs as CSV",
-        "description": "Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir job, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "job"
         ],
@@ -4943,6 +5670,7 @@
         "x-aquarium": {
           "command": "export job",
           "level": "read",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -5003,7 +5731,7 @@
       "post": {
         "operationId": "export_metric",
         "summary": "export the counted series of /metrics as CSV",
-        "description": "Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "metric"
         ],
@@ -5151,6 +5879,7 @@
         "x-aquarium": {
           "command": "export metric",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -5191,8 +5920,8 @@
     "/api/v1/export/preference": {
       "post": {
         "operationId": "export_preference",
-        "summary": "export the preferences of an account",
-        "description": "Writes the preferences of one account, the settings every account changes for itself, such as its theme and language, as a JSON document. In the web interface every account exports its own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with > anna.json.",
+        "summary": "export the preferences of a user",
+        "description": "Writes the preferences of one user, the settings every user changes for themselves, such as their theme and language, as a JSON document. In the web interface every user exports their own and downloads it; the file is never kept and is removed once it was downloaded, or after five minutes. The CLI writes it to standard output, for example into a file with > anna.json.",
         "tags": [
           "preference"
         ],
@@ -5205,7 +5934,7 @@
                 "properties": {
                   "user": {
                     "type": "string",
-                    "description": "the account; an account that is no administrator names only itself, the terminal always names one"
+                    "description": "the user; a user who is no administrator names only themselves, the terminal always names one"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -5307,6 +6036,7 @@
         "x-aquarium": {
           "command": "export preference",
           "level": "read",
+          "grant": "own",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -5339,11 +6069,183 @@
         ]
       }
     },
+    "/api/v1/export/role": {
+      "post": {
+        "operationId": "export_role",
+        "summary": "export the roles as CSV",
+        "description": "Writes every row of dir role, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > roles.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "tags": [
+          "role"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result of the dry run, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportReport"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The command runs as a job (DAT-10); `Location` names it, `GET /api/v1/jobs/{job}` tells its state and, once it ended, its result.",
+            "headers": {
+              "Location": {
+                "description": "The job.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "export role",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": true,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4
+          ],
+          "schedulable": false,
+          "options": []
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/export/schedule": {
       "post": {
         "operationId": "export_schedule",
         "summary": "export the schedules as CSV",
-        "description": "Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "description": "Writes every row of dir schedule, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "schedule"
         ],
@@ -5482,6 +6384,7 @@
         "x-aquarium": {
           "command": "export schedule",
           "level": "read",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -5514,7 +6417,7 @@
       "post": {
         "operationId": "export_setting",
         "summary": "write the settings as a JSON document",
-        "description": "Writes the value in effect of every setting, for the program, every role and every account, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.",
+        "description": "Writes the value in effect of every setting, for the program, every role and every user, as a JSON document to /data/exports, for another installation or another Aquarium variant. Values from environment variables count as well; secrets are never in it. Administrators download it in the web interface.",
         "tags": [
           "setting"
         ],
@@ -5648,6 +6551,7 @@
         "x-aquarium": {
           "command": "export setting",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -5692,8 +6596,8 @@
     "/api/v1/export/user": {
       "post": {
         "operationId": "export_user",
-        "summary": "export the accounts as CSV",
-        "description": "Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the account that exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
+        "summary": "export the users as CSV",
+        "description": "Writes every row of dir user, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.",
         "tags": [
           "user"
         ],
@@ -5832,6 +6736,7 @@
         "x-aquarium": {
           "command": "export user",
           "level": "admin",
+          "grant": "manage",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -5941,6 +6846,7 @@
         "x-aquarium": {
           "command": "health",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -5969,7 +6875,7 @@
       "post": {
         "operationId": "import_preference",
         "summary": "take over the preferences of a JSON document",
-        "description": "Takes over the preferences of a document that export preference wrote, here or in another installation, for the account, whatever account the document names. In the web interface the account uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.",
+        "description": "Takes over the preferences of a document that export preference wrote, here or in another installation, for the user, whatever user the document names. In the web interface the user uploads it first; the CLI reads it from standard input with -. Only preferences are taken; other values are left out and named. Shows what it would do first.",
         "tags": [
           "preference"
         ],
@@ -5986,7 +6892,7 @@
                   },
                   "user": {
                     "type": "string",
-                    "description": "the account; an account that is no administrator names only itself, the terminal always names one"
+                    "description": "the user; a user who is no administrator names only themselves, the terminal always names one"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -6116,6 +7022,7 @@
         "x-aquarium": {
           "command": "import preference",
           "level": "read",
+          "grant": "own",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -6153,7 +7060,7 @@
       "post": {
         "operationId": "import_setting",
         "summary": "take over the settings of a JSON document",
-        "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or accounts, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.",
+        "description": "Reads a document that export setting wrote, from /data/exports, and stores its values in one change; the web interface uploads one there first. Values for unknown settings, roles or users, that this program refuses, or that do not fit together with the other values of their module, are left out and named. Shows what it would do first.",
         "tags": [
           "setting"
         ],
@@ -6296,6 +7203,7 @@
         "x-aquarium": {
           "command": "import setting",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -6653,6 +7561,7 @@
         "x-aquarium": {
           "command": "migrate external",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -6828,6 +7737,7 @@
         "x-aquarium": {
           "command": "new exclusion",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -6856,11 +7766,199 @@
         ]
       }
     },
+    "/api/v1/new/role": {
+      "post": {
+        "operationId": "new_role",
+        "summary": "create an own role",
+        "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
+        "tags": [
+          "role"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the role's name: a lowercase letter, then lowercase letters, digits and -, at most 40"
+                  },
+                  "like": {
+                    "type": "string",
+                    "description": "a role whose commands it starts with"
+                  },
+                  "allow": {
+                    "type": "string",
+                    "description": "commands it grants, separated by commas, each as typed (dir job) or by its key (dir_job)"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "new role",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": true,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [
+            {
+              "name": "--like",
+              "choices": []
+            },
+            {
+              "name": "--allow",
+              "choices": []
+            }
+          ]
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/api/v1/new/schedule": {
       "post": {
         "operationId": "new_schedule",
         "summary": "run a command at set times",
-        "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. An account schedules what it may run itself. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.",
+        "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.",
         "tags": [
           "schedule"
         ],
@@ -7018,6 +8116,7 @@
         "x-aquarium": {
           "command": "new schedule",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -7059,7 +8158,7 @@
       "post": {
         "operationId": "new_two-factor",
         "summary": "set up two-factor sign-in",
-        "description": "Creates a secret for your own account and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows your account.",
+        "description": "Creates a secret for yourself and shows it as a QR code for an authenticator app. It is switched on only by edit two-factor with the first code. Only in the web interface, which knows who you are.",
         "tags": [
           "two-factor"
         ],
@@ -7190,6 +8289,7 @@
         "x-aquarium": {
           "command": "new two-factor",
           "level": "read",
+          "grant": "own",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -7221,8 +8321,8 @@
     "/api/v1/new/user": {
       "post": {
         "operationId": "new_user",
-        "summary": "create an account",
-        "description": "Creates an account that signs in to the web interface. The password is asked twice without echo, or read from one line of standard input; it must pass the password rules. With --admin the account is an administrator. In the web interface you confirm your own password first.",
+        "summary": "create a user",
+        "description": "Creates a user who signs in to the web interface, with their one role: operate unless --role names another. The password is asked twice without echo, or read from one line of standard input; it must pass the password rules. In the web interface you confirm your own password first.",
         "tags": [
           "user"
         ],
@@ -7235,18 +8335,18 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "the name the account signs in with: letters, digits and @ . + - _"
+                    "description": "the name the user signs in with: letters, digits and @ . + - _"
                   },
                   "password": {
                     "type": "string",
                     "format": "password",
                     "writeOnly": true,
-                    "description": "the account's password, asked, never on the command line"
+                    "description": "the user's password, asked, never on the command line"
                   },
-                  "admin": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "make the account an administrator"
+                  "role": {
+                    "type": "string",
+                    "default": "operate",
+                    "description": "the user's role: read, operate, admin or an own role (dir role)"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -7372,6 +8472,7 @@
         "x-aquarium": {
           "command": "new user",
           "level": "admin",
+          "grant": "manage",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -7392,10 +8493,186 @@
           "schedulable": false,
           "options": [
             {
-              "name": "--admin",
+              "name": "--role",
               "choices": []
             }
           ]
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ren/role": {
+      "post": {
+        "operationId": "ren_role",
+        "summary": "rename an own role",
+        "description": "Gives an own role a new name; its users keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
+        "tags": [
+          "role"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the own role"
+                  },
+                  "new_name": {
+                    "type": "string",
+                    "description": "its new name"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "new_name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "ren role",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": true,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -7590,6 +8867,7 @@
         "x-aquarium": {
           "command": "restore",
           "level": "admin",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -7794,6 +9072,7 @@
         "x-aquarium": {
           "command": "resume job",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -7986,6 +9265,7 @@
         "x-aquarium": {
           "command": "retry job",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -8182,6 +9462,7 @@
         "x-aquarium": {
           "command": "run checksum",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -8217,7 +9498,7 @@
       "post": {
         "operationId": "run_schedule",
         "summary": "run a schedule now",
-        "description": "Queues one run of the schedule's command now, for the account that asks; its times stay as they are.",
+        "description": "Queues one run of the schedule's command now, for the user who asks; its times stay as they are.",
         "tags": [
           "schedule"
         ],
@@ -8355,6 +9636,7 @@
         "x-aquarium": {
           "command": "run schedule",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -8446,7 +9728,7 @@
       "post": {
         "operationId": "set",
         "summary": "show and change settings",
-        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.",
+        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or a user. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every user changes their own theme and language with --user and their own name; everything else is for administrators.",
         "tags": [
           "set"
         ],
@@ -8472,11 +9754,11 @@
                   },
                   "user": {
                     "type": "string",
-                    "description": "the values of this account instead of the program's; an account that is no administrator names itself"
+                    "description": "the values of this user instead of the program's; a user who is no administrator names themselves"
                   },
                   "role": {
                     "type": "string",
-                    "description": "the values of every account of this role: admin or user"
+                    "description": "the values of every user of this role: read, operate, admin or an own role"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -8617,6 +9899,7 @@
         "x-aquarium": {
           "command": "set",
           "level": "read",
+          "grant": "own",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -8659,7 +9942,7 @@
       "get": {
         "operationId": "set_read",
         "summary": "show and change settings",
-        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or an account. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every account changes its own theme and language with --user and its own name; everything else is for administrators.",
+        "description": "Without arguments, shows every setting you can change. With a key, shows that setting; with a key and a value, stores the value; with --reset, the value below applies again. Values are stored in the core database, for the program or, with --role or --user, for a role or a user. A list takes its entries separated by commas. Environment variables and --lang override stored values. Every user changes their own theme and language with --user and their own name; everything else is for administrators.",
         "tags": [
           "set"
         ],
@@ -8677,7 +9960,7 @@
             "name": "user",
             "in": "query",
             "required": false,
-            "description": "the values of this account instead of the program's; an account that is no administrator names itself",
+            "description": "the values of this user instead of the program's; a user who is no administrator names themselves",
             "schema": {
               "type": "string"
             }
@@ -8686,7 +9969,7 @@
             "name": "role",
             "in": "query",
             "required": false,
-            "description": "the values of every account of this role: admin or user",
+            "description": "the values of every user of this role: read, operate, admin or an own role",
             "schema": {
               "type": "string"
             }
@@ -8792,6 +10075,7 @@
         "x-aquarium": {
           "command": "set",
           "level": "read",
+          "grant": "own",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -10404,6 +11688,7 @@
         "x-aquarium": {
           "command": "status",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -10583,6 +11868,7 @@
         "x-aquarium": {
           "command": "stop job",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": false,
           "confirm": false,
@@ -10802,6 +12088,7 @@
         "x-aquarium": {
           "command": "type file",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -10982,6 +12269,7 @@
         "x-aquarium": {
           "command": "type job",
           "level": "read",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -11007,6 +12295,165 @@
               "choices": []
             }
           ]
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/type/role": {
+      "get": {
+        "operationId": "type_role",
+        "summary": "show a role",
+        "description": "Shows a role with every command it grants and the number of its users. A fixed role grants the commands of its level: read those of level read, operate also those of level operate, admin every command.",
+        "tags": [
+          "role"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "the role",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleReport"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since the `ETag` of `If-None-Match`."
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: an administrator command, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "type role",
+          "level": "admin",
+          "grant": "manage",
+          "changes_data": false,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": []
         },
         "security": [
           {
@@ -11161,6 +12608,7 @@
         "x-aquarium": {
           "command": "undo job",
           "level": "operate",
+          "grant": "role",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -11842,6 +13290,7 @@
         "x-aquarium": {
           "command": "verify",
           "level": "admin",
+          "grant": "role",
           "changes_data": false,
           "deletes_data": false,
           "confirm": false,
@@ -12143,8 +13592,8 @@
                 "name": {
                   "type": "string"
                 },
-                "admin": {
-                  "type": "boolean"
+                "role": {
+                  "type": "string"
                 },
                 "two_factor": {
                   "type": "boolean"
@@ -12167,7 +13616,7 @@
               },
               "required": [
                 "name",
-                "admin",
+                "role",
                 "two_factor",
                 "joined",
                 "last_login"
@@ -12202,8 +13651,8 @@
           "name": {
             "type": "string"
           },
-          "admin": {
-            "type": "boolean"
+          "role": {
+            "type": "string"
           },
           "changed": {
             "type": "boolean"
@@ -12215,7 +13664,7 @@
         "required": [
           "schema_version",
           "name",
-          "admin",
+          "role",
           "changed",
           "signed_out"
         ],
@@ -14596,6 +16045,95 @@
         ],
         "additionalProperties": false
       },
+      "RoleList": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "fixed": {
+                  "type": "boolean"
+                },
+                "commands": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "accounts": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "fixed",
+                "commands",
+                "accounts"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "roles",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "RoleReport": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accounts": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schema_version",
+          "name",
+          "fixed",
+          "commands",
+          "accounts",
+          "changed"
+        ],
+        "additionalProperties": false
+      },
       "ScheduleList": {
         "type": "object",
         "properties": {
@@ -15273,6 +16811,19 @@
               "admin": {
                 "type": "boolean"
               },
+              "role": {
+                "type": "string"
+              },
+              "commands": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "the commands the role grants; null for every one"
+              },
               "theme": {
                 "type": "string",
                 "enum": [
@@ -15298,6 +16849,8 @@
             "required": [
               "name",
               "admin",
+              "role",
+              "commands",
               "theme",
               "language",
               "two_factor"

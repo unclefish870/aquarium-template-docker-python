@@ -291,7 +291,7 @@ def test_after_the_setup_no_code_is_logged_and_an_old_one_is_removed(
     app = _program(paths)
     (paths.web).mkdir(parents=True, exist_ok=True)
     (paths.web / serve.SETUP_CODE).write_text("OLD1-CODE", encoding="ascii")
-    app.actions["new_user"]("anna", "a long phrase for anna", admin=True, requester=TERMINAL)
+    app.actions["new_user"]("anna", "a long phrase for anna", role="admin", requester=TERMINAL)
     _serve(app)
     assert not [record for record in events.records if record.msg is Event.WEB_SETUP_CODE]
     assert read_setup_code(app) is None
