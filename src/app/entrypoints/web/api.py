@@ -27,7 +27,7 @@ from django.http import (
 from django.views.decorators.http import require_POST, require_safe
 
 from app.catalog.model import MAX_INTEGER, Command, ErrorReport
-from app.catalog.schema import JsonValue, to_json
+from app.catalog.schema import to_json
 from app.entrypoints.web import openapi
 from app.entrypoints.web.accounts import confirm_password, confirmed, requester
 from app.entrypoints.web.api_answers import COMPACT, error_json
@@ -49,13 +49,21 @@ from app.entrypoints.web.api_calls import (
 )
 from app.entrypoints.web.browser_errors import LogBudget, parse_errors
 from app.entrypoints.web.middleware import staff_only
+
+# aquarium:begin block external-access
+from app.entrypoints.web.outside.door import access_of
+from app.entrypoints.web.outside.door import refused as outside_refused
+
+# aquarium:end block external-access
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.texts import preferences
 from app.entrypoints.web.workbench import workbench_data
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError, new_error_id
 from app.kernel.events import Event
+from app.kernel.json_value import JsonValue
 from app.modules.accounts import AccountReport
+from app.modules.accounts.accesses import Refusal  # aquarium:block external-access
 from app.modules.jobs import JobDetails, JobNotFoundError, QueuedJob
 from app.platform.audit import Way
 from app.platform.event_table import StoredEvent
@@ -79,6 +87,11 @@ def command(request: HttpRequest, key: str) -> HttpResponseBase:
     if used not in allowed and not (used == "HEAD" and "GET" in allowed):
         return HttpResponseNotAllowed([*allowed, *(["HEAD"] if "GET" in allowed else [])])
     if not requester(request).may(entry.key):
+        # aquarium:begin block external-access
+        access = access_of(request)
+        if access is not None:
+            outside_refused(access, Refusal.ROLE, command=entry.key)
+        # aquarium:end block external-access
         return refusal(web, RequestError(HTTPStatus.FORBIDDEN, "api_not_granted"))
     form = "GET" if used == "HEAD" else used
     try:
@@ -508,6 +521,16 @@ def _throttle(request: HttpRequest, web: Site, entry: Command) -> None:
         return
     account = getattr(request.user, "username", "")
     wait = web.parts.call_limit.take(account, entry.key, entry.calls_per_minute)
+    # aquarium:begin block external-access
+    # An access counts on its own as well: one script cannot use up its user's calls (UI-18); no
+    # account name holds a colon.
+    access = access_of(request)
+    if access is not None:
+        by_access = web.parts.call_limit.take(
+            f"access:{access.id}", entry.key, entry.calls_per_minute
+        )
+        wait = max(wait, by_access)
+    # aquarium:end block external-access
     if wait:
         raise RequestError(HTTPStatus.TOO_MANY_REQUESTS, "api_throttled", seconds=wait)
 

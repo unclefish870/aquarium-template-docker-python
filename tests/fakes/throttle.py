@@ -25,6 +25,14 @@ class MemoryThrottleStore:
                 self._entries[address] = entry
             return result
 
+    # aquarium:begin block external-access
+    def get(self, address: str) -> Failures | None:
+        """Reads one entry."""
+        with self._lock:
+            return self._entries.get(address)
+
+    # aquarium:end block external-access
+
     def forget(self, before: float) -> None:
         """Removes old entries."""
         with self._lock:

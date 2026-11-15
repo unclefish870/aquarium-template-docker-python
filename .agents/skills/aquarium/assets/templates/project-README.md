@@ -48,9 +48,16 @@ Installation on every supported system: [docs/installation.md](docs/installation
 ## For AI agents and scripts
 
 - Command reference: [docs/cli.md](docs/cli.md)
-- Machine-readable command list: `<program_name> --help --json`
-- MCP server: `<program_name> mcp --profile read` – setup per AI client in [docs/mcp.md](docs/mcp.md)
-- Every command supports `--json`; exit codes are listed in [docs/operations.md](docs/operations.md).
+- Machine-readable command list: `<program_name> --help --json`; every command supports `--json`, exit codes are
+  listed in [docs/operations.md](docs/operations.md).
+- A short guide for agents: `/llms.txt` of the web interface (with a web interface).
+- The HTTP API: the OpenAPI document `/api/openapi.json`, explained in [docs/api.md](docs/api.md).
+- With an access token from another program or a service such as n8n: [docs/api.md](docs/api.md), "Access from
+  outside" (only with access from outside).
+- MCP server: `docker exec -i <container> <program_name> mcp --profile read`, setup per AI client in
+  [docs/mcp.md](docs/mcp.md) (only with access from outside).
+- Webhooks to other services: [docs/api.md](docs/api.md), "Webhooks" (only with connections to other services).
+- The image names the same places in its labels: `docker inspect <image>`.
 
 ## Configuration
 

@@ -91,7 +91,7 @@ Console verbosity for CLI commands: default WARNING, `-v` INFO, `-vv` DEBUG, `-q
 
 **Rule.** Every ERROR and CRITICAL event gets a short error ID (for example `E-3F9A`). It appears in the log line, in
 the message to the user and on the status page; with file logging also in `error.log` together with the full
-traceback.
+traceback; `type error <ID>` shows the event with its masked traceback from the event table (LOG-09).
 
 Errors of the Vue app that no view caught take the same way: Vue's `errorHandler`, the page's `error` event and
 `unhandledrejection` report them with message, stack trace and path (`POST /api/v1/errors`, any account), the server
@@ -117,7 +117,12 @@ test. Mandatory events:
 - `run_started`: version, architecture, Python version, configuration sources, arguments without secrets,
 - `run_finished`: duration, counts done/skipped/failed, exit code,
 - `tool_failed`: tool, return code, shortened stderr, item,
-- `mcp_call` (MCP-04), `migration_applied` (DAT-04), `backup_created` and `backup_restored` (BAK).
+- `mcp_call` (MCP-04), `migration_applied` (DAT-04), `backup_created` and `backup_restored` (BAK),
+- with the block `external-access`: `access_created` (`reason=consent` for an MCP connection the user allowed),
+  `access_first_used`, `access_revoked`, `access_refused` (a missing, wrong, expired or revoked token, a call outside
+  its role, a token for the other door, a registration while it is off) and `access_without_https` (a call from
+  another machine without HTTPS, once per process and access; SEC-07), each with the user and the access's name, never
+  the token (UI-18, SEC-09); `mcp_client_registered` (MCP-05) with the client's address and its own name.
 
 **Why.** Fixed event names make logs searchable across versions and programs.
 
@@ -163,7 +168,9 @@ own count, and the others keep writing into the renamed file.
 
 **Rule.** Events of level WARNING and above, and job events, are also written to the event table in `core.sqlite`
 with a running ID; the status page and the Vue app read them through the API by polling (`after=<id>`, UI-02).
-Retention is set in YAML. Events pass through the same secret filter as the log (LOG-11) before they are stored. The
+Retention is set in YAML. Events pass through the same secret filter as the log (LOG-11) before they are stored; an
+error keeps its masked traceback, at a bounded length. The catalog commands `dir event` (by level and above, event,
+error ID and time) and `type error` read the table for `operate` and `admin`, through CLI, API and MCP alike. The
 log itself stays the log (LOG-08); an in-memory ring buffer is not used for the interface.
 
 **Why.** With several processes (UI-02) an in-memory buffer would show each worker's own events only, and a restart
@@ -243,12 +250,14 @@ per request": every request would wait for SQLite's write lock.
 
 **Rule.** Every command with `changes_data` or `deletes_data` is recorded in the audit table in `core.sqlite`: who,
 when, which command with which arguments (secret arguments masked), through which way (CLI, Vue app, API, MCP,
-schedule) and with which result. A dry run is not recorded, nor a call that only reads (without the arguments of
-`reads_without`, such as `set <key>`): reading takes no write lock. A command whose result names the values it changed (`audit_changes()`: `set`,
-`import setting`, the schedule commands) adds each with its value before and after, so that "who
-changed this, from what to what?" has an answer. `dir audit` lists the entries, filtered by command, account and way;
-administrators see them in the audit view of the administration, short values word by word and long ones in the diff
-view. Retention is set in YAML.
+schedule) and with which result. A call through an access from outside (block `external-access`, UI-18) records its
+user as who and the name of the access beside it, so that every change of a script or an agent traces back to the
+access that made it and the user it belongs to. A dry run is not recorded, nor a call that only reads (without the
+arguments of `reads_without`, such as `set <key>`): reading takes no write lock. A command whose result names the
+values it changed (`audit_changes()`: `set`, `import setting`, the schedule commands) adds each with its value before
+and after, so that "who changed this, from what to what?" has an answer. `dir audit` lists the entries, filtered by
+command, account, access and way; administrators see them in the audit view of the administration, short values word
+by word and long ones in the diff view. Retention is set in YAML.
 
 **Why.** With several users and agents, "who changed this?" must have an answer that does not depend on reading logs.
 

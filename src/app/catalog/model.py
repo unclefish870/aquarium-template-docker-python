@@ -101,6 +101,8 @@ class Command:
         deletes_data: The command deletes or overwrites data.
         confirm: The command asks before it changes anything (CLI-07).
         open_world: The command reaches outside the program: external tools or the network (MCP-03).
+        idempotent: Calling the command again with the same arguments changes nothing more, as
+            setting a value or deleting a record does (MCP-03); only for commands that change data.
         session: The command starts a server or a session (`shell`, `serve`, `mcp`); it has no use
             case to call and is no MCP tool (MCP-01).
         prepares_data: The program brings its data up to date before the command: settings
@@ -155,6 +157,7 @@ class Command:
     deletes_data: bool = False
     confirm: bool = False
     open_world: bool = False
+    idempotent: bool = False
     session: bool = False
     prepares_data: bool = True
     service: bool = False
@@ -173,6 +176,11 @@ class Command:
     schedulable: bool = False
     confirm_target: str | None = None
     exports: str | None = None
+    # aquarium:begin block external-access
+    # Never through an access from outside or MCP, whatever its role: the management of the
+    # accesses themselves (UI-18, MCP-02).
+    inside_only: bool = False
+    # aquarium:end block external-access
 
     @property
     def name(self) -> str:

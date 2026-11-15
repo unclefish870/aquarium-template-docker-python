@@ -24,14 +24,16 @@ export function long(change: AuditChange): boolean {
   );
 }
 
-/** Who ran it, how and when, in words; a terminal has no account and only one way. */
+/** Who ran it, how and when, in words; a terminal has no account and only one way, an access from outside its name. */
 export function origin(
   entry: AuditEntry,
   t: (key: string) => string,
   format: (value: Date) => string,
 ): string {
   const way = entry.actor === null && entry.way === "cli" ? [] : [t(`vue.audit.ways.${entry.way}`)];
-  return [entry.actor ?? t("audit.terminal"), ...way, format(new Date(entry.at))].join(" · ");
+  const who = entry.actor ?? t("audit.terminal");
+  const named = entry.access === null ? who : `${who} (${entry.access})`;
+  return [named, ...way, format(new Date(entry.at))].join(" · ");
 }
 
 /** The arguments as `name=value`, without the empty ones and switches that are off. */

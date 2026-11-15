@@ -55,6 +55,8 @@ def command_words(key: str) -> str:
 
 def _entry_line(entry: AuditRecord, t: Translator) -> str:
     who = entry.actor or t.text("audit.terminal")
+    if entry.access is not None:  # an access from outside, beside its user (LOG-14)
+        who = f"{who} ({entry.access})"
     result = (
         t.text("audit.ok")
         if entry.exit_code == 0

@@ -4,7 +4,9 @@ Every file Git would commit, and a copy of the repository as scripts/prune leave
 blocks: their files gone, their marked lines and regions cut out of the others.
 """
 
+import json
 import re
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path, PurePosixPath
@@ -88,4 +90,55 @@ def pruned(tmp_path: Path, blocks: set[str]) -> Path:
             target.write_bytes(data)
         else:
             target.write_text(without_blocks(content or "", blocks), encoding="utf-8")
+        shutil.copymode(ROOT / name, target)  # scripts stay executable
+    manifest = tmp_path / "config" / "build" / "blocks.toml"
+    manifest.write_text(without_sections(manifest.read_text(encoding="utf-8"), blocks), "utf-8")
+    _remove_packages(tmp_path, blocks)
     return tmp_path
+
+
+def leaving(blocks: set[str], key: str) -> set[str]:
+    """The packages of `key` (`requirements`, `npm`) that go with these blocks: no other owner keeps
+    them (BLK-03)."""
+    keys = ("requirements", "requirements_dev") if key == "requirements" else (key,)
+    owners = [BLOCKS["core"], *(b for name, b in BLOCKS["block"].items() if name not in blocks)]
+    kept = {package for owner in owners for k in keys for package in owner.get(k, [])}
+    return {p for name in blocks for k in keys for p in BLOCKS["block"][name].get(k, [])} - kept
+
+
+def _remove_packages(root: Path, blocks: set[str]) -> None:
+    """The blocks' packages out of pyproject.toml and package.json, and their keys of
+    package.json, as scripts/prune takes them out; the lock files stay (it locks anew)."""
+    python = leaving(blocks, "requirements")
+    project = root / "pyproject.toml"
+    pin = re.compile(r'\s*"([\w.-]+)==[^"]*",?\s*')
+    project.write_text(
+        "".join(
+            line
+            for line in project.read_text(encoding="utf-8").splitlines(keepends=True)
+            if not ((found := pin.fullmatch(line)) and found[1].lower() in python)
+        ),
+        "utf-8",
+    )
+    path = root / "frontend" / "package.json"
+    if not path.exists():
+        return
+    npm = leaving(blocks, "npm")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    for group in ("dependencies", "devDependencies"):
+        manifest[group] = {k: v for k, v in manifest[group].items() if k not in npm}
+    for name in blocks:
+        for key in BLOCKS["block"][name].get("package_keys", []):
+            del manifest[key]  # a key the block names but package.json lacks is an error
+    path.write_text(json.dumps(manifest, indent=2) + "\n", "utf-8")
+
+
+def without_sections(manifest: str, blocks: set[str]) -> str:
+    """blocks.toml without the blocks' own sections, as scripts/prune leaves it."""
+    kept, inside = [], False
+    for line in manifest.splitlines(keepends=True):
+        if line.startswith("["):
+            inside = line.strip() in {f"[block.{name}]" for name in blocks}
+        if not inside:
+            kept.append(line)
+    return "".join(kept)

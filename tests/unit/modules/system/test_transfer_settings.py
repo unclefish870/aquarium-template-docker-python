@@ -1,6 +1,7 @@
 """Exported settings as JSON documents (FMT-07): `export`/`import setting` and `preference`."""
 
 import dataclasses
+import functools
 import io
 import json
 from dataclasses import dataclass
@@ -12,13 +13,13 @@ import pytest
 from app.bootstrap import MODULE_SETTINGS
 from app.entrypoints.cli.render import render_export
 from app.kernel.errors import (
-    AdapterError,
     ConfigError,
     InvocationError,
     NotAllowedError,
     NotFoundError,
     SettingsError,
 )
+from app.kernel.files import FileExistsAlreadyError
 from app.kernel.program import ProgramInfo
 from app.kernel.requester import TERMINAL, Requester
 from app.kernel.settings import Source
@@ -79,7 +80,8 @@ class Installation:
         self.export = ExportSettings(
             self.settings, self.documents, JsonText(), PROGRAM, lambda: NOW
         )
-        self.import_ = ImportSettings(self.settings, self.documents, JsonText())
+        self.importer = ImportSettings(self.settings, self.documents, JsonText())
+        self.import_ = functools.partial(self.importer, requester=TERMINAL)
         self.files = ConfigExports(ConfigFiles(folder / "config").below(FOLDER))
         self.export_own = ExportPreferences(
             self.settings, self.files, JsonText(), PROGRAM, lambda: NOW
@@ -134,14 +136,14 @@ def test_an_export_holds_every_value_in_effect_of_every_subject(source: Installa
 
 
 def test_values_are_json_values_of_their_type(source: Installation) -> None:
-    source.settings.store("example.extensions", "jpg,png")
+    source.settings.store("example.extensions", "jpg,png")  # aquarium:block example
     source.settings.store("transfer.max_upload_gb", "20")
     document = source.document(source.export(scope="system").name)
     system = document["system"]
     assert isinstance(system, dict)
     assert system["log.files"] is True
     assert system["transfer.max_upload_gb"] == 20
-    assert system["example.extensions"] == ["jpg", "png"]
+    assert system["example.extensions"] == ["jpg", "png"]  # aquarium:block example
     assert system["log.level"] == "error"
     assert set(document) == {"format", "version", "program", "created", "system"}
 
@@ -352,18 +354,23 @@ def test_only_file_names_in_the_exports_folder_are_accepted(
 
 def test_an_existing_document_is_never_replaced(source: Installation) -> None:
     source.export(name="nas.json")
-    with pytest.raises(AdapterError) as raised:
+    with pytest.raises(FileExistsAlreadyError) as raised:  # the input's fault: 422, not 502
         source.export(name="nas.json")
     assert raised.value.message_key == "settings_document_exists"
 
 
+def test_exports_of_the_same_second_get_free_names(source: Installation) -> None:
+    first, second = source.export(), source.export()
+    assert second.name == first.name.removesuffix(".json") + "-2.json"
+
+
 def test_an_uploaded_document_is_kept_under_a_free_name(source: Installation) -> None:
     content = (source.exports / source.export(name="nas.json").name).read_bytes()
-    assert source.import_.adopt("nas.json", content) == "nas-2.json"
-    assert source.import_.adopt("nas.JSON", content) == "nas-3.json"
+    assert source.importer.adopt("nas.json", content) == "nas-2.json"
+    assert source.importer.adopt("nas.JSON", content) == "nas-3.json"
     assert (source.exports / "nas-3.json").read_bytes() == content
     with pytest.raises(ConfigError):
-        source.import_.adopt("bad.json", b"{}")
+        source.importer.adopt("bad.json", b"{}")
     assert not (source.exports / "bad.json").exists()
 
 
@@ -392,6 +399,26 @@ def test_a_document_of_another_form_is_refused(source: Installation, content: by
     assert source.settings.version() == 3  # the three values of the fixture, nothing more
 
 
+# aquarium:begin block external-access
+def test_an_agent_leaves_the_settings_kept_for_people_as_they_are(
+    source: Installation, tmp_path: Path
+) -> None:
+    """`import setting` through MCP (MCP-02): a value of `change="person"` is skipped and named."""
+    source.settings.store("mcp.schedule_changes", "true")
+    name = source.export().name
+    target = Installation(tmp_path / "there", {"anna": "operate"}, {})
+    (target.exports / name).write_bytes((source.exports / name).read_bytes())
+    agent = Requester(None, "admin", agent=True)
+    report = target.importer(name, requester=agent)
+    skipped = {(s.value.key, s.reason) for s in report.skipped if s.reason != "account_unknown"}
+    kept = ("mcp.schedule_changes", "mcp.client_ids", "mcp.open_registration")
+    assert skipped == {(key, "setting_not_for_agents") for key in kept}
+    assert target.settings.describe("mcp.schedule_changes").value == "false"
+    assert target.import_(name).changed  # the terminal takes it
+    assert target.settings.describe("mcp.schedule_changes").value == "true"
+
+
+# aquarium:end block external-access
 def test_a_missing_document_is_named(source: Installation) -> None:
     with pytest.raises(NotFoundError):
         source.import_("gone.json")

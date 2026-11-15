@@ -106,7 +106,7 @@ describe("the classes of the interface", () => {
   // The stylesheets of the workbench and of building blocks, which their components import.
   const blocks = [
     "src/workbench/workbench.scss",
-    "src/api-docs/swagger.scss", // aquarium:block api-docs
+    "src/api-docs/swagger.scss", // aquarium:block external-access
     "src/charts/charts.scss",
     "src/dashboard/dashboard.scss", // aquarium:block dashboard
     "src/logview/logview.scss",

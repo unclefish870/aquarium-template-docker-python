@@ -88,8 +88,8 @@ for the user and the agent, who share one working language.
 | `docs/user-guide.md` | every function from the user's view, step by step, web and CLI, with screenshots (Playwright) | always |
 | `docs/installation.md` | installation per chosen deployment target: volumes, ports, environment variables, secrets, user ID, `TZ`, update, rollback, removal; the Linux environment per host system (CTR-01) | always |
 | `docs/cli.md` | command reference, generated from the catalog | always |
-| `docs/mcp.md` | MCP server: profiles, setup per AI client | always |
-| `docs/api.md` | HTTP API: endpoints, permissions, errors, paging, versions, polling, link to the OpenAPI document (UI-18) | always |
+| `docs/mcp.md` | MCP server: profiles, roles over the network, setup per AI client locally and over the network (MCP-06) | with the block `external-access` |
+| `docs/api.md` | HTTP API: endpoints, permissions, errors, paging, versions, polling, link to the OpenAPI document (UI-18); with the block `external-access` also the accesses from outside, client credentials, examples with `curl`, Python and an automation tool, the roles and HTTPS | always |
 | `docs/configuration.md` | every file and key: type, default, meaning, overridable, precedence; format exceptions | always |
 | `docs/architecture.md` | layers and modules (Mermaid), ports and adapters, data flow per use case | always |
 | `docs/data.md` | ER diagram, data inside and outside, migrations, exports | always |

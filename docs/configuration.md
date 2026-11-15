@@ -129,6 +129,9 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `web.two_factor_admins` | `true`, `false` | `false` | system | – | at the next start | Administrators must sign in with a second factor; one without it sets it up right after signing in. | <!-- aquarium:block two-factor --> |
 | `transfer.max_upload_gb` | whole number, 1 to 10000, in GB | `10` | system | – | at once | The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config. | |
 | `jobs.executor` | `thread`, `process` | `thread` | only the environment | `JOBS_EXECUTOR` | at the next start | Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it. | |
+| `mcp.schedule_changes` | `true`, `false` | `false` | system | – | at once | AI agents may create, change and delete schedules through MCP. They always see them. Only an administrator changes this, never an agent. | <!-- aquarium:block external-access --> |
+| `mcp.client_ids` | a list separated by commas of text matching `https://[A-Za-z0-9.\-]+(:[0-9]{1,5})?/[^,\s]*` | empty | system | – | at once | The addresses (https) of the metadata documents of MCP clients that may sign in over the network, separated by commas, such as the address a client's documentation names. Empty: none. A user still allows each client on the consent page. Only an administrator changes this, never an agent. | <!-- aquarium:block external-access --> |
+| `mcp.open_registration` | `true`, `false` | `false` | system | – | at once | Any MCP client may register itself over the network and then ask a user for consent; at most 10 registrations per address and hour, and a client nobody allowed within 7 days is removed. Off: only the clients listed in mcp.client_ids. Only an administrator changes this, never an agent. | <!-- aquarium:block external-access --> |
 | `external_db.host` | text matching `([A-Za-z0-9.\-]+)?` | empty | only the environment | `DB_HOST` | at the next start | Host name of the server of the program's own external database, for example db; empty when the program has none. Only its environment variable sets it; the password is the Docker secret db_password. | <!-- aquarium:block external-db --> |
 | `external_db.port` | whole number, 1 to 65535 | `5432` | only the environment | `DB_PORT` | at the next start | The port the database server listens on. | <!-- aquarium:block external-db --> |
 | `external_db.name` | text matching `([A-Za-z0-9_\-]+)?` | empty | only the environment | `DB_NAME` | at the next start | The program's database on the server. | <!-- aquarium:block external-db --> |
@@ -147,7 +150,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | --- | --- | --- | --- | --- |
 | `log.file_max_bytes` | whole number, at least 1 | `10000000` | size at which a log file is rotated | |
 | `log.file_count` | whole number | `5` | rotated files kept per log file | |
-| `log.events_keep_days` | whole number, at least 1 | `30` | days the event table of the status page keeps an entry | |
+| `log.events_keep_days` | whole number, at least 1 | `90` | days the event table keeps an entry, for the status page, `dir event` and `type error` | |
 | `log.audit_keep_days` | whole number, at least 1 | `365` | days the audit log keeps who changed what, through which way | |
 | `external_paths` | folders by name | none | folders of processed data outside the program | |
 | `data.folders` | folders by name with their purpose | `files`, `exports`, `originals` | the folders of `/data` besides `backups/`, created at the first start with a marker file `.aquarium` | |
@@ -167,6 +170,9 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
 | `notifications.events` | list of log events | `unexpected_error`, `job_finished`, `backup_failed`, `backup_other_key`, `update_rolled_back`, `process_failed`, `memory_stage`, `schedule_failed`, `schedule_refused` | the events that send a notification | |
 | `notifications.timeout_seconds` | whole number, at least 1 | `30` | seconds per service, and how long the program waits for them at its end | |
+| `connections.needs` | services by name | none | the services the program calls, written when it is built: what it does with each, the ways it may sign in, and the path that tells whether it answers (Connections, below) | <!-- aquarium:block external-connections --> |
+| `connections.webhook_events` | list of log events | `job_finished`, `backup_created`, `backup_failed`, `schedule_failed`, `process_failed`, `memory_stage` | the only events a webhook may get; nothing else ever leaves through one | <!-- aquarium:block external-connections --> |
+| `connections.deliveries_keep_days` | whole number, at least 1 | `7` | days ended deliveries of webhooks stay, for `type webhook` | <!-- aquarium:block external-connections --> |
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
@@ -183,6 +189,63 @@ a process that failed too often, a change of the memory emergency mode, and a sc
 notification is tried again by itself, without the others getting it twice. Without the secret no notification is sent,
 and nothing else changes.
 
+<!-- aquarium:begin block external-connections -->
+## Connections
+
+The program calls the services it was built for, for example Home Assistant or Paperless (UI-20). Each is a need in
+`connections.needs`, which the program brings; where the service is and how a call signs in belong to your
+installation, and an administrator sets them on the page "Connections" or with `edit connection` and
+`edit connection-secret`. The secret can also be the Docker secret `connection_<name>`, which wins. Every call goes
+only to the host of that address and follows no redirect to another one; addresses in the home network are allowed,
+the container itself and the metadata of a cloud never. An address with `http://` works, and the page and the status
+warn that calls and their secret travel readable on the network. `dir connection` shows what is set up, the status
+page whether each service answers.
+
+A webhook sends chosen events to another service, for example n8n or Home Assistant, signed after
+[Standard Webhooks](https://www.standardwebhooks.com/); its secret is shown once when it is created. Only the events of
+`connections.webhook_events` can be chosen. A webhook opens no door into the program: a service that should control
+it uses the external API.
+
+```yaml
+connections:
+  needs:
+    home_assistant: {purpose: "switches the lights", auth: [bearer], probe: "api/"}
+```
+
+The needs are written when the program is built, not by the person who installs it:
+
+| Key | Meaning |
+| --- | --- |
+| the need's name | lowercase letters, digits and `_`, at most 40, starting with a letter; part of the secret's name `connection_<name>`; the status page shows the text `status.connection_name.<name>`, which the start requires |
+| `purpose` | what the program does with the service, in one sentence; shown on the page "Connections" |
+| `auth` | the ways a call may sign in, the first preselected: `none`, `bearer` (`Authorization: Bearer <secret>`), `header` (a header of your own, such as `X-Api-Key`), `basic` (`user:password`); never a secret in the query |
+| `probe` | the path below the address whose answer tells that the service is there, empty for the address itself; no other host, no `..`, no query |
+
+A wrong need, or an unknown event in `connections.webhook_events`, stops the start with its key.
+
+<!-- aquarium:end block external-connections -->
+<!-- aquarium:begin block external-access -->
+## Access from outside
+
+Other programs and AI agents reach the program through the external API with access tokens ([api.md](api.md)) and the
+MCP server ([mcp.md](mcp.md)). It needs no secret of its own: a token or a client's secret is shown once when the
+access is created and kept only as a hash in the core database, so a backup holds no usable token.
+
+- **Ports.** The API answers on the web's port 8080; MCP over the network on 8081, which `compose.yaml` does not
+  publish (the line is there, commented out). Locally an agent needs neither port.
+- **Host name.** Behind a reverse proxy, its name goes into `web.allowed_hosts`, with its port when it answers on
+  another than 443 ([operations.md](operations.md), Reverse proxy and HTTPS).
+- **MCP clients.** `mcp.client_ids` lists the metadata addresses of the MCP clients that may sign a user in;
+  `mcp.open_registration` lets any client register itself. Both are off at first, so only tokens of accesses work.
+  `mcp.schedule_changes` lets agents create, change and delete schedules. Only an administrator changes these three,
+  never an agent.
+- **Accesses** expire after 90 days unless chosen otherwise when they are created; there is no setting for it.
+
+```text
+set web.allowed_hosts nas.example.org
+set mcp.client_ids https://client.example.org/oauth/metadata.json
+```
+<!-- aquarium:end block external-access -->
 ## External folders
 
 A program that processes your files, for example photos on a NAS share, reads them from a folder you mount into the
@@ -217,6 +280,8 @@ only a fallback, because `docker inspect` shows it.
 | `db_password` | the password of the program's own external database (docs/operations.md, External database) | <!-- aquarium:block external-db --> |
 | `backup_signing_key` | the Ed25519 private key (PEM) that signs the backups; without it the program generates one at the first start in `/config/keys/backup_signing.key`; with it a new installation restores its own backups without asking for the key's fingerprint | |
 | `notification_urls` | the Apprise URLs of the notification services, one per line | |
+| `connection_<name>` | the token, key or `user:password` of a connection to a service the program calls; wins over a secret set in the app | <!-- aquarium:block external-connections --> |
+| `connection_<name>_ca` | a certificate authority of the service's own (PEM), for a service in the home network with a self-signed certificate; the certificate is checked all the same | <!-- aquarium:block external-connections --> |
 | `web_secret_key` | signs the session cookies and CSRF tokens of the web interface, at least 32 characters; without it the program generates one at the first start in `/config/web/secret_key` | |
 
 ## Format exceptions

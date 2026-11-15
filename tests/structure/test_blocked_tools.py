@@ -148,3 +148,19 @@ def test_the_check_finds_each_kind_and_leaves_the_packages_tools_alone() -> None
     )
     assert source_hits("a.vue", allowed) == []
     assert "instead: Django under Granian" in python_hits("a.py", "import flask\n")[0]
+
+
+# aquarium:begin block external-access
+def lock_packages(lock: str) -> set[str]:
+    """The names of the packages in a uv.lock."""
+    return {package["name"] for package in tomllib.loads(lock)["package"]}
+
+
+def test_uvicorn_stays_out_of_the_lock() -> None:
+    """The MCP SDK requires Uvicorn; an override in pyproject.toml keeps it out (STK-07, MCP-05)."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "uvicorn; sys_platform == 'never'" in project["tool"]["uv"]["override-dependencies"]
+    assert "uvicorn" not in lock_packages((ROOT / "uv.lock").read_text(encoding="utf-8"))
+
+
+# aquarium:end block external-access

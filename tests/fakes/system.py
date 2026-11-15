@@ -68,6 +68,7 @@ class FakeSettingsRepository:
         personal: Keys that the scopes `role` and `user` may store as well; every account
             changes its own (`change="owner"`).
         roles: The role of every account.
+        people: Keys an AI agent never changes through MCP (`change="person"`).
         refused: Values that do not fit together with the other values of their module, by key
             and value (or `None` for a reset), with the message key of the refusal.
     """
@@ -81,6 +82,7 @@ class FakeSettingsRepository:
         fixed: frozenset[str] = frozenset({"log.file_count", "log.file_max_bytes"}),
         personal: frozenset[str] = frozenset({"ui.language", "ui.theme"}),
         roles: Mapping[str, str] | None = None,
+        people: frozenset[str] = frozenset(),
         refused: Mapping[tuple[str, str | None], str] | None = None,
     ) -> None:
         self._defaults = dict(defaults)
@@ -89,6 +91,7 @@ class FakeSettingsRepository:
         self._fixed = fixed
         self._personal = personal
         self._roles = dict(roles or {"anna": "operate", "admin": "admin"})
+        self._people = people
         self._refused = dict(refused or {})
         self.values: dict[tuple[Scope, str], dict[str, str]] = {}
         self.revision = 0
@@ -134,6 +137,9 @@ class FakeSettingsRepository:
 
     def owned(self) -> frozenset[str]:
         return self._personal
+
+    def for_people(self) -> frozenset[str]:
+        return self._people
 
     def version(self) -> int:
         return self.revision

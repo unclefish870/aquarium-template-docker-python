@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,15 @@ def test_it_keeps_any_value_until_it_expires(
     assert cache.get("number") == 3  # never expires
     assert cache.delete("number")
     assert not cache.delete("number")
+
+
+def test_any_key_is_taken_without_a_warning(tmp_path: Path) -> None:
+    cache = _cache(tmp_path / "cache.sqlite")
+    key = "role:" + "ä \x1f" * 100  # a name a user chose: spaces, control characters, long
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        cache.set(key, 1)
+        assert cache.get(key) == 1
 
 
 def test_add_and_incr_are_atomic(tmp_path: Path) -> None:

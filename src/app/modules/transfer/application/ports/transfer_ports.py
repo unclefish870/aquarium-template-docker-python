@@ -99,11 +99,15 @@ class DownloadPurpose:
         access: Who may use it.
         open: Finds the file by its key, such as the backup's name, for the caller; raises a
             `NotFoundError` when there is none, or none for this caller.
+        command: The catalog command whose right opens a purpose of `Access.ADMIN` to a role
+            other than `admin`, such as `dir_backup` for the backups: whoever may list them may
+            download them, also through an access from outside (UI-18).
     """
 
     name: str
     access: Access
     open: Callable[[str, Caller], Download]
+    command: str | None = None
 
 
 class UploadStore(Protocol):

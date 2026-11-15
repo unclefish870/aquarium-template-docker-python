@@ -11,7 +11,8 @@ import typing
 from types import NoneType, UnionType
 from typing import Any
 
-from app.catalog.schema import JsonValue, to_json
+from app.catalog.schema import to_json
+from app.kernel.json_value import JsonValue
 
 
 def rows_field(result: type) -> str:

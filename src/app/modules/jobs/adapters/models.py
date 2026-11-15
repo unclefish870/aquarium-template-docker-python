@@ -24,6 +24,8 @@ class Job(models.Model):
     # the account; NULL in a terminal
     actor: models.TextField[str | None, str | None] = models.TextField(null=True)
     way: models.TextField[str, str] = models.TextField()
+    # the access from outside that queued it (UI-18); NULL for every other way
+    access: models.TextField[str | None, str | None] = models.TextField(null=True)
     status: models.TextField[str, str] = models.TextField()
     listed: models.BooleanField[bool, bool] = models.BooleanField(db_default=False)
     stop_requested: models.BooleanField[bool, bool] = models.BooleanField(db_default=False)

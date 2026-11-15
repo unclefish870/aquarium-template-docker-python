@@ -265,12 +265,19 @@ def _session(  # noqa: PLR0913 - what a session needs of the call
     output: Output,
     terminal: Terminal,
 ) -> ExitCode:
-    """Starts a session such as `serve` or `manage` with the words after its command."""
+    """Starts a session such as `serve` or `manage` with the words after its command.
+
+    A session with options of its own, such as `mcp --profile`, gets their values instead, in the
+    order of the catalog.
+    """
     given = [flag for flag, name in _NOT_FOR_SESSIONS if getattr(namespace, name, False)]
     if given:  # a session would ignore them, and `-n` must never change anything (CLI-05)
         text = output.translator.text("error.session_option", option=given[0], command=command.name)
         output.error(text)
         return ExitCode.USAGE
+    own = [a for a in command.arguments if a.kind is not Kind.REST]
+    if own:
+        words = tuple(str(getattr(namespace, a.parameter)) for a in own)
     return app.sessions[command.key](app, terminal, words)
 
 

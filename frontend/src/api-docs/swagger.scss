@@ -1,4 +1,4 @@
-// Swagger UI on the tokens of ui.json (block api-docs, UI-18): its own classes, mapped to the tokens' custom
+// Swagger UI on the tokens of ui.json (block external-access, UI-18): its own classes, mapped to the tokens' custom
 // properties (src/styles/_properties.scss), so that the reference looks like the rest of the interface in light and
 // dark. Only this stylesheet may name Swagger UI's classes; findings of the contrast measurement are fixed here.
 
@@ -135,6 +135,39 @@
     border-color: var(--color-accent);
     color: var(--color-accent-text);
     background: var(--color-accent);
+  }
+
+  // The dialog of "Authorize" with the bearer token and OAuth 2: a white card in Swagger UI's greys with a more
+  // specific rule, which keep their contrast only in light.
+  .dialog-ux .modal-ux {
+    border: var(--line) solid var(--color-border);
+    border-radius: var(--radius);
+    color: var(--color-text);
+    background: var(--color-surface);
+    box-shadow: none;
+  }
+
+  .dialog-ux .modal-ux-header,
+  .auth-container {
+    border-color: var(--color-border);
+  }
+
+  .dialog-ux .modal-ux-header h3,
+  .dialog-ux .modal-ux-content h4,
+  .dialog-ux .modal-ux-content p,
+  .scopes h2,
+  .auth-container .errors {
+    color: var(--color-text);
+    font-family: var(--font);
+  }
+
+  .auth-container .errors {
+    border: var(--line) solid var(--color-error);
+    background: var(--color-background);
+  }
+
+  .scopes h2 a {
+    color: var(--color-accent);
   }
 
   input,

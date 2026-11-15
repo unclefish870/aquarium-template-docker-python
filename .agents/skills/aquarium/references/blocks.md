@@ -20,9 +20,10 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 - the command catalog, the CLI with its output module, `--help`, `--version`, `health`, `status`, `--json`, and the
   interactive shell (CLI),
 - the web interface (UI-01): `serve` supervising Granian with Django and the worker process, the sign-in islands and
-  the error pages with htmx (UI-03), the Vue app with the base of the package (STK-02), the HTTP API generated from the catalog, the
-  workbench, accounts and sign-in protection, Playwright,
-- the core database, the job system with queue and schedules, backup, and the MCP server,
+  the error pages with htmx (UI-03), the Vue app with the base of the package (STK-02), the HTTP API generated from
+  the catalog with its OpenAPI document and the TypeScript generator, signed in by the session, the workbench,
+  accounts with their roles and sign-in protection, Playwright,
+- the core database, the job system with queue and schedules, and backup,
 - the reference database (DAT-09), TinyDB for the program's documents with the tool directory (DAT-07), parallel work
   inside a job (DAT-11), the protection of changed data with originals, undo log and `undo job` (DAT-12),
   notifications through Apprise (UI-16), the tool runner with one wrapper per external program (SEC-02), upload and
@@ -50,8 +51,9 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 
 - **Asked.** A function that does not depend on what the program is for, like a preference. The agent asks for each of
   them in every planning, through its mandatory item (PLN-05), and the block follows the answer. Only where the
-  confirmed requirements already call for the function is the question left out. An asked block can be added or taken
-  out again at any later time (BLK-05).
+  confirmed requirements already call for the function is the question left out; `external_access` is asked always, and
+  `external_connections` is left out when `external_access` is "yes". An asked block can be added or taken out again at
+  any later time (BLK-05).
 - **By need.** A tool for one particular function of the interface. It is never offered as a question of its own. The
   agent keeps it when the plan foresees a function that needs it and it fits the interface concept, and lists it with
   that function under `building_blocks` (PLN-05, BLK-04).
@@ -63,7 +65,8 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 | `external-db` | the database arm (DAT-13): SQLAlchemy, Alembic, `psycopg` (LGPL, LIC-02) on Debian's `libpq5`, its revisions, `migrate external`, the second part of the backup, `compose.database.yaml` with PostgreSQL in the profile `postgres`, the e2e test against PostgreSQL | asked | the program keeps working data in an external database (`working_data`); keeping it is the user's decision for the LGPL driver |
 | `installable-app` | the Vue app as an installable app: the web app manifest (name, description, colours of `ui.json`, icons drawn from `icon.svg`, shortcuts), and the service worker from vite-plugin-pwa, which keeps only the app's shell, never the API, the sign-in or the error pages, and takes a new version only when the user reloads; it works only over HTTPS or on `localhost`; without the block `/app/sw.js` is a service worker that removes itself | asked | the user wants the program as an app (`installable_app`) |
 | `feedback` | tones, speech and notifications of the system through native browser APIs when one of the account's jobs ended, each opt-in per account (`ui.sounds`, `ui.speech`, `ui.notifications`) on the account's page; they follow the signals of the base (STK-02) | asked | the user wants accounts to hear or be notified when their jobs end (`feedback`) |
-| `api-docs` | the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18) | asked | other programs are to reach the program from outside (`external_access`) |
+| `external-access` | access from outside as one: `django-oauth-toolkit` with `jwcrypto` (LGPL, LIC-02) and its tables in the core database, the second door with `Authorization: Bearer` below `/api/v1/`, personal access tokens and OAuth clients with their catalog commands and the pages "Accesses" in the own profile and the administration (UI-18, SEC-09), the consent island (UI-03); the MCP server, locally over stdio and over the network in a second Granian process (MCP); the administration page "API" with Swagger UI in one wrapper, read-only in operation, its own stylesheet on the tokens (UI-18); and the promise of no breaking change inside `v1`, held by oasdiff in the fast gate (UI-18) | asked | other programs are to reach the program from outside (`external_access`); without it the API answers only the Vue app's session, and nothing of the three is left |
+| `external-connections` | calls to other services (UI-20): the one way of `app.platform.outgoing` with `httpx2`, the needs of `connections.needs` with their addresses and secrets set in the app (encrypted) or as Docker secrets, their state on the status page, webhooks signed after Standard Webhooks with their deliveries, and the page "Connections" in the administration; `external-access` requires it | asked | the program calls other services or sends webhooks (`external_connections`); kept with `external-access` |
 | `sortable` | `SortableList`: a list the user puts in order with `useSortable` and SortableJS, dragged by a handle, the same by keyboard (Space, the arrow keys, Escape), every step announced in a live region (UI-14), sliding on the spring of the modern layer | by need | the interface has a list whose order the user decides |
 | `dashboard` | `DashboardGrid`: an arrangeable dashboard with GridStack in one wrapper component, by pointer and by keyboard, every step announced; the layout per account as its setting `ui.dashboard` | by need | the interface has a view whose tiles the user arranges |
 | `panes` | `PaneSplit`: resizable panes with splitpanes, the splitters named and moved by keyboard, the sizes kept in the browser, stacked on a narrow screen | by need | the interface has screens with list and detail or log and controls side by side |
@@ -93,10 +96,10 @@ concept": a wish that no requirement shows, such as tones at the end of a job, w
 
 **Rule.** `config/build/blocks.toml` is the manifest of all blocks. For each block it lists: its kind and the one
 sentence it is explained with (BLK-02), files (paths or globs), its Python packages (for `pyproject.toml`, runtime and
-dev group), tests, documentation sections, import-linter contracts, its entries in `targets.toml`, its npm packages,
-its texts (prefixes of the i18n keys), the names core files may use only on lines marked for it, the blocks it
-requires, and whether it is template-only. A structural test assigns every file of the repository to exactly one
-owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by `scripts/prune`
+dev group), tests, documentation sections, import-linter contracts, its entries in `targets.toml`, its npm packages
+and top-level keys of `package.json`, its texts (prefixes of the i18n keys), the names core files may use only on lines
+marked for it, the blocks it requires, and whether it is template-only. A structural test assigns every file of the
+repository to exactly one owner: the core, one block, or template-only. `playground/` is outside the manifest and untouched by `scripts/prune`
 (PLN-20).
 
 **Why.** Pruning and restoring are only reliable if the manifest is complete. The test turns "complete" from a promise

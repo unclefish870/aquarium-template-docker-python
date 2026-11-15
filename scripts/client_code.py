@@ -222,7 +222,7 @@ def _key(operation: _Operation) -> list[str]:
 
 def _command(operation: _Operation) -> list[str]:
     info = operation.spec.get("x-aquarium")
-    if info is None:
+    if info is None or "command" not in info:
         return []  # no command: events, texts, the session
     fields = {
         "command": _text(info["command"]),

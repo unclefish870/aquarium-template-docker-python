@@ -245,6 +245,13 @@ class ThrottleStore(Protocol):
         """Removes the entries whose last failure and wait both lie before `before`."""
         ...
 
+    # aquarium:begin block external-access
+    def get(self, address: str) -> Failures | None:
+        """Reads the address's entry, without changing it; `None` if there is none."""
+        ...
+
+    # aquarium:end block external-access
+
 
 class LoginThrottle:
     """Growing waits after failed attempts, per client address (SEC-09); never a lockout.
@@ -289,6 +296,20 @@ class LoginThrottle:
             return replace(current, checking=now + self._CHECKING), 0
 
         return self._store.change(address, change)
+
+    # aquarium:begin block external-access
+    def blocked(self, address: str) -> int:
+        """Whole seconds the address still waits after its failures; 0 if none. Reads only.
+
+        For a check that costs no more than a lookup and needs no reservation, such as a bearer
+        token of the API (UI-18): a call with a working token writes nothing.
+        """
+        entry = self._store.get(address)
+        if entry is None:
+            return 0
+        return max(0, math.ceil(entry.until - self._clock()))
+
+    # aquarium:end block external-access
 
     def failed(self, address: str) -> None:
         """Records a failed attempt of the address."""

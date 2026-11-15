@@ -3,7 +3,8 @@
 // with the same page, so a reload keeps the view. A view opens only for an account whose role grants it (UI-04,
 // rights.ts): the management of accounts, roles and settings for administrators, the others with the command they
 // need; the server checks every call again (UI-18). The administration's views live below /admin/, reached through
-// the tiles of the administration view, and lead back to it (`meta.area`). A change of view cross-fades where the browser can (transitions.ts).
+// the tiles of the administration view, and lead back to it (`meta.area`); a view of the own profile below /account/
+// leads back to the profile likewise. A change of view cross-fades where the browser can (transitions.ts).
 import { useQueryCache } from "@pinia/colada";
 import {
   createRouter,
@@ -12,6 +13,9 @@ import {
   type Router,
   type RouterHistory,
 } from "vue-router";
+import ConnectionsView from "../connections/ConnectionsView.vue"; // aquarium:block external-connections
+import AccessesView from "../outside/AccessesView.vue"; // aquarium:block external-access
+import AllAccessesView from "../outside/AllAccessesView.vue"; // aquarium:block external-access
 import { type CommandName, grantsOf, opens } from "./rights";
 import { sessionQuery } from "./session";
 import { useViewTransitions } from "./transitions";
@@ -52,9 +56,12 @@ declare module "vue-router" {
       events: RouteRecordInfo<"events", "/admin/events", NoParams, NoParams>;
       metrics: RouteRecordInfo<"metrics", "/admin/metrics", NoParams, NoParams>;
       settings: RouteRecordInfo<"settings", "/admin/settings", NoParams, NoParams>;
-      // aquarium:begin block api-docs
+      // aquarium:begin block external-access
+      accesses: RouteRecordInfo<"accesses", "/account/accesses", NoParams, NoParams>;
+      allAccesses: RouteRecordInfo<"allAccesses", "/admin/accesses", NoParams, NoParams>;
       api: RouteRecordInfo<"api", "/admin/api", NoParams, NoParams>;
-      // aquarium:end block api-docs
+      // aquarium:end block external-access
+      connections: RouteRecordInfo<"connections", "/admin/connections", NoParams, NoParams>; // aquarium:block external-connections
       styleguide: RouteRecordInfo<"styleguide", "/styleguide", NoParams, NoParams>;
     };
   }
@@ -66,8 +73,8 @@ declare module "vue-router" {
     admin?: boolean;
     /** The command the account's role must grant to open it. */
     needs?: CommandName;
-    /** The view is one of the administration's; its head leads back there. */
-    area?: "admin";
+    /** The view belongs to the administration or to the own profile; its head leads back there. */
+    area?: "admin" | "account";
     /** The catalog's commands the view offers; the command palette leads to the view for them. */
     commands?: readonly CommandName[];
   }
@@ -230,14 +237,60 @@ export function createAppRouter(history: RouterHistory = createWebHistory(BASE))
           commands: ["set", "exportSetting", "importSetting"],
         },
       },
-      // aquarium:begin block api-docs
+      // aquarium:begin block external-access
+      {
+        path: "/account/accesses",
+        name: "accesses",
+        component: AccessesView,
+        meta: {
+          title: "vue.accesses.title",
+          area: "account",
+          commands: ["dirAccess", "exportAccess", "newAccess", "delAccess"],
+        },
+      },
+      {
+        path: "/admin/accesses",
+        name: "allAccesses",
+        component: AllAccessesView,
+        meta: {
+          title: "vue.accesses.all_title",
+          admin: true,
+          area: "admin",
+          commands: ["dirAccess", "exportAccess", "delAccess"],
+        },
+      },
       {
         path: "/admin/api",
         name: "api",
         component: () => import("../api-docs/ApiView.vue"),
         meta: { title: "vue.api.title", admin: true, area: "admin" },
       },
-      // aquarium:end block api-docs
+      // aquarium:end block external-access
+      // aquarium:begin block external-connections
+      {
+        path: "/admin/connections",
+        name: "connections",
+        component: ConnectionsView,
+        meta: {
+          title: "vue.connections.title",
+          admin: true,
+          area: "admin",
+          commands: [
+            "dirConnection",
+            "exportConnection",
+            "typeConnection",
+            "editConnection",
+            "editConnectionSecret",
+            "delConnection",
+            "dirWebhook",
+            "exportWebhook",
+            "newWebhook",
+            "delWebhook",
+            "runWebhook",
+          ],
+        },
+      },
+      // aquarium:end block external-connections
       // The workbench (UI-12), only in a build of the dev container, whose server answers its address too.
       ...(__WORKBENCH__
         ? [

@@ -75,11 +75,13 @@
     </xs:restriction>
   </xs:simpleType>
 
-  <!-- admin: only administrators change it; owner: an account also changes its own value of scope user. -->
+  <!-- admin: only administrators change it; owner: an account also changes its own value of scope user;
+       person: only administrators, and never an AI agent through MCP (MCP-02). -->
   <xs:simpleType name="change">
     <xs:restriction base="xs:token">
       <xs:enumeration value="admin"/>
       <xs:enumeration value="owner"/>
+      <xs:enumeration value="person"/>
     </xs:restriction>
   </xs:simpleType>
 

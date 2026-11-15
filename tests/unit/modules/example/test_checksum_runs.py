@@ -59,6 +59,7 @@ def test_the_runs_are_listed_newest_first_in_pages() -> None:
     second = listing(limit=2, after=first.next)
     assert ([run.job for run in second.runs], second.next) == ([1], None)
     assert [run.job for run in listing().runs] == [3, 2, 1]
+    assert (listing(limit=0).runs, listing(limit=0).next) == ((), None)  # an empty page
     with pytest.raises(InvocationError):
         listing(after="not-a-cursor")
 

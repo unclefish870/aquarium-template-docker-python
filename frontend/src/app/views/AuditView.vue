@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The audit log (LOG-14), for administrators: every command that changed or deleted data, newest first, through
 // every way, with who ran it, its arguments (secret ones masked), its result and each value it changed, before and
-// after. Filtered by command, account and way; polled, so that a change made elsewhere shows. The diff view of a long
+// after. Filtered by command, account, access from outside and way; polled, so that a change made elsewhere shows. The diff view of a long
 // value brings CodeMirror, which loads only once an entry needs it.
 import { History } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
@@ -26,15 +26,17 @@ const DiffView = defineAsyncComponent(() => import("../../components/DiffView.vu
 const { t, format } = useTexts();
 const id = useId();
 const limit = ref(PAGE);
-const filter = reactive<{ command: string; user: string; via: Way | null }>({
+const filter = reactive<{ command: string; user: string; access: string; via: Way | null }>({
   command: "",
   user: "",
+  access: "",
   via: null,
 });
 // What the list shows; the export takes every row of it, without paging.
 const shown = computed<DirAuditInput>(() => ({
   ...(filter.command.trim() === "" ? {} : { command: filter.command.trim() }),
   ...(filter.user.trim() === "" ? {} : { user: filter.user.trim() }),
+  ...(filter.access.trim() === "" ? {} : { access: filter.access.trim() }), // aquarium:block external-access
   ...(filter.via === null ? {} : { via: filter.via }),
 }));
 const input = computed<DirAuditInput>(() => ({ limit: limit.value, ...shown.value }));
@@ -63,6 +65,11 @@ const ways = computed(() => [
     <BFormGroup :label="t('vue.audit.user')" :label-for="`${id}-user`" class="col-sm-6 col-md-4">
       <BFormInput :id="`${id}-user`" v-model.lazy="filter.user" autocomplete="off" />
     </BFormGroup>
+    <!-- aquarium:begin block external-access -->
+    <BFormGroup :label="t('vue.audit.access')" :label-for="`${id}-access`" class="col-sm-6 col-md-4">
+      <BFormInput :id="`${id}-access`" v-model.lazy="filter.access" autocomplete="off" />
+    </BFormGroup>
+    <!-- aquarium:end block external-access -->
     <BFormGroup :label="t('vue.audit.way')" :label-for="`${id}-way`" class="col-sm-6 col-md-4">
       <BFormSelect :id="`${id}-way`" v-model="filter.via" :options="ways" />
     </BFormGroup>

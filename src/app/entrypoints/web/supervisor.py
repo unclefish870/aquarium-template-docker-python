@@ -1,6 +1,7 @@
-"""`serve` as the container's supervisor over its two child processes (CTR-15).
+"""`serve` as the container's supervisor over its child processes (CTR-15).
 
-PID 1 starts Granian (the web) and the worker process, passes SIGTERM and SIGINT on, collects every
+PID 1 starts Granian (the web), the worker process and, with the block `external-access`, Granian
+with MCP over the network (MCP-05), passes SIGTERM and SIGINT on, collects every
 child that ended (also orphans, as PID 1 must), restarts a crashed child with a growing pause and
 gives up after too many restarts, so that Docker's restart policy takes over. It writes the state
 file (platform/serve_state.py) for `health`, `status`, `/metrics` and the job slots and runs the
@@ -211,6 +212,7 @@ class Supervisor:
         memory = self._reading
         state = replace(
             self.facts,
+            children=[c.name for c in self.children],
             pids={c.name: c.process.pid for c in self.children if c.process is not None},
             failed=self._failed,
             workers=self.workers,

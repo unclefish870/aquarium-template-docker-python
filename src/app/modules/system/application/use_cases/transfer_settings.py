@@ -75,9 +75,13 @@ class ExportSettings:
 
         Raises:
             InvocationError: The name is no plain file name ending in `.json`.
-            AdapterError: A document of the name exists, or it cannot be written.
+            FileExistsAlreadyError: A document of the given name exists.
+            AdapterError: It cannot be written.
         """
-        name = name or f"settings-{self._now().strftime(_STAMP)}.json"
+        # Without a name: the time, and a number when an export of the same second is there.
+        name = name or _free(
+            f"settings-{self._now().strftime(_STAMP)}.json", self._documents.exists
+        )
         path = self._documents.path(name)
         known = self._settings.scopes()
         scopes: tuple[Scope, ...] = tuple(s for s in known if scope is None or s == scope)
@@ -93,6 +97,15 @@ class ExportSettings:
         delivered = self._documents.write(name, content)
         logger.info(Event.SETTINGS_EXPORTED, extra={"file": str(path), "values": len(values)})
         return SettingsExport(path, name, len(values), written=True, waiting=not delivered)
+
+    def copy(self, report: SettingsExport, target: BinaryIO) -> None:
+        """Copies a written document to `target`; it stays in /data/exports (an agent's way, MCP).
+
+        A document that waits for the data volume, or a dry run, copies nothing.
+        """
+        if report.written and not report.waiting:
+            target.write(self._documents.read(report.name))
+            target.flush()
 
 
 class ImportSettings:
@@ -111,12 +124,13 @@ class ImportSettings:
         self._documents = documents
         self._text = text
 
-    def __call__(self, name: str, *, dry_run: bool = False) -> SettingsImport:
+    def __call__(self, name: str, *, requester: Requester, dry_run: bool = False) -> SettingsImport:
         """Checks every value and stores those that may be stored, in one change.
 
         Values for an unknown setting, scope, role or account, that the definition refuses, or
         that do not fit together with the other values of their module, are left out and named;
-        they never stop the others.
+        they never stop the others. An AI agent (MCP) leaves the settings kept for people as they
+        are (`change="person"`, MCP-02).
 
         Raises:
             InvocationError: The name is no plain file name ending in `.json`.
@@ -125,7 +139,10 @@ class ImportSettings:
         """
         path = self._documents.path(name)
         values = _read(self._text, self._documents.read(name), str(path))
-        return _imported(self._settings, values, (), path, dry_run=dry_run)
+        kept = self._settings.for_people() if requester.agent else frozenset()
+        refused = tuple(SkippedValue(v, "setting_not_for_agents") for v in values if v.key in kept)
+        taken = tuple(v for v in values if v.key not in kept)
+        return _imported(self._settings, taken, refused, path, dry_run=dry_run)
 
     def adopt(self, name: str, content: bytes) -> str:
         """Takes an uploaded document into /data/exports (module `transfer`, purpose `setting`).
@@ -211,11 +228,19 @@ class ExportPreferences:
         )
         return PreferencesExport(account, len(values), name)
 
-    def hand_over(self, report: PreferencesExport, target: BinaryIO) -> None:
-        """Copies a file the terminal exported to `target`, then removes it (the CLI's way)."""
+    def hand_over(
+        self, report: PreferencesExport, target: BinaryIO, owner: str | None = None
+    ) -> None:
+        """Copies an exported file to `target`, then removes it (the CLI's way, and MCP's).
+
+        Args:
+            report: The export's report, which names the file.
+            target: Where the file goes.
+            owner: The account that exported it; `None` for the terminal.
+        """
         if report.file is None:
             return
-        with self._files.take(None, report.file) as source:
+        with self._files.take(owner, report.file) as source:
             target.write(source.read())
             target.flush()
 

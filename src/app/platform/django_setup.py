@@ -263,6 +263,13 @@ def migration_files(root: Path = APP_ROOT) -> tuple[frozenset[Migration], frozen
     if spec is not None and spec.submodule_search_locations:
         django = Path(next(iter(spec.submodule_search_locations)))
         folders |= {app: django / "contrib" / app / "migrations" for app in _CONTRIB}
+    # aquarium:begin block external-access
+    toolkit = find_spec("oauth2_provider")  # django-oauth-toolkit's tables (DAT-03, UI-18)
+    if toolkit is not None and toolkit.submodule_search_locations:
+        folders["oauth2_provider"] = (
+            Path(next(iter(toolkit.submodule_search_locations))) / "migrations"
+        )
+    # aquarium:end block external-access
     files: set[Migration] = set()
     known: set[Migration] = set()
     for app, folder in folders.items():

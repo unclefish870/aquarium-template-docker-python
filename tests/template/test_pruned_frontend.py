@@ -1,10 +1,10 @@
 """A frontend without one of its building blocks still checks, lints, tests and builds (QUA-13).
 
 The structural test prunes the Python side; this one the frontend of every block that has a part
-of it: the copy as scripts/prune leaves it, the block's npm packages gone from package.json and no
-import of them left, then vue-tsc, ESLint, Vitest and the build, which then holds nothing of the
-block. The installed packages are the repository's: a leftover import would still resolve there,
-which is why the imports are searched first.
+of it: the copy as scripts/prune leaves it, the block's npm packages and keys gone from
+package.json and no import of them left, then vue-tsc, ESLint, Vitest and the build, which then
+holds nothing of the block. The installed packages are the repository's: a leftover import would
+still resolve there, which is why the imports are searched first.
 """
 
 import json
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from blocks import BLOCKS, ROOT, pruned, with_dependents
+from blocks import BLOCKS, ROOT, leaving, pruned, with_dependents
 
 FRONTEND_BLOCKS = sorted(
     name
@@ -54,11 +54,9 @@ def test_a_frontend_without_the_block_builds(tmp_path: Path, block: str) -> None
     gone = with_dependents({block})
     root = pruned(tmp_path, gone)
     frontend = root / "frontend"
-    packages = {name for name in gone for name in BLOCKS["block"][name].get("npm", [])}
+    packages = leaving(gone, "npm")
     manifest = json.loads((frontend / "package.json").read_text(encoding="utf-8"))
-    for group in ("dependencies", "devDependencies"):
-        manifest[group] = {k: v for k, v in manifest[group].items() if k not in packages}
-    (frontend / "package.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    assert not {*manifest["dependencies"], *manifest["devDependencies"]} & packages
     imports = re.compile(r"""(?:from|import\(?)\s*["']([^"']+)["']""")
     for pattern in SOURCES:
         for source in frontend.rglob(pattern):
@@ -76,5 +74,8 @@ def test_a_frontend_without_the_block_builds(tmp_path: Path, block: str) -> None
     if "installable-app" in gone:
         assert not (built / "sw.js").exists()
         assert "manifest" not in page
-    if "api-docs" in gone:
+    if "external-access" in gone:
         assert not list(built.glob("swagger-*"))
+        scripts = "".join(path.read_text(encoding="utf-8") for path in built.glob("*.js"))
+        assert "/admin/api" not in scripts
+        assert "/account/accesses" not in scripts

@@ -75,15 +75,16 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
     command, never a route or a view of its own. (ARC-02–ARC-05, ARC-13)
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
 16. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
-17. The CLI is complete; one command catalog generates CLI, shell, MCP tools, the HTTP API with OpenAPI and the
-    browser's types, help and `docs/cli.md`. One name per thing, lowercase, DOS verbs with fixed meanings; changing
-    commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
-18. Every program has a web interface: one Vue app over the API, outside it only three Vue islands for setup,
-    sign-in and signed out, and Django's error and maintenance pages with htmx. The look is Tabler's Sass on the
-    tokens of `ui.json`, used through the template's
-    components; never Tabler's or Bootstrap's JavaScript. `serve` supervises Granian and the worker process; no shared
-    state in memory; all background work and schedules go through the one queue; every upload and download goes
-    through `transfer`. (UI-01–UI-07, UI-19, CTR-15, ARC-01, DAT-10, DAT-16)
+17. The CLI is complete; one command catalog generates CLI, shell, the HTTP API with OpenAPI, the browser's types,
+    help, `docs/cli.md` and, with access from outside, the MCP tools. One name per thing, lowercase, DOS verbs with
+    fixed meanings; changing commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
+18. Every program has a web interface: one Vue app over the API, outside it only the Vue islands for setup, sign-in,
+    signed out and, with access from outside, consent, and Django's error and maintenance pages with htmx. The look is
+    Tabler's Sass on the tokens of `ui.json`, used through the template's components; never Tabler's or Bootstrap's
+    JavaScript. `serve` supervises Granian and the worker process; no shared state in memory; all background work and
+    schedules go through the one queue; every upload and download goes through `transfer`; with calls out, every
+    call to another service goes the one way of `outgoing`. (UI-01–UI-07, UI-19, UI-20,
+    CTR-15, ARC-01, DAT-10, DAT-16)
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV exports.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/config` volume through its one writer, working data outside (`/data`, external paths
@@ -171,10 +172,11 @@ like to tell me more first?" (PLN-04). Start the questions only when the user ag
   "this machine" (SEC-07), backup schedule, location and encryption (BAK), the license (LIC-01), and how long working
   data stay (`data_retention`, DAT-17): a rule that removes data counts only when the user states or confirms it.
 - Building blocks come in two kinds (BLK-02). The asked ones are the user's preference, each a question in every
-  planning: two-factor sign-in, the installable app, tones and notifications in the browser, access from outside
-  (`two_factor`, `installable_app`, `feedback`, `external_access`); so is whether agents change schedules
-  (`mcp_schedule_changes`). The blocks by need (`sortable`, `dashboard`, `panes`) are never asked one by one: list
-  those the program's functions call for under `building_blocks`, each with its function (BLK-04).
+  planning: two-factor sign-in, the installable app, tones and notifications in the browser, and access from outside,
+  the external API and MCP as one (`two_factor`, `installable_app`, `feedback`, `external_access`; the last always
+  asked, never recommended); with access from outside, whether agents change schedules (`mcp_schedule_changes`). The
+  blocks by need (`sortable`, `dashboard`, `panes`) are never asked one by one: list those the program's functions
+  call for under `building_blocks`, each with its function (BLK-04).
 - No GPU: Aquarium programs compute on the CPU only. Say so openly as soon as a GPU comes up (CTR-09).
 - Before naming any tool, check the purpose table (STK-02): what the package covers comes from the package.
 - Brainstorm only open project questions, never fixed rules (PLN-12).

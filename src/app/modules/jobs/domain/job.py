@@ -8,6 +8,7 @@ from typing import Literal
 
 from app.kernel.errors import BlockedError, DomainError, NotFoundError
 from app.kernel.exit_codes import ExitCode
+from app.kernel.json_value import JsonValue
 
 
 class JobState(StrEnum):
@@ -242,6 +243,9 @@ class JobDetails:
         error: Why it failed or stopped as a whole, for example its time limit.
         attempts: The attempts that failed before this one and were retried.
         output: What its process wrote, with `--output`; else `None`.
+        result: The command's result as `--json` writes it, once the job ended with one; `None`
+            while it waits or runs, and after an error. An agent or a script that queued a long
+            command reads it here (DAT-10).
     """
 
     job: JobSummary
@@ -250,6 +254,7 @@ class JobDetails:
     error: JobFailure | None = None
     attempts: tuple[JobAttempt, ...] = ()
     output: JobOutput | None = None
+    result: JsonValue = field(default=None, hash=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -375,6 +380,8 @@ class QueuedJob:
         created: When it was queued.
         started: When a job process took it last.
         ended_at: When it ended.
+        access: The access from outside that queued it (UI-18); it runs with what the access
+            grants then, and the audit log names it.
     """
 
     id: int
@@ -393,6 +400,7 @@ class QueuedJob:
     created: datetime | None = None
     started: datetime | None = None
     ended_at: datetime | None = None
+    access: str | None = None
 
     @property
     def share(self) -> str:

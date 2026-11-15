@@ -231,6 +231,11 @@ set -eu
 mkdir -p /opt/tools/bin
 for f in /fetch/tools/gitleaks_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin gitleaks; done
 for f in /fetch/tools/syft_*.tar.gz; do tar -xzf "$f" -C /opt/tools/bin syft; done
+# aquarium:begin block external-access
+for f in /fetch/tools/oasdiff_*.tar.gz; do
+    if [ -e "$f" ]; then tar -xzf "$f" -C /opt/tools/bin oasdiff; fi
+done
+# aquarium:end block external-access
 for f in /fetch/node_modules/@biomejs/cli-linux-*/biome; do
     if [ -e "$f" ]; then install -m 0755 "$f" /opt/tools/bin/biome; fi
 done
@@ -284,9 +289,29 @@ WORKDIR /app
 # Any user ID works (SEC-10, CTR-13); this is only the default when the platform sets none. A bind mount needs write
 # access for the chosen ID; a named volume is shared by every ID in group 0, the default user included.
 USER 10001:0
+# What the image is and where an agent finds its commands (CLI-11), from pyproject.toml (DOC-08); a structural test keeps
+# them equal. No `created` or `revision`, so that the same sources build the same image.
+LABEL org.opencontainers.image.title="aquarium" \
+      org.opencontainers.image.description="Aquarium: rule set and template for building larger Python programs as Docker containers with any AI tool." \
+      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/unclefish870/aquarium-template-docker-python" \
+      org.opencontainers.image.url="https://github.com/unclefish870/aquarium-template-docker-python" \
+      org.opencontainers.image.documentation="https://github.com/unclefish870/aquarium-template-docker-python#for-ai-agents-and-scripts" \
+      aquarium.commands="aquarium --help --json" \
+      aquarium.cli-reference="https://github.com/unclefish870/aquarium-template-docker-python/blob/main/docs/cli.md" \
+      aquarium.llms="/llms.txt"
+# aquarium:begin block external-access
+LABEL aquarium.api="/api/openapi.json" \
+      aquarium.mcp="aquarium mcp --profile read"
+# aquarium:end block external-access
 # Without arguments the container serves the web interface (CTR-10); `docker run <image> <command>` runs a command
 # instead.
 EXPOSE 8080
+# aquarium:begin block external-access
+# MCP over the network (MCP-05): a second Granian process, only with this block.
+EXPOSE 8081
+# aquarium:end block external-access
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["python3", "-m", "app", "health"]
 ENTRYPOINT ["python3", "-m", "app"]
 CMD ["serve"]

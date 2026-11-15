@@ -107,6 +107,26 @@ class Event(StrEnum):
     TWO_FACTOR_DISABLED = "two_factor_disabled"  # aquarium:block two-factor
     TWO_FACTOR_UNREADABLE = "two_factor_unreadable"  # aquarium:block two-factor
     RECOVERY_CODE_USED = "recovery_code_used"  # aquarium:block two-factor
+    ACCESS_CREATED = "access_created"  # aquarium:block external-access
+    ACCESS_FIRST_USED = "access_first_used"  # aquarium:block external-access
+    ACCESS_REFUSED = "access_refused"  # aquarium:block external-access
+    ACCESS_REVOKED = "access_revoked"  # aquarium:block external-access
+    ACCESS_WITHOUT_HTTPS = "access_without_https"  # aquarium:block external-access
+    MCP_CALL = "mcp_call"  # aquarium:block external-access
+    MCP_STARTED = "mcp_started"  # aquarium:block external-access
+    MCP_STOPPED = "mcp_stopped"  # aquarium:block external-access
+    MCP_CLIENT_REGISTERED = "mcp_client_registered"  # aquarium:block external-access
+    # aquarium:begin block external-connections
+    OUTGOING_CALL = "outgoing_call"
+    OUTGOING_FAILED = "outgoing_failed"
+    CONNECTION_CHANGED = "connection_changed"
+    CONNECTION_DELETED = "connection_deleted"
+    CONNECTION_SECRET_UNREADABLE = "connection_secret_unreadable"  # noqa: S105 - an event's name
+    WEBHOOK_CREATED = "webhook_created"
+    WEBHOOK_DELETED = "webhook_deleted"
+    WEBHOOK_DELIVERED = "webhook_delivered"
+    WEBHOOK_FAILED = "webhook_failed"
+    # aquarium:end block external-connections
     # A call to the outside failed and is tried again after a pause (platform/retries.py).
     RETRY_SCHEDULED = "retry_scheduled"
     # A message from a library that does not log Aquarium events; the formatter keeps its text.

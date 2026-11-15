@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The administration page "API" (block api-docs, UI-18): the reference of the program's API, read from the
+// The administration page "API" (block external-access, UI-18): the reference of the program's API, read from the
 // OpenAPI document, with a note in the interface's language that the reference itself is English.
 import { useQuery } from "@pinia/colada";
 import { BAlert } from "bootstrap-vue-next";

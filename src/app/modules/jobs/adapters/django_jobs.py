@@ -291,6 +291,7 @@ class DjangoJobStore:
         priority: int = 0,
         due: datetime | None = None,
         schedule: str | None = None,
+        access: str | None = None,
     ) -> Enqueued:
         """Puts a job into the queue, or returns the identical one that waits."""
         from django.db import transaction
@@ -301,7 +302,7 @@ class DjangoJobStore:
             waiting = (
                 _jobs()
                 .filter(status="queued", stop_requested=False, command=command, arguments=values)
-                .filter(_share(share_of(actor, way)))
+                .filter(_share(share_of(actor, way)), access=access)
                 .order_by("id")
                 .values_list("id", flat=True)
                 .first()
@@ -314,6 +315,7 @@ class DjangoJobStore:
                 arguments=values,
                 actor=actor,
                 way=way,
+                access=access,
                 status="queued",
                 time_limit=time_limit,
                 priority=priority,
@@ -731,6 +733,7 @@ class DjangoJobStore:
                 arguments=json_value(dict(job.arguments)),
                 actor=job.actor,
                 way=job.way,
+                access=job.access,
                 status="finished",
                 time_limit=job.time_limit,
                 created=now,
@@ -886,4 +889,5 @@ def _queued(row: Any, state: JobState) -> QueuedJob:  # Any (QUA-02): Django's m
         created=row.created,
         started=row.started,
         ended_at=row.ended,
+        access=row.access,
     )

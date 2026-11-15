@@ -213,6 +213,7 @@ def test_dir_schedule_lists_by_name_in_pages_with_the_last_run(parts: Parts) -> 
     assert first.next is not None
     rest = listing(limit=2, after=first.next)
     assert ([s.name for s in rest.schedules], rest.next) == (["c"], None)
+    assert (listing(limit=0).schedules, listing(limit=0).next) == ((), None)  # an empty page
 
 
 def test_dir_schedule_names_the_runs_of_the_next_week_at_most_upcoming_most(parts: Parts) -> None:

@@ -29,7 +29,7 @@ pytestmark = pytest.mark.heavy  # its own serve and browser, with waits that cou
 
 # Rules left out on one page, each for its reason.
 _WITHOUT: dict[str, tuple[str, ...]] = {
-    # aquarium:begin block api-docs
+    # aquarium:begin block external-access
     # Swagger UI's layout renders its operations in a `main` element of its own, inside the app's
     # `main`; no role may replace that of `main`, and changing it would mean copying the layout.
     "/app/admin/api": (
@@ -37,7 +37,7 @@ _WITHOUT: dict[str, tuple[str, ...]] = {
         "landmark-no-duplicate-main",
         "landmark-unique",
     ),
-    # aquarium:end block api-docs
+    # aquarium:end block external-access
 }
 # Phone and desktop.
 PHONE = {"width": 390, "height": 844}

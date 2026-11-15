@@ -97,6 +97,7 @@
         "command": "nur diesen Befehl, in seinen Worten, etwa \"del user\"",
         "user": "nur die dieses Benutzers",
         "via": "nur die, die auf diesem Weg kamen",
+        "access": "nur die, die über den Zugang dieses Namens kamen",
         "limit": "nur so viele Einträge zeigen",
         "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
       }
@@ -117,6 +118,30 @@
     "export_metric": {
       "summary": "die gezählten Reihen von /metrics als CSV exportieren",
       "description": "Schreibt jede Zeile von dir metric, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > jobs.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
+    "dir_event": {
+      "summary": "die Ereignistabelle auflisten",
+      "description": "Listet, was das Programm über sich festgehalten hat, das Neueste zuerst: seine Warnungen und Fehler, jeden Fehler mit seiner Fehler-ID, und die Ereignisse, die es auf jeder Stufe behält, etwa die der Jobs. Geheime Werte werden maskiert, bevor etwas gespeichert wird. Die Tabelle behält einen Eintrag log.events_keep_days Tage. Für die Rollen operate und admin und eigene Rollen, die es erlauben; über CLI, API und MCP gleichermaßen.",
+      "arguments": {
+        "level": "nur Einträge dieser Stufe und darüber",
+        "event": "nur dieses Ereignis, mit seinem Namen, etwa job_finished",
+        "error-id": "nur die Einträge dieser Fehler-ID, etwa E-3F9A",
+        "since": "nur Einträge ab dieser Zeit: eine Zeit wie 2026-10-29T13:00 oder eine Spanne zurück wie 30m, 12h oder 7d",
+        "until": "nur Einträge vor dieser Zeit, geschrieben wie --since",
+        "limit": "nur so viele Einträge zeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
+      }
+    },
+    "export_event": {
+      "summary": "die Ereignistabelle als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir event, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > events.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
+    "type_error": {
+      "summary": "einen Fehler mit seinem Traceback zeigen",
+      "description": "Zeigt den Fehler, den eine Meldung oder das Log mit seiner Fehler-ID genannt hat: wann er geschah, sein Ereignis, seine Felder und den Traceback seiner Ausnahme, geheime Werte maskiert. Groß- und Kleinschreibung der ID spielen keine Rolle. Die Ereignistabelle behält einen Fehler log.events_keep_days Tage; ein älterer ist unbekannt. Für die Rollen operate und admin und eigene Rollen, die es erlauben.",
+      "arguments": {
+        "error-id": "die Fehler-ID, etwa E-3F9A"
+      }
     },
     "shell": {
       "summary": "die interaktive Shell starten",
@@ -167,7 +192,7 @@
     },
     "type_job": {
       "summary": "einen Job anzeigen",
-      "description": "Zeigt Aufgabe, Zustand, Zeiten und Elementzahlen eines Jobs, die Argumente, mit denen er gestartet wurde, und seine fehlgeschlagenen Elemente mit ihren Meldungen. Mit --output auch, was sein Prozess geschrieben hat, soweit es noch aufbewahrt ist.",
+      "description": "Zeigt Aufgabe, Zustand, Zeiten und Elementzahlen eines Jobs, die Argumente, mit denen er gestartet wurde, und seine fehlgeschlagenen Elemente mit ihren Meldungen. Mit --output auch, was sein Prozess geschrieben hat, soweit es noch aufbewahrt ist. Mit --json nach dem Ende des Jobs auch das Ergebnis des Befehls. Solange ein Job wartet oder läuft, höchstens alle 10 Sekunden erneut fragen.",
       "arguments": {
         "job": "die Jobnummer",
         "output": "auch zeigen, was der Prozess des Jobs geschrieben hat"
@@ -407,6 +432,126 @@
         "user": "der Benutzer; in der Weboberfläche ohne Angabe Sie selbst"
       }
     },
+    "dir_access": {
+      "summary": "die Zugänge von außen auflisten",
+      "description": "Listet Ihre Zugänge von außen, persönliche Zugangstoken und OAuth-Clients, jeden mit Art, Rolle, Anlage, letzter Nutzung und Ablauf, nie das Token; ein abgelaufener bleibt in der Liste, bis er widerrufen wird. Administratoren und das Terminal sehen die aller Benutzer oder mit --user die eines Benutzers. Nennt außerdem die Rollen, die ein neuer Zugang von Ihnen haben darf. Nie über einen Zugang von außen oder MCP.",
+      "arguments": {
+        "user": "nur die Zugänge dieses Benutzers; andere als die eigenen nur für Administratoren",
+        "limit": "nur so viele Zugänge zeigen",
+        "after": "nach diesem Cursor weitermachen: next der vorigen Seite"
+      }
+    },
+    "export_access": {
+      "summary": "die Zugänge als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir access, mit denselben Filtern, als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Token oder Geheimnis. Der Export läuft als Job; die Weboberfläche lädt die Datei danach herunter, die CLI schreibt sie auf die Standardausgabe, etwa mit > accesses.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird gelöscht, sobald sie ganz heruntergeladen ist, sonst fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
+    "dir_connection": {
+      "summary": "die Dienste auflisten, die das Programm aufruft",
+      "description": "Listet jeden Dienst, den das Programm aufruft, so wie es gebaut wurde (connections.needs in app_config.yaml), je mit dem Stand der Einrichtung: Adresse, wie sich ein Aufruf anmeldet, woher das Geheimnis kommt (Docker-Secret connection_<name>, die App oder fehlt) und ob Aufrufe ohne TLS laufen; nie das Geheimnis. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "limit": "nur so viele Verbindungen zeigen",
+        "after": "nach diesem Cursor fortsetzen: next der Seite davor"
+      }
+    },
+    "export_connection": {
+      "summary": "die Verbindungen als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir connection als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Geheimnis. Er läuft als Job; die Weboberfläche lädt die Datei dann herunter, die CLI schreibt sie auf die Standardausgabe, zum Beispiel mit > connections.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird entfernt, sobald sie ganz heruntergeladen wurde, oder fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
+    "type_connection": {
+      "summary": "eine Verbindung zeigen und ihren Dienst jetzt fragen",
+      "description": "Zeigt einen Dienst, den das Programm aufruft, mit seinen Werten und fragt ihn jetzt einmal unter dem Pfad seines Bedarfs, ob er antwortet; eine Verbindung, die nicht eingerichtet ist oder der ihr Geheimnis fehlt, wird nicht gefragt. Statusseite und /metrics fragen dasselbe höchstens alle halbe Minute. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Bedarfs, wie dir connection ihn listet"
+      }
+    },
+    "edit_connection": {
+      "summary": "festlegen, wo ein Dienst ist und wie sich ein Aufruf anmeldet",
+      "description": "Legt die Adresse eines Dienstes fest, den das Programm aufruft, und wie sich seine Aufrufe anmelden: none, bearer (Authorization: Bearer), header (ein eigener Header wie X-Api-Key) oder basic (Benutzer:Passwort); nur die Wege, die sein Bedarf anbietet. Was nicht angegeben ist, bleibt; eine noch nicht eingerichtete Verbindung braucht --url. Jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud; Adressen im Heimnetz sind erlaubt. Eine Adresse mit http:// geht, und das Programm warnt, dass Aufrufe und ihr Geheimnis lesbar durchs Netz laufen. Ein anderer Weg der Anmeldung vergisst ein in der App gesetztes Geheimnis. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Bedarfs, wie dir connection ihn listet",
+        "url": "die Basis-Adresse, zum Beispiel https://paperless.lan/api/; ohne Benutzer, Passwort, Query oder Fragment",
+        "auth": "wie sich ein Aufruf anmeldet: none, bearer, header oder basic",
+        "header": "der Header von --auth header, zum Beispiel X-Api-Key",
+        "timeout": "Sekunden, die ein Aufruf auf seine Antwort warten darf, 1 bis 120; ohne Angabe 30"
+      }
+    },
+    "edit_connection-secret": {
+      "summary": "das Geheimnis einer Verbindung setzen",
+      "description": "Setzt das Token, den Schlüssel oder Benutzer:Passwort, mit dem sich eine Verbindung anmeldet. Die CLI fragt es ohne Echo ab oder liest eine Zeile von der Standardeingabe; es wird mit einem aus dem geheimen Schlüssel des Programms abgeleiteten Schlüssel verschlüsselt gespeichert und nie wieder angezeigt. Das Docker-Secret connection_<name> hat Vorrang. Nach einer Wiederherstellung auf einem anderen Rechner ohne web.backup_key lässt es sich nicht entschlüsseln, und Sie setzen es neu. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Bedarfs, wie dir connection ihn listet",
+        "secret": "das Geheimnis, abgefragt, nie auf der Kommandozeile"
+      }
+    },
+    "del_connection": {
+      "summary": "vergessen, wo ein Dienst ist, und sein Geheimnis",
+      "description": "Vergisst Adresse, Anmeldeweg und ein in der App gesetztes Geheimnis einer Verbindung; das Docker-Secret bleibt. Auch der Bedarf bleibt: Das Programm ruft den Dienst weiter auf und sagt, dass er nicht eingerichtet ist. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Bedarfs, wie dir connection ihn listet"
+      }
+    },
+    "dir_webhook": {
+      "summary": "die Webhooks auflisten",
+      "description": "Listet die Webhooks, je mit Adresse, Ereignissen, wartenden und gescheiterten Zustellungen und wann die letzte ankam; nie das Geheimnis. Nennt auch die Ereignisse, die ein Webhook bekommen darf (connections.webhook_events). Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "limit": "nur so viele Webhooks zeigen",
+        "after": "nach diesem Cursor fortsetzen: next der Seite davor"
+      }
+    },
+    "export_webhook": {
+      "summary": "die Webhooks als CSV exportieren",
+      "description": "Schreibt jede Zeile von dir webhook als CSV-Datei: auf Englisch mit Kommas, auf Deutsch mit Semikolons, immer UTF-8 mit Byte-Order-Mark; nie ein Geheimnis. Er läuft als Job; die Weboberfläche lädt die Datei dann herunter, die CLI schreibt sie auf die Standardausgabe, zum Beispiel mit > webhooks.csv in eine Datei. Die Datei wartet nur auf den Benutzer, der sie exportiert hat, und wird entfernt, sobald sie ganz heruntergeladen wurde, oder fünf Minuten nachdem sie geschrieben wurde oder ein Download zuletzt begann."
+    },
+    "type_webhook": {
+      "summary": "einen Webhook und seine neuesten Zustellungen zeigen",
+      "description": "Zeigt einen Webhook und seine neuesten Zustellungen, je mit Ereignis, Zustand, Versuchen, letztem HTTP-Status und nächstem Versuch; nie den Inhalt oder die Antwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Webhooks"
+      }
+    },
+    "new_webhook": {
+      "summary": "einen Webhook anlegen",
+      "description": "Legt einen Webhook an: Das Programm schickt die gewählten Ereignisse als JSON an die Adresse, signiert nach Standard Webhooks (Header webhook-id, webhook-timestamp, webhook-signature), damit der Empfänger sie prüfen und eine zweite Zustellung verwerfen kann. Sein Geheimnis wird einmal angezeigt, jetzt, und nie wieder. Eine gescheiterte Zustellung wird nach 5 Sekunden, 5 und 30 Minuten, 2, 5 und 10 Stunden erneut versucht, danach gilt sie als gescheitert. Ein Webhook öffnet keine Tür ins Programm. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Webhooks: ein Kleinbuchstabe oder eine Ziffer, dann Kleinbuchstaben, Ziffern, _ und -, höchstens 40",
+        "url": "die Adresse, an die die Zustellungen gehen; ohne Benutzer, Passwort, Query oder Fragment",
+        "events": "die Ereignisse, die er bekommt, durch Kommas getrennt, aus denen, die dir webhook anbietet"
+      }
+    },
+    "del_webhook": {
+      "summary": "einen Webhook löschen",
+      "description": "Löscht einen Webhook mit seinen Zustellungen; noch wartende Zustellungen werden nicht gesendet. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Webhooks"
+      }
+    },
+    "run_webhook": {
+      "summary": "ein Testereignis an einen Webhook senden",
+      "description": "Sendet das Ereignis webhook_test jetzt einmal an den Webhook und sagt, ob es ankam; wenn nicht, wird es wie jede andere Zustellung erneut versucht. type webhook zeigt, wie es lief. Nur für Administratoren, nie von außen oder über MCP.",
+      "arguments": {
+        "name": "der Name des Webhooks"
+      }
+    },
+    "new_access": {
+      "summary": "einen Zugang von außen anlegen",
+      "description": "Legt einen Zugang für ein anderes Programm an: ein persönliches Zugangstoken für Skripte, curl oder eine Hausautomation, oder einen OAuth-Client mit Client Credentials für einen Dienst wie n8n, der seine Tokens von /o/token/ holt. Seine Rolle ist read, operate oder eine eigene Rolle innerhalb Ihrer eigenen, nie admin; welche Rolle auch immer, Benutzer, Rollen, Zugänge, Passwörter und die Anmeldung mit zweitem Faktor bleiben von außen gesperrt. Das Token oder Client-ID und Geheimnis werden einmal angezeigt, jetzt, und nie wieder. Er läuft nach 90 Tagen ab, wenn --days oder --never nichts anderes sagt. Jeder Benutzer legt seine eigenen an; nur das Terminal nennt mit --user einen anderen Benutzer. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "der Name des Zugangs, je Benutzer eindeutig: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40",
+        "kind": "token für ein persönliches Zugangstoken, client für einen OAuth-Client",
+        "role": "seine Rolle: read, operate oder eine eigene Rolle innerhalb Ihrer eigenen",
+        "days": "Tage bis zum Ablauf, 1 bis 3650; ohne Angabe 90",
+        "never": "er läuft nie ab",
+        "user": "der Benutzer, für den er ist; nur im Terminal, das keinen eigenen Benutzer hat"
+      }
+    },
+    "del_access": {
+      "summary": "einen Zugang von außen widerrufen",
+      "description": "Widerruft einen Zugang: sein Token gilt sofort nicht mehr, ein Client bekommt kein neues Token, und seine Tokens enden ebenfalls. Administratoren und das Terminal widerrufen mit --user den Zugang eines anderen Benutzers. Fragt vorher nach; --dry-run zeigt, was geschähe. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "arguments": {
+        "name": "der Zugang",
+        "user": "der Benutzer, dem er gehört; ohne Angabe Sie selbst"
+      }
+    },
     "dir_schedule": {
       "summary": "die Zeitpläne auflisten",
       "description": "Listet jeden Zeitplan nach Namen mit seiner Zeit, seiner Befehlszeile, seinem nächsten Termin und seinem letzten Lauf. dir job --schedule <name> zeigt alle seine Läufe.",
@@ -467,6 +612,13 @@
         "name": "das hochgeladene Dokument oder - für die Standardeingabe",
         "user": "der Benutzer; ein Benutzer ohne Administratorrechte nennt nur sich selbst, das Terminal nennt immer einen"
       }
+    },
+    "mcp": {
+      "summary": "den MCP-Server für einen KI-Agenten starten",
+      "description": "Stellt die Befehle des Programms als MCP-Werkzeuge über Standardein- und -ausgabe bereit, für einen KI-Client auf diesem Rechner, der ihn mit docker exec -i startet. Ohne Anmeldung: das Profil legt fest, was der Agent höchstens darf. read listet und zeigt, operate führt auch Jobs und Sicherungen aus, admin alles. Passwörter, Zwei-Faktor-Anmeldung und Zugänge sind nie Werkzeuge.",
+      "arguments": {
+        "profile": "was der Agent ausführen darf: read, operate oder admin"
+      }
     }
   },
   "settings": {
@@ -492,7 +644,8 @@
       "jobs": "Jobs",
       "transfer": "Hoch- und Herunterladen",
       "example": "Beispielmodul",
-      "external_db": "Externe Datenbank"
+      "external_db": "Externe Datenbank",
+      "mcp": "KI-Agenten (MCP)"
     },
     "label": {
       "log": {
@@ -529,6 +682,11 @@
         "user": "Datenbankkonto",
         "dialect": "Art der Datenbank",
         "migrate": "Datenbank migrieren"
+      },
+      "mcp": {
+        "schedule_changes": "Agenten dürfen Zeitpläne ändern",
+        "client_ids": "Per Adresse erlaubte MCP-Clients",
+        "open_registration": "MCP-Clients dürfen sich selbst registrieren"
       }
     },
     "help": {
@@ -566,6 +724,11 @@
         "user": "Der Datenbank-Benutzer, mit dem sich das Programm verbindet; ihm gehören die Tabellen des Programms, nie ein Superuser.",
         "dialect": "Mit welcher Datenbank und welchem Treiber das Programm spricht: postgresql+psycopg für PostgreSQL.",
         "migrate": "start migriert die Tabellen des Programms bei jedem Start, in einer Transaktion, die ein Fehler zurückrollt (nur PostgreSQL); command überlässt es einem Administrator mit migrate external."
+      },
+      "mcp": {
+        "schedule_changes": "KI-Agenten dürfen über MCP Zeitpläne anlegen, ändern und löschen. Sehen können sie sie immer. Das ändert nur ein Administrator, nie ein Agent.",
+        "client_ids": "Die Adressen (https) der Metadaten-Dokumente von MCP-Clients, die sich über das Netz anmelden dürfen, durch Kommas getrennt, etwa die Adresse aus der Dokumentation des Clients. Leer: keiner. Jeden Client gibt trotzdem ein Benutzer auf der Freigabeseite frei. Das ändert nur ein Administrator, nie ein Agent.",
+        "open_registration": "Jeder MCP-Client darf sich über das Netz selbst registrieren und dann einen Benutzer um Freigabe bitten; höchstens 10 Registrierungen je Adresse und Stunde, und ein Client, den binnen 7 Tagen niemand freigibt, wird entfernt. Aus: nur die Clients aus mcp.client_ids. Das ändert nur ein Administrator, nie ein Agent."
       }
     },
     "unit": {
@@ -646,6 +809,11 @@
   "metrics": {
     "none": "Es wurde noch nichts gezählt.",
     "line": "{name}  {labels}  {count}-mal, Durchschnitt {average}, größter Wert {largest}"
+  },
+  "events": {
+    "none": "Die Ereignistabelle hat keinen solchen Eintrag.",
+    "traceback": "Traceback:",
+    "no_traceback": "Dieser Fehler hat keinen Traceback: keine Ausnahme hat ihn ausgelöst."
   },
   "example": {
     "folder_empty": "Der Ordner {path} ist leer.",
@@ -836,6 +1004,7 @@
     "data_volume_not_writable": "Das Programm kann im Datenordner {folder} als Nutzer {user} nicht schreiben. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user auf den Eigentümer des Ordners.",
     "update_failed": "Das Update auf Version {version} ist fehlgeschlagen ({detail}); die Daten sind wieder auf dem Stand von Version {previous}. Setzen Sie wieder Version {previous} ein, bis die Ursache behoben ist. Die Sicherung vor dem Update ist {backup} in /data/backups.",
     "time_invalid": "{time} ist keine Zeit; schreiben Sie sie als 2026-10-29T13:00, mit einer Zone wie +01:00, wenn es nicht die Ortszeit ist.",
+    "since_invalid": "{time} ist keine Zeit für --{argument}; schreiben Sie eine Zeit wie 2026-10-29T13:00, mit einer Zone wie +01:00, wenn es nicht die Ortszeit ist, oder eine Spanne zurück wie 30m, 12h oder 7d.",
     "config_volume_full": "Auf {folder} ist zu wenig Platz: Das Programm braucht {needed} frei und hat {free}. Schaffen Sie Platz oder geben Sie dem Volume mehr und versuchen Sie es dann erneut.",
     "config_volume_fuse": "Der Konfigurationsordner {folder} liegt auf einem FUSE-Dateisystem ({type}), etwa Unraids /mnt/user; dort sind die Dateisperren der Datenbanken nicht zuverlässig. Legen Sie /config direkt auf den Pfad der Platte oder des Pools, auf Unraid zum Beispiel /mnt/cache/appdata/<programm> statt /mnt/user/appdata/<programm>.",
     "config_volume_network": "Der Konfigurationsordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /config auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/data).",
@@ -860,6 +1029,7 @@
     "instance_running": "Eine andere Instanz des Programms arbeitet schon mit den Daten in {folder}; es darf nur eine laufen (CTR-15).",
     "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
     "job_not_found": "Es gibt keinen Job {job}.",
+    "error_unknown": "Kein Fehler hat die ID {given}, oder die Ereignistabelle behält ihn nicht mehr (log.events_keep_days).",
     "job_not_running": "Job {job} läuft nicht; er ist {state}.",
     "job_queued": "Job {job} wartet bereits in der Warteschlange.",
     "job_restored": "Durch eine Wiederherstellung angehalten: Der Job kam mit den Daten der Sicherung zurück und läuft nicht von selbst.",
@@ -957,6 +1127,16 @@
     "preference_needs_user": "Das Terminal ist kein Benutzer: Nennen Sie den Benutzer mit --user.",
     "command_not_granted": "Ihre Rolle erlaubt {command} nicht.",
     "api_not_granted": "Ihre Rolle erlaubt diesen Befehl nicht.",
+    "access_token_invalid": "Das Zugangstoken fehlt, ist falsch, abgelaufen oder widerrufen; fragen Sie seinen Benutzer nach einem neuen.",
+    "access_wait": "Zu viele falsche Zugangs-Token von dieser Adresse; versuchen Sie es in {seconds} Sekunden erneut.",
+    "access_closed": "Ein Zugang von außen erreicht diese Adresse nie: Melden Sie sich dafür mit Passwort an.",
+    "access_name_invalid": "{access} ist kein gültiger Name für einen Zugang: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
+    "access_exists": "{user} hat schon einen Zugang {access}.",
+    "access_unknown": "{user} hat keinen Zugang {access}.",
+    "access_role_not_allowed": "Ein Zugang von {user} kann die Rolle {role} nicht haben; möglich: {roles}. Ein Zugang bekommt nie admin und nie mehr als die Rolle seines Benutzers.",
+    "access_expiry_twice": "Geben Sie entweder --days oder --never an, nicht beides.",
+    "access_days_invalid": "Ein Zugang läuft nach 1 bis {most} Tagen ab, nicht nach {days}; für länger --never.",
+    "access_for_other": "Jeder Benutzer legt seine eigenen Zugänge an; niemand legt einen für einen anderen Benutzer an, auch Administratoren nicht.",
     "schedule_not_granted": "Die Rolle des Besitzers erlaubt {command} nicht.",
     "role_unknown": "Es gibt keine Rolle {role}.",
     "role_exists": "Eine Rolle {role} gibt es schon.",
@@ -964,7 +1144,43 @@
     "role_name_invalid": "{role} ist kein gültiger Rollenname: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
     "role_in_use": "{accounts} Benutzer haben noch die Rolle {role}; geben Sie ihnen zuerst eine andere (edit user).",
     "role_command_unknown": "{command} ist kein Befehl, den eine Rolle erlauben kann: Die Verwaltung von Benutzern und Rollen bleibt bei admin.",
-    "role_own_account": "Niemand ändert seine eigene Rolle; das tut ein anderer Administrator."
+    "role_own_account": "Niemand ändert seine eigene Rolle; das tut ein anderer Administrator.",
+    "mcp_tool_unknown": "Für diesen Agenten gibt es kein Werkzeug {tool}.",
+    "mcp_host_refused": "Der MCP-Server antwortet nicht auf diesen Hostnamen; ein Administrator trägt ihn in web.allowed_hosts ein.",
+    "mcp_origin_refused": "Eine Webseite einer anderen Website darf den MCP-Server nicht aufrufen.",
+    "mcp_not_here": "Der MCP-Server antwortet nur unter /mcp.",
+    "schedule_changes_off": "Agenten dürfen hier keine Zeitpläne ändern; ein Administrator erlaubt es mit der Einstellung mcp.schedule_changes.",
+    "setting_not_for_agents": "Die Einstellung {key} ändert nur ein Administrator, nie ein Agent.",
+    "registration_off": "MCP-Clients können sich hier nicht selbst registrieren; ein Administrator erlaubt es mit der Einstellung mcp.open_registration.",
+    "registration_wait": "Diese Adresse hat in der letzten Stunde {most} Clients registriert; versuchen Sie es später erneut.",
+    "registration_grant": "Ein MCP-Client registriert sich nur für den Autorisierungscode (grant_types authorization_code und refresh_token).",
+    "registration_redirect": "Eine Rückrufadresse braucht https, oder http zu localhost oder einer Loopback-Adresse.",
+    "outgoing_address_invalid": "{address} ist keine Adresse für eine Verbindung: Sie braucht http:// oder https:// und einen Host und enthält weder Benutzer, Passwort, Query noch Fragment.",
+    "outgoing_host_refused": "Die Verbindung {connection} darf diesen Host nicht aufrufen: Er ist der Container selbst, die Metadaten einer Cloud oder kein Dienst.",
+    "outgoing_path_invalid": "Die Verbindung {connection} bekam einen Pfad, der ihre Basis-Adresse verlässt.",
+    "outgoing_redirect_refused": "Der Dienst von {connection} leitete den Aufruf auf einen anderen Host oder weg von HTTPS um; der Aufruf folgte nicht.",
+    "outgoing_secret_missing": "Die Verbindung {connection} hat kein Geheimnis: Setzen Sie es mit edit connection-secret oder als Docker-Secret connection_{connection}.",
+    "outgoing_header_missing": "Die Verbindung {connection} meldet sich mit einem eigenen Header an, nennt aber keinen.",
+    "outgoing_header_not_allowed": "Der Aufruf von {connection} wollte einen Header zur Anmeldung setzen; das tut nur die Verbindung.",
+    "outgoing_busy": "Der Dienst von {connection} ist gerade ausgelastet oder weg (HTTP {status}); versuchen Sie es später.",
+    "outgoing_unreachable": "Der Dienst von {connection} ist nicht erreichbar ({reason}).",
+    "outgoing_answer": "Der Dienst von {connection} antwortete mit HTTP {status}.",
+    "outgoing_too_large": "Die Antwort des Dienstes ist größer als {most} Bytes und wurde abgebrochen.",
+    "outgoing_not_json": "Die Antwort des Dienstes ist kein JSON.",
+    "connection_need_invalid": "Der Bedarf {connection} in connections.needs ist ungültig ({detail}).",
+    "connection_header_invalid": "Der Header von {connection} ist ungültig: --header nur mit --auth header, ein Header-Name wie X-Api-Key, nie einer, den ein Aufruf selbst setzt.",
+    "connection_timeout_invalid": "Das Zeitlimit von {connection} muss zwischen 1 und {most} Sekunden liegen.",
+    "connection_secret_invalid": "Dieses Geheimnis passt nicht zu {connection} ({auth}): eine Zeile, bei basic Benutzer:Passwort; eine Verbindung ohne Anmeldung hat keins.",
+    "connection_unknown": "Das Programm ruft keinen Dienst namens {connection} auf; dir connection listet die, die es aufruft.",
+    "connection_not_ready": "Die Verbindung {connection} ist nicht eingerichtet, oder ihr fehlt das Geheimnis; dir connection zeigt, was fehlt.",
+    "connection_url_missing": "Die Verbindung {connection} ist noch nicht eingerichtet: Geben Sie ihre Adresse mit --url an.",
+    "connection_auth_invalid": "{connection} meldet sich nur so an: {offered}.",
+    "connection_not_set_up": "Die Verbindung {connection} ist nicht eingerichtet.",
+    "webhook_name_invalid": "{webhook} ist kein Name für einen Webhook: ein Kleinbuchstabe oder eine Ziffer, dann Kleinbuchstaben, Ziffern, _ und -, höchstens 40.",
+    "webhook_event_invalid": "Ein Webhook darf nur diese Ereignisse bekommen: {offered}.",
+    "webhook_exists": "Es gibt schon einen Webhook namens {webhook}.",
+    "webhook_unknown": "Es gibt keinen Webhook namens {webhook}.",
+    "webhook_secret_unreadable": "Das Geheimnis des Webhooks lässt sich nicht entschlüsseln, nach einer Wiederherstellung ohne web.backup_key; löschen Sie den Webhook und legen Sie ihn neu an."
   },
   "verb": {
     "dir": "Objekte eines Typs auflisten",
@@ -1044,6 +1260,7 @@
       "400": "Die Anfrage wurde abgelehnt.",
       "401": "Bitte zuerst anmelden.",
       "403": "Diese Seite dürfen Sie nicht öffnen.",
+      "csrf": "Die Anfrage wurde abgelehnt; laden Sie die Seite neu und versuchen Sie es noch einmal.",
       "404": "Diese Seite gibt es nicht.",
       "405": "Diese Aktion ist hier nicht möglich.",
       "413": "Die Anfrage ist zu groß.",
@@ -1120,7 +1337,34 @@
       "no_script": "Diese Seite braucht JavaScript. Erlauben Sie es für diese Adresse und laden Sie die Seite neu.",
       "unreached": "Das Programm ist nicht erreichbar. Versuchen Sie es gleich noch einmal."
     },
-    "or": "oder"
+    "or": "oder",
+    "consent": {
+      "title": "KI-Client verbinden",
+      "asks": "{client} möchte über MCP in Ihrem Namen, {user}, mit {program} arbeiten.",
+      "back_to": "Nach Ihrer Antwort schickt es Sie zurück zu:",
+      "only_yours": "Erlauben Sie es nur, wenn Sie diese Verbindung selbst begonnen haben und diese Adresse kennen.",
+      "registered": "Der Client hat sich selbst registriert; sein Name ist seine eigene Angabe.",
+      "listed": "Ein Administrator hat diesen Client über seine Adresse {origin} erlaubt.",
+      "replaces": "Sie haben diesen Client schon als {access} verbunden. Erlauben ersetzt diese Verbindung; ihre alten Tokens gelten sofort nicht mehr.",
+      "no_role": "Ihre Rolle erlaubt keine Rolle für eine Verbindung. Ein Administrator kann Ihre Rolle ändern.",
+      "role": "Rolle der Verbindung",
+      "role_help": "Der Client darf, was diese Rolle erlaubt, nie mehr als Ihre eigene Rolle und nie admin.",
+      "closed": "Gleich welche Rolle: Eine Verbindung verwaltet nie Benutzer, Rollen oder Zugänge, ändert nie Passwörter oder die Zwei-Faktor-Anmeldung, lädt nie hoch und führt nie einen Befehl aus, der nach dem Passwort fragt.",
+      "admin_level": "Diese Rolle enthält Befehle der Stufe admin, und der Client führt sie von außen aus. Trotzdem geschlossen: Benutzer, Rollen und Zugänge verwalten, Passwörter, Zwei-Faktor-Anmeldung, Hochladen und jeder Befehl, der nach dem Passwort fragt.",
+      "expiry": "Läuft ab",
+      "days": {
+        "one": "nach {count} Tag",
+        "other": "nach {count} Tagen"
+      },
+      "never": "nie",
+      "password": "Ihr Passwort",
+      "password_help": "Erlauben legt einen Zugang in Ihrem Namen an: Bestätigen Sie zuerst Ihr Passwort.",
+      "allow": "Erlauben",
+      "confirm": "Bestätigen und erlauben",
+      "deny": "Ablehnen",
+      "invalid": "Auf diese Anmeldeanfrage gibt es keine Antwort: {reason}",
+      "confirm_first": "Die Bestätigung Ihres Passworts ist inzwischen abgelaufen. Gehen Sie zurück zum Client und beginnen Sie die Verbindung neu."
+    }
   },
   "vue": {
     "events": {
@@ -1177,9 +1421,17 @@
           "title": "Einstellungen",
           "text": "Die Einstellungen des Programms, für alle Benutzer oder eine Rolle."
         },
+        "accesses": {
+          "title": "Zugänge",
+          "text": "Die Tokens und OAuth-Clients aller Benutzer, zum Widerrufen."
+        },
         "api": {
           "title": "API-Referenz",
           "text": "Jeder Endpunkt der API, für Skripte und andere Programme."
+        },
+        "connections": {
+          "title": "Verbindungen",
+          "text": "Die Dienste, die das Programm aufruft, und seine Webhooks."
         }
       }
     },
@@ -1250,6 +1502,7 @@
       "command": "Befehl",
       "command_example": "zum Beispiel del user",
       "user": "Benutzer",
+      "access": "Zugang von außen",
       "way": "Weg",
       "every_way": "Jeder Weg",
       "ways": {
@@ -1365,6 +1618,7 @@
       "writable": "beschreibbar",
       "not_writable": "NICHT beschreibbar",
       "same_device": "/data mit den Sicherungen liegt auf demselben Datenträger wie /config; fällt er aus, sind auch die Sicherungen weg.",
+      "without_https": "Diese Seite wurde ohne HTTPS aufgerufen. Zugänge von außen senden ihr Token oder Client-Geheimnis mit jedem Aufruf, lesbar für jeden im Netz: Richten Sie HTTPS ein, etwa mit einem Reverse-Proxy.",
       "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das gerade nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
       "backup_key": "Fingerabdruck des Schlüssels, der die Sicherungen signiert. Notieren Sie ihn: Nach dem Verlust von /config fragt eine Wiederherstellung danach.",
       "jobs": "Jobs",
@@ -1638,6 +1892,7 @@
     },
     "account": {
       "title": "Mein Profil",
+      "back": "Zurück zu Mein Profil",
       "preferences": "Vorlieben",
       "preferences_saved": "Vorlieben gespeichert.",
       "preferences_undone": "Ihre Vorlieben sind wieder wie vorher.",
@@ -1701,6 +1956,110 @@
       "off_title": "Anmeldung mit zweitem Faktor ausschalten",
       "off_question": "Ab jetzt nur noch mit dem Passwort anmelden?",
       "switched_off": "Die Anmeldung mit zweitem Faktor ist aus."
+    },
+    "accesses": {
+      "title": "Zugänge",
+      "all_title": "Zugänge",
+      "about": "Tokens und OAuth-Clients, mit denen andere Programme in Ihrem Namen auf dieses Programm zugreifen: Skripte, curl, eine Hausautomation oder ein Dienst wie n8n. Ein KI-Client, den Sie über MCP erlaubt haben, steht hier als MCP-Verbindung. Jeder hat seine eigene Rolle, nie admin und nie mehr als Ihre, und läuft ab, außer Sie wählen „nie“.",
+      "all_about": "Die Zugänge aller Benutzer. Widerrufen Sie einen, der nicht mehr gehen soll; jeder Benutzer legt seine eigenen in seinem Profil an, niemand für einen anderen.",
+      "card": "Tokens und OAuth-Clients für andere Programme, etwa Skripte oder n8n, jeder mit eigener Rolle und Ablauf.",
+      "manage": "Zugänge verwalten",
+      "new": "Neuer Zugang",
+      "create": "Zugang anlegen",
+      "new_question": "Den Zugang {access} mit der Rolle {role} anlegen? Sein Token wird gleich danach einmal angezeigt.",
+      "name": "Name",
+      "name_rule": "Ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40; eindeutig unter Ihren Zugängen.",
+      "user": "Benutzer",
+      "kind": "Art",
+      "kind_token": "Token",
+      "kind_client": "OAuth-Client",
+      "kind_token_help": "Ein persönliches Zugangstoken, für Skripte, curl oder eine Hausautomation.",
+      "kind_client_help": "Client-ID und Geheimnis für einen Dienst wie n8n, der seine Tokens selbst holt.",
+      "role": "Rolle",
+      "no_role": "Ihre Rolle erlaubt keine Rolle für einen neuen Zugang.",
+      "expiry": "Läuft ab",
+      "days": {
+        "one": "nach {count} Tag",
+        "other": "nach {count} Tagen"
+      },
+      "never": "nie",
+      "expired": "abgelaufen",
+      "created": "Angelegt",
+      "last_used": "Zuletzt benutzt",
+      "revoke": "Widerrufen",
+      "revoke_one": "Widerrufen: {access}",
+      "revoke_title": "Zugang widerrufen",
+      "revoke_question": "Den Zugang {access} von {user} widerrufen? Er funktioniert sofort nicht mehr.",
+      "more": "Mehr anzeigen",
+      "failed": "Die Zugänge konnten nicht geladen werden.",
+      "closed": "Welche Rolle auch immer: Ein Zugang verwaltet nie Benutzer, Rollen oder Zugänge, ändert nie Passwörter oder die Anmeldung mit zweitem Faktor, lädt nichts hoch und führt nie einen Befehl aus, der nach dem Passwort fragt.",
+      "admin_level": "Diese Rolle enthält Befehle der Stufe admin, und ein Zugang mit ihr führt sie von außen aus. Trotzdem gesperrt: Benutzer, Rollen und Zugänge verwalten, Passwörter, die Anmeldung mit zweitem Faktor, Hochladen und jeder Befehl, der nach dem Passwort fragt.",
+      "created_title": "Der Zugang {access}",
+      "once": "Nur jetzt angezeigt, nie wieder, auch nicht Administratoren. Bewahren Sie es sicher auf, etwa in einem Passwortmanager.",
+      "token": "Token",
+      "client_id": "Client-ID",
+      "secret": "Client-Geheimnis",
+      "token_address": "Token-Adresse",
+      "client_help": "Dort holt sich der Dienst mit Client Credentials seine Tokens, mit Client-ID und Geheimnis.",
+      "saved": "Ich habe es sicher aufbewahrt.",
+      "copy": "Kopieren",
+      "copied": "Kopiert.",
+      "selected": "Markiert: mit der Tastatur kopieren; der Browser kopiert nur über HTTPS.",
+      "kind_connection": "MCP-Verbindung"
+    },
+    "connections": {
+      "title": "Verbindungen",
+      "about": "Die Dienste, die dieses Programm aufruft, so wie es gebaut wurde, und die Webhooks, die anderen Diensten melden, wenn etwas geschah. Jeder Aufruf geht nur an den Host seiner Adresse und nie in den Container selbst; eine Adresse ohne TLS geht, aber ihr Geheimnis läuft lesbar durchs Netz.",
+      "failed": "Die Verbindungen ließen sich nicht lesen.",
+      "services": "Dienste",
+      "service": "Dienst",
+      "address": "Adresse",
+      "sign_in": "Anmeldung",
+      "state_title": "Zustand",
+      "state": {
+        "not_set_up": "nicht eingerichtet",
+        "secret_missing": "Geheimnis fehlt",
+        "without_tls": "ohne TLS",
+        "ready": "bereit"
+      },
+      "answers": "antwortet in {ms} ms",
+      "no_answer": "antwortet nicht",
+      "edit": "Einrichten",
+      "set_secret": "Geheimnis",
+      "check": "Prüfen",
+      "forget": "Vergessen",
+      "forget_title": "Verbindung vergessen",
+      "forget_question": "Adresse und Geheimnis von {connection} vergessen? Das Programm braucht den Dienst weiter.",
+      "edit_title": "{connection} einrichten",
+      "edit_question": "Festlegen, wo {connection} ist und wie sich ein Aufruf anmeldet?",
+      "secret_title": "Geheimnis von {connection}",
+      "secret_question": "Das Geheimnis von {connection} setzen?",
+      "secret_label": "Geheimnis",
+      "secret_help": "Das Token, der Schlüssel oder Benutzer:Passwort. Es wird verschlüsselt gespeichert und nie wieder angezeigt; das Docker-Secret connection_<name> hat Vorrang.",
+      "url": "Adresse",
+      "url_help": "Die Basis-Adresse, zum Beispiel http://192.168.1.20:8123/api/; ohne Benutzer, Passwort oder Query.",
+      "plain_warning": "Ohne TLS: Aufrufe und ihr Geheimnis laufen lesbar durchs Netz. Nehmen Sie https://, wo der Dienst es anbietet.",
+      "header": "Header",
+      "header_help": "Der Header, der den Schlüssel trägt, zum Beispiel X-Api-Key.",
+      "timeout": "Zeitlimit in Sekunden",
+      "timeout_help": "Wie lange ein Aufruf auf seine Antwort warten darf, 1 bis 120.",
+      "save": "Speichern",
+      "webhooks": "Webhooks",
+      "webhooks_about": "Ein Webhook schickt gewählte Ereignisse an einen anderen Dienst, signiert nach Standard Webhooks. Er sendet nur; er öffnet keine Tür ins Programm.",
+      "new_webhook": "Neuer Webhook",
+      "new_webhook_question": "Den Webhook {webhook} anlegen? Sein Geheimnis wird einmal angezeigt.",
+      "webhook_name": "Name",
+      "events": "Ereignisse",
+      "deliveries": "Zustellungen",
+      "failed_count": "{count} gescheitert",
+      "waiting_count": "{count} wartend",
+      "create": "Anlegen",
+      "test": "Testen",
+      "delete": "Löschen",
+      "delete_title": "Webhook löschen",
+      "delete_question": "Den Webhook {webhook} mit seinen Zustellungen löschen?",
+      "secret_once_title": "Geheimnis von {webhook}",
+      "kept": "Ich habe das Geheimnis dem Empfänger gegeben oder sicher aufbewahrt."
     },
     "workbench": {
       "title": "Werkbank",
@@ -1913,6 +2272,14 @@
           "title": "API-Referenz",
           "rule": "Swagger UI nur auf der Verwaltungsseite API, für Administratoren; Try it out nur im Entwicklungsmodus."
         },
+        "accesses": {
+          "title": "Zugänge",
+          "rule": "Die Liste, das Formular eines neuen Zugangs mit dem, was von außen gesperrt bleibt, und was der Dialog einmal zeigt: jeden Wert zum Kopieren, schließbar erst nach dem Haken, dass er aufbewahrt ist."
+        },
+        "connections": {
+          "title": "Verbindungen",
+          "rule": "Die Dienste, die das Programm aufruft, jeder mit dem Stand seiner Einrichtung und ob er auf die Prüfung geantwortet hat, und die Webhooks mit dem Verlauf ihrer Zustellungen. Ein Geheimnis wird nie gezeigt; eine Adresse ohne TLS trägt eine Warnung."
+        },
         "transfer": {
           "title": "Hoch- und Herunterladen",
           "rule": "Jeder Upload und Download einer Seite läuft über UploadZone und DownloadButton, zu einem Zweck, den das Modul auf dem Server anmeldet: große Dateien in Stücken, die nach einer Störung weitergehen, Downloads als Links, die ebenfalls weitergehen."
@@ -2124,7 +2491,8 @@
     }
   },
   "secret": {
-    "password": "Passwort"
+    "password": "Passwort",
+    "secret": "Geheimnis"
   },
   "accounts": {
     "none": "Es gibt keine Benutzer.",
@@ -2170,6 +2538,81 @@
     "would_renamed": "Die Rolle hieße dann {role}.",
     "deleted": "Die Rolle {role} wurde gelöscht.",
     "would_deleted": "Die Rolle {role} würde gelöscht."
+  },
+  "accesses": {
+    "none": "Es gibt keine Zugänge.",
+    "token": "Token",
+    "client": "Client",
+    "role": "Rolle {role}",
+    "created_at": "angelegt {time}",
+    "used": "zuletzt benutzt {time}",
+    "unused": "nie benutzt",
+    "expires": "läuft ab {time}",
+    "never": "läuft nie ab",
+    "expired": "abgelaufen {time}",
+    "roles": "Rollen für einen neuen Zugang: {roles}",
+    "no_roles": "Ihre Rolle erlaubt keine Rolle für einen neuen Zugang.",
+    "created": "Der Zugang {access} von {user} wurde angelegt.",
+    "would_created": "Der Zugang {access} von {user} würde angelegt.",
+    "deleted": "Der Zugang {access} von {user} wurde widerrufen.",
+    "would_deleted": "Der Zugang {access} von {user} würde widerrufen.",
+    "once": "Nur jetzt angezeigt, nie wieder; bewahren Sie es sicher auf:",
+    "token_line": "Token: {token}",
+    "client_line": "Client-ID: {client_id}",
+    "secret_line": "Client-Geheimnis: {secret}",
+    "token_url": "Der Client holt seine Tokens mit Client Credentials von /o/token/.",
+    "connection": "MCP-Verbindung",
+    "origin": "von {origin}"
+  },
+  "connections": {
+    "none": "Das Programm ruft keine Dienste außerhalb auf.",
+    "not_set_up": "nicht eingerichtet",
+    "offered": "Anmeldearten: {ways}",
+    "not_ready": "Nicht gefragt: Die Verbindung ist nicht eingerichtet, oder ihr fehlt das Geheimnis.",
+    "reachable": "Antwortet: HTTP {status} in {ms} ms.",
+    "unreachable": "Antwortet nicht wie erwartet: HTTP {status}. {reason}",
+    "without_tls": "ohne TLS: Aufrufe und ihr Geheimnis laufen lesbar durchs Netz",
+    "changed": "Die Verbindung {connection} wurde gesetzt.",
+    "would_changed": "Die Verbindung {connection} würde gesetzt.",
+    "secret_set": "Das Geheimnis von {connection} wurde gesetzt.",
+    "would_secret_set": "Das Geheimnis von {connection} würde gesetzt.",
+    "deleted": "Die Verbindung {connection} wurde vergessen; das Programm braucht sie weiter.",
+    "would_deleted": "Die Verbindung {connection} würde vergessen.",
+    "auth": {
+      "none": "keine Anmeldung",
+      "bearer": "Bearer-Token",
+      "header": "eigener Header",
+      "basic": "Benutzer und Passwort"
+    },
+    "secret": {
+      "docker": "Geheimnis aus Docker",
+      "stored": "Geheimnis in der App gesetzt",
+      "missing": "Geheimnis fehlt",
+      "none": "kein Geheimnis nötig"
+    }
+  },
+  "webhooks": {
+    "none": "Es gibt keine Webhooks.",
+    "offered": "Ereignisse, die ein Webhook bekommen darf: {events}",
+    "no_deliveries": "Noch keine Zustellungen.",
+    "counts": "{waiting} wartend, {failed} gescheitert",
+    "last": "zuletzt zugestellt {time}",
+    "attempts": "{attempts} Versuche",
+    "next": "nächster Versuch {time}",
+    "state": {
+      "waiting": "wartet",
+      "delivered": "zugestellt",
+      "failed": "gescheitert"
+    },
+    "created": "Der Webhook {webhook} wurde angelegt.",
+    "would_created": "Der Webhook {webhook} würde angelegt.",
+    "deleted": "Der Webhook {webhook} wurde gelöscht.",
+    "would_deleted": "Der Webhook {webhook} würde gelöscht.",
+    "tested": "Ein Testereignis wurde an {webhook} gesendet.",
+    "would_tested": "Ein Testereignis würde an {webhook} gesendet.",
+    "once": "Sein Geheimnis, nur jetzt angezeigt, nie wieder; geben Sie es dem Empfänger:",
+    "verify": "Der Empfänger prüft damit webhook-signature nach Standard Webhooks.",
+    "delivery": "Zustellung {delivery}; type webhook zeigt, ob sie ankam."
   },
   "schedules": {
     "none": "Es gibt keine Zeitpläne.",
@@ -2218,6 +2661,7 @@
     "jobs": "{count} Job(s)",
     "audit": "{count} Einträge",
     "metrics": "{count} Reihen",
+    "events": "{count} Ereignis(se)",
     "backups": "{count} Sicherung(en) · {size}",
     "files": "{count} Datei(en) · {size}",
     "folders": "{count} Ordner",
@@ -2226,5 +2670,13 @@
     "users": "{count} Benutzer",
     "schedules": "{count} Zeitplan/Zeitpläne",
     "roles": "{count} Rolle(n)"
+  },
+  "mcp": {
+    "queued": "Job {job} steht in der Warteschlange. Fragen Sie in etwa {seconds} Sekunden mit type_job {job} nach; nach seinem Ende zeigt es das Ergebnis.",
+    "job_running": "Der Job ist noch nicht zu Ende; fragen Sie in etwa {seconds} Sekunden erneut.",
+    "preview": "Noch ist nichts geändert: so sähe es aus. Zeigen Sie es dem Benutzer und rufen Sie das Werkzeug mit yes: true erneut auf, um es auszuführen.",
+    "export_too_large": "Die Datei {file} hat {size} Bytes, mehr als die {maximum}, die eine Antwort mitnimmt. Grenzen Sie den Export mit seinen Optionen ein oder lesen Sie die Liste seitenweise mit ihrem dir-Werkzeug; die Datei wartet einige Minuten auf die Weboberfläche oder die CLI.",
+    "export_gone": "Die Datei {file} wurde schon übergeben oder ist gelöscht; exportieren Sie erneut.",
+    "error_details": "Fehler-ID {error_id}: type_error {error_id} zeigt die Einzelheiten (Profil operate)."
   }
 }

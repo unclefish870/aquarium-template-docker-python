@@ -1,4 +1,4 @@
-// The three islands outside the app (UI-03): sign-in, setup and signed out show their forms, send them to the API and
+// The islands outside the app (UI-03): sign-in, setup and signed out show their forms, send them to the API and
 // show its answer in place; the start values come from Django's page.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";

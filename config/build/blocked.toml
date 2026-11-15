@@ -65,6 +65,11 @@ instead = "Django under Granian (UI-02)"
 python = ["waitress", "gunicorn", "uvicorn", "flask", "fastapi"]
 
 [[blocked]]
+reason = "HTTP client twice"
+instead = "httpx2 through app.platform.outgoing, the one way of calls to other services (UI-20, block external-connections)"
+python = ["requests", "httpx", "aiohttp", "urllib3", "pycurl", "treq"]
+
+[[blocked]]
 reason = "security or architecture"
 instead = "one process group without a second server, Django's own CSP and sign-in, explicit imports, the server as the place for program data (UI-02, SEC-08, SEC-09, UI-09, DAT-01)"
 python = [

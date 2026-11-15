@@ -17,12 +17,13 @@ class ShowAudit:
     def __init__(self, trail: AuditTrail) -> None:
         self._trail = trail
 
-    def __call__(
+    def __call__(  # noqa: PLR0913 - one per filter
         self,
         *,
         command: str | None = None,
         user: str | None = None,
         via: str | None = None,
+        access: str | None = None,
         limit: int | None = None,
         after: str | None = None,
     ) -> AuditList:
@@ -32,6 +33,7 @@ class ShowAudit:
             command: Only this command, by its key or its words, for example `del user`.
             user: Only this account's.
             via: Only those that came this way, a choice of the catalog.
+            access: Only those that came through the access of this name (UI-18).
             limit: At most this many.
             after: The cursor of the page before.
 
@@ -45,6 +47,7 @@ class ShowAudit:
             command=None if command is None else "_".join(command.split()),
             actor=user,
             way=cast("AuditWay | None", via),
+            access=access,
         )
         page, following = cut(entries, limit, lambda entry: (entry.id,))
         return AuditList(page, following)

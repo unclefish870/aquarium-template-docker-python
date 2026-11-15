@@ -3,6 +3,8 @@
 // and the own roles, each with what it grants. An own role is made empty or like another role, gets its commands in
 // a table with a box per command, is renamed or deleted once no account has it; the management of accounts and roles
 // is never among its commands. Each change asks for the own password first (`reauthenticate`), the dialog does that.
+// An own role with commands of the level `admin` may be an access's role: its table then says what stays closed from
+// outside all the same (block external-access).
 import { KeyRound } from "@lucide/vue";
 import { useQuery, useQueryCache } from "@pinia/colada";
 import { BAlert, BButton, BFormCheckbox, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
@@ -25,6 +27,7 @@ import EmptyState from "../../components/EmptyState.vue";
 import SkeletonLines from "../../components/SkeletonLines.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import { vScrollable } from "../../components/scrolling";
+import OutsideNotice from "../../outside/OutsideNotice.vue"; // aquarium:block external-access
 import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem, runConfirmed, useFeedback } from "../feedback";
@@ -127,6 +130,16 @@ function grants(info: CommandInfo): boolean {
   }
   return chosen.value.has(keyOf(info));
 }
+
+// aquarium:begin block external-access
+/** Whether the own role being edited would grant a command of the level `admin`. */
+const adminLevel = computed(
+  () =>
+    editing.value?.kind === "rights" &&
+    !editing.value.role.fixed &&
+    grantable.some((info) => info.level === "admin" && chosen.value.has(keyOf(info))),
+);
+// aquarium:end block external-access
 
 const create = () =>
   act(async () => {
@@ -312,6 +325,9 @@ const remove = (role: Role) =>
       <p class="text-secondary">
         {{ editing.role.fixed ? t("vue.roles.fixed_rights") : t("vue.roles.own_rights") }}
       </p>
+      <!-- aquarium:begin block external-access -->
+      <OutsideNotice v-if="adminLevel" strong class="mb-3" />
+      <!-- aquarium:end block external-access -->
       <div v-scrollable class="table-responsive">
         <table class="table table-sm table-vcenter mb-0">
           <caption class="visually-hidden">

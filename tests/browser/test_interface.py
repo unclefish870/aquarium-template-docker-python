@@ -408,7 +408,20 @@ _TEXTS = """(disabled) => {
   const off = ":disabled, [aria-disabled=true]";
   const texts = [];
   const seen = new Set();
+  // A text a scrolling or clipping box hides now is not drawn where it lies: those pixels are
+  // another's.
+  const clipped = (element, box) => {
+    for (let e = element.parentElement; e && e !== document.body; e = e.parentElement) {
+      const flow = getComputedStyle(e);
+      if (flow.overflowX === "visible" && flow.overflowY === "visible") continue;
+      const edge = e.getBoundingClientRect();
+      if (box.left < edge.left - 1 || box.right > edge.right + 1
+        || box.top < edge.top - 1 || box.bottom > edge.bottom + 1) return true;
+    }
+    return false;
+  };
   const add = (element, text, box) => {
+    if (clipped(element, box)) return;
     const style = getComputedStyle(element);
     let opacity = 1;
     for (let e = element; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
@@ -509,7 +522,7 @@ def _steady_texts_and_shot(
     "shown",
     [
         ("/app/styleguide", "#tokens tbody tr"),
-        ("/app/admin/api", ".swagger-ui .opblock"),  # aquarium:block api-docs
+        ("/app/admin/api", ".swagger-ui .opblock"),  # aquarium:block external-access
     ],
 )
 def test_every_text_of_the_workbench_keeps_its_contrast_as_drawn(
@@ -625,6 +638,24 @@ def test_the_keyboard_goes_through_every_section_of_the_workbench_with_a_visible
     assert [section for section in controls if section not in reached] == []
     assert [(stop["section"], stop["what"]) for stop in stops if not stop["shown"]] == []
     assert [stop["what"] for stop in stops if not stop["named"]] == []
+
+
+def test_the_code_editor_shows_its_focus_ring_the_moment_it_takes_the_focus(page: Page) -> None:
+    """UI-14: the ring follows the browser's focus at once, not CodeMirror's class `cm-focused`,
+    which comes in a timer after it and came too late on a busy machine."""
+    page.goto("/app/styleguide")
+    expect(page.locator("#tokens tbody tr").first).to_be_visible()
+    page.locator("#diff .code-editor").first.scroll_into_view_if_needed()
+    expect(page.locator("#diff .cm-content").first).to_be_visible()
+    focused = page.evaluate(
+        """() => {
+          const content = document.querySelector('#diff .cm-content');
+          content.focus();
+          const field = content.closest('.code-editor');
+          return [document.activeElement === content, getComputedStyle(field).outlineStyle];
+        }"""
+    )
+    assert focused == [True, "solid"]
 
 
 # aquarium:begin block sortable
@@ -1053,7 +1084,7 @@ def test_through_the_dev_server_the_app_runs_from_its_sources_with_hot_reload(
     next(pages, None)
 
 
-# aquarium:begin block api-docs
+# aquarium:begin block external-access
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_the_api_reference_renders_under_the_csp_on_the_tokens(
     browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"]
@@ -1079,7 +1110,68 @@ def test_the_api_reference_renders_under_the_csp_on_the_tokens(
     next(pages, None)  # closes the browser and checks the console
 
 
-# aquarium:end block api-docs
+# The boxes of the texts an element shows, whole, in its visible part, as _TEXTS measures them.
+_SHOWN = """(root) => {
+  const view = root.getBoundingClientRect();
+  const boxes = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(walker.currentNode);
+    const box = range.getBoundingClientRect();
+    if (box.top >= view.top && box.bottom <= view.bottom) {
+      boxes.push([box.left + scrollX, box.top + scrollY, box.width, box.height].map(Math.round));
+    }
+  }
+  return boxes;
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_authorize_names_the_ways_in_from_outside_and_keeps_its_contrast(
+    browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"]
+) -> None:
+    """UI-18, UI-14: the dialog "Authorize" names the bearer token and OAuth 2 with its token
+    address, and every text in it keeps its contrast as drawn, in both schemes."""
+    pages = watched(
+        browser, server, storage_state=signed_in, color_scheme=scheme, reduced_motion="reduce"
+    )
+    page = next(pages)
+    page.goto("/app/admin/api")
+    reference = page.locator(".api-reference")
+    expect(reference.locator(".opblock").first).to_be_visible(timeout=15_000)
+    reference.locator(".scheme-container .btn.authorize").click()
+    dialog = reference.locator(".dialog-ux .modal-ux")
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("bearer (http, Bearer)")
+    expect(dialog).to_contain_text("oauth2 (OAuth2, clientCredentials)")
+    expect(dialog).to_contain_text("/o/token/")
+    expect(dialog).not_to_contain_text("authorizationCode")  # MCP's, never the API's
+    page.wait_for_load_state("networkidle")
+    page.evaluate("document.fonts.ready.then(() => true)")
+    # The dialog stays in the middle of the window and scrolls its content: measured in the window,
+    # one view of the content at a time. Only its own texts count, as the page behind it lies under
+    # Swagger UI's dark backdrop.
+    content = dialog.locator(".modal-ux-content")
+    page.evaluate("window.scrollTo(0, 0)")
+    measured, too_faint = 0, []
+    while True:
+        texts = page.evaluate(_TEXTS, False)
+        shot = page.screenshot(animations="disabled")
+        shown = [*dialog.locator(".modal-ux-header").evaluate(_SHOWN), *content.evaluate(_SHOWN)]
+        inside = [text for text in texts if [round(v) for v in text["box"]] in shown]
+        measured += len(inside)
+        too_faint += page.evaluate(_TOO_FAINT, [base64.b64encode(shot).decode("ascii"), inside])
+        if content.evaluate("e => e.scrollTop + e.clientHeight >= e.scrollHeight - 1"):
+            break
+        content.evaluate("e => { e.scrollTop += e.clientHeight / 2; }")
+    page.keyboard.press("Escape")
+    next(pages, None)
+    assert measured > 20
+    assert too_faint == []
+
+
+# aquarium:end block external-access
 
 
 def test_the_theme_follows_the_account_across_pages_and_reloads(page: Page) -> None:

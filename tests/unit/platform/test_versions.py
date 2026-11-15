@@ -1,5 +1,7 @@
 """The versions of what a process keeps in memory, and its own cache (DAT-18)."""
 
+import functools
+import warnings
 from pathlib import Path
 
 import pytest
@@ -46,6 +48,16 @@ def test_a_value_is_built_once_per_version() -> None:
     versions.raise_version(versions.SETTINGS)
     assert versions.cached(versions.SETTINGS, "value", build) == 3
     assert versions.cached(versions.ACCOUNTS, "value", build) == 2  # its kind did not change
+
+
+def test_a_key_of_any_name_is_kept_without_a_warning() -> None:
+    names = ["role:" + "ä \x00" * 200, "role:a"]  # a name a user chose: control characters, long
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # Django warns of keys memcached could not take
+        assert [
+            versions.cached(versions.ACCOUNTS, n, functools.partial(str, n)) for n in names
+        ] == names
+        assert [versions.cached(versions.ACCOUNTS, n, lambda: "built") for n in names] == names
 
 
 def test_inside_a_transaction_nothing_is_cached() -> None:

@@ -108,6 +108,11 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "web.max_request_bytes",
         "web.backup_key",
         "web.two_factor_admins",  # aquarium:block two-factor
+        # aquarium:begin block external-access
+        "mcp.schedule_changes",
+        "mcp.client_ids",
+        "mcp.open_registration",
+        # aquarium:end block external-access
     }
 
 

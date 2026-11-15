@@ -36,7 +36,9 @@ $removed-words-bg: color-mix(in srgb, var(--color-error) 20%, transparent);
     }
   }
 
-  &:has(.cm-focused) {
+  // The browser's own focus, at once: CodeMirror sets .cm-focused only in a timer after the focus, and a slow machine
+  // showed the ring too late (UI-14).
+  &:focus-within {
     outline: var(--outline) solid var(--color-focus);
     outline-offset: var(--line);
   }

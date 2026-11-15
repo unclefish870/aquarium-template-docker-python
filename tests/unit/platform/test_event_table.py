@@ -1,6 +1,7 @@
 """The event table, the audit log and the mirror of catalog and texts (LOG-09, LOG-14, DAT-15)."""
 
 import logging
+import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -12,11 +13,13 @@ from app.kernel.events import Event
 from app.platform.audit import AuditLog, Way
 from app.platform.database import Database
 from app.platform.event_table import (
+    TRACEBACK_MAX,
     EventSink,
     EventTable,
     EventTableHandler,
     EventWriter,
     StoredEvent,
+    shortened,
 )
 from app.platform.log import MASK, ErrorIdFilter, SecretFilter
 from app.platform.secrets import SecretRegistry
@@ -250,3 +253,86 @@ def test_the_writer_of_serve_stores_entries_as_the_orm_reads_them(database: Data
     assert (first.at, first.fields) == (third.at, third.fields) == (at, {"a": "/x", "b": 1})
     assert (second.at, second.error_id) == (whole, "E-1")
     assert EventTable().prune(at) == 1  # the whole second is older; the same moment is not
+
+
+def test_the_writer_of_serve_keeps_a_traceback_as_the_orm_does(database: Database) -> None:
+    """LOG-05: an error `serve` records shows its traceback like one of any other process."""
+    EventWriter(database).add([StoredEvent(0, NOW, "error", "x", "E-1", {"a": 1}, "Trace\nX")])
+    EventTable().add([StoredEvent(0, NOW, "error", "x", "E-2", {"a": 1}, "Trace\nX")])
+    first, second = EventTable().after(0, 10)
+    assert (first.fields, first.traceback) == (second.fields, second.traceback)
+    assert (first.fields, first.traceback) == ({"a": 1}, "Trace\nX")
+
+
+def _failed(message: str) -> logging.LogRecord:
+    try:
+        raise OSError(message)
+    except OSError:
+        record = _record(Event.COMMAND_FAILED, logging.ERROR, detail=message)
+        record.exc_info = sys.exc_info()
+    return record
+
+
+@pytest.mark.usefixtures("database")
+def test_an_error_keeps_its_masked_traceback_apart_from_its_fields() -> None:
+    """LOG-05, LOG-11: the traceback of `type error`, never with a secret, never in the fields."""
+    table = EventTable()
+    registry = SecretRegistry()
+    registry.add("hunter2")
+    handler = EventTableHandler(table)
+    handler.addFilter(ErrorIdFilter())
+    handler.addFilter(SecretFilter(registry))
+    handler.handle(_failed("disk of hunter2 full"))
+    handler.handle(_record(Event.COMMAND_FAILED, logging.ERROR, traceback="not a field"))
+    handler.handle(_record(Event.SETTINGS_KEY_IGNORED, logging.WARNING, key="x"))
+    handler.close()
+    failed, without, plain = table.after(0, 10)
+    assert failed.fields == {"detail": f"disk of {MASK} full", "exc_type": "OSError"}
+    assert failed.traceback is not None
+    assert failed.traceback.endswith(f"OSError: disk of {MASK} full")
+    assert "hunter2" not in failed.traceback
+    assert (without.fields, without.traceback) == ({}, None)
+    assert plain.traceback is None
+
+
+def test_a_masked_text_a_library_formatted_first_is_masked_again() -> None:
+    registry = SecretRegistry()
+    registry.add("hunter2")
+    record = _failed("hunter2")
+    record.exc_text = "Traceback\nOSError: hunter2"  # formatted by a handler without the filter
+    SecretFilter(registry).filter(record)
+    assert record.exc_text == f"Traceback\nOSError: {MASK}"
+
+
+def test_a_long_traceback_loses_its_start_and_keeps_its_end() -> None:
+    long = "x" * (TRACEBACK_MAX * 2) + "OSError: the end"
+    kept = shortened(long)
+    assert len(kept) == TRACEBACK_MAX
+    assert kept.startswith(f"[{len(long) - TRACEBACK_MAX} characters left out]\n")
+    assert kept.endswith("OSError: the end")
+    assert shortened("short") == "short"
+
+
+@pytest.mark.usefixtures("database")
+def test_page_filters_newest_first_and_error_finds_any_case() -> None:
+    table = EventTable()
+    table.add(
+        [
+            StoredEvent(0, NOW - timedelta(hours=3), "info", "job_started", None, {}),
+            StoredEvent(0, NOW - timedelta(hours=2), "warning", "x", None, {}),
+            StoredEvent(0, NOW - timedelta(hours=1), "error", "y", "E-00AB", {}, "T"),
+            StoredEvent(0, NOW, "error", "y", "E-00CD", {}),
+        ]
+    )
+    ids = [e.id for e in table.page(limit=None)]
+    assert ids == sorted(ids, reverse=True)
+    assert [e.event for e in table.page(limit=None, levels=("warning", "error"))] == ["y", "y", "x"]
+    assert [e.error_id for e in table.page(limit=1, event="y")] == ["E-00CD"]
+    assert [e.error_id for e in table.page(limit=None, error_id="e-00ab")] == ["E-00AB"]
+    window = table.page(limit=None, since=NOW - timedelta(hours=2), until=NOW)
+    assert [e.event for e in window] == ["y", "x"]
+    assert [e.event for e in table.page(limit=None, before=ids[1])] == ["x", "job_started"]
+    found = table.error("e-00ab")
+    assert found is not None
+    assert (found.error_id, found.traceback) == ("E-00AB", "T")
+    assert table.error("E-FFFF") is None

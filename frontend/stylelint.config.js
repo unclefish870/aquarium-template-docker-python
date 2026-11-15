@@ -19,11 +19,11 @@ export default {
   },
   overrides: [
     {
-      // The class names of CodeMirror, splitpanes and Swagger UI are theirs; the template's own are kebab-case.
+      // The class names of CodeMirror and of the packages of blocks are theirs; the template's own are kebab-case.
       files: [
         "src/styles/_editor.scss",
         "src/panes/panes.scss", // aquarium:block panes
-        "src/api-docs/swagger.scss", // aquarium:block api-docs
+        "src/api-docs/swagger.scss", // aquarium:block external-access
       ],
       rules: { "selector-class-pattern": null },
     },

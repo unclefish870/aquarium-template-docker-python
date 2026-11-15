@@ -21,8 +21,10 @@ dependencies = [
     "cryptography==50.0.2",
     "defusedxml==0.7.1",
     "django==6.1.2",
+    "django-oauth-toolkit==3.4.1",
     "fsspec==2026.9.0",
     "granian==2.8.5",
+    "httpx2==2.14.0",
     "mcp==2.3.0",
     "pathvalidate==3.3.1",
     "prompt-toolkit==3.0.53",
@@ -66,6 +68,7 @@ dev = [
     "pytest-timeout==2.4.0",
     "pytest-xdist==3.8.0",
     "ruff==0.17.1",
+    "schemathesis==4.33.1",
     "skills-ref==0.1.1",
     "typos==1.51.1",
     "vulture==2.16",
@@ -89,6 +92,10 @@ exclude-newer = "5 days"
 no-build = true
 python-preference = "only-system"
 python-downloads = "never"
+# aquarium:begin block external-access
+# The MCP SDK requires Uvicorn, which the program never runs: Granian serves the SDK's ASGI app (MCP-05, STK-07).
+override-dependencies = ["uvicorn; sys_platform == 'never'"]
+# aquarium:end block external-access
 
 # The languages of the documents (DOC-06): ["en"], ["en", "de"] or ["de"]; the structural test checks every document.
 [tool.app.docs]
@@ -159,6 +166,13 @@ mypy_path = "src:scripts:tests"
 files = ["src", "scripts", "tests"]
 warn_unreachable = true
 
+# aquarium:begin block external-access
+# django-oauth-toolkit brings no types (UI-18): what the program takes of it counts as Any.
+[[tool.mypy.overrides]]
+module = ["oauth2_provider", "oauth2_provider.*"]
+ignore_missing_imports = true
+# aquarium:end block external-access
+
 # Declared and used packages agree (deptry, QUA-14): what `src/` and `scripts/` import is a dependency, and every
 # dependency is imported. An exception names its reason here.
 [tool.deptry]
@@ -166,10 +180,14 @@ known_first_party = ["app"]
 
 [tool.deptry.per_rule_ignores]
 # Used without an import: Granian is started as a program (UI-02), SQLAlchemy loads psycopg by the name in the
-# database address (DAT-13), `zoneinfo` reads tzdata, and the MCP SDK waits for the MCP server (UI-01).
-DEP002 = ["granian", "mcp", "psycopg", "tzdata"]
+# database address (DAT-13), and `zoneinfo` reads tzdata.
+DEP002 = ["granian", "psycopg", "tzdata"]
 # Scripts of the dev container: the app icons are drawn with the browser, the toolchain update reads certifi's version.
 DEP004 = ["certifi", "playwright"]
+# aquarium:begin block external-access
+# Comes with Django: the MCP tools reach the synchronous use cases through its `sync_to_async` (MCP-05).
+DEP003 = ["asgiref"]
+# aquarium:end block external-access
 
 # Unused code (vulture, QUA-14) in `src/` and `scripts/`; the tests do not count as a use. Code that is used without
 # being named in the code is listed here with the reason, never a name that only waits for a use (PRI-11).
@@ -183,12 +201,21 @@ ignore_names = [
     "AccessMiddleware", "CachedAccountBackend", "DatabaseRouter", "GuardMiddleware", "SharedCache",
     "allow_relation", "db_for_read", "db_for_write", "process_exception", "process_view", "csrf_failure",
     "handler400", "handler403", "handler404", "handler500", "page_values", "urlpatterns",
-    "has_key", "touch", "cache_key_prefix", "session_data", "transaction_mode", "_csp_config",
+    "has_key", "touch", "validate_key", "cache_key_prefix", "session_data", "transaction_mode", "_csp_config",
     "supports_async_task", "supports_defer", "supports_get_result", "supports_priority",
     # Django models: the classes are found through the app registry, the options of `Meta` by name
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
     "CommandRight", "default_permissions", "managed", "is_superuser",
     "TwoFactor",  # aquarium:block two-factor
+    # aquarium:begin block external-access
+    # the bearer door and django-oauth-toolkit's validator, named in the settings; the methods it calls, and the
+    # attributes Django's authentication and CSRF check read
+    "BearerMiddleware", "Validator", "validate_scopes", "get_default_scopes", "_cached_user",
+    "_dont_enforce_csrf_checks",
+    # the toolkit's permission classes of client registration, named in the settings, its check, and the form class of
+    # the consent page
+    "OpenRegistration", "AllowedClientIds", "has_permission", "form_class", "render_to_response",
+    # aquarium:end block external-access
     # logging, from the log configuration; the handler of Python's HTTP server; the thread pool's hook
     "LeaveOutRespawnWarning", "LogfmtFormatter", "SharedFileHandler", "log_message", "prepare_context",
     # prompt_toolkit calls the completer and the lexer
@@ -353,6 +380,7 @@ modules = [
     "app.modules.transfer",
     "app.modules.protection",
     "app.modules.example",  # aquarium:block example
+    "app.modules.connections",  # aquarium:block external-connections
 ]
 
 # Mutation testing (QUA-11): domain and application layers of every module, and the kernel. scripts/gates full runs

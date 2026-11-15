@@ -39,6 +39,7 @@ class AuditEntry:
         exit_code: The command's exit code.
         error: The message key of a failed command.
         changes: The values it changed, before and after, as far as its result names them.
+        access: The access from outside the call came through, beside its user (UI-18).
     """
 
     id: int
@@ -50,6 +51,7 @@ class AuditEntry:
     exit_code: int
     error: str | None
     changes: tuple[Change, ...] = ()
+    access: str | None = None
 
 
 class AuditLog:
@@ -72,6 +74,7 @@ class AuditLog:
         exit_code: int,
         error: str | None = None,
         changes: Sequence[Change] = (),
+        access: str | None = None,
     ) -> None:
         """Adds an entry for a command that just ended."""
         from django.db import transaction  # noqa: PLC0415 - Django is set up in this process
@@ -88,9 +91,10 @@ class AuditLog:
                 exit_code=exit_code,
                 error=error,
                 changes=[asdict(change) for change in changes],
+                access=access,
             )
 
-    def latest(
+    def latest(  # noqa: PLR0913 - one per filter
         self,
         limit: int,
         *,
@@ -98,6 +102,7 @@ class AuditLog:
         command: str | None = None,
         actor: str | None = None,
         way: Way | None = None,
+        access: str | None = None,
     ) -> list[AuditEntry]:
         """Returns the newest entries, newest first.
 
@@ -107,6 +112,7 @@ class AuditLog:
             command: Only this command key.
             actor: Only this account's.
             way: Only those that came this way.
+            access: Only those that came through the access of this name.
         """
         from app.platform.models import Audit  # noqa: PLC0415 - Django is set up
 
@@ -119,6 +125,8 @@ class AuditLog:
             rows = rows.filter(actor=actor)
         if way is not None:
             rows = rows.filter(way=way.value)
+        if access is not None:
+            rows = rows.filter(access=access)
         with translated():
             return [
                 AuditEntry(
@@ -131,6 +139,7 @@ class AuditLog:
                     row.exit_code,
                     row.error,
                     tuple(_change(c) for c in cast("list[dict[str, str | None]]", row.changes)),
+                    row.access,
                 )
                 for row in (rows if limit < 0 else rows[:limit])
             ]

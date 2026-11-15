@@ -4,8 +4,8 @@
 // of a type it does not know stops the build. The dev server keeps them; its CSP allows data: images (UI-10).
 import type { Plugin } from "vite";
 
-// url("data:…"), url('data:…') or url(data:…). Bootstrap's SVGs hold the other kind of quote inside, the minified
-// Swagger UI escapes the same kind (\").
+// url("data:…"), url('data:…') or url(data:…). Bootstrap's SVGs hold the other kind of quote inside, a minified
+// stylesheet may escape the same kind (\").
 const DATA_URL =
   /url\(\s*(?:"data:((?:[^"\\]|\\.)*)"|'data:((?:[^'\\]|\\.)*)'|data:([^)\s]*))\s*\)/g;
 const ESCAPE = /\\(.)/g;
@@ -47,7 +47,7 @@ export function replaceDataUrls(css: string, file: (image: DataUrl) => string): 
 
 /**
  * The name of an image of the stylesheet `stylesheet`, before Vite adds the hash: named after the stylesheet, so that
- * the images of Swagger UI's stylesheet match "swagger-*" as its own files do, wherever the build leaves those out.
+ * the images of a package's stylesheet match its name as its own files do, wherever the build leaves those out.
  */
 export function imageName(stylesheet: string, type: string): string {
   const file = stylesheet.split("/").pop() ?? "";

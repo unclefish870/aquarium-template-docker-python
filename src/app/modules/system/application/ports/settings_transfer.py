@@ -31,6 +31,10 @@ class SettingsTransfer(Protocol):
         """The keys every account changes for itself, such as its theme (`change="owner"`)."""
         ...
 
+    def for_people(self) -> frozenset[str]:
+        """The keys an AI agent never changes through MCP (`change="person"`, MCP-02)."""
+        ...
+
     def typed(self, key: str, text: str) -> object:
         """A valid value's text form as the definition reads it: a truth value, a number, a list."""
         ...

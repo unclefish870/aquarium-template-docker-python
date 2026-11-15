@@ -13,10 +13,11 @@ from pathlib import Path
 from types import NoneType, UnionType
 from typing import Any, Literal, TypeAliasType
 
+from app.kernel.json_value import JsonValue
+
 # Any (QUA-02): a JSON Schema document nests freely, and type hints are any typing construct,
 # which the functions below inspect at runtime.
 type JsonSchema = dict[str, Any]
-type JsonValue = bool | int | float | str | list[JsonValue] | dict[str, JsonValue] | None
 
 
 def json_schema(result: type) -> JsonSchema:

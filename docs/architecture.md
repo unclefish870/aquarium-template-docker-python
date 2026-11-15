@@ -168,6 +168,42 @@ against the catalog and the owner's rights, and queues it as a job like any othe
 the pieces collect on `/config`, and when the file is complete its purpose takes it, for example the backups a restore
 reads (DAT-01).
 
+## A new function
+
+A new function of the program is one entry in the catalog and one use case; the CLI, the API and the other ways get it
+from there. Step by step:
+
+1. **The use case** in its module, `src/app/modules/<module>/application/use_cases/`, with its ports and, where it
+   needs one, an adapter (Ports and adapters, above). It returns a dataclass, which is the command's `--json` result.
+2. **The catalog entry** in `src/app/catalog/commands.py`, added to `COMMANDS`: verb and object (`type job`), the
+   arguments, the result, the exit codes, the permission level (`read`, `operate`, `admin`), and what the command
+   does: `changes_data`, `deletes_data`, `confirm`, `queued` for one that runs as a job, `calls_per_minute` for an
+   expensive one.
+3. **The wiring** in `src/app/bootstrap.py`: the use case under the command's key (`"type_job": ShowJob(…)`), and its
+   text output in `src/app/entrypoints/cli/render.py` (`RENDERERS`).
+4. **The texts** in `config/frontend/i18n/en.json` and every other language: `command.<key>` with `summary`,
+   `description` and the arguments, and the messages of its errors.
+5. **The generated files:** `scripts/dev scripts/generate_docs.py` writes `docs/cli.md`, `docs/openapi.json` and the
+   browser's client `frontend/src/api/generated.ts`.
+
+Without another line of code the command then is:
+
+| Way | How it appears |
+| --- | --- |
+| CLI and shell | `aquarium type job 7`, with `--json` and `--help` |
+| `--help --json` and `/llms.txt` | in the list for scripts and AI agents (CLI-11) |
+| HTTP API | `GET /api/v1/type/job?job=7`, in the OpenAPI document; `POST` for a changing command, `202` with a job for a queued one |
+| MCP | the tool `type_job` in the profiles that reach its level (MCP-01) | <!-- aquarium:block external-access -->
+| Access from outside | callable with a token whose role grants it, unless `inside_only` | <!-- aquarium:block external-access -->
+| Schedules | `new schedule … --command "…"` when it is `schedulable` |
+| Audit and rights | a changing command is in the audit log; roles grant it by its key |
+
+What stays to build: its place in the web interface where people use it, a view or a button in `frontend/src/` that
+calls the generated client, and the tests on the levels the rules ask for (unit tests of the use case; the catalog's own
+tests run for every command anyway). `type job` shows each step: `ShowJob` in `src/app/modules/jobs/application/use_cases/show_jobs.py`,
+`TYPE_JOB` in the catalog, its line in `bootstrap.py`, `render_job` in `render_jobs.py`, and the texts
+`command.type_job`.
+
 ## The interface
 
 The web interface is one Vue app, `/app/`, built by Vite into hashed files that the image serves (UI-05, UI-10). It
@@ -199,7 +235,7 @@ all of that (SET-03), and a structural test assigns every file of the repository
 | --- | --- | --- |
 | `two-factor` | asked | sign-in with a second factor: a code from an authenticator app, with recovery codes | <!-- aquarium:block two-factor -->
 | `backup-encryption` | asked | backups are encrypted with a password, so that nobody else can read them | <!-- aquarium:block backup-encryption -->
-| `api-docs` | asked (question `external_access`) | an administration page that shows the program's HTTP API to those who connect other programs | <!-- aquarium:block api-docs -->
+| `external-access` | asked (question `external_access`) | other programs reach the program from outside: the external API with access tokens, MCP for AI agents and the API reference | <!-- aquarium:block external-access -->
 | `installable-app` | asked | the program can be installed from the browser like an app, with its own icon and window | <!-- aquarium:block installable-app -->
 | `feedback` | asked | a tone, a spoken sentence or a notification of the system when one of the user's jobs has ended | <!-- aquarium:block feedback -->
 | `external-db` | asked (question `working_data`) | the program keeps working data in an external database (PostgreSQL) | <!-- aquarium:block external-db -->

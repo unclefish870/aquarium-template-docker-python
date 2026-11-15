@@ -20,6 +20,9 @@ CORE_LABELS = frozenset(
         "platform",
         "accounts",
         "two_factor",  # aquarium:block two-factor
+        "accesses",  # aquarium:block external-access
+        "oauth2_provider",  # aquarium:block external-access
+        "connections",  # aquarium:block external-connections
         "jobs",
         "schedules",
         "system",

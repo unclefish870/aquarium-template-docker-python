@@ -30,6 +30,48 @@ export type About = {
   banner: string;
 };
 
+export type AccessList = {
+  schema_version: number;
+  accesses: {
+    name: string;
+    user: string;
+    kind: "token" | "client" | "connection";
+    role: string;
+    created: string;
+    expires: string | null;
+    last_used: string | null;
+    expired: boolean;
+    origin: string | null;
+  }[];
+  next: string | null;
+  offer: {
+    roles: {
+      name: string;
+      admin_level: boolean;
+    }[];
+    days: number;
+  };
+};
+
+export type AccessReport = {
+  schema_version: number;
+  access: {
+    name: string;
+    user: string;
+    kind: "token" | "client" | "connection";
+    role: string;
+    created: string;
+    expires: string | null;
+    last_used: string | null;
+    expired: boolean;
+    origin: string | null;
+  };
+  changed: boolean;
+  token: string | null;
+  client_id: string | null;
+  secret: string | null;
+};
+
 export type AccountList = {
   schema_version: number;
   accounts: {
@@ -81,6 +123,7 @@ export type AuditList = {
       before: string | null;
       after: string | null;
     }[];
+    access: string | null;
   }[];
   next: string | null;
 };
@@ -134,6 +177,74 @@ export type ChecksumRunList = {
   next: string | null;
 };
 
+export type ConnectionCheck = {
+  schema_version: number;
+  connection: {
+    name: string;
+    purpose: string;
+    auth_offered: ("none" | "bearer" | "header" | "basic")[];
+    set_up: boolean;
+    base_url: string | null;
+    auth: "none" | "bearer" | "header" | "basic" | null;
+    header: string | null;
+    secret: "docker" | "stored" | "missing" | "none";
+    without_tls: boolean;
+    timeout_seconds: number;
+    changed: string | null;
+  };
+  reachable: boolean | null;
+  status: number | null;
+  ms: number | null;
+  error: string | null;
+};
+
+export type ConnectionList = {
+  schema_version: number;
+  connections: {
+    name: string;
+    purpose: string;
+    auth_offered: ("none" | "bearer" | "header" | "basic")[];
+    set_up: boolean;
+    base_url: string | null;
+    auth: "none" | "bearer" | "header" | "basic" | null;
+    header: string | null;
+    secret: "docker" | "stored" | "missing" | "none";
+    without_tls: boolean;
+    timeout_seconds: number;
+    changed: string | null;
+  }[];
+  next: string | null;
+};
+
+export type ConnectionReport = {
+  schema_version: number;
+  connection: {
+    name: string;
+    purpose: string;
+    auth_offered: ("none" | "bearer" | "header" | "basic")[];
+    set_up: boolean;
+    base_url: string | null;
+    auth: "none" | "bearer" | "header" | "basic" | null;
+    header: string | null;
+    secret: "docker" | "stored" | "missing" | "none";
+    without_tls: boolean;
+    timeout_seconds: number;
+    changed: string | null;
+  };
+  changed: boolean;
+};
+
+export type ErrorDetails = {
+  schema_version: number;
+  id: number;
+  at: string;
+  level: string;
+  event: string;
+  error_id: string;
+  fields: Record<string, string | number | boolean | null>;
+  traceback: string | null;
+};
+
 export type ErrorOutput = {
   schema_version: number;
   error: {
@@ -154,12 +265,12 @@ export type EventList = {
   events: {
     id: number;
     at: string;
-    level: "debug" | "info" | "warning" | "error" | "critical";
+    level: string;
     event: string;
     error_id: string | null;
-    fields: Record<string, string | number | number | boolean | null>;
+    fields: Record<string, string | number | boolean | null>;
   }[];
-  last: number;
+  next: string | null;
 };
 
 export type ExclusionList = {
@@ -290,6 +401,7 @@ export type JobDetails = {
     dropped: number;
     removed: boolean;
   } | null;
+  result: unknown;
 };
 
 export type JobList = {
@@ -431,6 +543,19 @@ export type MetricList = {
 export type PasswordCheck = {
   schema_version: number;
   problems: string[];
+};
+
+export type PolledEvents = {
+  schema_version: number;
+  events: {
+    id: number;
+    at: string;
+    level: "debug" | "info" | "warning" | "error" | "critical";
+    event: string;
+    error_id: string | null;
+    fields: Record<string, string | number | number | boolean | null>;
+  }[];
+  last: number;
 };
 
 export type PreferencesExport = {
@@ -606,7 +731,7 @@ export type SettingsDefinition = {
       type: "bool" | "int" | "float" | "enum" | "string";
       default: string;
       scopes: ("system" | "role" | "user")[];
-      change: "admin" | "owner";
+      change: "admin" | "owner" | "person";
       label: string;
       help: string;
       widget: "switch" | "number" | "select" | "text" | "code";
@@ -825,6 +950,64 @@ export type VerifyReport = {
   own_key: boolean;
 };
 
+export type WebhookDetails = {
+  schema_version: number;
+  webhook: {
+    name: string;
+    url: string;
+    events: string[];
+    created: string;
+    without_tls: boolean;
+    waiting: number;
+    failed: number;
+    last_delivered: string | null;
+  };
+  deliveries: {
+    id: string;
+    event: string;
+    created: string;
+    attempts: number;
+    state: "waiting" | "delivered" | "failed";
+    status: number | null;
+    next_try: string | null;
+  }[];
+};
+
+export type WebhookList = {
+  schema_version: number;
+  webhooks: {
+    name: string;
+    url: string;
+    events: string[];
+    created: string;
+    without_tls: boolean;
+    waiting: number;
+    failed: number;
+    last_delivered: string | null;
+  }[];
+  next: string | null;
+  offer: {
+    events: string[];
+  };
+};
+
+export type WebhookReport = {
+  schema_version: number;
+  webhook: {
+    name: string;
+    url: string;
+    events: string[];
+    created: string;
+    without_tls: boolean;
+    waiting: number;
+    failed: number;
+    last_delivered: string | null;
+  };
+  changed: boolean;
+  secret: string | null;
+  delivery: string | null;
+};
+
 export type Workbench = {
   schema_version: number;
   tokens: {
@@ -861,6 +1044,21 @@ export const confirmationInput = z.object({
 });
 export type ConfirmationInput = z.infer<typeof confirmationInput>;
 
+export const delAccessInput = z.object({
+  name: z.string(),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type DelAccessInput = z.infer<typeof delAccessInput>;
+
+export const delConnectionInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type DelConnectionInput = z.infer<typeof delConnectionInput>;
+
 export const delExclusionInput = z.object({
   name: z.string(),
   dry_run: z.boolean().optional(),
@@ -896,10 +1094,25 @@ export const delUserInput = z.object({
 });
 export type DelUserInput = z.infer<typeof delUserInput>;
 
+export const delWebhookInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+});
+export type DelWebhookInput = z.infer<typeof delWebhookInput>;
+
+export const dirAccessInput = z.object({
+  user: z.string().optional(),
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirAccessInput = z.infer<typeof dirAccessInput>;
+
 export const dirAuditInput = z.object({
   command: z.string().optional(),
   user: z.string().optional(),
   via: z.enum(["cli", "web", "api", "mcp", "schedule"]).optional(),
+  access: z.string().optional(),
   limit: z.number().int().min(0).max(1000).optional(),
   after: z.string().optional(),
 });
@@ -917,6 +1130,23 @@ export const dirChecksumRunInput = z.object({
   after: z.string().optional(),
 });
 export type DirChecksumRunInput = z.infer<typeof dirChecksumRunInput>;
+
+export const dirConnectionInput = z.object({
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirConnectionInput = z.infer<typeof dirConnectionInput>;
+
+export const dirEventInput = z.object({
+  level: z.enum(["info", "warning", "error", "critical"]).optional(),
+  event: z.string().optional(),
+  error_id: z.string().optional(),
+  since: z.string().optional(),
+  until: z.string().optional(),
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirEventInput = z.infer<typeof dirEventInput>;
 
 export const dirExclusionInput = z.object({
   limit: z.number().int().min(0).max(1000).optional(),
@@ -969,6 +1199,29 @@ export const dirUserInput = z.object({
 });
 export type DirUserInput = z.infer<typeof dirUserInput>;
 
+export const dirWebhookInput = z.object({
+  limit: z.number().int().min(0).max(1000).optional(),
+  after: z.string().optional(),
+});
+export type DirWebhookInput = z.infer<typeof dirWebhookInput>;
+
+export const editConnectionInput = z.object({
+  name: z.string(),
+  url: z.string().optional(),
+  auth: z.enum(["none", "bearer", "header", "basic"]).optional(),
+  header: z.string().optional(),
+  timeout: z.number().int().min(0).optional(),
+  dry_run: z.boolean().optional(),
+});
+export type EditConnectionInput = z.infer<typeof editConnectionInput>;
+
+export const editConnectionSecretInput = z.object({
+  name: z.string(),
+  secret: z.string().min(1),
+  dry_run: z.boolean().optional(),
+});
+export type EditConnectionSecretInput = z.infer<typeof editConnectionSecretInput>;
+
 export const editPasswordInput = z.object({
   user: z.string().optional(),
   password: z.string().min(1),
@@ -1018,10 +1271,17 @@ export const eventsInput = z.object({
 });
 export type EventsInput = z.infer<typeof eventsInput>;
 
+export const exportAccessInput = z.object({
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportAccessInput = z.infer<typeof exportAccessInput>;
+
 export const exportAuditInput = z.object({
   command: z.string().optional(),
   user: z.string().optional(),
   via: z.enum(["cli", "web", "api", "mcp", "schedule"]).optional(),
+  access: z.string().optional(),
   dry_run: z.boolean().optional(),
 });
 export type ExportAuditInput = z.infer<typeof exportAuditInput>;
@@ -1036,6 +1296,21 @@ export const exportChecksumRunInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type ExportChecksumRunInput = z.infer<typeof exportChecksumRunInput>;
+
+export const exportConnectionInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type ExportConnectionInput = z.infer<typeof exportConnectionInput>;
+
+export const exportEventInput = z.object({
+  level: z.enum(["info", "warning", "error", "critical"]).optional(),
+  event: z.string().optional(),
+  error_id: z.string().optional(),
+  since: z.string().optional(),
+  until: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type ExportEventInput = z.infer<typeof exportEventInput>;
 
 export const exportExclusionInput = z.object({
   dry_run: z.boolean().optional(),
@@ -1094,6 +1369,11 @@ export const exportUserInput = z.object({
 });
 export type ExportUserInput = z.infer<typeof exportUserInput>;
 
+export const exportWebhookInput = z.object({
+  dry_run: z.boolean().optional(),
+});
+export type ExportWebhookInput = z.infer<typeof exportWebhookInput>;
+
 export const importPreferenceInput = z.object({
   name: z.string(),
   user: z.string().optional(),
@@ -1125,6 +1405,17 @@ export const migrateExternalInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type MigrateExternalInput = z.infer<typeof migrateExternalInput>;
+
+export const newAccessInput = z.object({
+  name: z.string(),
+  kind: z.enum(["token", "client"]).optional(),
+  role: z.string(),
+  days: z.number().int().min(0).optional(),
+  never: z.boolean().optional(),
+  user: z.string().optional(),
+  dry_run: z.boolean().optional(),
+});
+export type NewAccessInput = z.infer<typeof newAccessInput>;
 
 export const newExclusionInput = z.object({
   name: z.string(),
@@ -1163,6 +1454,14 @@ export const newUserInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type NewUserInput = z.infer<typeof newUserInput>;
+
+export const newWebhookInput = z.object({
+  name: z.string(),
+  url: z.string(),
+  events: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type NewWebhookInput = z.infer<typeof newWebhookInput>;
 
 export const renRoleInput = z.object({
   name: z.string(),
@@ -1205,6 +1504,12 @@ export const runScheduleInput = z.object({
   dry_run: z.boolean().optional(),
 });
 export type RunScheduleInput = z.infer<typeof runScheduleInput>;
+
+export const runWebhookInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type RunWebhookInput = z.infer<typeof runWebhookInput>;
 
 export const setReadInput = z.object({
   key: z.string().optional(),
@@ -1289,6 +1594,16 @@ export const stopJobInput = z.object({
 });
 export type StopJobInput = z.infer<typeof stopJobInput>;
 
+export const typeConnectionInput = z.object({
+  name: z.string(),
+});
+export type TypeConnectionInput = z.infer<typeof typeConnectionInput>;
+
+export const typeErrorInput = z.object({
+  error_id: z.string(),
+});
+export type TypeErrorInput = z.infer<typeof typeErrorInput>;
+
 export const typeFileInput = z.object({
   path: z.string(),
 });
@@ -1304,6 +1619,11 @@ export const typeRoleInput = z.object({
   name: z.string(),
 });
 export type TypeRoleInput = z.infer<typeof typeRoleInput>;
+
+export const typeWebhookInput = z.object({
+  name: z.string(),
+});
+export type TypeWebhookInput = z.infer<typeof typeWebhookInput>;
 
 export const undoJobInput = z.object({
   job: z.number().int().min(0),
@@ -1363,6 +1683,22 @@ export function confirmation(
   return api.call("POST", "/api/v1/confirmation", input, options);
 }
 
+/** revoke an access from outside (`del access`) */
+export function delAccess(
+  input: DelAccessInput,
+  options?: CallOptions,
+): Promise<AccessReport> {
+  return api.call("DELETE", "/api/v1/del/access", input, options);
+}
+
+/** forget where a service is and its secret (`del connection`) */
+export function delConnection(
+  input: DelConnectionInput,
+  options?: CallOptions,
+): Promise<ConnectionReport> {
+  return api.call("DELETE", "/api/v1/del/connection", input, options);
+}
+
 /** delete an exclusion (`del exclusion`) */
 export function delExclusion(
   input: DelExclusionInput,
@@ -1403,6 +1739,22 @@ export function delUser(
   return api.call("DELETE", "/api/v1/del/user", input, options);
 }
 
+/** delete a webhook (`del webhook`) */
+export function delWebhook(
+  input: DelWebhookInput,
+  options?: CallOptions,
+): Promise<WebhookReport> {
+  return api.call("DELETE", "/api/v1/del/webhook", input, options);
+}
+
+/** list the accesses from outside (`dir access`) */
+export function dirAccess(
+  input: DirAccessInput = {},
+  options?: CallOptions,
+): Promise<AccessList> {
+  return api.call("GET", "/api/v1/dir/access", input, options);
+}
+
 /** list the audit log (`dir audit`) */
 export function dirAudit(
   input: DirAuditInput = {},
@@ -1425,6 +1777,22 @@ export function dirChecksumRun(
   options?: CallOptions,
 ): Promise<ChecksumRunList> {
   return api.call("GET", "/api/v1/dir/checksum-run", input, options);
+}
+
+/** list the services the program calls (`dir connection`) */
+export function dirConnection(
+  input: DirConnectionInput = {},
+  options?: CallOptions,
+): Promise<ConnectionList> {
+  return api.call("GET", "/api/v1/dir/connection", input, options);
+}
+
+/** list the event table (`dir event`) */
+export function dirEvent(
+  input: DirEventInput = {},
+  options?: CallOptions,
+): Promise<EventList> {
+  return api.call("GET", "/api/v1/dir/event", input, options);
 }
 
 /** list the exclusions of run checksum (`dir exclusion`) */
@@ -1483,6 +1851,30 @@ export function dirUser(
   return api.call("GET", "/api/v1/dir/user", input, options);
 }
 
+/** list the webhooks (`dir webhook`) */
+export function dirWebhook(
+  input: DirWebhookInput = {},
+  options?: CallOptions,
+): Promise<WebhookList> {
+  return api.call("GET", "/api/v1/dir/webhook", input, options);
+}
+
+/** set where a service is and how a call signs in (`edit connection`) */
+export function editConnection(
+  input: EditConnectionInput,
+  options?: CallOptions,
+): Promise<ConnectionReport> {
+  return api.call("POST", "/api/v1/edit/connection", input, options);
+}
+
+/** set the secret of a connection (`edit connection-secret`) */
+export function editConnectionSecret(
+  input: EditConnectionSecretInput,
+  options?: CallOptions,
+): Promise<ConnectionReport> {
+  return api.call("POST", "/api/v1/edit/connection-secret", input, options);
+}
+
 /** change a password (`edit password`) */
 export function editPassword(
   input: EditPasswordInput,
@@ -1535,8 +1927,16 @@ export function errors(
 export function events(
   input: EventsInput = {},
   options?: CallOptions,
-): Promise<EventList> {
+): Promise<PolledEvents> {
   return api.call("GET", "/api/v1/events", input, options);
+}
+
+/** export the accesses as CSV (`export access`) */
+export function exportAccess(
+  input: ExportAccessInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/access", input, options);
 }
 
 /** export the audit log as CSV (`export audit`) */
@@ -1561,6 +1961,22 @@ export function exportChecksumRun(
   options?: CallOptions,
 ): Promise<ExportReport | JobQueued> {
   return api.call("POST", "/api/v1/export/checksum-run", input, options);
+}
+
+/** export the connections as CSV (`export connection`) */
+export function exportConnection(
+  input: ExportConnectionInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/connection", input, options);
+}
+
+/** export the event table as CSV (`export event`) */
+export function exportEvent(
+  input: ExportEventInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/event", input, options);
 }
 
 /** export the exclusions as CSV (`export exclusion`) */
@@ -1635,6 +2051,14 @@ export function exportUser(
   return api.call("POST", "/api/v1/export/user", input, options);
 }
 
+/** export the webhooks as CSV (`export webhook`) */
+export function exportWebhook(
+  input: ExportWebhookInput = {},
+  options?: CallOptions,
+): Promise<ExportReport | JobQueued> {
+  return api.call("POST", "/api/v1/export/webhook", input, options);
+}
+
 /** check whether the program is healthy (`health`) */
 export function health(options?: CallOptions): Promise<HealthReport> {
   return api.call("GET", "/api/v1/health", {}, options);
@@ -1682,6 +2106,14 @@ export function migrateExternal(
   return api.call("POST", "/api/v1/migrate/external", input, options);
 }
 
+/** create an access from outside (`new access`) */
+export function newAccess(
+  input: NewAccessInput,
+  options?: CallOptions,
+): Promise<AccessReport> {
+  return api.call("POST", "/api/v1/new/access", input, options);
+}
+
 /** leave files out of run checksum (`new exclusion`) */
 export function newExclusion(
   input: NewExclusionInput,
@@ -1720,6 +2152,14 @@ export function newUser(
   options?: CallOptions,
 ): Promise<AccountReport> {
   return api.call("POST", "/api/v1/new/user", input, options);
+}
+
+/** create a webhook (`new webhook`) */
+export function newWebhook(
+  input: NewWebhookInput,
+  options?: CallOptions,
+): Promise<WebhookReport> {
+  return api.call("POST", "/api/v1/new/webhook", input, options);
 }
 
 /** rename an own role (`ren role`) */
@@ -1768,6 +2208,14 @@ export function runSchedule(
   options?: CallOptions,
 ): Promise<ScheduleReport> {
   return api.call("POST", "/api/v1/run/schedule", input, options);
+}
+
+/** send a test event to a webhook (`run webhook`) */
+export function runWebhook(
+  input: RunWebhookInput,
+  options?: CallOptions,
+): Promise<WebhookReport> {
+  return api.call("POST", "/api/v1/run/webhook", input, options);
 }
 
 /** the signed-in account and the program (`session`) */
@@ -1896,6 +2344,22 @@ export function texts(options?: CallOptions): Promise<Texts> {
   return api.call("GET", "/api/v1/texts", {}, options);
 }
 
+/** show a connection and ask its service now (`type connection`) */
+export function typeConnection(
+  input: TypeConnectionInput,
+  options?: CallOptions,
+): Promise<ConnectionCheck> {
+  return api.call("GET", "/api/v1/type/connection", input, options);
+}
+
+/** show one error with its traceback (`type error`) */
+export function typeError(
+  input: TypeErrorInput,
+  options?: CallOptions,
+): Promise<ErrorDetails> {
+  return api.call("GET", "/api/v1/type/error", input, options);
+}
+
 /** show one file (`type file`) */
 export function typeFile(
   input: TypeFileInput,
@@ -1918,6 +2382,14 @@ export function typeRole(
   options?: CallOptions,
 ): Promise<RoleReport> {
   return api.call("GET", "/api/v1/type/role", input, options);
+}
+
+/** show a webhook and its newest deliveries (`type webhook`) */
+export function typeWebhook(
+  input: TypeWebhookInput,
+  options?: CallOptions,
+): Promise<WebhookDetails> {
+  return api.call("GET", "/api/v1/type/webhook", input, options);
 }
 
 /** undo the changes of a job (`undo job`) */
@@ -1965,12 +2437,18 @@ export const keys = {
   about: () => ["api", "about"] as const,
   activity: (input: ActivityInput = {}) =>
     ["api", "activity", input] as const,
+  dirAccess: (input: DirAccessInput = {}) =>
+    ["api", "dir_access", input] as const,
   dirAudit: (input: DirAuditInput = {}) =>
     ["api", "dir_audit", input] as const,
   dirBackup: (input: DirBackupInput = {}) =>
     ["api", "dir_backup", input] as const,
   dirChecksumRun: (input: DirChecksumRunInput = {}) =>
     ["api", "dir_checksum-run", input] as const,
+  dirConnection: (input: DirConnectionInput = {}) =>
+    ["api", "dir_connection", input] as const,
+  dirEvent: (input: DirEventInput = {}) =>
+    ["api", "dir_event", input] as const,
   dirExclusion: (input: DirExclusionInput = {}) =>
     ["api", "dir_exclusion", input] as const,
   dirFile: (input: DirFileInput) =>
@@ -1985,6 +2463,8 @@ export const keys = {
     ["api", "dir_schedule", input] as const,
   dirUser: (input: DirUserInput = {}) =>
     ["api", "dir_user", input] as const,
+  dirWebhook: (input: DirWebhookInput = {}) =>
+    ["api", "dir_webhook", input] as const,
   events: (input: EventsInput = {}) =>
     ["api", "events", input] as const,
   health: () => ["api", "health"] as const,
@@ -2002,12 +2482,18 @@ export const keys = {
     ["api", "setup_upload_info", input] as const,
   status: () => ["api", "status"] as const,
   texts: () => ["api", "texts"] as const,
+  typeConnection: (input: TypeConnectionInput) =>
+    ["api", "type_connection", input] as const,
+  typeError: (input: TypeErrorInput) =>
+    ["api", "type_error", input] as const,
   typeFile: (input: TypeFileInput) =>
     ["api", "type_file", input] as const,
   typeJob: (input: TypeJobInput) =>
     ["api", "type_job", input] as const,
   typeRole: (input: TypeRoleInput) =>
     ["api", "type_role", input] as const,
+  typeWebhook: (input: TypeWebhookInput) =>
+    ["api", "type_webhook", input] as const,
   uploadInfo: (input: UploadInfoInput) =>
     ["api", "upload_info", input] as const,
   workbench: () => ["api", "workbench"] as const,
@@ -2045,6 +2531,28 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: true,
+    options: [],
+  },
+  delAccess: {
+    command: "del access",
+    level: "read",
+    grant: "own",
+    confirm: true,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
+  },
+  delConnection: {
+    command: "del connection",
+    level: "admin",
+    grant: "role",
+    confirm: true,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
     options: [],
   },
   delExclusion: {
@@ -2102,6 +2610,28 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  delWebhook: {
+    command: "del webhook",
+    level: "admin",
+    grant: "role",
+    confirm: true,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
+  dirAccess: {
+    command: "dir access",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
   dirAudit: {
     command: "dir audit",
     level: "admin",
@@ -2111,7 +2641,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--command", choices: [] }, { name: "--user", choices: [] }, { name: "--via", choices: ["cli", "web", "api", "mcp", "schedule"] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+    options: [{ name: "--command", choices: [] }, { name: "--user", choices: [] }, { name: "--via", choices: ["cli", "web", "api", "mcp", "schedule"] }, { name: "--access", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirBackup: {
     command: "dir backup",
@@ -2134,6 +2664,28 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
+  dirConnection: {
+    command: "dir connection",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
+  dirEvent: {
+    command: "dir event",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--level", choices: ["info", "warning", "error", "critical"] }, { name: "--event", choices: [] }, { name: "--error-id", choices: [] }, { name: "--since", choices: [] }, { name: "--until", choices: [] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirExclusion: {
     command: "dir exclusion",
@@ -2212,6 +2764,39 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
+  dirWebhook: {
+    command: "dir webhook",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+  },
+  editConnection: {
+    command: "edit connection",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--url", choices: [] }, { name: "--auth", choices: ["none", "bearer", "header", "basic"] }, { name: "--header", choices: [] }, { name: "--timeout", choices: [] }],
+  },
+  editConnectionSecret: {
+    command: "edit connection-secret",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
   editPassword: {
     command: "edit password",
     level: "read",
@@ -2267,6 +2852,17 @@ export const commands = {
     schedulable: false,
     options: [{ name: "--role", choices: [] }],
   },
+  exportAccess: {
+    command: "export access",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--user", choices: [] }],
+  },
   exportAudit: {
     command: "export audit",
     level: "admin",
@@ -2276,7 +2872,7 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: false,
-    options: [{ name: "--command", choices: [] }, { name: "--user", choices: [] }, { name: "--via", choices: ["cli", "web", "api", "mcp", "schedule"] }],
+    options: [{ name: "--command", choices: [] }, { name: "--user", choices: [] }, { name: "--via", choices: ["cli", "web", "api", "mcp", "schedule"] }, { name: "--access", choices: [] }],
   },
   exportBackup: {
     command: "export backup",
@@ -2299,6 +2895,28 @@ export const commands = {
     queued: true,
     schedulable: false,
     options: [],
+  },
+  exportConnection: {
+    command: "export connection",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
+  exportEvent: {
+    command: "export event",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [{ name: "--level", choices: ["info", "warning", "error", "critical"] }, { name: "--event", choices: [] }, { name: "--error-id", choices: [] }, { name: "--since", choices: [] }, { name: "--until", choices: [] }],
   },
   exportExclusion: {
     command: "export exclusion",
@@ -2399,6 +3017,17 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  exportWebhook: {
+    command: "export webhook",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
+    options: [],
+  },
   health: {
     command: "health",
     level: "read",
@@ -2442,6 +3071,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [],
+  },
+  newAccess: {
+    command: "new access",
+    level: "read",
+    grant: "own",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--kind", choices: ["token", "client"] }, { name: "--role", choices: [] }, { name: "--days", choices: [] }, { name: "--never", choices: [] }, { name: "--user", choices: [] }],
   },
   newExclusion: {
     command: "new exclusion",
@@ -2497,6 +3137,17 @@ export const commands = {
     queued: false,
     schedulable: false,
     options: [{ name: "--role", choices: [] }],
+  },
+  newWebhook: {
+    command: "new webhook",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: true,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [{ name: "--url", choices: [] }, { name: "--events", choices: [] }],
   },
   renRole: {
     command: "ren role",
@@ -2564,6 +3215,17 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  runWebhook: {
+    command: "run webhook",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
   setRead: {
     command: "set",
     level: "read",
@@ -2608,6 +3270,28 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  typeConnection: {
+    command: "type connection",
+    level: "admin",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
+  typeError: {
+    command: "type error",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
   typeFile: {
     command: "type file",
     level: "read",
@@ -2634,6 +3318,17 @@ export const commands = {
     command: "type role",
     level: "admin",
     grant: "manage",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
+  typeWebhook: {
+    command: "type webhook",
+    level: "admin",
+    grant: "role",
     confirm: false,
     reauthenticate: false,
     versioned: false,

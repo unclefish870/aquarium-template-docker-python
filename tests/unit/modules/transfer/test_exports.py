@@ -51,7 +51,7 @@ def _rows(*names: str) -> tuple[Row, ...]:
 
 
 def _export(tmp_path: Path, pages: list[RowList], language: str = "en") -> ExportList:
-    def read(_filters: Mapping[str, object], after: str | None) -> Page:
+    def read(_filters: Mapping[str, object], after: str | None, _by: Requester) -> Page:
         index = 0 if after is None else int(after)
         return page(pages[index])
 
@@ -167,7 +167,7 @@ def test_two_exports_in_the_same_second_get_two_files(tmp_path: Path) -> None:
 def test_the_filters_reach_the_list_and_empty_ones_stay_out(tmp_path: Path) -> None:
     seen: list[Mapping[str, object]] = []
 
-    def read(filters: Mapping[str, object], _after: str | None) -> Page:
+    def read(filters: Mapping[str, object], _after: str | None, _by: Requester) -> Page:
         seen.append(filters)
         return page(RowList(()))
 
@@ -255,7 +255,7 @@ def test_an_export_keeps_the_reserve_of_config_free(tmp_path: Path) -> None:
     export = ExportList(
         "row",
         columns(RowList),
-        lambda _filters, _after: page(RowList(_rows("a"))),
+        lambda _filters, _after, _by: page(RowList(_rows("a"))),
         ConfigExports(files),
         lambda _account: "en",
         "myprog",

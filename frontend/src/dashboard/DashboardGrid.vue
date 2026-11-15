@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // An arrangeable dashboard (block dashboard, STK-02): tiles the user moves and resizes on a grid of twelve columns.
-// GridStack owns the tile frames, the one exception of STK-04 besides api-docs: it places them, drags them by their
+// GridStack owns the tile frames, the one exception of STK-04 besides the Swagger UI of external-access: it places them, drags them by their
 // handle and resizes them at their corner, and puts them in the DOM in the order they show, so that the keyboard
 // goes through them as the eye does; Vue renders everything inside a frame and never binds anything on a frame that
 // GridStack changes. GridStack places through CSS variables on the CSSOM (element.style), which the CSP allows.

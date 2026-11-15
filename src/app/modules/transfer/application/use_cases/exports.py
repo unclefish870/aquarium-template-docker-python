@@ -17,8 +17,9 @@ logger = logging.getLogger(__name__)
 
 # One page of a list: its records, as `--json` shows them, and the cursor of the next page.
 type Page = tuple[Sequence[Mapping[str, object]], str | None]
-# Reads one page of the list with the export's filters, from the cursor on (`None`: the first).
-type Pages = Callable[[Mapping[str, object], str | None], Page]
+# Reads one page of the list with the export's filters, from the cursor on (`None`: the first), as
+# the one who asks sees it: a list of one's own things shows that account's.
+type Pages = Callable[[Mapping[str, object], str | None, Requester], Page]
 
 
 class ExportList:
@@ -70,10 +71,10 @@ class ExportList:
         """
         given = {name: value for name, value in filters.items() if value is not None}
         if dry_run:
-            rows = sum(len(records) for records in self._records(given))
+            rows = sum(len(records) for records in self._records(given, requester))
             return ExportReport(self._listing, rows, None, 0)
         owner = requester.account
-        name, rows = self._written(owner, given)
+        name, rows = self._written(owner, given, requester)
         size = self._store.size(owner, name)
         logger.info(
             Event.LIST_EXPORTED,
@@ -81,18 +82,25 @@ class ExportList:
         )
         return ExportReport(self._listing, rows, name, size)
 
-    def hand_over(self, report: ExportReport, target: IO[bytes]) -> None:
-        """Copies a file the terminal exported to `target`, then removes it (the CLI's way).
+    def hand_over(self, report: ExportReport, target: IO[bytes], owner: str | None = None) -> None:
+        """Copies an exported file to `target`, then removes it (the CLI's way, and MCP's).
 
         The file stays for another try when the copy fails, such as on a closed pipe.
+
+        Args:
+            report: The export's report, which names the file.
+            target: Where the file goes.
+            owner: The account that exported it; `None` for the terminal.
         """
         if report.file is None:
             return
-        with self._store.take(None, report.file) as source:
+        with self._store.take(owner, report.file) as source:
             shutil.copyfileobj(source, target)
             target.flush()
 
-    def _written(self, owner: str | None, filters: Mapping[str, object]) -> tuple[str, int]:
+    def _written(
+        self, owner: str | None, filters: Mapping[str, object], requester: Requester
+    ) -> tuple[str, int]:
         """Writes the file under a name not taken yet; returns the name and the rows."""
         language = self._language(owner)
         moment = self._now().strftime("%Y-%m-%dT%H-%M-%SZ")
@@ -102,27 +110,31 @@ class ExportList:
             name = f"{self._program}-{self._listing}-{moment}{suffix}.csv"
             try:
                 with self._store.writing(owner, name) as file:
-                    return name, self._write(file, filters, language)
+                    return name, self._write(file, filters, language, requester)
             except FileExistsError:
                 number += 1
 
-    def _write(self, file: IO[bytes], filters: Mapping[str, object], language: str) -> int:
+    def _write(
+        self, file: IO[bytes], filters: Mapping[str, object], language: str, requester: Requester
+    ) -> int:
         shape = dialect(language)
         text = io.TextIOWrapper(file, encoding="utf-8-sig", newline="")
         writer = csv.writer(text, delimiter=shape.delimiter, lineterminator="\n")
         writer.writerow(self._columns)
         rows = 0
-        for records in self._records(filters):
+        for records in self._records(filters, requester):
             writer.writerows(row(record, self._columns, shape) for record in records)
             rows += len(records)
         text.flush()
         text.detach()
         return rows
 
-    def _records(self, filters: Mapping[str, object]) -> Iterator[Sequence[Mapping[str, object]]]:
+    def _records(
+        self, filters: Mapping[str, object], requester: Requester
+    ) -> Iterator[Sequence[Mapping[str, object]]]:
         after: str | None = None
         while True:
-            records, after = self._pages(filters, after)
+            records, after = self._pages(filters, after, requester)
             yield records
             if after is None:
                 return

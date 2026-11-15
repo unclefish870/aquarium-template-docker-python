@@ -27,6 +27,8 @@ class AuditRecord:
         exit_code: The command's exit code.
         error: The message key of a failed command.
         changes: The values it changed, before and after; empty for commands that name none.
+        access: The name of the access from outside the call came through, beside its user
+            (UI-18); `None` for every other way.
     """
 
     id: int
@@ -38,6 +40,7 @@ class AuditRecord:
     exit_code: int
     error: str | None
     changes: tuple[Change, ...]
+    access: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

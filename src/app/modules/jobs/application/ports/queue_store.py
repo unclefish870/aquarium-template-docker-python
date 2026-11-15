@@ -52,11 +52,13 @@ class QueueStore(Protocol):
         priority: int = 0,
         due: datetime | None = None,
         schedule: str | None = None,
+        access: str | None = None,
     ) -> Enqueued:
         """Puts a job into the queue, or finds the identical one that waits already.
 
-        A job is identical when its command and arguments are the same and it counts against
-        the same share (account, terminal or schedules); it must still wait, not run.
+        A job is identical when its command and arguments are the same, it counts against the
+        same share (account, terminal or schedules) and came through the same access, or none;
+        it must still wait, not run.
 
         Args:
             command: The command's key.
@@ -68,6 +70,7 @@ class QueueStore(Protocol):
             priority: Higher runs sooner, -100 to 100.
             due: Not before this time; `None` at once.
             schedule: The schedule whose run it is.
+            access: The access from outside it came through (UI-18).
         """
         ...
 

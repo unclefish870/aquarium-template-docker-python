@@ -17,12 +17,13 @@
 # in the dev group while one needs it in the dev stage, otherwise it is removed (uv remove), and uv.lock follows.
 # Toolchain entries stay while a remaining block lists them; "toolchain" names tools, Debian groups and single packages
 # of the Debian group `runtime`. "npm" lists the packages of frontend/package.json a block needs; a package stays
-# while a remaining block lists it, and package-lock.json follows it.
+# while a remaining block lists it, and package-lock.json follows it. "package_keys" names top-level keys of
+# frontend/package.json that go with the block (JSON has no marker comments).
 
 [core]
-# always present, never pruned (BLK-01): the program with its web interface, API, MCP, jobs, schedules and backup,
-# parallel workers, the protection of changed files, the reference database, TinyDB, notifications, the tool adapter,
-# charts and the log view
+# always present, never pruned (BLK-01): the program with its web interface and the API the interface uses, jobs,
+# schedules and backup, parallel workers, the protection of changed files, the reference database, TinyDB,
+# notifications, the tool adapter, charts and the log view
 files = [
     ".agents/skills/aquarium/**", ".devcontainer/**", ".dockerignore", ".gitattributes", ".gitignore",
     ".env.example", ".pre-commit-config.yaml", "AGENTS.md", "Dockerfile", "LICENSE", "compose.yaml", "compose.dev.yaml",
@@ -64,6 +65,11 @@ files = [
     "src/app/modules/system/application/ports/metric_reader.py",
     "src/app/modules/system/application/use_cases/show_metrics.py",
     "src/app/modules/system/adapters/django_metrics.py", "src/app/entrypoints/cli/render_records.py",
+    "src/app/entrypoints/cli/render_events.py", "tests/unit/modules/system/test_events.py",
+    "tests/integration/test_events_program.py",
+    "src/app/modules/system/domain/events.py", "src/app/modules/system/application/ports/event_log.py",
+    "src/app/modules/system/application/use_cases/show_events.py",
+    "src/app/modules/system/adapters/django_events.py",
     "src/app/banner.txt", "src/app/platform/sizes.py", "src/app/entrypoints/cli/styled.py", "src/app/entrypoints/shell/prompt.py",
     "tests/unit/entrypoints/test_shell_prompt.py", "tests/unit/platform/test_sizes.py",
     "tests/unit/modules/system/test_records.py",
@@ -113,6 +119,7 @@ files = [
     "src/app/platform/call_limit.py",
     "tests/unit/platform/test_event_table.py", "tests/integration/test_internal_data_program.py",
     "tests/integration/test_api_program.py", "tests/unit/platform/test_call_limit.py", "tests/web_client.py",
+    "tests/integration/test_api_schema.py", "tests/schema_calls.py",
     "src/app/modules/accounts/__init__.py", "src/app/modules/accounts/*/__init__.py",
     "src/app/modules/accounts/application/ports/__init__.py",
     "src/app/modules/accounts/application/use_cases/__init__.py", "src/app/modules/accounts/domain/account.py",
@@ -140,7 +147,8 @@ files = [
     "src/app/modules/backup/adapters/program_state.py", "src/app/modules/backup/adapters/tar_archives.py",
     "src/app/entrypoints/cli/render_backup.py",
     "docs/backup.md", "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
-    "src/app/entrypoints/web/**", "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
+    "src/app/entrypoints/web/*", "src/app/entrypoints/web/static/**", "src/app/entrypoints/web/templates/**",
+    "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
     "tests/integration/test_django_program.py", "tests/integration/test_public_files_program.py",
     "tests/integration/test_django_processes.py", "tests/integration/test_query_counts.py",
     "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
@@ -182,26 +190,24 @@ files = [
     "frontend/src/logview/**", "frontend/tests/logview/**",
 ]
 requirements = [
-    "adaptive-concurrency", "annotated-types", "anyio", "apprise", "asgiref", "attrs", "boltons", "brotli", "certifi",
-    "cffi", "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "django", "elementpath",
-    "fsspec", "granian", "h11", "httpcore2", "httpx2", "idna", "jsonschema", "jsonschema-specifications", "markdown",
-    "markdown-it-py", "mcp", "mcp-types", "mdurl", "oauthlib", "opentelemetry-api", "pathvalidate", "prompt-toolkit",
-    "psutil", "pycparser", "pydantic", "pydantic-core", "pygments", "pyjwt", "python-dateutil", "python-multipart",
-    "pyyaml", "referencing", "requests", "requests-oauthlib", "rich", "rpds-py", "six", "sqlparse", "sse-starlette",
-    "stamina", "starlette", "tenacity", "tinydb", "truststore", "typing-extensions", "typing-inspection", "tzdata",
-    "urllib3", "uvicorn", "wcwidth", "whitenoise", "xmlschema"
+    "adaptive-concurrency", "apprise", "asgiref", "boltons", "brotli", "certifi", "cffi", "charset-normalizer",
+    "click", "croniter", "cryptography", "defusedxml", "django", "elementpath", "fsspec", "granian", "idna",
+    "markdown", "markdown-it-py", "mdurl", "oauthlib", "pathvalidate", "prompt-toolkit", "psutil", "pycparser",
+    "pygments", "python-dateutil", "pyyaml", "requests", "requests-oauthlib", "rich", "six", "sqlparse", "stamina",
+    "tenacity", "tinydb", "typing-extensions", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
     "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
     "coverage", "cyclonedx-python-lib", "defusedxml", "deptry", "distlib", "django", "django-stubs",
-    "django-stubs-ext", "execnet", "filelock", "git-cliff", "greenlet", "grimp", "hypothesis", "identify", "idna",
-    "import-linter", "iniconfig", "libcst", "librt", "license-expression", "linkify-it-py", "markdown-it-py",
-    "mdit-py-plugins", "mdurl", "msgpack", "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python",
-    "packaging", "pathspec", "pillow", "pip", "pip-api", "pip-audit", "pip-requirements-parser", "platformdirs",
-    "playwright", "pluggy", "pre-commit", "py-serializable", "pyee", "pygments", "pyparsing", "pytest", "pytest-cov",
-    "pytest-randomly", "pytest-socket", "pytest-timeout", "pytest-xdist", "python-discovery", "pyyaml", "requests",
-    "requirements-parser", "rich", "ruff", "setproctitle", "sortedcontainers", "sqlparse", "textual", "tomli",
-    "tomli-w", "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture"
+    "django-stubs-ext", "execnet", "filelock", "git-cliff", "graphql-core", "greenlet", "grimp", "harfile",
+    "hypothesis", "hypothesis-graphql", "identify", "idna", "import-linter", "iniconfig", "jsonschema-rs", "libcst",
+    "librt", "license-expression", "linkify-it-py", "markdown-it-py", "markupsafe", "mdit-py-plugins", "mdurl",
+    "msgpack", "mutmut", "mypy", "mypy-extensions", "nodeenv", "packageurl-python", "packaging", "pathspec", "pillow",
+    "pip", "pip-api", "pip-audit", "pip-requirements-parser", "platformdirs", "playwright", "pluggy", "pre-commit",
+    "py-serializable", "pyee", "pygments", "pyparsing", "pyrate-limiter", "pytest", "pytest-cov", "pytest-randomly",
+    "pytest-socket", "pytest-timeout", "pytest-xdist", "python-discovery", "pyyaml", "requests",
+    "requirements-parser", "rich", "ruff", "schemathesis", "setproctitle", "sortedcontainers", "sqlparse", "textual",
+    "tomli", "tomli-w", "types-pyyaml", "typing-extensions", "typos", "urllib3", "virtualenv", "vulture", "werkzeug"
 ]
 toolchain = [
     "ca-certificates", "chromium-headless-shell", "git", "gitleaks", "node", "procps", "python", "syft"
@@ -287,14 +293,96 @@ files = [
 texts = ["error.backup_password_wrong"]
 identifiers = ["app.platform.encryption", "AesGcmCipher"]
 
-[block.api-docs]
-# the administration page "API" with Swagger UI in one wrapper, on the tokens of ui.json (UI-18)
+[block.external-access]
+# access from outside (UI-18, MCP); today the administration page "API" with Swagger UI in one wrapper, on the tokens
+# of ui.json
 kind = "asked"
-about = "An administration page that shows the program's HTTP API to those who connect other programs."
-files = ["frontend/src/api-docs/**", "frontend/tests/api-docs/**"]
+requires = ["external-connections"]  # with access from outside the program always has its calls out as well (BLK-02)
+about = "Other programs reach the program from outside: the external API with access tokens, MCP for AI agents and the API reference."
+files = [
+    "src/app/entrypoints/web/outside/**",
+    "src/app/modules/accounts/accesses.py", "src/app/modules/accounts/domain/access.py",
+    "src/app/modules/accounts/application/ports/access_store.py",
+    "src/app/modules/accounts/adapters/django_accesses.py", "src/app/modules/accounts/adapters/accesses/**",
+    "src/app/modules/accounts/application/use_cases/manage_accesses.py", "src/app/entrypoints/cli/render_accesses.py",
+    "tests/unit/outside/**", "tests/integration/test_outside_access_program.py",
+    "tests/integration/test_outside_accesses_program.py",
+    "scripts/api_stability.py", "docs/mcp.md",
+    "tests/integration/test_outside_api_schema.py",
+    "frontend/src/api-docs/**", "frontend/tests/api-docs/**", "frontend/src/outside/**", "frontend/tests/outside/**",
+    "src/app/entrypoints/mcp/**", "tests/unit/mcp/**", "tests/integration/test_mcp_program.py",
+    "tests/integration/test_mcp_http.py", "tests/integration/test_mcp_consent.py", "tests/mcp_client.py",
+    "tests/browser/test_consent.py",
+]
+requirements = [
+    "annotated-types", "anyio", "attrs", "django-oauth-toolkit", "h11", "httpcore2", "httpx2", "jsonschema",
+    "jsonschema-specifications", "jwcrypto", "mcp", "mcp-types", "opentelemetry-api", "pydantic", "pydantic-core",
+    "pyjwt", "python-multipart", "referencing", "rpds-py", "sse-starlette", "starlette", "truststore",
+    "typing-inspection", "uvicorn"
+]
+toolchain = ["oasdiff"]
 npm = ["swagger-ui-dist"]
-texts = ["vue.api", "vue.workbench.section.api_docs"]
-identifiers = ["ApiView", "vue.api"]
+package_keys = ["scarfSettings"]
+texts = [
+    "vue.api", "vue.workbench.section.api_docs", "error.access_token_invalid", "error.access_wait",
+    "error.access_closed",
+    "command.dir_audit.arguments.access", "vue.audit.access", "vue.status.without_https",
+    "command.dir_access", "command.export_access", "command.new_access", "command.del_access", "accesses",
+    "error.access_name_invalid", "error.access_exists", "error.access_unknown", "error.access_role_not_allowed",
+    "error.access_expiry_twice", "error.access_days_invalid", "error.access_for_other",
+    "vue.accesses", "vue.admin.tiles.accesses", "vue.workbench.section.accesses",
+    "command.mcp", "verb.mcp", "settings.group.mcp", "settings.label.mcp", "settings.help.mcp", "mcp", "error.mcp_tool_unknown",
+    "error.schedule_changes_off", "error.mcp_host_refused", "error.mcp_origin_refused", "error.mcp_not_here",
+    "web.consent", "error.registration_off", "error.registration_wait", "error.registration_grant",
+    "error.registration_redirect",
+]
+identifiers = [
+    "ApiView", "vue.api", "oauth2_provider", "OAUTH2_PROVIDER", "app.modules.accounts.accesses",
+    "DjangoAccessStore", "AccessStore", "outside_requester", "requester_through", "access_of", "outside_refused",
+    "BearerMiddleware", "_rights_of", "withoutHttps", "ACCESS_FIRST_USED", "ACCESS_REFUSED", "ACCESS_WITHOUT_HTTPS",
+    "OUTSIDE_PATHS", "CLIENT_CREDENTIALS_PATH", "_open_to_outside", "_outside_schemes", "reachable_from_outside",
+    "inside_only", "access_roles", "_access_offer", "ACCESS_CREATED", "ACCESS_REVOKED", "render_access",
+    "DIR_ACCESS", "NEW_ACCESS", "DEL_ACCESS", "EXPORT_ACCESS", "ListAccesses", "CreateAccess", "RevokeAccess",
+    "AccessRole", "AccessesView", "AllAccessesView", "allAccesses", "AccessesCard", "OutsideNotice", "HttpsWarning",
+    "WorkbenchAccesses", "mcp_session", "McpSettings", "MCP_CALL", "MCP_STARTED", "MCP_STOPPED",
+    "MCP_PORT", "mcp_command", "requester_of_access", "BearerCheck",
+    "ConnectClient", "ClientConsent", "_with_unused_clients", "UNUSED_CLIENT_DAYS", "CREATED_BY_COMMAND",
+    "MCP_CLIENT_REGISTERED", "AUTHORIZATION_PATH", "withoutCodeFlow", "ConsentIsland", "ConsentStart",
+]
+
+[block.external-connections]
+# calls to services outside the program and webhooks (UI-20): the one way of platform/outgoing.py with httpx2, the
+# connections the program needs (connections.needs) with their values and secrets set in the app, the webhooks with
+# their deliveries, and the page "Connections" in the administration
+kind = "asked"
+about = "The program calls other services: it sends them commands and reads their state over their APIs, and tells them through webhooks when something happened; it opens no door into the program."
+files = [
+    "src/app/platform/outgoing.py", "src/app/modules/connections/**", "src/app/entrypoints/cli/render_connections.py",
+    "tests/unit/connections/**", "tests/integration/test_connections_program.py", "frontend/src/connections/**",
+    "frontend/tests/connections/**",
+]
+requirements = ["anyio", "h11", "httpcore2", "httpx2", "truststore"]
+texts = [
+    "command.dir_connection", "command.export_connection", "command.type_connection", "command.edit_connection",
+    "command.edit_connection-secret", "command.del_connection", "command.dir_webhook", "command.export_webhook",
+    "command.type_webhook", "command.new_webhook", "command.del_webhook", "command.run_webhook", "connections",
+    "webhooks", "secret.secret", "error.outgoing_address_invalid", "error.outgoing_host_refused",
+    "error.outgoing_path_invalid", "error.outgoing_redirect_refused", "error.outgoing_secret_missing",
+    "error.outgoing_header_missing", "error.outgoing_header_not_allowed", "error.outgoing_busy",
+    "error.outgoing_unreachable", "error.outgoing_answer", "error.outgoing_too_large", "error.outgoing_not_json",
+    "error.connection_need_invalid", "error.connection_header_invalid", "error.connection_timeout_invalid",
+    "error.connection_secret_invalid", "error.connection_unknown", "error.connection_not_ready",
+    "error.connection_url_missing", "error.connection_auth_invalid", "error.connection_not_set_up",
+    "error.webhook_name_invalid", "error.webhook_event_invalid", "error.webhook_exists", "error.webhook_unknown",
+    "error.webhook_secret_unreadable", "vue.connections", "vue.admin.tiles.connections",
+    "vue.workbench.section.connections",
+]
+identifiers = [
+    "app.modules.connections", "ConnectionsSettings", "_wire_connections", "_ConnectionStatus",
+    "deliver_webhooks", "WEBHOOK_SECONDS", "HttpOutside", "Sealer", "SpoolHandler", "DIR_CONNECTION",
+    "EDIT_CONNECTION", "DIR_WEBHOOK", "NEW_WEBHOOK", "OUTGOING_CALL", "WEBHOOK_DELIVERED", "ConnectionsView",
+    "ConnectionTable", "WebhookTable", "WorkbenchConnections",
+]
 
 [block.installable-app]
 # the Vue app as an installable app: manifest, icons, the service worker from vite-plugin-pwa (UI-05)

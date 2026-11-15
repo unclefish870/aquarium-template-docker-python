@@ -66,6 +66,7 @@ def web_settings(app: Application, secret_key: str) -> dict[str, object]:
             "django.middleware.common.CommonMiddleware",
             "django.middleware.csrf.CsrfViewMiddleware",
             "django.contrib.auth.middleware.AuthenticationMiddleware",
+            f"{_PACKAGE}.outside.door.BearerMiddleware",  # aquarium:block external-access
             f"{_PACKAGE}.middleware.AccessMiddleware",
         ],
         "ROOT_URLCONF": f"{_PACKAGE}.urls",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The workbench's section (UI-12). The API reference (block api-docs): Swagger UI inside one wrapper on the
+// The workbench's section (UI-12). The API reference (block external-access): Swagger UI inside one wrapper on the
 // administration page "API", for administrators only; "Try it out" in development mode. It is the only place Swagger UI
 // appears, so the workbench links to it instead of drawing it twice.
 import { BookOpen } from "@lucide/vue";

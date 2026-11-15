@@ -67,8 +67,8 @@ _STATUS = {
 
 # The queue of this process's program; set when Django is set up for it (startup.py).
 _queue: JobQueue | None = None
-# Who queues the tasks of the current request or command; the program itself without one.
-_behalf: ContextVar[tuple[str | None, str]] = ContextVar("task_behalf", default=(None, "cli"))
+# Who queues the tasks of the current request or command, and how; the program itself without one.
+_behalf: ContextVar[tuple[Requester | None, str]] = ContextVar("task_behalf", default=(None, "cli"))
 
 
 def install(queue: JobQueue | None) -> None:
@@ -79,8 +79,12 @@ def install(queue: JobQueue | None) -> None:
 
 @contextmanager
 def on_behalf(requester: Requester, way: str) -> Iterator[None]:
-    """Tasks queued in the block count against this account's share and way."""
-    token = _behalf.set((requester.account, way))
+    """Tasks queued in the block count against this account's share and way.
+
+    A task queued by a call through an access from outside keeps that access (UI-18): the audit
+    names it, and the job runs with the access's rights.
+    """
+    token = _behalf.set((requester, way))
     try:
         yield
     finally:
@@ -102,15 +106,16 @@ class QueueBackend(BaseTaskBackend):
         self.validate_task(task)
         queue = _connected()
         call = json.dumps({"args": normalize_json(list(args)), "kwargs": normalize_json(kwargs)})
-        actor, way = _behalf.get()
+        requester, way = _behalf.get()
         job = queue.submitter(
             task.module_path,
             {CALL: call},
-            actor=actor,
+            actor=None if requester is None else requester.account,
             way=way,
             time_limit=TIME_LIMIT,
             priority=task.priority,
             due=task.run_after,
+            requester=requester,
         )
         result = self.get_result(str(job))
         task_enqueued.send(type(self), task_result=result)

@@ -1,0 +1,121 @@
+<script setup lang="ts">
+// The workbench's section (UI-12). The connections to services outside the program (block `external-connections`):
+// a service not set up yet, one whose secret is missing, one without TLS that did not answer its check, and one ready
+// that answered; below, a webhook that delivers and one with failed and waiting deliveries over plain HTTP. Demo data
+// from a fixed day, so that the screenshots compare; the buttons act on nothing here.
+import { REFERENCE } from "../workbench/demo";
+import type { Check, Connection, Webhook } from "./connections";
+import ConnectionTable from "./ConnectionTable.vue";
+import WebhookTable from "./WebhookTable.vue";
+
+const DAY_MS = 86_400_000;
+
+function day(offset: number): string {
+  return new Date(REFERENCE.getTime() + offset * DAY_MS).toISOString();
+}
+
+// Names of products, the same in every language.
+const NAMES: Readonly<Record<string, string>> = {
+  home_assistant: "Home Assistant",
+  paperless: "Paperless-ngx",
+  printer: "OctoPrint",
+  weather: "Open-Meteo",
+};
+
+const CONNECTIONS: readonly Connection[] = [
+  {
+    name: "home_assistant",
+    purpose: "Switches the pump and reads the water temperature.",
+    auth_offered: ["bearer"],
+    set_up: true,
+    base_url: "https://ha.home.arpa/api/",
+    auth: "bearer",
+    header: null,
+    secret: "stored",
+    without_tls: false,
+    timeout_seconds: 30,
+    changed: day(-12),
+  },
+  {
+    name: "paperless",
+    purpose: "Files the monthly report.",
+    auth_offered: ["header", "basic"],
+    set_up: true,
+    base_url: "https://paperless.home.arpa/api/",
+    auth: "header",
+    header: "Authorization",
+    secret: "missing",
+    without_tls: false,
+    timeout_seconds: 60,
+    changed: day(-2),
+  },
+  {
+    name: "printer",
+    purpose: "Prints the labels of new tanks.",
+    auth_offered: ["header"],
+    set_up: true,
+    base_url: "http://192.168.1.40/api/",
+    auth: "header",
+    header: "X-Api-Key",
+    secret: "docker",
+    without_tls: true,
+    timeout_seconds: 10,
+    changed: day(-40),
+  },
+  {
+    name: "weather",
+    purpose: "Reads the forecast for the pond.",
+    auth_offered: ["none"],
+    set_up: false,
+    base_url: null,
+    auth: null,
+    header: null,
+    secret: "none",
+    without_tls: false,
+    timeout_seconds: 30,
+    changed: null,
+  },
+];
+const CHECKS: Readonly<Record<string, Check>> = {
+  home_assistant: { reachable: true, ms: 42 },
+  printer: { reachable: false, ms: 3004 },
+};
+const WEBHOOKS: readonly Webhook[] = [
+  {
+    name: "n8n",
+    url: "https://n8n.home.arpa/webhook/aquarium",
+    events: ["job_finished", "backup_failed"],
+    created: day(-90),
+    without_tls: false,
+    waiting: 0,
+    failed: 0,
+    last_delivered: day(-1),
+  },
+  {
+    name: "old-nas",
+    url: "http://192.168.1.10:8080/hooks",
+    events: ["backup_created"],
+    created: day(-300),
+    without_tls: true,
+    waiting: 2,
+    failed: 5,
+    last_delivered: day(-30),
+  },
+];
+</script>
+
+<template>
+  <div class="vstack gap-3">
+    <div class="card">
+      <ConnectionTable
+        :connections="CONNECTIONS"
+        :checks="CHECKS"
+        :busy="false"
+        :label="(name) => NAMES[name] ?? name"
+      />
+    </div>
+    <div class="card">
+      <WebhookTable :webhooks="WEBHOOKS" :busy="false" />
+    </div>
+  </div>
+</template>

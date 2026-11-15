@@ -26,7 +26,7 @@ class ListedAudit:
         self.records = list(records)
         self.asked: dict[str, object] = {}
 
-    def entries(
+    def entries(  # noqa: PLR0913 - as the port
         self,
         *,
         limit: int | None,
@@ -34,8 +34,9 @@ class ListedAudit:
         command: str | None = None,
         actor: str | None = None,
         way: AuditWay | None = None,
+        access: str | None = None,
     ) -> Sequence[AuditRecord]:
-        self.asked = {"command": command, "actor": actor, "way": way}
+        self.asked = {"command": command, "actor": actor, "way": way, "access": access}
         found = [
             r
             for r in reversed(self.records)
@@ -43,6 +44,7 @@ class ListedAudit:
             and command in {None, r.command}
             and actor in {None, r.actor}
             and way in {None, r.way}
+            and access in {None, r.access}
         ]
         return found if limit is None else found[:limit]
 
@@ -69,7 +71,9 @@ def test_dir_audit_names_the_command_by_its_words_or_its_key() -> None:
     assert [e.id for e in show(command="del user").entries] == [1]
     assert [e.id for e in show(command="new two-factor").entries] == [2]
     assert [e.id for e in show(command="del_user", user="anna", via="web").entries] == [1]
-    assert trail.asked == {"command": "del_user", "actor": "anna", "way": "web"}
+    assert trail.asked == {"command": "del_user", "actor": "anna", "way": "web", "access": None}
+    assert show(access="n8n").entries == ()  # aquarium:block external-access
+    assert trail.asked["access"] == "n8n"  # aquarium:block external-access
 
 
 def test_dir_audit_refuses_a_cursor_of_another_list() -> None:

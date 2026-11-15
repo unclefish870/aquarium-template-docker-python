@@ -62,8 +62,13 @@ APP_PATHS = (
     "/app/admin/events",
     "/app/admin/metrics",
     "/app/admin/settings",
-    "/app/admin/api",  # aquarium:block api-docs
+    # aquarium:begin block external-access
+    "/app/admin/accesses",
+    "/app/admin/api",
+    # aquarium:end block external-access
+    "/app/admin/connections",  # aquarium:block external-connections
     "/app/account",
+    "/app/account/accesses",  # aquarium:block external-access
     "/app/about",
 )
 # The pages of the islands a visitor sees (UI-03).

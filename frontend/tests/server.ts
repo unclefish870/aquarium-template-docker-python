@@ -9,10 +9,10 @@ import {
   type ActivityList,
   type BackupList,
   commands,
-  type EventList,
   type JobDetails,
   type JobList,
   type JobOutput,
+  type PolledEvents,
   type RoleList,
   type ScheduleList,
   type Session,
@@ -56,7 +56,7 @@ export const SESSION: Session = {
   development: false,
 };
 
-export const EVENTS: EventList = {
+export const EVENTS: PolledEvents = {
   schema_version: 1,
   events: [
     {
@@ -213,6 +213,7 @@ export const DETAILS: JobDetails = {
   error: null,
   attempts: [],
   output: null,
+  result: null,
 };
 
 const OUTPUT: JobOutput = {
@@ -437,7 +438,8 @@ export const answers = {
   session: (session: Session = SESSION) =>
     http.get("/api/v1/session", () => HttpResponse.json(session)),
   texts: (texts: Texts = TEXTS) => http.get("/api/v1/texts", () => HttpResponse.json(texts)),
-  events: (list: EventList = EVENTS) => http.get("/api/v1/events", () => HttpResponse.json(list)),
+  events: (list: PolledEvents = EVENTS) =>
+    http.get("/api/v1/events", () => HttpResponse.json(list)),
   status: (report: StatusReport = STATUS) => http.get("/api/v1/status", json(report)),
   jobs: (jobs: JobList["jobs"] = []) =>
     http.get("/api/v1/dir/job", json({ schema_version: 1, jobs, next: null })),

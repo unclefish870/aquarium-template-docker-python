@@ -2,10 +2,12 @@
 
 `serve` is PID 1. It holds the instance lock and runs a short-lived child first, which brings
 the core database up to date and makes the one-time setup code, so that PID 1 itself never
-loads Django. Then it measures the usable cores and supervises two child processes: Granian with
-Django (the web) and the worker process (the clock loop and the job runner). The web workers build
-their `Site` through the factory in app/processes.py; the framework, Django, comes as an
-`Interface`.
+loads Django. Then it measures the usable cores and supervises its child processes: Granian with
+Django (the web, `--interface wsgi`), the worker process (the clock loop and the job runner), and
+with the block `external-access` a second Granian with MCP over the network (`--interface asgi`,
+MCP-05). Each Granian names its interface; Granian's own default would be neither. The web
+workers build their `Site` through the factory in app/processes.py; the framework, Django, comes
+as an `Interface`.
 
 The children find the program's paths in `AQUARIUM_PATHS`; the program itself never reads it, so
 that a variable set by hand cannot move the data (app/processes.py).
@@ -41,6 +43,11 @@ from app.platform.serve_state import ServeState, state_path
 logger = logging.getLogger(__name__)
 
 PORT = 8080  # the container's port (CTR-10); the deployment maps it
+# aquarium:begin block external-access
+# The port of MCP over the network (MCP-05): a second Granian process with ASGI; the deployment
+# maps it, best through a reverse proxy with HTTPS that sends `/mcp` here.
+MCP_PORT = 8081
+# aquarium:end block external-access
 # How long the children may take to end; compose.yaml gives a stopping container 60 seconds.
 STOP_SECONDS = 50.0
 # Granian's web workers get less, so that Granian ends them itself before `serve` would have to kill
@@ -76,6 +83,7 @@ class WebServer:
         memory: Measures the memory for the emergency mode.
         cores: Measures the usable cores and the cgroup quota.
         port: The port of the web; tests choose a free one.
+        mcp_port: The port of MCP; tests choose a free one.  # aquarium:block external-access
         run_child: Runs the preparing child; tests run it in their own process.
         handover: Tells whether the kernel hands over waiting connections (`tcp_migrate_req`).
     """
@@ -89,12 +97,14 @@ class WebServer:
         memory: Callable[[], Memory | None] = capacity.read_memory,
         cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
         port: int = PORT,
+        mcp_port: int = MCP_PORT,  # aquarium:block external-access
         run_child: RunChild | None = None,
         handover: Callable[[], bool] = lambda: connections_handed_over(MIGRATE_REQ),
     ) -> None:
         self.parts = parts
         self.interface = interface
         self.port = port
+        self.mcp_port = mcp_port  # aquarium:block external-access
         self._supervise = supervise
         self._memory = memory
         self._cores = cores
@@ -139,11 +149,16 @@ class WebServer:
         cores, quota = self._cores()
         workers = capacity.web_workers(cores)
         port = self.port
+        children = [
+            Child("web", lambda n: granian_command(n, port)),
+            Child("worker", lambda _n: worker_command()),
+        ]
+        # aquarium:begin block external-access
+        mcp_port = self.mcp_port
+        children.append(Child("mcp", lambda _n: mcp_command(mcp_port)))
+        # aquarium:end block external-access
         supervisor = Supervisor(
-            [
-                Child("web", lambda n: granian_command(n, port)),
-                Child("worker", lambda _n: worker_command()),
-            ],
+            children,
             workers=workers,
             emergency=EmergencyMode(workers),
             environ=environ,
@@ -162,6 +177,7 @@ class WebServer:
             Event.WEB_STARTED,
             extra={
                 "port": port,
+                "mcp_port": self.mcp_port,  # aquarium:block external-access
                 "cores": cores,
                 "quota": quota or "none",
                 "workers": workers,
@@ -314,6 +330,30 @@ def granian_command(workers: int, port: int = PORT) -> list[str]:
     ]  # fmt: skip
 
 
+# aquarium:begin block external-access
+def mcp_command(port: int = MCP_PORT) -> list[str]:
+    """Granian with MCP over the network (MCP-05): ASGI, always named, one worker, no uvicorn."""
+    return [
+        sys.executable,
+        "-m",
+        "granian",
+        "--interface", "asgi",
+        "--factory",
+        "--host", "0.0.0.0",  # noqa: S104 - every call needs a bearer token (MCP-05)
+        "--port", str(port),
+        "--workers", "1",
+        "--respawn-failed-workers",
+        "--workers-max-rss", str(WORKER_MAX_RSS_MB),
+        "--workers-kill-timeout", str(WORKER_STOP_SECONDS),
+        "--no-ws",
+        "--no-access-log",
+        "--log-level", "warning",
+        "--log-config", str(granian_log.CONFIG),
+        "app.processes:mcp",
+    ]  # fmt: skip
+
+
+# aquarium:end block external-access
 def worker_command() -> list[str]:
     """The worker process: the clock loop and the job runner."""
     return [sys.executable, "-m", "app.processes"]

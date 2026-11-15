@@ -2,7 +2,8 @@
 
 Every process adds its warnings, errors and the kept events, after the same secret filter as the
 log; the interface reads them with a running ID (`after=<id>`), so that every worker shows the
-same events and a restart keeps them. The log itself stays the log (LOG-08).
+same events and a restart keeps them. An error keeps its masked traceback, which `type error`
+shows (LOG-05). The log itself stays the log (LOG-08).
 """
 
 import json
@@ -25,6 +26,10 @@ _BATCH = 200
 # How long a flush or the end of the process waits for the writer.
 _WAIT_SECONDS = 30
 _ERRORS = ("error", "critical")
+# The longest traceback an entry keeps; a longer one loses its start, the end names the error.
+TRACEBACK_MAX = 20_000
+# The field of the stored JSON that holds the traceback, apart from the event's own fields.
+_TRACEBACK = "traceback"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +43,8 @@ class StoredEvent:
         event: The event name.
         error_id: The error ID of an error (LOG-05).
         fields: The event's fields, masked.
+        traceback: The masked traceback of an error with an exception, at most `TRACEBACK_MAX`
+            characters; `None` for every other entry.
     """
 
     id: int
@@ -46,6 +53,7 @@ class StoredEvent:
     event: str
     error_id: str | None
     fields: dict[str, object]
+    traceback: str | None = None
 
 
 class EventTable:
@@ -63,7 +71,7 @@ class EventTable:
                 level=e.level,
                 event=e.event,
                 error_id=e.error_id,
-                fields=json_value(e.fields),
+                fields=json_value(_kept(e)),
             )
             for e in entries
         ]
@@ -90,6 +98,54 @@ class EventTable:
 
         with translated():
             return [_stored(r) for r in Row.objects.filter(id__gt=event_id).order_by("id")[:limit]]
+
+    def page(  # noqa: PLR0913 - one per filter
+        self,
+        *,
+        limit: int | None,
+        before: int | None = None,
+        levels: Sequence[str] | None = None,
+        event: str | None = None,
+        error_id: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[StoredEvent]:
+        """Returns the newest entries that pass the filters, newest first (`dir event`).
+
+        Args:
+            limit: At most this many; `None` returns all.
+            before: Only entries with a smaller ID, for the next page.
+            levels: Only entries of these levels.
+            event: Only this event.
+            error_id: Only this error ID, whatever its case.
+            since: Only entries from this time on.
+            until: Only entries before this time.
+        """
+        from app.platform.models import Event as Row  # noqa: PLC0415 - Django is set up
+
+        rows = Row.objects.order_by("-id")
+        if before is not None:
+            rows = rows.filter(id__lt=before)
+        if levels is not None:
+            rows = rows.filter(level__in=levels)
+        if event is not None:
+            rows = rows.filter(event=event)
+        if error_id is not None:
+            rows = rows.filter(error_id__iexact=error_id)
+        if since is not None:
+            rows = rows.filter(at__gte=since)
+        if until is not None:
+            rows = rows.filter(at__lt=until)
+        with translated():
+            return [_stored(r) for r in (rows if limit is None else rows[:limit])]
+
+    def error(self, error_id: str) -> StoredEvent | None:
+        """Returns the newest entry with this error ID, whatever its case (`type error`)."""
+        from app.platform.models import Event as Row  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            found = Row.objects.filter(error_id__iexact=error_id).order_by("-id").first()
+        return None if found is None else _stored(found)
 
     def prune(self, before: datetime) -> int:
         """Removes the entries older than `before` (`log.events_keep_days`).
@@ -129,7 +185,7 @@ class EventWriter:
                         e.level,
                         e.event,
                         e.error_id,
-                        json.dumps(json_value(e.fields), ensure_ascii=False),
+                        json.dumps(json_value(_kept(e)), ensure_ascii=False),
                     )
                     for e in entries
                 ],
@@ -137,7 +193,36 @@ class EventWriter:
 
 
 def _stored(row: Any) -> StoredEvent:  # Any (QUA-02): Django's model, imported once it is set up
-    return StoredEvent(row.id, row.at, row.level, row.event, row.error_id, dict(row.fields))
+    fields = dict(row.fields)
+    traceback = fields.pop(_TRACEBACK, None)
+    return StoredEvent(
+        row.id,
+        row.at,
+        row.level,
+        row.event,
+        row.error_id,
+        fields,
+        traceback if isinstance(traceback, str) else None,
+    )
+
+
+def _kept(entry: StoredEvent) -> dict[str, object]:
+    """The JSON an entry keeps: its fields, and its traceback beside them."""
+    if entry.traceback is None:
+        return entry.fields
+    return {**entry.fields, _TRACEBACK: entry.traceback}
+
+
+def shortened(traceback: str) -> str:
+    """A traceback of at most `TRACEBACK_MAX` characters: a long one loses its start.
+
+    The end names the exception and the line that raised it, so it stays; a long chain of causes
+    loses its oldest ones.
+    """
+    if len(traceback) <= TRACEBACK_MAX:
+        return traceback
+    note = f"[{len(traceback) - TRACEBACK_MAX} characters left out]\n"
+    return note + traceback[len(traceback) - TRACEBACK_MAX + len(note) :]
 
 
 class EventSink(Protocol):
@@ -201,7 +286,13 @@ class EventTableHandler(logging.Handler):
         if os.getpid() != self._pid:  # a forked child has no writer thread
             self._start()
         fields = context_fields(record)
+        fields.pop(_TRACEBACK, None)  # the place of the traceback, never a field of its own
         error_id = fields.pop("error_id", None)
+        traceback = None
+        if record.levelno >= logging.ERROR and record.exc_info and record.exc_info[0]:
+            fields["exc_type"] = record.exc_info[0].__name__
+            # The secret filter wrote the masked text before this handler sees the record.
+            traceback = shortened(record.exc_text) if record.exc_text else None
         self._batches.add(
             StoredEvent(
                 id=0,
@@ -210,6 +301,7 @@ class EventTableHandler(logging.Handler):
                 event=event_name(record),
                 error_id=None if error_id is None else str(error_id),
                 fields=fields,
+                traceback=traceback,
             )
         )
 

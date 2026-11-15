@@ -2,19 +2,19 @@
 
 import base64
 import logging
-import subprocess
+import subprocess  # aquarium:block example
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-import pytest
+import pytest  # aquarium:block example
 
-from app.kernel.events import Event
+from app.kernel.events import Event  # aquarium:block example
 from app.kernel.paths import AppPaths
 from app.modules.backup import BackupReport, RestoreReport
 from app.modules.system import StatusReport
-from app.modules.transfer.adapters import config_uploads
-from conftest import logged, program_with
+from app.modules.transfer.adapters import config_uploads  # aquarium:block example
+from conftest import program_with
 from web_client import CODE, Web, WebFactory, account_model, web_factory
 
 if TYPE_CHECKING:
@@ -141,7 +141,7 @@ def test_the_protocol_is_checked(web: WebFactory) -> None:
     no_token = browser.client.generic(
         "PATCH", address, b"abc", content_type=PIECE, headers={**TUS, "Upload-Offset": "0"}
     )
-    assert no_token.status_code == 400  # without the CSRF token (views.csrf_failure)
+    assert no_token.status_code == 403  # without the CSRF token (views.csrf_failure)
     assert _announce(browser, "backup", "b.tar.gz", 11 * 1_000_000_000).status_code == 413
     assert _announce(browser, "backup", "photo.jpg", 1).status_code == 400
     assert _announce(browser, "photos", "p.jpg", 1).status_code == 404
@@ -202,7 +202,9 @@ def test_the_setup_uploads_a_backup_and_restores_it(web: WebFactory, paths: AppP
     assert _announce(browser, "backup", "b.tar.gz", 5, base=base).status_code == 429  # throttled
     browser.site.throttle.succeeded("127.0.0.1")  # as after the wait
     code = {"Aquarium-Setup-Code": CODE}
+    # aquarium:begin block example
     assert _announce(browser, "files", "a.txt", 1, base=base, headers=code).status_code == 403
+    # aquarium:end block example
     info = _upload(browser, "backup", "b.tar.gz", content, piece=65536, base=base, headers=code)
     assert info["result"] == {"backup": backup.name}
     unknown = browser.call("/api/v1/setup/restore", {"code": CODE, "upload": "f" * 32})
@@ -264,12 +266,15 @@ def test_strict_previews_an_uploaded_backup_and_restores_it_once_confirmed(tmp_p
     assert account_model().objects.filter(username="anna").exists()
 
 
+# aquarium:begin block example
 def test_the_example_module_takes_and_gives_files(
     web: WebFactory,
     paths: AppPaths,
     monkeypatch: pytest.MonkeyPatch,
     events: pytest.LogCaptureFixture,
 ) -> None:
+    from conftest import logged  # noqa: PLC0415 - only this test of the example reads events
+
     def read_again(path: Path) -> str:
         raise AssertionError(f"read again only for its checksum: {path}")
 
@@ -294,6 +299,9 @@ def test_the_example_module_takes_and_gives_files(
     for outside in ("../../config/x", "%2E%2E/backups/x", "", "."):
         refused = browser.client.get(f"/api/v1/downloads/files/{outside}")
         assert refused.status_code in {404, 422}, outside  # path_not_allowed, or no such address
+
+
+# aquarium:end block example
 
 
 def test_a_list_exports_as_csv_that_only_its_account_downloads_once(web: WebFactory) -> None:

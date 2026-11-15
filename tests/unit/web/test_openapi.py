@@ -7,6 +7,7 @@ import pytest
 
 from app.catalog.commands import COMMANDS, DEL_USER, EDIT_PASSWORD, RESTORE, SET, STATUS
 from app.catalog.model import Command
+from app.entrypoints.web import openapi
 from app.entrypoints.web.api_calls import api_commands, method, path
 from app.entrypoints.web.openapi import EXTRA_PATHS, document
 from app.kernel.program import ProgramInfo
@@ -51,6 +52,17 @@ def test_each_command_has_its_method_texts_and_result(
     assert {"400", "401", "500"} <= set(responses)
     assert operation["x-aquarium"]["level"] == command.level.value
     assert operation["x-aquarium"]["queued"] is command.queued
+
+
+def test_an_endpoint_that_is_no_command_never_takes_the_name_of_a_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Else its schema would silently replace the result's, as polling's once did `EventList`."""
+    extra = openapi._extra_schemas()
+    monkeypatch.setattr(openapi, "_extra_schemas", lambda: {**extra, "AuditList": {}})
+    texts = load_texts(ROOT / "config" / "frontend" / "i18n")
+    with pytest.raises(ValueError, match="reuses the name AuditList"):
+        document(PROGRAM, COMMANDS, Translator(texts, "en"))
 
 
 def test_a_long_running_command_answers_with_its_job(spec: dict[str, Any]) -> None:
@@ -109,3 +121,82 @@ def test_lists_name_their_page_size(spec: dict[str, Any]) -> None:
                 "default": 100,
             }
             assert "after" in parameters
+
+
+# aquarium:begin block external-access
+def test_the_document_names_the_bearer_token_and_oauth_with_client_credentials(
+    spec: dict[str, Any],
+) -> None:
+    schemes = spec["components"]["securitySchemes"]
+    assert schemes["bearer"]["type"] == "http"
+    assert schemes["bearer"]["scheme"] == "bearer"
+    flows = schemes["oauth2"]["flows"]
+    assert set(flows) == {"clientCredentials"}
+    assert flows["clientCredentials"]["tokenUrl"] == "/o/token/"
+    assert set(flows["clientCredentials"]["scopes"]) == {"read", "operate"}  # never admin
+    assert "Authorization: Bearer" in spec["info"]["description"]
+
+
+def test_the_authorization_code_of_mcp_is_a_scheme_no_operation_names(
+    spec: dict[str, Any],
+) -> None:
+    """MCP-05, UI-18: its tokens count for `/mcp` only, so no operation of the API takes them."""
+    code = spec["components"]["securitySchemes"]["mcp"]["flows"]["authorizationCode"]
+    assert (code["authorizationUrl"], code["tokenUrl"], code["refreshUrl"]) == (
+        "/o/authorize/",
+        "/o/token/",
+        "/o/token/",
+    )
+    assert set(code["scopes"]) == {"read", "operate"}
+    named = {
+        scheme
+        for operations in spec["paths"].values()
+        for operation in operations.values()
+        for needed in operation.get("security", [])
+        for scheme in needed
+    }
+    assert "oauth2" in named
+    assert "mcp" not in named
+
+
+def test_each_operation_says_whether_an_access_from_outside_may_call_it(
+    spec: dict[str, Any],
+) -> None:
+    for address, item in spec["paths"].items():
+        for operation in item.values():
+            outside = operation["x-aquarium"]["outside"]
+            alternatives = [set(found) for found in operation.get("security", [{"session"}])]
+            assert ({"bearer"} in alternatives) is outside, address
+            assert ({"oauth2"} in alternatives) is outside, address
+            assert not outside or any("session" in found for found in alternatives), address
+
+
+@pytest.mark.parametrize(
+    ("address", "used", "outside"),
+    [
+        ("/api/v1/dir/job", "get", True),
+        ("/api/v1/backup", "post", True),  # level admin: an own role may grant it
+        ("/api/v1/jobs/{job}", "get", True),
+        ("/api/v1/downloads/{purpose}/{key}", "get", True),
+        ("/api/openapi.json", "get", True),
+        ("/api/v1/edit/password", "post", False),  # reauthenticate
+        ("/api/v1/new/user", "post", False),  # managing users
+        ("/api/v1/confirmation", "post", False),
+        ("/api/v1/uploads", "post", False),
+        ("/api/v1/events", "get", False),
+        ("/api/v1/sign-in", "post", False),
+    ],
+)
+def test_what_stays_closed_from_outside(
+    spec: dict[str, Any], address: str, used: str, outside: bool
+) -> None:
+    assert spec["paths"][address][used]["x-aquarium"]["outside"] is outside
+
+
+def test_a_401_tells_a_client_with_a_token_where_to_get_one(spec: dict[str, Any]) -> None:
+    answer = _operation(spec, STATUS, "GET")["responses"]["401"]
+    assert "bearer token" in answer["description"]
+    assert {"X-Aquarium-Signed-Out", "WWW-Authenticate"} <= set(answer["headers"])
+
+
+# aquarium:end block external-access

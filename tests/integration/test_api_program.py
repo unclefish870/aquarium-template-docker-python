@@ -18,7 +18,7 @@ from django.urls import get_resolver
 
 from app.entrypoints.web.openapi import EXTRA_PATHS
 from app.kernel.events import Event
-from app.kernel.paths import AppPaths
+from app.kernel.paths import AppPaths  # aquarium:block example
 from app.platform.audit import AuditLog
 from web_client import PASSWORD, Web, WebFactory, account_model
 
@@ -195,7 +195,7 @@ def test_a_changing_call_without_the_csrf_token_is_refused(web: WebFactory) -> N
     response = browser.client.post(
         "/api/v1/set", data="{}", content_type="application/json"
     )  # no X-CSRFToken
-    assert response.status_code == 400
+    assert response.status_code == 403
     assert "error" in response.json()
 
 
@@ -386,6 +386,7 @@ def test_an_unknown_object_is_404_and_an_error_of_the_program_names_its_id(
     assert "Traceback" not in failed.content.decode()
 
 
+# aquarium:begin block example
 def test_an_expensive_command_is_throttled_per_account(web: WebFactory, paths: AppPaths) -> None:
     browser = web()
     browser.sign_in()
@@ -396,6 +397,9 @@ def test_an_expensive_command_is_throttled_per_account(web: WebFactory, paths: A
     assert answers[60] == 429
     throttled = _get(browser, "/api/v1/dir/file", path=folder)
     assert 0 < int(throttled.headers["Retry-After"]) <= 60
+
+
+# aquarium:end block example
 
 
 def test_during_a_restore_the_api_answers_503_as_json(web: WebFactory) -> None:

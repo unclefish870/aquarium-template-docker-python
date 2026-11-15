@@ -2,7 +2,8 @@
 // The status page (UI-13), the first view: is the program working, and what went wrong? The server's measurement as
 // tiles (cores, workers, memory, the emergency mode), the volumes, the jobs that run (with what each uses now), wait
 // or were interrupted, the external programs as the last start found them (DAT-07), the last backup and where it
-// went, the charts of the last day, and for administrators the recent events. Every part is polled.
+// went, the charts of the last day, and for administrators the recent events. Every part is polled. With access from
+// outside it warns when the browser reached the program without HTTPS (SEC-07).
 import { Archive, ListChecks } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BButton, BProgress } from "bootstrap-vue-next";
@@ -24,6 +25,7 @@ import { usePolling } from "../polling";
 import { sessionQuery, useTexts } from "../session";
 import { TOOL_TONE } from "../tools";
 import { useJobActions } from "../jobActions";
+import HttpsWarning from "../../outside/HttpsWarning.vue"; // aquarium:block external-access
 
 const StatusCharts = defineAsyncComponent(() => import("../../charts/StatusCharts.vue"));
 
@@ -171,6 +173,9 @@ const tools = computed(() => report.data.value?.tools ?? []);
     </div>
   </section>
 
+  <!-- aquarium:begin block external-access -->
+  <HttpsWarning />
+  <!-- aquarium:end block external-access -->
   <BAlert v-if="report.data.value?.same_device" :model-value="true" variant="warning">
     {{ t("vue.status.same_device") }}
   </BAlert>

@@ -1,8 +1,10 @@
 """Use cases `dir job` and `type job` (CLI-04), and reading a job's output."""
 
+from collections.abc import Callable
 from datetime import datetime
 
 from app.kernel.errors import InvocationError, NotAllowedError
+from app.kernel.json_value import JsonValue
 from app.kernel.paging import cut, position
 from app.kernel.requester import Requester
 from app.modules.jobs.application.ports.job_store import JobStore
@@ -87,14 +89,22 @@ class ShowJob:
 
     Args:
         store: The job table.
-        queue: The queue, which keeps a job's error.
+        queue: The queue, which keeps a job's error and result.
         output: What the job processes wrote.
+        parse: Reads the result the job process stored as JSON text.
     """
 
-    def __init__(self, store: JobStore, queue: QueueStore, output: OutputStore) -> None:
+    def __init__(
+        self,
+        store: JobStore,
+        queue: QueueStore,
+        output: OutputStore,
+        parse: Callable[[str], JsonValue],
+    ) -> None:
         self._store = store
         self._queue = queue
         self._output = ReadOutput(store, output)
+        self._parse = parse
 
     def __call__(self, job: int, *, requester: Requester, output: bool = False) -> JobDetails:
         """Runs `type job <id> [--output]`.
@@ -119,6 +129,7 @@ class ShowJob:
             queued.error if queued else None,
             self._queue.attempts(job),
             self._output(job, requester=requester) if output else None,
+            None if queued is None or queued.result is None else self._parse(queued.result),
         )
 
 

@@ -4,7 +4,8 @@
 // program, with the way back to the inherited one, and the message of a change offers to undo it; they are the
 // account's settings, shown and changed with `set <key> --user <itself>` at the version they were read at (UI-08,
 // FMT-07); two-factor sign-in
-// (block two-factor); the tones, speech and notifications for the account's jobs (block feedback); the preferences as
+// (block two-factor); the way to the own accesses from outside (block external-access); the tones, speech and
+// notifications for the account's jobs (block feedback); the preferences as
 // a JSON document to take elsewhere, downloaded and never kept, and one uploaded to import after a dry run (FMT-07,
 // module `transfer`). A change of
 // preferences reaches the other tabs at once (tabs.ts). Other browsers signed in to the account are signed out by a new
@@ -26,6 +27,7 @@ import {
 import { ApiError } from "../../api/http";
 import PasswordStrength from "../../components/PasswordStrength.vue";
 import CuesCard from "../../feedback/CuesCard.vue"; // aquarium:block feedback
+import AccessesCard from "../../outside/AccessesCard.vue"; // aquarium:block external-access
 import UploadZone from "../../transfer/UploadZone.vue";
 import { saveDownload } from "../../transfer/upload";
 import TwoFactorCard from "../../two-factor/TwoFactorCard.vue"; // aquarium:block two-factor
@@ -346,6 +348,9 @@ const refreshSession = () => readAgain(cache, keys.session());
         @changed="refreshSession"
       />
       <!-- aquarium:end block two-factor -->
+      <!-- aquarium:begin block external-access -->
+      <AccessesCard />
+      <!-- aquarium:end block external-access -->
     </div>
   </div>
 </template>

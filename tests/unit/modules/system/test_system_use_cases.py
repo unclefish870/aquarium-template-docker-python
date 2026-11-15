@@ -449,3 +449,19 @@ def test_values_of_a_module_that_do_not_fit_together_are_refused() -> None:
     with pytest.raises(SettingsError):
         _set(repository)("demo.low", "9", dry_run=True)  # a dry run tells it too
     assert repository.stored == {}
+
+
+def test_an_agent_never_changes_a_setting_kept_for_people() -> None:
+    """`change="person"` (MCP-02): an AI agent reads it, an administrator in person changes it."""
+    kept = FakeSettingsRepository(
+        {"demo.kept": "false", "log.level": "info"},
+        people=frozenset({"demo.kept"}),
+    )
+    agent = Requester(None, "admin", agent=True)
+    assert _set(kept, agent)("demo.kept").entries[0].value == "false"
+    for change in ({"value": "true"}, {"reset": True}, {"value": "true", "dry_run": True}):
+        with pytest.raises(NotAllowedError) as refused:
+            _set(kept, agent)("demo.kept", **change)
+        assert refused.value.message_key == "setting_not_for_agents"
+    assert _set(kept, agent)("log.level", "info").changed
+    assert _set(kept)("demo.kept", "true").changed  # the terminal itself

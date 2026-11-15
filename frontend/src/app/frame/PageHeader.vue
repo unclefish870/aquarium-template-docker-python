@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The head of a view (UI-05): an optional line above the title, the title as the page's one <h1>, and the view's
-// actions on the right, grouped as Tabler's button list. Every view starts with it. A view of the administration
-// (`meta.area` of its route) gets a button back to the administration's tiles above the title.
+// actions on the right, grouped as Tabler's button list. Every view starts with it. A view of the administration or of
+// the own profile (`meta.area` of its route) gets a button back there above the title.
 import { ArrowLeft } from "@lucide/vue";
 import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
@@ -11,15 +11,15 @@ defineProps<{ title: string; pretitle?: string }>();
 
 const { t } = useTexts();
 const route = useRoute();
-const back = computed(() => route.meta.area === "admin");
+const back = computed(() => route.meta.area);
 </script>
 
 <template>
   <div class="page-header d-print-none">
     <div v-if="back" class="mb-3">
-      <RouterLink :to="{ name: 'admin' }" class="btn btn-sm btn-outline-secondary">
+      <RouterLink :to="{ name: back }" class="btn btn-sm btn-outline-secondary">
         <ArrowLeft class="icon" aria-hidden="true" />
-        {{ t("vue.admin.back") }}
+        {{ t(`vue.${back}.back`) }}
       </RouterLink>
     </div>
     <div class="row g-2 align-items-center">

@@ -49,7 +49,7 @@ _FLAGS = {"true": True, "1": True, "false": False, "0": False}
 type ValueType = Literal["bool", "int", "float", "enum", "string"]
 type Widget = Literal["switch", "number", "select", "text", "code"]
 type Language = Literal["json", "yaml", "toml", "markdown"]
-type Change = Literal["admin", "owner"]
+type Change = Literal["admin", "owner", "person"]
 type Number = int | float
 type Value = bool | int | float | str | tuple[str, ...]
 
@@ -95,8 +95,9 @@ class SettingDefinition:
         type: How its value is written and checked.
         default: The value without any stored one, in text form.
         scopes: Where a value may be stored; empty when only the environment changes it.
-        change: `owner` when an account changes its own value of scope `user`; otherwise only
-            administrators change it.
+        change: `owner` when an account changes its own value of scope `user`; `person` when
+            only administrators change it and never an AI agent through MCP (MCP-02); otherwise
+            (`admin`) only administrators change it.
         label: The text key of its label.
         help: The text key of what it does, for the page and the documentation.
         widget: How the settings page shows it; `code` in the code editor.
@@ -424,7 +425,7 @@ def _check_form(root: ET.Element, path: Path) -> None:
                 not _KEY.fullmatch(key) and "has no dotted key",
                 key in seen and "is defined twice",
                 element.get("type") not in _WIDGETS and "has an unknown type",
-                element.get("change", "admin") not in {"admin", "owner"}
+                element.get("change", "admin") not in {"admin", "owner", "person"}
                 and "has an unknown change",
                 element.get("widget", "text") not in _ALL_WIDGETS and "has an unknown widget",
                 element.get("language", "json") not in _LANGUAGES and "has an unknown language",

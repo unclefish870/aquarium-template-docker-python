@@ -1,7 +1,7 @@
 // The events of the event table (LOG-09) through GET /api/v1/events, polled (UI-02): the first call gets the
 // newest, every later one only those after the last it knows, which the query adds in front.
 import { useQuery, useQueryCache } from "@pinia/colada";
-import { type EventList, events, keys } from "../api/generated";
+import { events, keys, type PolledEvents } from "../api/generated";
 import type { Tone } from "../components/tone";
 import { usePolling } from "./polling";
 
@@ -25,7 +25,7 @@ export interface EventLog {
 export const KEPT = 500;
 
 /** An event as the API delivers it. */
-export type StoredEvent = EventList["events"][number];
+export type StoredEvent = PolledEvents["events"][number];
 
 /** An event as the views show it. */
 function shown(entry: StoredEvent): EventEntry {
@@ -40,7 +40,7 @@ function shown(entry: StoredEvent): EventEntry {
 }
 
 /** The known events with the new ones in front; the same object when there is nothing new. */
-export function added(known: EventLog | undefined, answer: EventList): EventLog {
+export function added(known: EventLog | undefined, answer: PolledEvents): EventLog {
   if (known !== undefined && answer.events.length === 0) {
     return known;
   }

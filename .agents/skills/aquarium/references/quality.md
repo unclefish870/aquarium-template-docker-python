@@ -310,7 +310,8 @@ Docker (CTR-11). Four levels, each with a time budget on a current developer mac
 | unit, contract and structural tests | yes | yes | yes |
 | gitleaks | yes | yes | yes |
 | Biome, ESLint, stylelint, `vue-tsc`, type coverage, knip, dependency-cruiser (UI-09, QUA-16) | yes | yes | yes |
-| integration tests in parallel (QUA-09) | – | on a change to Python code, tests or configuration | yes, with coverage |
+| integration tests in parallel (QUA-09), Schemathesis against the API's document among them (UI-18) | – | on a change to Python code, tests or configuration | yes, with coverage |
+| no breaking change of the API against the last release, oasdiff (UI-18, block `external-access`) | yes | yes | yes |
 | property-based tests at full strength | – | – | yes |
 | Vitest | – | the tests of the changed frontend files; all on a change to its configuration | yes, with coverage (QUA-10) |
 | Playwright with contrast and focus measurement, `axe-core` and the visual comparison per architecture (UI-14) | – | on a change to the interface, the web entry point, the kernel, the texts, the tokens or the browser tests | yes |

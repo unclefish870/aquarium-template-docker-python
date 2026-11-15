@@ -5,6 +5,7 @@ Public interface (ARC-04): other modules, the catalog and the entry points use o
 
 from app.modules.system.application.ports.activity import ActivityStore, JobHistory, JobLoad
 from app.modules.system.application.ports.audit_trail import AuditTrail
+from app.modules.system.application.ports.event_log import EventLog
 
 # aquarium:begin block external-db
 from app.modules.system.application.ports.external_schema import ExternalSchema
@@ -34,6 +35,7 @@ from app.modules.system.application.use_cases.migrate_external import MigrateExt
 
 # aquarium:end block external-db
 from app.modules.system.application.use_cases.show_audit import ShowAudit
+from app.modules.system.application.use_cases.show_events import ShowError, ShowEvents
 from app.modules.system.application.use_cases.show_metrics import ShowMetrics
 from app.modules.system.application.use_cases.show_status import ShowStatus
 from app.modules.system.application.use_cases.tool_directory import (
@@ -54,6 +56,13 @@ from app.modules.system.domain.activity import (
     Measurement,
 )
 from app.modules.system.domain.audit import AuditList, AuditRecord, AuditWay
+from app.modules.system.domain.events import (
+    ErrorDetails,
+    EventEntry,
+    EventLevel,
+    EventList,
+    EventValue,
+)
 from app.modules.system.domain.external_db import (  # aquarium:block external-db
     ExternalMigrationReport,  # aquarium:block external-db
     MigrationStep,  # aquarium:block external-db
@@ -102,6 +111,12 @@ __all__ = [
     "DirectoryProbe",
     "DirectoryStore",
     "DocumentText",
+    "ErrorDetails",
+    "EventEntry",
+    "EventLevel",
+    "EventList",
+    "EventLog",
+    "EventValue",
     "ExportPreferences",
     "ExportSettings",
     "ExternalMigrationReport",  # aquarium:block external-db
@@ -138,6 +153,8 @@ __all__ = [
     "SettingsView",
     "ShowActivity",
     "ShowAudit",
+    "ShowError",
+    "ShowEvents",
     "ShowMetrics",
     "ShowStatus",
     "SkippedValue",

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 from app.kernel.errors import InvocationError, NotAllowedError
 from app.kernel.events import Event
-from app.kernel.paging import cursor, position
+from app.kernel.paging import cut, position
 from app.kernel.requester import Requester
 from app.modules.schedules.application.ports.command_lines import CommandLines, Planned
 from app.modules.schedules.application.ports.cron import Cron
@@ -62,8 +62,7 @@ class ListSchedules:
         found = self._store.page(
             None if limit is None else limit + 1, None if start is None else str(start[0])
         )
-        page = found if limit is None else found[:limit]
-        following = cursor((page[-1].name,)) if limit is not None and len(found) > limit else None
+        page, following = cut(found, limit, lambda schedule: (schedule.name,))
         schedules = tuple(replace(summary(s, self._runs), upcoming=self._upcoming(s)) for s in page)
         return ScheduleList(schedules, following)
 
@@ -274,7 +273,7 @@ class RunSchedule:
         if dry_run:
             preview = self._lines.preview(planned) if planned.deletes_data else ()
             return ScheduleReport(summary(current, self._runs), preview=preview)
-        way = "cli" if requester.terminal else "web"
+        way = _way(requester)
         job = self._runs.submit(name, planned, actor=requester.account, way=way)
         self._store.ran(name, job)
         logger.info(Event.SCHEDULE_QUEUED, extra={"schedule": name, "job": job, "manual": True})
@@ -296,6 +295,15 @@ def _existing(store: ScheduleStore, name: str) -> Schedule:
     if found is None:
         raise ScheduleNotFoundError("schedule_not_found", schedule=name)
     return found
+
+
+def _way(requester: Requester) -> str:
+    """How a manual run reached the program: an agent, an access, the terminal or the web."""
+    if requester.agent:
+        return "mcp"
+    if requester.access is not None:
+        return "api"
+    return "cli" if requester.terminal else "web"
 
 
 def _may_change(schedule: Schedule, requester: Requester) -> None:

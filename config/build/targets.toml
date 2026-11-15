@@ -69,6 +69,9 @@ architectures = ["x86_64", "aarch64"]
 # is written by scripts/update_toolchain. Biome comes with the npm packages (frontend/package.json).
 gitleaks = "8.30.1"
 syft = "1.55.0"
+# aquarium:begin block external-access
+oasdiff = "1.37.0"
+# aquarium:end block external-access
 node = "24.22.0"
 chromium-headless-shell = "156.0.8078.4"
 
@@ -193,6 +196,26 @@ arch = "x86_64"
 sha256 = "28ea0a438de9a13bd7891fd758eee6c7819ee8af5442dfd8d45bd65e56d4228c"
 size = 58256361
 source = "https://nodejs.org/dist/v24.22.0/node-v24.22.0-linux-x64.tar.gz"
+from = "source"
+
+[[file]]
+name = "oasdiff_1.37.0_linux_amd64.tar.gz"
+kind = "tool"
+tool = "oasdiff"
+arch = "x86_64"
+sha256 = "eac87307d31d08c36800c58a409c247f1c5db37fbb72e2544402f22a87cbca3c"
+size = 7057830
+source = "https://github.com/oasdiff/oasdiff/releases/download/v1.37.0/oasdiff_1.37.0_linux_amd64.tar.gz"
+from = "source"
+
+[[file]]
+name = "oasdiff_1.37.0_linux_arm64.tar.gz"
+kind = "tool"
+tool = "oasdiff"
+arch = "aarch64"
+sha256 = "072a425ac647ecf2808721e91293fd644cee7935d2b32e650b3158539b2c7898"
+size = 6356549
+source = "https://github.com/oasdiff/oasdiff/releases/download/v1.37.0/oasdiff_1.37.0_linux_arm64.tar.gz"
 from = "source"
 
 [[file]]

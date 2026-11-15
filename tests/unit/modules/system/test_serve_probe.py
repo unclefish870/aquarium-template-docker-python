@@ -42,7 +42,7 @@ def test_the_database_check_reads_without_creating_the_file(tmp_path: Path) -> N
 
 
 def _state(path: Path, **state: object) -> ServeProbe:
-    path.write_text(json.dumps(state), encoding="utf-8")
+    path.write_text(json.dumps({"children": ["web", "worker"], **state}), encoding="utf-8")
     return ServeProbe(path)
 
 
@@ -63,6 +63,7 @@ def test_a_missing_or_ended_child_or_a_failed_serve_is_unhealthy(tmp_path: Path)
     assert not _state(path, pids={"web": pid}, failed=False).healthy()
     assert not _state(path, pids={"web": pid, "worker": ended.pid}, failed=False).healthy()
     assert not _state(path, pids={"web": pid, "worker": pid}, failed=True).healthy()
+    assert not _state(path, children=[], pids={"web": pid, "worker": pid}).healthy()
     path.write_text("not json", encoding="utf-8")
     assert not ServeProbe(path).healthy()
 
@@ -72,6 +73,16 @@ def test_a_state_file_with_wrong_types_is_unhealthy(tmp_path: Path) -> None:
     path = tmp_path / "s.json"
     assert not _state(path, pids={"web": pid, "worker": "x"}).healthy()
     assert not _state(path, pids={"web": pid, "worker": pid}, failed="no").healthy()
+    assert not _state(path, children="web", pids={"web": pid}).healthy()
+
+
+def test_every_child_serve_supervises_must_run(tmp_path: Path) -> None:
+    pid = os.getpid()
+    path = tmp_path / "s.json"
+    # a child of a block, as MCP over the network (MCP-05), the same as the others
+    three = ["web", "worker", "other"]
+    assert _state(path, children=three, pids={"web": pid, "worker": pid, "other": pid}).healthy()
+    assert not _state(path, children=three, pids={"web": pid, "worker": pid}).healthy()
 
 
 class _Health(BaseHTTPRequestHandler):

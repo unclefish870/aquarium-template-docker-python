@@ -27,7 +27,9 @@ class ServeState:
     """One round of `serve`.
 
     Attributes:
-        pids: The process IDs of the running children, by name (`web`, `worker`).
+        children: The names of every child `serve` supervises (`web`, `worker`, and `mcp` with
+            access from outside); `health` wants each of them running.
+        pids: The process IDs of the running children, by name.
         failed: A child crashed too often; `serve` is ending.
         update_failed: An update failed; `serve` answers every request with 503 (DAT-04).
         port: The port Granian listens on.
@@ -43,6 +45,7 @@ class ServeState:
         memory_pressure: PSI "some" of memory, percent over 60 seconds.
     """
 
+    children: list[str] = field(default_factory=list)
     pids: dict[str, int] = field(default_factory=dict)
     failed: bool = False
     update_failed: bool = False
@@ -102,6 +105,8 @@ def _fits(name: str, value: object) -> bool:
         return isinstance(value, dict) and all(
             isinstance(key, str) and isinstance(pid, int) for key, pid in value.items()
         )
+    if name == "children":
+        return isinstance(value, list) and all(isinstance(child, str) for child in value)
     if name == "failed":
         return isinstance(value, bool)
     if name == "quota":

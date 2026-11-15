@@ -6,12 +6,14 @@
 // An example shown in both schemes is drawn twice, light and dark side by side; it names its fields with useId(), so
 // that both stay apart. Examples that follow the page's scheme only, or act on the whole app, are drawn once.
 import type { Component } from "vue";
-import WorkbenchApiDocs from "../api-docs/WorkbenchApiDocs.vue"; // aquarium:block api-docs
+import WorkbenchApiDocs from "../api-docs/WorkbenchApiDocs.vue"; // aquarium:block external-access
 import WorkbenchCharts from "../charts/WorkbenchCharts.vue";
+import WorkbenchConnections from "../connections/WorkbenchConnections.vue"; // aquarium:block external-connections
 import WorkbenchDashboard from "../dashboard/WorkbenchDashboard.vue"; // aquarium:block dashboard
 import WorkbenchCues from "../feedback/WorkbenchCues.vue"; // aquarium:block feedback
 import WorkbenchInstallable from "../installable-app/WorkbenchInstallable.vue"; // aquarium:block installable-app
 import WorkbenchLogView from "../logview/WorkbenchLogView.vue";
+import WorkbenchAccesses from "../outside/WorkbenchAccesses.vue"; // aquarium:block external-access
 import WorkbenchPanes from "../panes/WorkbenchPanes.vue"; // aquarium:block panes
 import WorkbenchSortable from "../sortable/WorkbenchSortable.vue"; // aquarium:block sortable
 import WorkbenchQrCode from "../two-factor/WorkbenchQrCode.vue"; // aquarium:block two-factor
@@ -468,17 +470,37 @@ export const SECTIONS: readonly Section[] = [
     example: WorkbenchInstallable,
   },
   // aquarium:end block installable-app
-  // aquarium:begin block api-docs
+  // aquarium:begin block external-access
   {
     id: "api_docs",
     purpose: "API reference",
     group: "blocks",
     tool: "Swagger UI",
     schemes: false,
-    block: "api-docs",
+    block: "external-access",
     example: WorkbenchApiDocs,
   },
-  // aquarium:end block api-docs
+  {
+    id: "accesses",
+    purpose: "Sign-in from outside",
+    group: "blocks",
+    tool: "django-oauth-toolkit",
+    schemes: false,
+    block: "external-access",
+    example: WorkbenchAccesses,
+  },
+  // aquarium:end block external-access
+  // aquarium:begin block external-connections
+  {
+    id: "connections",
+    purpose: "Calls to other services",
+    group: "blocks",
+    tool: "ConnectionTable, WebhookTable",
+    schemes: false,
+    block: "external-connections",
+    example: WorkbenchConnections,
+  },
+  // aquarium:end block external-connections
 ];
 
 /**

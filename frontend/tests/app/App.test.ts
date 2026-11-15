@@ -2,7 +2,7 @@
 // sign-out, the polled events.
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EventList } from "../../src/api/generated";
+import type { PolledEvents } from "../../src/api/generated";
 import { onSignedOut } from "../../src/api/http";
 import { signedOutAddress } from "../../src/app/session";
 import { answers, EVENTS, MEMBER, server, TEXTS } from "../server";
@@ -108,7 +108,7 @@ describe("the app", () => {
   it("shows a new event without a reload, asking only for what came after", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const asked: (string | null)[] = [];
-    const newer: EventList = {
+    const newer: PolledEvents = {
       schema_version: 1,
       events: [
         {

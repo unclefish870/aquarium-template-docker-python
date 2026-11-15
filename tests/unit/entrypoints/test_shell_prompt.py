@@ -12,7 +12,7 @@ from app.entrypoints.shell.prompt import CatalogLexer, command_words, completion
 def test_the_tab_menu_offers_verbs_objects_and_options_of_the_catalog() -> None:
     tree = completions(COMMANDS)
     assert {"cls", "exit", "dir", "health", "status"} <= set(tree)
-    assert {"job", "file"} <= set(tree["dir"])
+    assert {"job", "audit"} <= set(tree["dir"])
     assert "--status" in tree["dir"]["job"]
     assert {"--json", "--dry-run"} <= set(tree["dir"]["job"])  # the global options work anywhere
 

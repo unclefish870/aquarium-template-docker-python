@@ -21,6 +21,10 @@ class Requester:
         commands: The keys of the catalog commands it may run, as its role grants them; `None` for
             every command, which only the role `admin` has.
         session: The web session the request came with, which a new password keeps signed in.
+        access: The name of the access from outside the call came through (UI-18), `None` for a
+            session, the terminal or a schedule; its role is `role`, never `admin`.
+        agent: The call came through MCP (MCP-02): an AI agent asks, so settings an administrator
+            keeps for people (`change="person"`) stay as they are.
 
     Raises:
         ValueError: A role other than `admin` without the commands it grants.
@@ -30,6 +34,8 @@ class Requester:
     role: str
     commands: frozenset[str] | None = None
     session: str | None = None
+    access: str | None = None
+    agent: bool = False
 
     def __post_init__(self) -> None:
         """Refuses a role other than `admin` that would grant every command."""

@@ -1,4 +1,7 @@
-"""The three Vue islands outside the app (UI-03): sign-in, setup, signed out.
+"""The Vue islands outside the app (UI-03).
+
+Sign-in, setup, signed out; with the block `external-access` the consent page of an MCP client
+(outside/consent.py).
 
 Django renders each as a frame: the program's name, a mount point that names the island, and the
 island's start values as JSON in the page (`json_script`, no inline script): the texts it shows,
@@ -47,14 +50,16 @@ TEXTS = (
     "vue.steps.",
     "vue.transfer.",
     "web.or",
+    "web.consent.",  # aquarium:block external-access
 )
 # How many seconds the page "signed out" waits before it opens the sign-in (UI-03).
 SIGNED_OUT_SECONDS = 5
 
 
-def _island(
+def island_page(
     request: HttpRequest, island: str, title: str, start: Mapping[str, object]
 ) -> HttpResponse:
+    """The frame of an island: its name, its title, and its start values with the texts."""
     web = site(request)
     get_token(request)  # sets the CSRF cookie, which the island sends back as a header
     t = web.translator
@@ -77,7 +82,7 @@ def login(request: HttpRequest) -> HttpResponseBase:
         return redirect("setup")
     if request.user.is_authenticated:
         return redirect(target)
-    return _island(request, "sign-in", "web.login.title", {"next": target})
+    return island_page(request, "sign-in", "web.login.title", {"next": target})
 
 
 @require_safe
@@ -104,7 +109,7 @@ def setup(request: HttpRequest) -> HttpResponseBase:
         "minimum": PASSWORD_MINIMUM,
         "job": int(job) if job.isdecimal() and int(job) <= MAX_INTEGER else None,
     }
-    return _island(request, "setup", "web.django.setup.title", start)
+    return island_page(request, "setup", "web.django.setup.title", start)
 
 
 @require_safe
@@ -119,4 +124,4 @@ def logged_out(request: HttpRequest) -> HttpResponseBase:
         "login": login_page,
         "seconds": SIGNED_OUT_SECONDS,
     }
-    return _island(request, "signed-out", "web.signed_out.title", start)
+    return island_page(request, "signed-out", "web.signed_out.title", start)

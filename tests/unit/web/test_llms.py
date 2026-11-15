@@ -20,6 +20,10 @@ def test_the_guide_names_the_discovery_chain_and_every_command_in_english() -> N
     assert "`myprog --help --json`" in text
     assert "[Command reference](https://example.org/r/blob/main/docs/cli.md)" in text
     assert "[README](https://example.org/r#readme)" in text
+    # aquarium:begin block external-access
+    assert "[MCP](https://example.org/r/blob/main/docs/mcp.md)" in text
+    assert "`docker exec -i <container> myprog mcp --profile read`" in text
+    # aquarium:end block external-access
     for command in COMMANDS:
         summary = TEXTS.text_in("en", f"command.{command.key}.summary")
         assert f"`myprog {command.name}" in text

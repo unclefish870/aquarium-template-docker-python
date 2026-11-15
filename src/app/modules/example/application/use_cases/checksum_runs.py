@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Protocol
 
-from app.kernel.paging import cursor, position
+from app.kernel.paging import cut, position
 from app.modules.example.application.ports.run_history import RunHistory
 from app.modules.example.domain.checksum_run import ChecksumRun, ChecksumRunList
 
@@ -122,6 +122,4 @@ class ListChecksumRuns:
         found = self._history.page(
             None if limit is None else limit + 1, None if start is None else int(start[0])
         )
-        page = found if limit is None else found[:limit]
-        more = limit is not None and len(found) > limit
-        return ChecksumRunList(page, cursor((page[-1].id,)) if more else None)
+        return ChecksumRunList(*cut(found, limit, lambda run: (run.id,)))

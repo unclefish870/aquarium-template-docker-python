@@ -2,6 +2,13 @@
 
 from django.urls import URLPattern, URLResolver, path
 
+# aquarium:begin block external-access
+from oauth2_provider import views as toolkit
+from oauth2_provider.views.dynamic_client_registration import (
+    DynamicClientRegistrationManagementView,
+)
+
+# aquarium:end block external-access
 from app.catalog.commands import COMMANDS
 from app.entrypoints.web import (
     api,
@@ -15,8 +22,44 @@ from app.entrypoints.web import (
 )
 from app.entrypoints.web.api_calls import api_commands
 from app.entrypoints.web.api_calls import path as api_path
+from app.entrypoints.web.outside import clients, consent  # aquarium:block external-access
 
+# aquarium:begin block external-access
+# django-oauth-toolkit's addresses for the accesses from outside (UI-18, MCP-05): the token, its
+# revocation, the consent page of the authorization code, the registration of an MCP client
+# (RFC 7591, 7592), and the metadata at the root (RFC 8414, RFC 9728): of the API, and in the path
+# form of `/mcp` too, for a reverse proxy that sends only `/mcp` to MCP's port. Neither the
+# toolkit's management pages, nor OIDC or the device flow.
+_TOOLKIT = [
+    path("o/authorize/", consent.Consent.as_view(), name="authorize"),
+    path("o/token/", toolkit.TokenView.as_view(), name="token"),
+    path("o/revoke_token/", toolkit.RevokeTokenView.as_view(), name="revoke-token"),
+    path("o/register/", clients.Registration.as_view(), name="dcr-register"),
+    path(
+        "o/register/<str:client_id>/",
+        DynamicClientRegistrationManagementView.as_view(),
+        name="dcr-register-management",
+    ),
+    path(
+        ".well-known/oauth-authorization-server",
+        clients.ServerMetadata.as_view(),
+        name="oauth-server-metadata",
+    ),
+    path(
+        ".well-known/oauth-protected-resource",
+        toolkit.OAuthProtectedResourceMetadataView.as_view(),
+        name="oauth-resource-metadata",
+    ),
+    path(
+        ".well-known/oauth-protected-resource/mcp",
+        toolkit.OAuthProtectedResourceMetadataView.as_view(),
+        name="oauth-resource-metadata-mcp",
+    ),
+]
+# aquarium:end block external-access
 urlpatterns: list[URLPattern | URLResolver] = [
+    # The toolkit names its addresses in its own namespace, as its metadata looks them up.
+    path("", (_TOOLKIT, "oauth2_provider", "oauth2_provider")),  # aquarium:block external-access
     path("health", views.health, name="health"),
     path("metrics", views.metrics, name="metrics"),
     path("llms.txt", views.llms, name="llms"),

@@ -176,7 +176,7 @@ def test_the_sign_in_pages_are_vue_islands_without_htmx(web: WebFactory) -> None
     assert not any(key.startswith(("vue.app.", "command.", "settings.")) for key in texts)
     # The API refuses an island's call without the CSRF token, in JSON like every refusal.
     forged = browser.client.post("/api/v1/sign-in", "{}", content_type="application/json")
-    assert (forged.status_code, "error" in forged.json()) == (400, True)
+    assert (forged.status_code, "error" in forged.json()) == (403, True)
 
 
 def test_the_page_signed_out_names_a_known_reason_and_leads_to_the_sign_in(web: WebFactory) -> None:
@@ -265,7 +265,7 @@ def test_an_error_page_replaces_the_whole_page_also_for_htmx(web: WebFactory) ->
     refused = browser.client.post(
         "/logout", {"csrfmiddlewaretoken": "forged"}, HTTP_HX_REQUEST="true"
     )
-    assert refused.status_code == 400
+    assert refused.status_code == 403
     headers = (refused["HX-Retarget"], refused["HX-Reselect"], refused["HX-Reswap"])
     assert headers == ("#page", "#page", "outerHTML")
     assert '<div id="page" class="page page-center">' in refused.text
@@ -277,7 +277,8 @@ def test_a_state_changing_request_without_the_token_is_refused(
     browser = web()
     browser.sign_in()
     response = browser.client.post("/logout", {"csrfmiddlewaretoken": "forged"})
-    assert response.status_code == 400
+    assert response.status_code == 403
+    assert "reload the page" in response.content.decode()
     assert logged(events, Event.REQUEST_REJECTED) == {"reason": "csrf", "path": "/logout"}
     assert browser.client.get("/app/").status_code == 200  # still signed in
 
@@ -317,7 +318,7 @@ def test_the_login_works_behind_a_reverse_proxy_with_https(web: WebFactory) -> N
     )
     assert signed_in.status_code == 200
     forged = browser.post("/logout", HTTP_HOST="nas.local", HTTP_ORIGIN="https://evil.example")
-    assert forged.status_code == 400
+    assert forged.status_code == 403
 
 
 def test_every_page_carries_the_security_headers(web: WebFactory) -> None:

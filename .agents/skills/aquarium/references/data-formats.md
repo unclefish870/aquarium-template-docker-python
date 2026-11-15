@@ -129,7 +129,8 @@ document them where they are changed.
 `<setting>` stands in a `<group>`, in the order of the settings page, and names its key, type (`bool`, `int` with
 `min`/`max`, `float` with `min`/`max`/`step`, `enum` with `<choice>`, `string` with `pattern`), default, the scopes a
 value may be stored in (`system`, `role`, `user`; none for a key set only by its environment variable), who changes a
-user value (`admin`, or `owner` for the account itself), label and help text (i18n keys), widget, whether it needs a
+value (`admin`; `owner` when an account also changes its own value; `person` when only an administrator does, never an
+AI agent through MCP, MCP-02), label and help text (i18n keys), widget, whether it needs a
 restart, and its environment variable. Optional: `multiple` makes an `enum` hold several choices and a `string` a list
 (comma-separated in text form, `pattern` for each entry); `unit` names the unit beside the field (an i18n key);
 `enabled-when="<key>=<value>"` lets the setting apply only while another one has that value, and the load checks that

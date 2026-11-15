@@ -91,8 +91,9 @@ Spezial-SQL, DAT-14). Both kinds exist only when the data needs them.
 The user data in SQLite lies in two files with a border between them:
 
 - `core.sqlite` (alias `default`) holds the frame every program has: accounts, sessions, jobs, schedules, settings,
-  the audit and the event table. Its apps are a fixed list (`CORE_LABELS`, also known to `serve` without Django); an
-  agent never adds one.
+  the audit and the event table, and with the block `external-access` the tables of `django-oauth-toolkit` (its
+  applications, tokens and grants), through Django's ORM like every other. Its apps are a fixed list (`CORE_LABELS`,
+  also known to `serve` without Django; the block adds `oauth2_provider`); an agent never adds one.
 - `program.sqlite` (alias `program`) holds the data of the program's own modules. The `AppConfig` of every such app
   derives from `ProgramApp` (`platform/apps.py`), and the router sends its tables and migrations there. The file
   exists even while no module keeps data in it, so that backup, restore and update never ask whether it is there.
@@ -287,7 +288,8 @@ with `scripts/dev scripts/reference.py dump` and committed. TinyDB seeds stay in
   with SQLite as its only adapter. Every long-running command (`queued` in the catalog) is a job in the same table,
   with its command, arguments, account, way, result or error; batch work (`run <task>`) adds its items.
 - The CLI queues and waits: it shows the result as if the command ran at once, with the same exit code; Ctrl+C stops
-  the job. Without `serve` the CLI starts the job process itself. A command that works on data of any version
+  the job. Without `serve` the CLI starts the job process itself. The API and MCP answer at once with the job (UI-18,
+  MCP-01); `type job` shows its state and, once it ended, the command's result as `--json` writes it. A command that works on data of any version
   (`backup`, `verify`, `restore`) runs at once while the core database is not at the program's version (DAT-04).
 - A restore replaces the queue with the backup's: its job is entered again, and every job the backup has as waiting
   or running is stopped, so that nothing of the backup's time runs by itself.

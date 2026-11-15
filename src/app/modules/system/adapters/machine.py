@@ -194,7 +194,10 @@ class DatabaseProbe:
 
 
 class ServeProbe:
-    """Healthy while `serve` runs both children, or when `serve` does not run (CTR-10, CTR-15).
+    """Healthy while `serve` runs every child, or when `serve` does not run (CTR-10, CTR-15).
+
+    The state file names the children `serve` supervises: the web, the worker process, and with
+    access from outside MCP over the network (MCP-05).
 
     Args:
         state_file: Where `serve` writes the process IDs of its children.
@@ -206,14 +209,16 @@ class ServeProbe:
         self._state_file = state_file
 
     def healthy(self) -> bool:
-        """Reads the state file: both children alive, and `serve` has not failed."""
+        """Reads the state file: every child alive, and `serve` has not failed."""
         try:
             state = read_state(self._state_file)
         except OSError, ValueError:
             return False
         if state is None:
             return True
-        if state.failed or state.update_failed or set(state.pids) != {"web", "worker"}:
+        if state.failed or state.update_failed or not state.children:
+            return False
+        if set(state.pids) != set(state.children):
             return False
         return all(_alive(pid) for pid in state.pids.values())
 

@@ -65,6 +65,10 @@ class SettingsRepository(Protocol):
         """The keys every account changes for itself, such as its theme (`change="owner"`)."""
         ...
 
+    def for_people(self) -> frozenset[str]:
+        """The keys an AI agent never changes through MCP (`change="person"`, MCP-02)."""
+        ...
+
     def version(self) -> int:
         """Returns the version of the stored settings; every change raises it."""
         ...

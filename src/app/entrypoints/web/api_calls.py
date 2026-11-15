@@ -1,7 +1,8 @@
 """The HTTP API from the catalog (UI-18): method, address, arguments and status of each command.
 
 This module knows no Django, so the rules can be tested alone; api.py answers the requests with
-it, and openapi.py describes the same rules. Every catalog command except the sessions is an
+it, openapi.py describes the same rules, and the MCP tools take their arguments by them as well
+(MCP-01). Every catalog command except the sessions is an
 endpoint below `/api/v1/`, named by its verb and object:
 
 - a reading command is `GET`, `del` is `DELETE`, every other changing command `POST`; a
@@ -172,9 +173,11 @@ def parse_call(command: Command, used: str, values: Mapping[str, object]) -> Cal
         own.add(DRY_RUN)
     if full and (command.confirm or command.confirm_target):
         own.add(CONFIRM)
-    for name in values:
+    for name, value in values.items():
         if name not in own:
             raise RequestError(HTTPStatus.BAD_REQUEST, "api_argument_unknown", name, name=name)
+        if value is None:  # JSON `null`: an argument not given is left out, as the document says
+            raise _invalid(name)
     arguments = {
         name: _value(argument, values.get(name), from_query=from_query)
         for name, argument in allowed.items()
@@ -193,6 +196,24 @@ def parse_call(command: Command, used: str, values: Mapping[str, object]) -> Cal
     if full and needed and not (call.dry_run or call.confirm):
         raise RequestError(HTTPStatus.BAD_REQUEST, "api_confirmation_needed", CONFIRM)
     return call
+
+
+def argument_schema(command: Command, argument: Argument) -> dict[str, object]:
+    """The JSON Schema of one argument, as the OpenAPI document and the MCP tools give it."""
+    schemas: dict[Kind, dict[str, object]] = {
+        Kind.TEXT: {"type": "string"},
+        Kind.PATH: {"type": "string"},
+        Kind.CHOICE: {"type": "string", "enum": list(argument.choices)},
+        Kind.INTEGER: {"type": "integer", "minimum": 0},
+        Kind.FLAG: {"type": "boolean", "default": False},
+        Kind.SECRET: {"type": "string", "format": "password", "writeOnly": True},
+    }
+    schema = dict(schemas[argument.kind])
+    if argument.default is not None:
+        schema["default"] = argument.default
+    if command.paged and argument.name == "limit":
+        schema |= {"maximum": PAGE_MAXIMUM, "default": PAGE_DEFAULT}
+    return schema
 
 
 def version_of(header: str | None, command: Command, call: Call, used: str) -> int | None:
@@ -256,7 +277,8 @@ def _page_size(limit: object) -> int:
 def _value(argument: Argument, value: object, *, from_query: bool) -> object:
     """Checks one argument and returns it as the use case takes it."""
     name = argument.parameter
-    if value is None or (from_query and value == ""):
+    # An empty value in the query is no value, as a form sends it; a choice has none empty.
+    if value is None or (from_query and value == "" and argument.kind is not Kind.CHOICE):
         if argument.required:
             raise RequestError(HTTPStatus.BAD_REQUEST, "api_argument_missing", name, name=name)
         return False if argument.kind is Kind.FLAG else argument.default

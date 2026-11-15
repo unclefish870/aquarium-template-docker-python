@@ -121,7 +121,9 @@ class SecretFilter(logging.Filter):
             record.msg = _mask(_message(record), values)
             record.args = None
         if record.exc_info and not record.exc_text:
-            record.exc_text = _mask(logging.Formatter().formatException(record.exc_info), values)
+            record.exc_text = logging.Formatter().formatException(record.exc_info)
+        if record.exc_text:  # also a text a library's own handler formatted before
+            record.exc_text = _mask(record.exc_text, values)
         return True
 
 

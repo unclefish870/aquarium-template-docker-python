@@ -1,4 +1,4 @@
-// The administration page "API" (block api-docs, UI-18): only for administrators, Swagger UI read-only in
+// The administration page "API" (block external-access, UI-18): only for administrators, Swagger UI read-only in
 // operation and with "Try it out" in development mode.
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
@@ -45,6 +45,31 @@ describe("Swagger UI", () => {
     expect(options.supportedSubmitMethods).toEqual(["get", "post", "delete"]);
     const request = options.requestInterceptor({ headers: {} });
     expect(request.headers["X-CSRFToken"]).toBe("token");
+  });
+
+  it("authorizes with a bearer token or client credentials, never with MCP's authorization code", () => {
+    const spec = {
+      openapi: "3.1.0",
+      components: {
+        schemas: { A: {} },
+        securitySchemes: {
+          bearer: { type: "http", scheme: "bearer" },
+          oauth2: {
+            type: "oauth2",
+            flows: { clientCredentials: { tokenUrl: "/o/token/", scopes: {} } },
+          },
+          mcp: {
+            type: "oauth2",
+            flows: { authorizationCode: { authorizationUrl: "/o/authorize/", scopes: {} } },
+          },
+        },
+      },
+    };
+    const shown = swaggerOptions(element, spec, false).spec as typeof spec;
+    expect(Object.keys(shown.components.securitySchemes)).toEqual(["bearer", "oauth2"]);
+    expect(shown.components.schemas).toEqual({ A: {} });
+    expect(Object.keys(spec.components.securitySchemes)).toEqual(["bearer", "oauth2", "mcp"]); // unchanged
+    expect(swaggerOptions(element, {}, false).spec).toEqual({});
   });
 });
 

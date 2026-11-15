@@ -7,13 +7,16 @@ repository as `docs/openapi.json`, where a structural test compares it (drift). 
 English: the API is code, like the CLI's names.
 
 Every operation carries `x-aquarium` with what the catalog knows beyond OpenAPI (level,
-confirmation, version, pages); the generator of the browser's types reads it.
+confirmation, version, pages); the generator of the browser's types reads it. With the block
+`external-access` every operation also says there whether an access from outside may call it
+(`outside`), and names the bearer token and OAuth 2 among its security (UI-18).
 """
 
 import typing
 from http import HTTPStatus
 
 from app.catalog.model import Argument, Command, ErrorOutput, ErrorReport, Kind, Level
+from app.catalog.rights import reachable_from_outside  # aquarium:block external-access
 from app.catalog.schema import JsonSchema, json_schema, object_schema
 from app.entrypoints.web import browser_errors
 from app.entrypoints.web.api_calls import (
@@ -27,6 +30,7 @@ from app.entrypoints.web.api_calls import (
     VITALS_PER_CALL,
     accepted,
     api_commands,
+    argument_schema,
     method,
     methods,
     path,
@@ -106,6 +110,30 @@ EXTRA_PATHS = (
     DOWNLOAD_PATH,
 )
 
+# aquarium:begin block external-access
+# Where an OAuth client gets its token by its client credentials (django-oauth-toolkit, UI-18).
+CLIENT_CREDENTIALS_PATH = "/o/token/"
+# Where a user allows an MCP client, which then gets its token at the same `/o/token/` (MCP-05).
+AUTHORIZATION_PATH = "/o/authorize/"
+# The endpoints that are no command an access from outside reaches (outside/door.py, which names
+# them by their views): its jobs, the downloads its role opens, and what a client needs to read the
+# answers. Every other one stays the browser's.
+OUTSIDE_PATHS = (
+    JOBS_PATH,
+    OUTPUT_PATH,
+    SESSION_PATH,
+    TEXTS_PATH,
+    ABOUT_PATH,
+    DEFINITION_PATH,
+    DOWNLOAD_PATH,
+    DOCUMENT_PATH,
+)
+# The fixed roles an access may have, its OAuth scope; an own role is its name (UI-18).
+_SCOPES = {
+    "read": "The commands of the level `read`.",
+    "operate": "The commands of the levels `read` and `operate`.",
+}
+# aquarium:end block external-access
 # The header of a 401 and its values (middleware.signed_out_reason).
 SIGNED_OUT_HEADER = "X-Aquarium-Signed-Out"
 SIGN_OUT_REASONS = ("signed-out", "expired", *(reason.value for reason in SignOut))
@@ -116,8 +144,8 @@ _MEANING = {
     HTTPStatus.BAD_REQUEST: "The call does not fit the command (exit code 2), or a setting it "
     "names is unknown or invalid.",
     HTTPStatus.UNAUTHORIZED: "Not signed in.",
-    HTTPStatus.FORBIDDEN: "Not allowed: an administrator command, another account's record, or "
-    "a fresh password confirmation is needed (`/api/v1/confirmation`).",
+    HTTPStatus.FORBIDDEN: "Not allowed: a command the role does not grant, another account's "
+    "record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
     HTTPStatus.NOT_FOUND: "The object the call names does not exist.",
     HTTPStatus.CONFLICT: "The command cannot run now, or the data is from a newer version "
     "(exit codes 6, 7, 130).",
@@ -132,6 +160,9 @@ _MEANING = {
     HTTPStatus.BAD_GATEWAY: "An external tool or another system boundary failed (exit code 4).",
     HTTPStatus.SERVICE_UNAVAILABLE: "A restore runs; `Retry-After` says when to try again.",
 }
+
+# Why a call that needs the CSRF token is refused without it (views.csrf_failure).
+_CSRF_REFUSED = "The CSRF token of the cookie is missing or wrong."
 
 _LANGUAGES = typing.get_args(Language.__value__)
 
@@ -148,8 +179,8 @@ def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator)
         The document as JSON.
 
     Raises:
-        ValueError: Two result types share a name, or a command takes the address of an
-            endpoint that is no command.
+        ValueError: Two result types share a name, a command takes the address of an endpoint
+            that is no command, or such an endpoint reuses the name of a result type.
     """
     english = t.with_language(ENGLISH)
     schemas: dict[str, JsonSchema] = {"ErrorOutput": json_schema(ErrorOutput)}
@@ -164,26 +195,119 @@ def document(program: ProgramInfo, commands: tuple[Command, ...], t: Translator)
         for used in methods(command):
             operations[used.lower()] = _operation(command, used, english)
     paths |= _extra_paths() | _sign_in_paths() | _transfer_paths()
-    schemas |= _extra_schemas() | _sign_in_schemas() | _transfer_schemas()
+    extra = _extra_schemas() | _sign_in_schemas() | _transfer_schemas()
+    if clash := sorted(schemas.keys() & extra.keys()):
+        raise ValueError(f"an endpoint that is no command reuses the name {clash[0]}")
+    schemas |= extra
+    _refused_without_csrf(paths)
+    description = (
+        f"The HTTP API of {program.name}: every command of its catalog. Sign in at `/login` "
+        f"first; changing calls send the CSRF token of the cookie `{program.name}_csrf` as "
+        "`X-CSRFToken`."
+    )
+    schemes: dict[str, JsonSchema] = {
+        "session": {"type": "apiKey", "in": "cookie", "name": f"{program.name}_session"},
+        "csrf": {"type": "apiKey", "in": "header", "name": "X-CSRFToken"},
+    }
+    # aquarium:begin block external-access
+    description += (
+        " Another program calls with `Authorization: Bearer` instead, without a session or a "
+        "CSRF token: a personal access token, or the token an OAuth client gets at "
+        f"`{CLIENT_CREDENTIALS_PATH}` by its client credentials. An access has one role, its "
+        "scope, and runs what that role and its user's role both grant, never a command of "
+        "`admin` alone; `x-aquarium.outside` says which operations it may call."
+    )
+    schemes |= _outside_schemes()
+    _open_to_outside(paths)
+    # aquarium:end block external-access
     return {
         "openapi": OPENAPI_VERSION,
-        "info": {
-            "title": program.name,
-            "version": program.version,
-            "description": f"The HTTP API of {program.name}: every command of its catalog. "
-            "Sign in at `/login` first; changing calls send the CSRF token of the cookie "
-            f"`{program.name}_csrf` as `X-CSRFToken`.",
-        },
+        "info": {"title": program.name, "version": program.version, "description": description},
         "paths": dict(sorted(paths.items())),
-        "components": {
-            "schemas": dict(sorted(schemas.items())),
-            "securitySchemes": {
-                "session": {"type": "apiKey", "in": "cookie", "name": f"{program.name}_session"},
-                "csrf": {"type": "apiKey", "in": "header", "name": "X-CSRFToken"},
-            },
-        },
+        "components": {"schemas": dict(sorted(schemas.items())), "securitySchemes": schemes},
         "security": [{"session": []}],
     }
+
+
+def _also(answers: JsonSchema, status: HTTPStatus, reason: str) -> None:
+    """Adds a reason for a status to an operation's answers, or the status with that reason."""
+    key = str(status.value)
+    if key in answers:
+        answers[key] = _answer(status, f"{answers[key]['description']} Or: {reason}")
+    else:
+        answers[key] = _answer(status, reason)
+
+
+def _refused_without_csrf(paths: dict[str, dict[str, JsonSchema]]) -> None:
+    """Every operation that needs the CSRF token answers 403 without it (SEC-08)."""
+    for operations in paths.values():
+        for operation in operations.values():
+            if any("csrf" in needed for needed in operation.get("security", [])):
+                _also(operation["responses"], HTTPStatus.FORBIDDEN, _CSRF_REFUSED)
+
+
+# aquarium:begin block external-access
+def _outside_schemes() -> dict[str, JsonSchema]:
+    """The ways in from outside: a bearer token, OAuth 2 with client credentials, and MCP's.
+
+    The authorization code of an MCP client gives a token for `/mcp` alone (RFC 8707), which the
+    API refuses: no operation names the scheme `mcp`, and the API reference leaves it out.
+    """
+    return {
+        "bearer": {
+            "type": "http",
+            "scheme": "bearer",
+            "description": "A personal access token, or the token of an OAuth client; it counts "
+            "below `/api/v1/` and for this document only.",
+        },
+        "oauth2": {
+            "type": "oauth2",
+            "description": "An OAuth client with client credentials: its scope is the role of "
+            "its access, which is also the only one it may ask for.",
+            "flows": {
+                "clientCredentials": {"tokenUrl": CLIENT_CREDENTIALS_PATH, "scopes": _SCOPES}
+            },
+        },
+        "mcp": {
+            "type": "oauth2",
+            "description": "MCP over the network, not this API: an MCP client signs its user in "
+            "with the authorization code and PKCE (S256) and gets a token for `/mcp` alone "
+            "(RFC 8707), which this API refuses. The user allows the client on the consent page "
+            "and gives it a role; refresh tokens rotate.",
+            "flows": {
+                "authorizationCode": {
+                    "authorizationUrl": AUTHORIZATION_PATH,
+                    "tokenUrl": CLIENT_CREDENTIALS_PATH,
+                    "refreshUrl": CLIENT_CREDENTIALS_PATH,
+                    "scopes": _SCOPES,
+                }
+            },
+        },
+    }
+
+
+def _open_to_outside(paths: dict[str, dict[str, JsonSchema]]) -> None:
+    """Marks every operation with whether an access may call it; those it may also take a token.
+
+    A command says it itself (`rights.reachable_from_outside`); an endpoint that is no command is
+    open when it is one of `OUTSIDE_PATHS`, and its `x-aquarium` then holds `outside` alone.
+    """
+    for address, operations in paths.items():
+        for operation in operations.values():
+            info = operation.setdefault("x-aquarium", {})
+            if "command" not in info:
+                info["outside"] = address in OUTSIDE_PATHS
+            if info["outside"]:
+                operation["security"] = [
+                    *operation.get("security", [{"session": []}]),
+                    {"bearer": []},
+                    {"oauth2": []},
+                ]
+                # Wrong tokens count in the sign-in throttle, which then refuses every token.
+                operation["responses"].setdefault("429", _answer(HTTPStatus.TOO_MANY_REQUESTS))
+
+
+# aquarium:end block external-access
 
 
 def _operation(command: Command, used: str, t: Translator) -> JsonSchema:
@@ -248,6 +372,9 @@ def _operation(command: Command, used: str, t: Translator) -> JsonSchema:
             if not argument.positional and argument.kind not in {Kind.SECRET, Kind.REST}
         ],
     }
+    # aquarium:begin block external-access
+    operation["x-aquarium"]["outside"] = reachable_from_outside(command)
+    # aquarium:end block external-access
     if not full or not (command.changes_data or command.deletes_data or command.queued):
         operation["security"] = [{"session": []}]
     else:
@@ -261,7 +388,7 @@ def _parameter(command: Command, argument: Argument, t: Translator) -> JsonSchem
         "in": "query",
         "required": argument.required,
         "description": t.text(command.argument_text(argument)),
-        "schema": _argument_schema(command, argument),
+        "schema": argument_schema(command, argument),
     }
 
 
@@ -270,7 +397,7 @@ def _body(
 ) -> JsonSchema:
     properties: dict[str, JsonSchema] = {}
     for argument in arguments:
-        schema = _argument_schema(command, argument)
+        schema = argument_schema(command, argument)
         schema["description"] = t.text(command.argument_text(argument))
         properties[argument.parameter] = schema
     for flag in extra:
@@ -280,23 +407,6 @@ def _body(
     if required:
         body["required"] = required
     return {"required": bool(required), "content": {_JSON: {"schema": body}}}
-
-
-def _argument_schema(command: Command, argument: Argument) -> JsonSchema:
-    schemas: dict[Kind, JsonSchema] = {
-        Kind.TEXT: {"type": "string"},
-        Kind.PATH: {"type": "string"},
-        Kind.CHOICE: {"type": "string", "enum": list(argument.choices)},
-        Kind.INTEGER: {"type": "integer", "minimum": 0},
-        Kind.FLAG: {"type": "boolean", "default": False},
-        Kind.SECRET: {"type": "string", "format": "password", "writeOnly": True},
-    }
-    schema = dict(schemas[argument.kind])
-    if argument.default is not None:
-        schema["default"] = argument.default
-    if command.paged and argument.name == "limit":
-        schema |= {"maximum": PAGE_MAXIMUM, "default": PAGE_DEFAULT}
-    return schema
 
 
 def _flag(name: str, description: str) -> JsonSchema:
@@ -501,7 +611,7 @@ def _extra_schemas() -> dict[str, JsonSchema]:
             "properties": {"schema_version": {"type": "integer"}, **output["properties"]},
             "required": ["schema_version", *output["required"]],
         },
-        "EventList": {
+        "PolledEvents": {
             "type": "object",
             "properties": {
                 "schema_version": {"type": "integer"},
@@ -578,6 +688,16 @@ def _answer(status: HTTPStatus, description: str | None = None) -> JsonSchema:
                 "schema": {"type": "string", "enum": list(SIGN_OUT_REASONS)},
             }
         }
+        # aquarium:begin block external-access
+        answer["description"] = (
+            "Not signed in, or the bearer token is missing, wrong, expired or revoked."
+        )
+        answer["headers"]["WWW-Authenticate"] = {
+            "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address "
+            "that tells where to get a token (RFC 6750, RFC 9728).",
+            "schema": {"type": "string"},
+        }
+        # aquarium:end block external-access
     return answer
 
 
@@ -661,7 +781,7 @@ def _extra_paths() -> dict[str, dict[str, JsonSchema]]:
                     },
                 ],
                 "responses": {
-                    "200": _ok("EventList", "The events."),
+                    "200": _ok("PolledEvents", "The events."),
                     "304": unchanged,
                     "400": _answer(HTTPStatus.BAD_REQUEST),
                     "403": _answer(HTTPStatus.FORBIDDEN),
@@ -1445,10 +1565,10 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
     for item in setup_paths.values():
         for operation in item.values():
             operation["security"] = setup_security
-    return {
+            _also(operation["responses"], HTTPStatus.CONFLICT, "A user exists, the setup is over.")
+    signed_in = {
         UPLOADS_PATH: {"post": announce("upload", setup=False)},
         UPLOAD_PATH: one("upload", setup=False),
-        **setup_paths,
         DOWNLOAD_PATH: {
             "get": {
                 "operationId": "download",
@@ -1492,3 +1612,7 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
             }
         },
     }
+    for item in signed_in.values():
+        for operation in item.values():
+            operation["responses"]["401"] = _answer(HTTPStatus.UNAUTHORIZED)
+    return {**signed_in, **setup_paths}

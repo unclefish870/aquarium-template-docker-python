@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end tests of `serve` in the image (QUA-14): health over HTTP, the load test, the workers by the cores, the
-# memory emergency mode with `docker run --memory`, and `docker stop`.
+# End-to-end tests of `serve` in the image (QUA-14): health over HTTP, the load test, the workers by the cores, MCP
+# over the network (with the block external-access), the memory emergency mode with `docker run --memory`, and
+# `docker stop`.
 #
 #   tests/e2e/serve <image> [report-file]    on the host; scripts/gates full runs it after tests/e2e/run
 #
@@ -161,7 +162,8 @@ stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a run
   docker start "$container" >/dev/null
   ready "$container" || return 1
   for _ in $(seq 120); do  # the worker queues it again and runs it to its end, at most a minute
-    state=$(in_container "$container" type job "$job" --json | grep -o '"state": "[a-z]*"' | cut -d'"' -f4)
+    # the job's own state comes first; its result, once it ended, may name a state of its own
+    state=$(in_container "$container" type job "$job" --json | grep -o '"state": "[a-z]*"' | head -1 | cut -d'"' -f4)
     [[ $state == finished ]] && break
     sleep 0.5
   done
@@ -170,6 +172,62 @@ stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a run
   [[ $state == finished ]]
 }
 # aquarium:end block example
+
+# aquarium:begin block external-access
+mcp_over_network() {  # MCP-05: the third child serves MCP on 8081, a bearer token of `new access` signs an agent in
+  local container=$1 token
+  docker exec "$container" sh -c 'grep -q "\"mcp\": [0-9]" /tmp/aquarium-serve-*.json' || {
+    echo "no third child in the state file"
+    return 1
+  }
+  docker exec -i "$container" python3 -m app new user eve --role read <<<'correct horse battery' >/dev/null
+  token=$(in_container "$container" new access agent --role read --user eve --json |
+    grep -o '"token": "[^"]*"' | cut -d'"' -f4)
+  [[ -n $token ]] || { echo "new access gave no token"; return 1; }
+  docker exec -e MCP_TOKEN="$token" "$container" python3 -c '
+import asyncio, http.client, json, os, sys, time
+import httpx2
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+def request(port, method, path):
+    for _ in range(60):  # the third child may start after the web
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            connection.request(method, path, body="{}" if method == "POST" else None,
+                               headers={"Host": "localhost", "Content-Type": "application/json"})
+            answer = connection.getresponse()
+            return answer.status, answer.getheader("WWW-Authenticate", ""), answer.read()
+        except OSError:
+            time.sleep(0.5)
+    sys.exit(f"nothing answers on {port}")
+
+status, challenge, _ = request(8081, "POST", "/mcp")
+if status != 401 or "resource_metadata=" not in challenge:
+    sys.exit(f"without a token: {status} {challenge}")
+metadata = [json.loads(request(port, "GET", "/.well-known/oauth-protected-resource/mcp")[2])
+            for port in (8080, 8081)]
+if metadata[0] != metadata[1]:
+    sys.exit(f"the metadata differ: {metadata}")
+
+async def agent():
+    headers = {"Authorization": "Bearer " + os.environ["MCP_TOKEN"]}
+    async with (
+        httpx2.AsyncClient(headers=headers) as http,
+        streamable_http_client("http://localhost:8081/mcp", http_client=http) as streams,
+        ClientSession(streams[0], streams[1]) as session,
+    ):
+        await session.initialize()
+        tools = {tool.name for tool in (await session.list_tools()).tools}
+        return tools, await session.call_tool("status", {})
+
+tools, answer = asyncio.run(agent())
+if "status" not in tools or {"edit_password", "new_access", "backup"} & tools or answer.is_error:
+    sys.exit(f"tools {sorted(tools)}, status error {answer.is_error}")
+print(f"mcp over the network: {len(tools)} tools for the role read, status answered")
+'
+}
+# aquarium:end block external-access
 
 stopped_at_once() {  # docker stop ends serve and its children cleanly, well within the grace period
   local container=$1 started code
@@ -189,6 +247,10 @@ check "health notices a web that does not answer" 0 "" web_stopped "$web"
 check "the load test: correct under load, times within the limits" 0 "Load test on" load_test "$web"
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
 check "pages and the API are never kept, the build's hashed files for good" 0 "immutable" cache_headers "$web"
+# aquarium:begin block external-access
+check "MCP over the network on 8081, signed in with an access's token" 0 "mcp over the network" \
+  mcp_over_network "$web"
+# aquarium:end block external-access
 # aquarium:begin block example
 check "docker stop of serve interrupts a job, the next start finishes it" 0 "job_requeued.*finished" \
   stopped_job_goes_on "$web"

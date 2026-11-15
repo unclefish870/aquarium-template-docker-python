@@ -63,6 +63,19 @@ ROUTES = {
     ("api_setup_uploads", "transfer.setup_uploads"),
     ("api_setup_upload", "transfer.setup_upload"),
     ("api_download", "transfer.download"),
+    # aquarium:begin block external-access
+    # django-oauth-toolkit's token, its revocation and the metadata, in its own namespace (UI-18);
+    # the consent page and the registration of an MCP client, which belong to the sign-in (MCP-05)
+    ("?", "(_TOOLKIT, 'oauth2_provider', 'oauth2_provider')"),
+    ("authorize", "consent.Consent.as_view()"),
+    ("token", "toolkit.TokenView.as_view()"),
+    ("revoke-token", "toolkit.RevokeTokenView.as_view()"),
+    ("dcr-register", "clients.Registration.as_view()"),
+    ("dcr-register-management", "DynamicClientRegistrationManagementView.as_view()"),
+    ("oauth-server-metadata", "clients.ServerMetadata.as_view()"),
+    ("oauth-resource-metadata", "toolkit.OAuthProtectedResourceMetadataView.as_view()"),
+    ("oauth-resource-metadata-mcp", "toolkit.OAuthProtectedResourceMetadataView.as_view()"),
+    # aquarium:end block external-access
 }
 CATALOG_ROUTE = ("f'api_{command.key}'", "api.command")
 _ROUTE_HINT = "a program function is a use case and a catalog command, never a route (ARC-13)"
@@ -78,7 +91,12 @@ CALLERS = {
 }
 # The one function per call path that takes a use case by its key; each path ends in `perform`
 # (LOG-14): `call_command` calls it, the command line and the job process hand it the call.
-ACTION_CALLERS = {"application.py": "call_command", "cli/run.py": "_call", "jobs.py": "_call"}
+ACTION_CALLERS = {
+    "application.py": "call_command",
+    "cli/run.py": "_call",
+    "jobs.py": "_call",
+    "mcp/calls.py": "_deliverer",  # aquarium:block external-access
+}
 
 
 def _route_findings(source: str) -> list[str]:
@@ -346,6 +364,18 @@ WEB_PARTS = {
     # roles the settings of scope `role` may name.
     "role",
     "own_roles",
+    # aquarium:begin block external-access
+    # The accesses from outside, for the bearer door of every API call, and what an own role
+    # grants, for the requester of such a call (UI-18); the consent page of an MCP client, which is
+    # the sign-in of a client in a user's name (UI-03, MCP-05).
+    "accesses",
+    "role_rights",
+    "connect",
+    # aquarium:end block external-access
+    # aquarium:begin block external-connections
+    # The worker's round of the webhooks (UI-20), every few seconds like the minute's parts.
+    "deliver_webhooks",
+    # aquarium:end block external-connections
 }
 _PARTS_HINT = "use case plus catalog command, never a part handed to the web (ARC-13)"
 
@@ -400,3 +430,47 @@ def test_the_import_check_finds_each_way_to_import() -> None:
     for source in ("import csv\n", "from decimal import Decimal\n", "import sqlalchemy.orm\n"):
         assert _import_findings("web/pages.py", source, forbidden)
     assert _import_findings("web/pages.py", "import re\nimport json\n", forbidden) == []
+
+
+# The interfaces a Granian of the program names: WSGI for Django, ASGI for MCP over the network
+# (MCP-05). Granian's own default, RSGI, serves neither; a command line always says which.
+GRANIAN_INTERFACES = frozenset({"wsgi", "asgi"})
+
+
+def granian_without_interface(sources: Iterable[tuple[str, str]]) -> list[str]:
+    """The command lines that start Granian without `--interface wsgi` or `--interface asgi`."""
+    found: list[str] = []
+    for name, text in sources:
+        for node in ast.walk(ast.parse(text)):
+            if not isinstance(node, ast.List):
+                continue
+            values = [e.value for e in node.elts if isinstance(e, ast.Constant)]
+            if "granian" not in values:
+                continue
+            at = values.index("--interface") if "--interface" in values else -1
+            named = values[at + 1] if 0 <= at < len(values) - 1 else None
+            if named not in GRANIAN_INTERFACES:
+                found.append(f"{name}:{node.lineno}")
+    return found
+
+
+def test_every_granian_names_its_interface() -> None:
+    sources = [
+        (str(path.relative_to(ROOT)), path.read_text(encoding="utf-8"))
+        for folder in (ROOT / "src", ROOT / "scripts")
+        for path in folder.rglob("*.py")
+    ]
+    assert granian_without_interface(sources) == []
+    commands = "".join(text for _, text in sources if '"granian"' in text)
+    assert '"--interface", "wsgi"' in commands
+    assert '"--interface", "asgi"' in commands  # aquarium:block external-access
+
+
+def test_the_granian_check_finds_a_missing_and_an_unknown_interface() -> None:
+    sources = [
+        ("bare.py", 'c = [sys.executable, "-m", "granian", "--port", "1", "app:web"]'),
+        ("rsgi.py", 'c = ["python", "-m", "granian", "--interface", "rsgi", "app:web"]'),
+        ("last.py", 'c = ["granian", "--interface"]'),
+        ("named.py", 'c = ["python", "-m", "granian", "--interface", "asgi", "app:mcp"]'),
+    ]
+    assert granian_without_interface(sources) == ["bare.py:1", "rsgi.py:1", "last.py:1"]

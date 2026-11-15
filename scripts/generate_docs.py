@@ -80,8 +80,11 @@ WORDS = {
     "level": "Permission level: `{level}`.",
     "confirm": "Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.",
     "dry_run": "Changes data; `--dry-run` only shows the effect.",
-    "session": "Starts a session; not available as an MCP tool.",
+    "session": "Starts a session.",
 }
+# aquarium:begin block external-access
+WORDS["session"] = "Starts a session; not available as an MCP tool."
+# aquarium:end block external-access
 
 
 def render() -> str:

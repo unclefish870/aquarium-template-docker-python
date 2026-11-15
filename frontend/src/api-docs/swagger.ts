@@ -1,8 +1,28 @@
-// Swagger UI for the API reference (block api-docs, UI-18): the options, and the one place that loads it.
+// Swagger UI for the API reference (block external-access, UI-18): the options, and the one place that loads it.
 // It comes as a chunk of its own when the page opens, so no other page carries it.
 import type { SwaggerOptions, SwaggerRequest } from "swagger-ui-dist/swagger-ui-es-bundle.js";
 import { CSRF_COOKIE } from "../api/generated";
 import { csrfToken } from "../api/http";
+
+/**
+ * The document without the schemes of the authorization code: those are MCP's (scheme `mcp`), whose tokens the API
+ * refuses, and Swagger UI is no client a user could allow. "Authorize" keeps the bearer token and client credentials.
+ */
+function withoutCodeFlow(spec: Record<string, unknown>): Record<string, unknown> {
+  const components = spec.components as
+    | { securitySchemes?: Record<string, { flows?: object }> }
+    | undefined;
+  const schemes = components?.securitySchemes;
+  if (schemes === undefined) {
+    return spec;
+  }
+  const kept = Object.fromEntries(
+    Object.entries(schemes).filter(
+      ([, scheme]) => !(scheme.flows !== undefined && "authorizationCode" in scheme.flows),
+    ),
+  );
+  return { ...spec, components: { ...components, securitySchemes: kept } };
+}
 
 /**
  * The options of Swagger UI: read-only in operation, "Try it out" in development mode only; no call
@@ -15,7 +35,7 @@ export function swaggerOptions(
 ): SwaggerOptions {
   return {
     domNode: element,
-    spec,
+    spec: withoutCodeFlow(spec),
     deepLinking: false,
     validatorUrl: null,
     supportedSubmitMethods: development ? ["get", "post", "delete"] : [],

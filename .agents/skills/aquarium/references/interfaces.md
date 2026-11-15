@@ -9,18 +9,24 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 
 ---
 
-## UI-01 Every program: web interface, CLI, HTTP API and MCP
+## UI-01 Every program: web interface, CLI and HTTP API; access from outside as a block
 
-**Rule.** Every Aquarium program has a web interface (Django with a Vue app), the CLI (CLI-01), the HTTP API (UI-18)
-and the MCP server (MCP-01). There are no CLI-only programs; an existing CLI-only program gets a web interface when it
-is converted (CNV), and the agent says so at the start. Domain and use cases are the same behind every interface.
+**Rule.** Every Aquarium program has a web interface (Django with a Vue app), the CLI (CLI-01) and the HTTP API
+(UI-18), which the Vue app calls with its session. Whether other programs reach it from outside is the user's choice
+(`external_access`, PLN-05): the external API with a bearer token (UI-18), the MCP server (MCP-01) and the API
+reference come together as the block `external-access` (BLK-02), or none of them. There are no CLI-only programs; an
+existing CLI-only program gets a web interface when it is converted (CNV), and the agent says so at the start. Domain
+and use cases are the same behind every interface.
 
-**Why.** Users of self-hosted programs expect to open them in the browser; agents and scripts use the API and MCP.
-One fixed set of interfaces means one tested way to build, run and secure every program.
+**Why.** Users of self-hosted programs expect to open them in the browser; scripts and agents use the API and MCP
+when the user lets them in. One fixed set of interfaces means one tested way to build, run and secure every program;
+one block for everything that comes from outside means one door the user opens or keeps shut.
 
 **Rejected alternatives.** "A web interface only on request": two kinds of programs with two sets of rules, and most
 programs grow a browser interface later anyway. "FastAPI or Flask for small programs": a second framework next to
-Django (STK-07).
+Django (STK-07). "Access from outside in every program": a sign-in for other programs that most programs never use is
+still a door to secure. "The external API, MCP and the reference each on its own": an agent over MCP and a script
+over the API are the same access from outside, signed in the same way.
 
 **Applies when.** Always.
 
@@ -43,7 +49,9 @@ Django (STK-07).
   Vue app polls through Pinia Colada and pauses in a hidden tab. No Server-Sent Events, no WebSockets.
 - Inside the container the server binds to `0.0.0.0`, so **authentication is always on**. The Compose templates
   publish the port on `127.0.0.1` unless `network_access` says otherwise; reverse proxy and HTTPS follow SEC-07.
-- `/health` answers without login and reports both child processes; the container health check uses the `health`
+- With the block `external-access`, `serve` supervises a third child: a second Granian process with
+  `--interface asgi` on port 8081 for MCP over the network (MCP-05), restarted like the others; Django stays WSGI.
+- `/health` answers without login and reports every child process; the container health check uses the `health`
   command (CTR-10).
 - Process supervision (CTR-15), the memory emergency mode (CTR-16) and the limits of the request body (SEC-08) have
   their own rules.
@@ -62,7 +70,7 @@ Android until 2026), a second data path next to Pinia Colada and exceptions in t
 
 ---
 
-## UI-03 Outside the Vue app: three islands, the error pages and the maintenance page
+## UI-03 Outside the Vue app: the islands, the error pages and the maintenance page
 
 **Rule.** Everything runs in the Vue app below `/app/` (UI-05). Outside it Django renders only these pages:
 
@@ -71,6 +79,7 @@ Android until 2026), a second data path next to Pinia Colada and exceptions in t
 | Setup `/setup`: the first account, with the one-time code from the container log, or the restore of a backup (BAK-04) | Vue island |
 | Sign-in `/login`, with the two-factor step when `two-factor` is kept | Vue island |
 | Signed out `/logged-out` | Vue island |
+| Consent `/o/authorize`, only with the block `external-access`: the signed-in user approves a client that asks for access (MCP over the network, MCP-05) and gives it a role | Vue island |
 | Errors 400, 403, 404, 405, 500 | Django template with htmx |
 | Maintenance 503 | Django template with htmx |
 
@@ -84,6 +93,16 @@ CSRF, the sign-in throttle, the second factor and the password rules (SEC-09). A
 a refusal at its field, the throttle's wait counting down. Without JavaScript the page shows only a `<noscript>`
 hint; there is no fallback form. The content security policy is as strict as the app's. No island loads htmx: htmx
 and Vue never change the same page.
+
+**Consent.** The consent island shows which client asks, for which user, the host it sends the user back to, large,
+and where the client came from (the address of its metadata document an administrator allowed, or that it registered
+itself); then the roles the user may give it (UI-18, never `admin`) and the expiry, 90 days preselected. Allowing
+creates an access, so the island asks for the own password first unless the user confirmed it a few minutes before
+(`/api/v1/confirmation`, SEC-09). It then sends a real form with the CSRF token to the authorization endpoint of
+`django-oauth-toolkit`, which keeps the code, PKCE and the redirect to the client's registered address; the page's
+policy lets the form's answer lead only to that address (`form-action`). "Deny" sends the client `access_denied`. No
+client skips the page. Without a session it leads to the sign-in first and back with `next`. It is a sign-in page
+like the others: the same frame, the same components, otherwise the same CSP.
 
 **Signed out.** Signing out (`POST /logout`, from the app) ends the session, answers `Clear-Site-Data: "cache"` and
 leads to `/logged-out`. Every `401` of the API says why in `X-Aquarium-Signed-Out`: `signed-out` (no session),
@@ -108,9 +127,10 @@ and passwords go only to Django's endpoints. The error and maintenance pages mus
 database cannot; one fixed server technique keeps them alike in every program.
 
 **Rejected alternatives.** "Sign-in inside the Vue app": the whole app would load before the sign-in and need a
-signed-out mode of its own. "Django pages with htmx for the sign-in": a second look and a second set of components
-next to the app's. "A native fallback below the error pages": one more page technique for a case whose cause the log
-already names.
+signed-out mode of its own. "The consent page of `django-oauth-toolkit` as it comes": a Django template of another
+look, with no texts of the program. "Django pages with htmx for the sign-in": a second look and a second set of
+components next to the app's. "A native fallback below the error pages": one more page technique for a case whose
+cause the log already names.
 
 **Applies when.** Always.
 
@@ -122,13 +142,13 @@ already names.
 
 | Topic | Django |
 | --- | --- |
-| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a bank account; code and API fields keep `account` |
+| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a bank account; code and API fields keep `account` |
 | ORM | every table of the program, with Django migrations per app (DAT-04): accounts, sessions and sign-in protection, the tables of the frame, of the blocks and of the platform in `/config/core.sqlite`, those of the program's own modules in `/config/program.sqlite` (DAT-03); the adapters use it below the ports, Spezial-SQL only where the ORM cannot (DAT-14) |
-| Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area |
+| Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area; the tables of `django-oauth-toolkit` too are managed only through catalog commands |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
 | Static files | WhiteNoise (UI-10) |
 | Entry | `settings.py` only translates the `Settings` object; `myprog manage …` hands only the maintenance commands `migrate`, `showmigrations`, `check` and `clearsessions` to Django and refuses every other one (such as `createsuperuser` or `changepassword`) with exit code 2 and the catalog command to use; no `manage.py` |
-| Pages | the islands' frames, the error and the maintenance page of UI-03; `index.html` of the Vue app for every address below `/app/`; the API below `/api/`, the islands' sign-in endpoints included |
+| Pages | the islands' frames, the error and the maintenance page of UI-03; `index.html` of the Vue app for every address below `/app/`; the API below `/api/`, the islands' sign-in endpoints included; with the block `external-access` the addresses of `django-oauth-toolkit` below `/o/` (token, consent, revocation, introspection) and the metadata below `/.well-known/` |
 
 **Why.** Django's own mechanisms are mature and well known; using them for what they do best (accounts, sessions,
 security middleware) and nothing else keeps the program's logic in its use cases.
@@ -147,27 +167,27 @@ and `changepassword` would manage accounts past the use cases and the audit (LOG
 ## UI-05 The program interface is one Vue app
 
 **Rule.** The whole program interface is one Vue app under `/app/`: status, jobs, schedules, backups, the
-administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The administration
-is one entry of the sidebar: its view shows a tile per view below `/app/admin/` (users, roles, audit log, events,
-metrics, settings, the API reference of `api-docs`), and each of them leads back to the tiles. The app offers only
-what the account's role grants (UI-04): the session names the granted commands, a view opens when the role grants the
-command it needs (the backups `dir backup`, the audit log `dir audit`), the management of accounts, roles and settings
-only to administrators, and the administration's entry appears once one of its tiles opens. The own account
-and "About" are in the account's menu; "About" has the banner as its head (CLI-05), for the eyes only. It talks to the
-server only through the HTTP API (UI-18). Django serves the same `index.html` for every address below `/app/`; Vue
-Router with typed routes takes over. The page carries no data: the app reads the account, the program and the mode
-first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders until both are there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call
-sends the CSRF token as a header; `401` leads to the page signed out with its reason and `next` (UI-03), `412`
-shows "changed in the meantime,
-reload", `429` shows the waiting time. While a call cannot reach the program, the app says "no connection,
-reconnecting", asks `/health` until it answers and then loads its data again, without reloading the page; when the
-polled session reports another program version, it offers "new version, reload" and never reloads by itself. The
-tabs of one browser keep step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed
-preference makes them read the session and the texts again; without the channel the polling does it. The
-icon (`config/frontend/icon.svg`), the same with a red dot (`/icon-alert.svg`, the tab's icon after a failed job of
-the account), and with the block `installable-app` the manifest, its icons and the service worker at `/app/sw.js`, are
-public like `/health`: they hold nothing but the program's name and look. The base and the
-building blocks of the interface are in STK-02.
+administration, the user's own account, "About" and, in development mode, the workbench (UI-12). The administration is
+one entry of the sidebar: its view shows a tile per view below `/app/admin/` (users, roles, audit log, events,
+metrics, settings, and with the block `external-access` the accesses of all users and the API reference), and each of
+them leads back to the tiles. The app offers only what the account's role grants (UI-04): the session names the
+granted commands, a view opens when the role grants the command it needs (the backups `dir backup`, the audit log `dir
+audit`), the management of accounts, roles and settings only to administrators, and the administration's entry appears
+once one of its tiles opens. The own account and "About" are in the account's menu; with the block `external-access`
+the own profile has the page "Accesses" with the user's own accesses. "About" has the banner as its head (CLI-05), for
+the eyes only. It talks to the server only through the HTTP API (UI-18). Django serves the same `index.html` for every
+address below `/app/`; Vue Router with typed routes takes over. The page carries no data: the app reads the account,
+the program and the mode first (`GET /api/v1/session`) and the texts (UI-15), and shows placeholders until both are
+there. The session is Django's cookie (HttpOnly, SameSite=Lax); every changing call sends the CSRF token as a header;
+`401` leads to the page signed out with its reason and `next` (UI-03), `412` shows "changed in the meantime, reload",
+`429` shows the waiting time. While a call cannot reach the program, the app says "no connection, reconnecting", asks
+`/health` until it answers and then loads its data again, without reloading the page; when the polled session reports
+another program version, it offers "new version, reload" and never reloads by itself. The tabs of one browser keep
+step over a `BroadcastChannel`: signing out in one signs out the others at once, and a changed preference makes them
+read the session and the texts again; without the channel the polling does it. The icon (`config/frontend/icon.svg`),
+the same with a red dot (`/icon-alert.svg`, the tab's icon after a failed job of the account), and with the block
+`installable-app` the manifest, its icons and the service worker at `/app/sw.js`, are public like `/health`: they hold
+nothing but the program's name and look. The base and the building blocks of the interface are in STK-02.
 
 **Why.** One interface technique for the whole program: every screen is built the same way, with the same state
 rules, the same components and the same tests.
@@ -586,7 +606,8 @@ server without guessing.
 ## UI-18 HTTP API generated from the catalog
 
 **Rule.** Every catalog command except `serve`, `shell` and `manage` is an HTTP endpoint below `/api/v1/`, named by
-its verb and object (`GET /api/v1/dir/file`, `POST /api/v1/set`), behind the login of the web interface:
+its verb and object (`GET /api/v1/dir/file`, `POST /api/v1/set`), behind the login of the web interface, and with
+the block `external-access` also open to an access from outside (below):
 
 | Catalog | API |
 | --- | --- |
@@ -594,16 +615,17 @@ its verb and object (`GET /api/v1/dir/file`, `POST /api/v1/set`), behind the log
 | verb `del` | `DELETE`, arguments in the query |
 | every other command that changes data, also one that deletes or overwrites on the way (`backup`, `restore`), and every long-running command, also a reading one (`verify`): it creates a job | `POST`, arguments as one JSON object |
 | `reads_without` (`set` without `value`) | additionally `GET` for the reading form |
-| `Level` and role | the account's one role decides (UI-04): `read` the commands of level `read`, `operate` also those of level `operate`, `admin` every command, an own role the commands it grants; checked for every call in one place, also for a job continued or a schedule's run, else 403 |
+| `Level` and role | the account's one role decides (UI-04): `read` the commands of level `read`, `operate` also those of level `operate`, `admin` every command, an own role the commands it grants; an access from outside its own role, within its user's (below); checked for every call in one place, also for a job continued or a schedule's run, else 403 |
 | exit code | HTTP status: 2 → 400, 3 → 500 (400 when the call's input is at fault), 4 → 502, 5 → 422, 6, 7 and 130 → 409, 1 → 500; a missing object → 404, not allowed → 403, an old version → 412 |
 | confirmation (CLI-07) | `dry_run` returns the preview, `confirm: true` carries it out; without either, 400 |
-| `reauthenticate` | a fresh confirmation of the own password (`POST /api/v1/confirmation`), else 403 (SEC-09) |
+| `reauthenticate` | a fresh confirmation of the own password (`POST /api/v1/confirmation`), else 403 (SEC-09); never through an access from outside |
 | secret argument | only in the body of a `POST`, `writeOnly` and `format: password` in OpenAPI, never in a response, masked in the log |
 
-Arguments carry the use case's parameter names (`dry_run`). Every error is an `ErrorReport` as `--json` writes it
-(CLI-06), with the error ID of the log and the `argument` it is about, so that a form marks its field; below `/api/`
-also a missing login (401), an unknown address (404) and an unexpected error (500) answer that way, never with a
-page or a redirect.
+Arguments carry the use case's parameter names (`dry_run`); an argument not given is left out: `null` in the body
+answers 400, and in the query an empty value counts as not given, except for a choice. Every error is an `ErrorReport`
+as `--json` writes it (CLI-06), with the error ID of the log and the `argument` it is about, so that a form marks its
+field; below `/api/` also a missing login (401), a changing call without the CSRF token (403), an unknown address
+(404) and an unexpected error (500) answer that way, never with a page or a redirect.
 
 Lists are paged with a cursor (`after`, `limit` with a default of 100 and a maximum of 1000, `next` in the result;
 CLI-06). A record that several people may change carries a **version** stored with it; the result names it, the
@@ -625,26 +647,77 @@ and per command what the interface must know before calling it (confirmation, pa
 `confirm()` (UI-07) reads.
 `docs/api.md` describes the API in both languages.
 
-**API reference (block `api-docs`).** The administration area of the Vue app has a page "API" that embeds Swagger UI
-in one wrapper component, reading `/api/openapi.json`; there is no other Swagger route. In operation it is read-only
-("Try it out" off), in development mode "Try it out" is on. This is the only place where three exceptions apply, and
-only here: Swagger UI brings React and manages its own DOM (STK-04); its own labels stay English, with a short note in
-the UI languages from i18n at the top ("the API is code, its reference is in English"); its look is brought as close
-to Bootstrap as possible by an own stylesheet that maps Swagger UI's classes to the tokens of `ui.json`, in light and
-dark. Everything else applies in full: administrators only, CSP without loosening, a workbench section, keyboard
-operation, and the contrast measurement, whose findings are fixed in that stylesheet.
+**Tested against its document.** Schemathesis generates calls of every operation of `docs/openapi.json`, valid and
+invalid, and sends them to the program in-process, signed in as the app is (an integration test, QUA-09): no answer is
+a server error, each matches the status codes, headers and schemas the document names, and invalid input, a call
+without the sign-in and one with a wrong sign-in are refused. What the document cannot say (a dry run before
+`confirm`, `If-Match`, the rules of names and paths) the catalog checks, and the test does not ask that every call the
+schema allows succeeds. A finding is fixed in the program or in the document, never by leaving the operation out; only
+an operation that needs a service the test has not, such as the external database, is left out, with the reason.
+
+**Access from outside (block `external-access`).** Other programs reach the same API through a second door, run by
+`django-oauth-toolkit` (STK-02) and nothing else: it signs them in; the catalog, the roles, the audit and the limits
+stay the program's.
+
+- **The door.** `Authorization: Bearer <token>` counts only below `/api/v1/` and for the OpenAPI document, never for
+  a page, an island's sign-in endpoint, `/api/v1/confirmation`, an upload, the browser's reports or a command marked
+  `reauthenticate`. A call with a bearer token is judged by the token alone: no session, no CSRF token; a call without
+  one keeps the session and CSRF as before. Downloads open to an access as to its role (UI-19). MCP over the network
+  has a door of its own with the same check (MCP-05); a token issued for one of the two (RFC 8707) works only there.
+- **Kinds of access.** A **personal access token** for scripts, `curl` or a home automation, which a user creates for
+  themselves; an **OAuth client** with client credentials for another service (for example n8n), its client ID and
+  secret; and an **MCP connection**: an MCP client over the network signs its user in by the authorization code with
+  PKCE, and allowing it on the consent island (UI-03, MCP-05) creates the connection of that user and client, with the
+  role and expiry chosen there; allowing it again replaces it. Every kind is listed and revoked the same way; revoking
+  a connection ends its tokens and refresh tokens at once, and `new access` makes none. A token or a secret is shown
+  once, at creation, and stored only as its hash (SEC-09).
+- **Role.** Every access has exactly one role, chosen at creation: `read`, `operate` or an own role, **never
+  `admin`**. It is the access's OAuth scope. At every call the access may run what its role grants and its user's
+  role grants at that moment, never more; a user whose role shrinks takes their accesses with them. An own role with
+  commands of the level `admin` may be given; on creating and assigning, the program says plainly what stays closed
+  from outside all the same. Never through an access, whatever its role: a command marked `reauthenticate`, and
+  managing users, roles and accesses.
+- **Expiry.** The user chooses it at creation, 90 days preselected; "never" is allowed and shown in every list of
+  accesses.
+- **Refusals.** A missing, wrong, expired or revoked token answers `401` with `WWW-Authenticate: Bearer` and an
+  `ErrorReport`; a command outside the access's role `403`. Wrong tokens count in the sign-in throttle (SEC-09);
+  `calls_per_minute` holds per user and in addition per access.
+- **OpenAPI.** The document names the security schemes, OAuth 2 with client credentials and bearer, and the security
+  of each operation; the authorization code of MCP stands as a scheme of its own (`mcp`) that no operation names, since
+  its tokens count for `/mcp` only, and the API reference leaves it out of "Authorize"; `x-aquarium` of every operation says whether an access from outside
+  may call it, and a test holds the door to it; Schemathesis calls every open operation with an access's token too.
+  With the block the program promises no breaking change inside `v1`: the fast gate compares `docs/openapi.json` with
+  the one of the last release (the newest tag `vX.Y.Z`) with oasdiff, a change it rates breaking fails, and a breaking
+  change waits for `/api/v2/`.
+- **HTTPS.** An access from outside presumes HTTPS; without it the program warns plainly (SEC-07).
+
+**API reference (block `external-access`).** The administration area of the Vue app has a page "API" that embeds
+Swagger UI in one wrapper component, reading `/api/openapi.json`; there is no other Swagger route. In operation it is
+read-only ("Try it out" off), in development mode "Try it out" is on. This is the only place where three exceptions
+apply, and only here: Swagger UI brings React and manages its own DOM (STK-04); its own labels stay English, with a
+short note in the UI languages from i18n at the top ("the API is code, its reference is in English"); its look is
+brought as close to Bootstrap as possible by an own stylesheet that maps Swagger UI's classes to the tokens of
+`ui.json`, in light and dark. Everything else applies in full: administrators only, CSP without loosening, a workbench
+section, keyboard operation, and the contrast measurement, whose findings are fixed in that stylesheet.
 
 **Why.** One catalog entry gives the CLI, the API, MCP, the documentation and the browser's types and checks. Nothing
-is described twice, so nothing can drift.
+is described twice, so nothing can drift. A second door to the same API lets scripts and agents do what a user may,
+with no second description; each access is one thing with one role that its user can revoke, and a maintained tool
+keeps the OAuth details right.
 
 **Rejected alternatives.** "Django REST Framework or Django Ninja": a second description of every command next to the
-catalog (STK-07). "`DELETE` for every command that deletes data": `DELETE /api/v1/backup` would surprise every
-client and proxy, which read `DELETE` as "remove this address". "A checksum of the record as its version": there is
-a moment between comparing and writing. "openapi-typescript or another generator for the browser types": a heavy
-tree of dependencies for what the catalog generator already knows. "Hand-written endpoints": they drift from the
-CLI. "Swagger UI on a route of its own": a second interface outside the Vue app.
+catalog (STK-07). "API keys of our own or `djangorestframework-api-key`": an own store of secrets with its hashing,
+expiry and revocation, or a package that needs DRF; and MCP over the network needs OAuth anyway. "JSON Web Tokens":
+they cannot be revoked before they expire. "A bearer token on every address": a stolen token would open the pages and
+the password confirmation. "`admin` for an access": one leaked token would be the whole program. "CORS for scripts in
+other origins' browsers": the one origin stays closed (STK-07); a service calls from its server. "`DELETE` for every
+command that deletes data": `DELETE /api/v1/backup` would surprise every client and proxy, which read `DELETE` as
+"remove this address". "A checksum of the record as its version": there is a moment between comparing and writing.
+"openapi-typescript or another generator for the browser types": a heavy tree of dependencies for what the catalog
+generator already knows. "Hand-written endpoints": they drift from the CLI. "Swagger UI on a route of its own": a
+second interface outside the Vue app.
 
-**Applies when.** Always.
+**Applies when.** Always; the access from outside and the API reference with the block `external-access`.
 
 ---
 
@@ -661,7 +734,7 @@ A module that takes or gives files registers a **purpose** in `bootstrap.py` and
 | Purpose | Fields |
 | --- | --- |
 | `UploadPurpose` | `name` (in the API), `access` (`Access.ADMIN` or `Access.ACCOUNT`), `take` (gets the complete, checked file and answers what the browser learns), `max_bytes` (below `transfer.max_upload_gb`), `suffixes`, `setup` (also before the first account) |
-| `DownloadPurpose` | `name`, `access`, `open` (finds the file by its key for the caller, as a stream with its size; its `sent` runs once the last byte went out, for a file fetched only once) |
+| `DownloadPurpose` | `name`, `access`, `open` (finds the file by its key for the caller, as a stream with its size; its `sent` runs once the last byte went out, for a file fetched only once), `command` (for `Access.ADMIN`: the catalog command whose right opens it to another role too, `dir_backup` for the backups) |
 
 `take` is the use case's port: it writes the file through the file arm (ARC-14) and answers its SHA-256 from that
 write, never by reading the file again; the purpose `files` of the example module is the reference (ARC-08), the
@@ -684,3 +757,63 @@ file would have to be copied there first.
 
 **Applies when.** Every upload and download of the program.
 
+
+---
+
+## UI-20 Calls to other services: one way, set up in the app
+
+**Rule.** A program that calls other services, sending them commands and reading their state over their APIs, has
+the asked block `external-connections` (BLK-02, PLN-05). Every call goes the one way of `app.platform.outgoing`, the
+only module that imports `httpx2`; an adapter of a business module builds the request of the other API (a path below
+the connection's base address, its parameters and body) and reads the answer, and the one way does the rest (ARC-08):
+
+- **Need and values.** What the program calls is fixed when it is built: each service is a need in
+  `connections.needs` of `app_config.yaml`, with its purpose, the ways it may sign in (`none`, `bearer`, `header`,
+  `basic`) and the path that tells whether it answers, and a text `status.connection_name.<need>` in every UI
+  language. Where the service is and its secret belong to the installation: an administrator sets them on the page
+  "Connections" or with `edit connection` and `edit connection-secret`; the Docker secret `connection_<need>` wins over
+  a secret set in the app, which is kept encrypted with a key derived from the program's secret key (SEC-05). The
+  composition root hands the adapter the caller of its need; a need without its values is "not set up", and the
+  adapter's command says so.
+- **Only the connection's host.** A request goes to the scheme, host and port of the base address, its path below the
+  base path; an absolute URL, `//`, `..` or a query in the path is refused. Redirects are followed only for `GET` and
+  `HEAD`, at most three, to the same origin and never from HTTPS to HTTP. Loopback (the container itself), link-local
+  (a cloud's metadata), multicast, unspecified and reserved addresses are refused after the name is resolved; private
+  networks are allowed, since home services live there.
+- **Limits always.** Connecting 5 seconds, reading 30 (per connection up to 120), an answer of at most 10 MiB unless
+  the adapter asks for more; the certificate is always checked, against the system's certificates or the service's
+  own authority (`connection_<need>_ca`), never switched off; no proxy or `.netrc` from the environment.
+- **Tries again only what does no harm twice.** `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`, and a `POST` or `PATCH`
+  with an `Idempotency-Key`, after a failed connection, a timeout or 429, 502, 503, 504, through stamina, waiting for
+  `Retry-After` up to a minute; a command to another program is never sent twice by accident.
+- **The secret never shows.** It is masked in the log (LOG-11), sent only in its header, and no answer, export, audit
+  entry or MCP result holds it; the log names connection, method, path without query, status, time and tries
+  (`outgoing_call`, `outgoing_failed`).
+- **Plain HTTP with a warning.** An `http://` address works, since many services in a home network have no TLS; the
+  page, `dir connection` and the status say that calls and their secret travel readable.
+- **Long calls are jobs.** A command whose calls can take longer than a request is `queued` (DAT-10).
+- **Reachable or not.** Every need is a connection of the status page, `status` and `/metrics` (UI-13), asked at
+  most every half minute; `type connection` asks now. The program's health never depends on another service.
+- **Webhooks** send chosen events to other services: an administrator names an address and its events, from
+  `connections.webhook_events` only; every delivery is signed after Standard Webhooks (`webhook-id`,
+  `webhook-timestamp`, `webhook-signature`), its secret shown once. Every process spools the events, the worker posts
+  them every five seconds and tries a failed one again after 5 seconds, 5 and 30 minutes, 2, 5 and 10 hours, then
+  logs `webhook_failed`; ended deliveries stay `connections.deliveries_keep_days` (DAT-17).
+- **Only administrators, never from outside.** The commands of connections and webhooks are for administrators and
+  are never reachable through an access from outside or MCP (UI-18): whoever sets an address decides where the
+  program's calls go. A webhook opens no door; a service that controls the program uses the external API.
+- **Tests never reach the network:** `httpx2.MockTransport` and a resolver of their own; a structural test keeps
+  `httpx2` in `outgoing.py` and `verify=False` out of the code.
+
+**Why.** Calling another service is the most common way a self-hosted program becomes a bridge into the home network:
+an address that leads to the router, a redirect to a cloud's metadata, a token in a log line, a command sent twice by
+a retry. One way that knows all of this protects every adapter a program adds; values in the app fit the user of a
+NAS, whose services have their own addresses.
+
+**Rejected alternatives.** "Every adapter with its own client": each would forget another protection. "Connections
+only in the configuration": every address of a home network differs, and a change would need a terminal. "Any address
+an administrator types, without a need": code that calls nothing is no use, and the attack surface grows. "Incoming
+webhooks here": they are a door from outside and belong to `external-access`. "Refuse plain HTTP": home services
+without TLS could not be used at all.
+
+**Applies when.** The program calls a service outside it, or sends webhooks.

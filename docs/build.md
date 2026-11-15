@@ -29,6 +29,7 @@ You never install anything for the program: no `pip install`, no system package,
 | Python (python-build-standalone), Node.js, gitleaks, syft | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
 | Biome | the npm registry, as the npm package `@biomejs/biome` | `package-lock.json` | as every npm package |
 | The Playwright browser (dev stage only) | the toolchain release | `targets.toml` | the SHA-256 in `targets.toml` |
+| oasdiff (dev stage only) | the vendor's release | version and address in `targets.toml` | as gitleaks and syft | <!-- aquarium:block external-access -->
 | Base image and uv | `debian:13-slim` and `ghcr.io/astral-sh/uv`, mirrored | the digest in `targets.toml` and the Dockerfile | the digest |
 
 Everything is loaded in the `fetch` stage, the only stage with network. Every later stage builds with
@@ -268,6 +269,7 @@ not yet committed:
 | deptry, vulture, typos | declared and imported packages agree, no unused code, no misspellings (below) |
 | pytest | the unit, contract and structural tests, in parallel |
 | gitleaks | secrets in the files |
+| `scripts/api_stability.py` | with oasdiff, a breaking change of the API against the last release (docs/api.md, UI-18) | <!-- aquarium:block external-access -->
 
 **`scripts/gates check`** runs the fast gates and then only what the change since the last green `check` or `full` can
 break. It compares the files Git would commit now with the state that last passed, which it keeps as a Git tree in
@@ -275,10 +277,12 @@ break. It compares the files Git would commit now with the state that last passe
 
 | A change to | adds |
 | --- | --- |
-| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel |
+| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel, among them Schemathesis against every operation of the API (below) |
 | `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration |
 | the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
 | the npm packages, `vite.config.ts`, `config/build/` | the bundle and prune checks of the interface |
+| `config/build/`, the packages, `tests/blocks.py`, `tests/template/`, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
+| `config/build/`, `pyproject.toml`, `uv.lock`, `tests/blocks.py`, `tests/template/`, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
 | the web entry point or the platform | the web workers under load |
 | the Dockerfile, Compose, the packages, the entry points, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
 
@@ -322,6 +326,20 @@ connection except to the computer itself (QUA-09).
 
 A test that only fails in some orders depends on what another test left behind. Run it again with the seed of the
 failed run, and fix the test that leaves something behind, not the order.
+
+**Schemathesis** tests the API against its document (UI-18): `tests/integration/test_api_schema.py` generates calls of
+every operation of `docs/openapi.json`, valid and invalid, and sends them to the program in-process, signed in as an
+administrator. No answer may be a server error, each must match its status code, headers and schema, and invalid
+input and a call without the sign-in or with a wrong one must be refused. Each operation is a test of its own
+(`-k "dir/job"`); a finding names the call as `curl`. Its settings are in `tests/schema_calls.py`: 50 calls per
+operation, 200 at full strength; the operations that need the external database at once are left out (the database
+arm of the full gate has one). "Every call the schema allows succeeds" is off: the catalog checks more than a schema
+can say (a dry run before `confirm`, `If-Match`, the rules of names and paths).
+<!-- aquarium:begin block external-access -->
+
+`tests/integration/test_outside_api_schema.py` calls every operation open from outside the same way, with the token
+of an access of the role `operate` instead of the session.
+<!-- aquarium:end block external-access -->
 
 Three checks of the fast gates look at the Python code as a whole (QUA-16); each is configured in `pyproject.toml`:
 

@@ -218,6 +218,26 @@ class ExternalDbSettings:
 
 
 # aquarium:end block external-db
+# aquarium:begin block external-access
+@dataclass(frozen=True, slots=True)
+class McpSettings:
+    """The MCP server (MCP-02).
+
+    Attributes:
+        schedule_changes: Whether AI agents may create, change and delete schedules through MCP
+            (`mcp_schedule_changes`, PLN-05); an administrator changes it, never an agent.
+        client_ids: The addresses of the metadata documents of the MCP clients that may come
+            over the network by them (MCP-05); empty for none. Only an administrator changes it.
+        open_registration: Whether any MCP client may register itself over the network (MCP-05);
+            a user's consent stays the gate. Only an administrator changes it.
+    """
+
+    schedule_changes: bool
+    client_ids: tuple[str, ...]
+    open_registration: bool
+
+
+# aquarium:end block external-access
 @dataclass(frozen=True, slots=True)
 class WebSettings:
     """The web interface (UI-02, SEC-08, SEC-09).
@@ -280,5 +300,6 @@ class Settings:
     tools: ToolSettings
     notifications: NotificationSettings
     external_db: ExternalDbSettings  # aquarium:block external-db
+    mcp: McpSettings  # aquarium:block external-access
     web: WebSettings
     modules: ModuleSettings

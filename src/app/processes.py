@@ -9,6 +9,7 @@ environment (`AQUARIUM_PATHS`, read only here), so that they belong to the compo
   Django.
 - `web()`: Granian calls it once per web worker; it returns Django's WSGI application behind the
   limit of the request body (SEC-08).
+- `mcp()`: Granian's factory of MCP over the network (MCP-05).  # aquarium:block external-access
 - `python -m app.processes`: the worker process; it runs the job executor, the clock loop of the
   schedules (DAT-16), and at intervals the upkeep of the databases (DAT-14).
 - `python -m app.processes job <id> [--console-level <n>]`: the process of one job; the executor
@@ -46,6 +47,10 @@ logger = logging.getLogger(__name__)
 UPKEEP_SECONDS = 600
 # The status page's chart has one measurement per minute.
 MINUTE_SECONDS = 60
+# aquarium:begin block external-connections
+# How often the worker process posts the due deliveries of webhooks (UI-20).
+WEBHOOK_SECONDS = 5
+# aquarium:end block external-connections
 # How much lower a job process's priority is than the web's; raising it needs no privilege.
 JOB_NICENESS = 10
 
@@ -113,6 +118,21 @@ def web() -> WSGIApplication:
     return BodyLimit(application, app.settings.web.max_request_bytes, pieces=pieces)
 
 
+# aquarium:begin block external-access
+def mcp() -> object:
+    """Granian's factory of MCP over the network (MCP-05): the door and the SDK's ASGI app."""
+    from app.entrypoints.mcp.http import http_app  # noqa: PLC0415 - the SDK only in this process
+
+    app = _program(web=True)
+    serve = _serve(app)
+    site = serve.site(app, read_setup_code(app))
+    serve.interface.application(site)  # Django with the web's settings, as a web worker has it
+    serve.parts.call_limit.start()
+    atexit.register(serve.parts.call_limit.flush)  # the counts are shared with the API (UI-18)
+    return http_app(site)
+
+
+# aquarium:end block external-access
 def work() -> None:
     """The worker process: runs until SIGTERM or SIGINT, then gives the jobs time to end."""
     app = _program()
@@ -135,6 +155,12 @@ def work() -> None:
     threads.append(ProgramThread(target=every_minute, args=(measure, stop), name="activity"))
     tidy = serve.parts.tidy_exports
     threads.append(ProgramThread(target=every_minute, args=(tidy, stop), name="exports"))
+    # aquarium:begin block external-connections
+    webhooks = Periodic(
+        "webhooks", serve.parts.deliver_webhooks, seconds=WEBHOOK_SECONDS, final=False
+    )
+    threads.append(ProgramThread(target=webhooks.run, args=(stop,), name="webhooks"))
+    # aquarium:end block external-connections
     for thread in threads:
         thread.start()
     serve.parts.metrics.start()

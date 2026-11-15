@@ -100,6 +100,18 @@ def test_a_failing_task_keeps_its_error_with_an_error_id(
         _ = result.return_value
 
 
+def test_a_task_queued_through_an_access_from_outside_keeps_the_access(
+    app: Application, fake_tasks: ModuleType
+) -> None:
+    through = Requester("anna", "read", frozenset({"dir_job"}), access="script")
+    with backend.on_behalf(through, "api"):
+        result = fake_tasks.which_attempt.enqueue()
+    assert app.queue is not None
+    job = app.queue.store.get(int(result.id))
+    assert job is not None
+    assert (job.actor, job.way, job.access) == ("anna", "api", "script")
+
+
 def test_a_task_gets_its_context_and_counts_against_the_account_that_queued_it(
     app: Application, fake_tasks: ModuleType
 ) -> None:

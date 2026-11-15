@@ -88,6 +88,13 @@ GITHUB_TOOLS = {
         "v{v}",
         {"x86_64": "syft_{v}_linux_amd64.tar.gz", "aarch64": "syft_{v}_linux_arm64.tar.gz"},
     ),
+    # aquarium:begin block external-access
+    "oasdiff": (
+        "oasdiff/oasdiff",
+        "v{v}",
+        {"x86_64": "oasdiff_{v}_linux_amd64.tar.gz", "aarch64": "oasdiff_{v}_linux_arm64.tar.gz"},
+    ),
+    # aquarium:end block external-access
 }
 NODE = (
     "https://nodejs.org/dist/v{v}/",

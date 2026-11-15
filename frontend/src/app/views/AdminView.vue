@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // The administration (UI-05): a tile for each of its views the account's role opens (rights.ts, UI-04), with what
-// one finds there; an administrator sees them all. Every view behind a tile leads back here; the API reference
-// (block api-docs) is a tile like the others.
+// one finds there; an administrator sees them all. Every view behind a tile leads back here; the accesses from outside
+// of every user and the API reference (block external-access) are tiles like the others.
 import { useQuery } from "@pinia/colada";
 import {
-  BookOpen, // aquarium:block api-docs
+  BookOpen, // aquarium:block external-access
+  Cable, // aquarium:block external-connections
   Gauge,
   History,
   KeyRound,
+  Plug, // aquarium:block external-access
   ScrollText,
   Settings,
   Users,
@@ -35,7 +37,11 @@ const all: Tile[] = [
   { name: "events", to: { name: "events" }, icon: ScrollText },
   { name: "metrics", to: { name: "metrics" }, icon: Gauge },
   { name: "settings", to: { name: "settings" }, icon: Settings },
-  { name: "api", to: { name: "api" }, icon: BookOpen }, // aquarium:block api-docs
+  // aquarium:begin block external-access
+  { name: "accesses", to: { name: "allAccesses" }, icon: Plug },
+  { name: "api", to: { name: "api" }, icon: BookOpen },
+  // aquarium:end block external-access
+  { name: "connections", to: { name: "connections" }, icon: Cable }, // aquarium:block external-connections
 ];
 const tiles = computed(() => {
   const grants = grantsOf(session.data.value?.account);

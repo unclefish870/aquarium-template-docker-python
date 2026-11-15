@@ -54,7 +54,9 @@ def _refused(command: Command, used: str, values: dict[str, object]) -> RequestE
 
 def test_every_command_but_the_sessions_is_an_endpoint() -> None:
     names = {command.name for command in COMMANDS} - {c.name for c in api_commands(COMMANDS)}
-    assert names == {"serve", "shell", "manage"}
+    sessions = {"serve", "shell", "manage"}
+    sessions.add("mcp")  # aquarium:block external-access
+    assert names == sessions
     assert path(DIR_JOB) == "/api/v1/dir/job"
     assert path(STATUS) == "/api/v1/status"
 
@@ -126,12 +128,23 @@ def test_json_values_must_have_their_json_type() -> None:
         ({"limit": "1001"}, "api_limit_too_large", "limit"),
         ({"reverse": "yes"}, "api_argument_invalid", "reverse"),
         ({"status": "asleep"}, "api_argument_choice", "status"),
+        ({"status": ""}, "api_argument_choice", "status"),  # an empty choice is none of them
         ({"dry_run": "true"}, "api_argument_unknown", "dry_run"),
     ],
 )
 def test_a_wrong_argument_is_named(values: dict[str, object], key: str, argument: str) -> None:
     refused = _refused(DIR_JOB, "GET", values)
     assert (refused.status, refused.message_key, refused.argument) == (400, key, argument)
+
+
+def test_an_empty_text_in_the_query_is_no_value() -> None:
+    assert parse_call(DIR_JOB, "GET", {"schedule": "", "limit": ""}).arguments["schedule"] is None
+
+
+@pytest.mark.parametrize("name", ["key", "user", "dry_run"])
+def test_null_in_the_body_is_refused_an_argument_not_given_is_left_out(name: str) -> None:
+    refused = _refused(SET, "POST", {"key": "log.level", name: None})
+    assert (refused.message_key, refused.argument) == ("api_argument_invalid", name)
 
 
 def test_a_required_argument_must_be_given() -> None:

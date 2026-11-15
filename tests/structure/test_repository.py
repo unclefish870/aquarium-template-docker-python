@@ -168,6 +168,33 @@ def test_the_debian_snapshot_is_the_only_source_and_stops_the_build_when_it_fail
     assert "apt-get update -qq --error-on=any" in fetch
 
 
+def test_the_image_labels_say_what_pyproject_toml_says() -> None:
+    """DOC-08, CLI-11: one source for the image's labels, pointing an agent to the commands."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    name, repository = project["project"]["name"], project["project"]["urls"]["Repository"]
+    about = project["tool"]["app"]["repository"]
+    expected = {
+        "org.opencontainers.image.title": name,
+        "org.opencontainers.image.description": about["description_en"],
+        "org.opencontainers.image.version": project["project"]["version"],
+        "org.opencontainers.image.licenses": project["project"]["license"],
+        "org.opencontainers.image.source": repository,
+        "org.opencontainers.image.url": about["homepage"] or repository,
+        "org.opencontainers.image.documentation": f"{repository}#for-ai-agents-and-scripts",
+        "aquarium.commands": f"{name} --help --json",
+        "aquarium.cli-reference": f"{repository}/blob/main/docs/cli.md",
+        "aquarium.llms": "/llms.txt",
+        "aquarium.api": "/api/openapi.json",  # aquarium:block external-access
+        "aquarium.mcp": f"{name} mcp --profile read",  # aquarium:block external-access
+    }
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    runtime = dockerfile.split("FROM system AS runtime", 1)[1]
+    labels = re.findall(r'^\s*(?:LABEL\s+)?([\w.-]+)="([^"]*)"', runtime, re.MULTILINE)
+    assert dict(labels) == expected
+    assert len(labels) == len(expected)
+    assert "LABEL" not in dockerfile.split("FROM system AS runtime", 1)[0]
+
+
 def test_block_text_prefixes_exist() -> None:
     keys = set(load_texts(ROOT / "config" / "frontend" / "i18n")["en"])
     for name, block in BLOCKS["block"].items():
@@ -480,13 +507,15 @@ def test_json_answers_only_from_the_api_whose_endpoints_all_have_a_schema() -> N
     """UI-18: no JSON endpoint without a schema. Only the API answers JSON, its sign-in calls for
     the islands included; the integration test `test_every_json_endpoint_is_in_the_openapi_document`
     matches its addresses and the document. The workbench's data (UI-12) is one of them, though it
-    answers only in development mode.
+    answers only in development mode. With the block `external-access` the registration of an MCP
+    client and the metadata answer as RFC 7591 and RFC 8414 say, as the toolkit's token does.
     """
     allowed = {
         "src/app/entrypoints/web/api.py",
         "src/app/entrypoints/web/api_answers.py",
         "src/app/entrypoints/web/sign_in.py",
         "src/app/entrypoints/web/transfer.py",
+        "src/app/entrypoints/web/outside/clients.py",  # aquarium:block external-access
     }
     for path in sorted((ROOT / "src").rglob("*.py")):
         relative = str(path.relative_to(ROOT))
@@ -508,16 +537,22 @@ def test_django_renders_only_the_islands_the_error_pages_and_the_maintenance_pag
     ]
 
 
-def test_there_are_exactly_three_islands() -> None:
-    """UI-03: sign-in, setup and signed out; Django renders each, the bundle mounts each."""
+def test_there_are_exactly_the_template_s_islands() -> None:
+    """UI-03: sign-in, setup and signed out, and with the block `external-access` the consent page
+    of an MCP client; Django renders each, the bundle mounts each."""
     main = (ROOT / "frontend" / "src" / "islands" / "main.ts").read_text(encoding="utf-8")
     listed = main[main.index("export const ISLANDS") : main.index("};", main.index("ISLANDS"))]
-    mounted = re.findall(r'^\s+"?([\w-]+)"?: \w+Island,$', listed, re.MULTILINE)
-    source = (ROOT / "src" / "app" / "entrypoints" / "web" / "islands.py").read_text(
-        encoding="utf-8"
-    )
-    rendered = re.findall(r'_island\(request, "([\w-]+)"', source)
-    assert sorted(mounted) == sorted(rendered) == ["setup", "sign-in", "signed-out"]
+    mounted = re.findall(r'^\s+"?([\w-]+)"?: \w+Island,(?: //.*)?$', listed, re.MULTILINE)
+    web = ROOT / "src" / "app" / "entrypoints" / "web"
+    rendered = [
+        island
+        for path in (web / "islands.py", web / "outside" / "consent.py")
+        if path.exists()
+        for island in re.findall(r'island_page\(request, "([\w-]+)"', path.read_text("utf-8"))
+    ]
+    assert sorted(mounted) == sorted(rendered)
+    core = {"setup", "sign-in", "signed-out"}
+    assert core <= set(mounted) <= core | {"consent"}
 
 
 # CTR-13: the program's own data is on `/config`, the user's data volume is `/data`. The volume's
@@ -528,7 +563,8 @@ _OLD = "stor" + "age"
 _SHIPPED = "da" + "ta"
 _OLD_LAYOUT = re.compile(
     rf"(?<![\w.~}}$/-])/{_OLD}(?![\w-])"  # the former path of the data volume
-    rf"|\b{_OLD}_(?!state\b)\w|\w_{_OLD}\b|{_OLD.upper()}|\.{_OLD}\b|[\"']{_OLD}[\"']"  # its names
+    # its names; django-oauth-toolkit's setting of how tokens are kept is no volume
+    rf"|\b{_OLD}_(?!state\b)\w|\w_{_OLD}\b|(?<!TOKEN_){_OLD.upper()}|\.{_OLD}\b|[\"']{_OLD}[\"']"
     rf"|(?i:\b(?:the|a|an|empty|another|same|new|old|right) {_OLD}\b)"  # the volume in prose
     rf"|/app/{_SHIPPED}\b|(?<![\w/.-]){_SHIPPED}/(?:seed|README|migrations)"  # now reference/
 )

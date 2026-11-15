@@ -19,6 +19,8 @@ Each rule has the form **Rule**, **Why**, **Rejected alternatives**, **Applies w
 | Tool outputs | unexpected format, encoding garbage | translated into domain types; anything unknown is an error |
 | Web requests | XSS, CSRF, host header attacks, brute force | SEC-08, SEC-09 |
 | AI agents through MCP | calls beyond what the user intended | profiles, annotations, `yes` argument, logging (MCP) |
+| Programs from outside (block `external-access`) | a stolen or guessed token, an access with more rights than it needs, a token read on a plain connection, a forgotten access that still works | a bearer token only below `/api/v1/`, one role per access within its user's and never `admin`, never `reauthenticate` or managing accesses, hashes only, an expiry and revocation, the throttle, HTTPS or a plain warning, every access and call in the audit (UI-18, SEC-07, SEC-09) |
+| Services the program calls (block `external-connections`) | an address that leads into the home network's router or a cloud's metadata, a redirect elsewhere, a token in a log line, a command sent twice, a huge or hostile answer | one way with only the connection's host, no redirect to another host, no loopback or link-local address, time limits, a limited answer read as foreign input, retries only of what does no harm twice, the secret masked and encrypted, administrators only (UI-20) |
 | Supply chain | manipulated binaries or packages | lock files with checksums, 5 days of waiting time for new versions, only `fetch` with network, pip-audit and npm audit |
 | Own errors | half-written files | atomic writes, backup before migrations |
 
@@ -116,7 +118,7 @@ reaches Compose only, never the container as a file.
 default": too visible.
 
 **Applies when.** Every secret the program needs (database passwords, API tokens, notification URLs, backup password,
-the key that signs the backups).
+the key that signs the backups, the secrets of connections to other services, UI-20).
 
 ---
 
@@ -156,13 +158,20 @@ network) and records an ADR. The program supports:
 - a list of allowed host names,
 - an optional URL subpath.
 
+With the block `external-access`, HTTPS is a precondition for access from outside: tokens and client secrets travel
+in every call. When the program is reached without HTTPS and without a trusted proxy that reports it, it warns in the
+log, on the status page and on the pages of the accesses, and the assistant names this consequence when the user
+declines HTTPS.
+
 Everything follows the conventions of the chosen deployment target.
 
 **Why.** Most self-hosted programs end up reachable from more than one machine. Encryption and a proxy in front are
 the standard protection; making them the explicit recommendation prevents silent exposure.
 
 **Rejected alternatives.** "HTTPS inside the program": certificates are better handled by the reverse proxy that most
-NAS systems already provide. "Forbid access beyond localhost": users would work around it.
+NAS systems already provide. "Forbid access beyond localhost": users would work around it. "Refuse bearer tokens
+without HTTPS": a home network without certificates would lose the access the user chose; the warning keeps the
+decision with the user.
 
 **Applies when.** Always.
 
@@ -178,7 +187,7 @@ NAS systems already provide. "Forbid access beyond localhost": users would work 
 | Reachable on the network | authentication always on in the container (UI-02) |
 | DNS rebinding | host header whitelist |
 | XSS | autoescaping, never `safe` on user data, precompiled Vue templates, CSP `'self'` only (`worker-src` and `manifest-src` named too, for the service worker and the manifest of `installable-app`), no inline scripts, no inline styles but two fixed ones allowed by their SHA-256 (Number-Flow's stylesheet in a figure's shadow DOM, the style element of BootstrapVueNext's autocomplete; a test computes both from the packages) and, on the app's page, style elements with the nonce of that answer (CodeMirror's base theme; the page names it in a `<meta>`, the service worker asks the server first), never style attributes, no `unsafe-eval`, no `data:` addresses; every tool of the package works under it (STK-04): Vite inlines no asset, Zod runs `jitless`, a library's `data:` icons are replaced by files, ECharts draws with its canvas renderer and tooltips into the canvas, `logview` shows a tool's colours as classes |
-| CSRF | a token for every state-changing request; the Vue app sends it as a header |
+| CSRF | a token for every state-changing request, else 403; the Vue app sends it as a header; a call with a bearer token (block `external-access`) carries no cookie that a foreign page could use, so it is judged by the token and needs none (UI-18) |
 | Cross-origin calls | none: the app, the API and the Django pages share one origin; no CORS headers (STK-07) |
 | Path traversal | `pathlib` plus root check (SEC-03) |
 | Secret key | from a Docker secret if provided (a short one is refused); otherwise generated at first start on `/config`, readable only by the program's user and group (SEC-10); in backups only if the user chose so (`backup_key`, PLN-05) |
@@ -218,6 +227,17 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   that accounts still have is never deleted. A changed role counts from the account's next request on, without signing
   it out. A new password signs out every other session of that account.
   Password and two-factor commands are never MCP tools (MCP-02).
+- **Accesses from outside** (block `external-access`, UI-18): personal access tokens and OAuth clients, created with
+  catalog commands in the CLI, the Vue app and the API, never through an access from outside or MCP; an MCP
+  connection only by its user's consent on the consent island (UI-03), which asks for the own password like creating. Every user
+  creates, lists and revokes their own, each with a role within their own; administrators list and revoke those of
+  every user; only the terminal, which has no user of its own, creates one for a user it names. Creating and deleting
+  an access is marked `reauthenticate`. A token, a client secret and a refresh token are stored only as their hash,
+  the token shown once at creation and never again, also not to administrators; a list shows name, role, user,
+  created, last used and expiry. Deleting a user revokes their accesses; an access never
+  outlives its user. An MCP client comes over the network only as an administrator allows with `mcp.client_ids` and
+  `mcp.open_registration`, which no agent changes (MCP-05); a code or refresh token gives a token only while its
+  user's connection works.
 - **Sessions:** Django's sessions in the core database, read from the container's shared cache (`cached_db`,
   DAT-18): signing out counts at once in every worker, and a session the program ends in the database (a new password,
   also from a command in a container of its own) raises the counter `sessions`, so that no cached copy outlives it.
@@ -226,7 +246,7 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   `401` names (UI-03).
 - **Sign-in throttle:** failed sign-ins, password confirmations and second factors are slowed down with growing waits
   per client address; the state lives in the core database (it holds across restarts and processes, ARC-01),
-  never in memory.
+  never in memory. Wrong bearer tokens and client secrets count the same way.
 - **Two-factor sign-in** (`two_factor`, PLN-05; block `two-factor`): if the user chooses it, TOTP after RFC 6238,
   implemented with the standard library (`hmac`), recovery codes, the setup QR code as SVG rendered on the server with
   `segno`; a code counts one step early or late and never twice; switched on per account in the Vue app, enforceable
@@ -240,12 +260,16 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
 **Why.** Hashes protect passwords even if `/config` leaks; a throttle in the database makes online guessing impractical
 for every process; a second factor protects programs that are reachable through a reverse proxy.
 
-**Rejected alternatives.** "Fast hashes (SHA-256)": built for speed, which helps attackers. "Account lockout": lets
+**Rejected alternatives.** "Fast hashes (SHA-256)": built for speed, which helps attackers; a random token of full
+length is the exception, its SHA-256 is enough, as for the recovery codes. "Tokens in clear text in the database":
+whoever reads `/config` or a backup could act as every access. "Only administrators create accesses": every user
+would need one for each script (UI-18). "Account lockout": lets
 anyone lock out the owner. "A throttle in memory": each process would count on its own, and a restart would reset it.
 "django-two-factor-auth or allauth": a second account system next to Django's accounts and the catalog commands
 (STK-07).
 
-**Applies when.** Always; two-factor sign-in when the user chooses it.
+**Applies when.** Always; two-factor sign-in when the user chooses it; accesses from outside with the block
+`external-access`.
 ---
 
 ## SEC-10 Container hardening

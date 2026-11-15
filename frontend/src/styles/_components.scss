@@ -60,6 +60,15 @@ pre.command {
   overflow-wrap: anywhere;
 }
 
+// aquarium:begin block external-access
+// The host an MCP client sends the user back to, large on the consent page: a long name breaks instead of widening
+// the card on a phone (UI-03).
+.consent-host {
+  overflow-wrap: anywhere;
+}
+
+// aquarium:end block external-access
+
 // The banner that heads the page "About" (CLI-05): Geist Mono in the accent; AboutView.vue sets its size from the
 // width of the card and of the widest line. Never a break or a scroll.
 .about-banner {

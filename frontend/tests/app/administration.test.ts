@@ -45,7 +45,8 @@ describe("the administration", () => {
     const { wrapper } = await mountApp("/admin");
     const tiles = wrapper.findAll("a.card").map((tile) => tile.attributes("href"));
     const expected = ["users", "roles", "audit", "events", "metrics", "settings"];
-    expected.push("api"); // aquarium:block api-docs
+    expected.push("accesses", "api"); // aquarium:block external-access
+    expected.push("connections"); // aquarium:block external-connections
     expect(tiles).toEqual(expected.map((name) => `/app/admin/${name}`));
   });
 
@@ -353,6 +354,7 @@ describe("the audit log", () => {
         arguments: { name: "nightly", when: "@hourly", dry_run: null, enabled: false },
         exit_code: 0,
         error: null,
+        access: null,
         changes: [
           { subject: "schedule nightly when", before: "0 0 * * *", after: "0 * * * *" },
           {
@@ -371,6 +373,7 @@ describe("the audit log", () => {
         arguments: { name: "ben" },
         exit_code: 5,
         error: "account_unknown",
+        access: null,
         changes: [],
       },
     ],

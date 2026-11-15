@@ -17,6 +17,7 @@ from app.bootstrap import MODULE_SETTINGS, Bootstrap
 from app.entrypoints.application import Terminal
 from app.entrypoints.cli.run import main
 from app.kernel.events import Event
+from app.kernel.json_value import JsonValue
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Language, LogSettings, Settings
 from app.platform.config import AppConfig, load_app_config
@@ -34,6 +35,15 @@ settings.register_profile("fast", max_examples=50, deadline=None)
 settings.register_profile("full", max_examples=1000, deadline=None)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "fast"))
 st.register_type_strategy(Path, st.builds(Path, st.text(min_size=1).map(lambda text: "/" + text)))
+# A stored result (`type job`): small and finite, as JSON holds it; the type nests without end.
+st.register_type_strategy(
+    JsonValue,
+    st.recursive(
+        st.none() | st.booleans() | st.integers() | st.text(),
+        lambda inner: st.lists(inner, max_size=3) | st.dictionaries(st.text(), inner, max_size=3),
+        max_leaves=8,
+    ),
+)
 
 
 def logged(caplog: pytest.LogCaptureFixture, event: Event) -> dict[str, object]:

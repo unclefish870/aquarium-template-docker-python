@@ -50,7 +50,8 @@ class Links:
         stylesheet: The one stylesheet of every page.
         icons: `icons.svg`, which `{% icon %}` points into.
         pages: The small script of the Django pages, for what htmx cannot do (UI-03).
-        islands: The bundle of the three Vue islands sign-in, setup, signed out (UI-03).
+        islands: The bundle of the Vue islands sign-in, setup, signed out, and with the block
+            `external-access` the consent page (UI-03).
         client: Vite's client for hot reload; only through the dev server.
         app: The Vue app's page, the built `index.html` (UI-05); never through the dev server,
             which serves it itself.

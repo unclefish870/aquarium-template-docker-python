@@ -8,7 +8,7 @@ the CLI, the API, the MCP server and the web interface.
 from collections.abc import Callable
 from datetime import datetime
 
-from app.kernel.paging import cursor, position
+from app.kernel.paging import cut, position
 from app.kernel.requester import Requester
 from app.modules.example.application.ports.exclusion_store import ExclusionStore
 from app.modules.example.domain.exclusion import (
@@ -42,9 +42,7 @@ class ListExclusions:
         found = self._store.page(
             None if limit is None else limit + 1, None if start is None else str(start[0])
         )
-        page = found if limit is None else found[:limit]
-        more = limit is not None and len(found) > limit
-        return ExclusionList(page, cursor((page[-1].name,)) if more else None)
+        return ExclusionList(*cut(found, limit, lambda exclusion: (exclusion.name,)))
 
 
 class CreateExclusion:

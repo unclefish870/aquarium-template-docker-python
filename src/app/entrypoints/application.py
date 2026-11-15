@@ -91,7 +91,8 @@ class StartOptions:
 
 type Session = Callable[["Application", Terminal, Sequence[str]], ExitCode]
 """Runs a session command such as `shell` until it ends; the words are those a `REST` argument
-hands on (`manage`), empty for the others."""
+hands on (`manage`), the values of its own options in the order of the catalog (`mcp`), empty
+for the others."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +160,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
     way: Way,
     actor: str | None,
     arguments: Mapping[str, object],
+    access: str | None = None,
 ) -> T:
     """Runs a command's use case; one that changes or deletes data goes to the audit log (LOG-14).
 
@@ -174,6 +176,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
         way: How the command reached the program.
         actor: The account; `None` in a terminal.
         arguments: The arguments as the use case gets them; secret ones are masked here.
+        access: The access from outside the call came through (UI-18); `None` for every other.
 
     Returns:
         The use case's result.
@@ -204,6 +207,7 @@ def perform[T](  # noqa: PLR0913 - what the audit log needs of the call
             code=code,
             error=error,
             changes=changes,
+            access=access,
         )
 
 
@@ -215,6 +219,7 @@ def call_command(  # noqa: PLR0913 - what `perform` needs of the call
     *,
     way: Way,
     actor: str | None = None,
+    access: str | None = None,
 ) -> object:
     """Calls the use case of the catalog command `key` through `perform`, for the audit log.
 
@@ -228,6 +233,7 @@ def call_command(  # noqa: PLR0913 - what `perform` needs of the call
         kwargs: The use case's keyword arguments.
         way: How the command reached the program.
         actor: The account; `None` in a terminal or for the program itself.
+        access: The access from outside the call came through (UI-18).
 
     Returns:
         The use case's result.
@@ -241,6 +247,7 @@ def call_command(  # noqa: PLR0913 - what `perform` needs of the call
         way=way,
         actor=actor,
         arguments=arguments,
+        access=access,
     )
 
 
@@ -254,6 +261,7 @@ def _audit(  # noqa: PLR0913 - one value per column
     code: ExitCode,
     error: str | None,
     changes: tuple[Change, ...],
+    access: str | None,
 ) -> None:
     secret = {a.parameter for a in command.arguments if a.kind is Kind.SECRET}
     shown = {
@@ -270,6 +278,7 @@ def _audit(  # noqa: PLR0913 - one value per column
             exit_code=int(code),
             error=error,
             changes=changes,
+            access=access,
         )
     except DatabaseError as failure:
         logger.warning(

@@ -41,6 +41,18 @@ class DatabaseThrottleStore:
                 )
         return result
 
+    # aquarium:begin block external-access
+    def get(self, address: str) -> Failures | None:
+        """Reads the address's entry, without a transaction of its own."""
+        from app.platform.models import SignInThrottle  # noqa: PLC0415
+
+        row = SignInThrottle.objects.filter(address=address).first()
+        if row is None:
+            return None
+        return Failures(row.failures, row.until, row.last, row.checking)
+
+    # aquarium:end block external-access
+
     def forget(self, before: float) -> None:
         """Removes the addresses whose last failure, wait and check lie before `before`."""
         from app.platform.models import SignInThrottle  # noqa: PLC0415

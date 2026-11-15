@@ -76,7 +76,8 @@ class Purposes:
         purpose = self._downloads.get(name)
         if purpose is None:
             raise PurposeNotFoundError("transfer_purpose_unknown", purpose=name)
-        _check_access(purpose.access, False, caller, name)
+        if purpose.command is None or purpose.command not in caller.granted:
+            _check_access(purpose.access, False, caller, name)
         return purpose
 
 

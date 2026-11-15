@@ -41,6 +41,11 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsReposi
     defaults["web.backup_key"] = "false"
     defaults["web.two_factor_admins"] = "false"  # aquarium:block two-factor
     defaults["transfer.max_upload_gb"] = "10"
+    # aquarium:begin block external-access
+    defaults["mcp.schedule_changes"] = "false"
+    defaults["mcp.client_ids"] = ""
+    defaults["mcp.open_registration"] = "false"
+    # aquarium:end block external-access
     defaults["example.skip_hidden"] = "false"  # aquarium:block example
     defaults["example.extensions"] = ""  # aquarium:block example
     if request.param == "fake":
@@ -71,6 +76,11 @@ def test_entries_follow_the_definition_with_their_sources(repository: SettingsRe
         SettingEntry("web.two_factor_admins", "false", "false", Source.DEFAULT),
         # aquarium:end block two-factor
         SettingEntry("transfer.max_upload_gb", "10", "10", Source.DEFAULT),
+        # aquarium:begin block external-access
+        SettingEntry("mcp.schedule_changes", "false", "false", Source.DEFAULT),
+        SettingEntry("mcp.client_ids", "", "", Source.DEFAULT),
+        SettingEntry("mcp.open_registration", "false", "false", Source.DEFAULT),
+        # aquarium:end block external-access
         # aquarium:begin block example
         SettingEntry("example.skip_hidden", "false", "false", Source.DEFAULT),
         SettingEntry("example.extensions", "", "", Source.DEFAULT),

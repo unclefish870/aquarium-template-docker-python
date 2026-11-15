@@ -17,8 +17,8 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [architecture.md](architecture.md) | ARC | ARC-01–ARC-14 | when writing the plan (module cut) and throughout the build |
 | [blocks.md](blocks.md) | BLK | BLK-01–BLK-05 | for the start round, discovery, the plan and the setup step |
 | [cli.md](cli.md) | CLI | CLI-01–CLI-12 | whenever a command is planned, added or changed |
-| [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change |
-| [interfaces.md](interfaces.md) | UI | UI-01–UI-19 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
+| [mcp.md](mcp.md) | MCP | MCP-01–MCP-06 | whenever commands change and the block is kept |
+| [interfaces.md](interfaces.md) | UI | UI-01–UI-20 | whenever the web interface or the API is planned, built or changed, and for the UI language question |
 | [data-formats.md](data-formats.md) | FMT | FMT-01–FMT-14 | whenever a configuration file, the settings definition, a stored setting or an export is created or changed |
 | [persistence.md](persistence.md) | DAT | DAT-01–DAT-18 | when the program stores or processes data |
 | [backup.md](backup.md) | BAK | BAK-01–BAK-09 | whenever backup or restore is touched, and for the mandatory item `backup` |
@@ -30,7 +30,7 @@ commits, reviews and deviation records. This file is generated from the referenc
 | [licensing.md](licensing.md) | LIC | LIC-01–LIC-05 | whenever a dependency or tool is added, and for every release |
 | [documentation.md](documentation.md) | DOC | DOC-01–DOC-14 | in every phase; documentation is part of every step |
 
-Total: 293 rules in 24 files.
+Total: 294 rules in 24 files.
 
 ## Principles (PRI) – [principles.md](principles.md)
 
@@ -233,19 +233,19 @@ Total: 293 rules in 24 files.
 | ID | Rule |
 | --- | --- |
 | MCP-01 | MCP server generated from the command catalog |
-| MCP-02 | Permission profiles: read, operate, admin |
+| MCP-02 | Permission profiles locally, the access's role over the network |
 | MCP-03 | Tool annotations for changing and destructive tools |
 | MCP-04 | Every call is logged |
-| MCP-05 | Transport: stdio; HTTP only as a project decision |
+| MCP-05 | Transport: stdio locally, Streamable HTTP signed in through OAuth over the network |
 | MCP-06 | Client setup documented per AI client |
 
 ## Interfaces (UI) – [interfaces.md](interfaces.md)
 
 | ID | Rule |
 | --- | --- |
-| UI-01 | Every program: web interface, CLI, HTTP API and MCP |
+| UI-01 | Every program: web interface, CLI and HTTP API; access from outside as a block |
 | UI-02 | Web server and processes |
-| UI-03 | Outside the Vue app: three islands, the error pages and the maintenance page |
+| UI-03 | Outside the Vue app: the islands, the error pages and the maintenance page |
 | UI-04 | Django specifics |
 | UI-05 | The program interface is one Vue app |
 | UI-06 | Styling: Tabler and its Bootstrap 5.3 through Sass |
@@ -262,6 +262,7 @@ Total: 293 rules in 24 files.
 | UI-17 | `/llms.txt` for every program |
 | UI-18 | HTTP API generated from the catalog |
 | UI-19 | Uploads and downloads only through `transfer` |
+| UI-20 | Calls to other services: one way, set up in the app |
 
 ## Data formats (FMT) – [data-formats.md](data-formats.md)
 

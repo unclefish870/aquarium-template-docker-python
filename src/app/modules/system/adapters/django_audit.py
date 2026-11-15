@@ -18,7 +18,7 @@ class DjangoAuditTrail:
     def __init__(self, log: AuditLog) -> None:
         self._log = log
 
-    def entries(
+    def entries(  # noqa: PLR0913 - one per filter
         self,
         *,
         limit: int | None,
@@ -26,6 +26,7 @@ class DjangoAuditTrail:
         command: str | None = None,
         actor: str | None = None,
         way: AuditWay | None = None,
+        access: str | None = None,
     ) -> Sequence[AuditRecord]:
         """Returns the newest entries that pass the filters, newest first."""
         found = self._log.latest(
@@ -34,6 +35,7 @@ class DjangoAuditTrail:
             command=command,
             actor=actor,
             way=None if way is None else Way(way),
+            access=access,
         )
         return [
             AuditRecord(
@@ -46,6 +48,7 @@ class DjangoAuditTrail:
                 entry.exit_code,
                 entry.error,
                 entry.changes,
+                entry.access,
             )
             for entry in found
         ]

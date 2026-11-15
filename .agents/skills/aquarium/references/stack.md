@@ -40,7 +40,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 
 | Purpose | Tool | Rule of use / not for | Kind |
 | --- | --- | --- | --- |
-| Program type | web interface, CLI, HTTP API and MCP (UI-01) | always; there are no CLI-only programs | base |
+| Program type | web interface, CLI and HTTP API (UI-01) | always; there are no CLI-only programs | base |
 | Base image and runtime | `debian:13-slim` by digest, Python from python-build-standalone (CTR-02, CTR-03) | missing system parts as Debian packages from a fixed snapshot (CTR-05) | base |
 | Packages | uv for Python (`uv.lock`), npm for the frontend (`package-lock.json`), each with checksums and 5 days of waiting time (CTR-05, REL-02) | add, update and remove only with them, in the dev container; never pip | base |
 | Processes | one container; `serve` is PID 1 and supervises the web server and the worker process (UI-02) | the processes talk only through the database | base |
@@ -48,10 +48,11 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Web framework | Django (UI-04) | its ORM only for accounts, sessions and sign-in protection | base |
 | Static files | WhiteNoise, with Brotli and gzip copies written at build (`scripts/vue.py build`, the image's `build` stage) | hashed names `immutable`, `index.html` `no-store` (UI-10); never compressed per request | base |
 | Commands | the command catalog (CLI-02) | single source for CLI, API, MCP, schedules and the command palette | base |
-| HTTP API | generated from the catalog, `/api/v1/`, OpenAPI (UI-18) | long-running commands are jobs | base |
+| HTTP API | generated from the catalog, `/api/v1/`, OpenAPI (UI-18) | long-running commands are jobs; signed in by the session of the Vue app, from outside only with `external-access` | base |
+| Sign-in from outside | `django-oauth-toolkit` with `jwcrypto` (UI-18): personal access tokens, OAuth clients with client credentials, the MCP authorization with PKCE, its tables in `core.sqlite` | only to sign in other programs; the API, the catalog, the roles, the audit and the limits stay the program's; no Django admin, no DRF | building block `external-access` |
 | Generated code | own generator from the catalog: OpenAPI, TypeScript types, client, Zod schemas, query keys (UI-18) | not for hand-written endpoints without schema | base |
 | Live updates | polling with `after` and ETag/304 through Pinia Colada (UI-02, UI-08) | no Server-Sent Events, no WebSockets | base |
-| AI agents | MCP from the catalog (MCP-01) | never password or two-factor commands | base |
+| AI agents | MCP from the catalog with the official SDK (MCP-01), stdio locally, Streamable HTTP in a second Granian process over the network (MCP-05) | never password, two-factor or access commands; never Uvicorn | building block `external-access` |
 | Background work | own job system, queue in SQLite, every job a child process (DAT-10); Django Tasks (`@task`) as the API in program code | fair slots by the container's offer, retries, time limit; no setting for how many | base |
 | Items of a job at a time | `adaptive-concurrency`'s `Controller` behind `platform/parallel.py` (DAT-11) | only the decision; pool, order and progress stay the program's | base |
 | Schedules | own clock loop in the worker process, `croniter` only in `platform/cron.py` | cron string plus short forms | base |
@@ -63,6 +64,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Retries on the way out | `stamina` (file arm, database arm, notifications, tool runner) | growing waits with a limit, then an error after ARC-09 | base |
 | External programs | the tool runner `platform/tools.py`, one wrapper per tool behind a port, the tool directory (SEC-02) | never `subprocess` anywhere else; a job starts only while its tools are there and fit | base |
 | Notifications to the outside | Apprise in `platform/notify.py` (UI-16) | chosen log events; the service is the user's, its URLs a Docker secret; never a client per service | base |
+| Calls to other services | `httpx2` in `app.platform.outgoing` only (UI-20): one way with the connection's host, time limits, retries that do no harm twice, the secret masked; webhooks signed after Standard Webhooks | never a second HTTP client; tests with `MockTransport` | building block `external-connections` |
 | Protection of changed data | the module `protection`: copies of the originals, the undo log, `undo job` (DAT-12) | the safeguard per operation is the user's choice | base |
 | Backup signature | Ed25519 from `cryptography` (BAK-03) | the key never in a backup | base |
 | Caches | Django's cache framework: `LocMemCache` per process, a SQLite file in `/tmp` per container, JSON files in `/config/cache` (DAT-18) | copies only, never pickled; kept current by versions | base |
@@ -73,8 +75,9 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Two-factor sign-in | TOTP of its own, QR code with `segno` (SEC-09) | the user decides in planning | building block `two-factor` |
 | Backup | `backup`, schedule as a preset entry (BAK) | internal data; working data only on request | base |
 | Measuring | `/metrics`, `dir metric`, the Core Web Vitals of the app with `web-vitals`, load test in the full gate | the browser reports fixed names only (LOG-13) | base |
-| Tests | pytest with `pytest-xdist`, `pytest-randomly`, `pytest-timeout` and `pytest-socket`, Hypothesis, Vitest with MSW, `@vitest/coverage-v8` and `fast-check`, Playwright with `axe-core` and a visual comparison with Pillow, mutmut and Stryker (QUA-09) | – | base |
+| Tests | pytest with `pytest-xdist`, `pytest-randomly`, `pytest-timeout` and `pytest-socket`, Hypothesis, Schemathesis against the API's document (UI-18), Vitest with MSW, `@vitest/coverage-v8` and `fast-check`, Playwright with `axe-core` and a visual comparison with Pillow, mutmut and Stryker (QUA-09) | – | base |
 | Code checks | ruff, mypy, import-linter, deptry, vulture, typos; Biome, ESLint, stylelint, `vue-tsc`, type-coverage, knip, dependency-cruiser (QUA-14, QUA-16) | every finding is fixed; an exception names its reason | base |
+| API stability | oasdiff, `docs/openapi.json` against the last release in the fast gate (UI-18) | no breaking change inside `v1`; a breaking change waits for `/api/v2/` | building block `external-access` |
 
 **Interface**
 
@@ -119,7 +122,7 @@ of the interface with a visible part a section in the workbench (UI-12).
 | Arrangeable dashboard | `DashboardGrid`: GridStack inside one wrapper component that owns the tile frames, moved by a handle and resized at a corner, the same with Space, the arrow keys and Shift, every step announced (UI-14) | layout per account on the server, its setting `ui.dashboard` (`useDashboardLayout`); one column on a narrow screen | building block `dashboard` |
 | Resizable panes | `PaneSplit`: splitpanes in one wrapper, each splitter named after its panes and moved with the arrow keys (UI-14) | list and detail, log and controls; the sizes a comfort of the device in the browser; stacked on a narrow screen | building block `panes` |
 | Log and output view | ansi_up inside TanStack Virtual | display only, never an interactive shell | base |
-| API reference | Swagger UI inside one wrapper component on the administration page "API" (UI-18) | administrators only; read-only in operation, "Try it out" in development mode; the only place Swagger UI appears | building block `api-docs` |
+| API reference | Swagger UI inside one wrapper component on the administration page "API" (UI-18) | administrators only; read-only in operation, "Try it out" in development mode; the only place Swagger UI appears | building block `external-access` |
 | Tones, speech and notifications | native Web Audio, Web Speech and Notifications, one composable (`useCues`) on the signals of the base | when one of the account's jobs ended, each only when the account turns it on (`ui.sounds`, `ui.speech`, `ui.notifications`, off by default); the notification only while the page is hidden | building block `feedback` |
 
 **Interface components** (`frontend/src/components/`): each wraps one of Tabler's parts (UI-06, UI-07). Views and
@@ -158,14 +161,14 @@ carry drag and drop, a dashboard and a service worker it never uses.
 ## STK-03 Base and building blocks; the workbench proves every tool
 
 **Rule.** Every tool of the package is shipped and tested; every tool with a visible part has a section in the
-workbench (UI-12) showing it with its rule of use, and is tested there (CSP, keyboard, labels, contrast in light and dark). The template's own pages use the base and,
-where it fits, building blocks (`two-factor` at sign-in and in the account, `api-docs` in the administration,
-`feedback` on the account's page); the blocks by need (`sortable`, `dashboard`, `panes`) are shown only in the
-workbench until a program uses them. In planning, the asked blocks follow the user's answers and the agent lists the
-blocks by need the program's functions call for (`building_blocks`, PLN-05, BLK-04); the setup step removes the others
-(SET-03), and the closing milestone removes those that turned out unused (FIN-06), each with its code, workbench
-section, tests, packages and lock entries. A building block needed later is restored (BLK-05), never replaced by
-another tool.
+workbench (UI-12) showing it with its rule of use, and is tested there (CSP, keyboard, labels, contrast in light and
+dark). The template's own pages use the base and, where it fits, building blocks (`two-factor` at sign-in and in the
+account, `external-access` in the administration, `feedback` on the account's page); the blocks by need (`sortable`,
+`dashboard`, `panes`) are shown only in the workbench until a program uses them. In planning, the asked blocks follow
+the user's answers and the agent lists the blocks by need the program's functions call for (`building_blocks`, PLN-05,
+BLK-04); the setup step removes the others (SET-03), and the closing milestone removes those that turned out unused
+(FIN-06), each with its code, workbench section, tests, packages and lock entries. A building block needed later is
+restored (BLK-05), never replaced by another tool.
 
 **Why.** A tool that is shipped but not tested breaks unnoticed; the workbench makes every tool visible and tested
 even when the template's pages do not need it. Pruning keeps the finished program free of what it does not use.
@@ -185,9 +188,9 @@ secured and updated.
 - **Native first:** a browser API or native element comes before a library (inputs, `Intl`, scrollbars, clipboard
   through VueUse, Web Audio).
 - **The DOM belongs to Vue:** no library changes DOM that Vue renders. There are exactly two exceptions, each inside
-  one wrapper component: the GridStack wrapper owns the tile frames while Vue renders their content, and the Swagger UI
-  wrapper of `api-docs` lets Swagger UI (built with React) render the API reference (UI-18). No other library and no
-  other place gets such an exception.
+  one wrapper component: the GridStack wrapper owns the tile frames while Vue renders their content, and the Swagger
+  UI wrapper of `external-access` lets Swagger UI (built with React) render the API reference (UI-18). No other
+  library and no other place gets such an exception.
 - **State has fixed places:** server state in Pinia Colada, interface state in Pinia, device comfort in `useStorage`,
   user preferences on the server. No program data is kept in the browser; the service worker of `installable-app`
   keeps only the app's shell.
@@ -288,16 +291,18 @@ that breaks security, the CSP or the architecture, (3) a tool with a license pro
 `config/build/blocked.toml` with the reason for each entry; a structural test checks what the program uses directly
 against it (the imports in `src/`, `scripts/` and `tests/`, the dependencies in `frontend/package.json`, the import
 paths in the interface's sources, and the attributes in its components and in the Django templates) and names the
-reason and the package tool on a hit. A blocked tool that comes only as a dependency of a package tool (Uvicorn and
-Starlette under the MCP SDK, `@popperjs/core` under Tabler) is no hit; the program never imports it itself.
+reason and the package tool on a hit. A blocked tool that comes only as a dependency of a package tool (Starlette
+under the MCP SDK, `@popperjs/core` under Tabler) is no hit; the program never imports it itself. Uvicorn, which the
+MCP SDK requires, is not even installed: an override in `pyproject.toml` keeps it out of `uv.lock` (MCP-05).
 
 | Reason | Tools |
 | --- | --- |
 | styling or components twice | Bulma, Tailwind, Pico, Element Plus, Naive UI, Vuetify, Quasar, PrimeVue, Oruga, Buefy, Headless UI, Shoelace and Web Awesome, Bootstrap's JavaScript (`data-bs-*`), `@popperjs/core`, the package `bootstrap` (Tabler ships its own), Tabler's JavaScript (`@tabler/core/dist/js`), Tabler Icons (`@tabler/icons`, `-vue`, `-webfont`), Tabler's extra stylesheets (`tabler-vendors`, `-flags`, `-payments`, `-socials`, `-themes`, `-props`, `-marketing`) and theme attributes (`data-bs-theme-primary`, `-base`, `-radius`, `-font`), Font Awesome, Bootstrap Icons |
-| data, API or forms twice | axios, ky, vue-i18n, pinia-plugin-persistedstate, FormKit, vee-validate, Inertia, Django Ninja, Django REST Framework, openapi-typescript |
+| data, API or forms twice | axios, ky, vue-i18n, pinia-plugin-persistedstate, FormKit, vee-validate, Inertia, Django Ninja, Django REST Framework, `djangorestframework-api-key`, openapi-typescript |
 | interface twice | Chart.js, ApexCharts, Unovis, vue-sonner, Vue Toastification, Notivue, SweetAlert2, hotkeys.js, vue-draggable-plus, grid-layout-plus |
 | jobs or schedules twice | Celery, Huey, django-q2, RQ, Dramatiq, APScheduler, schedule, django-tasks, django-tasks-db |
 | server twice | Waitress, Gunicorn, Uvicorn, Flask, FastAPI |
+| HTTP client twice | requests, httpx (the old one), aiohttp, urllib3 directly, pycurl, treq |
 | security or architecture | Redis and Valkey, Django Channels, Centrifugo, django-cors-headers, django-csp, django-allauth, django-two-factor-auth, Django's admin with Unfold or Jazzmin, django-lifecycle, unplugin auto-import and components, Dexie or IndexedDB for program data |
 | license | Shepherd.js (AGPL-3.0) |
 

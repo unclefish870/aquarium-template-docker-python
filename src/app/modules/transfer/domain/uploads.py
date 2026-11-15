@@ -71,11 +71,14 @@ class Caller:
 
     Attributes:
         owner: The account's name, or `SETUP` on the page of the first setup.
-        admin: Whether the account is an administrator.
+        admin: Whether the account has the role `admin`; never through an access from outside.
+        granted: The keys of the catalog commands its role grants, which open a download purpose
+            that names one of them (UI-19).
     """
 
     owner: str
     admin: bool = False
+    granted: frozenset[str] = frozenset()
 
     @property
     def setup(self) -> bool:

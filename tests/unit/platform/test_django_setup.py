@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from django.db.utils import DatabaseError, OperationalError
 
-from app.bootstrap import DJANGO_APPS
+from app.bootstrap import django_core
 from app.kernel import threads
 from app.platform import django_setup
 from app.platform.database import DatabaseError as ProgramDatabaseError
@@ -23,18 +23,9 @@ from app.platform.sqlite_backend.base import PRAGMAS
 
 
 def _set_up(database: Path, waits: Meter | None = None) -> None:
-    django_setup.setup(
-        django_setup.core_settings(
-            database,
-            program=database.with_name("program.sqlite"),
-            apps=DJANGO_APPS,
-            user_model="accounts.Account",
-            tasks_backend="app.entrypoints.web.tasks.QueueBackend",
-            language="en",
-            languages=["en", "de"],
-            waits=waits,
-        )
-    )
+    # The program's own settings: a Django set up first by this test stays for every later test of
+    # the process, so it must lack nothing the program sets, such as a block's settings.
+    django_setup.setup(django_core(database, database.with_name("program.sqlite"), "en", waits))
 
 
 def _value(sql: str) -> object:

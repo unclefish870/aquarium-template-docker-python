@@ -182,6 +182,21 @@ def test_purposes_check_who_may_use_them(uploads: Uploads) -> None:
     assert uploads.start(ANN, "notes", "n.txt", 1).owner == "ann"
 
 
+def test_a_download_of_administrators_opens_to_the_right_of_its_command() -> None:
+    purposes = Purposes(
+        [UploadPurpose("backup", Access.ADMIN, Taker())],
+        [DownloadPurpose("backup", Access.ADMIN, _note, command="dir_backup")],
+    )
+    allowed = Caller("ben", granted=frozenset({"dir_backup"}))
+    assert purposes.download("backup", allowed).name == "backup"
+    assert purposes.download("backup", ANN).name == "backup"
+    for refused in (BEN, Caller("ben", granted=frozenset({"backup"})), Caller(SETUP)):
+        with pytest.raises(PurposeNotAllowedError):
+            purposes.download("backup", refused)
+    with pytest.raises(PurposeNotAllowedError):
+        purposes.upload("backup", allowed)  # an upload keeps to `admin`
+
+
 def test_an_announcement_is_checked_before_anything_is_written(uploads: Uploads) -> None:
     with pytest.raises(UploadInvalidError):
         uploads.start(ANN, "backup", "photo.jpg", 5)

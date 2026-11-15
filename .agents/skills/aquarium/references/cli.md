@@ -29,7 +29,8 @@ none of that.
 
 **Rule.** Every command is defined once, in the command catalog (`app.catalog`): name, object type, arguments with
 type, requirement and default, short and long description, at least one example, JSON output schema, possible exit
-codes, permission level, whether it changes or deletes data, whether it changes a record with a version, a
+codes, permission level, whether it changes or deletes data, whether calling it again changes nothing more
+(`idempotent`, MCP-03), whether it changes a record with a version, a
 limit of API calls for an expensive command, and whether it is long-running: then it runs as a job (`queued`, with its
 time limit and whether an interrupted job may run again, DAT-10). From the catalog are generated: the `argparse` parser, the shell
 commands, the HTTP API with its OpenAPI document (UI-18), the MCP tools (MCP-01), `--help`, `--help --json`,
@@ -110,7 +111,7 @@ Linux background.
 | `import`, `export` | – | take data in from outside; give data out (`export <object>`: every row of `dir <object>` as CSV, DAT-06) |
 | `migrate` | – | bring a database outside `/config` to the revisions of this version (`migrate external`, DAT-13) |
 | `health`, `status` | Linux/Docker | state for the health check (exit code and a short line only); overview like the status page |
-| `serve`, `shell`, `mcp`, `manage` | – | web server, interactive shell, MCP server, Django's maintenance commands (UI-04) |
+| `serve`, `shell`, `mcp`, `manage` | – | web server, interactive shell, MCP server (only with the block `external-access`, MCP-01), Django's maintenance commands (UI-04) |
 
 **Why.** A verb that means the same everywhere is learned once. Fixed meanings also let agents guess commands
 correctly.

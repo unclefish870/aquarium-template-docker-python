@@ -31,7 +31,7 @@ ON_USE = (
     *WORKBENCH,
     "editor-*",
     "charts-*",
-    "swagger-*",  # aquarium:block api-docs
+    "swagger-*",  # aquarium:block external-access
 )
 # Built files without a content hash: the app's page, which Django serves without caching, and the
 # service worker, whose address has to stay.
@@ -39,9 +39,8 @@ UNHASHED = ("index.html", "sw.js")
 _HASHED = re.compile(r"-[\w-]{8}\.(?:js|css|svg|woff2|png|jpg|gif|webp)$")
 # The largest a built file may be, in bytes, by its name; the first pattern that matches counts. A
 # file that grows past its limit is looked at in `scripts/vue.py treemap` before the limit moves.
-# Swagger UI is one package of 1.5 MB that only its page loads.
 SIZE_LIMITS = (
-    ("swagger-*.js", 1_700_000),  # aquarium:block api-docs
+    ("swagger-*.js", 1_700_000),  # aquarium:block external-access - Swagger UI, only on its page
     ("vendor~index-*.js", 1_000_000),  # the dictionaries of the password strength, loaded on use
     ("editor-*.js", 800_000),  # CodeMirror, only with an editor
     ("charts-*.js", 650_000),  # ECharts, only with a chart
@@ -114,7 +113,8 @@ def _matching(files: set[str] | list[str], patterns: tuple[str, ...]) -> list[st
 def test_no_entry_loads_up_front_what_only_some_views_need(
     built: dict[str, Path], build: str
 ) -> None:
-    """ECharts, CodeMirror, Swagger UI and the workbench come with the views that use them."""
+    """ECharts, CodeMirror, the large packages of blocks and the workbench come with the views
+    that use them."""
     for entry in ENTRIES:
         assert _matching(_loaded_first(built[build], entry), ON_USE) == [], entry
 
@@ -201,7 +201,7 @@ WORKBOX_LIMIT = 2 * 1024 * 1024
 NOT_OFFLINE = (
     "pages-*",
     *WORKBENCH,
-    "swagger-*",  # aquarium:block api-docs
+    "swagger-*",  # aquarium:block external-access
 )
 
 

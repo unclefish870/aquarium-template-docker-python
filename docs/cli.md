@@ -34,12 +34,12 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `health` | state for the health check |
 | `status` | overview of the program's state |
 | `dir` | list objects of a type |
+| `type` | show one object completely |
 | `shell` | start the interactive shell |
 | `backup` | create a backup |
 | `verify` | verify a backup |
 | `restore` | restore a backup |
 | `migrate` | bring a database to the revisions of this version |
-| `type` | show one object completely |
 | `stop` | cancel a running job |
 | `resume` | continue a job |
 | `retry` | retry the failed items of a job |
@@ -50,6 +50,7 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `edit` | change fields of an object |
 | `ren` | rename an object |
 | `serve` | start the web server |
+| `mcp` | start the MCP server |
 | `manage` | Django administration |
 
 ## Commands
@@ -85,7 +86,7 @@ aquarium set ui.theme dark --user anna
 aquarium set ui.theme --reset --user anna
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -114,7 +115,7 @@ aquarium export setting --scope user
 aquarium export setting --name nas.json
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `admin`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -168,7 +169,7 @@ aquarium export preference --user anna
 aquarium export preference --user anna --dry-run
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `read`.
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
 
 Changes data; `--dry-run` only shows the effect.
 
@@ -250,7 +251,7 @@ List the audit log.
 Lists who changed what, newest first: every command that changes or deletes data, through every way, with its arguments (secret ones masked), its result, and the values it changed, before and after. Administrators only.
 
 ```text
-aquarium dir audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule] [--limit <integer>] [--after <text>]
+aquarium dir audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule] [--access <text>] [--limit <integer>] [--after <text>]
 ```
 
 | Argument | Meaning |
@@ -258,6 +259,7 @@ aquarium dir audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|sch
 | `--command` | only this command, by its words, such as "del user" |
 | `--user` | only this user's |
 | `--via` | only those that came this way |
+| `--access` | only those that came through the access of this name |
 | `--limit` | show only this many entries |
 | `--after` | continue after this cursor: next of the page before |
 
@@ -281,7 +283,7 @@ Export the audit log as CSV.
 Writes every row of dir audit, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
-aquarium export audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule]
+aquarium export audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|schedule] [--access <text>]
 ```
 
 | Argument | Meaning |
@@ -289,6 +291,7 @@ aquarium export audit [--command <text>] [--user <text>] [--via cli|web|api|mcp|
 | `--command` | only this command, by its words, such as "del user" |
 | `--user` | only this user's |
 | `--via` | only those that came this way |
+| `--access` | only those that came through the access of this name |
 
 Examples:
 
@@ -357,6 +360,97 @@ Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `admin`.
 Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium export metric --help --json` shows the schema.
+
+### `dir event`
+
+List the event table.
+
+Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and own roles that grant it; through the CLI, the API and MCP alike.
+
+```text
+aquarium dir event [--level info|warning|error|critical] [--event <text>] [--error-id <text>] [--since <text>] [--until <text>] [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--level` | only entries of this level and above |
+| `--event` | only this event, by its name, such as job_finished |
+| `--error-id` | only the entries of this error ID, such as E-3F9A |
+| `--since` | only entries from this time on: a time such as 2026-10-29T13:00, or a span back such as 30m, 12h or 7d |
+| `--until` | only entries before this time, written like --since |
+| `--limit` | show only this many entries |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir event
+aquarium dir event --level error --since 12h
+aquarium dir event --event job_finished --since 7d --json
+aquarium dir event --since 2026-10-29T13:00 --until 2026-10-29T14:00
+aquarium dir event --error-id E-3F9A
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `operate`.
+
+Output with `--json`: schema version 1; `aquarium dir event --help --json` shows the schema.
+
+### `export event`
+
+Export the event table as CSV.
+
+Writes every row of dir event, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> events.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export event [--level info|warning|error|critical] [--event <text>] [--error-id <text>] [--since <text>] [--until <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--level` | only entries of this level and above |
+| `--event` | only this event, by its name, such as job_finished |
+| `--error-id` | only the entries of this error ID, such as E-3F9A |
+| `--since` | only entries from this time on: a time such as 2026-10-29T13:00, or a span back such as 30m, 12h or 7d |
+| `--until` | only entries before this time, written like --since |
+
+Examples:
+
+```text
+aquarium export event
+aquarium export event --level warning --since 7d
+aquarium export event --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `6`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export event --help --json` shows the schema.
+
+### `type error`
+
+Show one error with its traceback.
+
+Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and own roles that grant it.
+
+```text
+aquarium type error <error-id>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<error-id>` | the error ID, such as E-3F9A |
+
+Examples:
+
+```text
+aquarium type error E-3F9A
+aquarium type error e-3f9a --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
+
+Output with `--json`: schema version 1; `aquarium type error --help --json` shows the schema.
 
 ### `shell`
 
@@ -608,7 +702,7 @@ Output with `--json`: schema version 1; `aquarium export job --help --json` show
 
 Show one job.
 
-Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages. With --output also what its process wrote, as far as it is kept.
+Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages. With --output also what its process wrote, as far as it is kept. With --json, once the job ended, also the command's result. While a job waits or runs, ask again every 10 seconds at most.
 
 ```text
 aquarium type job <job> [--output]
@@ -730,7 +824,7 @@ aquarium undo job 3 --dry-run
 aquarium undo job 3
 ```
 
-Exit codes: `0`, `1`, `2`, `3`, `4`, `6`, `7`. Permission level: `operate`.
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`. Permission level: `operate`.
 
 Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
@@ -1420,6 +1514,434 @@ Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium del two-factor --help --json` shows the schema.
 
+### `dir access`
+
+List the accesses from outside.
+
+Lists your accesses from outside, personal access tokens and OAuth clients, each with its kind, role, creation, last use and expiry, never the token; an expired one stays listed until it is revoked. Administrators and the terminal see those of every user, or of one with --user. Also names the roles a new access of yours may have. Never through an access from outside or MCP.
+
+```text
+aquarium dir access [--user <text>] [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | only the accesses of this user; others than your own only for administrators |
+| `--limit` | show only this many accesses |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir access
+aquarium dir access --user anna --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Output with `--json`: schema version 1; `aquarium dir access --help --json` shows the schema.
+
+### `export access`
+
+Export the accesses as CSV.
+
+Writes every row of dir access, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> accesses.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export access [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--user` | only the accesses of this user; others than your own only for administrators |
+
+Examples:
+
+```text
+aquarium export access
+aquarium export access --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export access --help --json` shows the schema.
+
+### `new access`
+
+Create an access from outside.
+
+Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or an own role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.
+
+```text
+aquarium new access <name> [--kind token|client] --role <text> [--days <integer>] [--never] [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the access's name, unique per user: a lowercase letter, then lowercase letters, digits and -, at most 40 |
+| `--kind` | token for a personal access token, client for an OAuth client |
+| `--role` | its role: read, operate or an own role within your own |
+| `--days` | days until it expires, 1 to 3650; 90 without it |
+| `--never` | it never expires |
+| `--user` | the user it is for; only in the terminal, which has no user of its own |
+
+Examples:
+
+```text
+aquarium new access backup-script --role read
+aquarium new access n8n --kind client --role operate --days 365
+aquarium new access home --role read --never --user anna
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new access --help --json` shows the schema.
+
+### `del access`
+
+Revoke an access from outside.
+
+Revokes an access: its token stops working at once, a client gets no new token and its tokens stop as well. Administrators and the terminal revoke another user's access with --user. Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.
+
+```text
+aquarium del access <name> [--user <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the access |
+| `--user` | the user it belongs to; without it, yourself |
+
+Examples:
+
+```text
+aquarium del access n8n --dry-run
+aquarium del access n8n --user anna --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `read`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del access --help --json` shows the schema.
+
+### `dir connection`
+
+List the services the program calls.
+
+Lists every service the program calls, as it was built (connections.needs in app_config.yaml), each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_\<name\>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.
+
+```text
+aquarium dir connection [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--limit` | show only this many connections |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir connection
+aquarium dir connection --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium dir connection --help --json` shows the schema.
+
+### `export connection`
+
+Export the connections as CSV.
+
+Writes every row of dir connection as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark; never a secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> connections.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export connection
+```
+
+Examples:
+
+```text
+aquarium export connection
+aquarium export connection --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export connection --help --json` shows the schema.
+
+### `type connection`
+
+Show a connection and ask its service now.
+
+Shows one service the program calls with its values, and asks it once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.
+
+```text
+aquarium type connection <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the need's name, as dir connection lists it |
+
+Examples:
+
+```text
+aquarium type connection home_assistant
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium type connection --help --json` shows the schema.
+
+### `edit connection`
+
+Set where a service is and how a call signs in.
+
+Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in forgets a secret set in the app. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+
+```text
+aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic] [--header <text>] [--timeout <integer>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the need's name, as dir connection lists it |
+| `--url` | the base address, for example https://paperless.lan/api/; without a user, password, query or fragment |
+| `--auth` | how a call signs in: none, bearer, header or basic |
+| `--header` | the header of --auth header, for example X-Api-Key |
+| `--timeout` | seconds a call may wait for its answer, 1 to 120; 30 without it |
+
+Examples:
+
+```text
+aquarium edit connection home_assistant --url http://192.168.1.20:8123/api/ --auth bearer
+aquarium edit connection docs --url https://docs.lan/api/ --auth header --header X-Api-Key
+aquarium edit connection home_assistant --timeout 60
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit connection --help --json` shows the schema.
+
+### `edit connection-secret`
+
+Set the secret of a connection.
+
+Sets the token, key or user:password a connection signs in with. The CLI asks for it without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key and never shown again. The Docker secret connection_\<name\> wins over it. After a restore on another computer without web.backup_key it cannot be decrypted, and you set it again. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+
+```text
+aquarium edit connection-secret <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the need's name, as dir connection lists it |
+| `(secret)` | the secret, asked, never on the command line |
+
+Examples:
+
+```text
+aquarium edit connection-secret home_assistant
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium edit connection-secret --help --json` shows the schema.
+
+### `del connection`
+
+Forget where a service is and its secret.
+
+Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. The need stays as well: the program still calls the service and says that it is not set up. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+
+```text
+aquarium del connection <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the need's name, as dir connection lists it |
+
+Examples:
+
+```text
+aquarium del connection home_assistant --dry-run
+aquarium del connection home_assistant --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del connection --help --json` shows the schema.
+
+### `dir webhook`
+
+List the webhooks.
+
+Lists the webhooks, each with its address, its events, its waiting and failed deliveries and when the last one arrived; never the secret. Also names the events a webhook may get (connections.webhook_events). Administrators only, never from outside or through MCP.
+
+```text
+aquarium dir webhook [--limit <integer>] [--after <text>]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--limit` | show only this many webhooks |
+| `--after` | continue after this cursor: next of the page before |
+
+Examples:
+
+```text
+aquarium dir webhook
+aquarium dir webhook --json
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium dir webhook --help --json` shows the schema.
+
+### `export webhook`
+
+Export the webhooks as CSV.
+
+Writes every row of dir webhook as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark; never a secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> webhooks.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
+
+```text
+aquarium export webhook
+```
+
+Examples:
+
+```text
+aquarium export webhook
+aquarium export webhook --dry-run
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium export webhook --help --json` shows the schema.
+
+### `type webhook`
+
+Show a webhook and its newest deliveries.
+
+Shows one webhook and its newest deliveries, each with its event, state, tries, the last HTTP status and its next try; never the body or the answer. Administrators only, never from outside or through MCP.
+
+```text
+aquarium type webhook <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the webhook's name |
+
+Examples:
+
+```text
+aquarium type webhook n8n
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Output with `--json`: schema version 1; `aquarium type webhook --help --json` shows the schema.
+
+### `new webhook`
+
+Create a webhook.
+
+Creates a webhook: the program posts the chosen events as JSON to the address, signed after Standard Webhooks (headers webhook-id, webhook-timestamp, webhook-signature), so that the receiver can check them and drop a second delivery. Its secret is shown once, now, and never again. A delivery that fails is tried again after 5 seconds, 5 and 30 minutes, 2, 5 and 10 hours, then it counts as failed. A webhook opens no door into the program. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+
+```text
+aquarium new webhook <name> --url <text> --events <text>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the webhook's name: a lowercase letter or digit, then lowercase letters, digits, _ and -, at most 40 |
+| `--url` | the address the deliveries are posted to; without a user, password, query or fragment |
+| `--events` | the events it gets, separated by commas, from those dir webhook offers |
+
+Examples:
+
+```text
+aquarium new webhook n8n --url https://n8n.lan/webhook/x --events job_finished,backup_failed
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium new webhook --help --json` shows the schema.
+
+### `del webhook`
+
+Delete a webhook.
+
+Deletes a webhook with its deliveries; deliveries still waiting are not sent. Administrators only, never from outside or through MCP.
+
+```text
+aquarium del webhook <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the webhook's name |
+
+Examples:
+
+```text
+aquarium del webhook n8n --dry-run
+aquarium del webhook n8n --yes
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `admin`.
+
+Asks for confirmation; `--yes` confirms, `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium del webhook --help --json` shows the schema.
+
+### `run webhook`
+
+Send a test event to a webhook.
+
+Sends the event webhook_test to the webhook once now and says whether it arrived; if not, it is tried again like any other delivery. type webhook shows how it went. Administrators only, never from outside or through MCP.
+
+```text
+aquarium run webhook <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the webhook's name |
+
+Examples:
+
+```text
+aquarium run webhook n8n
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`. Permission level: `admin`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium run webhook --help --json` shows the schema.
+
 ### `dir schedule`
 
 List the schedules.
@@ -1597,6 +2119,31 @@ Examples:
 
 ```text
 aquarium serve
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.
+
+Starts a session; not available as an MCP tool.
+
+### `mcp`
+
+Start the MCP server for an AI agent.
+
+Serves the program's commands as MCP tools over standard input and output, for one AI client on this computer, which starts it with docker exec -i. No sign-in: the profile sets the most the agent may do. read lists and shows, operate also runs jobs and backups, admin everything. Passwords, two-factor sign-in and accesses are never tools.
+
+```text
+aquarium mcp [--profile read|operate|admin]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `--profile` | what the agent may run: read, operate or admin |
+
+Examples:
+
+```text
+aquarium mcp
+aquarium mcp --profile operate
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `6`. Permission level: `admin`.

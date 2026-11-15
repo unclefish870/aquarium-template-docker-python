@@ -97,6 +97,7 @@
         "command": "only this command, by its words, such as \"del user\"",
         "user": "only this user's",
         "via": "only those that came this way",
+        "access": "only those that came through the access of this name",
         "limit": "show only this many entries",
         "after": "continue after this cursor: next of the page before"
       }
@@ -117,6 +118,30 @@
     "export_metric": {
       "summary": "export the counted series of /metrics as CSV",
       "description": "Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
+    "dir_event": {
+      "summary": "list the event table",
+      "description": "Lists what the program recorded about itself, newest first: its warnings and errors, each error with its error ID, and the events it keeps at any level, such as those of jobs. Secret values are masked before anything is stored. The table keeps an entry for log.events_keep_days days. For the roles operate and admin, and own roles that grant it; through the CLI, the API and MCP alike.",
+      "arguments": {
+        "level": "only entries of this level and above",
+        "event": "only this event, by its name, such as job_finished",
+        "error-id": "only the entries of this error ID, such as E-3F9A",
+        "since": "only entries from this time on: a time such as 2026-10-29T13:00, or a span back such as 30m, 12h or 7d",
+        "until": "only entries before this time, written like --since",
+        "limit": "show only this many entries",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "export_event": {
+      "summary": "export the event table as CSV",
+      "description": "Writes every row of dir event, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > events.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
+    "type_error": {
+      "summary": "show one error with its traceback",
+      "description": "Shows the error that a message or the log named by its error ID: when it happened, its event, its fields and the traceback of its exception, with secret values masked. The case of the ID does not matter. The event table keeps an error for log.events_keep_days days; an older one is unknown. For the roles operate and admin, and own roles that grant it.",
+      "arguments": {
+        "error-id": "the error ID, such as E-3F9A"
+      }
     },
     "shell": {
       "summary": "start the interactive shell",
@@ -167,7 +192,7 @@
     },
     "type_job": {
       "summary": "show one job",
-      "description": "Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages. With --output also what its process wrote, as far as it is kept.",
+      "description": "Shows a job's task, state, times, item counts, the arguments it was started with and its failed items with their messages. With --output also what its process wrote, as far as it is kept. With --json, once the job ended, also the command's result. While a job waits or runs, ask again every 10 seconds at most.",
       "arguments": {
         "job": "the job number",
         "output": "also show what the job's process wrote"
@@ -407,6 +432,126 @@
         "user": "the user; in the web interface without it, yourself"
       }
     },
+    "dir_access": {
+      "summary": "list the accesses from outside",
+      "description": "Lists your accesses from outside, personal access tokens and OAuth clients, each with its kind, role, creation, last use and expiry, never the token; an expired one stays listed until it is revoked. Administrators and the terminal see those of every user, or of one with --user. Also names the roles a new access of yours may have. Never through an access from outside or MCP.",
+      "arguments": {
+        "user": "only the accesses of this user; others than your own only for administrators",
+        "limit": "show only this many accesses",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "export_access": {
+      "summary": "export the accesses as CSV",
+      "description": "Writes every row of dir access, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark; never a token or secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > accesses.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
+    "dir_connection": {
+      "summary": "list the services the program calls",
+      "description": "Lists every service the program calls, as it was built (connections.needs in app_config.yaml), each with how far it is set up: its address, how a call signs in, where its secret comes from (the Docker secret connection_<name>, the app, or missing) and whether calls travel without TLS; never the secret. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "limit": "show only this many connections",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "export_connection": {
+      "summary": "export the connections as CSV",
+      "description": "Writes every row of dir connection as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark; never a secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > connections.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
+    "type_connection": {
+      "summary": "show a connection and ask its service now",
+      "description": "Shows one service the program calls with its values, and asks it once now, at the path its need names, whether it answers; a connection that is not set up or lacks its secret is not asked. The status page and /metrics ask the same at most every half minute. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the need's name, as dir connection lists it"
+      }
+    },
+    "edit_connection": {
+      "summary": "set where a service is and how a call signs in",
+      "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in forgets a secret set in the app. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the need's name, as dir connection lists it",
+        "url": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment",
+        "auth": "how a call signs in: none, bearer, header or basic",
+        "header": "the header of --auth header, for example X-Api-Key",
+        "timeout": "seconds a call may wait for its answer, 1 to 120; 30 without it"
+      }
+    },
+    "edit_connection-secret": {
+      "summary": "set the secret of a connection",
+      "description": "Sets the token, key or user:password a connection signs in with. The CLI asks for it without echo, or reads one line from standard input; it is kept encrypted with a key derived from the program's secret key and never shown again. The Docker secret connection_<name> wins over it. After a restore on another computer without web.backup_key it cannot be decrypted, and you set it again. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the need's name, as dir connection lists it",
+        "secret": "the secret, asked, never on the command line"
+      }
+    },
+    "del_connection": {
+      "summary": "forget where a service is and its secret",
+      "description": "Forgets the address, the way to sign in and a secret set in the app of one connection; the Docker secret stays. The need stays as well: the program still calls the service and says that it is not set up. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the need's name, as dir connection lists it"
+      }
+    },
+    "dir_webhook": {
+      "summary": "list the webhooks",
+      "description": "Lists the webhooks, each with its address, its events, its waiting and failed deliveries and when the last one arrived; never the secret. Also names the events a webhook may get (connections.webhook_events). Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "limit": "show only this many webhooks",
+        "after": "continue after this cursor: next of the page before"
+      }
+    },
+    "export_webhook": {
+      "summary": "export the webhooks as CSV",
+      "description": "Writes every row of dir webhook as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark; never a secret. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with > webhooks.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began."
+    },
+    "type_webhook": {
+      "summary": "show a webhook and its newest deliveries",
+      "description": "Shows one webhook and its newest deliveries, each with its event, state, tries, the last HTTP status and its next try; never the body or the answer. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the webhook's name"
+      }
+    },
+    "new_webhook": {
+      "summary": "create a webhook",
+      "description": "Creates a webhook: the program posts the chosen events as JSON to the address, signed after Standard Webhooks (headers webhook-id, webhook-timestamp, webhook-signature), so that the receiver can check them and drop a second delivery. Its secret is shown once, now, and never again. A delivery that fails is tried again after 5 seconds, 5 and 30 minutes, 2, 5 and 10 hours, then it counts as failed. A webhook opens no door into the program. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the webhook's name: a lowercase letter or digit, then lowercase letters, digits, _ and -, at most 40",
+        "url": "the address the deliveries are posted to; without a user, password, query or fragment",
+        "events": "the events it gets, separated by commas, from those dir webhook offers"
+      }
+    },
+    "del_webhook": {
+      "summary": "delete a webhook",
+      "description": "Deletes a webhook with its deliveries; deliveries still waiting are not sent. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the webhook's name"
+      }
+    },
+    "run_webhook": {
+      "summary": "send a test event to a webhook",
+      "description": "Sends the event webhook_test to the webhook once now and says whether it arrived; if not, it is tried again like any other delivery. type webhook shows how it went. Administrators only, never from outside or through MCP.",
+      "arguments": {
+        "name": "the webhook's name"
+      }
+    },
+    "new_access": {
+      "summary": "create an access from outside",
+      "description": "Creates an access for another program: a personal access token for scripts, curl or a home automation, or an OAuth client with client credentials for a service such as n8n, which gets its tokens from /o/token/. Its role is read, operate or an own role within your own, never admin; whatever its role, users, roles, accesses, passwords and two-factor sign-in stay closed from outside. The token, or the client ID and secret, are shown once, now, and never again. It expires after 90 days unless --days or --never says otherwise. Every user creates their own; only the terminal names another user with --user. In the web interface you confirm your own password first.",
+      "arguments": {
+        "name": "the access's name, unique per user: a lowercase letter, then lowercase letters, digits and -, at most 40",
+        "kind": "token for a personal access token, client for an OAuth client",
+        "role": "its role: read, operate or an own role within your own",
+        "days": "days until it expires, 1 to 3650; 90 without it",
+        "never": "it never expires",
+        "user": "the user it is for; only in the terminal, which has no user of its own"
+      }
+    },
+    "del_access": {
+      "summary": "revoke an access from outside",
+      "description": "Revokes an access: its token stops working at once, a client gets no new token and its tokens stop as well. Administrators and the terminal revoke another user's access with --user. Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
+      "arguments": {
+        "name": "the access",
+        "user": "the user it belongs to; without it, yourself"
+      }
+    },
     "dir_schedule": {
       "summary": "list the schedules",
       "description": "Lists every schedule by name with its time, its command line, when it runs next and its last run. dir job --schedule <name> shows all its runs.",
@@ -467,6 +612,13 @@
         "name": "the uploaded document, or - for the standard input",
         "user": "the user; a user who is no administrator names only themselves, the terminal always names one"
       }
+    },
+    "mcp": {
+      "summary": "start the MCP server for an AI agent",
+      "description": "Serves the program's commands as MCP tools over standard input and output, for one AI client on this computer, which starts it with docker exec -i. No sign-in: the profile sets the most the agent may do. read lists and shows, operate also runs jobs and backups, admin everything. Passwords, two-factor sign-in and accesses are never tools.",
+      "arguments": {
+        "profile": "what the agent may run: read, operate or admin"
+      }
     }
   },
   "settings": {
@@ -492,7 +644,8 @@
       "jobs": "Jobs",
       "transfer": "Uploads and downloads",
       "example": "Example module",
-      "external_db": "External database"
+      "external_db": "External database",
+      "mcp": "AI agents (MCP)"
     },
     "label": {
       "log": {
@@ -529,6 +682,11 @@
         "user": "Database user",
         "dialect": "Kind of database",
         "migrate": "Migrate the database"
+      },
+      "mcp": {
+        "schedule_changes": "Agents may change schedules",
+        "client_ids": "MCP clients allowed by address",
+        "open_registration": "MCP clients may register themselves"
       }
     },
     "help": {
@@ -566,6 +724,11 @@
         "user": "The database user the program connects as; it owns the program's tables, never a superuser.",
         "dialect": "Which database and driver the program speaks to: postgresql+psycopg for PostgreSQL.",
         "migrate": "start migrates the program's tables at every start, in one transaction that a failure rolls back (PostgreSQL only); command leaves it to an administrator's migrate external."
+      },
+      "mcp": {
+        "schedule_changes": "AI agents may create, change and delete schedules through MCP. They always see them. Only an administrator changes this, never an agent.",
+        "client_ids": "The addresses (https) of the metadata documents of MCP clients that may sign in over the network, separated by commas, such as the address a client's documentation names. Empty: none. A user still allows each client on the consent page. Only an administrator changes this, never an agent.",
+        "open_registration": "Any MCP client may register itself over the network and then ask a user for consent; at most 10 registrations per address and hour, and a client nobody allowed within 7 days is removed. Off: only the clients listed in mcp.client_ids. Only an administrator changes this, never an agent."
       }
     },
     "unit": {
@@ -646,6 +809,11 @@
   "metrics": {
     "none": "Nothing was counted yet.",
     "line": "{name}  {labels}  {count} times, average {average}, largest {largest}"
+  },
+  "events": {
+    "none": "The event table has no such entry.",
+    "traceback": "Traceback:",
+    "no_traceback": "This error has no traceback: no exception caused it."
   },
   "example": {
     "folder_empty": "The folder {path} is empty.",
@@ -836,6 +1004,7 @@
     "data_volume_not_writable": "The program cannot write in the data volume {folder} as user {user}. Give the folder to that user, or start the container with --user set to the folder's owner.",
     "update_failed": "The update to version {version} failed ({detail}); the data was put back as it was with version {previous}. Use version {previous} again until the cause is fixed. The backup made before the update is {backup} in /data/backups.",
     "time_invalid": "{time} is no time; write it as 2026-10-29T13:00, with a zone such as +01:00 if it is not local time.",
+    "since_invalid": "{time} is no time for --{argument}; write a time such as 2026-10-29T13:00, with a zone such as +01:00 if it is not local time, or a span back such as 30m, 12h or 7d.",
     "config_volume_full": "There is too little space on {folder}: the program needs {needed} free and has {free}. Free some space or give the volume more, then try again.",
     "config_volume_fuse": "The config folder {folder} is on a FUSE file system ({type}), such as Unraid's /mnt/user, where the file locks of the databases are not reliable. Put /config on the disk or pool path itself, on Unraid for example /mnt/cache/appdata/<program> instead of /mnt/user/appdata/<program>.",
     "config_volume_network": "The config folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /config on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/data).",
@@ -860,6 +1029,7 @@
     "instance_running": "Another instance of the program already works with the data in {folder}; only one may run (CTR-15).",
     "item_unexpected": "An unexpected error occurred; the details are in the log under the error ID {error_id}.",
     "job_not_found": "There is no job {job}.",
+    "error_unknown": "No error has the ID {given}, or the event table no longer keeps it (log.events_keep_days).",
     "job_not_running": "Job {job} is not running; it is {state}.",
     "job_queued": "Job {job} waits in the queue already.",
     "job_restored": "Stopped by a restore: the job came back with the data of the backup and does not run by itself.",
@@ -957,6 +1127,16 @@
     "preference_needs_user": "The terminal is no user: name the user with --user.",
     "command_not_granted": "Your role does not allow {command}.",
     "api_not_granted": "Your role does not allow this command.",
+    "access_token_invalid": "The access token is missing, wrong, expired or revoked; ask its user for a new one.",
+    "access_wait": "Too many wrong access tokens from this address; try again in {seconds} seconds.",
+    "access_closed": "An access from outside never reaches this address: sign in with a password for it.",
+    "access_name_invalid": "{access} is no valid name for an access: a lowercase letter, then lowercase letters, digits and -, at most 40.",
+    "access_exists": "{user} has an access {access} already.",
+    "access_unknown": "{user} has no access {access}.",
+    "access_role_not_allowed": "An access of {user} cannot have the role {role}; possible: {roles}. An access never gets admin or more than its user's role.",
+    "access_expiry_twice": "Give either --days or --never, not both.",
+    "access_days_invalid": "An access expires after 1 to {most} days, not {days}; for longer, --never.",
+    "access_for_other": "Every user creates their own accesses; nobody creates one for another user, administrators neither.",
     "schedule_not_granted": "The role of the schedule's owner does not allow {command}.",
     "role_unknown": "There is no role {role}.",
     "role_exists": "A role {role} exists already.",
@@ -964,7 +1144,43 @@
     "role_name_invalid": "{role} is no valid role name: a lowercase letter, then lowercase letters, digits and -, at most 40.",
     "role_in_use": "{accounts} user(s) still have the role {role}; give them another one first (edit user).",
     "role_command_unknown": "{command} is no command a role can grant: the management of users and roles stays with admin.",
-    "role_own_account": "Nobody changes their own role; another administrator does it."
+    "role_own_account": "Nobody changes their own role; another administrator does it.",
+    "mcp_tool_unknown": "There is no tool {tool} for this agent.",
+    "mcp_host_refused": "The MCP server does not answer to this host name; an administrator adds it to web.allowed_hosts.",
+    "mcp_origin_refused": "A web page of another site may not call the MCP server.",
+    "mcp_not_here": "The MCP server answers at /mcp only.",
+    "schedule_changes_off": "Agents may not change schedules here; an administrator allows it with the setting mcp.schedule_changes.",
+    "setting_not_for_agents": "The setting {key} is changed by an administrator only, never by an agent.",
+    "registration_off": "MCP clients cannot register themselves here; an administrator allows it with the setting mcp.open_registration.",
+    "registration_wait": "This address registered {most} clients within the last hour; try again later.",
+    "registration_grant": "An MCP client registers only for the authorization code (grant_types authorization_code and refresh_token).",
+    "registration_redirect": "A redirect address must use https, or http to localhost or a loopback address.",
+    "outgoing_address_invalid": "{address} is no address for a connection: it needs http:// or https:// and a host, and holds no user, password, query or fragment.",
+    "outgoing_host_refused": "The connection {connection} may not call this host: it is the container itself, a cloud's metadata or no service.",
+    "outgoing_path_invalid": "The connection {connection} was given a path that leaves its base address.",
+    "outgoing_redirect_refused": "The service of {connection} redirected the call to another host or away from HTTPS; the call was not followed.",
+    "outgoing_secret_missing": "The connection {connection} has no secret: set it with edit connection-secret or as the Docker secret connection_{connection}.",
+    "outgoing_header_missing": "The connection {connection} signs in with a header of its own, but names none.",
+    "outgoing_header_not_allowed": "The call of {connection} tried to set a header that signs in; only the connection does that.",
+    "outgoing_busy": "The service of {connection} is busy or away for now (HTTP {status}); try again later.",
+    "outgoing_unreachable": "The service of {connection} cannot be reached ({reason}).",
+    "outgoing_answer": "The service of {connection} answered with HTTP {status}.",
+    "outgoing_too_large": "The service's answer is larger than {most} bytes and was broken off.",
+    "outgoing_not_json": "The service's answer is no JSON.",
+    "connection_need_invalid": "The need {connection} in connections.needs is not valid ({detail}).",
+    "connection_header_invalid": "The header of {connection} is not valid: --header only with --auth header, a header name such as X-Api-Key, never one a call sets itself.",
+    "connection_timeout_invalid": "The time limit of {connection} must lie between 1 and {most} seconds.",
+    "connection_secret_invalid": "This secret does not fit {connection} ({auth}): one line, for basic user:password; a connection without sign-in has none.",
+    "connection_unknown": "The program calls no service named {connection}; dir connection lists those it calls.",
+    "connection_not_ready": "The connection {connection} is not set up or lacks its secret; dir connection shows what is missing.",
+    "connection_url_missing": "The connection {connection} is not set up yet: give its address with --url.",
+    "connection_auth_invalid": "{connection} signs in only by: {offered}.",
+    "connection_not_set_up": "The connection {connection} is not set up.",
+    "webhook_name_invalid": "{webhook} is no name for a webhook: a lowercase letter or digit, then lowercase letters, digits, _ and -, at most 40.",
+    "webhook_event_invalid": "A webhook may get only these events: {offered}.",
+    "webhook_exists": "There is already a webhook named {webhook}.",
+    "webhook_unknown": "There is no webhook named {webhook}.",
+    "webhook_secret_unreadable": "The webhook's secret cannot be decrypted, after a restore without web.backup_key; delete the webhook and create it again."
   },
   "verb": {
     "dir": "list objects of a type",
@@ -1044,6 +1260,7 @@
       "400": "The request was refused.",
       "401": "Sign in first.",
       "403": "You may not open this page.",
+      "csrf": "The request was refused; reload the page and try again.",
       "404": "This page does not exist.",
       "405": "This action is not possible here.",
       "413": "The request is too large.",
@@ -1120,7 +1337,34 @@
       "no_script": "This page needs JavaScript. Allow it for this address and load the page again.",
       "unreached": "The program cannot be reached. Try again in a moment."
     },
-    "or": "or"
+    "or": "or",
+    "consent": {
+      "title": "Connect an AI client",
+      "asks": "{client} wants to work with {program} in your name, {user}, over MCP.",
+      "back_to": "After your answer it sends you back to:",
+      "only_yours": "Allow only if you started this connection yourself and know this address.",
+      "registered": "The client registered itself; its name is its own claim.",
+      "listed": "An administrator allowed this client by its address {origin}.",
+      "replaces": "You connected this client before as {access}. Allowing replaces that connection; its old tokens stop working at once.",
+      "no_role": "Your role allows no role for a connection. An administrator can change your role.",
+      "role": "Role of the connection",
+      "role_help": "The client may run what this role allows, never more than your own role and never admin.",
+      "closed": "Whatever its role, a connection never manages users, roles or accesses, never changes passwords or two-factor sign-in, never uploads, and never runs a command that asks for the password.",
+      "admin_level": "This role holds commands of the level admin, and the client runs them from outside. Closed all the same: managing users, roles and accesses, passwords, two-factor sign-in, uploads and every command that asks for the password.",
+      "expiry": "Expires",
+      "days": {
+        "one": "after {count} day",
+        "other": "after {count} days"
+      },
+      "never": "never",
+      "password": "Your password",
+      "password_help": "Allowing creates an access in your name: confirm your password first.",
+      "allow": "Allow",
+      "confirm": "Confirm and allow",
+      "deny": "Deny",
+      "invalid": "This sign-in request cannot be answered: {reason}",
+      "confirm_first": "The confirmation of your password ran out meanwhile. Go back to the client and start the connection again."
+    }
   },
   "vue": {
     "events": {
@@ -1177,9 +1421,17 @@
           "title": "Settings",
           "text": "The program's settings, for everyone or a role."
         },
+        "accesses": {
+          "title": "Accesses",
+          "text": "The tokens and OAuth clients of every user, to revoke."
+        },
         "api": {
           "title": "API reference",
           "text": "Every endpoint of the API, for scripts and other programs."
+        },
+        "connections": {
+          "title": "Connections",
+          "text": "The services the program calls, and its webhooks."
         }
       }
     },
@@ -1250,6 +1502,7 @@
       "command": "Command",
       "command_example": "for example del user",
       "user": "User",
+      "access": "Access from outside",
       "way": "Way",
       "every_way": "Every way",
       "ways": {
@@ -1365,6 +1618,7 @@
       "writable": "writable",
       "not_writable": "NOT writable",
       "same_device": "/data, which holds the backups, is on the same disk as /config; a failing disk takes the backups with it.",
+      "without_https": "This page was reached without HTTPS. Accesses from outside send their token or client secret with every call, readable by anyone on the network: set up HTTPS, for example with a reverse proxy.",
       "backups_waiting": "{count} backups wait on /config for /data, which cannot be reached now; they are delivered as soon as it is back.",
       "backup_key": "Fingerprint of the key that signs the backups. Note it down: after the loss of /config a restore asks for it.",
       "jobs": "Jobs",
@@ -1638,6 +1892,7 @@
     },
     "account": {
       "title": "My profile",
+      "back": "Back to my profile",
       "preferences": "Preferences",
       "preferences_saved": "Preferences saved.",
       "preferences_undone": "Your preferences are as before again.",
@@ -1701,6 +1956,110 @@
       "off_title": "Switch off two-factor sign-in",
       "off_question": "Sign in with the password alone from now on?",
       "switched_off": "Two-factor sign-in is off."
+    },
+    "accesses": {
+      "title": "Accesses",
+      "all_title": "Accesses",
+      "about": "Tokens and OAuth clients with which other programs reach this program in your name: scripts, curl, a home automation or a service such as n8n. An AI client you allowed over MCP shows here as an MCP connection. Each has its own role, never admin and never more than yours, and expires unless you choose never.",
+      "all_about": "The accesses of every user. Revoke one that should no longer work; each user creates their own on their profile, nobody for another.",
+      "card": "Tokens and OAuth clients for other programs, such as scripts or n8n, each with its own role and expiry.",
+      "manage": "Manage accesses",
+      "new": "New access",
+      "create": "Create the access",
+      "new_question": "Create the access {access} with the role {role}? Its token is shown once, right after.",
+      "name": "Name",
+      "name_rule": "A lowercase letter, then lowercase letters, digits and -, at most 40; unique among your accesses.",
+      "user": "User",
+      "kind": "Kind",
+      "kind_token": "Token",
+      "kind_client": "OAuth client",
+      "kind_token_help": "A personal access token, for scripts, curl or a home automation.",
+      "kind_client_help": "A client ID and secret for a service such as n8n, which gets its tokens itself.",
+      "role": "Role",
+      "no_role": "Your role allows no role for a new access.",
+      "expiry": "Expires",
+      "days": {
+        "one": "after {count} day",
+        "other": "after {count} days"
+      },
+      "never": "never",
+      "expired": "expired",
+      "created": "Created",
+      "last_used": "Last used",
+      "revoke": "Revoke",
+      "revoke_one": "Revoke {access}",
+      "revoke_title": "Revoke the access",
+      "revoke_question": "Revoke the access {access} of {user}? It stops working at once.",
+      "more": "Show more",
+      "failed": "The accesses could not be loaded.",
+      "closed": "Whatever its role, an access never manages users, roles or accesses, never changes passwords or two-factor sign-in, never uploads, and never runs a command that asks for the password.",
+      "admin_level": "This role holds commands of the level admin, and an access with it runs them from outside. Closed all the same: managing users, roles and accesses, passwords, two-factor sign-in, uploads and every command that asks for the password.",
+      "created_title": "The access {access}",
+      "once": "Shown only now, never again, also not to administrators. Keep it somewhere safe, for example in a password manager.",
+      "token": "Token",
+      "client_id": "Client ID",
+      "secret": "Client secret",
+      "token_address": "Token address",
+      "client_help": "The service gets its tokens there with client credentials, with the client ID and secret.",
+      "saved": "I have kept it somewhere safe.",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "selected": "Selected: copy it with the keyboard; the browser copies only over HTTPS.",
+      "kind_connection": "MCP connection"
+    },
+    "connections": {
+      "title": "Connections",
+      "about": "The services this program calls, as it was built, and the webhooks that tell other services when something happened. Every call goes only to the host of its address and never into the container itself; an address without TLS works, but its secret travels readable.",
+      "failed": "The connections could not be read.",
+      "services": "Services",
+      "service": "Service",
+      "address": "Address",
+      "sign_in": "Sign-in",
+      "state_title": "State",
+      "state": {
+        "not_set_up": "not set up",
+        "secret_missing": "secret missing",
+        "without_tls": "without TLS",
+        "ready": "ready"
+      },
+      "answers": "answers in {ms} ms",
+      "no_answer": "does not answer",
+      "edit": "Set",
+      "set_secret": "Secret",
+      "check": "Check",
+      "forget": "Forget",
+      "forget_title": "Forget the connection",
+      "forget_question": "Forget the address and the secret of {connection}? The program still needs the service.",
+      "edit_title": "Set {connection}",
+      "edit_question": "Set where {connection} is and how a call signs in?",
+      "secret_title": "Secret of {connection}",
+      "secret_question": "Set the secret of {connection}?",
+      "secret_label": "Secret",
+      "secret_help": "The token, key or user:password. It is kept encrypted and never shown again; the Docker secret connection_<name> wins over it.",
+      "url": "Address",
+      "url_help": "The base address, for example http://192.168.1.20:8123/api/; without user, password or query.",
+      "plain_warning": "Without TLS: calls and their secret travel readable on the network. Use https:// where the service offers it.",
+      "header": "Header",
+      "header_help": "The header that carries the key, for example X-Api-Key.",
+      "timeout": "Time limit in seconds",
+      "timeout_help": "How long a call may wait for its answer, 1 to 120.",
+      "save": "Save",
+      "webhooks": "Webhooks",
+      "webhooks_about": "A webhook sends chosen events to another service, signed after Standard Webhooks. It only sends; it opens no door into the program.",
+      "new_webhook": "New webhook",
+      "new_webhook_question": "Create the webhook {webhook}? Its secret is shown once.",
+      "webhook_name": "Name",
+      "events": "Events",
+      "deliveries": "Deliveries",
+      "failed_count": "{count} failed",
+      "waiting_count": "{count} waiting",
+      "create": "Create",
+      "test": "Test",
+      "delete": "Delete",
+      "delete_title": "Delete the webhook",
+      "delete_question": "Delete the webhook {webhook} with its deliveries?",
+      "secret_once_title": "Secret of {webhook}",
+      "kept": "I gave the secret to the receiver or kept it somewhere safe."
     },
     "workbench": {
       "title": "Workbench",
@@ -1913,6 +2272,14 @@
           "title": "API reference",
           "rule": "Swagger UI only on the administration page API, for administrators; Try it out only in development mode."
         },
+        "accesses": {
+          "title": "Accesses",
+          "rule": "The list, the form of a new access with what stays closed from outside, and what the dialog shows once: each value to copy, closed only after the box that says it was kept."
+        },
+        "connections": {
+          "title": "Connections",
+          "rule": "The services the program calls, each with how far it is set up and whether it answered its check, and the webhooks with how their deliveries went. A secret is never shown; an address without TLS carries a warning."
+        },
         "transfer": {
           "title": "Upload and download",
           "rule": "Every upload and download of a page goes through UploadZone and DownloadButton, to a purpose the module registers on the server: large files in pieces that continue after a broken line, downloads as links that continue too."
@@ -2124,7 +2491,8 @@
     }
   },
   "secret": {
-    "password": "Password"
+    "password": "Password",
+    "secret": "Secret"
   },
   "accounts": {
     "none": "There are no users.",
@@ -2170,6 +2538,81 @@
     "would_renamed": "The role would be called {role}.",
     "deleted": "The role {role} was deleted.",
     "would_deleted": "The role {role} would be deleted."
+  },
+  "accesses": {
+    "none": "There are no accesses.",
+    "token": "token",
+    "client": "client",
+    "role": "role {role}",
+    "created_at": "created {time}",
+    "used": "last used {time}",
+    "unused": "never used",
+    "expires": "expires {time}",
+    "never": "never expires",
+    "expired": "expired {time}",
+    "roles": "Roles for a new access: {roles}",
+    "no_roles": "Your role allows no role for a new access.",
+    "created": "The access {access} of {user} was created.",
+    "would_created": "The access {access} of {user} would be created.",
+    "deleted": "The access {access} of {user} was revoked.",
+    "would_deleted": "The access {access} of {user} would be revoked.",
+    "once": "Shown only now, never again; keep it somewhere safe:",
+    "token_line": "Token: {token}",
+    "client_line": "Client ID: {client_id}",
+    "secret_line": "Client secret: {secret}",
+    "token_url": "The client gets its tokens with client credentials from /o/token/.",
+    "connection": "MCP connection",
+    "origin": "from {origin}"
+  },
+  "connections": {
+    "none": "The program calls no services outside it.",
+    "not_set_up": "not set up",
+    "offered": "Ways to sign in: {ways}",
+    "not_ready": "Not asked: the connection is not set up or lacks its secret.",
+    "reachable": "Answers: HTTP {status} in {ms} ms.",
+    "unreachable": "Does not answer as expected: HTTP {status}. {reason}",
+    "without_tls": "without TLS: calls and their secret travel readable on the network",
+    "changed": "The connection {connection} was set.",
+    "would_changed": "The connection {connection} would be set.",
+    "secret_set": "The secret of {connection} was set.",
+    "would_secret_set": "The secret of {connection} would be set.",
+    "deleted": "The connection {connection} was forgotten; the program still needs it.",
+    "would_deleted": "The connection {connection} would be forgotten.",
+    "auth": {
+      "none": "no sign-in",
+      "bearer": "bearer token",
+      "header": "own header",
+      "basic": "user and password"
+    },
+    "secret": {
+      "docker": "secret from Docker",
+      "stored": "secret set in the app",
+      "missing": "secret missing",
+      "none": "no secret needed"
+    }
+  },
+  "webhooks": {
+    "none": "There are no webhooks.",
+    "offered": "Events a webhook may get: {events}",
+    "no_deliveries": "No deliveries yet.",
+    "counts": "{waiting} waiting, {failed} failed",
+    "last": "last delivered {time}",
+    "attempts": "{attempts} tries",
+    "next": "next try {time}",
+    "state": {
+      "waiting": "waiting",
+      "delivered": "delivered",
+      "failed": "failed"
+    },
+    "created": "The webhook {webhook} was created.",
+    "would_created": "The webhook {webhook} would be created.",
+    "deleted": "The webhook {webhook} was deleted.",
+    "would_deleted": "The webhook {webhook} would be deleted.",
+    "tested": "A test event was sent to {webhook}.",
+    "would_tested": "A test event would be sent to {webhook}.",
+    "once": "Its secret, shown only now, never again; give it to the receiver:",
+    "verify": "The receiver checks webhook-signature with it after Standard Webhooks.",
+    "delivery": "Delivery {delivery}; type webhook shows whether it arrived."
   },
   "schedules": {
     "none": "There are no schedules.",
@@ -2218,6 +2661,7 @@
     "jobs": "{count} job(s)",
     "audit": "{count} entries",
     "metrics": "{count} series",
+    "events": "{count} event(s)",
     "backups": "{count} backup(s) · {size}",
     "files": "{count} file(s) · {size}",
     "folders": "{count} folder(s)",
@@ -2226,5 +2670,13 @@
     "users": "{count} user(s)",
     "schedules": "{count} schedule(s)",
     "roles": "{count} role(s)"
+  },
+  "mcp": {
+    "queued": "Job {job} is queued. Ask type_job {job} in about {seconds} seconds; it shows the result once the job ended.",
+    "job_running": "The job has not ended yet; ask again in about {seconds} seconds.",
+    "preview": "Nothing has changed yet: this is what would happen. Show it to the user, and call the tool again with yes: true to carry it out.",
+    "export_too_large": "The file {file} has {size} bytes, more than the {maximum} an answer carries. Narrow the export with its options, or read the list page by page with its dir tool; the file waits a few minutes for the web interface or the CLI.",
+    "export_gone": "The file {file} was handed over already or is removed; export again to get it.",
+    "error_details": "Error ID {error_id}: type_error {error_id} shows the details (profile operate)."
   }
 }

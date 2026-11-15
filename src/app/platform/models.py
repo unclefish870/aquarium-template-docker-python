@@ -119,6 +119,8 @@ class Audit(models.Model):
     command: models.ForeignKey[Command, Command] = models.ForeignKey(
         Command, on_delete=models.DO_NOTHING, to_field="key", db_column="command", db_index=False
     )
+    # the name of the access from outside the call came through (UI-18); NULL for every other
+    access: models.TextField[str | None, str | None] = models.TextField(null=True)
     arguments: models.JSONField[object, object] = models.JSONField()  # secret arguments masked
     exit_code: models.IntegerField[int, int] = models.IntegerField()
     # message key below error. of a failed command

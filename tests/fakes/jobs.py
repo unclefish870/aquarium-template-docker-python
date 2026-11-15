@@ -76,6 +76,7 @@ class _Job:
     load: tuple[float, int] | None = None
     attempts: list[JobAttempt] = field(default_factory=list)
     schedule: str | None = None
+    access: str | None = None
     pid: int | None = None
     parent: int | None = None
 
@@ -270,16 +271,21 @@ class InMemoryJobStore:
         priority: int = 0,
         due: datetime | None = None,
         schedule: str | None = None,
+        access: str | None = None,
     ) -> Enqueued:
         share = share_of(actor, way)
         for found in sorted(self._jobs.values(), key=lambda j: j.id):
-            same = (found.command, found.arguments, share_of(found.actor, found.way))
-            if found.status == "queued" and not found.stop and same == (command, arguments, share):
+            same = (found.command, found.arguments, share_of(found.actor, found.way), found.access)
+            if (
+                found.status == "queued"
+                and not found.stop
+                and same == (command, arguments, share, access)
+            ):
                 return Enqueued(found.id, merged=True)
         job = max(self._jobs, default=0) + 1
         self._jobs[job] = _Job(
             job, command, task, dict(arguments), actor, way, time_limit=time_limit,
-            priority=priority, due=due, created=self.now, schedule=schedule,
+            priority=priority, due=due, created=self.now, schedule=schedule, access=access,
         )  # fmt: skip
         return Enqueued(job)
 
@@ -357,7 +363,7 @@ class InMemoryJobStore:
         return QueuedJob(
             found.id, found.command, found.task, dict(found.arguments), found.actor, found.way,
             summary.state, found.time_limit, found.exit_code, found.result, found.error,
-            found.priority, found.attempt, found.created, found.started,
+            found.priority, found.attempt, found.created, found.started, access=found.access,
         )  # fmt: skip
 
     def requeue(self, job: int, *, retry: bool) -> int:

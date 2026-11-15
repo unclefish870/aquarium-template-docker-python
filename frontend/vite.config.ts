@@ -29,6 +29,12 @@ const APP = "/app/";
 // which sets this variable (compose.dev.yaml). The image's stage `frontend` never does: its app has no workbench, so
 // no development package reaches a shipped program (SEC-13), and forgetting the variable leaves it out, too.
 const WORKBENCH = process.env.AQUARIUM_DEV_CONTAINER === "1";
+// The largest chunk the build accepts without a warning, in kB; tests/integration/test_vue_bundles.py keeps the
+// limits of each file by its name.
+const CHUNK_WARNING_KB = Math.max(
+  1000, // the dictionaries of the password strength, loaded on use
+  1600, // aquarium:block external-access
+);
 // Where scripts/vue.py treemap wants the picture of the build: which package takes how much of which file.
 const TREEMAP = process.env.AQUARIUM_TREEMAP;
 
@@ -108,9 +114,7 @@ export default defineConfig({
     outDir: "../src/app/entrypoints/web/static/build/vue",
     emptyOutDir: true,
     manifest: true,
-    // Swagger UI is one package of 1.5 MB that only its page loads (block api-docs); every other chunk stays far
-    // below this.
-    chunkSizeWarningLimit: 1600,
+    chunkSizeWarningLimit: CHUNK_WARNING_KB,
     // Every asset a file of its own: the CSP refuses data: addresses (SEC-08).
     assetsInlineLimit: 0,
     // The polyfill would be an inline script, which the CSP forbids (SEC-08).
@@ -130,9 +134,9 @@ export default defineConfig({
         entryFileNames: "[name]-[hash].js",
         chunkFileNames: "[name]-[hash].js",
         assetFileNames: "[name]-[hash][extname]",
-        // Vue and the other packages in one file of their own, shared by every entry. Swagger UI (block api-docs),
-        // ECharts and CodeMirror stay apart: only their pages load them. So does the workbench with
-        // its development packages, which the service worker leaves out.
+        // Vue and the other packages in one file of their own, shared by every entry. ECharts and CodeMirror stay apart,
+        // as the large packages of blocks do: only their pages load them. So does the workbench with its development
+        // packages, which the service worker leaves out.
         codeSplitting: {
           groups: [
             // The workbench's development packages, which have no dependencies of their own: a group captures a
@@ -145,9 +149,10 @@ export default defineConfig({
               test: /node_modules\/(@codemirror|@lezer|style-mod|crelt|w3c-keyname|@marijn)\//,
               priority: 2,
             },
-            // aquarium:begin block api-docs
+            // aquarium:begin block external-access
+            // Swagger UI, one package of 1.5 MB that only its page loads
             { name: "swagger", test: /node_modules\/swagger-ui-dist/, priority: 2 },
-            // aquarium:end block api-docs
+            // aquarium:end block external-access
             // ECharts and its renderer, which bring their helper tslib along. Not vue-echarts: the group would capture
             // its dependency Vue, and every entry would load ECharts with it.
             { name: "charts", test: /node_modules\/(echarts|zrender)\//, priority: 2 },

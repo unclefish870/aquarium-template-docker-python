@@ -57,8 +57,9 @@ class JobQueue:
             that works on data of any version can go through the queue (DAT-04).
         interruption: Ctrl+C while the CLI waits.
         read_output: Reads a job's output for its account or an administrator (the API).
-        requester_of: Who a job runs for, by the account that queued it (`None`: the terminal),
-            for a command that gets the requester, such as `export <object>`.
+        requester_of: Who a job runs for, by the account that queued it (`None`: the terminal)
+            and the access from outside it came through, for a command that gets the requester,
+            such as `export <object>`.
         progress: The items of a job per state, for the bar in a terminal; `None` for a job
             without items.
     """
@@ -72,7 +73,7 @@ class JobQueue:
     ready: Callable[[], bool]
     interruption: Interruption
     read_output: ReadOutput
-    requester_of: Callable[[str | None], Requester]
+    requester_of: Callable[[str | None, str | None], Requester]
     progress: Callable[[int], Counts | None] = field(default=lambda _job: None)
 
     def submit(
@@ -151,7 +152,13 @@ def run_job(app: Application, number: int) -> ExitCode:
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         outcome = perform(
-            app, command, call, way=Way(job.way), actor=job.actor, arguments=arguments
+            app,
+            command,
+            call,
+            way=Way(job.way),
+            actor=job.actor,
+            arguments=arguments,
+            access=job.access,
         )
     except KeyboardInterrupt:
         return ExitCode.ABORTED
@@ -204,7 +211,7 @@ def _call(
     if command.dry_run:
         arguments["dry_run"] = False
     if command.requester:
-        arguments["requester"] = queue.requester_of(job.actor)
+        arguments["requester"] = queue.requester_of(job.actor, job.access)
     return lambda: action(**arguments)
 
 

@@ -15,7 +15,7 @@ from pathlib import Path, PurePath
 from typing import BinaryIO
 
 from app.kernel.errors import AdapterError, InvocationError, NotFoundError
-from app.kernel.files import FileMissingError
+from app.kernel.files import FileExistsAlreadyError, FileMissingError
 from app.modules.system.domain.settings_document import MAX_BYTES
 from app.platform.files import parse_json
 from app.platform.outbox import Outbox
@@ -82,16 +82,17 @@ class JsonSettingsDocuments:
             Whether it was delivered to /data/exports; `False` while it waits in the outbox.
 
         Raises:
-            AdapterError: A document of the name exists, or it cannot be written.
+            FileExistsAlreadyError: A document of the name exists.
+            AdapterError: It cannot be written.
         """
         path = self.path(name)
         if self.exists(name):
-            raise AdapterError("settings_document_exists", file=str(path))
+            raise FileExistsAlreadyError("settings_document_exists", file=str(path))
         try:
             with self._outbox.writing(name, size=len(content)) as file:
                 file.write(content)
         except FileExistsError as error:
-            raise AdapterError("settings_document_exists", file=str(path)) from error
+            raise FileExistsAlreadyError("settings_document_exists", file=str(path)) from error
         except (AdapterError, OSError) as error:
             raise AdapterError("settings_document_unwritable", file=str(path)) from error
         return self._outbox.deliver(name)  # waits for the next round while /data is away

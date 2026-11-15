@@ -64,9 +64,9 @@ def index(_request: HttpRequest) -> HttpResponseBase:
 
 
 def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:  # noqa: ARG001
-    """A state-changing request without the session's CSRF token (SEC-08)."""
+    """A state-changing request without the session's CSRF token: forbidden (SEC-08)."""
     rejected(request, "csrf")
-    return error_page(request, 400)
+    return error_page(request, 403, site(request).translator.text("web.error.csrf"))
 
 
 def bad_request(request: HttpRequest, exception: Exception) -> HttpResponse:  # noqa: ARG001

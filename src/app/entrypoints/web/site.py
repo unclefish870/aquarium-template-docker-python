@@ -22,6 +22,11 @@ from app.kernel.errors import AppError, NotAllowedError, new_error_id
 from app.kernel.events import Event
 from app.kernel.requester import Requester
 from app.modules.accounts import Preferences
+
+# aquarium:begin block external-access
+from app.modules.accounts.accesses import AccessStore, ClientConsent
+
+# aquarium:end block external-access
 from app.modules.jobs import CONTINUING, QueueFigures
 from app.modules.system import ActivityList, ConnectionStatus
 from app.modules.transfer import (
@@ -147,6 +152,20 @@ class WebParts:
     tidy_exports: Callable[[], None] = lambda: None
     role: Callable[[str], tuple[str, tuple[str, ...]] | None] = lambda _name: None
     own_roles: Callable[[], tuple[str, ...]] = lambda: ()
+    # aquarium:begin block external-access
+    # The accesses from outside (UI-18); `None` in tests.
+    accesses: AccessStore | None = None
+    # The keys of the commands an own role grants, from the process's cache per version of the
+    # accounts; none for a fixed role or an unknown one.
+    role_rights: Callable[[str], tuple[str, ...]] = lambda _role: ()
+    # The consent page's "Allow": a user connects an MCP client (UI-03, MCP-05); `None` in tests.
+    connect: ClientConsent | None = None
+    # aquarium:end block external-access
+    # aquarium:begin block external-connections
+    # Posts the due deliveries of the webhooks (UI-20); the worker process calls it every few
+    # seconds.
+    deliver_webhooks: Callable[[], None] = lambda: None
+    # aquarium:end block external-connections
 
 
 class Site:
@@ -250,7 +269,8 @@ class Site:
                 raise TypeError(f"{key} needs the requester")
             kwargs["requester"] = requester
         actor = None if requester is None else requester.account
-        outcome = call_command(self.app, key, args, kwargs, way=way, actor=actor)
+        access = None if requester is None else requester.access
+        outcome = call_command(self.app, key, args, kwargs, way=way, actor=actor, access=access)
         if not isinstance(outcome, result):
             raise TypeError(f"{key} returned {type(outcome).__name__}, not {result.__name__}")
         return outcome
@@ -303,6 +323,7 @@ class Site:
             way=way,
             actor=requester.account,
             arguments=kwargs,
+            access=requester.access,
         )
 
     def report(self, error: Exception) -> str:

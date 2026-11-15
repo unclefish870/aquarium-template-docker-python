@@ -111,6 +111,7 @@ class SubmitJob:
             priority=priority,
             due=due,
             schedule=schedule,
+            access=None if requester is None else requester.access,
         )
         event = Event.JOB_MERGED if queued.merged else Event.JOB_QUEUED
         logger.info(event, extra={"job": queued.job, "command": command, "way": way})

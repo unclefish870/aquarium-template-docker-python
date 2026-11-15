@@ -68,6 +68,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `inbox/` | an archive a restore fetched from `/data`, checked and extracted from here, so that a restore never depends on a share that may go away meanwhile | during a restore | no |
 | `logs/` | `app.log` and `error.log` with their lock files, if `log.files` is on | `log.file_count` (5) files of `log.file_max_bytes` each | no |
 | `cache/` | the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first | no |
+| `program/connections/` | `spool/`: the events a webhook may get, one small file each, written by every process and taken by the worker, which turns them into deliveries (UI-20) | each file until the worker's next round, at most 10 000 files | yes | <!-- aquarium:block external-connections -->
 <!-- end generated -->
 
 Temporary files a killed process left behind, the halves of an atomic write or of the volume check, are removed once
@@ -122,7 +123,7 @@ for pending migrations.
 
 | Table | Database | Content | Kept |
 | --- | --- | --- | --- |
-| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change; waiting, running and the newest always | |
+| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way (and the access from outside that queued it) and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change; waiting, running and the newest always | |
 | `job_attempt` | core | an attempt of a job that failed with exit code 4 and was tried again, with its error and error ID | with its job | |
 | `job_item` | core | an item of a job with its state and, if it failed, its error | with its job | |
 | `job_output` | core | what a job's process wrote to stdout and stderr, line by line with its stream; a job keeps its newest 10 000 lines and counts the older ones in `job.output_dropped` | `jobs.output_keep_days` (14) days after the job ended, then `job.output_removed` says so; with its job at the latest | |
@@ -131,8 +132,8 @@ for pending migrations.
 | `command` | core | the command catalog, mirrored from the code at start; commands that left it stay marked | one row per command the program ever had | |
 | `command_argument` | core | the arguments of each command: name and kind | with its command | |
 | `text` | core | the texts of every language, mirrored from `config/frontend/i18n/` at start | one row per text and language | |
-| `event` | core | warnings, errors and job events of every process, for the status page | `log.events_keep_days` (30) days | |
-| `audit` | core | who changed what, when, through which way and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days | |
+| `event` | core | warnings, errors and job events of every process, each error with its error ID and its masked traceback, for the status page, `dir event` and `type error` (LOG-09) | `log.events_keep_days` (90) days | |
+| `audit` | core | who changed what, when, through which way and, for an access from outside (UI-18), which access, and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days | |
 | `api_call` | core | how often each user called an expensive API command in the current minute | the current minute | |
 | `setting` | core | the values users stored for the settings of `config/settings/settings.xml`: scope, subject (a role or a user), key and value; only those that differ from what applies anyway | until changed back with `set --reset`; a user's values go with the user | |
 | `version` | core | one counter per kind of what the processes keep in memory, `settings`, `accounts` and `sessions`; every change raises its counter in the same transaction, and a process reads anew when it moved; a restore makes them jump | one row per kind | |
@@ -141,6 +142,11 @@ for pending migrations.
 | `web_account` | core | a user: name, password hash (scrypt), its one role (a group of Django: `read`, `operate`, `admin` or an own role, whose commands are permissions of Django; `is_staff` follows `admin`), when it joined and last signed in (UI-04) | until `del user` | |
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
 | `web_twofactor` | core | a user's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its user | <!-- aquarium:block two-factor --> |
+| `access` | core | an access from outside of a user (UI-18): its name, role, kind (a personal access token or an OAuth client), when it was created, used last (written every five minutes at most) and expires; its token or client is a row of django-oauth-toolkit | with its user, until revoked | <!-- aquarium:block external-access --> |
+| `connection` | core | where a service the program calls is (UI-20): its need's name, base address, how a call signs in, its header, the secret set in the app (encrypted with a key derived from the program's secret key) and its time limit | until `del connection` | <!-- aquarium:block external-connections --> |
+| `webhook` | core | a webhook (UI-20): its name, address, events and its secret (encrypted) | until `del webhook` | <!-- aquarium:block external-connections --> |
+| `webhook_delivery` | core | one event for one webhook: its `webhook-id`, event, body, tries, state, next try and the last HTTP status; never the answer | ended ones `connections.deliveries_keep_days` (7) days; waiting ones until delivered or failed | <!-- aquarium:block external-connections --> |
+| `oauth2_provider_*` | core | django-oauth-toolkit's tables: the OAuth clients with the hash of their secret (scrypt), and the tokens only as their SHA-256 (SEC-09) | a client with its access; a token until it expires or is revoked | <!-- aquarium:block external-access --> |
 | `undo_change` | core | a file a job changed, the copy of its original and what the job left | with its job, and the copies of the originals with it | |
 | `exclude_pattern` | program | an exclusion of the example module: its name, the glob pattern `run checksum` leaves out, the user who made it (its name only, no relation into the core database) and when | until `del exclusion` | <!-- aquarium:block example --> |
 | `media_type` | reference | sample reference data: file extensions and their media types | replaced with each update | |

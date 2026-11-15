@@ -89,6 +89,7 @@ def test_the_children_run_until_stopped_and_end_with_it(tmp_path: Path) -> None:
     assert supervisor.run()
     assert commands == [4]
     assert set(states[-1]["pids"]) == {"web", "worker"}
+    assert states[-1]["children"] == ["web", "worker"]
     # What `status`, `/metrics` and `health` read: the facts of the start and the measurements.
     assert {k: states[-1][k] for k in ("port", "cores", "workers", "threads", "stage")} == {
         "port": 8080,

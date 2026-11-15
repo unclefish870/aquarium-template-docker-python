@@ -15,6 +15,11 @@ from django.contrib.auth.models import AbstractUser
 from django.http import HttpRequest
 
 from app.catalog.rights import requester_for
+
+# aquarium:begin block external-access
+from app.entrypoints.web.outside.door import access_of, requester_through
+
+# aquarium:end block external-access
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
@@ -58,8 +63,14 @@ def requester_of(request: HttpRequest, user: object) -> Requester:
     """An account of Django as the use cases see it: its name, what its role grants (UI-04).
 
     Nobody signed in, and an account that is gone, grant nothing; the middleware lets a request
-    without an account reach only the public pages.
+    without an account reach only the public pages. A call through an access from outside has no
+    session: its access's role and the user's grant it (UI-18).
     """
+    # aquarium:begin block external-access
+    access = access_of(request)
+    if access is not None:
+        return requester_through(request, user, access)
+    # aquarium:end block external-access
     session = request.session.session_key
     name = getattr(user, "username", "") if getattr(user, "is_authenticated", False) else ""
     found = site(request).parts.role(name) if name else None
@@ -108,5 +119,10 @@ def recent(at: object, seconds: float) -> bool:
 
 
 def confirmed(request: HttpRequest) -> bool:
-    """Whether the account confirmed its password within `CONFIRMATION_SECONDS`."""
+    """Whether the account confirmed its password within `CONFIRMATION_SECONDS`.
+
+    Never through an access from outside, which has no session (UI-18).
+    """
+    if access_of(request) is not None:  # aquarium:block external-access
+        return False  # aquarium:block external-access
     return recent(request.session.get(_CONFIRMED_AT), CONFIRMATION_SECONDS)

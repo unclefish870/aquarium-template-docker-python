@@ -15,16 +15,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.catalog.commands import COMMANDS
+from app.catalog.commands import COMMANDS, DIR_BACKUP, EXPORT_SETTING
 from app.catalog.rights import grantable, granted, requester_for
 from app.catalog.table import columns, page
 from app.entrypoints.application import Application, Session, StartOptions
 from app.entrypoints.jobs import JobQueue
+from app.entrypoints.mcp import mcp_session  # aquarium:block external-access
 from app.entrypoints.schedules import AccountOwners, CatalogLines, QueueRuns
 from app.entrypoints.shell.shell import run_shell
+from app.entrypoints.web import protection  # aquarium:block external-connections
 from app.entrypoints.web.interface import DjangoInterface
 from app.entrypoints.web.protection import secret_key  # aquarium:block two-factor
 from app.entrypoints.web.serve import (
+    MCP_PORT,  # aquarium:block external-access
     PATHS_VARIABLE,
     PORT,
     STOP_SECONDS,
@@ -65,7 +68,23 @@ from app.modules.accounts import (
     RenameRole,
     ShowRole,
 )
+
+# aquarium:begin block external-access
+from app.modules.accounts.accesses import (
+    AccessRole,
+    ConnectClient,
+    CreateAccess,
+    ListAccesses,
+    RevokeAccess,
+)
+
+# aquarium:end block external-access
 from app.modules.accounts.adapters import setting_preferences
+
+# aquarium:begin block external-access
+from app.modules.accounts.adapters.django_accesses import DjangoAccessStore
+
+# aquarium:end block external-access
 from app.modules.accounts.adapters.django_accounts import DjangoAccountStore
 from app.modules.accounts.adapters.django_roles import DjangoRoleStore
 
@@ -100,6 +119,36 @@ from app.modules.backup.adapters.external_data import ExternalDatabasePart
 
 # aquarium:end block external-db
 from app.modules.backup.domain.archive import ENCRYPTED_SUFFIX, SUFFIX
+
+# aquarium:begin block external-connections
+from app.modules.connections import (
+    CheckConnection,
+    Connections,
+    ConnectionsSettings,
+    CreateWebhook,
+    DeleteConnection,
+    DeleteWebhook,
+    DeliverWebhooks,
+    EditConnection,
+    EditConnectionSecret,
+    ListConnections,
+    ListWebhooks,
+    Need,
+    QueueEvents,
+    RunWebhook,
+    ShowWebhook,
+    Webhooks,
+    checked_need,
+)
+from app.modules.connections.adapters import spool
+from app.modules.connections.adapters.django_connections import (
+    DjangoConnectionStore,
+    DjangoWebhookStore,
+)
+from app.modules.connections.adapters.http_outside import HttpOutside
+from app.modules.connections.adapters.sealed import Sealer
+
+# aquarium:end block external-connections
 from app.modules.example import (  # aquarium:block example
     ChecksumFiles,  # aquarium:block example
     CreateExclusion,  # aquarium:block example
@@ -162,6 +211,7 @@ from app.modules.schedules.adapters.django_schedules import DjangoScheduleStore
 from app.modules.system import (
     CheckHealth,
     ConnectionProbe,
+    ConnectionStatus,  # aquarium:block external-connections
     ExportPreferences,
     ExportSettings,
     HealthProbe,
@@ -175,6 +225,8 @@ from app.modules.system import (
     RequireTools,  # aquarium:block example
     ShowActivity,
     ShowAudit,
+    ShowError,
+    ShowEvents,
     ShowMetrics,
     ShowStatus,
     ToolDirectory,
@@ -182,6 +234,7 @@ from app.modules.system import (
 from app.modules.system.adapters import json_settings_documents as settings_files
 from app.modules.system.adapters.django_activity import DjangoActivity
 from app.modules.system.adapters.django_audit import DjangoAuditTrail
+from app.modules.system.adapters.django_events import DjangoEventLog
 from app.modules.system.adapters.django_metrics import DjangoMetricReader
 from app.modules.system.adapters.django_settings import (
     DjangoSettingsRepository,
@@ -322,6 +375,7 @@ class _Parts:
     program_database: Database
     wired: _Wired
     port: int
+    mcp_port: int  # aquarium:block external-access
     meter: Meter
     live: LiveSettings
     stored_settings: DjangoSettingsRepository
@@ -376,6 +430,7 @@ class Bootstrap:
             its own.
         environ: The process environment.
         port: The port of the web interface; tests choose a free one.
+        mcp_port: The port of MCP (MCP-05); tests choose one.  # aquarium:block external-access
     """
 
     def __init__(
@@ -383,10 +438,12 @@ class Bootstrap:
         paths: AppPaths | None = None,
         environ: Mapping[str, str] | None = None,
         port: int = PORT,
+        mcp_port: int = MCP_PORT,  # aquarium:block external-access
     ) -> None:
         self._environ = os.environ if environ is None else environ
         self._paths = paths or AppPaths.container()
         self._port = port
+        self._mcp_port = mcp_port  # aquarium:block external-access
 
     def start(self, options: StartOptions) -> Application:
         """Builds the program with the global options of the call.
@@ -442,6 +499,8 @@ class Bootstrap:
             "set": ManageSettings(repository),
             **transfer,
             "dir_audit": ShowAudit(DjangoAuditTrail(AuditLog(_now))),
+            "dir_event": ShowEvents(DjangoEventLog(EventTable()), _now),
+            "type_error": ShowError(DjangoEventLog(EventTable())),
             "dir_metric": ShowMetrics(DjangoMetricReader(MetricStore())),
         }
         translator = Translator(texts, settings.ui.language)
@@ -457,6 +516,7 @@ class Bootstrap:
             program_database,
             wired,
             self._port,
+            self._mcp_port,  # aquarium:block external-access
             meter,
             live,
             repository,
@@ -520,6 +580,9 @@ class Bootstrap:
             optional.append(ExternalDatabaseProbe(external_db))
         later.append(external_migrations.at_start)
         # aquarium:end block external-db
+        # aquarium:begin block external-connections
+        deliver_webhooks = _wire_connections(actions, parts, connections)
+        # aquarium:end block external-connections
         actions["health"] = CheckHealth(
             [
                 WritableFolderProbe("config_volume", paths.config),
@@ -588,7 +651,7 @@ class Bootstrap:
         endings: dict[str, JobEnding] = {}  # what a task does once a job's items are through
         actions |= {
             "dir_job": ListJobs(jobs),
-            "type_job": ShowJob(jobs, jobs, output),
+            "type_job": ShowJob(jobs, jobs, output, parse_json),
             "stop_job": StopJob(jobs, jobs),
             "resume_job": ResumeJob(tasks, jobs),
             "retry_job": ResumeJob(tasks, jobs),
@@ -720,9 +783,13 @@ class Bootstrap:
                 setup=True,
             )
         )
+        # Whoever may list the backups may download them (UI-19), also from outside (UI-18).
         downloads.append(
             DownloadPurpose(
-                "backup", Access.ADMIN, lambda name, _by: _archive(archives.download(name))
+                "backup",
+                Access.ADMIN,
+                lambda name, _by: _archive(archives.download(name)),
+                command=DIR_BACKUP.key,
             )
         )
         actions |= {
@@ -759,6 +826,7 @@ class Bootstrap:
                 uploads=transfer[1],
             ),
             tidy_exports=TidyExports(exports, _now),
+            deliver_webhooks=deliver_webhooks,  # aquarium:block external-connections
             activity=(
                 RecordActivity(
                     server,
@@ -849,7 +917,7 @@ class Bootstrap:
             ready=lambda: _databases_ready(parts.paths.core_db, parts.paths.program_db),
             interruption=SignalInterruption(),
             read_output=ReadOutput(jobs, output),
-            requester_of=lambda actor: _requester_of(parts.wired, actor),
+            requester_of=lambda actor, access: _requester_of(parts.wired, actor, access),
             progress=lambda job: _item_counts(jobs, job),
         )
 
@@ -1045,6 +1113,7 @@ EXPORT_PAGE = 1000
 # in app_config.yaml and its group in settings.xml have that name, its keys are `<module>.<name>`.
 MODULE_SETTINGS: Mapping[str, type] = {
     "example": ExampleSettings,  # aquarium:block example
+    "connections": ConnectionsSettings,  # aquarium:block external-connections
 }
 # The model files of the modules' tables in the external database (DAT-13); a new revision
 # compares them with the newest one (scripts/external_migration.py).
@@ -1059,6 +1128,11 @@ DJANGO_APPS: tuple[str, ...] = (
     "app.platform.apps.PlatformConfig",
     "app.modules.accounts.adapters.apps.AccountsConfig",
     "app.modules.accounts.adapters.two_factor.apps.TwoFactorConfig",  # aquarium:block two-factor
+    "app.modules.accounts.adapters.accesses.apps.AccessesConfig",  # aquarium:block external-access
+    "oauth2_provider",  # aquarium:block external-access
+    # aquarium:begin block external-connections
+    "app.modules.connections.adapters.apps.ConnectionsConfig",
+    # aquarium:end block external-connections
     "app.modules.jobs.adapters.apps.JobsConfig",
     "app.modules.schedules.adapters.apps.SchedulesConfig",
     "app.modules.system.adapters.apps.SystemConfig",
@@ -1100,8 +1174,15 @@ def _wire_exports(
             continue
         listing = lists[command.exports]
 
-        def pages(filters: Mapping[str, object], after: str | None, key: str = listing.key) -> Page:
-            return page(actions[key](**filters, after=after, limit=EXPORT_PAGE))
+        def pages(
+            filters: Mapping[str, object],
+            after: str | None,
+            requester: Requester,
+            key: str = listing.key,
+            asks: bool = listing.requester,
+        ) -> Page:
+            who = {"requester": requester} if asks else {}
+            return page(actions[key](**filters, **who, after=after, limit=EXPORT_PAGE))
 
         actions[command.key] = ExportList(
             command.object,
@@ -1162,7 +1243,7 @@ def _wire_setting_files(
             suffixes=(".json",),
         ),
     ]
-    downloads.append(DownloadPurpose("setting", Access.ADMIN, sent))
+    downloads.append(DownloadPurpose("setting", Access.ADMIN, sent, command=EXPORT_SETTING.key))
 
 
 def _item_counts(jobs: DjangoJobStore, job: int) -> Counts | None:
@@ -1171,14 +1252,42 @@ def _item_counts(jobs: DjangoJobStore, job: int) -> Counts | None:
     return None if summary is None else summary.counts
 
 
-def _requester_of(wired: _Wired, actor: str | None) -> Requester:
-    """Who a job runs for: the terminal, or the account that queued it, with its role of now."""
+def _requester_of(wired: _Wired, actor: str | None, access: str | None = None) -> Requester:
+    """Who a job runs for: the terminal, or the account that queued it, with its role of now.
+
+    A job an access from outside queued runs with what the access grants now (UI-18); an access
+    that is gone grants nothing.
+    """
     if actor is None:
         return TERMINAL
     found = _role_and_rights(wired, actor)
     if found is None:  # the account is gone: it grants nothing
-        return Requester(actor, READ, frozenset())
+        return Requester(actor, READ, frozenset(), access=access)
+    if access is not None:
+        return _through_access(wired, actor, found, access)
     return requester_for(actor, *found)
+
+
+def _through_access(
+    wired: _Wired, actor: str, found: tuple[str, tuple[str, ...]], access: str
+) -> Requester:
+    """The requester of a job an access queued, or one that grants nothing (UI-18)."""
+    # aquarium:begin block external-access
+    from app.catalog.rights import outside_requester  # noqa: PLC0415 - only with the block
+
+    # The job process has Django set up already: its queue is in the core database.
+    stored = DjangoAccessStore(lambda: None).find(actor, access)
+    if stored is not None:
+        return outside_requester(
+            actor,
+            user_role=found[0],
+            user_rights=found[1],
+            access_role=stored.role,
+            access_rights=_rights_of(wired, stored.role),
+            access=access,
+        )
+    # aquarium:end block external-access
+    return Requester(actor, READ, frozenset(), access=access)
 
 
 def _django_core(paths: AppPaths, settings: Settings, meter: Meter | None) -> dict[str, object]:
@@ -1199,7 +1308,7 @@ def django_core(
     more: dict[str, dict[str, object]] = {}
     if reference is not None:
         more = reference_db.database_settings(reference)
-    return django_setup.core_settings(
+    values = django_setup.core_settings(
         database,
         program=program,
         apps=DJANGO_APPS,
@@ -1210,6 +1319,61 @@ def django_core(
         waits=meter,
         more_databases=more,
     )
+    # aquarium:begin block external-access
+    values["OAUTH2_PROVIDER"] = OAUTH2_PROVIDER
+    # The toolkit's own models, which the table `access` points at; Django asks for them by name.
+    values["OAUTH2_PROVIDER_APPLICATION_MODEL"] = "oauth2_provider.Application"
+    values["OAUTH2_PROVIDER_ACCESS_TOKEN_MODEL"] = "oauth2_provider.AccessToken"  # noqa: S105
+    # aquarium:end block external-access
+    return values
+
+
+# aquarium:begin block external-access
+# The days an MCP client that came by itself may wait for a user's consent (MCP-05).
+UNUSED_CLIENT_DAYS = 7
+_CLIENTS = "app.entrypoints.web.outside.clients"
+# django-oauth-toolkit for the accesses from outside (UI-18): OAuth 2.1 after RFC 9700. Client
+# credentials for a service; the authorization code with PKCE and rotating refresh tokens for MCP
+# over the network (MCP-05), whose clients register (RFC 7591) or name their metadata document
+# (CIMD) only as far as the settings `mcp.open_registration` and `mcp.client_ids` allow, which the
+# permission classes read at each request.
+OAUTH2_PROVIDER: dict[str, object] = {
+    # The fixed roles below `admin`; an own role is the scope of its accesses as well, which the
+    # validator allows (entrypoints/web/outside/validator.py).
+    "SCOPES": {role: role for role in FIXED_ROLES if role != ADMIN},
+    "DEFAULT_SCOPES": [READ],
+    "OAUTH2_VALIDATOR_CLASS": "app.entrypoints.web.outside.validator.Validator",
+    "OAUTH2_GRANT_TYPES_SUPPORTED": ["client_credentials", "authorization_code", "refresh_token"],
+    "OAUTH2_RESPONSE_TYPES_SUPPORTED": ["code"],
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 3600,
+    # `http` only to the user's own computer (RFC 8252), which the validator checks; any port.
+    "ALLOWED_REDIRECT_URI_SCHEMES": ["https", "http"],
+    "ALLOW_LOCALHOST_LOOPBACK": True,
+    "PKCE_REQUIRED": True,
+    "ROTATE_REFRESH_TOKEN": True,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    "REQUEST_APPROVAL_PROMPT": "force",
+    "DCR_ENABLED": True,
+    "DCR_REGISTRATION_PERMISSION_CLASSES": (f"{_CLIENTS}.OpenRegistration",),
+    "CIMD_ENABLED": True,
+    "CIMD_REGISTRATION_PERMISSION_CLASSES": (f"{_CLIENTS}.AllowedClientIds",),
+    **{
+        f"COMPLIANT_BCP_RFC9700_{part}": True
+        for part in (
+            "IMPLICIT_GRANT",
+            "PASSWORD_GRANT",
+            "PKCE_METHOD",
+            "PKCE_REQUIRED",
+            "ACCESS_TOKEN_TRANSPORT",
+            "AUTHZ_RESPONSE_ISS",
+            # Only the hash of every token is stored (SEC-09).
+            "TOKEN_STORAGE",
+            "REFRESH_TOKEN",
+            "REDIRECT_URI_MATCHING",
+        )
+    },
+}
+# aquarium:end block external-access
 
 
 def job_command(job: int, console_level: int | None = None) -> list[str]:
@@ -1529,6 +1693,55 @@ def _owner(wired: _Wired, name: str) -> Requester | None:
     return None if found is None else requester_for(name, *found)
 
 
+# aquarium:begin block external-access
+def _rights_of(wired: _Wired, role: str) -> tuple[str, ...]:
+    """The commands an own role grants, by key; none for a fixed role (UI-04).
+
+    From the process's cache per version of the accounts (DAT-18), like `_role_and_rights`.
+    """
+    if wired.roles is None or role in FIXED_ROLES:
+        return ()
+    roles = wired.roles
+    return versions.cached(versions.ACCOUNTS, f"rights:{role}", lambda: roles.commands(role))
+
+
+def _with_unused_clients(
+    clean: Callable[[], dict[str, int]], accesses: DjangoAccessStore
+) -> Callable[[], dict[str, int]]:
+    """The clean-up with the MCP clients no user connected within a week of coming (MCP-05)."""
+
+    def cleaned() -> dict[str, int]:
+        before = _now() - timedelta(days=UNUSED_CLIENT_DAYS)
+        return {**clean(), "mcp_clients": accesses.forget_clients(before)}
+
+    return cleaned
+
+
+def _access_offer(wired: _Wired, user: str | None) -> tuple[AccessRole, ...]:
+    """The roles a user may give a new access: within their own, never `admin` (UI-18).
+
+    For the terminal (`None`) every role but `admin`, since it names the user only when it creates.
+    """
+    from app.catalog.rights import access_roles  # noqa: PLC0415 - only with the block
+
+    if wired.roles is None:
+        return ()
+    role: str | None = None
+    rights: tuple[str, ...] = ()
+    if user is not None:
+        found = _role_and_rights(wired, name=user)
+        if found is None:  # the user went meanwhile
+            return ()
+        role, rights = found
+    every = sorted(
+        wired.roles.roles(),
+        key=lambda r: (FIXED_ROLES.index(r.name) if r.fixed else len(FIXED_ROLES), r.name),
+    )
+    fitting = access_roles(role, rights, ((r.name, r.commands) for r in every))
+    return tuple(AccessRole(name, admin_level) for name, admin_level in fitting)
+
+
+# aquarium:end block external-access
 def _role_and_rights(wired: _Wired, name: str) -> tuple[str, tuple[str, ...]] | None:
     """An account's role and the commands an own role grants (UI-04); `None` for no such account.
 
@@ -1567,6 +1780,134 @@ def _app(parts: _Parts) -> Application:
     return app
 
 
+# aquarium:begin block external-connections
+# A probe of a connection answers the status page and /metrics for this long (UI-20).
+_PROBE_KEPT = timedelta(seconds=30)
+
+
+def _wire_connections(
+    actions: dict[str, Callable[..., object]],
+    parts: _Parts,
+    probes: list[ConnectionProbe],
+) -> Callable[[], object]:
+    """Adds the connections and webhooks (UI-20); returns the worker's round of the webhooks.
+
+    Every need of `connections.needs` is a connection of the status and of /metrics. Every
+    process spools the events a webhook may get; the worker process turns them into deliveries.
+    """
+    settings = parts.settings.modules.of(ConnectionsSettings)
+    needs = _needs(settings, parts.translator)
+    paths, secrets, files = parts.paths, parts.secrets, parts.files
+
+    def ready() -> None:
+        app = parts.wired.app
+        if app is not None:  # always, once a command runs
+            DjangoInterface.ready(app)
+
+    sealer = Sealer(
+        lambda: protection.secret_key(
+            secrets.read("web_secret_key"), paths.web / "secret_key", files
+        )
+    )
+    outside = HttpOutside()
+    connections = Connections(
+        needs, DjangoConnectionStore(ready, sealer, parts.registry.add), secrets.read
+    )
+    check = CheckConnection(connections, outside)
+    probes.extend(_ConnectionStatus(name, connections, check) for name in sorted(needs))
+    webhooks = Webhooks(
+        DjangoWebhookStore(ready, sealer, parts.registry.add),
+        outside,
+        settings.webhook_events,
+        _now,
+    )
+    actions |= {
+        "dir_connection": ListConnections(connections),
+        "type_connection": check,
+        "edit_connection": EditConnection(connections, outside, _now),
+        "edit_connection-secret": EditConnectionSecret(connections),
+        "del_connection": DeleteConnection(connections),
+        "dir_webhook": ListWebhooks(webhooks),
+        "type_webhook": ShowWebhook(webhooks),
+        "new_webhook": CreateWebhook(webhooks, os.urandom),
+        "del_webhook": DeleteWebhook(webhooks),
+        "run_webhook": RunWebhook(webhooks),
+    }
+    folder = files.below(spool.SPOOL)
+    handler = spool.SpoolHandler(folder, settings.webhook_events)
+    handler.addFilter(log.SecretFilter(parts.registry))
+    logging.getLogger().addHandler(handler)
+    deliver = DeliverWebhooks(
+        webhooks, QueueEvents(webhooks, lambda: spool.take(folder)), settings.deliveries_keep_days
+    )
+
+    def round_of_webhooks() -> None:
+        try:
+            deliver()
+        except Exception as error:  # the database too; the next round tries again
+            logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
+
+    return round_of_webhooks
+
+
+def _needs(settings: ConnectionsSettings, translator: Translator) -> dict[str, Need]:
+    """The needs of `connections.needs`, checked; the events of webhooks, known ones.
+
+    Raises:
+        ConfigError: A need or an event is not valid, or a need lacks the text of its name on the
+            status page (`status.connection_name.<need>`).
+    """
+    needs: dict[str, Need] = {}
+    for name, need in settings.needs.items():
+        try:
+            needs[name] = checked_need(name, need.purpose, need.auth, need.probe)
+        except AppError as error:
+            raise _invalid(f"connections.needs.{name}", str(error.params.get("detail"))) from None
+        if not translator.has(f"status.connection_name.{name}"):
+            raise _invalid(f"connections.needs.{name}", f"no text status.connection_name.{name}")
+    known = {event.value for event in Event}
+    unknown = [name for name in settings.webhook_events if name not in known]
+    if unknown:
+        raise _invalid("connections.webhook_events", f"names no event: {unknown[0]}")
+    return needs
+
+
+class _ConnectionStatus:
+    """A need of the program as a connection of the status and of /metrics (UI-13, UI-20).
+
+    The service is asked at most every `_PROBE_KEPT`, so that a page that polls the status never
+    floods it; never raises.
+    """
+
+    def __init__(self, name: str, connections: Connections, check: CheckConnection) -> None:
+        self._name = name
+        self._connections = connections
+        self._check = check
+        self._last: tuple[datetime, ConnectionStatus] | None = None
+
+    def status(self) -> ConnectionStatus:
+        """The connection's state, probed now or within the last half minute."""
+        now = _now()
+        if self._last is not None and now - self._last[0] < _PROBE_KEPT:
+            return self._last[1]
+        name = self._name
+        try:
+            checked = self._check(name)
+        except Exception:  # the database too: the status still shows the rest
+            return ConnectionStatus(name, None, configured=True, reachable=False, seconds=None)
+        summary = checked.connection
+        if not summary.ready:
+            return ConnectionStatus(name, None, configured=False, reachable=None, seconds=None)
+        reachable = bool(checked.reachable)
+        seconds = checked.ms / 1000 if reachable and checked.ms is not None else None
+        state = ConnectionStatus(
+            name, summary.base_url, configured=True, reachable=reachable, seconds=seconds
+        )
+        self._last = (now, state)
+        return state
+
+
+# aquarium:end block external-connections
 def _wire_schedules(
     actions: dict[str, Callable[..., object]],
     parts: _Parts,
@@ -1632,6 +1973,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     transfer: TransferParts | None = None,
     connections: Sequence[ConnectionProbe] = (),
     tidy_exports: Callable[[], int] = lambda: 0,
+    deliver_webhooks: Callable[[], object] = lambda: 0,  # aquarium:block external-connections
 ) -> None:
     """Adds `serve`, `manage` and the user commands, whose accounts live in Django (UI-02, UI-04).
 
@@ -1647,6 +1989,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         transfer: Uploads and downloads (module `transfer`).
         connections: The connections to services outside the program, for `/metrics`.
         tidy_exports: Removes exported files nobody fetched in time; every minute.
+        deliver_webhooks: Posts due webhook deliveries.  # aquarium:block external-connections
     """
     django = DjangoInterface()
 
@@ -1666,6 +2009,14 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     second_factor = CheckSecondFactor(factors, time.time)
     # aquarium:end block two-factor
     accounts = parts.wired.accounts = DjangoAccountStore(ready, two_factor)
+    # aquarium:begin block external-access
+    accesses = DjangoAccessStore(ready)
+    clean = _with_unused_clients(clean, accesses)
+
+    def offer(user: str | None) -> tuple[AccessRole, ...]:
+        return _access_offer(parts.wired, user)
+
+    # aquarium:end block external-access
     keys = frozenset(c.key for c in grantable())
     roles = parts.wired.roles = DjangoRoleStore(ready, keys)
     preferences = _preferences(parts.stored_settings)
@@ -1692,9 +2043,32 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         _unless(restoring, tidy_exports),
         lambda name: _role_and_rights(parts.wired, name),
         lambda: _own_roles(parts.wired),
+        # aquarium:begin block external-connections
+        deliver_webhooks=_unless(restoring, deliver_webhooks),
+        # aquarium:end block external-connections
+        # aquarium:begin block external-access
+        accesses=accesses,
+        role_rights=lambda role: _rights_of(parts.wired, role),
+        connect=ConnectClient(accesses, offer, _now),
+        # aquarium:end block external-access
     )
+    # aquarium:begin block external-access
+    actions |= {
+        "dir_access": ListAccesses(accesses, offer, _now),
+        "new_access": CreateAccess(accesses, accounts, offer, _now),
+        "del_access": RevokeAccess(accesses, _now),
+    }
+    sessions["mcp"] = mcp_session(
+        CallLimit(_now, paused=restoring), lambda: parts.live.current().mcp.schedule_changes
+    )
+    # aquarium:end block external-access
     sessions["manage"] = django.manage
-    sessions["serve"] = WebServer(web, django, port=parts.port)
+    sessions["serve"] = WebServer(
+        web,
+        django,
+        port=parts.port,
+        mcp_port=parts.mcp_port,  # aquarium:block external-access
+    )
     actions |= {
         "dir_user": ListAccounts(accounts),
         "new_user": CreateAccount(accounts, lambda: frozenset(r.name for r in roles.roles())),

@@ -38,6 +38,31 @@ export interface SignedOutStart extends Start {
   seconds: number;
 }
 
+// aquarium:begin block external-access
+/** A role the user may give the MCP client, and whether it holds commands of the level `admin`. */
+interface ConsentRole {
+  name: string;
+  admin_level: boolean;
+}
+
+/** The consent page of an MCP client: who asks, where it sends the user back, what the form sends back unchanged. */
+export interface ConsentStart extends Start {
+  client: string;
+  host: string;
+  /** The address of the client's metadata document an administrator allowed; `null` for one that registered itself. */
+  origin: string | null;
+  user: string;
+  roles: ConsentRole[];
+  days: number;
+  /** The name of the user's connection with this client that allowing replaces. */
+  replaces: string | null;
+  confirmed: boolean;
+  confirmation_minutes: number;
+  action: string;
+  form: Record<string, string>;
+}
+
+// aquarium:end block external-access
 /** The start values of the page, `null` without them. */
 export function readStart(page: Document): Start | null {
   const found = page.getElementById("island-start");

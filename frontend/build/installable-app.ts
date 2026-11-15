@@ -49,9 +49,11 @@ export function serviceWorker(base: string, app: string): Parameters<typeof Vite
         "workbench-*",
         "WorkbenchView-*",
         "vendor~WorkbenchView-*",
+        // aquarium:begin block external-access
         // Swagger UI, 1.5 MB that only the API page loads, with the images of its stylesheet (data-urls.ts names
         // them after it); it comes from the network then.
-        "swagger-*", // aquarium:block api-docs
+        "swagger-*",
+        // aquarium:end block external-access
       ],
       // The build lies below `base`, the service worker at /app/sw.js: the addresses are absolute.
       modifyURLPrefix: { "": base },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The wrapper of Swagger UI (block api-docs, UI-18): the only component whose content is not Vue's. Swagger UI
+// The wrapper of Swagger UI (block external-access, UI-18): the only component whose content is not Vue's. Swagger UI
 // brings React and renders the reference into the element below; Vue only hands it the document.
 import { onMounted, onUnmounted, useTemplateRef } from "vue";
 import { renderReference } from "./swagger";

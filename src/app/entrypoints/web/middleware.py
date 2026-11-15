@@ -42,7 +42,9 @@ logger = logging.getLogger(__name__)
 
 # Pages anyone may open: the islands of the sign-in and the API calls of their forms (UI-03), what
 # proxies and agents read (UI-02, UI-17), and what browsers fetch without the session: the icon,
-# the service worker, the manifest (UI-05).
+# the service worker, the manifest (UI-05); with the block `external-access` the token of an OAuth
+# client, the registration of an MCP client and the metadata of RFC 8414 and RFC 9728 (UI-18,
+# MCP-05). The consent page `/o/authorize/` is not public: signed out, it leads to the sign-in.
 PUBLIC = frozenset(
     {
         "health",
@@ -66,6 +68,15 @@ PUBLIC = frozenset(
         "service_worker",
         "app_manifest",  # aquarium:block installable-app
         "app_icon",  # aquarium:block installable-app
+        # aquarium:begin block external-access
+        "oauth2_provider:token",
+        "oauth2_provider:revoke-token",
+        "oauth2_provider:dcr-register",
+        "oauth2_provider:dcr-register-management",
+        "oauth2_provider:oauth-server-metadata",
+        "oauth2_provider:oauth-resource-metadata",
+        "oauth2_provider:oauth-resource-metadata-mcp",
+        # aquarium:end block external-access
     }
 )
 STATIC = "/static/"

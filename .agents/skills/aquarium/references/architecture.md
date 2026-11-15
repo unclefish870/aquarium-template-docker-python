@@ -151,8 +151,8 @@ concurrent batch work.
 ## ARC-08 One canonical pattern per concept; the template code is the reference
 
 **Rule.** For every recurring concept there is exactly one pattern, and the template code is its reference: tool
-adapter (call, timeout, error translation), repository, config loader, catalog command, API endpoint, Django view, Vue component, job
-processing, logging setup, progress display, migration. New code follows the reference. `docs/patterns.md` contains
+adapter (call, timeout, error translation), call of another service (UI-20), repository, config loader, catalog
+command, API endpoint, Django view, Vue component, job processing, logging setup, progress display, migration. New code follows the reference. `docs/patterns.md` contains
 only the project's own patterns. If a second, different variant appears, a rule is missing; in a review it is a
 finding.
 

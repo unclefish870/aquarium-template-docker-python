@@ -9,6 +9,7 @@ import os
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import pytest
@@ -20,6 +21,7 @@ from app.entrypoints.web.serve import WebServer
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.platform.orm import stored_datetime
 from blocks import ROOT
 from conftest import Run, logged
 
@@ -101,11 +103,18 @@ def test_the_upkeep_removes_old_entries_and_checkpoints(
             "INSERT INTO audit (at, way, command, arguments, exit_code) VALUES "
             "('2020-01-01T00:00:00+00:00', 'cli', 'set', '{}', 0)"
         )
+        now = datetime.now(UTC)
+        for name, days in (("kept", 89), ("gone", 91)):  # log.events_keep_days: 90 (LOG-09)
+            connection.execute(
+                "INSERT INTO event (at, level, event, fields) VALUES (?, 'warning', ?, '{}')",
+                (stored_datetime(now - timedelta(days=days)), name),
+            )
     parts = cast("WebServer", app.sessions["serve"]).parts
     parts.housekeeping()
     parts.upkeep()
     pruned = logged(events, Event.DATA_PRUNED)
-    assert (pruned["events"], pruned["audit"]) == (1, 1)
+    assert (pruned["events"], pruned["audit"]) == (2, 1)
+    assert _rows(paths, "SELECT event FROM event WHERE event IN ('kept', 'gone')") == [("kept",)]
     wal = paths.core_db.with_name(paths.core_db.name + "-wal")
     assert not wal.exists() or wal.stat().st_size == 0
 

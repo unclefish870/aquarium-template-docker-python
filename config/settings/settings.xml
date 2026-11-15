@@ -63,6 +63,17 @@
       <choice>process</choice>
     </setting>
   </group>
+  <!-- aquarium:begin block external-access -->
+  <group name="mcp" label="settings.group.mcp">
+    <setting key="mcp.schedule_changes" type="bool" default="false" scopes="system" change="person"
+             label="settings.label.mcp.schedule_changes" help="settings.help.mcp.schedule_changes"/>
+    <setting key="mcp.client_ids" type="string" multiple="true" default="" scopes="system" change="person"
+             pattern="https://[A-Za-z0-9.\-]+(:[0-9]{1,5})?/[^,\s]*"
+             label="settings.label.mcp.client_ids" help="settings.help.mcp.client_ids"/>
+    <setting key="mcp.open_registration" type="bool" default="false" scopes="system" change="person"
+             label="settings.label.mcp.open_registration" help="settings.help.mcp.open_registration"/>
+  </group>
+  <!-- aquarium:end block external-access -->
   <!-- aquarium:begin block external-db -->
   <group name="external_db" label="settings.group.external_db">
     <setting key="external_db.host" type="string" default="" scopes="" restart="true" env="DB_HOST"

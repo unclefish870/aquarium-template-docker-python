@@ -8,7 +8,8 @@ from hypothesis import strategies as st
 
 from app.catalog.commands import COMMANDS
 from app.catalog.model import ErrorReport
-from app.catalog.schema import JsonValue, from_json, json_schema, to_json
+from app.catalog.schema import from_json, json_schema, to_json
+from app.kernel.json_value import JsonValue
 from app.modules.jobs import Counts, JobReport, JobState
 
 RESULTS = sorted({c.result for c in COMMANDS if c.result is not None}, key=lambda t: t.__name__)

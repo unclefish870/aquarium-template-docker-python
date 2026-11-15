@@ -10,6 +10,10 @@ from app.catalog.model import Argument, Command, Grant, Kind, Level
 from app.kernel.exit_codes import ExitCode
 from app.modules.accounts import AccountList, AccountReport, RoleList, RoleReport
 
+# aquarium:begin block external-access
+from app.modules.accounts.accesses import CREATED_BY_COMMAND, AccessList, AccessReport
+
+# aquarium:end block external-access
 # aquarium:begin block two-factor
 from app.modules.accounts.two_factor import TwoFactorReport, TwoFactorSetup
 
@@ -21,6 +25,18 @@ from app.modules.backup import (
     VerifyReport,
 )
 
+# aquarium:begin block external-connections
+from app.modules.connections import (
+    AUTH_KINDS,
+    ConnectionCheck,
+    ConnectionList,
+    ConnectionReport,
+    WebhookDetails,
+    WebhookList,
+    WebhookReport,
+)
+
+# aquarium:end block external-connections
 # aquarium:begin block example
 from app.modules.example import (
     ChecksumRunList,  # aquarium:block example-db
@@ -44,6 +60,9 @@ from app.modules.schedules import ScheduleList, ScheduleReport
 from app.modules.system import (
     AuditList,
     AuditWay,
+    ErrorDetails,
+    EventLevel,
+    EventList,
     ExternalMigrationReport,  # aquarium:block external-db
     HealthReport,
     MetricList,
@@ -100,6 +119,7 @@ def export_of(listing: Command, *examples: str) -> Command:
         time_limit=_EXPORT_MINUTES,
         repeatable=True,
         exports=listing.key,
+        inside_only=listing.inside_only,  # aquarium:block external-access
     )
 
 
@@ -124,12 +144,13 @@ SET = Command(
         "set ui.theme --reset --user anna",
     ),
     result=SettingsView,
-    exit_codes=_COMMON,
+    exit_codes=(*_COMMON, ExitCode.INPUT),  # a user or role that does not exist
     # Every account changes its own preferences (`change="owner"`) with `--user <itself>`; every
     # other change is for administrators, which the use case checks (requester).
     level=Level.READ,
     grant=Grant.OWN,
     changes_data=True,
+    idempotent=True,
     versioned=True,
     requester=True,
     reads_without=("value", "reset"),
@@ -147,7 +168,7 @@ EXPORT_SETTING = Command(
     ),
     examples=("export setting", "export setting --scope user", "export setting --name nas.json"),
     result=SettingsExport,
-    exit_codes=(*_COMMON, ExitCode.TOOL),
+    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.ADMIN,
     changes_data=True,
 )
@@ -161,6 +182,8 @@ IMPORT_SETTING = Command(
     exit_codes=(*_COMMON, ExitCode.INPUT),
     level=Level.ADMIN,
     changes_data=True,
+    requester=True,
+    idempotent=True,
     deletes_data=True,
     confirm=True,
 )
@@ -175,7 +198,7 @@ EXPORT_PREFERENCE = Command(
     arguments=(Argument("user", Kind.TEXT),),
     examples=("export preference --user anna", "export preference --user anna --dry-run"),
     result=PreferencesExport,
-    exit_codes=_COMMON,
+    exit_codes=(*_COMMON, ExitCode.INPUT),  # a user that does not exist
     level=Level.READ,
     grant=Grant.OWN,
     changes_data=True,  # writes a file: never a `GET`, always in the audit log
@@ -198,6 +221,7 @@ IMPORT_PREFERENCE = Command(
     level=Level.READ,
     grant=Grant.OWN,
     changes_data=True,
+    idempotent=True,
     deletes_data=True,
     confirm=True,
     requester=True,
@@ -212,6 +236,7 @@ DIR_AUDIT = Command(
         Argument("command", Kind.TEXT),
         Argument("user", Kind.TEXT),
         Argument("via", Kind.CHOICE, choices=typing.get_args(AuditWay.__value__)),
+        Argument("access", Kind.TEXT),  # aquarium:block external-access
         _LIMIT,
         _AFTER,
     ),
@@ -243,6 +268,46 @@ DIR_METRIC = Command(
 )
 
 EXPORT_METRIC = export_of(DIR_METRIC, "export metric", "export metric --name web_vital --json")
+
+# Diagnosis from outside (LOG-05, LOG-09): the event table, with each error's masked traceback, for
+# those who run the program, not only administrators; through CLI, API and MCP alike.
+DIR_EVENT = Command(
+    verb="dir",
+    object="event",
+    arguments=(
+        Argument("level", Kind.CHOICE, choices=typing.get_args(EventLevel.__value__)),
+        Argument("event", Kind.TEXT),
+        Argument("error-id", Kind.TEXT),
+        Argument("since", Kind.TEXT),
+        Argument("until", Kind.TEXT),
+        _LIMIT,
+        _AFTER,
+    ),
+    examples=(
+        "dir event",
+        "dir event --level error --since 12h",
+        "dir event --event job_finished --since 7d --json",
+        "dir event --since 2026-10-29T13:00 --until 2026-10-29T14:00",
+        "dir event --error-id E-3F9A",
+    ),
+    result=EventList,
+    exit_codes=_COMMON,
+    level=Level.OPERATE,
+)
+
+EXPORT_EVENT = export_of(
+    DIR_EVENT, "export event", "export event --level warning --since 7d", "export event --dry-run"
+)
+
+TYPE_ERROR = Command(
+    verb="type",
+    object="error",
+    arguments=(Argument("error-id", Kind.TEXT, positional=True, required=True),),
+    examples=("type error E-3F9A", "type error e-3f9a --json"),
+    result=ErrorDetails,
+    exit_codes=(*_COMMON, ExitCode.INPUT),  # an error ID the table does not keep
+    level=Level.OPERATE,
+)
 
 HEALTH = Command(
     verb="health",
@@ -413,6 +478,7 @@ STOP_JOB = Command(
     exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT),
     level=Level.OPERATE,
     changes_data=True,
+    idempotent=True,
     requester=True,
 )
 
@@ -448,7 +514,7 @@ UNDO_JOB = Command(
     arguments=(_JOB,),
     examples=("undo job 3 --dry-run", "undo job 3"),
     result=UndoReport,
-    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.BLOCKED),
+    exit_codes=(*_COMMON, ExitCode.TOOL, ExitCode.INPUT, ExitCode.BLOCKED),
     level=Level.OPERATE,
     changes_data=True,
     deletes_data=True,
@@ -552,6 +618,7 @@ DEL_EXCLUSION = Command(
     exit_codes=_EXCLUSION_CODES,
     level=Level.OPERATE,
     changes_data=True,
+    idempotent=True,
     deletes_data=True,
     confirm=True,
 )
@@ -797,6 +864,233 @@ DEL_TWO_FACTOR = Command(
 )
 
 # aquarium:end block two-factor
+# aquarium:begin block external-access
+# Accesses from outside (UI-18, SEC-09): every user creates, lists and revokes their own, with a
+# role within their own; administrators and the terminal list and revoke every user's, and only
+# the terminal creates one for a user it names, since it has none of its own. Never through an
+# access or MCP; creating and revoking confirm the own password first.
+_ACCESS = Argument("name", Kind.TEXT, positional=True, required=True)
+_ACCESS_USER = Argument("user", Kind.TEXT)
+
+DIR_ACCESS = Command(
+    verb="dir",
+    object="access",
+    arguments=(_ACCESS_USER, _LIMIT, _AFTER),
+    examples=("dir access", "dir access --user anna --json"),
+    result=AccessList,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    grant=Grant.OWN,
+    requester=True,
+    inside_only=True,
+)
+
+EXPORT_ACCESS = export_of(DIR_ACCESS)
+
+NEW_ACCESS = Command(
+    verb="new",
+    object="access",
+    arguments=(
+        _ACCESS,
+        Argument("kind", Kind.CHOICE, default="token", choices=CREATED_BY_COMMAND),
+        Argument("role", Kind.TEXT, required=True),
+        Argument("days", Kind.INTEGER),
+        Argument("never", Kind.FLAG),
+        _ACCESS_USER,
+    ),
+    examples=(
+        "new access backup-script --role read",
+        "new access n8n --kind client --role operate --days 365",
+        "new access home --role read --never --user anna",
+    ),
+    result=AccessReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    grant=Grant.OWN,
+    changes_data=True,
+    requester=True,
+    reauthenticate=True,
+    inside_only=True,
+)
+
+DEL_ACCESS = Command(
+    verb="del",
+    object="access",
+    arguments=(_ACCESS, _ACCESS_USER),
+    examples=("del access n8n --dry-run", "del access n8n --user anna --yes"),
+    result=AccessReport,
+    exit_codes=_ACCOUNT_CODES,
+    level=Level.READ,
+    grant=Grant.OWN,
+    changes_data=True,
+    deletes_data=True,
+    confirm=True,
+    requester=True,
+    reauthenticate=True,
+    inside_only=True,
+)
+
+# aquarium:end block external-access
+# aquarium:begin block external-connections
+# Connections to services outside the program and webhooks (UI-20): administrators only, never
+# from outside or through MCP. Whoever sets an address decides where the program's calls go.
+_CONNECTION = Argument("name", Kind.TEXT, positional=True, required=True)
+_CONNECTION_CODES = (*_COMMON, ExitCode.INPUT)
+_OUTSIDE_CODES = (*_COMMON, ExitCode.INPUT, ExitCode.TOOL)
+
+DIR_CONNECTION = Command(
+    verb="dir",
+    object="connection",
+    arguments=(_LIMIT, _AFTER),
+    examples=("dir connection", "dir connection --json"),
+    result=ConnectionList,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    inside_only=True,  # aquarium:block external-access
+)
+
+EXPORT_CONNECTION = export_of(DIR_CONNECTION)
+
+TYPE_CONNECTION = Command(
+    verb="type",
+    object="connection",
+    arguments=(_CONNECTION,),
+    examples=("type connection home_assistant",),
+    result=ConnectionCheck,
+    exit_codes=_OUTSIDE_CODES,
+    level=Level.ADMIN,
+    open_world=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+EDIT_CONNECTION = Command(
+    verb="edit",
+    object="connection",
+    arguments=(
+        _CONNECTION,
+        Argument("url", Kind.TEXT),
+        Argument("auth", Kind.CHOICE, choices=AUTH_KINDS),
+        Argument("header", Kind.TEXT),
+        Argument("timeout", Kind.INTEGER),
+    ),
+    examples=(
+        "edit connection home_assistant --url http://192.168.1.20:8123/api/ --auth bearer",
+        "edit connection docs --url https://docs.lan/api/ --auth header --header X-Api-Key",
+        "edit connection home_assistant --timeout 60",
+    ),
+    result=ConnectionReport,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    idempotent=True,
+    reauthenticate=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+EDIT_CONNECTION_SECRET = Command(
+    verb="edit",
+    object="connection-secret",
+    arguments=(_CONNECTION, Argument("secret", Kind.SECRET, required=True)),
+    examples=("edit connection-secret home_assistant",),
+    result=ConnectionReport,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    idempotent=True,
+    reauthenticate=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+DEL_CONNECTION = Command(
+    verb="del",
+    object="connection",
+    arguments=(_CONNECTION,),
+    examples=("del connection home_assistant --dry-run", "del connection home_assistant --yes"),
+    result=ConnectionReport,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    idempotent=True,
+    deletes_data=True,
+    confirm=True,
+    reauthenticate=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+_WEBHOOK = Argument("name", Kind.TEXT, positional=True, required=True)
+
+DIR_WEBHOOK = Command(
+    verb="dir",
+    object="webhook",
+    arguments=(_LIMIT, _AFTER),
+    examples=("dir webhook", "dir webhook --json"),
+    result=WebhookList,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    inside_only=True,  # aquarium:block external-access
+)
+
+EXPORT_WEBHOOK = export_of(DIR_WEBHOOK)
+
+TYPE_WEBHOOK = Command(
+    verb="type",
+    object="webhook",
+    arguments=(_WEBHOOK,),
+    examples=("type webhook n8n",),
+    result=WebhookDetails,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    inside_only=True,  # aquarium:block external-access
+)
+
+NEW_WEBHOOK = Command(
+    verb="new",
+    object="webhook",
+    arguments=(
+        _WEBHOOK,
+        Argument("url", Kind.TEXT, required=True),
+        Argument("events", Kind.TEXT, required=True),
+    ),
+    examples=(
+        "new webhook n8n --url https://n8n.lan/webhook/x --events job_finished,backup_failed",
+    ),
+    result=WebhookReport,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    reauthenticate=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+DEL_WEBHOOK = Command(
+    verb="del",
+    object="webhook",
+    arguments=(_WEBHOOK,),
+    examples=("del webhook n8n --dry-run", "del webhook n8n --yes"),
+    result=WebhookReport,
+    exit_codes=_CONNECTION_CODES,
+    level=Level.ADMIN,
+    changes_data=True,
+    idempotent=True,
+    deletes_data=True,
+    confirm=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+RUN_WEBHOOK = Command(
+    verb="run",
+    object="webhook",
+    arguments=(_WEBHOOK,),
+    examples=("run webhook n8n",),
+    result=WebhookReport,
+    exit_codes=_OUTSIDE_CODES,
+    level=Level.ADMIN,
+    changes_data=True,  # it records a delivery: never a `GET`, always in the audit log
+    open_world=True,
+    inside_only=True,  # aquarium:block external-access
+)
+
+# aquarium:end block external-connections
 # Schedules (DAT-16): a command line of the catalog and when it runs. An account
 # schedules what it may run itself and changes its own schedules; administrators and the terminal
 # every one. A schedule of a deleting command asks first, with that command's dry run.
@@ -856,6 +1150,7 @@ EDIT_SCHEDULE = Command(
     exit_codes=_SCHEDULE_CODES,
     level=Level.OPERATE,
     changes_data=True,
+    idempotent=True,
     requester=True,
     versioned=True,
     confirm_target="command",
@@ -870,6 +1165,7 @@ DEL_SCHEDULE = Command(
     exit_codes=_SCHEDULE_CODES,
     level=Level.OPERATE,
     changes_data=True,
+    idempotent=True,
     deletes_data=True,
     confirm=True,
     requester=True,
@@ -900,6 +1196,23 @@ SERVE = Command(
     service=True,
 )
 
+# aquarium:begin block external-access
+# The MCP server over stdio for one local client (MCP-01, MCP-05): `docker exec -i <container>
+# myprog mcp --profile operate`. The profile is the most it lets the agent run (MCP-02).
+MCP = Command(
+    verb="mcp",
+    object=None,
+    arguments=(
+        Argument("profile", Kind.CHOICE, default="read", choices=("read", "operate", "admin")),
+    ),
+    examples=("mcp", "mcp --profile operate"),
+    result=None,
+    exit_codes=_COMMON,
+    level=Level.ADMIN,
+    session=True,
+)
+
+# aquarium:end block external-access
 # aquarium:begin block external-db
 # The external database's revisions, when `external_db.migrate` is `command` or the database was
 # away at the start (DAT-13); the start migrates it otherwise.
@@ -912,6 +1225,7 @@ MIGRATE_EXTERNAL = Command(
     exit_codes=(*_COMMON, ExitCode.TOOL),
     level=Level.ADMIN,
     changes_data=True,
+    idempotent=True,
 )
 
 # aquarium:end block external-db
@@ -939,6 +1253,9 @@ COMMANDS: tuple[Command, ...] = (
     EXPORT_AUDIT,
     DIR_METRIC,
     EXPORT_METRIC,
+    DIR_EVENT,
+    EXPORT_EVENT,
+    TYPE_ERROR,
     SHELL,
     BACKUP,
     DIR_BACKUP,
@@ -979,6 +1296,22 @@ COMMANDS: tuple[Command, ...] = (
     NEW_TWO_FACTOR,  # aquarium:block two-factor
     EDIT_TWO_FACTOR,  # aquarium:block two-factor
     DEL_TWO_FACTOR,  # aquarium:block two-factor
+    DIR_ACCESS,  # aquarium:block external-access
+    EXPORT_ACCESS,  # aquarium:block external-access
+    NEW_ACCESS,  # aquarium:block external-access
+    DEL_ACCESS,  # aquarium:block external-access
+    DIR_CONNECTION,  # aquarium:block external-connections
+    EXPORT_CONNECTION,  # aquarium:block external-connections
+    TYPE_CONNECTION,  # aquarium:block external-connections
+    EDIT_CONNECTION,  # aquarium:block external-connections
+    EDIT_CONNECTION_SECRET,  # aquarium:block external-connections
+    DEL_CONNECTION,  # aquarium:block external-connections
+    DIR_WEBHOOK,  # aquarium:block external-connections
+    EXPORT_WEBHOOK,  # aquarium:block external-connections
+    TYPE_WEBHOOK,  # aquarium:block external-connections
+    NEW_WEBHOOK,  # aquarium:block external-connections
+    DEL_WEBHOOK,  # aquarium:block external-connections
+    RUN_WEBHOOK,  # aquarium:block external-connections
     DIR_SCHEDULE,
     EXPORT_SCHEDULE,
     NEW_SCHEDULE,
@@ -986,5 +1319,6 @@ COMMANDS: tuple[Command, ...] = (
     DEL_SCHEDULE,
     RUN_SCHEDULE,
     SERVE,
+    MCP,  # aquarium:block external-access
     MANAGE,
 )

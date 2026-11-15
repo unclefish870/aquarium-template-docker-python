@@ -25,9 +25,10 @@ appear in the log.
 
 ## Error IDs
 
-Every error and every unexpected failure gets a short ID such as `E-3F9A`. The message names it; search for it in
-`docker logs` or in `/config/logs/error.log` to find the full record. A rejected input, such as a path outside the
-allowed folders, is no program error: its message explains what to change, without an ID.
+Every error and every unexpected failure gets a short ID such as `E-3F9A`. The message names it; `type error E-3F9A`
+shows the full record with its traceback, also without log files (see Diagnosis), or search for it in `docker logs` or
+in `/config/logs/error.log`. A rejected input, such as a path outside the allowed folders, is no program error: its
+message explains what to change, without an ID.
 
 ## Exit codes
 
@@ -80,6 +81,15 @@ allowed folders, is no program error: its message explains what to change, witho
 | `two_factor_disabled` | info | a second factor was switched off with `del two-factor`: `user` | <!-- aquarium:block two-factor --> |
 | `two_factor_unreadable` | warning | a second factor cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`); it counts as off and the user sets it up again: `user` | <!-- aquarium:block two-factor --> |
 | `recovery_code_used` | info | a user signed in with a recovery code: `user`, `left` | <!-- aquarium:block two-factor --> |
+| `access_created` | info | an access from outside was created with `new access`, or as an MCP connection on the consent page: `user`, `access`, `kind`, `role` and `by` (the user who created it, or `terminal`); for a connection `reason=consent` and `replaced` (whether it replaced the user's earlier connection with that client); never the token or secret | <!-- aquarium:block external-access --> |
+| `access_first_used` | info | an access from outside made its first call: `user`, `access` | <!-- aquarium:block external-access --> |
+| `access_refused` | warning | a call through an access from outside was refused: `reason` (`unknown` for a missing, wrong or revoked token or client secret, `expired`, `inactive` user, `throttled` address, an `address` an access never reaches, a command outside its `role`, a token for the other door (`resource`: one for `/mcp` at the API or the other way round), an MCP client that tried to register itself while `mcp.open_registration` is off (`registration`) or too often (`throttled`)), with `user` and `access` once the access is known, `client` or `path` or `command`; never the token | <!-- aquarium:block external-access --> |
+| `access_revoked` | info | an access from outside was revoked: `user`, `access`, `kind`, `role` and `reason` (`revoked` with `del access`, then also `by`; `user_deleted` when its user was deleted); an MCP connection takes its user's tokens of its client along | <!-- aquarium:block external-access --> |
+| `access_without_https` | warning | an access from outside called from another machine without HTTPS: its token travels in clear text (SEC-07); once per process and access: `user`, `access`, `client` | <!-- aquarium:block external-access --> |
+| `mcp_call` | info | an MCP tool was called (MCP-04): `tool`, `profile` (locally) or `user` and `access` (over the network), every argument as `arg_<name>` without secrets, `exit_code` and `ms` | <!-- aquarium:block external-access --> |
+| `mcp_started` | info | `mcp` started serving a client over standard input and output: `profile` | <!-- aquarium:block external-access --> |
+| `mcp_stopped` | info | the client of `mcp` went away: `profile` | <!-- aquarium:block external-access --> |
+| `mcp_client_registered` | info | an MCP client registered itself over the network while `mcp.open_registration` is on (RFC 7591): `client` (the address), `client_name` (its own claim) | <!-- aquarium:block external-access --> |
 | `shipped_loaded` | info | the catalog or the texts changed and were loaded into the core database: `loaded` | |
 | `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `leftovers` (temporary files of killed processes on `/config`), `part_files` (part files of interrupted writes on `/data` and in the external folders, a day old), `uploads` (unfinished uploads), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions`, and of the waiting backups and exports it `delivered` | |
 | `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
@@ -128,7 +138,7 @@ allowed folders, is no program error: its message explains what to change, witho
 | `list_exported` | info | `export <object>` wrote a list as a CSV file to download: `list`, `rows`, `file`, `user` (empty in the terminal) | |
 | `notification_failed` | warning | a notification could not be sent: `title` | |
 | `password_changed` | info | the password of the user `user` was set, wherever it was set; `signed_out` other sessions of the user ended | |
-| `web_started` | info | `serve` answers on `port`; `cores` and `quota` as measured, `workers` started by the rule 2 to 4, `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
+| `web_started` | info | `serve` answers on `port` (and with access from outside MCP on `mcp_port`); `cores` and `quota` as measured, `workers` started by the rule 2 to 4, `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
 | `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
 | `process_restarted` | warning | a child of `serve` (`child`: `web` or `worker`) ended with `exit_code` and starts again after `pause` seconds | |
 | `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
@@ -142,6 +152,15 @@ allowed folders, is no program error: its message explains what to change, witho
 | `login_failed` | warning | a wrong password, user name, one-time code or second factor: `client`, `form` (`login`, `setup`, `confirmation`, `second_factor`, `two_factor_setup`); every failure doubles the wait before the next attempt | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
 | `account_created` | info | a user was created, on the setup page or with `new user`: `user`, its `role` | |
+| `outgoing_call` | info | a call to a service outside the program answered (UI-20): `connection`, `method`, `path` without query string, `status`, `ms`, `attempts`; never a header, the body or the secret | <!-- aquarium:block external-connections --> |
+| `outgoing_failed` | warning | a call to a service outside the program failed: the same fields and `failure` (`status` for an error status, otherwise the kind of error) | <!-- aquarium:block external-connections --> |
+| `connection_changed` | info | an administrator set a connection with `edit connection` (`address`, `auth`) or its secret (`secret=set`, never the secret): `connection` | <!-- aquarium:block external-connections --> |
+| `connection_deleted` | info | a connection's values and secret set in the app were forgotten: `connection` | <!-- aquarium:block external-connections --> |
+| `connection_secret_unreadable` | warning | a secret kept in the app cannot be decrypted, after a restore without the key that signs the logins (`web.backup_key`): `owner` (`connection:<name>` or `webhook:<name>`); set it again | <!-- aquarium:block external-connections --> |
+| `webhook_created` | info | a webhook was created: `webhook`, `address`, `events`; never its secret | <!-- aquarium:block external-connections --> |
+| `webhook_deleted` | info | a webhook was deleted with its deliveries: `webhook` | <!-- aquarium:block external-connections --> |
+| `webhook_delivered` | info | a delivery reached its webhook: `webhook`, `event`, `delivery` (the `webhook-id`), `status`, `attempts` | <!-- aquarium:block external-connections --> |
+| `webhook_failed` | warning | a delivery failed after its last try: `webhook`, `event`, `delivery`, `status`, `error`, `attempts`; it can notify itself | <!-- aquarium:block external-connections --> |
 | `retry_scheduled` | info | a call to the outside failed for a moment and is tried again: the working data on a share, the external database, a notification or an external program; with `call`, `attempt`, `seconds` (the pause) and `cause` (the kind of error). Whoever gives up logs its own warning or error | |
 | `external_message` | any | a message from a library, with `logger` and `msg` |
 
@@ -345,6 +364,8 @@ Granian and the base image of the program's image, then every external program w
 it is ready, missing, did not answer as expected or does not fit. A program that is not ready stops only the jobs that
 need it; the start that found it logs `tool_unusable`. `status --json` has the record under `system` and `tools`.
 
+Each service the program calls (`connections.needs`) is listed with whether it answered (`connections` in `status --json`); one that does not answer, or is not set up, never makes `health` fail. <!-- aquarium:block external-connections -->
+
 ## Measurements
 
 `/metrics` shows the program's measurements as plain text, in the format Prometheus reads, for administrators only:
@@ -372,6 +393,42 @@ Every command that changes or deletes data is recorded: who, when, through which
 the schedule commands add each value they changed, before and after. `dir audit` lists the entries, newest first,
 filtered with `--command "del user"`, `--user` and `--via`; the audit view of the administration shows the same, with
 the changes word by word or, for long values, in the diff view. `log.audit_keep_days` sets how long entries stay.
+
+## Diagnosis
+
+What went wrong, and when, can be read from the running program, by a person in a terminal or by a script or an agent
+through the API, as far as the program keeps it:
+
+| Command | Shows | Level | Kept |
+| --- | --- | --- | --- |
+| `status` | version, free space, web server, memory, external programs | `read` | now |
+| `health` | the checks of the Docker health check | `read` | now |
+| `dir event` | warnings, errors and job events, newest first | `operate` | `log.events_keep_days` (90 days) |
+| `type error <ID>` | one error with its fields and its masked traceback | `operate` | as `dir event` |
+| `dir job`, `type job <n>` | jobs, their failed items, error and output | `read` | `jobs.keep_days` (90 days), output `jobs.output_keep_days` (14 days) |
+| `dir audit` | who changed what, before and after | `admin` | `log.audit_keep_days` (365 days) |
+| `dir metric` | requests, lock waits and web vitals, summed | `admin` | counts only grow |
+
+`dir event` filters with `--level` (that level and above), `--event`, `--error-id`, and `--since` and `--until`, which
+take a time such as `2026-10-29T13:00` (local time unless it names a zone) or a span back such as `30m`, `12h` or
+`7d`; `export event` writes the same rows as CSV. Secret values are masked before anything is stored, so neither the
+fields nor a traceback ever show one. For example:
+
+```text
+dir event --level error --since 12h
+dir event --event job_finished --since 7d --json
+type error E-3F9A
+```
+
+The roles `operate` and `admin` may read the events, an own role if it allows `dir event` and `type error`; so may an
+access from outside with such a role (UI-18).
+
+<!-- aquarium:begin block external-access -->
+An AI agent on the same computer reads them through a local MCP server with the profile `operate` or `admin`:
+`docker exec -i <container> myprog mcp --profile operate`. With the default profile `read` it sees `status`, `health`
+and the jobs, but not `dir_event` and `type_error`. A tool that fails names its error ID and the `type_error` call that
+shows it. Setting up an agent: [mcp.md](mcp.md).
+<!-- aquarium:end block external-access -->
 
 ## Emergency modes
 
@@ -437,6 +494,14 @@ Every refusal names what is wrong and what to do; the key in the first column is
 | the setup page asks for a code | no user exists yet | the code is the event `web_setup_code` in the container's log |
 | `memory_stage` warnings | the container runs short of memory (Emergency modes) | give the container more memory |
 | a job does not start: a tool is `missing` or `unfit` | an external program the job needs is not there or of another version | `status` names it; the start that found it logged `tool_unusable` |
+| `access_refused`, or `401` with `invalid_token` for a script or agent | its token is missing, wrong, expired or revoked | a new token: a client gets one at `/o/token/`, a personal access token needs a new access ([api.md](api.md)) | <!-- aquarium:block external-access -->
+| `access_without_https` | a token travelled from another machine without HTTPS | put the program behind a reverse proxy with HTTPS (Reverse proxy and HTTPS) | <!-- aquarium:block external-access -->
+| an MCP client's sign-in says it is not allowed | neither `mcp.client_ids` nor `mcp.open_registration` lets it in | an administrator sets one of them ([mcp.md](mcp.md)) | <!-- aquarium:block external-access -->
+| `outgoing_host_refused`, `outgoing_redirect_refused` | the connection's address leads to the container itself, a cloud's metadata or a reserved address, or the service redirected elsewhere or away from HTTPS | correct the address on the page "Connections"; a service in the home network is allowed | <!-- aquarium:block external-connections -->
+| `outgoing_unreachable` with `ConnectError`, the service has HTTPS | the service may have a self-signed certificate | give its certificate authority as the Docker secret `connection_<name>_ca` ([configuration.md](configuration.md)) | <!-- aquarium:block external-connections -->
+| a connection is "not reachable" on the status page | the service is down, or the address or the secret is wrong | `type connection <name>` checks it now and names the answer | <!-- aquarium:block external-connections -->
+| `connection_secret_unreadable` | a restore without the key that signs the logins (`web.backup_key`) cannot read the secrets set in the app | enter a connection's secret again with `edit connection-secret`; delete a webhook and create it anew, and give its receiver the new secret | <!-- aquarium:block external-connections -->
+| `webhook_failed` | the receiver did not answer `2xx` after the last try | check the receiver; `dir webhook` shows the deliveries with their answer | <!-- aquarium:block external-connections -->
 | any other error with an ID such as `E-3F9A` | an unexpected failure | search the ID in the container's log or `/config/logs/error.log` (Error IDs) and report it with that record |
 
 ## Web interface
@@ -550,3 +615,50 @@ leaves nothing behind. A new version waits until you click **Reload** in the app
 for messages to the phone use the notifications (`docs/configuration.md`). If the block is removed later, a browser
 that installed the app removes its service worker by itself at its next visit.
 <!-- aquarium:end block installable-app -->
+<!-- aquarium:begin block external-access -->
+
+## Reverse proxy and HTTPS
+
+Other programs and AI agents reach the program from other machines through two ports of the container: the web
+interface and the API on **8080**, MCP over the network on **8081** (`/mcp`, [mcp.md](mcp.md)). `compose.yaml`
+publishes 8080 on `127.0.0.1` only and does not publish 8081; the line is there, commented out. For access from
+another machine, put a reverse proxy with HTTPS in front that sends `/mcp` to 8081 and everything else to 8080, under
+one host name, and add that name to `web.allowed_hosts` (with its port when the proxy answers on another than 443).
+
+A bearer token travels in every request: without HTTPS anyone on the network can read it. A call through an access
+from another machine without HTTPS still works, but logs `access_without_https` and the status page warns. The MCP
+server is stateless and answers in JSON, so the proxy needs no settings for streams.
+
+```text
+# Caddy
+nas.example.org {
+    handle /mcp* {
+        reverse_proxy app:8081
+    }
+    handle {
+        reverse_proxy app:8080
+    }
+}
+```
+
+```text
+# nginx
+location = /mcp { proxy_pass http://app:8081; proxy_set_header Host $host; }
+location /      { proxy_pass http://app:8080; proxy_set_header Host $host; }
+```
+
+```text
+# Traefik (labels of the service)
+traefik.http.routers.app-mcp.rule=Host(`nas.example.org`) && Path(`/mcp`)
+traefik.http.routers.app-mcp.service=app-mcp
+traefik.http.services.app-mcp.loadbalancer.server.port=8081
+traefik.http.routers.app.rule=Host(`nas.example.org`)
+traefik.http.services.app.loadbalancer.server.port=8080
+```
+
+A request with a host name outside `web.allowed_hosts`, or from a web page of another site (`Origin`), is refused, as
+the web interface refuses it. The program does not yet read the client's address and the scheme from the proxy's
+headers (`docs/security.md`, Known limits): behind the proxy every client counts as the proxy's address in the
+throttles, and the addresses the program names for the OAuth sign-in start with `http://`, so a client's sign-in over
+the proxy needs these headers; a token of an access works already.
+<!-- aquarium:end block external-access -->

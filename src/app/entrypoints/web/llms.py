@@ -47,6 +47,22 @@ def llms_txt(program: ProgramInfo, commands: Sequence[Command], t: Translator) -
             f"- [Command reference]({program.repository}/blob/main/docs/cli.md): every command, "
             "generated from the catalog",
         ]
+    # aquarium:begin block external-access
+    lines += [
+        "",
+        "## Access from outside",
+        "",
+        "- `/api/openapi.json`: the API of every command, called with `Authorization: Bearer "
+        "<token>` of an access",
+        f"- `docker exec -i <container> {name} mcp --profile read`: the MCP server for an agent "
+        "on the same computer; from another one `/mcp` with a token",
+    ]
+    if program.repository:
+        lines += [
+            f"- [API]({program.repository}/blob/main/docs/api.md): accesses, scopes, examples",
+            f"- [MCP]({program.repository}/blob/main/docs/mcp.md): setup per AI client",
+        ]
+    # aquarium:end block external-access
     lines += ["", "## Commands", ""]
     lines += [
         f"- `{usage(name, command)}`: {t.text_in(ENGLISH, f'command.{command.key}.summary')}"

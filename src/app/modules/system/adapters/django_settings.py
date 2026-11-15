@@ -135,6 +135,10 @@ class DjangoSettingsRepository:
         """The keys every account changes for itself, such as its theme (`change="owner"`)."""
         return frozenset(k for k, s in self._definition.settings.items() if s.change == "owner")
 
+    def for_people(self) -> frozenset[str]:
+        """The keys an AI agent never changes through MCP (`change="person"`, MCP-02)."""
+        return frozenset(k for k, s in self._definition.settings.items() if s.change == "person")
+
     def _changed(self, key: str, value: str | None, scope: Scope, subject: str) -> list[Layer]:
         """The layers of a subject with a value stored for it, or removed with `None`."""
         layers: list[Layer] = []

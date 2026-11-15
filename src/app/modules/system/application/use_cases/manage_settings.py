@@ -62,7 +62,8 @@ class ManageSettings:
                 not form one of the four forms.
             NotFoundError: The account does not exist.
             NotAllowedError: An account that is no administrator names another subject than
-                itself or a setting that is no preference.
+                itself or a setting that is no preference, or an AI agent changes a setting kept
+                for people (`change="person"`, MCP-02).
             ChangedMeanwhileError: The settings are no longer at `version`.
         """
         scope, subject = _scope(user, role)
@@ -76,6 +77,7 @@ class ManageSettings:
             )
         if own is not None and key not in own:
             raise NotAllowedError("not_allowed")
+        self._for_people(requester, key, changes=value is not None or reset)
         entry = self._repository.describe(key, scope, subject)
         if value is None:
             if not reset:
@@ -99,6 +101,15 @@ class ManageSettings:
         )
         after = self._repository.describe(key, scope, subject)
         return self._view((after,), changed=True, before=(entry,))
+
+    def _for_people(self, requester: Requester, key: str, *, changes: bool) -> None:
+        """Refuses an AI agent's change of a setting kept for people (`change="person"`, MCP-02).
+
+        Raises:
+            NotAllowedError: It is such a change.
+        """
+        if requester.agent and changes and key in self._repository.for_people():
+            raise NotAllowedError("setting_not_for_agents", key=key)
 
     def _own(self, requester: Requester, scope: Scope, subject: str) -> frozenset[str]:
         """The keys an account that is no administrator may see and change: its preferences.

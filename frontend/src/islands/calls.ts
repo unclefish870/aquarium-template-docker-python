@@ -1,7 +1,9 @@
-// The islands' calls of the API (UI-03, UI-18): the sign-in and the setup, without a session, with the CSRF token of
+// The islands' calls of the API (UI-03, UI-18): the sign-in and the setup without a session, the confirmation of the
+// password on the consent page (block `external-access`), with the CSRF token of
 // the cookie Django names. Through api/http.ts like every call of the app, but without the generated client, whose
 // schemas the islands do not need; its types still describe every answer.
 import type {
+  ConfirmationInput, // aquarium:block external-access
   JobQueued,
   PasswordCheck,
   RestoreState,
@@ -36,6 +38,10 @@ export function islandCalls(csrfCookie: string) {
     setupRestore: (input: SetupRestoreInput) =>
       api.call<JobQueued>("POST", "/api/v1/setup/restore", input),
     setupRestored: (job: number) => api.call<RestoreState>("GET", `/api/v1/setup/restore/${job}`),
+    // aquarium:begin block external-access
+    confirm: (input: ConfirmationInput) =>
+      api.call<undefined>("POST", "/api/v1/confirmation", input),
+    // aquarium:end block external-access
   };
 }
 

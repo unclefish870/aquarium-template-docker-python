@@ -136,6 +136,7 @@ def test_dir_lists_by_name_in_pages() -> None:
     rest = listing(limit=2, after=first.next)
     assert ([e.name for e in rest.exclusions], rest.next) == (["c"], None)
     assert [e.name for e in listing().exclusions] == ["a", "b", "c"]
+    assert (listing(limit=0).exclusions, listing(limit=0).next) == ((), None)  # an empty page
     with pytest.raises(InvocationError):
         listing(after="not a cursor")
 

@@ -4,6 +4,7 @@ A run goes as in the program: `SubmitJob` queues it, the executor takes it, `Run
 the items in the job process.
 """
 
+import json
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -487,15 +488,19 @@ def test_type_job_shows_arguments_failures_and_error() -> None:
     store = InMemoryJobStore()
     task = FakeTask(ITEMS, fail={"/data/a": DomainError("file_missing", path="/data/a")})
     _run(store, task, folder="/data")
-    details = ShowJob(store, store, InMemoryJobOutput(store))(1, requester=TERMINAL)
+    details = ShowJob(store, store, InMemoryJobOutput(store), json.loads)(1, requester=TERMINAL)
     assert details.arguments == {"folder": "/data"}
     assert [(f.item, f.error, dict(f.params)) for f in details.failures] == [
         ("/data/a", "file_missing", {"path": "/data/a"})
     ]
     assert details.error is None
     assert details.output is None
+    assert details.result is None  # the fake stores none
+    store._jobs[1].result = '{"schema_version": 1, "done": 3}'
+    shown = ShowJob(store, store, InMemoryJobOutput(store), json.loads)(1, requester=TERMINAL)
+    assert shown.result == {"schema_version": 1, "done": 3}
     with pytest.raises(JobNotFoundError):
-        ShowJob(store, store, InMemoryJobOutput(store))(9, requester=TERMINAL)
+        ShowJob(store, store, InMemoryJobOutput(store), json.loads)(9, requester=TERMINAL)
 
 
 def test_the_output_is_only_for_the_jobs_account_and_administrators() -> None:
@@ -504,7 +509,7 @@ def test_the_output_is_only_for_the_jobs_account_and_administrators() -> None:
     mine = store.enqueue("dump", {}, task=None, actor="anna", way="api", time_limit=None).job
     terminal = store.enqueue("backup", {}, task=None, actor=None, way="cli", time_limit=None).job
     output.append(mine, [("stdout", "first"), ("stderr", "second")])
-    show = ShowJob(store, store, output)
+    show = ShowJob(store, store, output, json.loads)
     lines = show(mine, requester=Requester("anna", "operate", frozenset()), output=True).output
     assert lines is not None
     assert [(line.stream, line.text) for line in lines.lines] == [
@@ -601,7 +606,7 @@ def test_errors_name_the_job(events: pytest.LogCaptureFixture) -> None:
     for call in (
         lambda: ResumeJob({}, store)(9, dry_run=True),
         lambda: StopJob(store, store)(9, requester=TERMINAL),
-        lambda: ShowJob(store, store, InMemoryJobOutput(store))(9, requester=TERMINAL),
+        lambda: ShowJob(store, store, InMemoryJobOutput(store), json.loads)(9, requester=TERMINAL),
         lambda: RunItems({}, store, _runner(store))(9),
     ):
         with pytest.raises(JobNotFoundError) as raised:
@@ -637,7 +642,7 @@ def test_a_type_job_report_has_the_task_and_counts() -> None:
     _run(store, FakeTask(ITEMS[:2]), folder="/data")
     report = ResumeJob({"fake": FakeTask(ITEMS)}, store)(1, dry_run=True)
     assert (report.task, report.counts.done) == ("fake", 2)
-    details = ShowJob(store, store, InMemoryJobOutput(store))(1, requester=TERMINAL)
+    details = ShowJob(store, store, InMemoryJobOutput(store), json.loads)(1, requester=TERMINAL)
     assert (details.job.id, details.job.task, details.failures) == (1, "fake", ())
 
 

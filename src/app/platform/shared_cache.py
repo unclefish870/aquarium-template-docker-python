@@ -62,6 +62,12 @@ class SharedCache(BaseCache):
         self._max_bytes = int(params.get("OPTIONS", {}).get("MAX_BYTES", MAX_BYTES))
         self._local = threading.local()
 
+    def validate_key(self, key: str) -> None:
+        """Takes any key: SQLite stores it as a parameter, memcached's rules do not apply.
+
+        Keys hold names users chose, such as a role's; Django would warn about each.
+        """
+
     def get(self, key: str, default: Any = None, version: int | None = None) -> Any:
         """The value, or `default` when there is none or it expired."""
         name = self.make_and_validate_key(key, version)

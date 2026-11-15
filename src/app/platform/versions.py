@@ -18,6 +18,7 @@ data in this process; `jump` raises them by a random amount, so that a number ne
 Django is imported inside the functions: the models import `KINDS` from here.
 """
 
+import hashlib
 import secrets
 import threading
 from collections.abc import Callable
@@ -105,7 +106,8 @@ def cached[T](kind: str, key: str, build: Callable[[], T]) -> T:
 
     if connection.in_atomic_block:
         return build()
-    name = f"{kind}:{current(kind)}:{key}"
+    # The key holds names users chose (a role's); its digest keeps the cache's key short and plain.
+    name = f"{kind}:{current(kind)}:{hashlib.sha256(key.encode()).hexdigest()}"
     cache = caches[LOCAL]
     value = cache.get(name, _MISSING)
     if value is _MISSING:

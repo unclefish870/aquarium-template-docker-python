@@ -51,6 +51,11 @@ services:
     # The image's command is `serve`.
     ports:
       - ${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8080}:8080
+      # aquarium:begin block external-access
+      # MCP over the network (MCP-05), best through a reverse proxy with HTTPS that sends /mcp here and the rest to
+      # 8080; a local agent uses `docker exec -i <container> myprog mcp` and needs no port.
+      # - ${HOST_BIND:-127.0.0.1}:8081:8081
+      # aquarium:end block external-access
     restart: unless-stopped
 
 volumes:

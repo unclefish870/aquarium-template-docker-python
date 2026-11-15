@@ -93,7 +93,10 @@ def _document() -> dict[str, Any]:
                     "responses": {"204": {"description": "done"}},
                 }
             },
-            "/api/v1/import": {"get": {"operationId": "import", "responses": ok}},
+            # No command; with the block `external-access` its `x-aquarium` says only `outside`.
+            "/api/v1/import": {
+                "get": {"operationId": "import", "responses": ok, "x-aquarium": {"outside": True}}
+            },
         },
     }
 

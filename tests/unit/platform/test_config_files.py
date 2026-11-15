@@ -165,6 +165,7 @@ def test_appending_needs_a_file_and_never_follows_a_link(
 def test_appending_keeps_the_reserve_free(tmp_path: Path) -> None:
     files = ConfigFiles(tmp_path, reserve=0)
     files.write("part", b"")
-    free = files.free()
-    with pytest.raises(AdapterError), files.appending("part", size=free + 1):
+    # Well beyond the free space: parallel tests free space on the same volume meanwhile.
+    beyond = 2 * files.free() + 1
+    with pytest.raises(AdapterError), files.appending("part", size=beyond):
         pass

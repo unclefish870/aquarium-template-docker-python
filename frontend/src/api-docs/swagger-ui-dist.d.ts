@@ -1,4 +1,4 @@
-// The part of Swagger UI's options the API reference uses (block api-docs, UI-18); the package ships no types.
+// The part of Swagger UI's options the API reference uses (block external-access, UI-18); the package ships no types.
 declare module "swagger-ui-dist/swagger-ui-es-bundle.js" {
   export interface SwaggerRequest {
     headers: Record<string, string>;

@@ -30,6 +30,7 @@ from app.entrypoints.web.serve import (
     WebServer,
     forget_setup_code,
     granian_command,
+    mcp_command,  # aquarium:block external-access
     prepare_command,
     read_setup_code,
     run_to_end,
@@ -102,6 +103,7 @@ def _server(
         memory=lambda: None,
         cores=lambda: (cores, "300000 100000"),
         port=9123,
+        mcp_port=9124,  # aquarium:block external-access
         run_child=run_child,
         handover=lambda: False,
     )
@@ -126,6 +128,7 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     assert code == ExitCode.SUCCESS
     assert logged(events, Event.WEB_STARTED) == {
         "port": 9123,
+        "mcp_port": 9124,  # aquarium:block external-access
         "cores": 3,
         "quota": "300000 100000",
         "workers": 3,
@@ -133,7 +136,9 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
         "tcp_migrate_req": "off",
     }
     assert logged(events, Event.WEB_STOPPED) == {}
-    assert [child.name for child in supervisor.children] == ["web", "worker"]
+    names = [child.name for child in supervisor.children]
+    assert names[:2] == ["web", "worker"]
+    assert names[2:] == ["mcp"]  # aquarium:block external-access
     assert supervisor.emergency.normal == supervisor.workers == 3
     assert paths_from(supervisor.environ) == replace(paths, external={})
     # One state file per config volume, so that two programs never read each other's state.
@@ -317,6 +322,24 @@ def test_granian_runs_django_with_the_measured_workers_and_dynamic_threads() -> 
     assert "--respawn-failed-workers" in command
     assert pairs["--log-config"] == str(granian_log.CONFIG)
     assert worker_command() == [sys.executable, "-m", "app.processes"]
+
+
+# aquarium:begin block external-access
+def test_granian_runs_mcp_as_asgi_with_one_worker_on_its_own_port() -> None:
+    command = mcp_command(9001)
+    assert command[:3] == [sys.executable, "-m", "granian"]
+    assert command[-1] == "app.processes:mcp"
+    pairs = dict(itertools.pairwise(command))
+    assert pairs["--interface"] == "asgi"  # named: Granian's default would be RSGI
+    assert pairs["--port"] == "9001"
+    assert pairs["--workers"] == "1"
+    assert "--factory" in command
+    assert "--respawn-failed-workers" in command
+    assert pairs["--log-config"] == str(granian_log.CONFIG)
+    assert mcp_command()[mcp_command().index("--port") + 1] == "8081"
+
+
+# aquarium:end block external-access
 
 
 @pytest.mark.parametrize(("content", "on"), [("1\n", True), ("0\n", False), (None, False)])

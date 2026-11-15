@@ -1,7 +1,7 @@
 // CSV export of a list (module `transfer`): the button starts `export <object>` with the page's filters, waits for its
 // job and hands the file to the browser's download; a failed job is said, and nothing is downloaded.
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -135,12 +135,14 @@ describe("ExportButton", () => {
   });
 });
 
-// The views' sources, read from the folder at each run: `import.meta.glob` would come from Vitest's cache of
-// transformed modules, which knows only the views of its first run.
-const VIEWS = resolve(import.meta.dirname, "../../src/app/views");
+// The views' sources, wherever they lie (a block's in its own folder), read from the folders at each run:
+// `import.meta.glob` would come from Vitest's cache of transformed modules, which knows only the views of its first run.
+const SOURCES = resolve(import.meta.dirname, "../../src");
 const viewSource = (name: string | undefined) => {
-  const file = resolve(VIEWS, `${name}.vue`);
-  return name !== undefined && existsSync(file) ? readFileSync(file, "utf-8") : "";
+  const file = readdirSync(SOURCES, { recursive: true, encoding: "utf-8" }).find(
+    (path) => basename(path) === `${name}.vue`,
+  );
+  return file === undefined ? "" : readFileSync(resolve(SOURCES, file), "utf-8");
 };
 
 describe("every view with a list", () => {

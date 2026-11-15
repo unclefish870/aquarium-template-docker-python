@@ -27,11 +27,11 @@ from django.http import (
 from django.utils.http import content_disposition_header, http_date
 
 from app.entrypoints.web import openapi
+from app.entrypoints.web.accounts import requester
 from app.entrypoints.web.api_answers import COMPACT, error_json
 from app.entrypoints.web.api_calls import status_of
 from app.entrypoints.web.sign_in import setup_refused
 from app.entrypoints.web.site import Site, TransferParts
-from app.entrypoints.web.texts import is_staff
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AdapterError, AppError
 from app.modules.transfer import (
@@ -73,6 +73,9 @@ _STATUS: tuple[tuple[type[AppError], HTTPStatus], ...] = (
 )
 
 type Upload = Callable[[HttpRequest, TransferParts, Caller, str], HttpResponseBase]
+# The methods of the address that announces an upload, and of one upload's address.
+_ANNOUNCE_METHODS = ("POST", "OPTIONS")
+_ONE_METHODS = ("HEAD", "PATCH", "DELETE", "GET")
 
 
 def uploads(request: HttpRequest) -> HttpResponseBase:
@@ -90,13 +93,15 @@ def upload(request: HttpRequest, upload: str) -> HttpResponseBase:
 
 def setup_uploads(request: HttpRequest) -> HttpResponseBase:
     """Announces an upload of the first setup, such as a backup to restore."""
-    refused = None if request.method == "OPTIONS" else _setup_refused(request)
+    # Only an announcement needs the setup still open; `OPTIONS` and an unknown method (405) not.
+    refused = _setup_refused(request) if request.method == "POST" else None
     return refused or _announce(request, Caller(SETUP), openapi.SETUP_UPLOADS_PATH)
 
 
 def setup_upload(request: HttpRequest, upload: str) -> HttpResponseBase:
     """One upload of the first setup."""
-    return _setup_refused(request) or _one(request, Caller(SETUP), upload)
+    refused = _setup_refused(request) if request.method in _ONE_METHODS else None
+    return refused or _one(request, Caller(SETUP), upload)
 
 
 def download(request: HttpRequest, purpose: str, key: str) -> HttpResponseBase:
@@ -149,7 +154,7 @@ def _announce(request: HttpRequest, caller: Caller, base: str) -> HttpResponseBa
         response[PIECE_SIZE_HEADER] = str(parts.piece_bytes)
         return _tus(response)
     if request.method != "POST":
-        return HttpResponseNotAllowed(["POST", "OPTIONS"])
+        return HttpResponseNotAllowed(_ANNOUNCE_METHODS)
     refused = _version_refused(request)
     if refused is not None:
         return refused
@@ -158,8 +163,10 @@ def _announce(request: HttpRequest, caller: Caller, base: str) -> HttpResponseBa
         if not (length.isascii() and length.isdecimal()):
             raise UploadInvalidError("upload_length_missing")
         metadata = parse_metadata(request.headers.get("Upload-Metadata"))
+        if "purpose" not in metadata:  # a description without a purpose describes nothing
+            raise UploadInvalidError("upload_metadata_invalid")
         announced = parts.start(
-            caller, metadata.get("purpose", ""), metadata.get("filename", ""), int(length)
+            caller, metadata["purpose"], metadata.get("filename", ""), int(length)
         )
     except AppError as error:
         return _tus(_failed(web, error))
@@ -172,15 +179,12 @@ def _announce(request: HttpRequest, caller: Caller, base: str) -> HttpResponseBa
 def _one(request: HttpRequest, caller: Caller, upload_id: str) -> HttpResponseBase:
     web = site(request)
     parts = _parts(web)
-    handlers: dict[str, Upload] = {
-        "HEAD": _where,
-        "PATCH": _append,
-        "DELETE": _cancel,
-        "GET": _result,
-    }
+    handlers: dict[str, Upload] = dict(
+        zip(_ONE_METHODS, (_where, _append, _cancel, _result), strict=True)
+    )
     handler = handlers.get(request.method or "")
     if handler is None:
-        return HttpResponseNotAllowed(list(handlers))
+        return HttpResponseNotAllowed(_ONE_METHODS)
     if request.method != "GET":
         refused = _version_refused(request)
         if refused is not None:
@@ -269,7 +273,14 @@ def _pieces(
 
 
 def _caller(request: HttpRequest) -> Caller:
-    return Caller(request.user.get_username(), admin=is_staff(request.user))
+    """The caller as its role sees it: `admin`, and the commands that open a download (UI-19).
+
+    Through an access from outside it is never `admin`, whatever the user's role (UI-18).
+    """
+    asking = requester(request)
+    return Caller(
+        request.user.get_username(), admin=asking.admin, granted=asking.commands or frozenset()
+    )
 
 
 def _setup_refused(request: HttpRequest) -> HttpResponseBase | None:

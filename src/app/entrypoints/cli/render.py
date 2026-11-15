@@ -10,6 +10,11 @@ from typing import Any
 
 from app.catalog.commands import COMMANDS
 from app.entrypoints.cli import units
+
+# aquarium:begin block external-access
+from app.entrypoints.cli.render_accesses import render_access, render_access_list
+
+# aquarium:end block external-access
 from app.entrypoints.cli.render_accounts import (
     render_account,
     render_account_list,
@@ -22,7 +27,20 @@ from app.entrypoints.cli.render_backup import (
     render_restore,
     render_verify,
 )
+
+# aquarium:begin block external-connections
+from app.entrypoints.cli.render_connections import (
+    render_connection,
+    render_connection_check,
+    render_connection_list,
+    render_webhook,
+    render_webhook_details,
+    render_webhook_list,
+)
+
+# aquarium:end block external-connections
 from app.entrypoints.cli.render_data import render_list_export
+from app.entrypoints.cli.render_events import render_error, render_event_list
 from app.entrypoints.cli.render_external_db import (  # aquarium:block external-db
     render_migrate_external,  # aquarium:block external-db
 )  # aquarium:block external-db
@@ -495,6 +513,8 @@ RENDERERS: dict[str, Renderer] = {
     "status": render_status,
     "dir_audit": render_audit_list,
     "dir_metric": render_metric_list,
+    "dir_event": render_event_list,
+    "type_error": render_error,
     "backup": render_backup,
     "dir_backup": render_backup_list,
     "verify": render_verify,
@@ -527,6 +547,23 @@ RENDERERS: dict[str, Renderer] = {
     "new_two-factor": render_two_factor_setup,  # aquarium:block two-factor
     "edit_two-factor": render_two_factor,  # aquarium:block two-factor
     "del_two-factor": render_two_factor,  # aquarium:block two-factor
+    # aquarium:begin block external-access
+    "dir_access": render_access_list,
+    "new_access": lambda report, t: render_access(report, t, "created"),
+    "del_access": lambda report, t: render_access(report, t, "deleted"),
+    # aquarium:end block external-access
+    # aquarium:begin block external-connections
+    "dir_connection": render_connection_list,
+    "type_connection": render_connection_check,
+    "edit_connection": lambda report, t: render_connection(report, t, "changed"),
+    "edit_connection-secret": lambda report, t: render_connection(report, t, "secret_set"),
+    "del_connection": lambda report, t: render_connection(report, t, "deleted"),
+    "dir_webhook": render_webhook_list,
+    "type_webhook": render_webhook_details,
+    "new_webhook": lambda report, t: render_webhook(report, t, "created"),
+    "del_webhook": lambda report, t: render_webhook(report, t, "deleted"),
+    "run_webhook": lambda report, t: render_webhook(report, t, "tested"),
+    # aquarium:end block external-connections
     "dir_schedule": render_schedule_list,
     "new_schedule": lambda report, t: render_schedule(report, t, "created"),
     "edit_schedule": lambda report, t: render_schedule(report, t, "changed"),
@@ -571,6 +608,7 @@ FOOTERS: dict[str, Callable[[Any, Translator], str | None]] = {
     "dir_job": _counted("footer.jobs", "jobs"),
     "dir_audit": _counted("footer.audit", "entries"),
     "dir_metric": _counted("footer.metrics", "series"),
+    "dir_event": _counted("footer.events", "events"),
     "dir_backup": _backup_footer,
     "dir_user": _counted("footer.users", "accounts"),
     "dir_role": _counted("footer.roles", "roles"),
