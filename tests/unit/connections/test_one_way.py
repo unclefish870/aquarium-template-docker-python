@@ -6,10 +6,29 @@ from pathlib import Path
 from blocks import ROOT
 
 ONE_WAY = "src/app/platform/outgoing.py"
-# Ways to the network of the standard library; the program calls out only through the one way.
-OTHER_WAYS = ("urllib.request", "http.client", "ftplib", "smtplib", "xmlrpc.client")
-# The probe of `health` asks the program's own web server on the loopback, never another service.
-OWN_SERVER = {"src/app/modules/system/adapters/machine.py": {"http.client"}}
+# Ways to the network, of the standard library and the usual packages; the program calls services
+# only through the one way.
+OTHER_WAYS = (
+    "urllib.request",
+    "http.client",
+    "ftplib",
+    "smtplib",
+    "xmlrpc.client",
+    "socket",
+    "requests",
+    "urllib3",
+    "httpx",
+    "aiohttp",
+    "apprise",
+)
+# The other ways the program has, each to a place an administrator set: the probe of `health` asks
+# the program's own web server on the loopback; the one way resolves names itself; notifications
+# go through Apprise to the services of `notifications` (docs/security.md names each way).
+OWN_SERVER = {
+    "src/app/modules/system/adapters/machine.py": {"http.client"},
+    ONE_WAY: {"socket"},
+    "src/app/platform/notify.py": {"apprise"},
+}
 
 
 def _imports(path: Path) -> set[str]:
@@ -40,7 +59,7 @@ def test_the_program_has_no_other_way_to_the_network() -> None:
         f"{path.relative_to(ROOT)}: {name}"
         for path in _program()
         for name in _imports(path)
-        if name.startswith(OTHER_WAYS)
+        if any(name == way or name.startswith(f"{way}.") for way in OTHER_WAYS)
         and name not in OWN_SERVER.get(str(path.relative_to(ROOT)), ())
     ]
     assert found == []

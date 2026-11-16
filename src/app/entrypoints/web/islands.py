@@ -17,10 +17,12 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.http import urlencode
 from django.views.decorators.http import require_safe
 
 from app.catalog.model import MAX_INTEGER
+from app.entrypoints.web.base_path import base_of, below
 from app.entrypoints.web.openapi import SIGN_OUT_REASONS
 from app.entrypoints.web.settings import PASSWORD_MINIMUM
 from app.entrypoints.web.sign_in import (
@@ -81,7 +83,7 @@ def login(request: HttpRequest) -> HttpResponseBase:
     if not site(request).parts.accounts_exist():
         return redirect("setup")
     if request.user.is_authenticated:
-        return redirect(target)
+        return redirect(below(base_of(request), target))
     return island_page(request, "sign-in", "web.login.title", {"next": target})
 
 
@@ -117,7 +119,8 @@ def logged_out(request: HttpRequest) -> HttpResponseBase:
     """Says why the browser is signed out and opens the sign-in after a few seconds (UI-03)."""
     reason = request.GET.get("reason", "")
     target = next_page(request.GET.get("next"))
-    login_page = "/login" if target == APP else f"/login?{urlencode({'next': target})}"
+    address = reverse("login")
+    login_page = address if target == APP else f"{address}?{urlencode({'next': target})}"
     start = {
         # as the API's 401 tells it (middleware.signed_out_reason); any other as signed out
         "reason": reason if reason in SIGN_OUT_REASONS else SIGN_OUT_REASONS[0],

@@ -40,16 +40,21 @@ def checksum(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def meant_for(resources: list[str] | None, door: Door) -> bool:
+def meant_for(resources: list[str] | None, door: Door, base: str = "") -> bool:
     """Whether a token with these resource indicators (RFC 8707) works at the door.
 
     A token that names none works at both doors: a personal token and one of client credentials.
-    Only the path counts, so that one program behind several host names stays one resource.
+    Only the path counts, so that one program behind several host names stays one resource; with
+    a base path (`/aquarium`, SEC-07) the door's path below it counts too, as the program is the
+    same through the reverse proxy and directly at the container.
     """
     if not resources:
         return True
-    prefix = door.value.rstrip("/") + "/"
-    return any((urlsplit(uri).path.rstrip("/") + "/").startswith(prefix) for uri in resources)
+    door_path = door.value.rstrip("/") + "/"
+    prefixes = {door_path, f"{base.rstrip('/')}{door_path}"}
+    return any(
+        (urlsplit(uri).path.rstrip("/") + "/").startswith(tuple(prefixes)) for uri in resources
+    )
 
 
 class DjangoAccessStore:
@@ -62,7 +67,7 @@ class DjangoAccessStore:
     def __init__(self, ready: Callable[[], None]) -> None:
         self._ready = ready
 
-    def check(self, token: str, now: datetime, door: Door) -> Access | Refusal:
+    def check(self, token: str, now: datetime, door: Door, base: str = "") -> Access | Refusal:
         """The access of a bearer token that works at this door; why not, else."""
         from oauth2_provider.models import get_access_token_model
 
@@ -82,7 +87,7 @@ class DjangoAccessStore:
         access = _access(stored)
         if row.expires <= now or access.expired(now):
             return Refusal.EXPIRED
-        if not meant_for(row.resource, door):
+        if not meant_for(row.resource, door, base):
             return Refusal.RESOURCE
         return access
 
@@ -224,6 +229,23 @@ class DjangoAccessStore:
             )
             _all, by_model = unused.delete()
         return int(by_model.get(model._meta.label, 0))
+
+    def holding(self, role: str) -> int:
+        """How many accesses have an own role (`del role` refuses while any do)."""
+        self._ready()
+        with translated():
+            return int(_rows().filter(role=role).count())
+
+    def rename_role(self, role: str, name: str) -> None:
+        """Moves the accesses with a role, their tokens and their codes, to its new name."""
+        from django.db import transaction
+        from oauth2_provider.models import get_access_token_model, get_grant_model
+
+        self._ready()
+        with translated(), transaction.atomic():
+            _rows().filter(role=role).update(role=name)
+            get_access_token_model().objects.filter(scope=role).update(scope=name)
+            get_grant_model().objects.filter(scope=role).update(scope=name)
 
     def used(self, access: Access, at: datetime) -> bool:
         """Writes "last used" when it is unset or older than `USED_EVERY`; tells the first use."""

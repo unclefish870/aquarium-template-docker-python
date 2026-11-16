@@ -1,5 +1,46 @@
-// The app's frame (UI-05): the field in the bar that opens the command palette looks like Tabler's search field, with
-// the shortcut at its end; its border is a control's (WCAG 2.2, 1.4.11).
+// The app's frame (UI-05).
+@use "aquarium:tokens" as t;
+
+// The sidebar of a wide screen takes its colours from the tokens `color-sidebar-*` in each scheme (UI-11), never from
+// a colour mode of its own. A token ui.json leaves out keeps the sample design's dark sidebar, as Tabler draws it in
+// its dark mode: the dark surface, white text at 70 %, white for the active view and the name. Hovering moves the text
+// towards the active colour as far as Tabler does (70 % to 75 % white). Its focus ring has its own colour, since the
+// page's might not stand out on the sidebar (3:1, UI-14). The colour scheme (scroll bar) follows the background.
+.navbar-vertical {
+  --bs-navbar-bg: var(--color-sidebar-background, #{t.$dark-color-surface});
+  --bs-navbar-color: var(--color-sidebar-text, color-mix(in oklab, var(--bs-white) 70%, transparent));
+  --bs-navbar-active-color: var(--color-sidebar-active, var(--bs-white));
+  --bs-navbar-hover-color: color-mix(in srgb, var(--bs-navbar-color), var(--bs-navbar-active-color) 17%);
+  --bs-navbar-active-bg: var(--color-sidebar-active-background, var(--bs-navbar-bg));
+  --bs-navbar-brand-color: var(--bs-navbar-active-color);
+  --bs-navbar-brand-hover-color: var(--bs-navbar-active-color);
+  --bs-navbar-border-color: var(--color-sidebar-border, #{t.$dark-color-border});
+  --color-focus: var(--color-sidebar-focus, #{t.$dark-color-focus});
+  --bs-focus-ring-color: var(--color-focus);
+
+  color-scheme: t.$sidebar-scheme;
+
+  // The icons of the entries and the titles of groups, muted (Tabler: 70 % of the text).
+  &[class*="navbar-expand"] .navbar-nav {
+    --bs-nav-link-icon-color: var(--color-sidebar-muted, color-mix(in oklab, var(--bs-navbar-color) 70%, transparent));
+
+    .nav-section-title {
+      color: var(--bs-nav-link-icon-color);
+    }
+  }
+
+  // The view shown: BootstrapVueNext marks its link, not the item that Tabler's fill expects.
+  .nav-link.active {
+    background: var(--bs-navbar-active-bg);
+  }
+}
+
+[data-bs-theme="dark"] .navbar-vertical {
+  color-scheme: t.$dark-sidebar-scheme;
+}
+
+// The field in the bar that opens the command palette looks like Tabler's search field, with the shortcut at its end;
+// its border is a control's (WCAG 2.2, 1.4.11).
 .app-search {
   flex: 1 1 auto;
   justify-content: flex-start;

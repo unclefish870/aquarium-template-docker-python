@@ -382,7 +382,7 @@
     },
     "new_role": {
       "summary": "create an own role",
-      "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
+      "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
       "arguments": {
         "name": "the role's name: a lowercase letter, then lowercase letters, digits and -, at most 40",
         "like": "a role whose commands it starts with",
@@ -400,7 +400,7 @@
     },
     "ren_role": {
       "summary": "rename an own role",
-      "description": "Gives an own role a new name; its users keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
+      "description": "Gives an own role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
       "arguments": {
         "name": "the own role",
         "new-name": "its new name"
@@ -408,7 +408,7 @@
     },
     "del_role": {
       "summary": "delete an own role",
-      "description": "Deletes an own role that no user has; give its users another role first (edit user). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
+      "description": "Deletes an own role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
       "arguments": {
         "name": "the own role"
       }
@@ -466,7 +466,7 @@
     },
     "edit_connection": {
       "summary": "set where a service is and how a call signs in",
-      "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in forgets a secret set in the app. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+      "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
       "arguments": {
         "name": "the need's name, as dir connection lists it",
         "url": "the base address, for example https://paperless.lan/api/; without a user, password, query or fragment",
@@ -662,6 +662,8 @@
       },
       "web": {
         "allowed_hosts": "Further host names of the interface",
+        "trusted_proxies": "Trusted reverse proxies",
+        "base_path": "Path behind the reverse proxy",
         "backup_key": "Back up the key that signs the logins",
         "two_factor_admins": "Administrators sign in with a second factor"
       },
@@ -704,6 +706,8 @@
       },
       "web": {
         "allowed_hosts": "Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local; behind a reverse proxy on a port of its own with that port, for example nas.local:8443.",
+        "trusted_proxies": "IP addresses and networks of the reverse proxies in front of the program, comma-separated, for example 172.18.0.0/16 for a proxy container in the same Docker network. Only a request from these may name the client's address and HTTPS (X-Forwarded-For, X-Forwarded-Proto). Never the whole home network: any device in it could then claim another address.",
+        "base_path": "The path under which a reverse proxy serves the program on a host name it shares with others, for example /aquarium for https://nas.example.org/aquarium/. The proxy passes the path on as it came, without cutting it off. Empty: the program has the host name to itself. Directly at the container the program answers without the path as well.",
         "backup_key": "Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again.",
         "two_factor_admins": "Administrators must sign in with a second factor; one without it sets it up right after signing in."
       },
@@ -1143,7 +1147,8 @@
     "role_fixed": "{role} is a fixed role: it follows the commands' levels and never changes.",
     "role_name_invalid": "{role} is no valid role name: a lowercase letter, then lowercase letters, digits and -, at most 40.",
     "role_in_use": "{accounts} user(s) still have the role {role}; give them another one first (edit user).",
-    "role_command_unknown": "{command} is no command a role can grant: the management of users and roles stays with admin.",
+    "role_held": "{accesses} access(es) from outside still have the role {role}; revoke them first (del access).",
+    "role_command_unknown": "{command} is no command a role can grant: the management of users and roles, a restore and an import of settings stay with admin.",
     "role_own_account": "Nobody changes their own role; another administrator does it.",
     "mcp_tool_unknown": "There is no tool {tool} for this agent.",
     "mcp_host_refused": "The MCP server does not answer to this host name; an administrator adds it to web.allowed_hosts.",
@@ -1166,6 +1171,7 @@
     "outgoing_unreachable": "The service of {connection} cannot be reached ({reason}).",
     "outgoing_answer": "The service of {connection} answered with HTTP {status}.",
     "outgoing_too_large": "The service's answer is larger than {most} bytes and was broken off.",
+    "outgoing_packed": "The service answered packed ({encoding}) although the program asked for an answer as it is; it reads none it would have to unpack first.",
     "outgoing_not_json": "The service's answer is no JSON.",
     "connection_need_invalid": "The need {connection} in connections.needs is not valid ({detail}).",
     "connection_header_invalid": "The header of {connection} is not valid: --header only with --auth header, a header name such as X-Api-Key, never one a call sets itself.",
@@ -1341,6 +1347,7 @@
     "consent": {
       "title": "Connect an AI client",
       "asks": "{client} wants to work with {program} in your name, {user}, over MCP.",
+      "at": "It gets a token for MCP at {address} only.",
       "back_to": "After your answer it sends you back to:",
       "only_yours": "Allow only if you started this connection yourself and know this address.",
       "registered": "The client registered itself; its name is its own claim.",
@@ -1464,7 +1471,7 @@
     },
     "roles": {
       "title": "Roles",
-      "about": "Every user has exactly one role. The fixed roles follow the levels of the commands; an own role grants the commands you tick, of any level. Managing users and roles always stays with admin, and every user changes their own password and preferences.",
+      "about": "Every user has exactly one role. The fixed roles follow the levels of the commands; an own role grants the commands you tick, of any level. Managing users and roles, a restore and an import of settings always stay with admin, and every user changes their own password and preferences.",
       "new": "New role",
       "name": "Name",
       "name_rule": "A lowercase letter, then lowercase letters, digits and -, at most 40.",
@@ -1617,6 +1624,7 @@
       "free": "{free} free",
       "writable": "writable",
       "not_writable": "NOT writable",
+      "proxy_not_trusted": "This page came over HTTPS, but the program saw plain HTTP: its reverse proxy is not in web.trusted_proxies, or does not send X-Forwarded-For and X-Forwarded-Proto. Until then the login cookie is not marked secure, and the sign-in throttle counts every client as the proxy.",
       "same_device": "/data, which holds the backups, is on the same disk as /config; a failing disk takes the backups with it.",
       "without_https": "This page was reached without HTTPS. Accesses from outside send their token or client secret with every call, readable by anyone on the network: set up HTTPS, for example with a reverse proxy.",
       "backups_waiting": "{count} backups wait on /config for /data, which cannot be reached now; they are delivered as soon as it is back.",
@@ -2019,6 +2027,7 @@
       "state": {
         "not_set_up": "not set up",
         "secret_missing": "secret missing",
+        "secret_unreadable": "secret unreadable",
         "without_tls": "without TLS",
         "ready": "ready"
       },
@@ -2139,6 +2148,10 @@
         "focus": {
           "title": "Focus ring",
           "rule": "Every control shows the focus ring in the focus color when the keyboard reaches it; never remove it, never only change a color."
+        },
+        "frame": {
+          "title": "Frame",
+          "rule": "The sidebar, the bar and the headings take their own tokens (color-sidebar-*, color-header-background, color-heading, font-heading); change them only in ui.json, and keep their contrast pairs."
         },
         "status": {
           "title": "States",
@@ -2308,6 +2321,7 @@
         "hint": "A hint below a field.",
         "link": "a link",
         "fonts": "Text and headings: {font} · code and figures: {mono}",
+        "fonts_apart": "Text: {font} · headings: {heading} · code and figures: {mono}",
         "button": "Save",
         "quiet": "Cancel",
         "danger": "Delete",
@@ -2420,7 +2434,8 @@
         "view_second": "The second view.",
         "view_swap": "Change the view",
         "view_fades": "This browser fades.",
-        "view_at_once": "This browser changes at once (no View Transitions, or reduced motion)."
+        "view_at_once": "This browser changes at once (no View Transitions, or reduced motion).",
+        "program": "Program"
       },
       "tone": {
         "primary": "accent",
@@ -2587,6 +2602,7 @@
     "secret": {
       "docker": "secret from Docker",
       "stored": "secret set in the app",
+      "unreadable": "secret set in the app, but unreadable: set it again",
       "missing": "secret missing",
       "none": "no secret needed"
     }

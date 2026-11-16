@@ -382,7 +382,7 @@
     },
     "new_role": {
       "summary": "eine eigene Rolle anlegen",
-      "description": "Legt eine eigene Rolle an, leer oder mit dem, was die Rolle von --like erlaubt, dazu die Befehle von --allow. Eine eigene Rolle darf Befehle jeder Stufe erlauben, nie die Verwaltung von Benutzern und Rollen; jeder Benutzer ändert weiterhin sein eigenes Passwort und seine Vorlieben. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "description": "Legt eine eigene Rolle an, leer oder mit dem, was die Rolle von --like erlaubt, dazu die Befehle von --allow. Eine eigene Rolle darf Befehle jeder Stufe erlauben, nie die Verwaltung von Benutzern und Rollen, eine Wiederherstellung oder einen Import von Einstellungen; jeder Benutzer ändert weiterhin sein eigenes Passwort und seine Vorlieben. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
       "arguments": {
         "name": "der Name der Rolle: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40",
         "like": "eine Rolle, deren Befehle sie zu Beginn erlaubt",
@@ -400,7 +400,7 @@
     },
     "ren_role": {
       "summary": "eine eigene Rolle umbenennen",
-      "description": "Gibt einer eigenen Rolle einen neuen Namen; ihre Benutzer behalten sie. Die festen Rollen behalten ihren. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "description": "Gibt einer eigenen Rolle einen neuen Namen; ihre Benutzer und ihre Zugänge von außen behalten sie. Die festen Rollen behalten ihren. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
       "arguments": {
         "name": "die eigene Rolle",
         "new-name": "ihr neuer Name"
@@ -408,7 +408,7 @@
     },
     "del_role": {
       "summary": "eine eigene Rolle löschen",
-      "description": "Löscht eine eigene Rolle, die kein Benutzer hat; geben Sie ihren Benutzern zuerst eine andere Rolle (edit user). Fragt vorher nach; --dry-run zeigt, was geschähe. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
+      "description": "Löscht eine eigene Rolle, die kein Benutzer und kein Zugang von außen hat; geben Sie ihren Benutzern zuerst eine andere Rolle (edit user) und widerrufen Sie ihre Zugänge (del access). Fragt vorher nach; --dry-run zeigt, was geschähe. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort.",
       "arguments": {
         "name": "die eigene Rolle"
       }
@@ -466,7 +466,7 @@
     },
     "edit_connection": {
       "summary": "festlegen, wo ein Dienst ist und wie sich ein Aufruf anmeldet",
-      "description": "Legt die Adresse eines Dienstes fest, den das Programm aufruft, und wie sich seine Aufrufe anmelden: none, bearer (Authorization: Bearer), header (ein eigener Header wie X-Api-Key) oder basic (Benutzer:Passwort); nur die Wege, die sein Bedarf anbietet. Was nicht angegeben ist, bleibt; eine noch nicht eingerichtete Verbindung braucht --url. Jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud; Adressen im Heimnetz sind erlaubt. Eine Adresse mit http:// geht, und das Programm warnt, dass Aufrufe und ihr Geheimnis lesbar durchs Netz laufen. Ein anderer Weg der Anmeldung vergisst ein in der App gesetztes Geheimnis. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
+      "description": "Legt die Adresse eines Dienstes fest, den das Programm aufruft, und wie sich seine Aufrufe anmelden: none, bearer (Authorization: Bearer), header (ein eigener Header wie X-Api-Key) oder basic (Benutzer:Passwort); nur die Wege, die sein Bedarf anbietet. Was nicht angegeben ist, bleibt; eine noch nicht eingerichtete Verbindung braucht --url. Jeder Aufruf geht nur an den Host dieser Adresse, folgt keiner Weiterleitung auf einen anderen Host und erreicht nie den Container selbst oder die Metadaten einer Cloud; Adressen im Heimnetz sind erlaubt. Eine Adresse mit http:// geht, und das Programm warnt, dass Aufrufe und ihr Geheimnis lesbar durchs Netz laufen. Ein anderer Weg der Anmeldung oder ein anderes Schema, ein anderer Host oder Port der Adresse vergisst ein in der App gesetztes Geheimnis; ein Docker-Geheimnis geht an jede Adresse, die die Verbindung hat. In der Weboberfläche bestätigen Sie zuerst Ihr eigenes Passwort. Nur für Administratoren, nie von außen oder über MCP.",
       "arguments": {
         "name": "der Name des Bedarfs, wie dir connection ihn listet",
         "url": "die Basis-Adresse, zum Beispiel https://paperless.lan/api/; ohne Benutzer, Passwort, Query oder Fragment",
@@ -662,6 +662,8 @@
       },
       "web": {
         "allowed_hosts": "Weitere Hostnamen der Oberfläche",
+        "trusted_proxies": "Vertrauenswürdige Reverse-Proxys",
+        "base_path": "Pfad hinter dem Reverse-Proxy",
         "backup_key": "Den Schlüssel der Anmeldungen mitsichern",
         "two_factor_admins": "Administratoren melden sich mit zweitem Faktor an"
       },
@@ -704,6 +706,8 @@
       },
       "web": {
         "allowed_hosts": "Hostnamen, auf die die Oberfläche außer localhost und IP-Adressen antwortet, durch Kommas getrennt, zum Beispiel nas.local; hinter einem Reverse Proxy mit eigenem Port mit diesem Port, zum Beispiel nas.local:8443.",
+        "trusted_proxies": "IP-Adressen und Netze der Reverse-Proxys vor dem Programm, durch Kommas getrennt, zum Beispiel 172.18.0.0/16 für einen Proxy-Container im selben Docker-Netz. Nur eine Anfrage von dort darf die Adresse des Clients und HTTPS nennen (X-Forwarded-For, X-Forwarded-Proto). Nie das ganze Heimnetz: Jedes Gerät darin könnte sich dann eine andere Adresse geben.",
+        "base_path": "Der Pfad, unter dem ein Reverse-Proxy das Programm auf einem Hostnamen anbietet, den es mit anderen teilt, zum Beispiel /aquarium für https://nas.example.org/aquarium/. Der Proxy gibt den Pfad unverändert weiter, ohne ihn abzuschneiden. Leer: Das Programm hat den Hostnamen für sich. Direkt am Container antwortet das Programm auch ohne den Pfad.",
         "backup_key": "Sicherungen enthalten /config/web/secret_key, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen. Ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an.",
         "two_factor_admins": "Administratoren müssen sich mit einem zweiten Faktor anmelden; wer noch keinen hat, richtet ihn direkt nach der Anmeldung ein."
       },
@@ -1143,7 +1147,8 @@
     "role_fixed": "{role} ist eine feste Rolle: Sie folgt den Stufen der Befehle und ändert sich nie.",
     "role_name_invalid": "{role} ist kein gültiger Rollenname: ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
     "role_in_use": "{accounts} Benutzer haben noch die Rolle {role}; geben Sie ihnen zuerst eine andere (edit user).",
-    "role_command_unknown": "{command} ist kein Befehl, den eine Rolle erlauben kann: Die Verwaltung von Benutzern und Rollen bleibt bei admin.",
+    "role_held": "{accesses} Zugänge von außen haben noch die Rolle {role}; widerrufen Sie sie zuerst (del access).",
+    "role_command_unknown": "{command} ist kein Befehl, den eine Rolle erlauben kann: Die Verwaltung von Benutzern und Rollen, eine Wiederherstellung und ein Import von Einstellungen bleiben bei admin.",
     "role_own_account": "Niemand ändert seine eigene Rolle; das tut ein anderer Administrator.",
     "mcp_tool_unknown": "Für diesen Agenten gibt es kein Werkzeug {tool}.",
     "mcp_host_refused": "Der MCP-Server antwortet nicht auf diesen Hostnamen; ein Administrator trägt ihn in web.allowed_hosts ein.",
@@ -1166,6 +1171,7 @@
     "outgoing_unreachable": "Der Dienst von {connection} ist nicht erreichbar ({reason}).",
     "outgoing_answer": "Der Dienst von {connection} antwortete mit HTTP {status}.",
     "outgoing_too_large": "Die Antwort des Dienstes ist größer als {most} Bytes und wurde abgebrochen.",
+    "outgoing_packed": "Der Dienst hat gepackt geantwortet ({encoding}), obwohl das Programm eine ungepackte Antwort verlangt hat; es liest keine, die es erst entpacken müsste.",
     "outgoing_not_json": "Die Antwort des Dienstes ist kein JSON.",
     "connection_need_invalid": "Der Bedarf {connection} in connections.needs ist ungültig ({detail}).",
     "connection_header_invalid": "Der Header von {connection} ist ungültig: --header nur mit --auth header, ein Header-Name wie X-Api-Key, nie einer, den ein Aufruf selbst setzt.",
@@ -1341,6 +1347,7 @@
     "consent": {
       "title": "KI-Client verbinden",
       "asks": "{client} möchte über MCP in Ihrem Namen, {user}, mit {program} arbeiten.",
+      "at": "Es bekommt ein Token nur für MCP unter {address}.",
       "back_to": "Nach Ihrer Antwort schickt es Sie zurück zu:",
       "only_yours": "Erlauben Sie es nur, wenn Sie diese Verbindung selbst begonnen haben und diese Adresse kennen.",
       "registered": "Der Client hat sich selbst registriert; sein Name ist seine eigene Angabe.",
@@ -1464,7 +1471,7 @@
     },
     "roles": {
       "title": "Rollen",
-      "about": "Jeder Benutzer hat genau eine Rolle. Die festen Rollen folgen den Stufen der Befehle; eine eigene Rolle erlaubt die Befehle, die Sie ankreuzen, jeder Stufe. Die Verwaltung von Benutzern und Rollen bleibt immer bei admin, und jeder Benutzer ändert sein eigenes Passwort und seine Vorlieben.",
+      "about": "Jeder Benutzer hat genau eine Rolle. Die festen Rollen folgen den Stufen der Befehle; eine eigene Rolle erlaubt die Befehle, die Sie ankreuzen, jeder Stufe. Die Verwaltung von Benutzern und Rollen, eine Wiederherstellung und ein Import von Einstellungen bleiben immer bei admin, und jeder Benutzer ändert sein eigenes Passwort und seine Vorlieben.",
       "new": "Neue Rolle",
       "name": "Name",
       "name_rule": "Ein Kleinbuchstabe, dann Kleinbuchstaben, Ziffern und -, höchstens 40.",
@@ -1617,6 +1624,7 @@
       "free": "{free} frei",
       "writable": "beschreibbar",
       "not_writable": "NICHT beschreibbar",
+      "proxy_not_trusted": "Diese Seite kam über HTTPS, das Programm sah aber einfaches HTTP: Sein Reverse-Proxy steht nicht in web.trusted_proxies oder sendet kein X-Forwarded-For und X-Forwarded-Proto. Bis dahin ist das Anmelde-Cookie nicht als sicher markiert, und die Anmeldebremse zählt jeden Client als den Proxy.",
       "same_device": "/data mit den Sicherungen liegt auf demselben Datenträger wie /config; fällt er aus, sind auch die Sicherungen weg.",
       "without_https": "Diese Seite wurde ohne HTTPS aufgerufen. Zugänge von außen senden ihr Token oder Client-Geheimnis mit jedem Aufruf, lesbar für jeden im Netz: Richten Sie HTTPS ein, etwa mit einem Reverse-Proxy.",
       "backups_waiting": "{count} Sicherungen warten auf /config auf /data, das gerade nicht erreichbar ist; sie werden ausgeliefert, sobald es wieder da ist.",
@@ -2019,6 +2027,7 @@
       "state": {
         "not_set_up": "nicht eingerichtet",
         "secret_missing": "Geheimnis fehlt",
+        "secret_unreadable": "Geheimnis unlesbar",
         "without_tls": "ohne TLS",
         "ready": "bereit"
       },
@@ -2139,6 +2148,10 @@
         "focus": {
           "title": "Fokusring",
           "rule": "Jedes Bedienelement zeigt den Fokusring in der Fokusfarbe, wenn die Tastatur es erreicht; nie entfernen, nie nur eine Farbe ändern."
+        },
+        "frame": {
+          "title": "Rahmen",
+          "rule": "Seitenleiste, Kopfleiste und Überschriften haben eigene Tokens (color-sidebar-*, color-header-background, color-heading, font-heading); nur in ui.json ändern und ihre Kontrastpaare einhalten."
         },
         "status": {
           "title": "Zustände",
@@ -2308,6 +2321,7 @@
         "hint": "Ein Hinweis unter einem Feld.",
         "link": "ein Link",
         "fonts": "Text und Überschriften: {font} · Code und Zahlen: {mono}",
+        "fonts_apart": "Text: {font} · Überschriften: {heading} · Code und Zahlen: {mono}",
         "button": "Speichern",
         "quiet": "Abbrechen",
         "danger": "Löschen",
@@ -2420,7 +2434,8 @@
         "view_second": "Die zweite Ansicht.",
         "view_swap": "Ansicht wechseln",
         "view_fades": "Dieser Browser blendet über.",
-        "view_at_once": "Dieser Browser wechselt sofort (keine View Transitions oder reduzierte Bewegung)."
+        "view_at_once": "Dieser Browser wechselt sofort (keine View Transitions oder reduzierte Bewegung).",
+        "program": "Programm"
       },
       "tone": {
         "primary": "Akzent",
@@ -2587,6 +2602,7 @@
     "secret": {
       "docker": "Geheimnis aus Docker",
       "stored": "Geheimnis in der App gesetzt",
+      "unreadable": "in der App gesetztes Geheimnis, aber unlesbar: neu setzen",
       "missing": "Geheimnis fehlt",
       "none": "kein Geheimnis nötig"
     }

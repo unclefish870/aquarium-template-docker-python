@@ -75,8 +75,8 @@ never removed (BLK-01, STK-02). The building blocks are of two kinds:
 foreign database by reflection are the reference for both (ARC-08); it goes with `example` in the setup step, or with
 `external-db`.
 
-Every block brings its workbench section and its tests (STK-03). Deployment target templates and AI tool pointer files
-are entries in the same manifest; they are kept or removed by SET-05 and SET-06.
+Every block brings its workbench section and its tests (STK-03). AI tool pointer files are entries in the same
+manifest; they are kept or removed by SET-05.
 
 **Why.** Larger programs share most of their needs, but not all of them. Shipping every block ready-made and removing
 the unused ones is faster and more consistent than building each from scratch. The two kinds put each decision where

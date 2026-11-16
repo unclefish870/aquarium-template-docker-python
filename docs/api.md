@@ -164,7 +164,8 @@ Every other error is that of any call (Results and errors, below). `calls_per_mi
 per access: two scripts with one access share its limit. Wrong tokens, and wrong client secrets at `/o/token/`, count
 in the sign-in throttle of the address, like wrong passwords: each one doubles the wait for every call from that
 address, up to a minute, so a script that keeps sending a revoked token slows down itself and everything else on that
-machine. The audit log names the access next to the user.
+machine. An expired token, or one issued for the other door, does not count: it was a real one. The audit log names
+the access next to the user.
 
 ### HTTPS
 
@@ -328,13 +329,18 @@ A webhook posts the events an administrator chose to another service (UI-20, `ne
 
 It carries the headers of [Standard Webhooks](https://www.standardwebhooks.com/): `webhook-id` (the same for every
 try of one delivery, so that the receiver drops a second one), `webhook-timestamp` (seconds since 1970) and
-`webhook-signature`. The receiver checks the signature with the secret shown once when the webhook was created:
+`webhook-signature`. The receiver checks the signature with the secret shown once when the webhook was created, and
+the time: a delivery signed more than five minutes ago, or ahead of its clock, may be one recorded and sent again.
 
 ```python
-import base64, hashlib, hmac
+import base64, hashlib, hmac, time
+
+TOLERANCE = 5 * 60  # seconds a delivery may be old or ahead
 
 
 def valid(secret: str, headers: dict[str, str], body: bytes) -> bool:
+    if abs(time.time() - int(headers["webhook-timestamp"])) > TOLERANCE:
+        return False
     key = base64.b64decode(secret.removeprefix("whsec_"))
     signed = f"{headers['webhook-id']}.{headers['webhook-timestamp']}.".encode() + body
     expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()

@@ -8,7 +8,7 @@ environment (`AQUARIUM_PATHS`, read only here), so that they belong to the compo
   up to date and makes the one-time setup code, then it ends, so that `serve` itself never loads
   Django.
 - `web()`: Granian calls it once per web worker; it returns Django's WSGI application behind the
-  limit of the request body (SEC-08).
+  limit of the request body (SEC-08), below the base path of a reverse proxy (SEC-07).
 - `mcp()`: Granian's factory of MCP over the network (MCP-05).  # aquarium:block external-access
 - `python -m app.processes`: the worker process; it runs the job executor, the clock loop of the
   schedules (DAT-16), and at intervals the upkeep of the databases (DAT-14).
@@ -34,7 +34,9 @@ from app.entrypoints.application import Application, StartOptions
 from app.entrypoints.cli.output import Output
 from app.entrypoints.cli.run import report_failure
 from app.entrypoints.jobs import run_job
+from app.entrypoints.web.base_path import wsgi_under_base_path
 from app.entrypoints.web.limits import BodyLimit
+from app.entrypoints.web.proxies import wsgi_behind_proxies
 from app.entrypoints.web.serve import WebServer, read_setup_code
 from app.kernel.background import Periodic
 from app.kernel.events import Event
@@ -115,7 +117,11 @@ def web() -> WSGIApplication:
     serve.parts.call_limit.start()
     atexit.register(serve.parts.call_limit.flush)  # the counts of the API calls (UI-18)
     pieces = app.settings.transfer.chunk_mb * 1024 * 1024
-    return BodyLimit(application, app.settings.web.max_request_bytes, pieces=pieces)
+    limited = BodyLimit(application, app.settings.web.max_request_bytes, pieces=pieces)
+    # The limit and Django see the path without the base path (SEC-07).
+    under = wsgi_under_base_path(limited, site.base_path)
+    # Outside the limit, so that a refused body is logged with the client's address too.
+    return wsgi_behind_proxies(under, site.proxies)
 
 
 # aquarium:begin block external-access

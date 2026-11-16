@@ -35,13 +35,14 @@ class DjangoConnectionStore:
     def connections(self) -> tuple[Connection, ...]:
         """Every connection with values, by name."""
         self._ready()
-        return tuple(_connection(row) for row in _model("Connection").objects.order_by("name"))
+        rows = _model("Connection").objects.order_by("name")
+        return tuple(_connection(row, self._opens(row)) for row in rows)
 
     def get(self, name: str) -> Connection | None:
         """A connection by name; `None` while it is not set up."""
         self._ready()
         row = _model("Connection").objects.filter(name=name).first()
-        return None if row is None else _connection(row)
+        return None if row is None else _connection(row, self._opens(row))
 
     def save(self, connection: Connection, *, keep_secret: bool) -> None:
         """Stores the values; without `keep_secret` a secret set in the app goes."""
@@ -62,6 +63,13 @@ class DjangoConnectionStore:
         self._ready()
         sealed = self._sealer.seal(secret, f"connection:{name}")
         _model("Connection").objects.filter(name=name).update(sealed_secret=sealed)
+
+    def _opens(self, row: Any) -> bool:  # Any (QUA-02): a row of the model
+        """Whether the row's secret decrypts: a restore without the backup's key breaks it."""
+        sealed = row.sealed_secret
+        return (
+            sealed is None or self._sealer.open(bytes(sealed), f"connection:{row.name}") is not None
+        )
 
     def secret(self, name: str) -> str | None:
         """The secret set in the app; `None` without one or when it cannot be decrypted."""
@@ -199,7 +207,7 @@ class DjangoWebhookStore:
         return int(deleted)
 
 
-def _connection(row: Any) -> Connection:  # Any (QUA-02): a row of the model
+def _connection(row: Any, readable: bool) -> Connection:
     return Connection(
         row.name,
         row.base_url,
@@ -208,6 +216,7 @@ def _connection(row: Any) -> Connection:  # Any (QUA-02): a row of the model
         stored_secret=row.sealed_secret is not None,
         timeout_seconds=row.timeout_seconds,
         changed=row.changed,
+        secret_readable=readable,
     )
 
 

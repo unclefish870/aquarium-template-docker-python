@@ -2,6 +2,7 @@
 // the interface (UI-15). Both are server state in Pinia Colada (UI-08); the views reach the texts through
 // `useTexts()`, which App.vue provides once they are there.
 import { defineQueryOptions } from "@pinia/colada";
+import { address, inProgram, PAGES } from "../api/base";
 import { keys, session, texts } from "../api/generated";
 
 // The texts' key and `useTexts()` live with the texts, so that the components and the islands need no app.
@@ -19,6 +20,10 @@ export function signedOutAddress(
   at: Pick<Location, "pathname" | "search" | "hash">,
   reason: string,
 ): string {
-  const query = new URLSearchParams({ reason, next: `${at.pathname}${at.search}${at.hash}` });
-  return `/logged-out?${query}`;
+  // `next` is an address in the program, without the base path; the sign-in adds it again.
+  const query = new URLSearchParams({
+    reason,
+    next: `${inProgram(at.pathname)}${at.search}${at.hash}`,
+  });
+  return `${address(PAGES.loggedOut)}?${query}`;
 }

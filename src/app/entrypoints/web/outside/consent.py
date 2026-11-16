@@ -15,21 +15,23 @@ program's `/mcp` (RFC 8707). "Deny" sends the client `access_denied`.
 
 from http import HTTPStatus
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django import forms
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from oauth2_provider.forms import AllowForm
 from oauth2_provider.settings import oauth2_settings
 from oauth2_provider.views import AuthorizationView
 
 from app.entrypoints.web.accounts import CONFIRMATION_SECONDS, confirmed, requester
+from app.entrypoints.web.base_path import base_of, below
 from app.entrypoints.web.islands import island_page
 from app.entrypoints.web.middleware import error_page
 from app.entrypoints.web.protection import CONTENT_SECURITY_POLICY
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError
-from app.modules.accounts.accesses import DEFAULT_DAYS, MAX_DAYS, Door
+from app.modules.accounts.accesses import DEFAULT_DAYS, MAX_DAYS, ClientConsent, Door
 
 # The one method of PKCE a client may use (RFC 9700).
 S256 = "S256"
@@ -80,7 +82,7 @@ class Consent(AuthorizationView):  # type: ignore[misc]  # the toolkit has no ty
             status = response_kwargs.get("status", HTTPStatus.BAD_REQUEST)
             return error_page(request, status, t.text("web.consent.invalid", reason=reason))
         resources = str(context.get("resource") or "").split()
-        if not all(_for_mcp(resource) for resource in resources):
+        if not all(_for_mcp(request, resource) for resource in resources):
             back = _back_to_client(request, context, "invalid_target", "It signs in for /mcp only.")
             refused: HttpResponse = self.redirect(back, application)
             return refused
@@ -109,26 +111,50 @@ class Consent(AuthorizationView):  # type: ignore[misc]  # the toolkit has no ty
         if not confirmed(request):  # the island confirms first; a page left open too long
             return error_page(request, HTTPStatus.FORBIDDEN, t.text("web.consent.confirm_first"))
         resources = str(data.get("resource") or "").split()
-        if not all(_for_mcp(resource) for resource in resources):
+        if not all(_for_mcp(request, resource) for resource in resources):
             return error_page(request, HTTPStatus.BAD_REQUEST, t.text("web.error.400"))
         # A client that names no resource gets a token for `/mcp` all the same (RFC 8707).
-        data["resource"] = " ".join(resources) or request.build_absolute_uri(Door.MCP.value)
+        mcp = below(base_of(request), Door.MCP.value)
+        data["resource"] = " ".join(resources) or request.build_absolute_uri(mcp)
         connect = web.parts.connect
         if connect is None:
             return error_page(request, HTTPStatus.NOT_FOUND)
         try:
-            connect.allow(
-                str(data["client_id"]),
-                role=str(data["scope"]),
-                days=None if data.get("never") else data.get("days") or DEFAULT_DAYS,
-                never=bool(data.get("never")),
-                requester=requester(request),
-            )
+            return self._connected(form, connect)
         except AppError as refused:
             text = t.text(f"error.{refused.message_key}", **refused.params)
             return error_page(request, HTTPStatus.BAD_REQUEST, text)
-        allowed: HttpResponse = super().form_valid(form)
+
+    def _connected(self, form: ConsentForm, connect: ClientConsent) -> HttpResponse:
+        """Connects the client and lets the toolkit answer with a code, or neither.
+
+        The toolkit checks the request once more while it answers; when it refuses, the
+        connection made for it, and the one it replaced, go back to what they were.
+        """
+        data = form.cleaned_data
+        try:
+            with transaction.atomic():
+                connect.allow(
+                    str(data["client_id"]),
+                    role=str(data["scope"]),
+                    days=None if data.get("never") else data.get("days") or DEFAULT_DAYS,
+                    never=bool(data.get("never")),
+                    requester=requester(self.request),
+                )
+                allowed: HttpResponse = super().form_valid(form)
+                if "code" not in parse_qs(urlsplit(allowed.get("Location", "")).query):
+                    raise _Undone(allowed)
+        except _Undone as undone:
+            return undone.answer
         return allowed
+
+
+class _Undone(Exception):  # noqa: N818 - no error: it carries the toolkit's answer out
+    """Rolls the connection back when the toolkit gives no code."""
+
+    def __init__(self, answer: HttpResponse) -> None:
+        super().__init__()
+        self.answer = answer
 
 
 def _start(request: HttpRequest, context: dict[str, Any]) -> dict[str, object]:
@@ -145,6 +171,7 @@ def _start(request: HttpRequest, context: dict[str, Any]) -> dict[str, object]:
     return {
         "client": application.name or application.client_id,
         "host": redirect.netloc,
+        "resource": _resource_host(request, context),
         "origin": application.client_id if cimd else None,
         "user": user,
         "roles": [{"name": role.name, "admin_level": role.admin_level} for role in roles],
@@ -157,9 +184,36 @@ def _start(request: HttpRequest, context: dict[str, Any]) -> dict[str, object]:
     }
 
 
-def _for_mcp(resource: str) -> bool:
-    """Whether a resource indicator names this program's `/mcp`: the one resource it signs for."""
-    return urlsplit(resource).path.rstrip("/") == Door.MCP.value
+def _for_mcp(request: HttpRequest, resource: str) -> bool:
+    """Whether a resource indicator names this program's `/mcp`: the one resource it signs for.
+
+    Below a reverse proxy's base path (SEC-07) that is `/aquarium/mcp` alone: `/mcp` on a host
+    name shared with other programs may be another's. Directly at the container it is `/mcp`.
+    The host is the one the browser came by or a name of `web.allowed_hosts`, on any port (MCP
+    has its own): a token for another server's `/mcp` would work here too (RFC 8707).
+    """
+    parts = urlsplit(resource)
+    return (
+        parts.scheme in {"https", "http"}
+        and parts.path.rstrip("/") == below(base_of(request), Door.MCP.value)
+        and _ours(request, parts.hostname or "")
+    )
+
+
+def _ours(request: HttpRequest, host: str) -> bool:
+    """Whether a host name is this program's: the request's own, or one of `web.allowed_hosts`.
+
+    Unlike the host check of a request, any IP address is not enough: only the one in use.
+    """
+    name = host.lower().rstrip(".")
+    own = (urlsplit(f"//{request.get_host()}").hostname or "").rstrip(".")
+    return bool(name) and (name == own or name in site(request).allowed_hosts)
+
+
+def _resource_host(request: HttpRequest, context: dict[str, Any]) -> str:
+    """The host the client gets a token for: that of its resource, else the request's own."""
+    resources = str(context.get("resource") or "").split()
+    return urlsplit(resources[0]).netloc if resources else request.get_host()
 
 
 def _back_to_client(
@@ -169,7 +223,8 @@ def _back_to_client(
     answer = {"error": error, "error_description": description}
     if context.get("state"):
         answer["state"] = str(context["state"])
-    answer["iss"] = oauth2_settings.oauth2_metadata_issuer(request)  # RFC 9207
+    # RFC 9207: the issuer of the metadata, as the toolkit names it on the way back with a code
+    answer["iss"] = oauth2_settings.oauth2_authorization_server_issuer(request)
     address = str(context["redirect_uri"])
     return f"{address}{'&' if '?' in address else '?'}{urlencode(answer)}"
 

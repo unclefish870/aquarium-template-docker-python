@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from mcp import types
+from mcp import ClientSession, types
 
 from app.entrypoints.mcp.http import METADATA_PATH
 from app.kernel.events import Event
@@ -25,6 +25,7 @@ from mcp_client import (
     OUTSIDE,
     access_token,
     call_tool,
+    mcp_session,
     raw,
     texts,
     tool_names,
@@ -54,6 +55,28 @@ def test_the_metadata_of_mcp_is_the_same_on_both_ports(web: WebFactory) -> None:
     assert "admin" not in here.json()["scopes_supported"]
 
 
+def test_below_a_base_path_mcp_answers_there_and_directly(web: WebFactory) -> None:
+    """SEC-07: `/aquarium/mcp` through the reverse proxy, `/mcp` at the container."""
+    browser = web(accounts=("anna", "ben"), base_path="/aquarium")
+    answer = raw(browser, "POST", "/aquarium/mcp", {"Content-Type": "application/json"})
+    assert answer.status_code == 401
+    metadata = f"{BASE}/.well-known/oauth-protected-resource/aquarium/mcp"  # RFC 9728
+    assert answer.headers["WWW-Authenticate"] == f'Bearer resource_metadata="{metadata}"'
+    document = raw(browser, "GET", f"/aquarium{METADATA_PATH}").json()
+    assert document["resource"] == f"{BASE}/aquarium/mcp"
+    assert document["authorization_servers"] == [f"{BASE}/aquarium"]
+    assert raw(browser, "GET", METADATA_PATH).json()["resource"] == f"{BASE}/mcp"
+    token = access_token(browser)
+    assert "dir_job" in mcp_session(browser, token, _listed, path="/aquarium/mcp")
+    assert "dir_job" in mcp_session(browser, token, _listed)
+    assert raw(browser, "POST", "/aquariumx/mcp").status_code == 404
+    assert raw(browser, "POST", "/other/mcp").status_code == 404
+
+
+async def _listed(session: ClientSession) -> set[str]:
+    return {tool.name for tool in (await session.list_tools()).tools}
+
+
 @pytest.mark.parametrize(
     ("headers", "status"),
     [
@@ -69,6 +92,36 @@ def test_the_door_refuses_foreign_hosts_and_origins(
     answer = raw(browser, "POST", "/mcp", {"Authorization": f"Bearer {token}", **headers})
     assert answer.status_code == status
     assert set(answer.json()) == {"schema_version", "error"}
+
+
+# A client behind the proxy, which is the test client's address.
+CLIENT = "198.51.100.9"
+_FORWARDED = {"X-Forwarded-For": CLIENT, "X-Forwarded-Proto": "https"}
+
+
+def test_a_trusted_proxy_names_the_client_and_https(
+    web: WebFactory, events: pytest.LogCaptureFixture
+) -> None:
+    """SEC-07: the metadata and the sign-in throttle see the client, not the proxy."""
+    browser = web({"WEB_TRUSTED_PROXIES": "192.0.2.0/24"}, accounts=("anna", "ben"))
+    metadata = raw(browser, "GET", METADATA_PATH, _FORWARDED)
+    assert metadata.json()["resource"] == "https://localhost/mcp"
+    assert metadata.json()["authorization_servers"] == ["https://localhost"]
+    wrong = raw(browser, "POST", "/mcp", {"Authorization": "Bearer wrong", **_FORWARDED})
+    assert wrong.status_code == 401
+    assert 'resource_metadata="https://localhost/' in wrong.headers["WWW-Authenticate"]
+    assert logged(events, Event.ACCESS_REFUSED)["client"] == CLIENT
+
+
+def test_another_machine_names_neither_a_client_nor_https(
+    web: WebFactory, events: pytest.LogCaptureFixture
+) -> None:
+    browser = web({"WEB_TRUSTED_PROXIES": "10.0.0.0/8"}, accounts=("anna", "ben"))
+    metadata = raw(browser, "GET", METADATA_PATH, _FORWARDED)
+    assert metadata.json()["resource"] == f"{BASE}/mcp"
+    assert logged(events, Event.PROXY_NOT_TRUSTED) == {"client": OUTSIDE}
+    raw(browser, "POST", "/mcp", {"Authorization": "Bearer wrong", **_FORWARDED})
+    assert logged(events, Event.ACCESS_REFUSED)["client"] == OUTSIDE
 
 
 def test_the_door_answers_only_at_mcp(web: WebFactory) -> None:

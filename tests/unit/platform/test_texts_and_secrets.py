@@ -95,9 +95,29 @@ def test_the_plain_variable_is_a_logged_fallback(
     )
 
 
+def test_a_variable_the_caller_allows_is_read_without_a_warning(
+    tmp_path: Path, registry: SecretRegistry, events: pytest.LogCaptureFixture
+) -> None:
+    reader = SecretsReader(tmp_path, {"API_TOKEN": "plain"}, registry)
+    assert reader.read("api_token", variable_allowed=True) == "plain"
+    assert registry.values() == {"plain"}
+    assert Event.SECRET_FROM_ENVIRONMENT not in [record.msg for record in events.records]
+
+
 def test_a_missing_secret_is_none(tmp_path: Path, registry: SecretRegistry) -> None:
     assert SecretsReader(tmp_path, {}, registry).read("api_token") is None
     assert registry.values() == frozenset()
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_an_empty_variable_is_no_secret(
+    tmp_path: Path, registry: SecretRegistry, events: pytest.LogCaptureFixture, allowed: bool
+) -> None:
+    """A field left empty in a NAS's form: never an empty password, and nothing to warn about."""
+    reader = SecretsReader(tmp_path, {"API_TOKEN": ""}, registry)
+    assert reader.read("api_token", variable_allowed=allowed) is None
+    assert registry.values() == frozenset()
+    assert Event.SECRET_FROM_ENVIRONMENT not in [record.msg for record in events.records]
 
 
 def test_a_named_file_that_is_missing_is_an_error(tmp_path: Path, registry: SecretRegistry) -> None:

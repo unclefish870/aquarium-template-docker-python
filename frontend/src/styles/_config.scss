@@ -33,6 +33,8 @@
   // Type
   $font-family-sans-serif: t.$font,
   $font-family-monospace: t.$font-mono,
+  // Headings in their own font, without one in the text's (`font-heading` may be left out, tokens.ts).
+  $headings-font-family: var(--font-heading, var(--font)),
   $font-size-base: t.$font-size,
   $line-height-base: t.$line-height
 );

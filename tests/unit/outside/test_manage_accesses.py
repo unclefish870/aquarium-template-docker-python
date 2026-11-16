@@ -52,8 +52,8 @@ class Accesses:
         self.revoked: list[str] = []
         self.clients: dict[tuple[str, str], Access] = {}
 
-    def check(self, token: str, now: datetime, door: Door) -> Access | Refusal:
-        raise NotImplementedError(token, now, door)  # the door's, not managing's
+    def check(self, token: str, now: datetime, door: Door, base: str = "") -> Access | Refusal:
+        raise NotImplementedError(token, now, door, base)  # the door's, not managing's
 
     def by_client(self, client_id: str) -> Access | None:
         raise NotImplementedError(client_id)

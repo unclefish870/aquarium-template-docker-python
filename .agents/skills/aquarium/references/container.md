@@ -49,7 +49,7 @@ discovering it through a failed build.
 
 **Rejected alternatives.** "Native development on Windows or macOS": every host would differ from the build and the
 target. "Recommend one macOS solution": licenses, costs and working styles differ, and which fits depends on the
-user's situation. "Support Podman as an equal target": possible later as a project decision; the templates and tests
+user's situation. "Support Podman as an equal target": possible later as a project decision; the rules and tests
 are written for Docker.
 
 **Applies when.** Always; the macOS part when the host is a Mac.
@@ -233,7 +233,7 @@ can test it. One base that runs everywhere stays single (STK-01), and naming the
 another way before the plan is made.
 
 **Rejected alternatives.** "GPU for a single tool, with a fallback to the CPU": an untested path per vendor in every
-program that tries it. "Prepare the GPU without its packages (detection, a setting, deployment templates)": code and
+program that tries it. "Prepare the GPU without its packages (detection, a setting, deployment files)": code and
 settings for something the program cannot do. "Say nothing and build on the CPU": the user learns it when the program
 is slow.
 
@@ -287,29 +287,85 @@ control the host as root.
 
 ---
 
-## CTR-12 Deployment targets and their templates
+## CTR-12 Deployment targets: files written by fixed rules
 
-**Rule.** `deploy/` contains a template for every deployment target (`deployment_targets`); the setup step keeps only
-the chosen ones (SET-06):
+**Rule.** The template brings no file for any deployment target. For each target the user runs
+(`deployment_targets`, PLN-02) the agent writes one file into `deploy/<target>/` in the setup step (SET-06). Every
+file runs the program as `compose.yaml` does and meets the same list:
 
-| Target | Template |
+| Item | Content |
 | --- | --- |
-| Unraid | XML template with `<Container version="2">`, at least `Name` and `Repository`, plus `Category`, `Icon`, `Overview`, `Project`, `Support`, `TemplateURL` and the `WebUI` link for web containers |
-| TrueNAS SCALE | Compose YAML for "Install via YAML" |
-| Synology | Compose project for Container Manager |
-| Portainer | Compose stack |
-| CasaOS | Compose file with CasaOS metadata |
-| Plain Docker | Compose variants in `deploy/compose/` (web service, CLI per job) |
+| Image | `ghcr.io/<owner>/<program>` with a fixed tag `X.Y.Z` or `X` (REL-09), never `latest` |
+| Command | none: the image starts `serve` (CTR-10). Never a scheduler of the host (cron, Unraid's User Scripts, the NAS's task scheduler): schedules are data of the program |
+| Ports | container port `8080` to a free port of the host; with the block `external-access` also `8081` (MCP) |
+| `/config` | a local path of the system (table below), never a network share or a FUSE file system (CTR-13) |
+| `/data` | required; may be a share, best on another disk than `/config`, so that the backups survive it |
+| External paths | every entry of `external_paths`, a `read_only` one with `:ro` (`Mode` `ro` on Unraid) |
+| Secrets | every secret as a read-only file at `/run/secrets/<name>` (SEC-05), never as a variable; only the password of the external database as the user chose (`db_password_way`) |
+| User | the user ID and group ID that own the folders on the system (table below) |
+| Variables | `TZ`, and only names listed in `config/build/environment.toml` |
+| Hardening | as `compose.yaml`: read-only root file system, `tmpfs` `/tmp` of 128 MiB, all capabilities dropped, `no-new-privileges`, 60 seconds to stop |
+| Health check | the image's `HEALTHCHECK`, never switched off |
+| Web UI link | wherever the system knows one |
+| Restart | `unless-stopped` or the system's equivalent |
+| Memory limit | only when the user wants one (below) |
 
-Every template sets the volumes, `TZ`, the user ID, the secrets as files (SEC-05) and, for web containers, the health
-check and the web UI link. The template CI validates the templates.
+Per system:
 
-**Why.** Users install through their NAS's own mechanism. A tested template for each makes the first start work.
+| System | File | Installed through | Specifics |
+| --- | --- | --- | --- |
+| Unraid | `deploy/unraid/<program>.xml`, `<Container version="2">` | Docker → Add Container, with `TemplateURL` pointing to the raw file in the repository | `Name`, `Repository`, `Network` `bridge`, `WebUI` `http://[IP]:[PORT:8080]/`, `Icon`, `Overview`, `Category`, `Support`, `Project`; one `Config` per port, path and variable; `/config` defaults to `/mnt/cache/appdata/<program>` (the pool path, never `/mnt/user`), `/data` to a share; secrets as `Path` with `Mode` `ro`; `ExtraParams` with `--user 99:100`, the hardening, `--stop-timeout 60` and `--sysctl net.ipv4.tcp_migrate_req=1` |
+| TrueNAS SCALE | `deploy/truenas/compose.yaml` | Apps → Discover Apps → Custom App → Install via YAML | host paths below a dataset, `/mnt/<pool>/…`; user `568:568` (`apps`), which must own the datasets |
+| Synology | `deploy/synology/compose.yaml` | Container Manager → Project → Create | host paths below `/volume1/docker/<program>/` and a shared folder; user: the IDs of a DSM user (`id <user>`); Container Manager creates no folder, so the documentation lists every folder to create first |
+| Portainer | `deploy/portainer/compose.yaml` | Stacks → Add stack | variables in the stack's environment, no `.env` |
+| CasaOS | `deploy/casaos/compose.yaml` with a top-level `x-casaos` | App Store → Custom Install → Import | `x-casaos` with `main` (the program's service), `index` `/`, `port_map` (the web port), `architectures`, title and icon; host paths below `/DATA/AppData/<program>/` |
+| Docker/Compose | `deploy/compose/compose.yaml` | `docker compose up -d` | `compose.yaml` with `image:` instead of `build:`; host paths and port from `.env` as there |
+| Another system | as its current documentation says | – | the same list; the agent reads the system's documentation before writing the file |
 
-**Rejected alternatives.** "A generic `docker run` line in the README": every NAS user then translates it into their
-system by hand, with mistakes.
+**External database** (block `external-db`, DAT-13). The program's file gets `DB_HOST`, `DB_PORT`, `DB_NAME` and
+`DB_USER` as variables, and the password as the user chose (`db_password_way`, SEC-05): the file at
+`/run/secrets/db_password`, or the variable `DB_PASSWORD` whose value the user enters on the system (on Unraid a
+`Config` with `Mask="true"`, in Portainer a stack variable; with plain Compose in `.env`, SEC-05). Unless the user
+already runs a server, the PostgreSQL server comes with it, from the official image by digest as in
+`compose.database.yaml` (`config/build/targets.toml`): on the Compose systems as a second service in the same file, as
+there; on Unraid as a second XML, `deploy/unraid/<program>-db.xml`, with its data in `/mnt/cache/appdata/<program>-db`
+(local, like `/config`), no published port, both containers in a Docker network of their own (`Network` a custom
+network, created once) and `DB_HOST` the server's container name, and its password by the same way
+(`POSTGRES_PASSWORD_FILE` or `POSTGRES_PASSWORD`). The start test runs both containers together.
 
-**Applies when.** Always.
+Formats and menus of these systems change: the agent checks the values above against the vendor's current
+documentation when it writes a file, and follows it where it differs.
+
+**Memory limit.** The agent asks whether the user wants a memory limit for the container (a preference, PRI-09) and
+explains both sides: with a limit, the emergency mode (CTR-16) steps down at 85 % of the container's own share, and if
+memory still runs out the kernel ends a process of this container, which `serve` restarts, while the other containers
+of the host notice nothing; without a limit, the emergency mode measures against the free memory of the whole
+machine and steps down late, and the kernel may end the largest process of the host, which can be another container
+or a service of the system; a limit that is too low keeps the program in the emergency mode or ends large jobs. Only
+on a yes does a limit go into the files (`mem_limit` in Compose, `--memory` in Unraid's `ExtraParams`), with the value
+the agent measured (the peak of `docker stats` in the start test below and in the load test, plus 50 %) and the user
+confirmed. `docs/installation.md` explains the limit and where to set it in either case.
+
+**Testing.** For every new or changed file the agent runs three steps and fixes the file until they pass:
+
+1. **Syntax:** a Compose file with `docker compose -f <file> config --quiet`; the Unraid XML read with `defusedxml`
+   (FMT-12), with every element of the table above present.
+2. **Start with the same parameters:** build the image locally and tag it with the file's image name; replace only the
+   host paths with empty folders owned by the file's user ID; start a Compose file as it is, and the Unraid XML as the
+   `docker run` that Unraid builds from it (each `Config` → `-p`, `-v` or `-e`, then `ExtraParams`).
+3. **Result:** the container becomes `healthy`, `/health` answers `200` on the host port, the files in `/config`
+   belong to the file's user ID, and `docker stop` ends it without a kill; then everything is removed.
+
+**Why.** There are more systems than a template can keep current, but the principle is the same on all of them: one
+image, two volumes, secrets as files, a port, a health check. A fixed list and a fixed test make each file right, also
+for a system that is not in the table.
+
+**Rejected alternatives.** "A finished template for every system in the template": they age quietly, cannot all be
+tested, and most of them are deleted in every project. "A generic `docker run` line in the README": every NAS user
+then translates it into their system by hand, with mistakes. "Always a memory limit": a value the user did not choose
+can stop the program's large jobs on a machine with memory to spare.
+
+**Applies when.** The setup step (SET-06); every change of the run settings; a new deployment target.
 
 ---
 
@@ -338,7 +394,7 @@ sets (`user:` in Compose, `--user 99:100` on Unraid, the NAS's user settings), w
 ownership; nothing in the image needs write access for a particular user. The image's default user is `10001:0`; the
 volumes keep new files in their group (setgid bit), and the program creates files and folders writable for their group
 (umask `007`). If `/config` is not writable, the program stops with a message that names `--user` and the owner of the
-folder. The templates document which user ID needs write access to the volumes, and `docs/operations.md` shows the
+folder. The deployment files (CTR-12) set the user ID that owns the volumes' folders, and `docs/operations.md` shows the
 standard split: `/config` local (on Unraid in the cache pool under `appdata`), `/data` on the NAS.
 
 **Why.** SQLite with WAL needs working `fcntl` locks and shared memory, which network file systems do not provide
@@ -376,7 +432,7 @@ target.
 worker process (clock loop and job runner, DAT-10). It:
 
 - passes SIGTERM and SIGINT on to both; the worker process stops taking jobs and gives running jobs
-  `jobs.shutdown_grace` (45 s, below the `stop_grace_period` of the Compose templates) before they are stopped and
+  `jobs.shutdown_grace` (45 s, below the `stop_grace_period` of the Compose files) before they are stopped and
   marked interrupted,
 - collects orphaned processes (it is PID 1; no `tini`),
 - restarts a crashed child with a pause and an upper limit, so it never restarts in a loop, and reports it in the log,

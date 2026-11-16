@@ -8,15 +8,18 @@ import { cssProperties, sassOptions } from "../../build/styles.ts";
 export const FRONTEND = resolve(import.meta.dirname, "../..");
 export const UI_JSON = resolve(FRONTEND, "../config/frontend/ui.json");
 
-export function build(entry = "src/styles/site.scss"): { css: string; warnings: string[] } {
+export function build(
+  entry = "src/styles/site.scss",
+  uiJson = UI_JSON,
+): { css: string; warnings: string[] } {
   const warnings: string[] = [];
   const result = compile(resolve(FRONTEND, entry), {
-    ...sassOptions(UI_JSON, FRONTEND),
+    ...sassOptions(uiJson, FRONTEND),
     logger: { warn: (message) => warnings.push(message) },
   });
-  return { css: step(result.css), warnings };
+  return { css: step(result.css, uiJson), warnings };
 }
 
-export function step(css: string): string {
-  return postcss([cssProperties(UI_JSON)]).process(css, { from: undefined }).css;
+export function step(css: string, uiJson = UI_JSON): string {
+  return postcss([cssProperties(uiJson)]).process(css, { from: undefined }).css;
 }

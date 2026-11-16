@@ -1,11 +1,13 @@
 """Use case `status`: the overview of the program's state (CLI-04)."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from app.kernel.errors import AppError
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
+from app.kernel.requester import TERMINAL, Requester
 from app.kernel.settings import Settings
 from app.modules.system.application.ports.activity import ActivityStore, JobHistory
 from app.modules.system.application.ports.probes import ConnectionProbe, ServerProbe, VolumeProbe
@@ -63,9 +65,16 @@ class ShowStatus:
         self._connections = connections
         self._directory = directory
 
-    def __call__(self) -> StatusReport:
-        """Returns the current state."""
+    def __call__(self, *, requester: Requester = TERMINAL) -> StatusReport:
+        """Returns the current state.
+
+        Where the connections go, hosts and ports of the network, an administrator sees alone:
+        every role reads the status, from outside too.
+        """
         settings = self._settings()
+        connections = tuple(probe.status() for probe in self._connections)
+        if not requester.admin:
+            connections = tuple(replace(c, target=None) for c in connections)
         directory = self._recorded()
         return StatusReport(
             program=self._program.name,
@@ -84,7 +93,7 @@ class ShowStatus:
             last_day=self._last_day(),
             backup_key=self._key(),
             waiting_backups=self._waiting_backups(),
-            connections=tuple(probe.status() for probe in self._connections),
+            connections=connections,
             system=None if directory is None else directory.system,
             tools=() if directory is None else directory.tools,
         )

@@ -238,6 +238,50 @@ def test_a_connection_that_signs_in_needs_its_secret() -> None:
         Outgoing(Target("p", "https://docs.lan/", "header", "k"))
 
 
+def test_an_answer_is_asked_for_as_it_is_and_a_packed_one_is_refused() -> None:
+    """The size limit counts what arrives, never what a gzip or Brotli bomb grows to."""
+    caller, seen = _caller(
+        lambda _r: httpx2.Response(200, headers={"content-encoding": "gzip"}, content=b"x")
+    )
+    with pytest.raises(OutgoingRefusedError) as packed:
+        caller.call("GET", "states")
+    assert (packed.value.message_key, packed.value.params) == (
+        "outgoing_packed",
+        {"encoding": "gzip"},
+    )
+    assert seen[0].headers["accept-encoding"] == "identity"
+
+
+def test_the_whole_answer_ends_after_the_time_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A service that sends its answer a byte at a time does not keep the call forever."""
+    clock = [0.0]
+    monkeypatch.setattr("app.platform.outgoing.time.monotonic", lambda: clock[0])
+
+    def slow() -> Iterator[bytes]:
+        for _ in range(100):
+            clock[0] += 1.0  # each byte within the limit of one read, all of them not
+            yield b"x"
+
+    target = Target("ha", "http://ha.lan:8123/api/", connect_seconds=5, read_seconds=30)
+    caller, _seen = _caller(lambda _r: httpx2.Response(200, content=slow()), target, attempts=1)
+    with pytest.raises(OutgoingError) as late:
+        caller.call("GET", "states")
+    assert late.value.params["reason"] == "ReadTimeout"
+    assert clock[0] <= 40
+
+
+def test_the_log_never_names_the_path_of_the_base_address(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    """A webhook's address often holds its secret in the path (Slack, Discord)."""
+    hook = Target("chat", "https://hooks.example/services/T1/B2/s3cr3t")
+    caller, _seen = _caller(lambda _r: httpx2.Response(500), hook, attempts=1)
+    with pytest.raises(OutgoingError):
+        caller.call("POST", content=b"{}")
+    (record,) = [r for r in events.records if r.msg == Event.OUTGOING_FAILED]
+    assert "s3cr3t" not in repr(context_fields(record))
+
+
 def test_the_log_names_the_call_but_never_the_query_or_the_secret(
     events: pytest.LogCaptureFixture,
 ) -> None:
@@ -245,7 +289,7 @@ def test_the_log_names_the_call_but_never_the_query_or_the_secret(
     caller.call("GET", "states", params={"token": "in-the-query"})
     (record,) = [r for r in events.records if r.msg == Event.OUTGOING_CALL]
     fields = context_fields(record)
-    assert fields["path"] == "/api/states"
+    assert fields["path"] == "states"  # below the base address
     assert fields["status"] == 200
     assert record.levelno == logging.INFO
     text = repr(fields)

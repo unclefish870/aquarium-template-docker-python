@@ -76,6 +76,17 @@ def test_the_secret_is_kept_encrypted_and_never_shown(cli: Cli, paths: AppPaths)
     assert TOKEN not in json.dumps(audited)
 
 
+def test_a_secret_the_program_cannot_decrypt_is_shown_as_such(cli: Cli, paths: AppPaths) -> None:
+    """After a restore without the backup's key: set, but unreadable, and not ready."""
+    _set_up(cli)
+    with contextlib.closing(sqlite3.connect(paths.core_db)) as db, db:
+        db.execute("UPDATE connection SET sealed_secret = randomblob(60)")
+    listed = cli("dir", "connection").stdout
+    assert "secret set in the app, but unreadable: set it again" in listed
+    (connection,) = json.loads(cli("dir", "connection", "--json").stdout)["connections"]
+    assert connection["secret"] == "unreadable"
+
+
 def test_the_docker_secret_wins(cli: Cli, paths: AppPaths) -> None:
     _set_up(cli)
     (paths.secrets / "connection_home_assistant").write_text("from-docker\n", encoding="utf-8")

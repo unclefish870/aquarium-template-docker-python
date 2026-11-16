@@ -4,6 +4,7 @@
 // dialog of AccessSecret.vue closes only after that box; the workbench draws the same inside a card.
 import { BAlert, BFormCheckbox } from "bootstrap-vue-next";
 import { computed } from "vue";
+import { address } from "../api/base";
 import type { AccessReport } from "../api/generated";
 import { useTexts } from "../texts";
 import { TOKEN_PATH } from "./accesses";
@@ -13,7 +14,7 @@ const props = defineProps<{ report: AccessReport }>();
 const saved = defineModel<boolean>("saved", { required: true });
 
 const { t } = useTexts();
-const tokenAddress = computed(() => new URL(TOKEN_PATH, window.location.origin).href);
+const tokenAddress = computed(() => new URL(address(TOKEN_PATH), window.location.origin).href);
 const values = computed(() => {
   const { token, client_id: clientId, secret } = props.report;
   return [

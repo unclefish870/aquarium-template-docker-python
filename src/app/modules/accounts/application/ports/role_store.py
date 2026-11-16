@@ -53,3 +53,28 @@ class RoleValues(Protocol):
     def rename_role(self, role: str, name: str) -> None:
         """Moves the values of a role to its new name."""
         ...
+
+
+class RoleHolders(Protocol):
+    """What holds an own role by its name besides the accounts: the accesses from outside."""
+
+    def holding(self, role: str) -> int:
+        """How many hold the role."""
+        ...
+
+    def rename_role(self, role: str, name: str) -> None:
+        """Moves whatever holds the role to its new name."""
+        ...
+
+
+class _NoHolders:
+    """Without accesses from outside, only accounts hold a role."""
+
+    def holding(self, role: str) -> int:  # noqa: ARG002 - the port's signature
+        return 0
+
+    def rename_role(self, role: str, name: str) -> None:
+        """Nothing to move."""
+
+
+NO_HOLDERS: RoleHolders = _NoHolders()

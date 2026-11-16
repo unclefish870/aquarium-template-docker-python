@@ -3,7 +3,8 @@
 // error answer becomes an `ApiError` with the server's `ErrorReport`. A reading call sends the `ETag` of its
 // last answer, so that polling an unchanged address costs a `304` and gives the same object again (UI-02). Every
 // call tells whether it reached the program, found it in maintenance or failed on the way, so that the app can say
-// so (UI-05).
+// so (UI-05). Every address goes below the program's base path behind a reverse proxy (base.ts, SEC-07).
+import { address, PAGES } from "./base";
 
 /** An error as the API reports it, the same as `--json` of the CLI. */
 export interface ErrorReport {
@@ -62,7 +63,10 @@ export function onReached(handler: (how: Reach) => void): void {
 /** Whether the program answers `/health` with "healthy" (UI-02); `false` when it cannot be reached. */
 export async function healthy(): Promise<boolean> {
   try {
-    const response = await fetch("/health", { cache: "no-store", credentials: "same-origin" });
+    const response = await fetch(address(PAGES.health), {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
     return response.ok;
   } catch {
     return false;
@@ -135,14 +139,14 @@ export function client(csrfCookie: string) {
     if (options.ifMatch !== undefined) {
       headers["If-Match"] = `"${options.ifMatch}"`;
     }
-    const address = post ? path : withQuery(path, input);
-    const known = method === "GET" ? remembered.get(address) : undefined;
+    const target = address(post ? path : withQuery(path, input));
+    const known = method === "GET" ? remembered.get(target) : undefined;
     if (known !== undefined) {
       headers["If-None-Match"] = known.etag;
     }
     let response: Response;
     try {
-      response = await fetch(address, {
+      response = await fetch(target, {
         method,
         headers,
         body: post ? JSON.stringify(input) : undefined,
@@ -182,7 +186,7 @@ export function client(csrfCookie: string) {
     const body = response.status === 204 ? undefined : await response.json();
     const etag = response.headers.get("ETag");
     if (method === "GET" && etag !== null) {
-      remember(address, etag, body);
+      remember(target, etag, body);
     }
     return body as T;
   }
@@ -195,9 +199,9 @@ function redirected(response: Response): boolean {
   return response.type === "opaqueredirect" || (status >= 300 && status < 400 && status !== 304);
 }
 
-function remember(address: string, etag: string, body: unknown): void {
-  remembered.delete(address);
-  remembered.set(address, { etag, body });
+function remember(key: string, etag: string, body: unknown): void {
+  remembered.delete(key);
+  remembered.set(key, { etag, body });
   if (remembered.size > REMEMBERED) {
     const oldest = remembered.keys().next().value;
     if (oldest !== undefined) {

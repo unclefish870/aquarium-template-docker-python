@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from app.entrypoints.web.assets import BASE_PLACEHOLDER
 from conftest import ROOT
 
 FRONTEND = ROOT / "frontend"
@@ -171,9 +172,26 @@ def test_every_built_file_has_a_hash_in_its_name_and_is_in_the_manifest(
     hashed = [name for name in _built_files(folder) if name not in UNHASHED]
     assert [name for name in hashed if not _HASHED.search(name)] == []
     page = (folder / "index.html").read_text(encoding="utf-8")
-    linked = set(re.findall(r'(?:src|href)="/static/build/vue/([^"]+)"', page))
+    linked = set(re.findall(rf'(?:src|href)="{BASE_PLACEHOLDER}static/build/vue/([^"]+)"', page))
     assert linked != set()
     assert linked - named == set()
+
+
+@pytest.mark.parametrize("build", BUILDS)
+def test_the_build_names_no_path_of_the_host(built: dict[str, Path], build: str) -> None:
+    """SEC-07: one build below any base path; the app's page names the root by a placeholder."""
+    folder = built[build]
+    page = (folder / "index.html").read_text(encoding="utf-8")
+    addresses = re.findall(r'(?:src|href)="(/[^"]*)"', page)
+    assert addresses != []
+    assert [a for a in addresses if not a.startswith(BASE_PLACEHOLDER)] == []
+    for name in _built_files(folder):
+        if name.endswith((".js", ".css")) and name not in UNHASHED:
+            text = (folder / name).read_text(encoding="utf-8")
+            assert "/static/build/vue/" not in text, name
+    worker = folder / "sw.js"
+    if worker.exists():  # the block installable-app: the build relative to the worker
+        assert '"../static/build/vue/' in worker.read_text(encoding="utf-8")
 
 
 def _limit(name: str) -> int:
@@ -213,7 +231,7 @@ def test_the_service_worker_takes_every_file_of_the_app_offline_none_above_the_l
     workbench's; a file Workbox dropped for its size would be missing."""
     folder = built[build]
     worker = (folder / "sw.js").read_text(encoding="utf-8")
-    precached = set(re.findall(r'url:"/static/build/vue/([^"]+)"', worker))
+    precached = set(re.findall(r'url:"\.\./static/build/vue/([^"]+)"', worker))  # beside sw.js
     files = {path.name for path in folder.iterdir() if path.suffix in (".js", ".css", ".svg")}
     expected = files - {"sw.js"} - set(_matching(files, NOT_OFFLINE))
     assert precached == expected

@@ -12,6 +12,7 @@ import logging
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from app.kernel.errors import DomainError, NotFoundError
 from app.kernel.events import Event
@@ -39,6 +40,8 @@ from app.modules.connections.domain.webhook import (
 )
 
 logger = logging.getLogger(__name__)
+# How long the worker leaves a delivery that `run webhook` tries itself.
+OWN_TRY = timedelta(minutes=5)
 
 # The deliveries one round of the worker posts at most.
 ROUND = 50
@@ -197,7 +200,12 @@ class CreateWebhook:
         hooks.store.create(webhook, secret)
         logger.info(
             Event.WEBHOOK_CREATED,
-            extra={"webhook": plain, "address": webhook.url, "events": ",".join(webhook.events)},
+            # never the path, which often holds the webhook's secret (LOG-11)
+            extra={
+                "webhook": plain,
+                "address": _origin(webhook.url),
+                "events": ",".join(webhook.events),
+            },
         )
         return WebhookReport(hooks.summary(webhook), changed=True, secret=secret)
 
@@ -247,7 +255,9 @@ class RunWebhook:
             now,
             attempts=0,
             state="waiting",
-            next_try=now,
+            # The worker leaves it to this call; only if the call stops before its answer is
+            # recorded, the worker tries it after this time (never twice at once).
+            next_try=now + OWN_TRY,
             status=None,
         )
         hooks.store.add(delivery)
@@ -260,12 +270,19 @@ class QueueEvents:
 
     Args:
         webhooks: The webhooks.
-        take: Takes the events logged since the last round.
+        take: Reads the events logged since the last round.
+        forget: Forgets events whose deliveries are stored, so that none is lost in between.
     """
 
-    def __init__(self, webhooks: Webhooks, take: Callable[[], list[LoggedEvent]]) -> None:
+    def __init__(
+        self,
+        webhooks: Webhooks,
+        take: Callable[[], list[LoggedEvent]],
+        forget: Callable[[list[LoggedEvent]], None] = lambda _events: None,
+    ) -> None:
         self._webhooks = webhooks
         self._take = take
+        self._forget = forget
 
     def __call__(self) -> int:
         """Queues the deliveries; returns how many."""
@@ -296,6 +313,7 @@ class QueueEvents:
                         )
                     )
                     queued += 1
+        self._forget(logged)
         return queued
 
 
@@ -363,3 +381,9 @@ def _try(hooks: Webhooks, delivery: Delivery, now: datetime) -> bool:
             },
         )
     return False
+
+
+def _origin(url: str) -> str:
+    """Scheme, host and port of an address: where it goes, without what its path may hold."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc.rsplit('@', 1)[-1]}"

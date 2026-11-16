@@ -150,7 +150,17 @@ def test_the_login_leads_back_to_the_page_that_asked_for_it(web: WebFactory) -> 
     asked = browser.client.get("/app/settings")
     assert _start(browser.client.get(asked["Location"]))["next"] == "/app/settings"
     assert browser.sign_in(next="/app/settings").json()["next"] == "/app/settings"
-    unsafe_ones = ("//evil.example/x", "https://evil.example/", "/login", "/logged-out", "settings")
+    unsafe_ones = (
+        "//evil.example/x",
+        "/\\evil.example/x",
+        "https://evil.example/",
+        "/login",
+        "/logged-out",
+        "settings",
+        "/../other/",
+        "/app/%2e%2e/%2E%2E/other/",
+        "/./app/",
+    )
     for unsafe in unsafe_ones:
         other = browser.browser()
         assert _start(other.client.get(f"/login?next={quote(unsafe)}"))["next"] == "/app/", unsafe
@@ -357,6 +367,30 @@ def test_the_session_cookie_is_http_only_and_same_site_and_the_debug_mode_off(
     assert cookie["httponly"] is True
     assert cookie["samesite"] == "Lax"
     assert settings.DEBUG is False
+
+
+def test_the_cookies_are_secure_over_https_and_only_then(web: WebFactory) -> None:
+    """SEC-07: HTTPS directly or from a trusted proxy marks them; plain HTTP in the home network
+    still signs in."""
+    plain = web()
+    body = {"username": "anna", "password": PASSWORD}
+    answer = plain.call("/api/v1/sign-in", body)
+    assert answer.status_code == 200
+    assert answer.cookies["aquarium_session"]["secure"] == ""
+    secure = plain.browser()
+    # Over HTTPS, Django's CSRF check wants the origin, which a browser always sends.
+    answer = secure.call("/api/v1/sign-in", body, secure=True, HTTP_ORIGIN="https://localhost")
+    assert answer.status_code == 200
+    assert answer.cookies["aquarium_session"]["secure"] is True
+    assert answer.cookies["aquarium_csrf"]["secure"] is True
+
+
+def test_the_session_tells_whether_the_program_saw_https(web: WebFactory) -> None:
+    """The status page compares it with the browser's own (SEC-07)."""
+    browser = web()
+    browser.sign_in()
+    assert browser.client.get("/api/v1/session").json()["https"] is False
+    assert browser.client.get("/api/v1/session", secure=True).json()["https"] is True
 
 
 def test_errors_show_only_their_id(web: WebFactory, events: pytest.LogCaptureFixture) -> None:
@@ -983,6 +1017,7 @@ def test_the_session_tells_the_app_who_is_signed_in(web: WebFactory) -> None:
         },
         "program": {"name": program.name, "version": program.version},
         "development": True,  # a Git checkout
+        "https": False,
     }
     unchanged = browser.client.get("/api/v1/session", headers={"If-None-Match": session["ETag"]})
     assert unchanged.status_code == 304

@@ -27,6 +27,7 @@ from app.modules.connections.domain.connection import (
     checked_header,
     checked_secret,
     checked_timeout,
+    same_server,
 )
 
 logger = logging.getLogger(__name__)
@@ -181,7 +182,9 @@ class EditConnection:
     ) -> ConnectionReport:
         """Sets the values; what is not given stays, a new connection needs `url`.
 
-        Changing the way to sign in forgets a secret set in the app; the Docker secret stays.
+        Changing the way to sign in, or the scheme, host or port of the address, forgets a secret
+        set in the app: it must never follow a connection to another server. The Docker secret
+        stays; it goes to whatever address the connection has.
 
         Raises:
             NotFoundError: The program needs no such service.
@@ -200,19 +203,20 @@ class EditConnection:
         same_kind = old is not None and old.auth == kind
         if header is None and same_kind and old is not None:
             header = old.header
+        keep = same_kind and old is not None and same_server(old.base_url, address)
         connection = Connection(
             name,
             address,
             kind,
             checked_header(kind, header, name),
-            stored_secret=same_kind and old is not None and old.stored_secret,
+            stored_secret=keep and old is not None and old.stored_secret,
             timeout_seconds=checked_timeout(
                 timeout if timeout is not None or old is None else old.timeout_seconds, name
             ),
             changed=self._now(),
         )
         if not dry_run:
-            self._connections.store.save(connection, keep_secret=same_kind)
+            self._connections.store.save(connection, keep_secret=keep)
             logger.info(
                 Event.CONNECTION_CHANGED,
                 extra={"connection": name, "address": address, "auth": kind},

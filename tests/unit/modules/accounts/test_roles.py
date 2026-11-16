@@ -208,6 +208,39 @@ def test_only_an_unused_own_role_is_deleted_with_its_values(
     assert fixed.value.message_key == "role_fixed"
 
 
+class Holders:
+    """Accesses from outside that hold roles by their names (RoleHolders)."""
+
+    def __init__(self, **held: int) -> None:
+        self.held = held
+
+    def holding(self, role: str) -> int:
+        return self.held.get(role, 0)
+
+    def rename_role(self, role: str, name: str) -> None:
+        self.held[name] = self.held.pop(role, 0)
+
+
+def test_the_accesses_with_an_own_role_follow_its_new_name(roles: InMemoryRoleStore) -> None:
+    holders = Holders(auditor=2)
+    RenameRole(roles, Values(), holders)("auditor", "reviewer", requester=ANNA, dry_run=True)
+    assert holders.held == {"auditor": 2}
+    RenameRole(roles, Values(), holders)("auditor", "reviewer", requester=ANNA)
+    assert holders.held == {"reviewer": 2}
+
+
+def test_an_own_role_that_accesses_hold_is_not_deleted(roles: InMemoryRoleStore) -> None:
+    """Its accesses would lose their rights, or gain those of a later role of the same name."""
+    delete = DeleteRole(roles, Values(), Holders(auditor=2))
+    with pytest.raises(DomainError) as held:
+        delete("auditor", requester=ANNA)
+    assert (held.value.message_key, held.value.params) == (
+        "role_held",
+        {"role": "auditor", "accesses": 2},
+    )
+    assert roles.get("auditor") is not None
+
+
 def test_an_account_gets_another_role(
     accounts: InMemoryAccountStore, roles: InMemoryRoleStore, events: pytest.LogCaptureFixture
 ) -> None:

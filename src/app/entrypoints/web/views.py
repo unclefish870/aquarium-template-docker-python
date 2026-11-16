@@ -19,7 +19,6 @@ from app.entrypoints.web.middleware import (
     rejected,
     staff_only,
 )
-from app.entrypoints.web.sign_in import APP
 from app.entrypoints.web.wsgi import site
 from app.modules.system import HealthReport
 
@@ -60,7 +59,7 @@ def llms(request: HttpRequest) -> HttpResponse:
 @require_safe
 def index(_request: HttpRequest) -> HttpResponseBase:
     """The start page is the app (UI-05)."""
-    return redirect(APP)
+    return redirect("vue_app")
 
 
 def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:  # noqa: ARG001

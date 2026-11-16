@@ -264,6 +264,76 @@ def test_the_colors_come_from_ui_json_in_both_schemes(
     assert (body, text) == (rgb(expected["color-background"]), rgb(expected["color-text"]))
 
 
+_STYLE = "(element, name) => getComputedStyle(element)[name]"
+# The colour a custom property holds, as the browser computes it on an element of its own.
+_PROPERTY = """(element, name) => {
+  const probe = document.createElement("i");
+  probe.style.color = getComputedStyle(element).getPropertyValue(name);
+  element.append(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}"""
+_IN_SIDEBAR = "() => document.activeElement?.closest('aside.navbar-vertical') !== null"
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_frame_takes_its_own_tokens_in_both_schemes(
+    browser: Browser, server: Running, signed_in: Any, scheme: Literal["light", "dark"]
+) -> None:
+    """UI-11: the sidebar, the bar and the headings take `color-sidebar-*`,
+    `color-header-background`, `color-heading` and `font-heading`; the sidebar has no colour mode
+    of its own, and the keyboard's focus in it shows `color-sidebar-focus`."""
+    theme = server.theme
+    values = {**theme.tokens, **theme.dark} if scheme == "dark" else dict(theme.tokens)
+    pages = watched(
+        browser,
+        server,
+        storage_state=signed_in,
+        color_scheme=scheme,
+        viewport={"width": 1280, "height": 900},
+    )
+    page = next(pages)
+    page.goto("/app/styleguide")
+    expect(page.locator("#frame .workbench-pane")).to_have_count(2)
+    sidebar = page.locator("aside.navbar-vertical")
+    assert sidebar.get_attribute("data-bs-theme") is None
+    assert sidebar.evaluate(_STYLE, "backgroundColor") == rgb(values["color-sidebar-background"])
+    assert rgb(values["color-sidebar-border"]) in sidebar.evaluate(_STYLE, "boxShadow")
+    brand = sidebar.locator(".navbar-brand")
+    assert brand.evaluate(_STYLE, "color") == rgb(values["color-sidebar-active"])
+    active = sidebar.locator(".nav-link.active")
+    assert active.evaluate(_STYLE, "color") == rgb(values["color-sidebar-active"])
+    background = rgb(values["color-sidebar-active-background"])
+    assert active.evaluate(_STYLE, "backgroundColor") == background
+    other = sidebar.locator(".nav-link:not(.active)").first
+    assert other.evaluate(_STYLE, "color") == rgb(values["color-sidebar-text"])
+    icon = other.locator(".nav-link-icon")
+    assert icon.evaluate(_STYLE, "color") == rgb(values["color-sidebar-muted"])
+    header = page.locator(".app-header")
+    surface = header.evaluate(_PROPERTY, "--bs-glass-surface")
+    assert surface == rgb(values["color-header-background"])
+    # The title of a view keeps the text colour, as Tabler draws it; the other headings take
+    # `color-heading`, here the one in the workbench's frame of this scheme.
+    first = theme.tokens["font-heading"].split(",")[0].strip("'\" ")
+    title = page.locator("main h1.page-title")
+    assert title.evaluate(_STYLE, "fontFamily").startswith(f'"{first}"')
+    preview = page.locator(f'#frame .workbench-pane[data-bs-theme="{scheme}"]')
+    heading = preview.locator(".h3")
+    assert heading.evaluate(_STYLE, "color") == rgb(values["color-heading"])
+    small = preview.locator(".navbar-vertical")
+    assert small.evaluate(_STYLE, "backgroundColor") == rgb(values["color-sidebar-background"])
+    for _ in range(5):
+        if page.evaluate(_IN_SIDEBAR):
+            break
+        page.keyboard.press("Tab")
+    focused = page.evaluate_handle("document.activeElement").as_element()
+    assert focused is not None
+    assert page.evaluate(_IN_SIDEBAR)
+    assert focused.evaluate(_STYLE, "outlineColor") == rgb(values["color-sidebar-focus"])
+    next(pages, None)
+
+
 def test_the_workbench_shows_every_token_and_only_sufficient_contrasts(
     page: Page, server: Running, tmp_path: Path
 ) -> None:

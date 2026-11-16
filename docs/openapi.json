@@ -1170,7 +1170,7 @@
       "delete": {
         "operationId": "del_role",
         "summary": "delete an own role",
-        "description": "Deletes an own role that no user has; give its users another role first (edit user). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
+        "description": "Deletes an own role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.",
         "tags": [
           "role"
         ],
@@ -5152,7 +5152,7 @@
       "post": {
         "operationId": "edit_connection",
         "summary": "set where a service is and how a call signs in",
-        "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in forgets a secret set in the app. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
+        "description": "Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.",
         "tags": [
           "connection"
         ],
@@ -10698,22 +10698,12 @@
                 }
               }
             }
-          },
-          "429": {
-            "description": "Too many calls of this command; `Retry-After` says when to try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
           }
         },
         "x-aquarium": {
           "command": "import setting",
           "level": "admin",
-          "grant": "role",
+          "grant": "manage",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -10733,18 +10723,12 @@
           ],
           "schedulable": false,
           "options": [],
-          "outside": true
+          "outside": false
         },
         "security": [
           {
             "session": [],
             "csrf": []
-          },
-          {
-            "bearer": []
-          },
-          {
-            "oauth2": []
           }
         ]
       }
@@ -11623,7 +11607,7 @@
       "post": {
         "operationId": "new_role",
         "summary": "create an own role",
-        "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
+        "description": "Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.",
         "tags": [
           "role"
         ],
@@ -12604,7 +12588,7 @@
       "post": {
         "operationId": "ren_role",
         "summary": "rename an own role",
-        "description": "Gives an own role a new name; its users keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
+        "description": "Gives an own role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.",
         "tags": [
           "role"
         ],
@@ -12969,22 +12953,12 @@
                 }
               }
             }
-          },
-          "429": {
-            "description": "Too many calls of this command; `Retry-After` says when to try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
           }
         },
         "x-aquarium": {
           "command": "restore",
           "level": "admin",
-          "grant": "role",
+          "grant": "manage",
           "changes_data": true,
           "deletes_data": true,
           "confirm": true,
@@ -13019,18 +12993,12 @@
               "choices": []
             }
           ],
-          "outside": true
+          "outside": false
         },
         "security": [
           {
             "session": [],
             "csrf": []
-          },
-          {
-            "bearer": []
-          },
-          {
-            "oauth2": []
           }
         ]
       }
@@ -16391,6 +16359,16 @@
                 "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
                 }
               }
             }
@@ -20138,6 +20116,7 @@
                 "enum": [
                   "docker",
                   "stored",
+                  "unreadable",
                   "missing",
                   "none"
                 ]
@@ -20296,6 +20275,7 @@
                   "enum": [
                     "docker",
                     "stored",
+                    "unreadable",
                     "missing",
                     "none"
                   ]
@@ -20420,6 +20400,7 @@
                 "enum": [
                   "docker",
                   "stored",
+                  "unreadable",
                   "missing",
                   "none"
                 ]
@@ -23344,13 +23325,18 @@
           },
           "development": {
             "type": "boolean"
+          },
+          "https": {
+            "type": "boolean",
+            "description": "whether the program saw this request over HTTPS, directly or from a trusted reverse proxy"
           }
         },
         "required": [
           "schema_version",
           "account",
           "program",
-          "development"
+          "development",
+          "https"
         ],
         "additionalProperties": false
       },

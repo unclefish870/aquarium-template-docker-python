@@ -24,6 +24,7 @@ STILL_SECTIONS = (
     "typography",
     "icons",
     "focus",
+    "frame",
     "buttons",
     "alerts",
     "status",
@@ -138,10 +139,20 @@ def workbench(browser: Browser, server: Running, signed_in: Any) -> Iterator[Pag
     next(pages, None)
 
 
+_ALONE = """(id) => {
+  for (const section of document.querySelectorAll("main section.card")) {
+    section.hidden = section.id !== id;
+  }
+}"""
+
+
 @pytest.mark.parametrize("section", STILL_SECTIONS)
 def test_the_sections_of_the_workbench_look_as_before(
     workbench: Page, screenshots: Screenshots, section: str
 ) -> None:
+    # Alone on the page, so that a section above it (a longer table of tokens, a new section) does
+    # not move it by a fraction of a pixel, which changes how its text is smoothed.
+    workbench.evaluate(_ALONE, section)
     shown = workbench.locator(f"#{section}")
     shown.scroll_into_view_if_needed()
     workbench.mouse.move(0, 0)

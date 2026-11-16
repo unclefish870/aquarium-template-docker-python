@@ -12,6 +12,7 @@ import time  # aquarium:block two-factor
 from collections.abc import Callable, Iterable, Mapping
 from functools import wraps
 from http import HTTPStatus
+from urllib.parse import unquote, urlsplit
 
 from django.contrib.auth import authenticate
 from django.contrib.auth import login as sign_in
@@ -31,6 +32,7 @@ from app.entrypoints.web.accounts import (
 from app.entrypoints.web.api import SCHEMA_VERSION, refusal, request_values
 from app.entrypoints.web.api_answers import COMPACT, error_json
 from app.entrypoints.web.api_calls import RequestError, exit_code_of
+from app.entrypoints.web.base_path import base_of, below
 from app.entrypoints.web.protection import code_matches
 from app.entrypoints.web.serve import forget_setup_code
 from app.entrypoints.web.site import Site
@@ -50,10 +52,12 @@ from app.modules.transfer import Caller, UploadNotFoundError
 
 logger = logging.getLogger(__name__)
 
-# Where a sign-in leads without `next`.
+# Where a sign-in leads without `next`: an address in the program, without the base path.
 APP = "/app/"
 # Pages a sign-in never leads back to.
 _NOT_NEXT = ("/login", "/setup", "/logout", "/logged-out")
+# Parts of a path that lead elsewhere than they say: never in `next`.
+_DOTS = frozenset({".", ".."})
 # What the sign-out tells the browser to forget: the pages it kept (UI-03).
 CLEAR_SITE_DATA = '"cache"'
 # aquarium:begin block two-factor
@@ -72,12 +76,17 @@ type View = Callable[..., HttpResponseBase]
 
 
 def next_page(target: object) -> str:
-    """Where a sign-in leads: `target` if it is a page of this program, else the app."""
+    """Where a sign-in leads: `target` if it is a page of this program, else the app.
+
+    No `.` or `..` as a part of the path, written plainly or as `%2e`: below a base path
+    (SEC-07), `/aquarium/../other/` is the page of another program on the same host.
+    """
     if (
         isinstance(target, str)
         and target.startswith("/")
         and url_has_allowed_host_and_scheme(target, allowed_hosts=None)
         and not target.startswith(_NOT_NEXT)
+        and not _DOTS.intersection(unquote(urlsplit(target).path).split("/"))
     ):
         return target
     return APP
@@ -89,11 +98,14 @@ def _answer(body: Mapping[str, object], status: int = HTTPStatus.OK) -> JsonResp
     )
 
 
-def _step(step: str, target: str, **more: object) -> JsonResponse:
-    """A step of the sign-in (`SignInStep`): the next one, or `done` with the page to open."""
+def _step(request: HttpRequest, step: str, target: str, **more: object) -> JsonResponse:
+    """A step of the sign-in (`SignInStep`): the next one, or `done` with the page to open.
+
+    The page as the browser opens it: with the request's base path (SEC-07).
+    """
     body: dict[str, object] = {
         "step": step,
-        "next": target,
+        "next": below(base_of(request), target),
         "secret": None,
         "qr": None,
         "recovery_codes": [],
@@ -157,7 +169,7 @@ def password(request: HttpRequest) -> HttpResponseBase:
         return second
     # aquarium:end block two-factor
     _signed_in(request, web, account)
-    return _step("done", target)
+    return _step(request, "done", target)
 
 
 def _signed_in(request: HttpRequest, web: Site, account: AbstractUser) -> None:
@@ -182,7 +194,7 @@ def _second_step(
         return None
     if check.required(account.username):
         _remember(request, account, target, enroll=False)
-        return _step("code", target)
+        return _step(request, "code", target)
     if account.is_staff and web.app.settings.web.two_factor_admins:
         _remember(request, account, target, enroll=True)
         setup = web.call(
@@ -192,7 +204,7 @@ def _second_step(
             confirmed=True,
         )
         qr = {"side": setup.qr_side, "path": setup.qr_path}
-        return _step("enroll", target, secret=setup.secret, qr=qr)
+        return _step(request, "enroll", target, secret=setup.secret, qr=qr)
     return None
 
 
@@ -248,7 +260,7 @@ def code(request: HttpRequest) -> HttpResponseBase:
         return _wrong(HTTPStatus.UNAUTHORIZED, wrong, "code")
     del request.session[_PENDING]
     _signed_in(request, web, account)
-    return _step("done", target)
+    return _step(request, "done", target)
 
 
 @require_POST
@@ -279,7 +291,7 @@ def enroll(request: HttpRequest) -> HttpResponseBase:
         return _wrong(HTTPStatus.UNAUTHORIZED, web.report(error), "code")
     del request.session[_PENDING]
     _signed_in(request, web, account)
-    return _step("recovery", target, recovery_codes=list(report.recovery_codes))
+    return _step(request, "recovery", target, recovery_codes=list(report.recovery_codes))
 
 
 # aquarium:end block two-factor
@@ -352,7 +364,7 @@ def setup(request: HttpRequest) -> HttpResponseBase:
     web.setup_code = None
     forget_setup_code(web.app)
     sign_in(request, account_model().objects.get(username=report.name))
-    return _step("done", APP)
+    return _step(request, "done", APP)
 
 
 def _first_account(web: Site, values: Values, *, dry_run: bool) -> AccountReport:

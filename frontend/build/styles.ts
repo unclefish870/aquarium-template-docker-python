@@ -10,7 +10,7 @@
 import { pathToFileURL } from "node:url";
 import type { AtRule, Plugin, Root, Rule } from "postcss";
 import { type Importer, NodePackageImporter } from "sass";
-import { readTokens, tokensModule } from "./tokens.ts";
+import { OPTIONAL, readTokens, tokensModule } from "./tokens.ts";
 
 const TOKENS = "aquarium:tokens";
 
@@ -58,7 +58,7 @@ function tokenImporter(uiJson: string): Importer<"sync"> {
 // The step on the CSS (STK-06, UI-11):
 //
 // - One prefix: Tabler's sources write their custom properties without one; every name that is neither a token of
-//   ui.json nor prefixed gets `--bs-`, where it is set and where it is read.
+//   ui.json (or an optional one, tokens.ts) nor prefixed gets `--bs-`, where it is set and where it is read.
 // - The dark mode applies when the account chose it (`data-bs-theme="dark"` on <html>, set by the pages and the app)
 //   and, without a choice, when the device is set to dark: every rule for the account's dark mode is repeated for
 //   the device. Bootstrap and Tabler alone do one or the other; the account's "light" wins over a dark device. A rule
@@ -74,7 +74,8 @@ export function cssProperties(uiJson: string): Plugin {
   return {
     postcssPlugin: "aquarium-css-properties",
     Once(root, { AtRule }) {
-      const tokens = new Set(Object.keys(readTokens(uiJson).light));
+      // The optional tokens keep their name where ui.json leaves them out, so that adding one later applies.
+      const tokens = new Set([...Object.keys(readTokens(uiJson).light), ...OPTIONAL]);
       const rename = (name: string) =>
         name.startsWith(PREFIX) || tokens.has(name.slice(2)) ? name : `${PREFIX}${name.slice(2)}`;
       const values = (value: string) =>

@@ -29,9 +29,11 @@ from django.utils.http import urlencode
 
 from app.entrypoints.web.api_answers import error_json, http_error, is_api
 from app.entrypoints.web.assets import through_dev_server
+from app.entrypoints.web.base_path import base_of
 from app.entrypoints.web.openapi import SIGNED_OUT_HEADER
 from app.entrypoints.web.protection import DEV_SERVER_POLICY, host_allowed
 from app.entrypoints.web.site import Site
+from app.entrypoints.web.texts import page_assets
 from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -115,6 +117,9 @@ class GuardMiddleware:
         web = site(request)
         with translation.override(web.translator.language):
             response = self._guarded(request, web)
+        if request.is_secure():
+            _secure_cookies(response)
+        _cookies_below(response, base_of(request))
         if through_dev_server(web.app.paths.development, request.headers):
             # The attribute Django's csp_override sets; its middleware comes after this one.
             response._csp_config = DEV_SERVER_POLICY  # type: ignore[attr-defined]
@@ -179,6 +184,29 @@ class GuardMiddleware:
         return error_page(request, 500, text, error_id)
 
 
+def _secure_cookies(response: HttpResponseBase) -> None:
+    """Marks every cookie of an answer over HTTPS `Secure` (SEC-07): the session and CSRF ones.
+
+    Per request rather than by a setting: a browser in the home network may still reach the
+    program over plain HTTP, while one through the proxy with HTTPS never sends them in clear.
+    HTTPS counts only directly or from a trusted proxy (entrypoints/web/proxies.py).
+    """
+    for morsel in response.cookies.values():
+        morsel["secure"] = True
+
+
+def _cookies_below(response: HttpResponseBase, base: str) -> None:
+    """Limits every cookie of an answer below a reverse proxy's path to that path (SEC-07).
+
+    Another program on the same host name never gets the session or the CSRF cookie. Per request,
+    as `Secure`: directly at the container, without the path, the cookies stay at `/`. A cookie
+    the answer deletes gets the same path, so that the browser finds the one it keeps.
+    """
+    if base:
+        for morsel in response.cookies.values():
+            morsel["path"] = f"{base}/"
+
+
 class AccessMiddleware:
     """The login before every page that is not public (UI-02, D1, D2); the account's language."""
 
@@ -234,7 +262,8 @@ def _to_login(request: HttpRequest) -> HttpResponse:
         return redirect(request, "setup")
     target = resolve_url("login")
     if request.method in {"GET", "HEAD"} and not request.headers.get("HX-Request"):
-        target += "?" + urlencode({"next": request.get_full_path()})
+        # Without the base path: `next` is an address in the program (sign_in.next_page).
+        target += "?" + urlencode({"next": request.get_full_path_info()})
     return redirect(request, target)
 
 
@@ -296,13 +325,13 @@ def page_from_memory(
     theme (its script takes the one the app showed last).
     """
     web = site(request)
-    dev_server = through_dev_server(web.app.paths.development, request.headers)
     context = {
         "request": request,
         "program": web.app.program,
         "language": web.translator.language,
         "theme": Theme.SYSTEM.value,
-        "assets": web.assets.links(dev_server=dev_server),
+        "assets": page_assets(request),
+        "base": base_of(request),
         **values,
     }
     return HttpResponse(get_template(template).render(context), status=status)

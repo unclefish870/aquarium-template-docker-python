@@ -9,10 +9,11 @@ from app.modules.accounts.domain.access import Access, AccessKind, CreatedAccess
 class AccessStore(Protocol):
     """The accesses and their tokens; the store keeps tokens and secrets only as their hash."""
 
-    def check(self, token: str, now: datetime, door: Door) -> Access | Refusal:
+    def check(self, token: str, now: datetime, door: Door, base: str = "") -> Access | Refusal:
         """The access a bearer token belongs to, if the token works at `now` at this door.
 
-        A token of an OAuth client names its client's access.
+        A token of an OAuth client names its client's access. Below a reverse proxy's base path
+        (`/aquarium`, SEC-07) a token for the door with that path works as well as one without.
 
         Returns:
             The access, or `Refusal.UNKNOWN` for a wrong or revoked token, `Refusal.EXPIRED`

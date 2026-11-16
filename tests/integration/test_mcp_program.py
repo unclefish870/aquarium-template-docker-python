@@ -157,9 +157,11 @@ def test_a_change_is_audited_as_mcp_and_a_profile_below_admin_changes_no_setting
 
 
 def test_an_agent_never_changes_a_setting_kept_for_people(agents: Agents, cli: Cli) -> None:
-    """MCP-02, MCP-05: neither the schedules nor which MCP clients may come."""
+    """MCP-02, MCP-05, SEC-07: neither the schedules, which MCP clients may come nor which proxies
+    may name a client."""
     admin = agents.call("admin")
     for key, value in (
+        ("web.trusted_proxies", "192.168.1.0/24"),
         ("mcp.schedule_changes", "true"),
         ("mcp.open_registration", "true"),
         ("mcp.client_ids", "https://client.example/meta.json"),
@@ -180,8 +182,8 @@ def test_an_agent_never_changes_a_setting_kept_for_people(agents: Agents, cli: C
     imported = admin("import_setting", name="with-agents.json", yes=True)
     assert imported.structured_content is not None
     skipped = imported.structured_content["skipped"]
-    # the three settings kept for people, each with its stored value
-    assert [s["reason"] for s in skipped] == ["setting_not_for_agents"] * 3
+    # the four settings kept for people, each with its stored value
+    assert [s["reason"] for s in skipped] == ["setting_not_for_agents"] * 4
     assert "false" in cli("set", "mcp.schedule_changes").stdout
 
 

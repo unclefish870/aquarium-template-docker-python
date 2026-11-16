@@ -25,4 +25,9 @@ const app = createApp(App)
 startErrorReports(app);
 app.mount("#app");
 startVitals();
-registerServiceWorker(); // aquarium:block installable-app
+// aquarium:begin block installable-app
+// Only in a build: the dev server serves no service worker, its files change with every save (UI-10).
+if (import.meta.env.PROD) {
+  registerServiceWorker();
+}
+// aquarium:end block installable-app

@@ -22,6 +22,15 @@ STYLES = ROOT / "frontend" / "src" / "styles"
 MAPPING = "_config.scss"
 # Names the font families that the tokens `font` and `font-mono` choose.
 FONTS = "_fonts.scss"
+# The tokens the stylesheet reads with a fallback, so that ui.json may leave them out.
+TOKENS_TS = ROOT / "frontend" / "build" / "tokens.ts"
+
+
+def _optional() -> set[str]:
+    source = TOKENS_TS.read_text(encoding="utf-8")
+    match = re.search(r"export const OPTIONAL[^=]*= \[(.*?)\];", source, re.DOTALL)
+    assert match is not None
+    return set(re.findall(r'"([a-z0-9-]+)"', match.group(1)))
 
 
 def _write(tmp_path: Path, content: object) -> Path:
@@ -68,11 +77,79 @@ def test_the_own_styles_have_no_values_of_their_own_and_use_only_tokens_of_ui_js
             assert not re.search(r"#[0-9a-fA-F]{3,8}\b|(?<![\w-])(rgb|hsl)a?\(", code), path.name
         if path.name != FONTS:
             assert not re.search(r"font-family:(?!\s*var\()", code), path.name
-        properties = set(re.findall(r"var\(--([a-z0-9-]+)\)", code))
-        assert {p for p in properties if not p.startswith("bs-")} <= set(theme.tokens), path.name
+        properties = set(re.findall(r"var\(--([a-z0-9-]+)\s*[,)]", code))
+        own = {p for p in properties if not p.startswith("bs-")}
+        assert own <= {*theme.tokens, *_optional()}, path.name
         variables = set(re.findall(r"\bt\.\$([a-z0-9-]+)", code))
         known = {*theme.tokens, *(f"dark-{name}" for name in theme.colors), "light", "dark"}
+        known |= {"sidebar-scheme", "dark-sidebar-scheme"}
         assert variables <= known, path.name
+
+
+def test_the_shipped_theme_checks_the_sidebar_the_bar_and_the_headings_in_both_schemes() -> None:
+    """UI-11: the frame's own colors are checked like the page's, not the icons' without a token."""
+    pairs = {
+        (pair.foreground, pair.background, pair.scheme) for pair in contrasts(load_theme(UI_JSON))
+    }
+    for scheme in ("light", "dark"):
+        for front, back in [
+            ("color-sidebar-text", "color-sidebar-background"),
+            ("color-sidebar-muted", "color-sidebar-background"),
+            ("color-sidebar-active", "color-sidebar-background"),
+            ("color-sidebar-active", "color-sidebar-active-background"),
+            ("color-sidebar-focus", "color-sidebar-background"),
+            ("color-sidebar-focus", "color-sidebar-active-background"),
+            ("color-text", "color-header-background"),
+            ("color-focus", "color-header-background"),
+            ("color-heading", "color-background"),
+            ("color-heading", "color-surface"),
+        ]:
+            assert (front, back, scheme) in pairs
+    assert not any(front == "color-icon" for front, _, _ in pairs)
+
+
+def test_the_shipped_theme_ships_every_optional_token_but_the_icons_color() -> None:
+    theme = load_theme(UI_JSON)
+    optional = _optional()
+    assert "color-icon" in optional
+    assert optional - {"color-icon"} <= set(theme.tokens)
+    assert {name for name in optional if name.startswith("color-")} - {"color-icon"} <= set(
+        theme.dark
+    )
+
+
+@pytest.mark.parametrize(
+    ("tokens", "front", "back"),
+    [
+        (
+            {"color-sidebar-text": "#555555", "color-sidebar-background": "#262626"},
+            "color-sidebar-text",
+            "color-sidebar-background",
+        ),
+        (
+            {"color-sidebar-focus": "#0067c8", "color-sidebar-background": "#262626"},
+            "color-sidebar-focus",
+            "color-sidebar-background",
+        ),
+        (
+            {"color-heading": "#bbbbbb", "color-background": "#ffffff"},
+            "color-heading",
+            "color-background",
+        ),
+        (
+            {"color-text": "#404040", "color-header-background": "#333333"},
+            "color-text",
+            "color-header-background",
+        ),
+        ({"color-icon": "#dddddd", "color-surface": "#ffffff"}, "color-icon", "color-surface"),
+    ],
+)
+def test_a_pale_color_of_the_frame_or_the_icons_is_reported(
+    tokens: dict[str, str], front: str, back: str
+) -> None:
+    (pair,) = contrasts(Theme(tokens, {}))
+    assert (pair.foreground, pair.background) == (front, back)
+    assert not pair.sufficient
 
 
 def test_without_dark_colors_no_pair_is_checked_for_a_missing_token() -> None:
@@ -128,6 +205,10 @@ def test_a_pair_below_its_minimum_is_not_sufficient() -> None:
             "dark.color-b names no color token",
         ),
         ({"schema_version": 1, "tokens": {}, "dark": "none"}, "dark must be an object"),
+        (
+            {"schema_version": 1, "tokens": {"color-sidebar-background": "#f5f5f5"}},
+            "the sidebar's colors come all or none; missing: color-sidebar-text",
+        ),
     ],
 )
 def test_an_invalid_ui_json_stops_the_start(tmp_path: Path, content: object, detail: str) -> None:

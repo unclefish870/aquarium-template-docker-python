@@ -38,6 +38,8 @@ def repository(request: pytest.FixtureRequest, tmp_path: Path) -> SettingsReposi
     defaults = {"ui.language": "en", "ui.theme": "system", "log.level": "info"}
     defaults["log.files"] = "false"
     defaults["web.allowed_hosts"] = ""
+    defaults["web.trusted_proxies"] = ""
+    defaults["web.base_path"] = ""
     defaults["web.backup_key"] = "false"
     defaults["web.two_factor_admins"] = "false"  # aquarium:block two-factor
     defaults["transfer.max_upload_gb"] = "10"
@@ -71,6 +73,8 @@ def test_entries_follow_the_definition_with_their_sources(repository: SettingsRe
         SettingEntry("log.level", "error", "info", Source.ENVIRONMENT),
         SettingEntry("log.files", "false", "false", Source.DEFAULT),
         SettingEntry("web.allowed_hosts", "", "", Source.DEFAULT),
+        SettingEntry("web.trusted_proxies", "", "", Source.DEFAULT),
+        SettingEntry("web.base_path", "", "", Source.DEFAULT),
         SettingEntry("web.backup_key", "false", "false", Source.DEFAULT),
         # aquarium:begin block two-factor
         SettingEntry("web.two_factor_admins", "false", "false", Source.DEFAULT),

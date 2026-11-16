@@ -9,15 +9,17 @@ import contextlib
 import logging
 import sys
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from wsgiref.types import WSGIApplication
 
 from django.contrib.sessions.backends.db import SessionStore
 from django.core.management import execute_from_command_line
+from django.urls import URLPattern, URLResolver, get_resolver
 from django.utils import timezone
 
 from app.entrypoints.application import Application, Terminal
 from app.entrypoints.web import tasks
+from app.entrypoints.web.base_path import refuse_taken
 from app.entrypoints.web.settings import web_settings
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import wsgi_application
@@ -67,8 +69,28 @@ def ready(app: Application, secret_key: Callable[[], str]) -> None:
 
 
 def application(web: Site) -> WSGIApplication:
-    """Returns Django's WSGI application for the site."""
+    """Returns Django's WSGI application for the site.
+
+    Raises:
+        SettingsError: The first segment of `web.base_path` is one of the program's addresses.
+    """
+    refuse_taken(web.base_path, first_segments(get_resolver().url_patterns))
     return wsgi_application(web)
+
+
+def first_segments(patterns: Iterable[URLPattern | URLResolver]) -> set[str]:
+    """The first segments of the program's addresses: `app`, `api`, `static`, `.well-known`, ….
+
+    `static` comes from WhiteNoise, which answers before the addresses of urls.py.
+    """
+    found = {"static"}
+    for pattern in patterns:
+        first = str(pattern.pattern).split("/", 1)[0]
+        if first:
+            found.add(first)
+        elif isinstance(pattern, URLResolver):
+            found |= first_segments(pattern.url_patterns)
+    return found
 
 
 def clear_expired_sessions() -> int:

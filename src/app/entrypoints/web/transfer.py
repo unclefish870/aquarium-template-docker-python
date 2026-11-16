@@ -30,6 +30,7 @@ from app.entrypoints.web import openapi
 from app.entrypoints.web.accounts import requester
 from app.entrypoints.web.api_answers import COMPACT, error_json
 from app.entrypoints.web.api_calls import status_of
+from app.entrypoints.web.base_path import base_of, below
 from app.entrypoints.web.sign_in import setup_refused
 from app.entrypoints.web.site import Site, TransferParts
 from app.entrypoints.web.wsgi import site
@@ -143,7 +144,7 @@ def download(request: HttpRequest, purpose: str, key: str) -> HttpResponseBase:
     return response
 
 
-def _announce(request: HttpRequest, caller: Caller, base: str) -> HttpResponseBase:
+def _announce(request: HttpRequest, caller: Caller, uploads: str) -> HttpResponseBase:
     web = site(request)
     parts = _parts(web)
     if request.method == "OPTIONS":
@@ -171,7 +172,8 @@ def _announce(request: HttpRequest, caller: Caller, base: str) -> HttpResponseBa
     except AppError as error:
         return _tus(_failed(web, error))
     response = HttpResponse(status=HTTPStatus.CREATED)
-    response["Location"] = f"{base}/{announced.id}"
+    # The browser sends the pieces there: below a reverse proxy's path with it (SEC-07).
+    response["Location"] = below(base_of(request), f"{uploads}/{announced.id}")
     response["Upload-Offset"] = "0"
     return _tus(response)
 

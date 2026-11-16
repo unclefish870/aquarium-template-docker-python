@@ -4,9 +4,6 @@ from django.urls import URLPattern, URLResolver, path
 
 # aquarium:begin block external-access
 from oauth2_provider import views as toolkit
-from oauth2_provider.views.dynamic_client_registration import (
-    DynamicClientRegistrationManagementView,
-)
 
 # aquarium:end block external-access
 from app.catalog.commands import COMMANDS
@@ -27,9 +24,9 @@ from app.entrypoints.web.outside import clients, consent  # aquarium:block exter
 # aquarium:begin block external-access
 # django-oauth-toolkit's addresses for the accesses from outside (UI-18, MCP-05): the token, its
 # revocation, the consent page of the authorization code, the registration of an MCP client
-# (RFC 7591, 7592), and the metadata at the root (RFC 8414, RFC 9728): of the API, and in the path
-# form of `/mcp` too, for a reverse proxy that sends only `/mcp` to MCP's port. Neither the
-# toolkit's management pages, nor OIDC or the device flow.
+# (RFC 7591; RFC 7592 only to read and delete it), and the metadata at the root (RFC 8414,
+# RFC 9728): of the API, and in the path form of `/mcp` too, for a reverse proxy that sends only
+# `/mcp` to MCP's port. Neither the toolkit's management pages, nor OIDC or the device flow.
 _TOOLKIT = [
     path("o/authorize/", consent.Consent.as_view(), name="authorize"),
     path("o/token/", toolkit.TokenView.as_view(), name="token"),
@@ -37,7 +34,7 @@ _TOOLKIT = [
     path("o/register/", clients.Registration.as_view(), name="dcr-register"),
     path(
         "o/register/<str:client_id>/",
-        DynamicClientRegistrationManagementView.as_view(),
+        clients.Management.as_view(),
         name="dcr-register-management",
     ),
     path(

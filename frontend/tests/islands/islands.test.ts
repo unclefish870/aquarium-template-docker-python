@@ -181,6 +181,32 @@ describe("the setup island", () => {
     );
   });
 
+  it("sends no check of the password after the form, which would find the setup done", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const asked: unknown[] = [];
+    server.use(
+      http.post("/api/v1/setup/check", async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json({ schema_version: 1, problems: [] });
+      }),
+      http.post("/api/v1/setup", () => HttpResponse.json({ schema_version: 1, next: "/app/" })),
+    );
+    const { wrapper, opened } = await mountIsland(SetupIsland, {
+      mode: "first_visit",
+      backups: [],
+      other_keys: {},
+      without_database: [],
+      minimum: 8,
+      job: null,
+    });
+    await fill(wrapper, { username: "anna", password: "correct horse", repeat: "correct horse" });
+    await send(wrapper, "Create the user"); // faster than the check's delay
+    vi.advanceTimersByTime(1_000);
+    await flushPromises();
+    expect(opened).toEqual(["/app/"]);
+    expect(asked).toEqual([]);
+  });
+
   it("shows the server's refusal of the password at its field", async () => {
     const weak = refusal(400, "This password is too common.", "password");
     server.use(

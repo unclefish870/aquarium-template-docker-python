@@ -106,3 +106,42 @@
   box-shadow: var(--shadow);
   touch-action: pan-y;
 }
+
+// The frame in small: the sidebar beside a view with its bar, in the flow of the pane instead of fixed at the
+// window's edge; the bar's surface as the real bar has it (_modern.scss), without the glass.
+.workbench-frame {
+  display: flex;
+  min-height: 12rem;
+  overflow: hidden;
+  border: var(--line) solid var(--color-border);
+  border-radius: var(--radius);
+
+  .navbar-vertical.navbar-expand {
+    position: static;
+    z-index: auto;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    width: 11rem;
+    box-shadow: inset calc(-1 * var(--bs-navbar-border-width)) 0 0 0 var(--bs-navbar-border-color);
+  }
+}
+
+.workbench-frame-view {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: var(--color-background);
+}
+
+.workbench-frame-bar {
+  display: flex;
+  gap: calc(var(--space) / 2);
+  align-items: center;
+  padding: calc(var(--space) * 0.75) var(--space);
+  background: var(--color-header-background, var(--color-surface));
+  border-bottom: var(--line) solid var(--color-border);
+}
+
+.workbench-frame-body {
+  padding: var(--space);
+}

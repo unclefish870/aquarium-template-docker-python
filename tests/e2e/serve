@@ -17,19 +17,24 @@ run_id=aquarium-e2e-serve-$$
 failures=0
 containers=()
 volumes=()
+networks=()
+folders=()
 cleanup() {
   ((${#containers[@]})) && docker rm --force "${containers[@]}" >/dev/null 2>&1 || true
   ((${#volumes[@]})) && docker volume rm --force "${volumes[@]}" >/dev/null 2>&1 || true
+  ((${#networks[@]})) && docker network rm "${networks[@]}" >/dev/null 2>&1 || true
+  ((${#folders[@]})) && rm -rf "${folders[@]}" || true
 }
 trap cleanup EXIT
 
 serve() {  # name [docker run options…]: starts `serve` on fresh volumes as container $run_id-<name>
-  # Not called in $(…): the subshell would keep the names from the cleanup.
+  # Not called in $(…): the subshell would keep the names from the cleanup. `network=<name> serve …` joins a network
+  # of the test instead of none.
   local name=$run_id-$1
   shift
   volumes+=("$name-config" "$name-data")
   containers+=("$name")
-  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
+  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --network "${network:-none}" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$name-config:/config" -v "$name-data:/data" "$@" "$image" serve \
     >/dev/null
 }
@@ -229,6 +234,171 @@ print(f"mcp over the network: {len(tools)} tools for the role read, status answe
 }
 # aquarium:end block external-access
 
+# SEC-07: a reverse proxy with HTTPS in front (tests/https_proxy.py), in a network of its own without a way out. The
+# program trusts the proxy's address only; a client in the same network reaches it through the proxy and directly.
+# A second proxy serves it below /aquarium on a host name it shares (web.base_path), the first without the path.
+proxied=$run_id-proxied
+proxy=$run_id-proxy
+proxy_path=$run_id-proxy-path
+proxy_network=$run_id-network
+certificates=$(mktemp -d)
+folders+=("$certificates")
+
+start_proxied() {  # the network, the certificate, the proxies, and `serve` that trusts their addresses only
+  # Not called in $(…), as serve.
+  local proxy_ip path_ip
+  docker network create --internal "$proxy_network" >/dev/null
+  networks+=("$proxy_network")
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=nas.example.org \
+    -addext "subjectAltName=DNS:nas.example.org,DNS:$proxy,DNS:$proxy_path" -keyout "$certificates/key.pem" \
+    -out "$certificates/cert.pem" 2>/dev/null
+  chmod 755 "$certificates"  # the image's user reads them; a key of a test only
+  chmod 644 "$certificates/key.pem" "$certificates/cert.pem"
+  containers+=("$proxy")
+  docker run -d --name "$proxy" --network "$proxy_network" --read-only --cap-drop ALL \
+    --security-opt no-new-privileges:true -v "$certificates:/certificates:ro" \
+    -v "$PWD/tests/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
+    /https_proxy.py /certificates/cert.pem /certificates/key.pem 8443 "$proxied:8080" "$proxied:8081" >/dev/null
+  containers+=("$proxy_path")
+  docker run -d --name "$proxy_path" --network "$proxy_network" --read-only --cap-drop ALL \
+    --security-opt no-new-privileges:true -v "$certificates:/certificates:ro" \
+    -v "$PWD/tests/https_proxy.py:/https_proxy.py:ro" --entrypoint python3 "$image" \
+    /https_proxy.py /certificates/cert.pem /certificates/key.pem 8443 "$proxied:8080" "$proxied:8081" \
+    --base-path /aquarium >/dev/null
+  proxy_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$proxy")
+  path_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$proxy_path")
+  [[ -n $proxy_ip && -n $path_ip ]] || { echo "a proxy has no address"; return 1; }
+  network=$proxy_network serve proxied -e WEB_TRUSTED_PROXIES="$proxy_ip,$path_ip" \
+    -e WEB_ALLOWED_HOSTS=nas.example.org -e WEB_BASE_PATH=/aquarium
+}
+
+client() {  # python code…: runs in a client container of the proxy's network, with the certificate and `call()`
+  docker run --rm --read-only --network "$proxy_network" --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "$certificates:/certificates:ro" -e PROXY="$proxy" -e PROXY_PATH="$proxy_path" -e APP="$proxied" \
+    -e MCP_TOKEN="${MCP_TOKEN:-}" --entrypoint python3 "$image" -c '
+import http.client, json, os, socket, ssl, sys
+
+HOST = "nas.example.org"
+
+def call(method, path, headers=None, body=None, direct=False, below=False):
+    """Through the proxy, directly at the container, or through the proxy below /aquarium (`below`)."""
+    if direct:
+        connection = http.client.HTTPConnection(os.environ["APP"], 8080, timeout=10)
+    else:
+        context = ssl.create_default_context(cafile="/certificates/cert.pem")
+        name = os.environ["PROXY_PATH" if below else "PROXY"]
+        connection = http.client.HTTPSConnection(name, 8443, timeout=10, context=context)
+    connection.request(method, path, body=body, headers={"Host": HOST, **(headers or {})})
+    answer = connection.getresponse()
+    return answer.status, answer.headers, answer.read()
+
+def own_address():
+    probe = socket.create_connection((os.environ["PROXY"], 8443), timeout=10)
+    try:
+        return probe.getsockname()[0]
+    finally:
+        probe.close()
+'"$1"
+}
+
+signed_in_through_the_proxy() {  # the cookies are Secure, the log names the client, not the proxy
+  local address
+  docker exec -i "$proxied" python3 -m app new user eve --role read <<<'correct horse battery' >/dev/null
+  address=$(client '
+status, headers, _ = call("GET", "/login")
+cookies = headers.get_all("Set-Cookie") or []
+csrf = next((c for c in cookies if "_csrf=" in c), "")
+if status != 200 or "; Secure" not in csrf:
+    sys.exit(f"login page: {status} {cookies}")
+token = csrf.split("=", 1)[1].split(";", 1)[0]
+body = json.dumps({"username": "eve", "password": "correct horse battery"})
+status, headers, content = call("POST", "/api/v1/sign-in", {
+    "Content-Type": "application/json", "X-CSRFToken": token, "Origin": f"https://{HOST}",
+    "Cookie": csrf.split(";", 1)[0]}, body)
+session = next((c for c in headers.get_all("Set-Cookie") or [] if "_session=" in c), "")
+if status != 200 or "; Secure" not in session:
+    sys.exit(f"sign-in: {status} {content[:200]} {session}")
+print(own_address())
+') || { echo "$address"; return 1; }
+  docker logs "$proxied" 2>&1 | grep "event=login_succeeded" | grep "client=$address" ||
+    { echo "login_succeeded does not name the client $address"; docker logs "$proxied" 2>&1 | tail -5; return 1; }
+}
+
+direct_with_a_forged_address() {  # another machine of the network names a client: the program keeps its address
+  local address
+  address=$(client '
+status, _, _ = call("GET", "/login", {"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"}, direct=True)
+if status != 200:
+    sys.exit(f"direct: {status}")
+print(own_address())
+') || { echo "$address"; return 1; }
+  docker logs "$proxied" 2>&1 | grep "event=proxy_not_trusted" | grep "client=$address"
+}
+below_the_base_path() {  # SEC-07: below /aquarium on a shared host name: the path in pages, cookies, the app
+  client '
+status, _, _ = call("GET", "/login", below=True)
+if status != 404:
+    sys.exit(f"/login belongs to another program there: {status}")
+status, headers, page = call("GET", "/aquarium/login", below=True)
+csrf = next((c for c in headers.get_all("Set-Cookie") or [] if "_csrf=" in c), "")
+if status != 200 or b"content=\"/aquarium/\"" not in page or "Path=/aquarium/" not in csrf or "; Secure" not in csrf:
+    sys.exit(f"login page: {status} {csrf}")
+token = csrf.split("=", 1)[1].split(";", 1)[0]
+body = json.dumps({"username": "eve", "password": "correct horse battery", "next": "/app/jobs"})
+status, headers, content = call("POST", "/aquarium/api/v1/sign-in", {
+    "Content-Type": "application/json", "X-CSRFToken": token, "Origin": f"https://{HOST}",
+    "Cookie": csrf.split(";", 1)[0]}, body, below=True)
+session = next((c for c in headers.get_all("Set-Cookie") or [] if "_session=" in c), "")
+if status != 200 or json.loads(content)["next"] != "/aquarium/app/jobs" or "Path=/aquarium/" not in session:
+    sys.exit(f"sign-in: {status} {content[:200]} {session}")
+status, _, page = call("GET", "/aquarium/app/jobs", {"Cookie": session.split(";", 1)[0]}, below=True)
+marker = b"src=\"/aquarium/static/build/vue/"
+if status != 200 or marker not in page or b"__aquarium_base__" in page:
+    sys.exit(f"the app: {status} {page[:300]}")
+script = page.split(marker, 1)[1].split(b"\"", 1)[0].decode()
+status, _, _ = call("GET", f"/aquarium/static/build/vue/{script}", below=True)
+if status != 200:
+    sys.exit(f"the app script: {status}")
+status, _, _ = call("GET", "/health", direct=True)
+print("below the base path, health directly", status)
+'
+}
+# aquarium:begin block external-access
+
+oauth_below_the_base_path() {  # MCP-05, RFC 8414, RFC 9728: the metadata at the root with the path, MCP below it
+  local token
+  token=$(in_container "$proxied" new access agent-below --role read --user eve --json |
+    grep -o '"token": "[^"]*"' | cut -d'"' -f4)
+  [[ -n $token ]] || { echo "new access gave no token"; return 1; }
+  MCP_TOKEN=$token client '
+for path in ("/.well-known/oauth-authorization-server/aquarium", "/.well-known/oauth-protected-resource/aquarium/mcp"):
+    status, _, content = call("GET", path, below=True)
+    if status != 200:
+        sys.exit(f"{path}: {status}")
+    print(json.loads(content))
+status, headers, _ = call("POST", "/aquarium/mcp", {"Content-Type": "application/json"}, "{}", below=True)
+print(status, headers.get("WWW-Authenticate"))
+listing = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+status, _, content = call("POST", "/aquarium/mcp", {
+    "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+    "Authorization": "Bearer " + os.environ["MCP_TOKEN"]}, listing, below=True)
+print("tools", status, b"dir_job" in content)
+'
+}
+
+oauth_through_the_proxy() {  # MCP-05: the metadata of both ports name https and the proxy's host name
+  client '
+for path in ("/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"):
+    status, _, content = call("GET", path)
+    if status != 200:
+        sys.exit(f"{path}: {status}")
+    print(json.loads(content))
+status, headers, _ = call("POST", "/mcp", {"Content-Type": "application/json"}, "{}")
+print(status, headers.get("WWW-Authenticate"))
+'
+}
+# aquarium:end block external-access
+
 stopped_at_once() {  # docker stop ends serve and its children cleanly, well within the grace period
   local container=$1 started code
   started=$(date +%s)
@@ -256,6 +426,23 @@ check "docker stop of serve interrupts a job, the next start finishes it" 0 "job
   stopped_job_goes_on "$web"
 # aquarium:end block example
 check "docker stop ends serve at once" 0 "exit 0" stopped_at_once "$web"
+
+start_proxied
+check "serve behind a reverse proxy with HTTPS that it trusts" 0 "" ready "$proxied"
+check "through the proxy the cookies are Secure and the log names the client" 0 "login_succeeded" \
+  signed_in_through_the_proxy
+check "a forged client address from another machine is noticed and not taken" 0 "proxy_not_trusted" \
+  direct_with_a_forged_address
+check "below a base path on a shared host name: pages, cookies and the app have the path" 0 \
+  "below the base path, health directly 200" below_the_base_path
+# aquarium:begin block external-access
+check "through the proxy the OAuth and MCP addresses say https" 0 \
+  "'issuer': 'https://nas.example.org'.*'resource': 'https://nas.example.org/mcp'.*401 Bearer.*resource_metadata=\"https://nas" \
+  oauth_through_the_proxy
+check "below a base path the OAuth metadata at the root name it, MCP answers there" 0 \
+  "'issuer': 'https://nas.example.org/aquarium'.*'resource': 'https://nas.example.org/aquarium/mcp'.*401 Bearer resource_metadata=\"https://nas.example.org/.well-known/oauth-protected-resource/aquarium/mcp\".*tools 200 True" \
+  oauth_below_the_base_path
+# aquarium:end block external-access
 
 memory_short() {  # CTR-16: memory above 85 % of the limit for a minute steps down to stage 1
   local container=$1 limit used

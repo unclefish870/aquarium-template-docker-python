@@ -24,8 +24,10 @@ type Job = JobList["jobs"][number];
 beforeEach(() => {
   document.head.insertAdjacentHTML("beforeend", `<link rel="icon" href="${ICON}">`);
 });
-afterEach(() => {
+afterEach(async () => {
   unmountAll();
+  // VueUse writes `localStorage` after a tick: a write of this test must land before the clean-up, not in the next.
+  await flushPromises();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   activeUploads.value = 0;

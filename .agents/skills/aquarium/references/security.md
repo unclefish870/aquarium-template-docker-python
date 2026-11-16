@@ -98,24 +98,37 @@ Linux file names are case-sensitive; the program never assumes otherwise.
 
 **Rule.** A program never has secrets built in: not in code, image, YAML or XML in the repository. It reads them
 through the secrets reader (`app.platform`) from Docker secrets: `/run/secrets/<name>`, or the file named in
-`<NAME>_FILE`. A plain environment variable is only a fallback, documented as less safe. The templates for Compose,
-Unraid and TrueNAS mount secrets as read-only files under `/run/secrets/<name>`, which works on every deployment
-target. Without Swarm a Compose secret is a bind mount with the host file's permissions: the file is readable for the
-container's user (`644`) in a folder only its owner opens (`.secrets/`, `700`); `docs/security.md` says so.
+`<NAME>_FILE`. A plain environment variable is only a fallback, documented as less safe and logged as a warning. The
+file for every deployment target (CTR-12) mounts secrets as read-only files under `/run/secrets/<name>`, which works on
+every system. Without Swarm a Compose secret is a bind mount with the host file's permissions: the file is readable for
+the container's user (`644`) in a folder only its owner opens (`.secrets/`, `700`); `docs/security.md` says so.
 
-A file `.env` beside `compose.yaml` holds only harmless values: where the volumes are, address and port, the time
-zone, the parts of a database connection without its password (DAT-13). Every variable it may hold is listed in
-`config/build/environment.toml` with its help, type and default; `.env.example` shows the same list, `compose.yaml`
-runs without `.env` (`${NAME:-default}`), and `.env` is in `.gitignore` and `.dockerignore`. Structural tests compare
-the Compose files, `.env.example` and the list, refuse a name that sounds like a secret (`PASS`, `SECRET`, `TOKEN`,
-`KEY` …) and a value that looks like one, refuse `env_file:`, and check a local `.env` by the same rules. A value
+One exception: the password of the program's own external database (DAT-13). When the user chooses that database,
+the agent asks how the password reaches the program (`db_password_way`, a preference, PRI-09, no recommendation) and
+names both sides: the file `db_password` is never shown by `docker inspect`, the stored template or the processes'
+environment, but takes a file on the host; the variable `DB_PASSWORD` is one field in the system's interface, as many
+programs do it, and is shown there. Both are equal: read from the variable it is no warning; an empty variable counts
+as not set, for every secret. The password never stands in the repository: a deployment file leaves the variable's
+value to the system's interface (on Unraid a masked field). With plain Docker Compose, whose only place for values is
+`.env`, the variable stands there: the template ships the file in `compose.database.yaml`, and for the variable the
+agent switches it as its comment says (`${DB_PASSWORD:?...}` for the program's `DB_PASSWORD` and the server's
+`POSTGRES_PASSWORD`, the secret removed); `.env` is then `chmod 600`. `DB_PASSWORD` is the only secret `.env` may hold.
+
+A file `.env` beside `compose.yaml` holds only harmless values: where the volumes are, address and port, the time zone,
+the parts of a database connection, its password only as the exception above (DAT-13). Every variable it may hold is
+listed in `config/build/environment.toml` with its help, type and default; `.env.example` shows the same list,
+`compose.yaml` runs without `.env` (`${NAME:-default}`), and `.env` is in `.gitignore` and `.dockerignore`. Structural
+tests compare the Compose files, `.env.example` and the list, refuse a name that sounds like a secret (`PASS`, `SECRET`,
+`TOKEN`, `KEY` …) and a value that looks like one, except `DB_PASSWORD` (listed as a password without a default,
+required in Compose as `${DB_PASSWORD:?...}`), refuse `env_file:`, and check a local `.env` by the same rules. A value
 reaches Compose only, never the container as a file.
 
 **Why.** Environment variables appear in `docker inspect`, process listings and crash reports; files under
 `/run/secrets` do not.
 
 **Rejected alternatives.** "Secrets in YAML": they would be committed sooner or later. "Environment variables by
-default": too visible.
+default": too visible. "The database password only as a file": many self-hosted programs take it as a variable, and
+for a database in the same host's network the user may weigh the extra file higher than the visibility.
 
 **Applies when.** Every secret the program needs (database passwords, API tokens, notification URLs, backup password,
 the key that signs the backups, the secrets of connections to other services, UI-20).
@@ -153,10 +166,26 @@ explicitly recommends a reverse proxy and HTTPS for anything beyond "this machin
 declines, the assistant names the consequences openly (for example passwords travelling in clear text across the
 network) and records an ADR. The program supports:
 
-- proxy headers from a configured number of trusted proxies,
-- secure cookies when served over HTTPS,
+- proxy headers only from trusted proxies: `web.trusted_proxies` lists their addresses and networks (no host name,
+  no `*`); only a request from one of them names the client (`X-Forwarded-For`, the rightmost address that is not
+  trusted) and HTTPS (`X-Forwarded-Proto`), through Granian's proxy wrappers for the web and for MCP; nothing else of
+  a proxy is read, and a request from another address with these headers keeps its own and is logged once
+  (`proxy_not_trusted`); the agent sets the proxy's address or Docker network, never the whole home network,
+- secure cookies when served over HTTPS: every cookie of an answer over HTTPS, directly or from a trusted proxy, is
+  `Secure`, decided per request,
 - a list of allowed host names,
-- an optional URL subpath.
+- an optional path of a host name the proxy shares with other programs (`web.base_path`, for example `/aquarium`):
+  the proxy passes the path on as it came, the program moves it into the request's script name and names every
+  address with it (pages, redirects, `next`, static files, the app's page and its service worker, the manifest, the
+  API's `Location`, the OpenAPI document's server, MCP and the metadata of OAuth); the build names no path, so one
+  image serves every path; directly at the container the program answers without the path; the cookies below the
+  path hold for that path only; with access from outside the proxy also sends the metadata of OAuth at the root of
+  the host with the path behind (RFC 8414, RFC 9728).
+
+When a browser reached the program over HTTPS but the program saw plain HTTP, the status page tells administrators
+that the proxy is not trusted. The process environment never reaches a request: Granian copies it into each WSGI
+environ, the program removes it before Django sees the request, so secrets given as variables (SEC-05) stay out of
+`request.META`.
 
 With the block `external-access`, HTTPS is a precondition for access from outside: tokens and client secrets travel
 in every call. When the program is reached without HTTPS and without a trusted proxy that reports it, it warns in the
@@ -169,9 +198,15 @@ Everything follows the conventions of the chosen deployment target.
 the standard protection; making them the explicit recommendation prevents silent exposure.
 
 **Rejected alternatives.** "HTTPS inside the program": certificates are better handled by the reverse proxy that most
-NAS systems already provide. "Forbid access beyond localhost": users would work around it. "Refuse bearer tokens
-without HTTPS": a home network without certificates would lose the access the user chose; the warning keeps the
-decision with the user.
+NAS systems already provide. "Trust a number of proxies": any device of the home network could then name an address
+of its own and pass the sign-in throttle; only addresses say who the proxy is. "Django's `SECURE_PROXY_SSL_HEADER`":
+Django believes the header from any machine; the proxy wrapper takes it only from a trusted proxy. "A setting for
+secure cookies": it would lock out the browser that opens the program directly over plain HTTP in the home network.
+"Granian's `--url-path-prefix`": it cuts the prefix's length off every path, also off `/health` at the container.
+"The path in the build": every path would need an image of its own. "The path from `X-Forwarded-Prefix`": every proxy
+would need a line more, and the program two ways to test.
+"Forbid access beyond localhost": users would work around it. "Refuse bearer tokens without HTTPS": a home network
+without certificates would lose the access the user chose; the warning keeps the decision with the user.
 
 **Applies when.** Always.
 
@@ -224,8 +259,9 @@ with `dir`, `type`, `new`, `edit`, `ren` and `del role` (UI-04), never past them
   old one. The terminal counts as an administrator and needs no confirmation; what needs an account of its own (one's
   own password without a name, setting up one's own second factor) is refused there with the command that names the
   account. The last administrator is never deleted and never loses `admin`; no account changes its own role; a role
-  that accounts still have is never deleted. A changed role counts from the account's next request on, without signing
-  it out. A new password signs out every other session of that account.
+  that accounts or accesses from outside still have is never deleted, and a renamed role takes its accesses along. A
+  changed role counts from the account's next request on, without signing it out. A new password signs out every
+  other session of that account.
   Password and two-factor commands are never MCP tools (MCP-02).
 - **Accesses from outside** (block `external-access`, UI-18): personal access tokens and OAuth clients, created with
   catalog commands in the CLI, the Vue app and the API, never through an access from outside or MCP; an MCP

@@ -49,6 +49,8 @@ interface ConsentRole {
 export interface ConsentStart extends Start {
   client: string;
   host: string;
+  /** The host of the MCP server the client gets a token for: this program's, by one of its names. */
+  resource: string;
   /** The address of the client's metadata document an administrator allowed; `null` for one that registered itself. */
   origin: string | null;
   user: string;

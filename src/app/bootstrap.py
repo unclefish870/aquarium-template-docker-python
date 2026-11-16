@@ -56,6 +56,7 @@ from app.kernel.settings import (
     Settings,
 )
 from app.modules.accounts import (
+    NO_HOLDERS,
     ChangeAccountRole,
     ChangePassword,
     CreateAccount,
@@ -568,7 +569,8 @@ class Bootstrap:
         # aquarium:begin block external-db
         external_db = ExternalDatabase(
             settings.external_db,
-            lambda: parts.secrets.read(EXTERNAL_DB_SECRET),
+            # The file or the variable DB_PASSWORD, as the user chose: both are equal (SEC-05).
+            lambda: parts.secrets.read(EXTERNAL_DB_SECRET, variable_allowed=True),
             # Late: the migrations need the connection, which checks its tables through them.
             ready=lambda connection: external_migrations.require_current(connection),  # noqa: PLW0108
         )
@@ -1838,7 +1840,11 @@ def _wire_connections(
     handler.addFilter(log.SecretFilter(parts.registry))
     logging.getLogger().addHandler(handler)
     deliver = DeliverWebhooks(
-        webhooks, QueueEvents(webhooks, lambda: spool.take(folder)), settings.deliveries_keep_days
+        webhooks,
+        QueueEvents(
+            webhooks, lambda: spool.take(folder), lambda events: spool.forget(folder, events)
+        ),
+        settings.deliveries_keep_days,
     )
 
     def round_of_webhooks() -> None:
@@ -2009,8 +2015,9 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     second_factor = CheckSecondFactor(factors, time.time)
     # aquarium:end block two-factor
     accounts = parts.wired.accounts = DjangoAccountStore(ready, two_factor)
+    holders = NO_HOLDERS  # what holds a role besides the accounts
     # aquarium:begin block external-access
-    accesses = DjangoAccessStore(ready)
+    accesses = holders = DjangoAccessStore(ready)
     clean = _with_unused_clients(clean, accesses)
 
     def offer(user: str | None) -> tuple[AccessRole, ...]:
@@ -2079,8 +2086,8 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         "type_role": ShowRole(roles, _fixed_rights()),
         "new_role": CreateRole(roles, keys, _fixed_rights()),
         "edit_role": EditRole(roles, keys),
-        "ren_role": RenameRole(roles, parts.stored_settings),
-        "del_role": DeleteRole(roles, parts.stored_settings),
+        "ren_role": RenameRole(roles, parts.stored_settings, holders),
+        "del_role": DeleteRole(roles, parts.stored_settings, holders),
     }
     # aquarium:begin block two-factor
     actions |= {

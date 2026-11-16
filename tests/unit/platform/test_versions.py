@@ -82,6 +82,26 @@ def test_a_restore_makes_every_version_jump() -> None:
         assert versions.current(kind) >= before[kind] + 2**32
 
 
+def test_another_program_forgets_a_request_that_never_ended(tmp_path: Path) -> None:
+    """A request whose response nobody closed keeps the counters of its database in the thread;
+    the next program in the process counts from its own, and its values never meet them."""
+    versions.request_started()  # its response is never closed: no `request_finished`
+    try:
+        versions.raise_version(versions.SETTINGS)
+        versions.raise_version(versions.SETTINGS)
+        old = versions.current(versions.SETTINGS)  # kept for the rest of the request
+        core_database(tmp_path / "next" / "core.sqlite")  # the next program, a new database
+        assert versions.current(versions.SETTINGS) == versions.latest(versions.SETTINGS) < old
+        assert (
+            versions.cached(versions.SETTINGS, "values", lambda: "at the start") == "at the start"
+        )
+        for _ in range(old - versions.latest(versions.SETTINGS)):
+            versions.raise_version(versions.SETTINGS)  # its counter reaches the old number
+        assert versions.cached(versions.SETTINGS, "values", lambda: "changed") == "changed"
+    finally:
+        versions.request_finished()
+
+
 def test_signing_out_removes_the_session_also_under_a_newer_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -94,14 +94,23 @@ def check_changeable(role: RoleSummary) -> None:
         raise DomainError("role_fixed", role=role.name)
 
 
-def check_unused(role: RoleSummary) -> None:
-    """Refuses to delete a role that accounts still have: they would be left without one.
+def check_unused(role: RoleSummary, held: int = 0) -> None:
+    """Refuses to delete a role that accounts or accesses still have.
+
+    An account would be left without a role; an access would lose its rights, or gain those of
+    a later role under the same name.
+
+    Args:
+        role: The role.
+        held: How many accesses from outside have it.
 
     Raises:
-        DomainError: Accounts have the role (`role_in_use`).
+        DomainError: Accounts have the role (`role_in_use`), or accesses (`role_held`).
     """
     if role.accounts:
         raise DomainError("role_in_use", role=role.name, accounts=role.accounts)
+    if held:
+        raise DomainError("role_held", role=role.name, accesses=held)
 
 
 def checked_commands(wanted: tuple[str, ...], grantable: frozenset[str]) -> tuple[str, ...]:

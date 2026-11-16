@@ -1,31 +1,56 @@
 // The block installable-app (UI-05): what the service worker keeps and what never, the tags of the app's page, and
 // how a new version takes over only when the user reloads.
 import { resolve } from "node:path";
-import type { RegisterSWOptions } from "virtual:pwa-register";
 import { createPinia, setActivePinia } from "pinia";
 import type { IndexHtmlTransformHook } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pageTags, serviceWorker } from "../../build/installable-app.ts";
+import { belowScope, pageTags, serviceWorker } from "../../build/installable-app.ts";
+import { forgetBasePath } from "../../src/api/base";
 import { useUpdates } from "../../src/app/updates";
 import { registerServiceWorker, takeOver } from "../../src/installable-app/service-worker";
 
-const registered = vi.hoisted(() => ({ options: undefined as RegisterSWOptions | undefined }));
-vi.mock("virtual:pwa-register", () => ({
-  registerSW: (options: RegisterSWOptions) => {
-    registered.options = options;
-    return async () => undefined;
-  },
-}));
+// workbox-window's Workbox, as the app registers through it: the address, the scope, the events it listens to.
+const registered = vi.hoisted(() => {
+  type Listener = (event: { isUpdate?: boolean; isExternal?: boolean }) => void;
+  class FakeWorkbox {
+    readonly listeners = new Map<string, Listener[]>();
+    found: unknown = undefined;
+    immediate: boolean | undefined;
+    constructor(
+      readonly url: string,
+      readonly options: { scope: string },
+    ) {
+      registered.workbox = this;
+    }
+    addEventListener(name: string, listener: Listener): void {
+      this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
+    }
+    emit(name: string, event: { isUpdate?: boolean; isExternal?: boolean } = {}): void {
+      for (const listener of this.listeners.get(name) ?? []) {
+        listener(event);
+      }
+    }
+    async register(options: { immediate: boolean }): Promise<unknown> {
+      this.immediate = options.immediate;
+      return this.found;
+    }
+  }
+  const registered = { workbox: undefined as FakeWorkbox | undefined, FakeWorkbox };
+  return registered;
+});
+vi.mock("workbox-window", () => ({ Workbox: registered.FakeWorkbox }));
 
 const UI_JSON = resolve(import.meta.dirname, "../../../config/frontend/ui.json");
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  registered.options = undefined;
+  registered.workbox = undefined;
+  document.head.innerHTML = "";
+  forgetBasePath();
 });
 
 describe("the service worker", () => {
-  const options = serviceWorker("/static/build/vue/", "/app/");
+  const options = serviceWorker("../static/build/vue/", "/app/");
   const workbox = options?.workbox ?? {};
 
   it("waits for the user, at /app/sw.js with the scope /app/", () => {
@@ -48,23 +73,29 @@ describe("the service worker", () => {
     const [page] = workbox.runtimeCaching ?? [];
     expect(page?.handler).toBe("NetworkFirst");
     expect(page?.options?.cacheableResponse).toEqual({ statuses: [200] });
-    const pattern = page?.urlPattern as RegExp;
-    const fallback = (path: string) => pattern.test(`https://nas.local:8080${path}`);
-    expect(fallback("/app/")).toBe(true);
-    expect(fallback("/app/events")).toBe(true);
-    for (const never of [
-      "/api/v1/session",
-      "/login",
-      "/logout",
-      "/health",
-      "/llms.txt",
-      "/setup",
-      "/status",
-    ]) {
-      expect(fallback(never), never).toBe(false);
+    expect(page?.urlPattern).toBe(belowScope);
+    for (const base of ["", "/aquarium"]) {
+      // in the worker, its scope is the app's address below the base path (SEC-07)
+      vi.stubGlobal("self", { registration: { scope: `https://nas.local:8080${base}/app/` } });
+      const fallback = (path: string) =>
+        belowScope({ url: new URL(`https://nas.local:8080${base}${path}`) });
+      expect(fallback("/app/")).toBe(true);
+      expect(fallback("/app/events")).toBe(true);
+      for (const never of [
+        "/api/v1/session",
+        "/login",
+        "/logout",
+        "/health",
+        "/llms.txt",
+        "/setup",
+        "/status",
+      ]) {
+        expect(fallback(never), never).toBe(false);
+      }
     }
     expect(workbox.globIgnores).toContain("pages-*.js");
-    expect(workbox.modifyURLPrefix).toEqual({ "": "/static/build/vue/" });
+    // the build relative to the worker at /app/sw.js, below any base path
+    expect(workbox.modifyURLPrefix).toEqual({ "": "../static/build/vue/" });
   });
 });
 
@@ -205,11 +236,26 @@ describe("another tab", () => {
     setActivePinia(createPinia());
     vi.stubGlobal("navigator", { serviceWorker: new EventTarget() });
     vi.stubGlobal("isSecureContext", true);
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
     registerServiceWorker();
     const updates = useUpdates();
-    // vite-plugin-pwa reloads the page itself on a takeover unless it is given onNeedReload.
-    expect(registered.options?.onNeedReload).toBeTypeOf("function");
-    registered.options?.onNeedReload?.();
+    registered.workbox?.emit("waiting");
+    updates.available = false; // as if the user had not seen it yet
+    registered.workbox?.emit("controlling", { isUpdate: true });
+    expect(updates.available).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("offers the reload for a new version another tab installed", () => {
+    setActivePinia(createPinia());
+    vi.stubGlobal("navigator", { serviceWorker: new EventTarget() });
+    vi.stubGlobal("isSecureContext", true);
+    registerServiceWorker();
+    const updates = useUpdates();
+    registered.workbox?.emit("installed", { isExternal: false });
+    expect(updates.available).toBe(false);
+    registered.workbox?.emit("installed", { isExternal: true });
     expect(updates.available).toBe(true);
   });
 });
@@ -220,11 +266,32 @@ describe("the registration", () => {
     vi.stubGlobal("isSecureContext", false);
     vi.stubGlobal("navigator", { serviceWorker: new EventTarget() });
     registerServiceWorker();
-    expect(registered.options).toBeUndefined();
+    expect(registered.workbox).toBeUndefined();
     vi.stubGlobal("isSecureContext", true);
     vi.stubGlobal("navigator", {});
     registerServiceWorker();
-    expect(registered.options).toBeUndefined();
+    expect(registered.workbox).toBeUndefined();
+  });
+
+  it("is at /app/sw.js with the scope /app/, below the base path the page names (SEC-07)", () => {
+    setActivePinia(createPinia());
+    vi.stubGlobal("navigator", { serviceWorker: new EventTarget() });
+    vi.stubGlobal("isSecureContext", true);
+    registerServiceWorker();
+    expect([registered.workbox?.url, registered.workbox?.options.scope]).toEqual([
+      "/app/sw.js",
+      "/app/",
+    ]);
+    forgetBasePath();
+    document.head.insertAdjacentHTML(
+      "beforeend",
+      '<meta name="aquarium-base" content="/aquarium/">',
+    );
+    registerServiceWorker();
+    expect([registered.workbox?.url, registered.workbox?.options.scope]).toEqual([
+      "/aquarium/app/sw.js",
+      "/aquarium/app/",
+    ]);
   });
 
   it("registers at once, offers a new version, and reloads through the registration it got", async () => {
@@ -233,16 +300,25 @@ describe("the registration", () => {
     vi.stubGlobal("isSecureContext", true);
     const reload = vi.fn();
     vi.stubGlobal("location", { reload });
-    registerServiceWorker();
-    const updates = useUpdates();
-    expect(registered.options?.immediate).toBe(true);
-    registered.options?.onNeedRefresh?.();
-    expect(updates.available).toBe(true);
     const found = registration();
-    registered.options?.onRegisteredSW?.(
-      "/app/sw.js",
-      found as unknown as ServiceWorkerRegistration,
-    );
+    const original = registered.FakeWorkbox.prototype.register;
+    registered.FakeWorkbox.prototype.register = async function (
+      this: { immediate?: boolean },
+      options,
+    ) {
+      this.immediate = options.immediate;
+      return found;
+    };
+    try {
+      registerServiceWorker();
+    } finally {
+      registered.FakeWorkbox.prototype.register = original;
+    }
+    const updates = useUpdates();
+    expect(registered.workbox?.immediate).toBe(true);
+    registered.workbox?.emit("waiting");
+    expect(updates.available).toBe(true);
+    await Promise.resolve(); // the registration arrives
     await updates.reload();
     expect(found.update).toHaveBeenCalledOnce();
     expect(reload).toHaveBeenCalledOnce();

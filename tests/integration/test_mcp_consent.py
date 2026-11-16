@@ -67,7 +67,13 @@ def _register(
     return answer
 
 
-def _authorize(browser: Web, client_id: str, challenge: str, **more: str) -> Response:
+def _authorize(
+    browser: Web,
+    client_id: str,
+    challenge: str,
+    script_name: str = "",
+    **more: str,
+) -> Response:
     query = {
         "response_type": "code",
         "client_id": client_id,
@@ -79,7 +85,9 @@ def _authorize(browser: Web, client_id: str, challenge: str, **more: str) -> Res
         **more,
     }
     sent = {key: value for key, value in query.items() if value}  # "" leaves a field out
-    answer: Response = browser.client.get(f"/o/authorize/?{urlencode(sent)}")
+    answer: Response = browser.client.get(
+        f"/o/authorize/?{urlencode(sent)}", SCRIPT_NAME=script_name
+    )
     return answer
 
 
@@ -159,6 +167,22 @@ def _registered(browser: Web, name: str = "Claude Code") -> str:
 
 def _connection(browser: Web, user: str, client_id: str) -> Access | None:
     return access_store(browser).connection(user, client_id)
+
+
+def test_a_registered_client_reads_and_deletes_its_registration_but_never_changes_it(
+    web: WebFactory,
+) -> None:
+    """RFC 7592 without update: a change would pass by the checks of the registration."""
+    browser = web(accounts=("anna", "ben"))
+    _set(browser, "mcp.open_registration", "true")
+    registered = _register(browser.client, "Claude Code").json()
+    where = urlsplit(registered["registration_client_uri"]).path
+    bearer = {"Authorization": f"Bearer {registered['registration_access_token']}"}
+    client = browser.client
+    assert client.get(where, headers=bearer).json()["client_id"] == registered["client_id"]
+    changed = json.dumps({**registered, "grant_types": ["client_credentials"]})
+    assert client.put(where, changed, "application/json", headers=bearer).status_code == 405
+    assert client.delete(where, headers=bearer).status_code == 204
 
 
 def test_a_registered_client_signs_its_user_in_on_the_consent_page(web: WebFactory) -> None:
@@ -262,6 +286,23 @@ def test_revoking_the_connection_ends_its_tokens_and_its_refresh_tokens(
     assert _connect(browser, client_id, user="anna")["access_token"]
 
 
+def test_an_answer_the_toolkit_refuses_leaves_the_connection_as_it_was(web: WebFactory) -> None:
+    """The toolkit checks the form once more; without a code, nothing of the answer stays."""
+    browser = web(accounts=("anna", "ben"))
+    client_id = _registered(browser)
+    before = _connect(browser, client_id, "read")
+    _verifier, challenge = _pkce()
+    again = _signed_in(browser.browser())
+    start = _start(_authorize(again, client_id, challenge))
+    forged = {**start, "form": {**start["form"], "redirect_uri": "http://127.0.0.1:9/elsewhere"}}
+    answer = _answer(again, forged, "operate")
+    assert "code=" not in answer.get("Location", "")
+    connection = _connection(browser, "ben", client_id)
+    assert connection is not None
+    assert connection.role == "read"
+    assert "stop_job" not in tool_names(browser, before["access_token"])  # its token still works
+
+
 def test_allowing_a_client_again_replaces_its_connection(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     client_id = _registered(browser)
@@ -363,7 +404,54 @@ def test_the_token_of_a_client_works_at_mcp_only(web: WebFactory) -> None:
     other = _authorize(
         _signed_in(browser.browser()), client_id, challenge, resource=f"{BASE}/api/v1"
     )
+    back = _back(other)
+    assert back["error"] == "invalid_target"
+    assert back["iss"] == BASE  # RFC 9207: the issuer, as on the way back with a code
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "https://evil.example/mcp",  # another server that names this program as its sign-in
+        "http://192.0.2.9/mcp",  # an address, but not the one in use
+        "ftp://localhost/mcp",
+    ],
+)
+def test_the_consent_signs_for_this_programs_host_only(web: WebFactory, resource: str) -> None:
+    """RFC 8707: a token for another server's `/mcp` would work at this one's too."""
+    browser = web(accounts=("anna", "ben"))
+    client_id = _registered(browser)
+    _verifier, challenge = _pkce()
+    page = _authorize(_signed_in(browser.browser()), client_id, challenge, resource=resource)
+    assert _back(page)["error"] == "invalid_target"
+
+
+def test_the_consent_signs_for_a_name_of_the_allowed_hosts_on_any_port(web: WebFactory) -> None:
+    """MCP has a port of its own, and a NAS more than one name (SEC-08)."""
+    browser = web(accounts=("anna", "ben"), allowed_hosts="nas.local")
+    client_id = _registered(browser)
+    _verifier, challenge = _pkce()
+    signed = _signed_in(browser.browser())
+    for resource in ("http://nas.local:8081/mcp", "http://localhost:8081/mcp"):
+        start = _start(_authorize(signed, client_id, challenge, resource=resource))
+        assert start["form"]["resource"] == resource
+        assert start["resource"] == urlsplit(resource).netloc
+
+
+def test_below_a_base_path_the_consent_signs_for_mcp_there_only(web: WebFactory) -> None:
+    """SEC-07, RFC 8707: on a host name shared with other programs, `/mcp` may be another's."""
+    browser = web(accounts=("anna", "ben"), base_path="/aquarium")
+    client_id = _registered(browser)
+    _verifier, challenge = _pkce()
+    signed = _signed_in(browser.browser())
+    below = "/aquarium"  # the script name the WSGI wrapper sets
+    there = f"{BASE}/aquarium/mcp"
+    page = _authorize(signed, client_id, challenge, below, resource=there)
+    assert _start(page)["form"]["resource"] == there
+    other = _authorize(signed, client_id, challenge, below, resource=RESOURCE)
     assert _back(other)["error"] == "invalid_target"
+    direct = _authorize(signed, client_id, challenge, resource=RESOURCE)  # at the container
+    assert _start(direct)["form"]["resource"] == RESOURCE
 
 
 def test_a_client_that_names_no_resource_gets_a_token_for_mcp(web: WebFactory) -> None:

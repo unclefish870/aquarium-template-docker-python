@@ -47,6 +47,7 @@ from app.entrypoints.web.api_calls import (
     status_of,
     version_of,
 )
+from app.entrypoints.web.base_path import base_of, below
 from app.entrypoints.web.browser_errors import LogBudget, parse_errors
 from app.entrypoints.web.middleware import staff_only
 
@@ -143,7 +144,8 @@ def _submit(
         return error_json(status_of(error), text, error.exit_code, error_id)
     body = {"schema_version": SCHEMA_VERSION, "job": job}
     response = JsonResponse(body, status=HTTPStatus.ACCEPTED, json_dumps_params=COMPACT)
-    response["Location"] = openapi.JOBS_PATH.replace("{job}", str(job))
+    # The job's address as the client reaches it: below a reverse proxy's path with it (SEC-07).
+    response["Location"] = below(base_of(request), openapi.JOBS_PATH.replace("{job}", str(job)))
     return response
 
 
@@ -436,6 +438,9 @@ def session(request: HttpRequest) -> HttpResponseBase:
         },
         "program": {"name": web.app.program.name, "version": web.app.program.version},
         "development": web.app.paths.development,
+        # The status page compares it with the browser's own: HTTPS there but not here means
+        # a reverse proxy the program does not trust (SEC-07).
+        "https": request.is_secure(),
     }
     return _conditional(request, JsonResponse(body, json_dumps_params=COMPACT))
 
@@ -445,16 +450,21 @@ def document(request: HttpRequest) -> HttpResponseBase:
     """The OpenAPI document of this program (UI-18), built once per process and language.
 
     It follows from the catalog and the texts alone, which change only with the program; the
-    process keeps it in its own cache (DAT-18).
+    process keeps it in its own cache (DAT-18). Below a reverse proxy's path it names that path
+    as its server (SEC-07), so that a client finds the addresses there.
     """
     web = site(request)
     translator = web.translator
+    base = base_of(request)
 
     def build() -> bytes:
         body = openapi.document(web.app.program, web.app.commands, translator)
+        if base:
+            body["servers"] = [{"url": base}]
         return JsonResponse(body, json_dumps_params=COMPACT).content
 
-    content = caches[LOCAL].get_or_set(f"openapi:{translator.language}", build, None)
+    key = f"openapi:{translator.language}:{base}"
+    content = caches[LOCAL].get_or_set(key, build, None)
     return _conditional(request, HttpResponse(content, content_type="application/json"))
 
 

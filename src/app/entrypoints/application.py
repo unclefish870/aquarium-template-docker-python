@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TextIO
+from urllib.parse import urlsplit
 
 from app.catalog.model import Command, Kind
 from app.kernel.changes import Change, ReportsChanges
@@ -251,6 +252,21 @@ def call_command(  # noqa: PLR0913 - what `perform` needs of the call
     )
 
 
+def shown_argument(name: str, value: object) -> object:
+    """An argument as the audit and the log show it: an address without its path (LOG-11).
+
+    The address of a webhook often holds its secret in the path (Slack, Discord, n8n); the
+    scheme, host and port say where it goes.
+    """
+    if name != "url" or not isinstance(value, str):
+        return value
+    parts = urlsplit(value)
+    if not parts.scheme or not parts.hostname:
+        return MASK
+    host = parts.netloc.rsplit("@", 1)[-1]
+    return f"{parts.scheme}://{host}/{MASK if parts.path.strip('/') else ''}"
+
+
 def _audit(  # noqa: PLR0913 - one value per column
     audit: AuditLog,
     command: Command,
@@ -265,7 +281,7 @@ def _audit(  # noqa: PLR0913 - one value per column
 ) -> None:
     secret = {a.parameter for a in command.arguments if a.kind is Kind.SECRET}
     shown = {
-        name: MASK if name in secret else value
+        name: MASK if name in secret else shown_argument(name, value)
         for name, value in arguments.items()
         if name not in {"dry_run", "requester"}  # the actor has a column of its own
     }

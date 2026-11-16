@@ -11,6 +11,7 @@
 import { ArchiveRestore, Check, KeyRound, UserPlus, X } from "@lucide/vue";
 import { BButton, BFormCheckbox, BFormGroup, BFormInput, BFormSelect } from "bootstrap-vue-next";
 import { computed, nextTick, onScopeDispose, reactive, ref, useId, watch } from "vue";
+import { address, PAGES } from "../api/base";
 import PasswordStrength from "../components/PasswordStrength.vue";
 import StepsBar from "../components/StepsBar.vue";
 import { useTexts } from "../texts";
@@ -28,7 +29,7 @@ const calls = islandCalls(props.start.csrf_cookie);
 // How long the rules wait after a keystroke before they ask, and how often a restore is asked about.
 const CHECK_DELAY = 400;
 const RESTORE_POLL = 2000;
-const LOGIN = "/login";
+const LOGIN = address(PAGES.login);
 
 type Step = "code" | "account" | "restoring";
 const step = ref<Step>(props.start.mode === "code" ? "code" : "account");
@@ -69,6 +70,9 @@ watch(
       return;
     }
     checking = setTimeout(async () => {
+      if (busy.value) {
+        return; // the form is on its way: a check after it would find the setup done
+      }
       try {
         const answer = await calls.setupCheck({ username: form.username, password: form.password });
         problems.value = answer.problems;
@@ -91,6 +95,7 @@ function clear(): void {
 
 async function send(call: () => Promise<void>): Promise<void> {
   busy.value = true;
+  clearTimeout(checking); // a check still waiting would come after the account
   clear();
   try {
     await call();

@@ -23,7 +23,13 @@ from app.catalog.model import (
     asks_first,
 )
 from app.catalog.schema import from_json, to_json
-from app.entrypoints.application import Application, StartOptions, Terminal, perform
+from app.entrypoints.application import (
+    Application,
+    StartOptions,
+    Terminal,
+    perform,
+    shown_argument,
+)
 from app.entrypoints.cli.help import (
     HELP_SCHEMA_VERSION,
     catalog_json,
@@ -291,7 +297,7 @@ def _run_fields(
     arguments = {}
     if command is not None and namespace is not None:
         arguments = {
-            f"arg_{a.parameter}": getattr(namespace, a.parameter)
+            f"arg_{a.parameter}": shown_argument(a.parameter, getattr(namespace, a.parameter))
             for a in command.arguments
             if a.kind not in {Kind.SECRET, Kind.REST}
         }

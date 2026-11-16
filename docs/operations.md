@@ -1,7 +1,8 @@
 # Operations
 
-How to run the program: its volumes, updates and the way back, a new computer, Unraid, what it logs, its exit codes,
-its health, its emergency modes and what to do when something goes wrong. How it is built: docs/architecture.md.
+How to run the program: its volumes, updates and the way back, a new computer, other systems and Unraid, what it
+logs, its exit codes, its health, its emergency modes and what to do when something goes wrong. How it is built:
+docs/architecture.md.
 
 ## Logs
 
@@ -85,7 +86,7 @@ message explains what to change, without an ID.
 | `access_first_used` | info | an access from outside made its first call: `user`, `access` | <!-- aquarium:block external-access --> |
 | `access_refused` | warning | a call through an access from outside was refused: `reason` (`unknown` for a missing, wrong or revoked token or client secret, `expired`, `inactive` user, `throttled` address, an `address` an access never reaches, a command outside its `role`, a token for the other door (`resource`: one for `/mcp` at the API or the other way round), an MCP client that tried to register itself while `mcp.open_registration` is off (`registration`) or too often (`throttled`)), with `user` and `access` once the access is known, `client` or `path` or `command`; never the token | <!-- aquarium:block external-access --> |
 | `access_revoked` | info | an access from outside was revoked: `user`, `access`, `kind`, `role` and `reason` (`revoked` with `del access`, then also `by`; `user_deleted` when its user was deleted); an MCP connection takes its user's tokens of its client along | <!-- aquarium:block external-access --> |
-| `access_without_https` | warning | an access from outside called from another machine without HTTPS: its token travels in clear text (SEC-07); once per process and access: `user`, `access`, `client` | <!-- aquarium:block external-access --> |
+| `access_without_https` | warning | an access from outside called from another machine without HTTPS: its token travels in clear text (SEC-07); once per process and access: `user`, `access`, `client`, `via` (`direct`: not through a trusted proxy; `proxy`: through one that spoke plain HTTP to the client or did not send `X-Forwarded-Proto`) | <!-- aquarium:block external-access --> |
 | `mcp_call` | info | an MCP tool was called (MCP-04): `tool`, `profile` (locally) or `user` and `access` (over the network), every argument as `arg_<name>` without secrets, `exit_code` and `ms` | <!-- aquarium:block external-access --> |
 | `mcp_started` | info | `mcp` started serving a client over standard input and output: `profile` | <!-- aquarium:block external-access --> |
 | `mcp_stopped` | info | the client of `mcp` went away: `profile` | <!-- aquarium:block external-access --> |
@@ -150,6 +151,7 @@ message explains what to change, without an ID.
 | `setup_restore` | info | the setup page queued the restore of `backup` as `job`, because no user exists yet | |
 | `login_succeeded` | info | a browser signed in: `client`, with Django `user` | |
 | `login_failed` | warning | a wrong password, user name, one-time code or second factor: `client`, `form` (`login`, `setup`, `confirmation`, `second_factor`, `two_factor_setup`); every failure doubles the wait before the next attempt | |
+| `proxy_not_trusted` | warning | a request named a client in `X-Forwarded-For`, but came from an address outside `web.trusted_proxies`, so the program kept that address (SEC-07); once per process and address: `client` | |
 | `request_rejected` | warning | a request was refused: `reason` (`host`: a host name not in `web.allowed_hosts`; `csrf`: a missing or wrong CSRF token), `path` | |
 | `account_created` | info | a user was created, on the setup page or with `new user`: `user`, its `role` | |
 | `outgoing_call` | info | a call to a service outside the program answered (UI-20): `connection`, `method`, `path` without query string, `status`, `ms`, `attempts`; never a header, the body or the secret | <!-- aquarium:block external-connections --> |
@@ -249,6 +251,28 @@ the outbox (`outbox_waiting`) and the worker delivers it as soon as `/data` is b
 wait there: a further one removes the oldest waiting one (`backup_dropped`), so plan room for that many archives if
 `/data` may stay away for long.
 
+## Secrets with Docker Compose
+
+Every secret the program reads (docs/configuration.md, Secrets) is a file at `/run/secrets/<name>`. With Compose,
+write it into `.secrets/<name>` beside `compose.yaml` (Git and the image build ignore that folder) and name it twice in
+`compose.yaml`, at the service and once at the end, for example `backup_password`:
+
+```yaml
+services:
+  app:
+    secrets:
+      - backup_password
+
+secrets:
+  backup_password:
+    file: ./.secrets/backup_password
+```
+
+Without Swarm, Docker mounts the file as it is: it must be readable for the container's user (`chmod 644`), and the
+folder `.secrets/` closed to other users of the host (`chmod 700`). After changing a secret, restart the container
+(`docker compose restart app`). A secret without its file counts as not set. On Unraid, add each file as a path
+(Unraid, below).
+
 <!-- aquarium:begin block external-db -->
 ## External database
 
@@ -265,11 +289,22 @@ The program's own external database (docs/data.md) is switched on in `.env` (cop
 The program migrates its tables at every start. With `DB_MIGRATE=command` it leaves that to an administrator's
 `migrate external` and refuses to work on tables of an older version until then.
 
-The password is the Docker secret `db_password`, never a value of `.env`: write it into `.secrets/db_password`. Docker
-mounts it as it is, so the file must be readable for the containers (`chmod 644`) and the folder `.secrets/` closed to
-other users of the host (`chmod 700`). On Unraid and in Portainer, where `.env` and Compose files are not used, set the
-same variables in the container's template or stack and the secret as a file below `/run/secrets` (docs/configuration.md,
-Secrets).
+The password reaches the program in one of two ways; both are fine, choose one:
+
+- **As a file**, the Docker secret `db_password`: with Compose write it into `.secrets/db_password`. Docker mounts it
+  as it is, so the file must be readable for the containers (`chmod 644`) and the folder `.secrets/` closed to other
+  users of the host (`chmod 700`). On Unraid and in Portainer, add the file as a path to `/run/secrets/db_password`,
+  read only (docs/configuration.md, Secrets). `docker inspect`, the container's template and its processes never
+  show it.
+- **As the variable `DB_PASSWORD`**, in the field of the system where the container's variables are set (Unraid's
+  template, the stack or app in Portainer, TrueNAS, Synology or CasaOS). One field and done, as with many programs;
+  `docker inspect` and the stored template show it. With Compose, `DB_PASSWORD` goes into `.env` (the only secret
+  `.env` may hold; `chmod 600 .env`, never commit it), and `compose.database.yaml` takes it as its comment shows:
+  `DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` for the program, `POSTGRES_PASSWORD` the same for the
+  server, the secret `db_password` removed.
+
+The file wins when both are set; an empty variable counts as not set. Set the other variables (`DB_HOST`, `DB_PORT`,
+`DB_NAME`, `DB_USER`) in the same place on systems without `.env`.
 
 Each process of the program (the web workers, the worker process, every job process) keeps up to
 `external_db.pool_size` connections open and opens up to `external_db.max_overflow` more for a moment. All of them
@@ -320,6 +355,32 @@ keeps that record. Settings from environment variables and
 Docker secrets are not in a backup: set them on the new computer as before. Without the Docker secret
 `backup_signing_key` the new installation has a new key, and with `backup.signature: strict` it asks you to confirm
 the fingerprint of the old one.
+
+## Running on another system
+
+Every system that runs containers (a NAS, Portainer, CasaOS, plain Docker) needs the same settings, only in its own
+fields:
+
+| Setting | Value |
+| --- | --- |
+| Image | the program's image with a fixed version, for example `ghcr.io/<owner>/<program>:1.4.0`, never `latest` |
+| Command | none: the image starts the web interface and runs the jobs and schedules itself; no scheduler of the host is needed |
+| Port | container port `8080` to a free port of the host |
+| `/config` | a folder on a local disk of the host, never a share (Volumes, above) |
+| `/data` | a folder or share for the backups and your working data, best on another disk than `/config` |
+| User | the user ID and group ID that own both folders, if the system sets one (for example `99:100` on Unraid, `568:568` for the apps of TrueNAS SCALE) |
+| `TZ` | your time zone, for example `Europe/Berlin` |
+| Secrets | each one as a read-only file at `/run/secrets/<name>` (docs/configuration.md, Secrets) |
+| Stop timeout | 60 seconds, so that a running job may end and save its state |
+| Health check | keep the one of the image; the system then shows whether the program is healthy |
+
+**Memory limit.** A container may get a limit for its memory (`mem_limit` in Compose, `--memory` on Unraid under
+"Extra Parameters"). With a limit, the program steps down early when it reaches its own share (Emergency modes,
+below), and if the memory still runs out, only a process of this container ends and the program restarts it; the
+other containers notice nothing. Without a limit, the program measures against the free memory of the whole machine
+and steps down late, and when the machine runs out, the system may end any of its processes, another container
+included. A limit that is too low keeps the program in its emergency mode or ends large jobs: if you set one, take
+the peak that `docker stats` shows under normal use and add half of it.
 
 ## Unraid
 
@@ -488,6 +549,8 @@ Every refusal names what is wrong and what to do; the key in the first column is
 | `outbox_waiting` | `/data` cannot be reached right now | nothing: the backup or export waits on `/config` and is delivered once `/data` is back |
 | every page answers 503 with two versions | an update failed and was rolled back | put the previous image back (Updates) |
 | `request_rejected` with `reason=host` | the program was opened by a name it does not know | add the name to `web.allowed_hosts` (Web interface) |
+| `proxy_not_trusted`, or the status page says the program saw plain HTTP | the reverse proxy's address is not in `web.trusted_proxies`, or it sends no `X-Forwarded-For` | add the address the event names, or the proxy's network ([Reverse proxy and HTTPS](#reverse-proxy-and-https)) |
+| below a path, pages without their look, or 404 for the app | the proxy cuts the path off (`web.base_path`) | let it pass the path as it came: Caddy `handle`, not `handle_path`; Traefik without `StripPrefix`; nginx `proxy_pass` without a path ([Under a path](#under-a-path-of-a-shared-host-name)) |
 | `request_rejected` with `reason=csrf` behind a reverse proxy | the proxy's name is no trusted origin | add the proxy's name to `web.allowed_hosts`, with its port when the proxy answers on another than 443, for example `nas.local:8443` |
 | a forgotten password | – | `docker exec -it <container> aquarium edit password <name>` |
 | a lost device with the second factor | – | `docker exec <container> aquarium del two-factor <name> --yes`, then set it up again | <!-- aquarium:block two-factor -->
@@ -497,6 +560,7 @@ Every refusal names what is wrong and what to do; the key in the first column is
 | `access_refused`, or `401` with `invalid_token` for a script or agent | its token is missing, wrong, expired or revoked | a new token: a client gets one at `/o/token/`, a personal access token needs a new access ([api.md](api.md)) | <!-- aquarium:block external-access -->
 | `access_without_https` | a token travelled from another machine without HTTPS | put the program behind a reverse proxy with HTTPS (Reverse proxy and HTTPS) | <!-- aquarium:block external-access -->
 | an MCP client's sign-in says it is not allowed | neither `mcp.client_ids` nor `mcp.open_registration` lets it in | an administrator sets one of them ([mcp.md](mcp.md)) | <!-- aquarium:block external-access -->
+| below a path an MCP client finds no way to sign in | the proxy does not send `/.well-known/oauth-…/<path>` to the program | add the two rules (MCP and accesses from outside, Under a path) | <!-- aquarium:block external-access -->
 | `outgoing_host_refused`, `outgoing_redirect_refused` | the connection's address leads to the container itself, a cloud's metadata or a reserved address, or the service redirected elsewhere or away from HTTPS | correct the address on the page "Connections"; a service in the home network is allowed | <!-- aquarium:block external-connections -->
 | `outgoing_unreachable` with `ConnectError`, the service has HTTPS | the service may have a self-signed certificate | give its certificate authority as the Docker secret `connection_<name>_ca` ([configuration.md](configuration.md)) | <!-- aquarium:block external-connections -->
 | a connection is "not reachable" on the status page | the service is down, or the address or the secret is wrong | `type connection <name>` checks it now and names the answer | <!-- aquarium:block external-connections -->
@@ -598,8 +662,9 @@ only when you click **Reload**.
 
 ### Installing the app
 
-The program can be installed as an app with its own window and icon. How far a browser goes depends on HTTPS
-(`docs/security.md`, reverse proxy):
+The program can be installed as an app with its own window and icon. How far a browser goes depends on HTTPS, which
+a reverse proxy in front gives the program ([Reverse proxy and HTTPS](#reverse-proxy-and-https); the proxy belongs in
+`web.trusted_proxies`). Through such a proxy Chrome and Edge install it as a real app, with its service worker:
 
 | Browser | Over HTTPS, or on `localhost` | Over plain HTTP |
 | --- | --- | --- |
@@ -613,38 +678,147 @@ Over HTTPS, or on `localhost`, the app registers a service worker at every visit
 app's own files, so the app opens without a connection and says that the program cannot be reached; it never keeps data, the sign-in or the error pages, so signing out
 leaves nothing behind. A new version waits until you click **Reload** in the app. The app never sends push messages;
 for messages to the phone use the notifications (`docs/configuration.md`). If the block is removed later, a browser
-that installed the app removes its service worker by itself at its next visit.
+that installed the app removes its service worker by itself at its next visit. Below a path of a shared host name
+(`web.base_path`) the installed app and its service worker belong to that path.
 <!-- aquarium:end block installable-app -->
-<!-- aquarium:begin block external-access -->
-
 ## Reverse proxy and HTTPS
 
-Other programs and AI agents reach the program from other machines through two ports of the container: the web
-interface and the API on **8080**, MCP over the network on **8081** (`/mcp`, [mcp.md](mcp.md)). `compose.yaml`
-publishes 8080 on `127.0.0.1` only and does not publish 8081; the line is there, commented out. For access from
-another machine, put a reverse proxy with HTTPS in front that sends `/mcp` to 8081 and everything else to 8080, under
-one host name, and add that name to `web.allowed_hosts` (with its port when the proxy answers on another than 443).
+For access from other machines, put a reverse proxy with HTTPS in front of port 8080 of the container; `compose.yaml`
+publishes it on `127.0.0.1` only. The program itself speaks plain HTTP: the certificate, HSTS and the redirect from
+HTTP to HTTPS belong to the proxy. Tell the program two things, both in effect after a restart:
 
-A bearer token travels in every request: without HTTPS anyone on the network can read it. A call through an access
-from another machine without HTTPS still works, but logs `access_without_https` and the status page warns. The MCP
-server is stateless and answers in JSON, so the proxy needs no settings for streams.
+- the host name in `web.allowed_hosts`, with its port when the proxy answers on another than 443, for example
+  `nas.local:8443`;
+- the proxy's address in `web.trusted_proxies` (`set web.trusted_proxies 172.18.0.0/16` or `WEB_TRUSTED_PROXIES`).
+
+Only a request from a trusted proxy may name the client's address (`X-Forwarded-For`) and say that the client used
+HTTPS (`X-Forwarded-Proto`); the program reads nothing else of the proxy, neither `X-Forwarded-Host` nor `Forwarded`.
+Then the sign-in throttle and the audit log see each client instead of the proxy, the cookies of the sign-in are
+`Secure`, and every address the program names starts with `https://`. A browser in the home network may still open
+the program directly over plain HTTP; its cookies are then not `Secure`.
+
+| Where the proxy runs | `web.trusted_proxies` |
+| --- | --- |
+| a container in the same Docker network, for example in the same `compose.yaml` | the network's subnet: `docker network inspect <network>`, `Subnet`, for example `172.18.0.0/16`; give the network a fixed subnet (`ipam`) if it must not change |
+| the NAS's own proxy, or one on the host, in front of the published port | the gateway of the container's network, where those requests come from: `docker network inspect bridge`, `Gateway`, for example `172.17.0.1` |
+| another machine | its address |
+
+Never list the whole home network: any device in it could then name another address and pass the sign-in throttle
+with each guess. A request with `X-Forwarded-For` from an address that is not listed keeps its own address, and the
+program logs `proxy_not_trusted` once with that address; if it is the proxy's, add it. When the browser reached the
+program over HTTPS but the program saw plain HTTP, the status page tells administrators.
+
+The proxy must pass `Host` unchanged and send `X-Forwarded-For` and `X-Forwarded-Proto`; the program takes the scheme
+only together with the address. Caddy and Traefik send both by default, nginx only with the lines below.
+
+**Uploads.** A web worker reads a request body as it arrives, and a slow upload holds one of its threads meanwhile. A
+proxy that takes the whole body first and then passes it on at once spares the program: nginx does so by default,
+Caddy and Traefik only when told (below). An upload comes in pieces of `transfer.chunk_mb` (8 MB); the proxy's limit
+for a request body must let a piece through, and nginx allows only 1 MB unless `client_max_body_size` says more.
 
 ```text
 # Caddy
 nas.example.org {
-    handle /mcp* {
-        reverse_proxy app:8081
-    }
-    handle {
-        reverse_proxy app:8080
+    reverse_proxy app:8080 {
+        request_buffers 16MB
     }
 }
 ```
 
 ```text
 # nginx
-location = /mcp { proxy_pass http://app:8081; proxy_set_header Host $host; }
-location /      { proxy_pass http://app:8080; proxy_set_header Host $host; }
+location / {
+    proxy_pass http://app:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 16m;
+}
+```
+
+```text
+# Traefik (labels of the service)
+traefik.http.routers.app.rule=Host(`nas.example.org`)
+traefik.http.routers.app.middlewares=app-buffer
+traefik.http.middlewares.app-buffer.buffering.maxRequestBodyBytes=16000000
+traefik.http.services.app.loadbalancer.server.port=8080
+```
+
+### Under a path of a shared host name
+
+When the proxy serves several programs on one host name, the program can live below a path of its own, for example
+`https://nas.example.org/aquarium/`. Set the path in `web.base_path` (`set web.base_path /aquarium` or
+`WEB_BASE_PATH`, at the next start) and let the proxy pass the path on **as it came**: the program takes it off
+itself. A proxy that cuts it off (Caddy's `handle_path`, Traefik's `StripPrefix`, nginx with a path after the
+address in `proxy_pass`) leaves the program without its pages' addresses. Directly at the container the program
+still answers without the path: Docker's health check asks `/health`, and the home network may open
+`http://nas:8080/`. Below the path the cookies of the sign-in hold for that path only, so another program on the same
+host name never gets them. One image serves every path; the path is never part of the build.
+
+```text
+# Caddy
+nas.example.org {
+    @aquarium path /aquarium /aquarium/*
+    handle @aquarium {
+        reverse_proxy app:8080 {
+            request_buffers 16MB
+        }
+    }
+}
+```
+
+```text
+# nginx
+location /aquarium/ {
+    proxy_pass http://app:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 16m;
+}
+location = /aquarium {
+    return 301 /aquarium/;
+}
+```
+
+```text
+# Traefik (labels of the service): no StripPrefix
+traefik.http.routers.app.rule=Host(`nas.example.org`) && (Path(`/aquarium`) || PathPrefix(`/aquarium/`))
+traefik.http.routers.app.middlewares=app-buffer
+traefik.http.services.app.loadbalancer.server.port=8080
+```
+
+The first segment of the path may not be one of the program's own addresses (`/app`, `/api`, `/static`, `/login`, …);
+the start says so.
+<!-- aquarium:begin block external-access -->
+
+### MCP and accesses from outside
+
+Other programs and AI agents reach the program through two ports of the container: the web interface and the API on
+**8080**, MCP over the network on **8081** (`/mcp`, [mcp.md](mcp.md)). `compose.yaml` does not publish 8081; the line
+is there, commented out. The proxy sends `/mcp` to 8081 and everything else to 8080, under one host name; MCP trusts
+the same proxies as the web.
+
+A bearer token travels in every request: without HTTPS anyone on the network can read it. A call through an access
+from another machine without HTTPS still works, but logs `access_without_https` (`via=direct`: not through a trusted
+proxy; `via=proxy`: the proxy spoke plain HTTP to the client, or did not send `X-Forwarded-Proto`) and the status page
+warns. The MCP server is stateless and answers in JSON, so the proxy needs no settings for streams.
+
+```text
+# Caddy: before the rest
+handle /mcp* {
+    reverse_proxy app:8081
+}
+```
+
+```text
+# nginx: beside location /
+location = /mcp {
+    proxy_pass http://app:8081;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
 ```
 
 ```text
@@ -652,13 +826,51 @@ location /      { proxy_pass http://app:8080; proxy_set_header Host $host; }
 traefik.http.routers.app-mcp.rule=Host(`nas.example.org`) && Path(`/mcp`)
 traefik.http.routers.app-mcp.service=app-mcp
 traefik.http.services.app-mcp.loadbalancer.server.port=8081
-traefik.http.routers.app.rule=Host(`nas.example.org`)
-traefik.http.services.app.loadbalancer.server.port=8080
 ```
 
 A request with a host name outside `web.allowed_hosts`, or from a web page of another site (`Origin`), is refused, as
-the web interface refuses it. The program does not yet read the client's address and the scheme from the proxy's
-headers (`docs/security.md`, Known limits): behind the proxy every client counts as the proxy's address in the
-throttles, and the addresses the program names for the OAuth sign-in start with `http://`, so a client's sign-in over
-the proxy needs these headers; a token of an access works already.
+the web interface refuses it.
+
+**Under a path.** With `web.base_path` MCP answers at `/aquarium/mcp`, and the proxy sends that address to 8081. An
+MCP client looks for the way to sign in at the root of the host, with the path behind (RFC 8414, RFC 9728):
+`/.well-known/oauth-authorization-server/aquarium` and `/.well-known/oauth-protected-resource/aquarium/mcp`. The proxy
+sends both to 8080, before a rule of another program on the same host name takes `/.well-known/`; without them no MCP
+client signs in. A script with a token of an access needs neither.
+
+```text
+# Caddy: before the rest of the host name
+@aquarium-mcp path /aquarium/mcp
+handle @aquarium-mcp {
+    reverse_proxy app:8081
+}
+@aquarium-oauth path /.well-known/oauth-authorization-server/aquarium /.well-known/oauth-protected-resource/aquarium*
+handle @aquarium-oauth {
+    reverse_proxy app:8080
+}
+```
+
+```text
+# nginx: beside location /aquarium/
+location = /aquarium/mcp {
+    proxy_pass http://app:8081;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+location ~ ^/\.well-known/oauth-(authorization-server|protected-resource)/aquarium(/|$) {
+    proxy_pass http://app:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+```text
+# Traefik (labels of the service)
+traefik.http.routers.app-mcp.rule=Host(`nas.example.org`) && Path(`/aquarium/mcp`)
+traefik.http.routers.app-mcp.service=app-mcp
+traefik.http.services.app-mcp.loadbalancer.server.port=8081
+traefik.http.routers.app-oauth.rule=Host(`nas.example.org`) && (Path(`/.well-known/oauth-authorization-server/aquarium`) || PathPrefix(`/.well-known/oauth-protected-resource/aquarium`))
+traefik.http.routers.app-oauth.service=app
+```
 <!-- aquarium:end block external-access -->

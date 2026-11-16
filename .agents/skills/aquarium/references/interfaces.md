@@ -142,7 +142,7 @@ cause the log already names.
 
 | Topic | Django |
 | --- | --- |
-| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a bank account; code and API fields keep `account` |
+| Accounts | Django's accounts, each with exactly one role, a group of Django: the fixed roles `read` (the commands of level `read`), `operate` (also those of level `operate`; a new account's role) and `admin` (every command; `is_staff` and `is_superuser` follow it), and own roles, which grant the commands an administrator chose, of any level, as permissions of Django, one per catalog command, written from the catalog at the start and removed with a pruned command; every role grants what an account does for itself (its own password, preferences and second factor), and only `admin` manages accounts and roles, restores a backup and imports settings, which bring back or change both; the role is checked once for every way in (UI-18); the first account is an administrator, set first as `password_setup` decides (PLN-05); managed through catalog commands (`dir`, `new`, `edit` and `del user`, `edit password`, `dir`, `type`, `new`, `edit`, `ren` and `del role`), in the CLI, the Vue app and the API (SEC-09); with the block `external-access` every user also manages their own accesses from outside, administrators those of all users (UI-18, SEC-09); an own role the program needs from its first start comes with a data migration of its module; every text people read calls them users (German "Benutzer", the own page "My profile"/"Mein Profil"), never accounts, which many programs mean otherwise, such as a bank account; code and API fields keep `account` |
 | ORM | every table of the program, with Django migrations per app (DAT-04): accounts, sessions and sign-in protection, the tables of the frame, of the blocks and of the platform in `/config/core.sqlite`, those of the program's own modules in `/config/program.sqlite` (DAT-03); the adapters use it below the ports, Spezial-SQL only where the ORM cannot (DAT-14) |
 | Admin | none: every administrative function is a catalog command with the administrator level, shown in the Vue app's administration area; the tables of `django-oauth-toolkit` too are managed only through catalog commands |
 | Security | Django middleware and Django's content security policy, configured and tested (SEC-08) |
@@ -388,6 +388,19 @@ invalid file. The contrast pairs: text on the background and the surface; every 
 `-muted`, `-ok`, `-info`, `-warning`, `-error`) as text on the background, the surface and its own light shade, and
 `color-accent-text` on it, each at least 4.5:1; borders of fields and the focus ring at least 3:1.
 
+**Every visible part takes its colours from tokens; none has a colour mode of its own.** The frame has its own
+tokens, in both schemes: the sidebar `color-sidebar-background`, `-text`, `-muted` (its icons and group titles),
+`-active` (the view shown, the program's name), `-active-background`, `-border` and `-focus` (its focus ring); the
+bar `color-header-background`; headings `color-heading` and `font-heading` (the title of a view keeps the text
+colour, as Tabler draws it); `color-icon` colours the icons that take the colour of their text, never those in a
+button, a badge, an alert, a status or the sidebar. These tokens are optional: one that `ui.json` leaves out keeps
+the sample design (the dark sidebar, the page's surface for the bar, Tabler's heading colour, the text's font, icons
+in their text's colour); the sidebar's seven colours come all or none, since a light background of its own with the
+dark sidebar's text would be a pair no check sees. The sidebar's colour scheme (its scroll bar) follows its background. Their pairs: the
+sidebar's text, muted text and active view on its background, and the active view on the active background, 4.5:1;
+its focus ring on both 3:1; headings on the background and the surface 4.5:1; text and muted text on the bar 4.5:1,
+controls and the focus ring on it 3:1; icons on the background and the surface 3:1.
+
 The tokens of the template are a sample design, the starting value of every program: the design phase (PLN-16)
 replaces them with the program's own, the fonts included (STK-02).
 
@@ -410,7 +423,9 @@ direction change it without touching its rules.
 
 **Rejected alternatives.** "Hand-written theme CSS": the tokens would have a second source. "Tabler's theme settings
 or its themes stylesheet": a second source of the look beside `ui.json` (UI-06). "A text colour token beside each
-state colour": more tokens, and Tabler's parts would still write the state colour as text. "Effects from a package
+state colour": more tokens, and Tabler's parts would still write the state colour as text. "A light or dark switch
+for the sidebar": too coarse for a design that gives the sidebar a colour of its own, and a part in a colour mode of
+its own takes every other colour from that mode, not from the design. "Effects from a package
 (Animate.css, AOS, a glass kit) for what the layer covers": a second styling system beside Tabler (STK-01). "Grain from a noise image": a
 `data:` address the CSP refuses (SEC-08); the dot grid is drawn with CSS. "A spotlight that follows the pointer":
 JavaScript for a decoration.
@@ -423,7 +438,8 @@ JavaScript for a decoration.
 
 **Rule.** The design phase (PLN-16) ends with the chosen direction written as design tokens into `ui.json`. The
 workbench `/app/styleguide` is the one style guide of the program, a view of the Vue app (UI-05) in development mode
-only. It shows every token in light and dark, the contrast pairs with WCAG's ratio and APCA's value (UI-14), and one
+only. It shows every token in light and dark, the contrast pairs with WCAG's ratio and APCA's value (UI-14), the frame
+in small (sidebar, bar and headings on their own tokens, light and dark side by side), and one
 section for every tool of the package with a visible part (STK-02, STK-03), each with its tool, its building block, its rule of use and a live
 example; an example that looks different in the two schemes is drawn twice, light and dark side by side. A table of
 contents and a search lead to a section.

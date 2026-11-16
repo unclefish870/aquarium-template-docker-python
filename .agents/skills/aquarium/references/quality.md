@@ -176,7 +176,7 @@ computer itself (`pytest-socket`). The check and full gates run them in parallel
 its own server and browser or builds a copy of the interface carries the marker `heavy` and runs after the others, a
 few at a time, each worker with its own server and browser. A test that needs the machine or a shared file for itself,
 because it puts web workers under load or changes the built interface the servers share, carries the marker `serial`
-and runs last, one at a time (QUA-14).
+and runs last, one at a time, never in the parallel runs, even when it is `heavy` too (QUA-14).
 
 **Why.** Fast unit tests give feedback on every step; contract tests keep the fakes honest; end-to-end tests prove the
 image works as shipped. A random order finds the test that only passes after another one; a time limit turns a test

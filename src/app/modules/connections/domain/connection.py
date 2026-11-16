@@ -19,7 +19,7 @@ from app.kernel.errors import DomainError
 type AuthKind = Literal["none", "bearer", "header", "basic"]
 # Where the secret of a connection comes from: the Docker secret, the app, nowhere yet, or none
 # needed.
-type SecretSource = Literal["docker", "stored", "missing", "none"]
+type SecretSource = Literal["docker", "stored", "unreadable", "missing", "none"]
 
 AUTH_KINDS: tuple[AuthKind, ...] = ("none", "bearer", "header", "basic")
 # A need's name: it is part of the Docker secret's name and of a text key.
@@ -62,6 +62,8 @@ class Connection:
         auth: How a call signs in.
         header: The header of the kind `header`.
         stored_secret: Whether a secret was set in the app (it is kept encrypted).
+        secret_readable: Whether that secret opens: a restore without the backup's key leaves
+            one that does not.
         timeout_seconds: The limit of reading an answer.
         changed: When the values were last set.
     """
@@ -73,6 +75,7 @@ class Connection:
     stored_secret: bool
     timeout_seconds: int
     changed: datetime
+    secret_readable: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +91,8 @@ class ConnectionSummary:
         auth: How a call signs in; `None` while it is not set up.
         header: The header of the kind `header`.
         secret: Where the secret comes from: the Docker secret `connection_<name>`, the app,
-            nowhere yet (`missing`), or none needed.
+            the app but it cannot be decrypted (`unreadable`), nowhere yet (`missing`), or none
+            needed.
         without_tls: Whether calls travel without TLS, readable on the network.
         timeout_seconds: The limit of reading an answer.
         changed: When the values were last set.
@@ -137,7 +141,12 @@ class ConnectionSummary:
             base_url=connection.base_url,
             auth=connection.auth,
             header=connection.header,
-            secret=secret_source(connection.auth, docker=docker, stored=connection.stored_secret),
+            secret=secret_source(
+                connection.auth,
+                docker=docker,
+                stored=connection.stored_secret,
+                readable=connection.secret_readable,
+            ),
             without_tls=urlsplit(connection.base_url).scheme == "http",
             timeout_seconds=connection.timeout_seconds,
             changed=connection.changed,
@@ -146,7 +155,7 @@ class ConnectionSummary:
     @property
     def ready(self) -> bool:
         """Whether calls can be made: set up, and with a secret if it needs one."""
-        return self.set_up and self.secret != "missing"  # noqa: S105 - a source, no secret
+        return self.set_up and self.secret not in {"missing", "unreadable"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,13 +203,17 @@ class ConnectionCheck:
     error: str | None = None
 
 
-def secret_source(auth: AuthKind, *, docker: bool, stored: bool) -> SecretSource:
+def secret_source(
+    auth: AuthKind, *, docker: bool, stored: bool, readable: bool = True
+) -> SecretSource:
     """Where the secret of a connection comes from; the Docker secret wins."""
     if auth == "none":
         return "none"
     if docker:
         return "docker"
-    return "stored" if stored else "missing"
+    if stored:
+        return "stored" if readable else "unreadable"
+    return "missing"
 
 
 def checked_need(name: str, purpose: str, auth: tuple[str, ...], probe: str) -> Need:
@@ -218,6 +231,16 @@ def checked_need(name: str, purpose: str, auth: tuple[str, ...], probe: str) -> 
         raise DomainError("connection_need_invalid", connection=name, detail="probe")
     kinds = tuple(k for a in auth for k in AUTH_KINDS if k == a)
     return Need(name, purpose.strip(), kinds, probe.strip())
+
+
+def same_server(old: str, new: str) -> bool:
+    """Whether two addresses reach the same server: scheme, host and port alike, any path."""
+    first, second = urlsplit(old), urlsplit(new)
+    return (first.scheme, first.hostname, first.port) == (
+        second.scheme,
+        second.hostname,
+        second.port,
+    )
 
 
 def checked_header(auth: AuthKind, header: str | None, name: str) -> str | None:

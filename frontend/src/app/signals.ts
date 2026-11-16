@@ -18,6 +18,7 @@ import {
 } from "@vueuse/core";
 import { computed, onScopeDispose, type Ref, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import { address, PAGES } from "../api/base";
 import { type DirJobInput, dirJob, keys } from "../api/generated";
 import { activeUploads } from "../transfer/upload";
 import type { Job, JobState } from "./jobs";
@@ -29,8 +30,8 @@ const LIST: DirJobInput = { limit: 50 };
 /** Milliseconds between two looks of the signalling tab while it is hidden and a job waits or runs. */
 const HIDDEN_POLL = 15_000;
 /** The icons of the tab: the program's, and the same with a red dot (`/icon-alert.svg`). */
-export const ICON = "/icon.svg";
-export const ALERT_ICON = "/icon-alert.svg";
+export const ICON = PAGES.icon;
+export const ALERT_ICON = PAGES.alertIcon;
 /** When the account last saw the list of jobs, in this browser. */
 export const SEEN = "aquarium.signals.seen";
 /** The name of the Web Lock the signalling tab holds. */
@@ -172,7 +173,7 @@ export function useSignals(): void {
     (alert) => {
       const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
       if (icon !== null) {
-        icon.href = alert ? ALERT_ICON : ICON;
+        icon.href = address(alert ? ALERT_ICON : ICON);
       }
     },
     { immediate: true },

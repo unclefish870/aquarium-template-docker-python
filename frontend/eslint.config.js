@@ -7,6 +7,15 @@ import pluginVue from "eslint-plugin-vue";
 import pluginVueA11y from "eslint-plugin-vuejs-accessibility";
 import tseslint from "typescript-eslint";
 
+// The first segments of the program's own addresses (Django's urls.py). Below a reverse proxy's base path (SEC-07) a
+// fixed address would miss the program: every one goes through address() of src/api/base.ts, which names them, or is
+// the path of an API call, which api/http.ts puts below the base path.
+const OWN = String.raw`\/(api|app(?:-icons)?|login|logout|logged-out|setup|health|icon|icon-alert|o|static|manifest|metrics|llms)([\/.?]|$)`;
+const FIXED =
+  "A fixed address of the program misses its base path behind a reverse proxy: use address() of src/api/base.ts.";
+const PASSED =
+  ":not(CallExpression[callee.name='address'] *):not(CallExpression[callee.property.name='call'] > *)";
+
 export default defineConfig(
   { ignores: ["node_modules/", ".stryker-tmp/", "reports/"] },
   tseslint.configs.strict,
@@ -34,6 +43,24 @@ export default defineConfig(
       "vue/no-restricted-block": [
         "error",
         { element: "style", message: "Styles go into a Sass partial in src/styles/." },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.ts", "src/**/*.vue"],
+    ignores: ["src/api/base.ts", "src/api/generated.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: `Literal[value=/^${OWN}/]${PASSED}`, message: FIXED },
+        {
+          selector: `TemplateLiteral${PASSED} > TemplateElement:first-child[value.raw=/^${OWN}/]`,
+          message: FIXED,
+        },
+      ],
+      "vue/no-restricted-static-attribute": [
+        "error",
+        { key: "/^(href|src|action)$/", value: "/^\\/(?!\\/)/", message: FIXED },
       ],
     },
   },

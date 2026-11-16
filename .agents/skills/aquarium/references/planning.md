@@ -50,8 +50,9 @@ not asked. The three-questions-per-round limit (PLN-07) does not apply to the st
    existing program. Extending always starts with converting the program to the Aquarium standard and then adds the
    extension in its own milestone (PLN-17); a program that already follows the current standard goes straight to the
    extension. An existing program without a web interface gets one (UI-01); the assistant says so here.
-3. **Deployment targets** (`deployment_targets`, fact, multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer,
-   CasaOS, plain Docker/Compose, or the user's own answer.
+3. **Deployment targets** (`deployment_targets`, fact, multiple choice): every system the program will run on, for
+   example Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, or another one. The agent writes
+   the file for each in the setup step (CTR-12, SET-06); for another system it reads that system's documentation.
 4. **Architecture** (`architecture`, fact): x86-64, ARM64 or both. The assistant explains in one sentence how the user
    can find out what their devices use. If the user cannot find out, the question becomes an expert question with the
    recommendation "both" (PRI-09).
@@ -62,8 +63,8 @@ The kinds follow PRI-09: no recommendation on the language, the kind of start, t
 fallback above.
 
 **Why.** These five answers shape everything after them: the language of every conversation, the way the work starts,
-the deployment templates, the architectures of the lock file and the image, and the files each agent loads. Asking them
-first prevents rework.
+the files for the deployment targets, the architectures of the lock file and the image, and the files each agent
+loads. Asking them first prevents rework.
 
 **Rejected alternatives.** "Infer the language from the first message": a German speaker may write the first line in
 English, and every later question depends on understanding the answers. "Ask the architecture later": it determines the
@@ -137,7 +138,7 @@ and each part follows its own kind.
 | --- | --- | --- |
 | `working_language` | English or German (PLN-02) | preference |
 | `start_kind` | new program, conversion, or extension (PLN-02); an extension is converted first (PLN-17) | preference |
-| `deployment_targets` | Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, other (PLN-02) | fact |
+| `deployment_targets` | Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose, other (PLN-02); the files in `deploy/` follow (CTR-12) | fact |
 | `architecture` | x86-64, ARM64 or both (PLN-02) | fact; if unknown, expert question (both) |
 | `ai_tools` | every AI tool in use; decides the pointer files (SET-05) | fact |
 | `scope` | one of six options (PLN-19) | preference |
@@ -172,8 +173,9 @@ and each part follows its own kind.
 | Key | Condition | Content | Kind |
 | --- | --- | --- | --- |
 | `data_protection` | data is changed, overwritten or deleted | list of operations, safeguard per operation | expert question (by kind of data) |
+| `db_password_way` | the program keeps working data in an external database of its own (`working_data`, block `external-db`) | how the password reaches the program: as the file `db_password` or as the variable `DB_PASSWORD` (with plain Compose in `.env`); the agent names both sides (SEC-05) | preference, no recommendation; both are equal |
 | `mcp_schedule_changes` | `external_access` is "yes" | whether AI agents may create, change and delete schedules through MCP (MCP-02, DAT-16); the setting is off unless the user chooses otherwise | preference |
-| `reverse_proxy` | reachable beyond this machine | yes/no, which one | expert question (yes); an existing proxy is a fact |
+| `reverse_proxy` | reachable beyond this machine | yes/no, which one, and where it runs: its address or Docker network goes into `web.trusted_proxies`, never the whole home network; a host name of its own or a path of a shared one, which goes into `web.base_path` (SEC-07) | expert question (yes); an existing proxy is a fact |
 | `https` | reachable beyond this machine | yes/no | expert question (yes) |
 | `notifications` | the program has long-running jobs, schedules or backups | whether and how to notify (e-mail, ntfy, Gotify, Telegram and others); the user provides the service | preference (whether), fact (the service) |
 | `data_amount` | data grows with the input, or parallelism is considered | realistic amount of data for streaming and benchmark; an estimate is enough | fact |
@@ -440,11 +442,13 @@ a sample design, only the starting value (UI-11); every program gets its own.
    similar Lucide icon), tells the user with the reason and records it.
 5. **Fonts:** Geist and Geist Mono are only the template's default. The agent asks which fonts the program uses,
    recommending the default or the model's fonts; another font comes in by the rules of STK-02: self-hosted, under a
-   free licence (LIC-02), only the character sets the program's languages need, named in the tokens `font` and
-   `font-mono`, shown in the workbench, never from a font service.
+   free licence (LIC-02), only the character sets the program's languages need, named in the tokens `font`,
+   `font-heading` (headings, when they differ) and `font-mono`, shown in the workbench, never from a font service.
 6. Record the result in `records/design/`: the directions or the model with screenshots, the choice and its reason,
    and every deviation of item 4.
-7. Write the design tokens into `ui.json`.
+7. Agree every colour and font of the chosen direction with the user, the sidebar, the bar, the icons, the borders and
+   the headings' colour and font included, and write them as design tokens into `ui.json`, and only there (UI-11);
+   never into a stylesheet or a component.
 8. Check the workbench (UI-12) with the new tokens, including the contrast measurement (UI-14).
 9. Then implement the interface; the prototypes are deleted with the playground topic.
 

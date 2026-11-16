@@ -187,7 +187,7 @@ export type ConnectionCheck = {
     base_url: string | null;
     auth: "none" | "bearer" | "header" | "basic" | null;
     header: string | null;
-    secret: "docker" | "stored" | "missing" | "none";
+    secret: "docker" | "stored" | "unreadable" | "missing" | "none";
     without_tls: boolean;
     timeout_seconds: number;
     changed: string | null;
@@ -208,7 +208,7 @@ export type ConnectionList = {
     base_url: string | null;
     auth: "none" | "bearer" | "header" | "basic" | null;
     header: string | null;
-    secret: "docker" | "stored" | "missing" | "none";
+    secret: "docker" | "stored" | "unreadable" | "missing" | "none";
     without_tls: boolean;
     timeout_seconds: number;
     changed: string | null;
@@ -226,7 +226,7 @@ export type ConnectionReport = {
     base_url: string | null;
     auth: "none" | "bearer" | "header" | "basic" | null;
     header: string | null;
-    secret: "docker" | "stored" | "missing" | "none";
+    secret: "docker" | "stored" | "unreadable" | "missing" | "none";
     without_tls: boolean;
     timeout_seconds: number;
     changed: string | null;
@@ -716,6 +716,7 @@ export type Session = {
     version: string;
   };
   development: boolean;
+  https: boolean;
 };
 
 export type SettingsDefinition = {
@@ -3053,7 +3054,7 @@ export const commands = {
   importSetting: {
     command: "import setting",
     level: "admin",
-    grant: "role",
+    grant: "manage",
     confirm: true,
     reauthenticate: false,
     versioned: false,
@@ -3163,7 +3164,7 @@ export const commands = {
   restore: {
     command: "restore",
     level: "admin",
-    grant: "role",
+    grant: "manage",
     confirm: true,
     reauthenticate: false,
     versioned: false,

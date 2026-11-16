@@ -260,7 +260,7 @@ config/
 reference/
   seed/                     reference data as CSV; the reference database is built from it
 frontend/                   the Vue app: sources, Sass, generated client and schemas, build helpers (UI-05, UI-10)
-deploy/                     deployment target templates
+deploy/                     the files for the deployment targets, written in the setup step (CTR-12)
 docs/                       program documentation (DOC-03), adr/
 records/                    project records (DOC-02), never in the image
 playground/                 only while variants are compared (PLN-20), never in the image

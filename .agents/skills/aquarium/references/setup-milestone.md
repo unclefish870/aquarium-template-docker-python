@@ -15,10 +15,11 @@ approval, on the branch of milestone M1 (GIT-03), in this order:
 
 1. Check the start (SET-02).
 2. Decouple the base image (SET-08).
-3. Prune unused building blocks (SET-03), remove template-only files (SET-04), pointer files of unused AI tools
-   (SET-05) and unused deployment templates (SET-06).
+3. Prune unused building blocks (SET-03), remove template-only files (SET-04) and pointer files of unused AI tools
+   (SET-05).
 4. Decouple the toolchain (SET-07).
-5. Add the copyright line (SET-09) and set the program name (SET-10).
+5. Add the copyright line (SET-09), set the program name (SET-10) and write the files for the deployment targets
+   (SET-06).
 6. Create the documentation skeleton and fill the project-owned sections of `AGENTS.md` (SET-11).
 7. Complete `records/` (SET-12).
 8. Run all gates and commit once (SET-13).
@@ -125,19 +126,24 @@ project supports tools nobody uses. "Remove all and rely on `AGENTS.md`": severa
 
 ---
 
-## SET-06 Keep only the chosen deployment target templates
+## SET-06 Write the files for the chosen deployment targets
 
-**Rule.** The templates in `deploy/` are kept only for the chosen deployment targets (`deployment_targets`): Unraid,
-TrueNAS SCALE, Synology, Portainer, CasaOS, and the Compose variants. `compose.yaml` and `compose.dev.yaml` always
-stay, because development and local tests use them.
+**Rule.** After the program name is set (SET-10), the agent writes one file per chosen deployment target
+(`deployment_targets`) into `deploy/<target>/`, by the list and the table of CTR-12, asks about the memory limit
+there, and tests each file with the three steps of CTR-12. `docs/installation.md` describes the installation on each
+of them (DOC-03). `compose.yaml` and `compose.dev.yaml` always stay, because development, local runs and the gates use
+them. When a run setting changes (a volume, an external path, a secret, a variable, a port), every file in `deploy/`
+changes in the same commit and is tested again. A new deployment target is added in a step of its own.
 
-**Why.** Deployment templates must be tested and maintained. Templates for systems the user does not run are dead
-weight and invite outdated instructions.
+**Why.** The files need the program's name and image, and they must be right on the first start; testing them where
+they are written catches a wrong path or user ID before the user does. Changing all of them with the run settings
+keeps them from drifting apart.
 
-**Rejected alternatives.** "Keep all templates for possible later use": they are restored from the template version
-when needed (BLK-05).
+**Rejected alternatives.** "Ship templates and keep only the chosen ones": the template would carry files for systems
+it cannot test, and they age quietly (CTR-12). "Write the files at the first release": the setup step already knows
+everything they need, and the user can install from the first build on.
 
-**Applies when.** M1-S1; again when a deployment target is added.
+**Applies when.** M1-S1; every change of the run settings; a new deployment target.
 
 ---
 

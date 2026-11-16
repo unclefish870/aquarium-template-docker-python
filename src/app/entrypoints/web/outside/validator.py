@@ -48,8 +48,10 @@ class Validator(OAuth2Validator):  # type: ignore[misc]  # the toolkit has no ty
                 web.throttle.failed(address)
             if not _works(access, address):
                 return False
-        # an MCP client: its user's connection decides with the code or the refresh token
-        web.throttle.succeeded(address)
+        # an MCP client: its user's connection decides with the code or the refresh token. A
+        # client's secret ends the attempt but never forgets the address's failures: it is no
+        # user's password, and a working one must not reset the waits of a guessed one (SEC-09).
+        web.throttle.passed(address)
         return True
 
     def validate_scopes(

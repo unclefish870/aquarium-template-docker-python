@@ -2,11 +2,12 @@
 // The stylesheet (UI-06, UI-11, STK-06): Tabler with its Bootstrap on the tokens of ui.json, its parts and
 // utilities, one prefix for the custom properties, the dark mode of the user and of the device, the own Sass
 // without warnings.
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 import { PREFIX, THEME_SWITCHES } from "../../build/styles.ts";
-import { readTokens } from "../../build/tokens.ts";
+import { OPTIONAL, readTokens } from "../../build/tokens.ts";
 import { build, FRONTEND, step, UI_JSON } from "./stylesheet.ts";
 
 describe("styles", () => {
@@ -190,5 +191,89 @@ describe("the step on the CSS", () => {
     expect(
       step('html[data-bs-navbar-theme="dark"] .navbar { color: red; } .x { color: blue; }'),
     ).toBe(".x { color: blue; }");
+  });
+});
+
+describe("the frame's own tokens", () => {
+  const { css } = build();
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
+  };
+
+  // ui.json without the optional tokens, and with the icons' colour, as a project may write it.
+  const folder = mkdtempSync(join(tmpdir(), "ui-json-"));
+  const shipped = JSON.parse(readFileSync(UI_JSON, "utf-8")) as {
+    tokens: Record<string, string>;
+    dark: Record<string, string>;
+  };
+  const without = (values: Record<string, string>) =>
+    Object.fromEntries(Object.entries(values).filter(([name]) => !OPTIONAL.includes(name)));
+  const write = (name: string, tokens: Record<string, string>, dark: Record<string, string>) => {
+    const path = join(folder, name);
+    writeFileSync(path, JSON.stringify({ schema_version: 1, tokens, dark }));
+    return path;
+  };
+  const bare = build(
+    "src/styles/site.scss",
+    write("bare.json", without(shipped.tokens), without(shipped.dark)),
+  ).css;
+  const withIcons = build(
+    "src/styles/site.scss",
+    write("icons.json", { ...shipped.tokens, "color-icon": "#555555" }, shipped.dark),
+  ).css;
+  afterAll(() => rmSync(folder, { recursive: true }));
+
+  it("gives the sidebar its colours from the tokens, in no colour mode of its own", () => {
+    const sidebar = rule(".navbar-vertical");
+    expect(sidebar).toContain("--bs-navbar-bg: var(--color-sidebar-background, #262626);");
+    expect(sidebar).toContain("--bs-navbar-active-bg: var(--color-sidebar-active-background,");
+    expect(sidebar).toContain("--color-focus: var(--color-sidebar-focus, #6aa9e3);");
+    expect(sidebar).toContain("--bs-focus-ring-color: var(--color-focus);");
+    expect(sidebar).toContain("color-scheme: dark;");
+    expect(rule("[data-bs-theme=dark] .navbar-vertical")).toContain("color-scheme: dark;");
+    expect(css).toMatch(
+      /:root:not\(\[data-bs-theme=light\]\) \.navbar-vertical \{\s*color-scheme: dark;/,
+    );
+  });
+
+  it("fixes no part of the interface to one colour mode, but the workbench's panes", () => {
+    const fixed = readdirSync(resolve(FRONTEND, "src"), { recursive: true, encoding: "utf-8" })
+      .filter((path) => path.endsWith(".vue") && !path.startsWith("workbench/"))
+      .filter((path) =>
+        /data-bs-theme=/.test(readFileSync(resolve(FRONTEND, "src", path), "utf-8")),
+      );
+    expect(fixed).toEqual([]);
+  });
+
+  it("takes the bar's surface and the headings' colour and font from the tokens", () => {
+    expect(rule(".app-header")).toContain(
+      "--bs-glass-surface: var(--color-header-background, var(--color-surface));",
+    );
+    expect(rule(".app-menu.offcanvas")).toContain("--bs-glass-surface: var(--color-surface);");
+    expect(css).toContain(
+      "--bs-heading-color: var(--color-heading, light-dark(var(--bs-gray-900), var(--bs-white)));",
+    );
+    expect(css).toContain("--bs-heading-color: var(--color-heading, var(--color-text));");
+    expect(css).toMatch(/h1, \.h1[^{]*\{[^}]*font-family: var\(--font-heading, var\(--font\)\);/);
+  });
+
+  it("keeps the sample design where ui.json leaves the optional tokens out", () => {
+    for (const name of OPTIONAL) {
+      expect(bare).not.toContain(`--${name}:`);
+      expect(bare).not.toContain(`--bs-${name}`);
+    }
+    expect(bare).toContain("--bs-navbar-bg: var(--color-sidebar-background, #262626);");
+    expect(bare).toContain(
+      "--bs-navbar-color: var(--color-sidebar-text, color-mix(in oklab, var(--bs-white) 70%, transparent));",
+    );
+    expect(bare).toMatch(/\.navbar-vertical \{[^}]*color-scheme: dark;/);
+  });
+
+  it("colours the icons only with `color-icon`, never in buttons, badges, alerts, statuses or the sidebar", () => {
+    expect(css).not.toContain("color: var(--color-icon)");
+    expect(withIcons).toContain(
+      ":where(.icon:not(.btn *, .badge *, .alert *, .status *, .navbar-vertical *)) {\n  color: var(--color-icon);",
+    );
   });
 });

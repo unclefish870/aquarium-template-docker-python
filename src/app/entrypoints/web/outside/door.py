@@ -23,7 +23,9 @@ from django.urls import Resolver404, resolve
 
 from app.catalog.rights import outside_requester
 from app.entrypoints.web.api_answers import http_error
+from app.entrypoints.web.base_path import base_of
 from app.entrypoints.web.openapi import DOCUMENT_PATH
+from app.entrypoints.web.proxies import VIA_PROXY
 from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
@@ -128,7 +130,7 @@ class BearerCheck:
     def sign_in(
         self, web: Site, token: str, address: str, door: Door
     ) -> tuple[Access, Any] | Turned:
-        """The access and its active user, or why not; a wrong token counts against the address.
+        """The access and its active user, or why not; an unknown token counts against the address.
 
         Args:
             web: The site, with the sign-in throttle and the accesses.
@@ -142,10 +144,17 @@ class BearerCheck:
             return Turned(Refusal.THROTTLED, wait)
         store = web.parts.accesses
         token = token.strip()
-        found = store.check(token, self._now(), door) if store is not None and token else None
+        found = (
+            store.check(token, self._now(), door, web.base_path)
+            if store is not None and token
+            else None
+        )
         if found is None or isinstance(found, Refusal):
             refusal = found or Refusal.UNKNOWN
-            web.throttle.failed(address)
+            # Only a token nobody issued is a guess; an expired one, or one for the other door,
+            # proves a real token, and a forgotten script must not lock its address out (SEC-09).
+            if refusal is Refusal.UNKNOWN:
+                web.throttle.failed(address)
             refused(None, refusal, client=address)
             return Turned(refusal)
         user = active_user(found.user)
@@ -154,15 +163,21 @@ class BearerCheck:
             return Turned(Refusal.INACTIVE)
         return found, user
 
-    def admitted(self, web: Site, access: Access, address: str, *, secure: bool) -> None:
-        """Notes a call the access may make: its first use, and a warning without HTTPS."""
+    def admitted(
+        self, web: Site, access: Access, address: str, *, secure: bool, via_proxy: bool
+    ) -> None:
+        """Notes a call the access may make: its first use, and a warning without HTTPS.
+
+        `via_proxy` tells whether the call came through a trusted proxy (SEC-07): then the
+        proxy spoke HTTP to its client, or did not say it spoke HTTPS.
+        """
         store = web.parts.accesses
         if store is not None and store.used(access, self._now()):
             logger.info(Event.ACCESS_FIRST_USED, extra={"user": access.user, "access": access.name})
         if not secure and not _loopback(address):
-            self._warn_once(access, address)
+            self._warn_once(access, address, "proxy" if via_proxy else "direct")
 
-    def _warn_once(self, access: Access, address: str) -> None:
+    def _warn_once(self, access: Access, address: str, via: str) -> None:
         """Warns once per process and access that a token travels without HTTPS (SEC-07)."""
         with self._lock:
             if access.id in self._warned:
@@ -170,7 +185,7 @@ class BearerCheck:
             self._warned.add(access.id)
         logger.warning(
             Event.ACCESS_WITHOUT_HTTPS,
-            extra={"user": access.user, "access": access.name, "client": address},
+            extra={"user": access.user, "access": access.name, "client": address, "via": via},
         )
 
 
@@ -213,7 +228,8 @@ class BearerMiddleware:
         request.user = request._cached_user = user  # type: ignore[attr-defined]
         request.access = found  # type: ignore[attr-defined]
         request._dont_enforce_csrf_checks = True  # type: ignore[attr-defined]
-        self._check.admitted(web, found, address, secure=request.is_secure())
+        via_proxy = bool(request.META.get(VIA_PROXY))
+        self._check.admitted(web, found, address, secure=request.is_secure(), via_proxy=via_proxy)
         return self.get_response(request)
 
 
@@ -222,7 +238,8 @@ def _unauthorized(
 ) -> HttpResponse:
     """401 (or 429) with `WWW-Authenticate`, which names where to get a token (RFC 6750, 9728)."""
     answer = http_error(status, web.translator.text(f"error.{key}", **values))
-    metadata = request.build_absolute_uri(RESOURCE_METADATA)
+    # RFC 9728: at the root of the host, with the base path behind (SEC-07, base_path.py).
+    metadata = request.build_absolute_uri(f"{RESOURCE_METADATA}{base_of(request)}")
     error = ' error="invalid_token",' if status == HTTPStatus.UNAUTHORIZED else ""
     answer["WWW-Authenticate"] = f'Bearer{error} resource_metadata="{metadata}"'
     return answer

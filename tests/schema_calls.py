@@ -64,8 +64,18 @@ class Serving:
         self._programs: list[WSGIApplication] = []
 
     def application(self, environ: WSGIEnvironment, start: StartResponse) -> Iterable[bytes]:
-        """The WSGI application of the schema: the running test's program."""
-        return self._programs[-1](environ, start)
+        """The WSGI application of the schema: the running test's program.
+
+        It reads and closes every response, as a WSGI server does; Schemathesis closes none, and
+        a request ends only with its response (DAT-18).
+        """
+        answer = self._programs[-1](environ, start)
+        try:
+            return list(answer)
+        finally:
+            close = getattr(answer, "close", None)
+            if close is not None:
+                close()
 
     @contextmanager
     def serve(self, site: Site) -> Iterator[None]:

@@ -7,10 +7,19 @@
 
 // Glass: the bar stays at the top of the window and the view scrolls under it, frosted. The side panel of a narrow
 // screen lies over the view, frosted the same way. The sidebar of a wide screen has nothing behind it and stays plain.
-// The surface stays at `glass-opacity` (92 %): every text of the bar keeps 4.5:1 even over plain black or white.
+// The surface stays at `glass-opacity` (92 %): every text of the bar keeps 4.5:1 even over plain black or white. The
+// bar's surface is `color-header-background` (UI-11), without it the page's surface; the panel keeps the page's.
+.app-header {
+  --bs-glass-surface: var(--color-header-background, var(--color-surface));
+}
+
+.app-menu.offcanvas {
+  --bs-glass-surface: var(--color-surface);
+}
+
 .app-header,
 .app-menu.offcanvas {
-  background-color: color-mix(in srgb, var(--color-surface) var(--glass-opacity), transparent);
+  background-color: color-mix(in srgb, var(--bs-glass-surface) var(--glass-opacity), transparent);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
 }
 
@@ -23,7 +32,7 @@
 @supports not (backdrop-filter: blur(1px)) {
   .app-header,
   .app-menu.offcanvas {
-    background-color: var(--color-surface);
+    background-color: var(--bs-glass-surface);
   }
 }
 

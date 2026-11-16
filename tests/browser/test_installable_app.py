@@ -7,7 +7,9 @@ build is offered and taken only on a click; without the block /app/sw.js removes
 of the new version and of the removal change the built sw.js for a moment and put it back.
 """
 
+import subprocess
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -15,7 +17,8 @@ from urllib.parse import urlparse
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
-from browsing import ROOT, Running, watched
+import https_proxy
+from browsing import ROOT, Running, free_port, serving, set_up, watched
 
 pytestmark = pytest.mark.serial  # changes the built sw.js, which every serve shares, for a moment
 
@@ -150,3 +153,62 @@ def test_without_the_block_the_worker_removes_itself_and_its_caches(installed: P
         expect(installed.locator("main h1")).to_have_text("Status")
     finally:
         _changed(WORKER, original)
+
+
+# A certificate of one day for localhost, made by openssl of the dev container.
+_OPENSSL = (
+    "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1"
+    " -subj /CN=localhost -addext subjectAltName=DNS:localhost"
+)
+
+
+def _certificate(folder: Path) -> tuple[str, str]:
+    """A self-signed certificate for `localhost`, as a test's reverse proxy uses it."""
+    cert, key = folder / "cert.pem", folder / "key.pem"
+    subprocess.run(  # noqa: S603 - fixed arguments
+        [*_OPENSSL.split(), "-keyout", str(key), "-out", str(cert)],
+        check=True,
+        capture_output=True,
+    )
+    return str(cert), str(key)
+
+
+@pytest.mark.heavy  # its own serve and proxy
+def test_over_https_through_a_trusted_proxy_chrome_installs_the_app(
+    browser: Browser,
+    tmp_path: Path,
+    vue_build: None,  # noqa: ARG001 - the interface is built first
+) -> None:
+    """UI-05, SEC-07: behind a reverse proxy with HTTPS the program is a secure context, its worker
+    runs, Chrome finds nothing that keeps it from installing the app, and the program sees HTTPS."""
+    for name in ("config", "secrets", "data"):
+        (tmp_path / name).mkdir()
+    port = free_port()
+    variables = {"WEB_TRUSTED_PROXIES": "127.0.0.1", "WEB_ALLOWED_HOSTS": f"localhost:{port}"}
+    with serving(tmp_path / "config", tmp_path / "data", variables=variables) as direct:
+        cert, key = _certificate(tmp_path)
+        front = https_proxy.start(cert, key, port, direct.base.removeprefix("http://"))
+        try:
+            through = replace(direct, base=f"https://localhost:{port}")
+            # Chromium fetches no service worker over a certificate it does not trust, whatever the
+            # context says; this browser trusts the test's own.
+            trusting = browser.browser_type.launch(args=["--ignore-certificate-errors"])
+            context = trusting.new_context(base_url=through.base, ignore_https_errors=True)
+            page = context.new_page()
+            set_up(page, through)
+            expect(page.locator("main h1")).to_have_text("Status")
+            assert page.evaluate("window.isSecureContext") is True
+            page.wait_for_function(_READY)
+            session = context.new_cdp_session(page)
+            errors = session.send("Page.getInstallabilityErrors")["installabilityErrors"]
+            assert errors == []
+            assert page.request.get("/api/v1/session").json()["https"] is True
+            expect(
+                page.get_by_text("its reverse proxy is not in web.trusted_proxies")
+            ).to_have_count(0)
+            cookies = {cookie["name"]: cookie for cookie in context.cookies()}
+            assert cookies["aquarium_session"]["secure"] is True
+            trusting.close()
+        finally:
+            front.shutdown()
+            front.server_close()

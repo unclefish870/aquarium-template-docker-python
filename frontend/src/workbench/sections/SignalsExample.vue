@@ -5,6 +5,7 @@
 import { BButton } from "bootstrap-vue-next";
 import { ref } from "vue";
 import { useTexts } from "../../app/session";
+import { address } from "../../api/base";
 import { ALERT_ICON, badge, ICON, supported } from "../../app/signals";
 import KeyValueGrid from "../../components/KeyValueGrid.vue";
 
@@ -29,7 +30,7 @@ function count(): void {
     <div class="d-flex gap-4 align-items-center">
       <figure class="mb-0 text-center">
         <img
-          :src="ICON"
+          :src="address(ICON)"
           width="32"
           height="32"
           alt=""
@@ -40,7 +41,7 @@ function count(): void {
       </figure>
       <figure class="mb-0 text-center">
         <img
-          :src="ALERT_ICON"
+          :src="address(ALERT_ICON)"
           width="32"
           height="32"
           alt=""

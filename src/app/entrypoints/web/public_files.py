@@ -17,6 +17,7 @@ from django.http.response import Http404  # aquarium:block installable-app
 from django.utils.cache import get_conditional_response
 from django.views.decorators.http import require_safe
 
+from app.entrypoints.web.base_path import base_of  # aquarium:block installable-app
 from app.entrypoints.web.wsgi import site
 
 ICON = Path("frontend") / "icon.svg"
@@ -89,22 +90,29 @@ def app_manifest(request: HttpRequest) -> HttpResponseBase:
     web = site(request)
     t = web.translator
     colors = web.theme.tokens
+    base = base_of(request)  # below a reverse proxy's path, the app's addresses have it (SEC-07)
+    app = f"{base}{APP}"
     body = {
-        "id": APP,
+        "id": app,
         "name": web.app.program.name,
         "short_name": web.app.program.name,
         "description": t.text("program.description"),
         "lang": t.language,
-        "start_url": APP,
-        "scope": APP,
+        "start_url": app,
+        "scope": app,
         "display": "standalone",
         "background_color": colors["color-background"],
         "theme_color": colors["color-background"],
         "icons": [
-            {"src": f"/app-icons/{name}", "sizes": sizes, "type": "image/png", "purpose": purpose}
+            {
+                "src": f"{base}/app-icons/{name}",
+                "sizes": sizes,
+                "type": "image/png",
+                "purpose": purpose,
+            }
             for name, sizes, purpose in MANIFEST_ICONS
         ],
-        "shortcuts": [{"name": t.text(key), "url": f"{APP}{view}"} for key, view in SHORTCUTS],
+        "shortcuts": [{"name": t.text(key), "url": f"{app}{view}"} for key, view in SHORTCUTS],
     }
     # A format of its own, no answer of the API (UI-18): browsers read it, never the app.
     text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))

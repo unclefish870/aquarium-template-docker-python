@@ -36,6 +36,10 @@ describe("the state of a connection", () => {
       key: "secret_missing",
       tone: "warning",
     });
+    expect(stateOf(connection({ secret: "unreadable" }))).toEqual({
+      key: "secret_unreadable",
+      tone: "danger",
+    });
     expect(stateOf(connection({ without_tls: true }))).toEqual({
       key: "without_tls",
       tone: "warning",

@@ -253,6 +253,11 @@ def test_the_summary_says_where_the_secret_comes_from() -> None:
     free = ConnectionSummary.of(HA, replace(row, auth="none"), docker=False)
     assert free.secret == "none"
     assert free.ready
+    # a restore without the backup's key: the app has a secret it cannot decrypt
+    broken = replace(row, stored_secret=True, secret_readable=False)
+    unreadable = ConnectionSummary.of(HA, broken, docker=False)
+    assert (unreadable.secret, unreadable.ready) == ("unreadable", False)
+    assert ConnectionSummary.of(HA, broken, docker=True).ready  # the Docker secret wins
 
 
 def test_the_signature_of_standard_webhooks() -> None:
@@ -353,6 +358,25 @@ def test_another_way_forgets_the_secret_set_in_the_app() -> None:
     edit("home_assistant", auth="none")
     assert connections.summary("home_assistant").secret == "none"
     assert connections.store.secret("home_assistant") is None
+
+
+def test_another_server_forgets_the_secret_set_in_the_app() -> None:
+    """A stored token never follows its connection to another host."""
+    connections = _connections()
+    edit = _edit(connections)
+    edit("home_assistant", url="http://ha.lan:8123/api/")
+    EditConnectionSecret(connections)("home_assistant", secret="tok")
+    edit("home_assistant", url="http://ha.lan:8123/api/v2/")  # another path on the same server
+    assert connections.store.secret("home_assistant") == "tok"
+    for elsewhere in (
+        "http://ha.lan:9000/api/",
+        "https://ha.lan:8123/api/",
+        "http://evil.lan:8123/",
+    ):
+        EditConnectionSecret(connections)("home_assistant", secret="tok")
+        edit("home_assistant", url=elsewhere)
+        assert connections.summary("home_assistant").secret == "missing", elsewhere
+        assert connections.store.secret("home_assistant") is None
 
 
 def test_the_header_stays_while_the_way_stays() -> None:
@@ -539,6 +563,56 @@ def test_run_webhook_sends_a_test_at_once_and_type_webhook_shows_it() -> None:
         RunWebhook(hooks)("nope")
 
 
+def test_the_worker_leaves_the_test_delivery_to_run_webhook() -> None:
+    """A round of the worker while `run webhook` posts never sends the test a second time."""
+    rounds: list[DeliverWebhooks] = []
+
+    class Racing(FakeOutside):
+        def post(self, url: str, body: bytes, headers: Mapping[str, str]) -> Probe:
+            if rounds:
+                rounds.pop()()  # the worker's round, between the store and the answer
+            return super().post(url, body, headers)
+
+    outside = Racing()
+    hooks = _webhooks(outside)
+    CreateWebhook(hooks, lambda n: b"\x05" * n)(
+        "n8n", url="https://n8n.lan/x", events="job_finished"
+    )
+    rounds.append(DeliverWebhooks(hooks, QueueEvents(hooks, list), 7))
+    RunWebhook(hooks)("n8n")
+    assert len(outside.posts) == 1
+
+
+def test_an_event_stays_in_the_spool_until_its_deliveries_are_stored(tmp_path: Path) -> None:
+    """Stopped in between, the program reads it again: at least once, never lost."""
+
+    class Breaking(FakeWebhooks):
+        broken = True
+
+        def add(self, delivery: Delivery) -> None:
+            if self.broken:
+                raise OSError
+            super().add(delivery)
+
+    files = ConfigFiles(tmp_path).below(spool.SPOOL)
+    (tmp_path / spool.SPOOL).mkdir(parents=True)
+    (tmp_path / spool.SPOOL / "1.json").write_text(
+        json.dumps({"event": "job_finished", "at": 0, "fields": {"job": 1}}), encoding="utf-8"
+    )
+    store = Breaking()
+    hooks = Webhooks(store, FakeOutside(), ("job_finished",), Clock())
+    CreateWebhook(hooks, lambda n: b"\x06" * n)(
+        "n8n", url="https://n8n.lan/x", events="job_finished"
+    )
+    queue = QueueEvents(hooks, lambda: spool.take(files), lambda done: spool.forget(files, done))
+    with pytest.raises(OSError):
+        queue()
+    assert [p.name for p in (tmp_path / spool.SPOOL).glob("*.json")] == ["1.json"]
+    store.broken = False
+    assert queue() == 1
+    assert list((tmp_path / spool.SPOOL).glob("*.json")) == []
+
+
 def test_del_webhook_takes_its_deliveries() -> None:
     hooks = _webhooks()
     CreateWebhook(hooks, lambda n: b"\x05" * n)(
@@ -572,6 +646,8 @@ def test_the_spool_keeps_only_offered_events(tmp_path: Path) -> None:
     taken = spool.take(files)
     assert [(e.event, e.fields["job"]) for e in taken] == [("job_finished", 3)]
     assert taken[0].fields["path"] == str(tmp_path)
+    assert len(list((tmp_path / spool.SPOOL).glob("*.json"))) == 1  # until it is forgotten
+    spool.forget(files, taken)
     assert list((tmp_path / spool.SPOOL).glob("*.json")) == []
     assert spool.take(ConfigFiles(tmp_path / "none")) == []
 

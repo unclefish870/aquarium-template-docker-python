@@ -44,6 +44,12 @@
     <setting key="web.allowed_hosts" type="string" default="" scopes="system" restart="true"
              env="WEB_ALLOWED_HOSTS" pattern="([A-Za-z0-9.\-]+(:[0-9]{1,5})?(, *[A-Za-z0-9.\-]+(:[0-9]{1,5})?)*)?"
              label="settings.label.web.allowed_hosts" help="settings.help.web.allowed_hosts"/>
+    <setting key="web.trusted_proxies" type="string" multiple="true" default="" scopes="system"
+             change="person" restart="true" env="WEB_TRUSTED_PROXIES" pattern="[0-9A-Fa-f.:]+(/[0-9]{1,3})?"
+             label="settings.label.web.trusted_proxies" help="settings.help.web.trusted_proxies"/>
+    <setting key="web.base_path" type="string" default="" scopes="system" restart="true"
+             env="WEB_BASE_PATH" pattern="/?([A-Za-z0-9._~\-]+(/[A-Za-z0-9._~\-]+)*/?)?"
+             label="settings.label.web.base_path" help="settings.help.web.base_path"/>
     <setting key="web.backup_key" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.backup_key" help="settings.help.web.backup_key"/>
     <!-- aquarium:begin block two-factor -->

@@ -32,6 +32,7 @@ import FeedbackExample from "./sections/FeedbackExample.vue";
 import FocusExample from "./sections/FocusExample.vue";
 import FormExample from "./sections/FormExample.vue";
 import FormsExample from "./sections/FormsExample.vue";
+import FrameExample from "./sections/FrameExample.vue";
 import IconsExample from "./sections/IconsExample.vue";
 import InputsExample from "./sections/InputsExample.vue";
 import IslandsExample from "./sections/IslandsExample.vue";
@@ -131,6 +132,14 @@ export const SECTIONS: readonly Section[] = [
     tool: "--color-focus, --outline",
     schemes: true,
     example: FocusExample,
+  },
+  {
+    id: "frame",
+    purpose: "Styling",
+    group: "foundation",
+    tool: "--color-sidebar-*, --color-header-background, --color-heading",
+    schemes: true,
+    example: FrameExample,
   },
   {
     id: "buttons",

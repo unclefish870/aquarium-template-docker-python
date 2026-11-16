@@ -178,6 +178,13 @@ def test_show_status_probes_each_connection_once() -> None:
     assert (mail.asked, queue.asked) == (2, 2)  # once by the status, once by this test
     none = ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())
     assert none().connections == ()
+    # Every role reads the status, from outside too; where a connection goes, admin alone.
+    reader = Requester(account="ben", role="read", commands=frozenset({"status"}))
+    shown = show(requester=reader).connections
+    assert [(c.name, c.target, c.reachable) for c in shown] == [
+        ("mail", None, True),
+        ("queue", None, None),
+    ]
 
 
 NOW = datetime(2026, 10, 29, 12, 30, tzinfo=UTC)

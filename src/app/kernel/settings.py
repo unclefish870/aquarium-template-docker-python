@@ -248,6 +248,11 @@ class WebSettings:
             the first visitor.
         allowed_hosts: Host names the interface answers to besides `localhost` and IP addresses,
             comma-separated (DNS rebinding, SEC-08).
+        trusted_proxies: The addresses and networks of the reverse proxies whose
+            `X-Forwarded-For` and `X-Forwarded-Proto` name the client and its scheme (SEC-07);
+            empty: no proxy is trusted.
+        base_path: The path below which a reverse proxy serves the program on a host name it
+            shares, for example `/aquarium` (SEC-07); empty: none.
         max_request_bytes: The largest request body the server accepts (SEC-08).
         backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
             PLN-05); whoever can read such a backup could forge a login.
@@ -255,6 +260,8 @@ class WebSettings:
 
     password_setup: Literal["code", "terminal", "first_visit"]
     allowed_hosts: str
+    trusted_proxies: tuple[str, ...]
+    base_path: str
     max_request_bytes: Positive
     backup_key: bool
     two_factor_admins: bool  # aquarium:block two-factor

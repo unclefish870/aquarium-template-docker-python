@@ -34,7 +34,7 @@ class SecretsReader:
     1. the file named in `<NAME>_FILE`,
     2. `/run/secrets/<name>`,
     3. the environment variable `<NAME>` (less safe: visible in `docker inspect`; logged as a
-    warning).
+    warning, unless the caller allows the variable as an equal way); an empty one is not set.
 
     Args:
         folder: The Docker secrets folder.
@@ -47,11 +47,13 @@ class SecretsReader:
         self._environ = environ
         self._registry = registry
 
-    def read(self, name: str) -> str | None:
+    def read(self, name: str, *, variable_allowed: bool = False) -> str | None:
         """Returns the secret, without a trailing line break, or `None` if it is not configured.
 
         Args:
             name: The secret's name in lowercase, for example `backup_password`.
+            variable_allowed: The variable is an equal way the user may choose (SEC-05), read
+                without the warning.
 
         Raises:
             ConfigError: `<NAME>_FILE` names a file that cannot be read.
@@ -59,7 +61,7 @@ class SecretsReader:
         variable = name.upper()
         value = self._from_file(variable)
         if value is None:
-            value = self._from_environment(variable)
+            value = self._from_environment(variable, warn=not variable_allowed)
         if value is not None:
             self._registry.add(value)
         return value
@@ -76,8 +78,8 @@ class SecretsReader:
         except OSError as error:
             raise ConfigError("secret_file_missing", file=str(path)) from error
 
-    def _from_environment(self, variable: str) -> str | None:
-        value = self._environ.get(variable)
-        if value is not None:
+    def _from_environment(self, variable: str, *, warn: bool) -> str | None:
+        value = self._environ.get(variable) or None  # an empty field of a form sets nothing
+        if value is not None and warn:
             logger.warning(Event.SECRET_FROM_ENVIRONMENT, extra={"variable": variable})
         return value

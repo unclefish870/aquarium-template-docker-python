@@ -80,7 +80,8 @@ def web_settings(app: Application, secret_key: str) -> dict[str, object]:
                         "django.contrib.auth.context_processors.auth",
                         f"{_PACKAGE}.texts.page_values",
                     ],
-                    "builtins": [f"{_PACKAGE}.texts", "django.templatetags.static"],
+                    # texts.py has its own `static`, with the request's base path (SEC-07).
+                    "builtins": [f"{_PACKAGE}.texts"],
                 },
             }
         ],
@@ -96,6 +97,8 @@ def web_settings(app: Application, secret_key: str) -> dict[str, object]:
         **SECURITY_HEADERS,
         "DATA_UPLOAD_MAX_MEMORY_SIZE": web.max_request_bytes,
         "FILE_UPLOAD_MAX_MEMORY_SIZE": web.max_request_bytes,
+        # Absolute: the pages put the request's base path before it (texts.py, SEC-07); Django's
+        # storage would keep the first request's.
         "STATIC_URL": "/static/",
         "STATICFILES_DIRS": [STATIC],
         # WhiteNoise serves the files where they are; the image needs no collectstatic step.

@@ -3,7 +3,8 @@
 // tiles (cores, workers, memory, the emergency mode), the volumes, the jobs that run (with what each uses now), wait
 // or were interrupted, the external programs as the last start found them (DAT-07), the last backup and where it
 // went, the charts of the last day, and for administrators the recent events. Every part is polled. With access from
-// outside it warns when the browser reached the program without HTTPS (SEC-07).
+// outside it warns when the browser reached the program without HTTPS, and for administrators always when a reverse
+// proxy with HTTPS in front is not trusted (SEC-07).
 import { Archive, ListChecks } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BButton, BProgress } from "bootstrap-vue-next";
@@ -22,6 +23,7 @@ import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
 import { BADGE, load, progress, resumable, useJobList, what } from "../jobs";
 import { usePolling } from "../polling";
+import { proxyNotTrusted } from "../proxy";
 import { sessionQuery, useTexts } from "../session";
 import { TOOL_TONE } from "../tools";
 import { useJobActions } from "../jobActions";
@@ -33,6 +35,8 @@ const { t, format } = useTexts();
 const session = useQuery(sessionQuery);
 const account = computed(() => session.data.value?.account);
 const admin = computed(() => account.value?.admin === true);
+// A reverse proxy with HTTPS that the program does not trust; an administrator can change that (SEC-07).
+const untrustedProxy = computed(() => admin.value && proxyNotTrusted(window.location, session.data.value?.https));
 
 const report = useQuery({ key: keys.status(), query: ({ signal }) => status({ signal }) });
 usePolling(report);
@@ -176,6 +180,9 @@ const tools = computed(() => report.data.value?.tools ?? []);
   <!-- aquarium:begin block external-access -->
   <HttpsWarning />
   <!-- aquarium:end block external-access -->
+  <BAlert v-if="untrustedProxy" :model-value="true" variant="warning">
+    {{ t("vue.status.proxy_not_trusted") }}
+  </BAlert>
   <BAlert v-if="report.data.value?.same_device" :model-value="true" variant="warning">
     {{ t("vue.status.same_device") }}
   </BAlert>

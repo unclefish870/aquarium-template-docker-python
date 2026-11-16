@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %} · {{ program.name }}</title>
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  {# The base path below a reverse proxy (SEC-07), for the islands' calls; empty without one #}
+  <meta name="aquarium-base" content="{{ base }}/">
+  <link rel="icon" href="{% url 'icon' %}" type="image/svg+xml">
   {# The one stylesheet from the build (UI-06, UI-10); through the dev server its sources, with hot reload #}
   {% if assets.client %}<script type="module" src="{{ assets.client }}"></script>{% endif %}
   {% if assets.stylesheet %}<link rel="stylesheet" href="{{ assets.stylesheet }}">{% endif %}

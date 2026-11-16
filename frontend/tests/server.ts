@@ -54,6 +54,7 @@ export const SESSION: Session = {
   },
   program: { name: "aquarium", version: "1.2.3" },
   development: false,
+  https: false,
 };
 
 export const EVENTS: PolledEvents = {

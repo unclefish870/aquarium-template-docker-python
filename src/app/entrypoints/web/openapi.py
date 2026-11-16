@@ -668,8 +668,13 @@ def _extra_schemas() -> dict[str, JsonSchema]:
                     "additionalProperties": False,
                 },
                 "development": {"type": "boolean"},
+                "https": {
+                    "type": "boolean",
+                    "description": "whether the program saw this request over HTTPS, directly "
+                    "or from a trusted reverse proxy",
+                },
             },
-            "required": ["schema_version", "account", "program", "development"],
+            "required": ["schema_version", "account", "program", "development", "https"],
             "additionalProperties": False,
         },
     }

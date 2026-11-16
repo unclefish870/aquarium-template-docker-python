@@ -23,6 +23,9 @@ export function stateOf(connection: Connection): { key: string; tone: Tone } {
   if (connection.secret === "missing") {
     return { key: "secret_missing", tone: "warning" };
   }
+  if (connection.secret === "unreadable") {
+    return { key: "secret_unreadable", tone: "danger" };
+  }
   if (connection.without_tls) {
     return { key: "without_tls", tone: "warning" };
   }

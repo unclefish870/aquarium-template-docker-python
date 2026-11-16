@@ -20,6 +20,7 @@ const FORM = {
 const START = {
   client: "Claude Code",
   host: "127.0.0.1:33418",
+  resource: "nas.local:8081",
   origin: null,
   user: "ben",
   roles: [
@@ -60,6 +61,9 @@ describe("the consent island", () => {
       "Claude Code wants to work with aquarium in your name, ben, over MCP.",
     );
     expect(wrapper.find("[data-consent-host]").text()).toBe("127.0.0.1:33418");
+    expect(wrapper.find("[data-consent-resource]").text()).toBe(
+      "It gets a token for MCP at nas.local:8081 only.",
+    );
     expect(wrapper.text()).toContain("The client registered itself; its name is its own claim.");
     const roles = wrapper.findAll('select[id$="-role"] option').map((one) => one.text());
     expect(roles).toEqual(["read", "maintenance"]);

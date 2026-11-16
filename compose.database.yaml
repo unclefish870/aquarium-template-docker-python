@@ -4,10 +4,14 @@
 #   COMPOSE_FILE=compose.yaml:compose.database.yaml   the program reads the password; DB_HOST names the server
 #   COMPOSE_PROFILES=postgres                         and the server runs beside it: DB_HOST=db
 #
-# The password lives in .secrets/db_password, never in .env (SEC-05). Without Swarm, Docker mounts the file as it is:
-# it must be readable for the containers' users (chmod 644), the folder .secrets/ keeps it from other users of the host
-# (chmod 700). The server has no published port and sits in a network of its own without a way out; its data stay in
-# the volume `database`, and the program's backups export them (BAK-02).
+# The password lives in .secrets/db_password (SEC-05). Without Swarm, Docker mounts the file as it is: it must be
+# readable for the containers' users (chmod 644), the folder .secrets/ keeps it from other users of the host
+# (chmod 700). The other way is DB_PASSWORD in .env (chmod 600, never committed); for it, `app` loses `secrets:` and
+# gets `DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` in `environment:`, `db` gets
+# `POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}` instead of POSTGRES_PASSWORD_FILE and loses `secrets:`,
+# and the `secrets:` at the end goes; .env is never handed to the container as a whole. The server has no published
+# port and sits in a network of its own without a way out; its data stay in the volume `database`, and the program's
+# backups export them (BAK-02).
 
 services:
   app:

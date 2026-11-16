@@ -266,7 +266,7 @@ class Outgoing:
         if idempotency_key is not None:
             sent["Idempotency-Key"] = idempotency_key
         request = _Request(
-            method.upper(), self._url(path), params, json_body, content, sent, max_bytes
+            method.upper(), self._url(path), path, params, json_body, content, sent, max_bytes
         )
         again = request.method in _SAFE or idempotency_key is not None
         started = time.monotonic()
@@ -325,7 +325,17 @@ class Outgoing:
         return httpx2.URL(self._base._replace(path=joined).geturl())
 
     def _send(self, request: _Request) -> Answer:
-        """One try: the request, and the redirects to the same origin of `GET` and `HEAD`."""
+        """One try: the request, and the redirects to the same origin of `GET` and `HEAD`.
+
+        The time limits of httpx hold per step; a service that sends its answer a byte at a time
+        would keep the call forever. The whole try ends after both limits together.
+        """
+        target = self._target
+        deadline = (
+            time.monotonic()
+            + min(target.connect_seconds, MOST_SECONDS)
+            + min(target.read_seconds, MOST_SECONDS)
+        )
         with self._client() as client:
             built = client.build_request(
                 request.method,
@@ -336,13 +346,13 @@ class Outgoing:
                 headers=request.headers,
             )
             for _ in range(_REDIRECTS + 1):
-                answer, built = self._one(client, built, request)
+                answer, built = self._one(client, built, request, deadline)
                 if answer is not None:
                     return answer
         raise OutgoingRefusedError("outgoing_redirect_refused", connection=self._target.name)
 
     def _one(
-        self, client: httpx2.Client, built: httpx2.Request, request: _Request
+        self, client: httpx2.Client, built: httpx2.Request, request: _Request, deadline: float
     ) -> tuple[Answer | None, httpx2.Request]:
         """Sends one request; the answer, or the request a redirect allowed here leads to."""
         self._check_host(built.url)
@@ -350,7 +360,7 @@ class Outgoing:
         try:
             location = response.headers.get("location")
             if not response.is_redirect or location is None:
-                return self._read(response, request.max_bytes), built
+                return self._read(response, request.max_bytes, deadline), built
             target = built.url.join(location)
         finally:
             response.close()
@@ -364,7 +374,9 @@ class Outgoing:
             min(target.read_seconds, MOST_SECONDS),
             connect=min(target.connect_seconds, MOST_SECONDS),
         )
-        headers: dict[str, str] = {}
+        # An answer as it is sent: the size limit then counts what arrives, never what a small
+        # packed answer would grow to (a gzip or Brotli bomb).
+        headers: dict[str, str] = {"Accept-Encoding": "identity"}
         auth: tuple[str, str] | None = None
         if target.auth == "bearer" and target.secret:
             headers["Authorization"] = f"Bearer {target.secret}"
@@ -413,7 +425,10 @@ class Outgoing:
         )
 
     @staticmethod
-    def _read(response: httpx2.Response, max_bytes: int) -> Answer:
+    def _read(response: httpx2.Response, max_bytes: int, deadline: float) -> Answer:
+        encoding = response.headers.get("content-encoding", "identity").strip().lower()
+        if encoding not in {"", "identity"}:
+            raise OutgoingRefusedError("outgoing_packed", encoding=encoding)
         declared = response.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > max_bytes:
             raise OutgoingRefusedError("outgoing_too_large", most=max_bytes)
@@ -422,6 +437,8 @@ class Outgoing:
             body += chunk
             if len(body) > max_bytes:
                 raise OutgoingRefusedError("outgoing_too_large", most=max_bytes)
+            if time.monotonic() > deadline:
+                raise httpx2.ReadTimeout("the whole answer took too long")
         headers = {name.lower(): value for name, value in response.headers.items()}
         return Answer(response.status_code, headers, bytes(body))
 
@@ -454,11 +471,15 @@ class Outgoing:
         *,
         failure: str | None = None,
     ) -> None:
-        """One line per call: never the query, a header or the body."""
+        """One line per call: never the query, a header, the body or the base address's path.
+
+        The path of a webhook's address often holds its secret; the connection's name says where
+        the call went, and the path below the base address what it asked for.
+        """
         fields: dict[str, object] = {
             "connection": self._target.name,
             "method": request.method,
-            "path": request.url.path,
+            "path": request.path,
             "status": status,
             "ms": round((time.monotonic() - started) * 1000),
             "attempts": attempts,
@@ -475,6 +496,7 @@ class _Request:
 
     method: str
     url: httpx2.URL
+    path: str  # below the base address, as the caller named it: the log's
     params: Mapping[str, str] | None
     json_body: JsonValue
     content: bytes | None

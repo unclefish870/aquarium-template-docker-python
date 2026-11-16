@@ -186,6 +186,8 @@ IMPORT_SETTING = Command(
     idempotent=True,
     deletes_data=True,
     confirm=True,
+    # It writes the system's settings too, such as trusted proxies or open registration.
+    grant=Grant.MANAGE,
 )
 
 # The preferences of one account as a JSON document (FMT-07), never kept: every account exports
@@ -330,6 +332,7 @@ STATUS = Command(
     result=StatusReport,
     exit_codes=_COMMON,
     level=Level.READ,
+    requester=True,  # where the connections go, an administrator sees alone
 )
 
 SHELL = Command(
@@ -425,6 +428,8 @@ RESTORE = Command(
     time_limit=_ARCHIVE_MINUTES,
     replaces_data=True,
     exclusive=True,
+    # It brings back the accounts, roles and accesses of the backup: never an own role's.
+    grant=Grant.MANAGE,
 )
 
 _JOB = Argument("job", Kind.INTEGER, positional=True, required=True)

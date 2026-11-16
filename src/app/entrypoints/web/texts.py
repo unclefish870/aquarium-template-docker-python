@@ -1,17 +1,22 @@
-"""The template tags `t` and `icon` and the filters `size` and `time`, built into every template.
+"""The template tags `t`, `icon` and `static` and the filters `size` and `time`, in every template.
 
 Texts come from the program's i18n JSON in the interface's language (UI-15); Django's own texts
 (password rules) stay gettext (FMT-13). Icons are Lucide's, from the build's icons.svg (UI-03).
+Every address a page names has the request's base path (SEC-07): `static` replaces Django's tag
+of that name, which keeps the base path of the first request of its process, while requests come
+both below the reverse proxy's path and directly at the container.
 """
 
 import re
 
 from django import template
+from django.conf import settings
 from django.http import HttpRequest
 from django.utils.html import format_html
 
 from app.entrypoints.cli import units
-from app.entrypoints.web.assets import through_dev_server
+from app.entrypoints.web.assets import Links, through_dev_server
+from app.entrypoints.web.base_path import base_of, below
 from app.entrypoints.web.wsgi import site
 from app.modules.accounts import Preferences, Theme
 
@@ -52,6 +57,19 @@ def icon(context: template.Context, name: str) -> str:
     )
 
 
+@register.simple_tag(takes_context=True)
+def static(context: template.Context, path: str) -> str:
+    """`{% static "vendor/htmx.min.js" %}`: a file of the static folder, below the base path."""
+    return below(str(context.get("base", "")), f"{settings.STATIC_URL}{path}")
+
+
+def page_assets(request: HttpRequest) -> Links:
+    """The frontend files a page links, with the request's base path."""
+    web = site(request)
+    dev_server = through_dev_server(web.app.paths.development, request.headers)
+    return web.assets.links(dev_server=dev_server, base=base_of(request))
+
+
 def page_values(request: HttpRequest) -> dict[str, object]:
     """What the base template shows on the islands and on pages a program adds; a context processor.
 
@@ -61,13 +79,13 @@ def page_values(request: HttpRequest) -> dict[str, object]:
     web = site(request)
     user = getattr(request, "user", None)  # missing on a page the guard answered itself
     signed_in = bool(getattr(user, "is_authenticated", False))
-    dev_server = through_dev_server(web.app.paths.development, request.headers)
     return {
         "program": web.app.program,
         "language": web.translator.language,
         # the account's theme; without one the page follows the device (UI-11)
         "theme": preferences(request).theme.value if signed_in else Theme.SYSTEM.value,
-        "assets": web.assets.links(dev_server=dev_server),
+        "assets": page_assets(request),
+        "base": base_of(request),
     }
 
 

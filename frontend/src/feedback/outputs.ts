@@ -2,6 +2,7 @@
 // Audio, speech through the Speech API, a notification of the system. Native only (STK-04), no package. Every one may
 // be missing in a browser; then it does nothing, and `supported()` says what is there. A tone and speech need the user
 // to have used the page once; before that the browser keeps them silent.
+import { address, PAGES } from "../api/base";
 
 /** Hertz of the two notes of a tone: rising for a success, falling for a failure. */
 const NOTES = { ok: [660, 880], failed: [440, 330] } as const;
@@ -86,7 +87,7 @@ export function notifySystem(title: string, body: string, tag: string, open: () 
   if (!supported().notifications || Notification.permission !== "granted") {
     return;
   }
-  const options = { body, tag, icon: "/icon.svg" };
+  const options = { body, tag, icon: address(PAGES.icon) };
   try {
     const note = new Notification(title, options);
     note.onclick = () => {

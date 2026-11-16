@@ -10,12 +10,15 @@ everything else under /static/ they ask for again.
 A page that comes through Vite's dev server (`scripts/vue.py dev`) links the dev server's sources
 instead, with hot reload. Only in development mode: the header that tells it can be sent by anyone.
 The dev server serves the app's page itself (frontend/vite.config.ts).
+
+Below the base path of a reverse proxy (SEC-07) every address gets the request's base path; the
+manifest's addresses stay without it, so that one build serves every path.
 """
 
 import re
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 from app.platform.files import read_json
@@ -32,6 +35,9 @@ STYLESHEET = "src/styles/site.scss"
 PAGES = "src/pages/main.ts"
 ISLANDS = "src/islands/main.ts"
 ICONS = "icons.svg"
+# Where the built `index.html` names an address at the root (frontend/vite.config.ts); the app's
+# page puts the request's base path there, so that one build serves every path (SEC-07).
+BASE_PLACEHOLDER = "/__aquarium_base__/"
 # The dev server's proxy sets it on every request it passes to Django (frontend/vite.config.ts).
 DEV_SERVER_HEADER = "X-Aquarium-Dev-Server"
 DEV_CLIENT = "@vite/client"
@@ -82,10 +88,17 @@ class Assets:
         self._links = Links()
         self._lock = threading.Lock()
 
-    def links(self, *, dev_server: bool = False) -> Links:
-        """The files of the last build; for a page through the dev server, its sources."""
-        if dev_server:
-            return self._dev_server()
+    def links(self, *, dev_server: bool = False, base: str = "") -> Links:
+        """The files of the last build; for a page through the dev server, its sources.
+
+        Args:
+            dev_server: The page came through Vite's dev server.
+            base: The request's base path (`SCRIPT_NAME`), which every address gets.
+        """
+        found = self._dev_server() if dev_server else self._built_links()
+        return _below(found, base.rstrip("/")) if base.strip("/") else found
+
+    def _built_links(self) -> Links:
         # The page as well: a build writes it and the manifest one after the other, in any order.
         stamp = (_stamp(self._manifest), _stamp(self._app_page))
         if stamp == self._stamp:
@@ -130,6 +143,16 @@ class Assets:
             islands=f"{self._prefix}{ISLANDS}",
             client=f"{self._prefix}{DEV_CLIENT}",
         )
+
+
+def _below(links: Links, base: str) -> Links:
+    """The addresses with the base path; the app's page is no address."""
+    moved = {
+        field.name: f"{base}{value}"
+        for field in fields(links)
+        if field.name != "app" and isinstance(value := getattr(links, field.name), str)
+    }
+    return replace(links, **moved)
 
 
 def through_dev_server(development: bool, headers: Mapping[str, str]) -> bool:

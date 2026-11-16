@@ -47,7 +47,10 @@ The container's name is what `docker ps` shows; Compose names it `<folder>-app-1
 An agent on another machine reaches the program over the network: `serve` starts a third process, Granian with MCP on
 port **8081** of the container (`/mcp`), next to the web on 8080, and restarts it like the others. `compose.yaml` does
 not publish 8081; the line is there, commented out. Run it behind a reverse proxy with HTTPS that sends `/mcp` to 8081
-and everything else to 8080, under one host name ([operations.md](operations.md), Reverse proxy and HTTPS).
+and everything else to 8080, under one host name ([operations.md](operations.md), Reverse proxy and HTTPS). Below a
+path of a shared host name (`web.base_path`, for example `/aquarium`) the server's address is
+`https://nas.example.org/aquarium/mcp`; use it in every example below, and let the proxy send the two addresses of the
+sign-in at the root to the program (operations.md, MCP and accesses from outside).
 
 Every call needs a bearer token. The agent then uses what its access's role and its user's role grant now, never
 `admin`; there is no profile over the network. There are two ways to a token:
@@ -296,6 +299,7 @@ Examples).
 | `429` | too many wrong tokens from this address, or too many calls | wait the seconds `Retry-After` names; fix the token |
 | `400` or `403` before any tool | the host name is not in `web.allowed_hosts`, or the request came from a web page of another site | add the host name; call it from the client, not a browser page |
 | `access_without_https` in the log | a token travelled without HTTPS from another machine | put the program behind the reverse proxy with HTTPS |
+| Below a path the client finds no way to sign in, or its sign-in says `invalid_target` | the proxy does not send `/.well-known/oauth-…/<path>` to the program, or the client uses `/mcp` without the path | add the two rules of the proxy; use the address with the path |
 
 A tool that fails names its error ID and the `type_error` call that shows it (profile `operate` or `admin`, or a role
 that allows `type error`).

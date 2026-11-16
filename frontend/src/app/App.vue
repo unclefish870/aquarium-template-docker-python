@@ -138,7 +138,7 @@ useShortcuts({
     </div>
     <div v-else-if="session.data.value !== undefined" class="page">
       <a class="skip-link visually-hidden-focusable" href="#main">{{ t("web.skip") }}</a>
-      <aside class="navbar navbar-vertical navbar-expand-lg d-none d-lg-flex" data-bs-theme="dark">
+      <aside class="navbar navbar-vertical navbar-expand-lg d-none d-lg-flex">
         <div class="container-fluid">
           <RouterLink :to="{ name: 'status' }" class="navbar-brand">
             {{ program }}

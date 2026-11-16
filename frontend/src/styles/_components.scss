@@ -1,8 +1,17 @@
 // The template's own components on Tabler's (STK-02): an avatar takes one colour of the palette of ui.json, with the
 // initials in the accent's text colour, and the ribbon, which Tabler writes in white, takes it too on the accent. The
 // start check holds both pairs to 4.5:1 (UI-14). Where Tabler sets a value with !important, the rule here needs it too.
+@use "sass:map";
 @use "sass:string";
 @use "aquarium:tokens" as t;
+
+// Icons in their own colour when ui.json has `color-icon` (UI-11): only those that take the colour of their text, so
+// without weight. An icon in a button, a badge, an alert or a status, or in the sidebar, keeps its part's colour.
+@if map.has-key(t.$light, "color-icon") {
+  :where(.icon:not(.btn *, .badge *, .alert *, .status *, .navbar-vertical *)) {
+    color: var(--color-icon);
+  }
+}
 
 @each $name, $value in t.$light {
   @if string.index($name, "color-palette-") == 1 {

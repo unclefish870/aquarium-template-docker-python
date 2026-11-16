@@ -100,6 +100,22 @@ def test_secret_arguments_are_masked_and_the_way_is_kept(audit: AuditLog) -> Non
     ]
 
 
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("https://hooks.example/services/T1/B2/s3cr3t", f"https://hooks.example/{MASK}"),
+        ("https://user:pw@n8n.lan:5678/webhook/abc", f"https://n8n.lan:5678/{MASK}"),
+        ("http://ha.lan:8123/", "http://ha.lan:8123/"),
+        ("not an address", MASK),
+    ],
+)
+def test_an_address_is_recorded_without_its_path(audit: AuditLog, url: str, shown: str) -> None:
+    """LOG-11: a webhook's address often holds its secret in the path."""
+    hook = replace(EDIT, arguments=(Argument("url", Kind.TEXT),))  # a command the table knows
+    perform(_app(audit), hook, lambda: None, way=Way.CLI, actor=None, arguments={"url": url})
+    assert _entries(audit)[0][3] == {"url": shown}
+
+
 def test_a_failed_command_is_recorded_with_its_exit_code_and_error(audit: AuditLog) -> None:
     def refuse() -> None:
         raise DomainError("account_unknown", user="cara")

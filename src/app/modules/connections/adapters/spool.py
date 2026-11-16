@@ -56,7 +56,11 @@ class SpoolHandler(logging.Handler):
 
 
 def take(spool: ConfigFiles) -> list[LoggedEvent]:
-    """Takes the spooled events, oldest first; each file goes once it was read."""
+    """Reads the spooled events, oldest first; each file stays until `forget` (a damaged one goes).
+
+    A file that went before its deliveries were stored would be an event lost when the program
+    stops in between; one that stays is read again, at worst delivered twice (at least once).
+    """
     taken: list[LoggedEvent] = []
     for name in _waiting(spool):
         try:
@@ -66,12 +70,19 @@ def take(spool: ConfigFiles) -> list[LoggedEvent]:
                     str(entry["event"]),
                     datetime.fromtimestamp(float(entry["at"]), UTC),
                     dict(entry["fields"]),
+                    source=name,
                 )
             )
         except OSError, ValueError, KeyError, TypeError:
-            pass  # a damaged file is no event
-        spool.remove(name)
+            spool.remove(name)  # a damaged file is no event
     return taken
+
+
+def forget(spool: ConfigFiles, events: list[LoggedEvent]) -> None:
+    """Removes the files of events whose deliveries are stored."""
+    for event in events:
+        if event.source:
+            spool.remove(event.source)
 
 
 def _waiting(spool: ConfigFiles) -> list[str]:

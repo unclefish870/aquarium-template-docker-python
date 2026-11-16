@@ -13,7 +13,12 @@ from app.kernel.events import Event
 from app.kernel.paging import behind, cut, position
 from app.kernel.requester import ADMIN, FIXED_ROLES, Requester
 from app.modules.accounts.application.ports.account_store import AccountStore
-from app.modules.accounts.application.ports.role_store import RoleStore, RoleValues
+from app.modules.accounts.application.ports.role_store import (
+    NO_HOLDERS,
+    RoleHolders,
+    RoleStore,
+    RoleValues,
+)
 from app.modules.accounts.application.use_cases.manage_accounts import existing
 from app.modules.accounts.domain.account import AccountReport, check_removable
 from app.modules.accounts.domain.role import (
@@ -195,16 +200,22 @@ class EditRole:
 
 
 class RenameRole:
-    """`ren role <name> <new name>`: an own role under a new name; its accounts and values keep it.
+    """`ren role <name> <new name>`: an own role under a new name; whatever had it keeps it.
+
+    Its accounts, its settings values and the accesses from outside with it follow the name.
 
     Args:
         store: The roles.
         values: The role's settings values, which move to the new name.
+        holders: The accesses from outside with the role, which move to the new name too.
     """
 
-    def __init__(self, store: RoleStore, values: RoleValues) -> None:
+    def __init__(
+        self, store: RoleStore, values: RoleValues, holders: RoleHolders = NO_HOLDERS
+    ) -> None:
         self._store = store
         self._values = values
+        self._holders = holders
 
     def __call__(
         self, name: str, new_name: str, *, requester: Requester, dry_run: bool = False
@@ -228,21 +239,26 @@ class RenameRole:
             return RoleReport(new_name, False, role.commands, role.accounts)
         done = self._store.change(role.name, commands=role.commands, new_name=new_name)
         self._values.rename_role(role.name, new_name)
+        self._holders.rename_role(role.name, new_name)
         logger.info(Event.ROLE_RENAMED, extra={"role": role.name, "renamed_to": new_name})
         return RoleReport.of(done, changed=True)
 
 
 class DeleteRole:
-    """`del role <name>`: removes an own role that no account has, with its settings values.
+    """`del role <name>`: removes an own role that no account and no access has, with its values.
 
     Args:
         store: The roles.
         values: The role's settings values, which go with it.
+        holders: The accesses from outside, which must not have the role.
     """
 
-    def __init__(self, store: RoleStore, values: RoleValues) -> None:
+    def __init__(
+        self, store: RoleStore, values: RoleValues, holders: RoleHolders = NO_HOLDERS
+    ) -> None:
         self._store = store
         self._values = values
+        self._holders = holders
 
     def __call__(self, name: str, *, requester: Requester, dry_run: bool = False) -> RoleReport:
         """Deletes the role.
@@ -250,12 +266,12 @@ class DeleteRole:
         Raises:
             NotAllowedError: The requester is no administrator.
             NotFoundError: The role does not exist.
-            DomainError: The role is fixed, or accounts still have it.
+            DomainError: The role is fixed, or accounts or accesses still have it.
         """
         _admin_only(requester)
         role = existing_role(self._store, name)
         check_changeable(role)
-        check_unused(role)
+        check_unused(role, self._holders.holding(role.name))
         if dry_run:
             return RoleReport.of(role)
         self._store.delete(role.name)

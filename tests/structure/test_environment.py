@@ -1,5 +1,5 @@
 """The values of .env: the Compose files, .env.example and config/build/environment.toml agree,
-and none of them holds a secret (SEC-05).
+and none of them holds a secret but the database password (SEC-05).
 
 The checks are functions that return the problems they find, so that the counterproofs below
 show each of them failing on a broken input.
@@ -29,6 +29,10 @@ FORBIDDEN = re.compile(r"PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE")
 RANDOM = re.compile(r"[A-Za-z0-9+=_-]{24,}")
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 LOWER = re.compile(r"[a-z0-9][a-z0-9_-]*")
+# The one secret .env may hold (SEC-05): the password of the program's own external database, when
+# the user chose the variable. Listed as a password without a default; Compose requires it
+# (`${DB_PASSWORD:?...}`), so a missing one stops the start instead of an empty one.
+SECRET_VARIABLES = frozenset({"DB_PASSWORD"})
 
 
 def _volume(value: str) -> bool:
@@ -63,15 +67,20 @@ TYPES: dict[str, Callable[[str], bool]] = {
     "profiles": lambda value: all(LOWER.fullmatch(part) for part in value.split(",")),
     "host": lambda value: re.fullmatch(r"[A-Za-z0-9.-]*", value) is not None,
     "name": lambda value: NAME.fullmatch(value) is not None,
+    "password": lambda value: "\n" not in value,
 }
 
 
 def value_problems(name: str, value: str, listing: dict[str, dict[str, Any]]) -> list[str]:
     """What is wrong with one value of .env or .env.example."""
-    if FORBIDDEN.search(name):
+    if FORBIDDEN.search(name) and name not in SECRET_VARIABLES:
         return [f"{name}: a secret belongs into a Docker secret, not into .env (SEC-05)"]
     if name not in listing:
         return [f"{name}: not in config/build/environment.toml"]
+    if name in SECRET_VARIABLES:  # a real password: it may look random
+        return [] if listing[name]["type"] == "password" else [f"{name}: needs the type password"]
+    if listing[name]["type"] == "password":
+        return [f"{name}: only {', '.join(sorted(SECRET_VARIABLES))} is a password in .env"]
     problems = []
     if not TYPES[listing[name]["type"]](value):
         problems.append(f"{name}={value}: not a valid {listing[name]['type']}")
@@ -103,12 +112,22 @@ def _compose_problems(
             found.append(f"{file}: env_file would hand .env to the container")
         for name, rest in REFERENCE.findall(text):
             used.add(name)
-            default = listing.get(name, {}).get("default")
-            if default is None:
-                found.append(f"{file}: ${{{name}}} is not listed with a default")
-            elif rest != f":-{default}":
-                found.append(f"{file}: ${{{name}{rest}}} needs the default :-{default}")
+            found += _reference_problems(file, name, rest, listing)
     return found, used
+
+
+def _reference_problems(
+    file: str, name: str, rest: str, listing: dict[str, dict[str, Any]]
+) -> list[str]:
+    """One `${NAME...}`: a default as listed, or required for the database password."""
+    if name in SECRET_VARIABLES:
+        return [] if rest.startswith(":?") else [f"{file}: ${{{name}{rest}}} needs :? (required)"]
+    default = listing.get(name, {}).get("default")
+    if default is None:
+        return [f"{file}: ${{{name}}} is not listed with a default"]
+    if rest != f":-{default}":
+        return [f"{file}: ${{{name}{rest}}} needs the default :-{default}"]
+    return []
 
 
 def problems(
@@ -120,9 +139,15 @@ def problems(
     for name, entry in listing.items():
         own = "default" in entry
         value = entry["default"] if own else entry["example"]
+        if name in SECRET_VARIABLES and (own or value):
+            found.append(f"{name}: a password comes without a default and with an empty example")
         if own and name not in used:
             found.append(f"{name}: listed, but no Compose file uses it")
-        if not own and (not name.startswith("COMPOSE_") or name in used):
+        if (
+            not own
+            and name not in SECRET_VARIABLES
+            and (not name.startswith("COMPOSE_") or name in used)
+        ):
             found.append(f"{name}: only Compose's own variables come without a default")
         if lines.get(name) != (value, not own):
             found.append(f".env.example: needs {'' if own else '# '}{name}={value}")
@@ -169,6 +194,24 @@ def test_the_counterproof_starts_from_a_valid_case() -> None:
     assert problems(GOOD_COMPOSE, GOOD_LISTING, GOOD_EXAMPLE) == []
 
 
+PASSWORD = {"DB_PASSWORD": {"type": "password", "example": ""}}
+# A value as a password generator makes it, which the check refuses everywhere else.
+LOOKS_RANDOM = "Zx8kQ2mN7pL4vR9tW3yB6cF1"
+
+
+def test_the_database_password_may_come_from_env_when_compose_requires_it() -> None:
+    """SEC-05: the way the agent switches compose.database.yaml to, when the user chose it."""
+    compose = {
+        "compose.yaml": GOOD_COMPOSE["compose.yaml"]
+        + "  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}\n"
+        + "  POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}\n"
+    }
+    example = GOOD_EXAMPLE + "# DB_PASSWORD=\n"
+    assert problems(compose, {**GOOD_LISTING, **PASSWORD}, example) == []
+    assert problems(GOOD_COMPOSE, {**GOOD_LISTING, **PASSWORD}, example) == []  # template: file
+    assert value_problems("DB_PASSWORD", LOOKS_RANDOM, PASSWORD) == []
+
+
 @pytest.mark.parametrize(
     ("compose", "listing", "example", "expected"),
     [
@@ -208,6 +251,36 @@ def test_the_counterproof_starts_from_a_valid_case() -> None:
             GOOD_EXAMPLE + "# OWN=x\n",
             "only Compose's own",
         ),
+        (
+            {"compose.yaml": GOOD_COMPOSE["compose.yaml"] + "  P: ${DB_PASSWORD:-x}\n"},
+            {**GOOD_LISTING, **PASSWORD},
+            GOOD_EXAMPLE + "# DB_PASSWORD=\n",
+            "needs :?",
+        ),
+        (
+            GOOD_COMPOSE,
+            {**GOOD_LISTING, "DB_PASSWORD": {"type": "password", "default": ""}},
+            GOOD_EXAMPLE + "DB_PASSWORD=\n",
+            "without a default",
+        ),
+        (
+            GOOD_COMPOSE,
+            {**GOOD_LISTING, "DB_PASSWORD": {"type": "name", "example": ""}},
+            GOOD_EXAMPLE + "# DB_PASSWORD=\n",
+            "needs the type password",
+        ),
+        (
+            GOOD_COMPOSE,
+            {**GOOD_LISTING, "API_PASSWORD": {"type": "password", "example": ""}},
+            GOOD_EXAMPLE + "# API_PASSWORD=\n",
+            "Docker secret",
+        ),
+        (
+            GOOD_COMPOSE,
+            {**GOOD_LISTING, "MODE": {"type": "password", "default": "x"}},
+            GOOD_EXAMPLE + "MODE=x\n",
+            "only DB_PASSWORD is a password",
+        ),
     ],
 )
 def test_each_check_finds_its_problem(
@@ -220,6 +293,7 @@ def test_each_check_finds_its_problem(
     ("line", "expected"),
     [
         ("ADMIN_PASSWORD=x", "Docker secret"),
+        ("DB_PASSWORD_FILE=/x", "Docker secret"),
         ("HOST_PORT=99999", "not a valid port"),
         ("HOST_BIND=localhost", "not a valid address"),
         ("DATA_PATH=Zx8kQ2mN7pL4vR9tW3yB6cF1", "long random value"),

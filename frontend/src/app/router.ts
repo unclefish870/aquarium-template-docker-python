@@ -13,6 +13,7 @@ import {
   type Router,
   type RouterHistory,
 } from "vue-router";
+import { address, PAGES } from "../api/base";
 import ConnectionsView from "../connections/ConnectionsView.vue"; // aquarium:block external-connections
 import AccessesView from "../outside/AccessesView.vue"; // aquarium:block external-access
 import AllAccessesView from "../outside/AllAccessesView.vue"; // aquarium:block external-access
@@ -34,8 +35,8 @@ import SettingsView from "./views/SettingsView.vue";
 import StatusView from "./views/StatusView.vue";
 import UsersView from "./views/UsersView.vue";
 
-/** The app's address, as Django's urls.py has it. */
-export const BASE = "/app/";
+/** The app's address, as Django's urls.py has it, without the base path (base.ts). */
+export const BASE = PAGES.app;
 
 type NoParams = Record<never, never>;
 
@@ -80,7 +81,7 @@ declare module "vue-router" {
   }
 }
 
-export function createAppRouter(history: RouterHistory = createWebHistory(BASE)): Router {
+export function createAppRouter(history: RouterHistory = createWebHistory(address(BASE))): Router {
   const router = createRouter({
     history,
     routes: [

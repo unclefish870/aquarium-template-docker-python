@@ -12,7 +12,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `config/settings/settings.xml` | the settings users change: type, default, limits, who changes them, label, environment variable; checked against `settings.xsd` | the developer | replaced |
 | `config/backend/logging.yaml` | log format and handlers | the developer | replaced |
 | `config/frontend/i18n/<language>.json` | every text users see | the developer, translators | replaced |
-| `config/frontend/ui.json` | the look of the web interface: colors (light and dark), spacing, radius, shadow, durations, blur, easing, the values of motion and effects, and fonts as design tokens, built into the stylesheet (a change needs `scripts/vue.py build` or a new image) and checked at start; the dev container shows all of them in the workbench `/app/styleguide` | the developer | replaced | |
+| `config/frontend/ui.json` | the look of the web interface: colors (light and dark), the sidebar's, the bar's, the headings' and the icons' own colors, spacing, radius, shadow, durations, blur, easing, the values of motion and effects, and fonts (text, headings, code) as design tokens, built into the stylesheet (a change needs `scripts/vue.py build` or a new image) and checked at start; the dev container shows all of them in the workbench `/app/styleguide` | the developer | replaced | |
 | `pyproject.toml`, `config/build/*.toml` | name, version, build | the developer | replaced |
 | `src/app/**/migrations/*.py` | the schema of the core and the program database, Django's migrations per app | the developer | replaced; pending migrations run at the next start, after a backup | |
 | `src/app/platform/reference/migrations/*.py`, `reference/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | |
@@ -125,6 +125,8 @@ Generated from `config/settings/settings.xml` (`scripts/generate_docs.py`); do n
 | `log.level` | `debug`, `info`, `warning`, `error`, `critical` | `info` | system | `LOG_LEVEL` | at the next start | Log level of the services and of the log files; commands use -v and -q. | |
 | `log.files` | `true`, `false` | `false` | system | – | at the next start | Also write /config/logs/app.log and error.log. | |
 | `web.allowed_hosts` | text matching `([A-Za-z0-9.\-]+(:[0-9]{1,5})?(, *[A-Za-z0-9.\-]+(:[0-9]{1,5})?)*)?` | empty | system | `WEB_ALLOWED_HOSTS` | at the next start | Host names the web interface answers to besides localhost and IP addresses, comma-separated, for example nas.local; behind a reverse proxy on a port of its own with that port, for example nas.local:8443. | |
+| `web.trusted_proxies` | a list separated by commas of text matching `[0-9A-Fa-f.:]+(/[0-9]{1,3})?` | empty | system | `WEB_TRUSTED_PROXIES` | at the next start | IP addresses and networks of the reverse proxies in front of the program, comma-separated, for example 172.18.0.0/16 for a proxy container in the same Docker network. Only a request from these may name the client's address and HTTPS (X-Forwarded-For, X-Forwarded-Proto). Never the whole home network: any device in it could then claim another address. | |
+| `web.base_path` | text matching `/?([A-Za-z0-9._~\-]+(/[A-Za-z0-9._~\-]+)*/?)?` | empty | system | `WEB_BASE_PATH` | at the next start | The path under which a reverse proxy serves the program on a host name it shares with others, for example /aquarium for https://nas.example.org/aquarium/. The proxy passes the path on as it came, without cutting it off. Empty: the program has the host name to itself. Directly at the container the program answers without the path as well. | |
 | `web.backup_key` | `true`, `false` | `false` | system | – | at the next start | Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again. | |
 | `web.two_factor_admins` | `true`, `false` | `false` | system | – | at the next start | Administrators must sign in with a second factor; one without it sets it up right after signing in. | <!-- aquarium:block two-factor --> |
 | `transfer.max_upload_gb` | whole number, 1 to 10000, in GB | `10` | system | – | at once | The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config. | |
@@ -233,8 +235,10 @@ access is created and kept only as a hash in the core database, so a backup hold
 
 - **Ports.** The API answers on the web's port 8080; MCP over the network on 8081, which `compose.yaml` does not
   publish (the line is there, commented out). Locally an agent needs neither port.
-- **Host name.** Behind a reverse proxy, its name goes into `web.allowed_hosts`, with its port when it answers on
-  another than 443 ([operations.md](operations.md), Reverse proxy and HTTPS).
+- **Host name and proxy.** Behind a reverse proxy, its name goes into `web.allowed_hosts`, with its port when it
+  answers on another than 443, and its address into `web.trusted_proxies`, so that the program sees the client and
+  HTTPS ([operations.md](operations.md), Reverse proxy and HTTPS). Below a path of a shared host name
+  (`web.base_path`) the proxy also sends the metadata of the sign-in at the root to the program (Under a path).
 - **MCP clients.** `mcp.client_ids` lists the metadata addresses of the MCP clients that may sign a user in;
   `mcp.open_registration` lets any client register itself. Both are off at first, so only tokens of accesses work.
   `mcp.schedule_changes` lets agents create, change and delete schedules. Only an administrator changes these three,
@@ -243,6 +247,7 @@ access is created and kept only as a hash in the core database, so a backup hold
 
 ```text
 set web.allowed_hosts nas.example.org
+set web.trusted_proxies 172.18.0.0/16
 set mcp.client_ids https://client.example.org/oauth/metadata.json
 ```
 <!-- aquarium:end block external-access -->
@@ -265,19 +270,21 @@ Commands read paths only below `/config`, `/data` and these folders, and write o
 A file `.env` beside `compose.yaml` sets where the program keeps its volumes, its address and port, its time zone and,
 with an external database, where that database is (`.env.example` shows every variable with its default;
 `config/build/environment.toml` explains each). It holds only values that may be seen: never a password, a token or
-a key, which are secrets (below). Without `.env` the defaults apply. The tests refuse a variable that is not listed, a
-value of the wrong kind, and anything that looks like a secret, also in your own `.env`.
+a key, which are secrets (below), with one exception: the external database's password `DB_PASSWORD`, when you chose
+it as a variable (docs/operations.md, External database; then `chmod 600 .env`). Without `.env` the defaults apply.
+The tests refuse a variable that is not listed, a value of the wrong kind, and anything that looks like a secret, also
+in your own `.env`.
 
 ## Secrets
 
 Passwords, tokens and URLs with credentials never stand in a file of the program. The program reads each one from the
 Docker secret `/run/secrets/<name>`, or from the file named in `<NAME>_FILE`; a plain environment variable `<NAME>` is
-only a fallback, because `docker inspect` shows it.
+only a fallback, because `docker inspect` shows it, and an empty one counts as not set.
 
 | Secret | Used for |
 | --- | --- |
 | `backup_password` | the password of encrypted backups (`backup.encrypt`); a lost password means a lost backup | <!-- aquarium:block backup-encryption --> |
-| `db_password` | the password of the program's own external database (docs/operations.md, External database) | <!-- aquarium:block external-db --> |
+| `db_password` | the password of the program's own external database; the variable `DB_PASSWORD` is an equal way, without the warning (docs/operations.md, External database) | <!-- aquarium:block external-db --> |
 | `backup_signing_key` | the Ed25519 private key (PEM) that signs the backups; without it the program generates one at the first start in `/config/keys/backup_signing.key`; with it a new installation restores its own backups without asking for the key's fingerprint | |
 | `notification_urls` | the Apprise URLs of the notification services, one per line | |
 | `connection_<name>` | the token, key or `user:password` of a connection to a service the program calls; wins over a secret set in the app | <!-- aquarium:block external-connections --> |

@@ -30,9 +30,27 @@ TONES = ("color-accent", "color-muted", "color-ok", "color-info", "color-warning
 LIGHT = "-lt"
 _LIGHT_SHARE = 0.1
 
+# The sidebar's own colors (optional, like the bar's, the headings' and the icons' below).
+SIDEBAR = "color-sidebar-background"
+SIDEBAR_ACTIVE = "color-sidebar-active-background"
+# The sidebar's colors come all or none: the fallbacks draw a dark sidebar, which one light
+# background of its own would turn into light text on light, a pair no check would see (UI-14).
+SIDEBAR_COLORS = (
+    SIDEBAR,
+    "color-sidebar-text",
+    "color-sidebar-muted",
+    "color-sidebar-active",
+    SIDEBAR_ACTIVE,
+    "color-sidebar-border",
+    "color-sidebar-focus",
+)
+HEADER = "color-header-background"
+
 # The colors the interface puts on top of each other, with their least contrast: 4.5:1 for text,
-# 3:1 for the borders of controls, the focus ring and the palette in charts (WCAG 2.2, 1.4.3 and
-# 1.4.11). An avatar writes its initials in the accent's text color on a palette color.
+# 3:1 for the borders of controls, the focus ring, icons and the palette in charts (WCAG 2.2, 1.4.3
+# and 1.4.11). An avatar writes its initials in the accent's text color on a palette color. The
+# sidebar has its own text, muted text, active view and focus ring on its own background; the bar
+# carries text, controls and the focus ring of the page.
 CHECKED: tuple[tuple[str, str, float], ...] = (
     ("color-text", "color-background", 4.5),
     ("color-text", "color-surface", 4.5),
@@ -46,6 +64,20 @@ CHECKED: tuple[tuple[str, str, float], ...] = (
     ("color-focus", "color-surface", 3.0),
     *(("color-accent-text", color, 4.5) for color in PALETTE),
     *((color, "color-surface", 3.0) for color in PALETTE),
+    ("color-heading", "color-background", 4.5),
+    ("color-heading", "color-surface", 4.5),
+    ("color-sidebar-text", SIDEBAR, 4.5),
+    ("color-sidebar-muted", SIDEBAR, 4.5),
+    ("color-sidebar-active", SIDEBAR, 4.5),
+    ("color-sidebar-active", SIDEBAR_ACTIVE, 4.5),
+    ("color-sidebar-focus", SIDEBAR, 3.0),
+    ("color-sidebar-focus", SIDEBAR_ACTIVE, 3.0),
+    ("color-text", HEADER, 4.5),
+    ("color-muted", HEADER, 4.5),
+    ("color-control", HEADER, 3.0),
+    ("color-focus", HEADER, 3.0),
+    ("color-icon", "color-background", 3.0),
+    ("color-icon", "color-surface", 3.0),
 )
 
 
@@ -106,8 +138,8 @@ def load_theme(path: Path) -> Theme:
 
     Raises:
         ConfigError: The file is missing or invalid: an unknown schema version, a token name or
-            value that cannot stand in CSS, a color that is not `#rrggbb`, or a dark value for a
-            token that is no color.
+            value that cannot stand in CSS, a color that is not `#rrggbb`, a dark value for a
+            token that is no color, or only some of the sidebar's colors.
     """
     content = read_json(path)
     if content.get("schema_version") != SCHEMA_VERSION:
@@ -117,6 +149,10 @@ def load_theme(path: Path) -> Theme:
     for name in dark:
         if not name.startswith("color-") or name not in tokens:
             raise _invalid(path, f"dark.{name} names no color token")
+    given = [name for name in SIDEBAR_COLORS if name in tokens]
+    if given and len(given) < len(SIDEBAR_COLORS):
+        missing = ", ".join(name for name in SIDEBAR_COLORS if name not in tokens)
+        raise _invalid(path, f"the sidebar's colors come all or none; missing: {missing}")
     return Theme(tokens, dark)
 
 

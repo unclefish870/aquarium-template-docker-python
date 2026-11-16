@@ -79,7 +79,7 @@ files = [
     "src/app/modules/system/application/use_cases/transfer_settings.py",
     "tests/unit/modules/system/test_transfer_settings.py",
     "tests/unit/platform/test_settings_definition.py", "tests/conftest.py", "tests/blocks.py", "tests/documents.py", "tests/fakes/__init__.py",
-    "tests/databases.py", "tests/next_version.py", "tests/fakes/later/**", "tests/fakes/broken/**",
+    "tests/databases.py", "tests/next_version.py", "tests/https_proxy.py", "tests/fakes/later/**", "tests/fakes/broken/**",
     "tests/fakes/later_program/**",
     "tests/fakes/later_job.py",
     "tests/fakes/system.py", "tests/fakes/throttle.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
@@ -150,6 +150,7 @@ files = [
     "src/app/entrypoints/web/*", "src/app/entrypoints/web/static/**", "src/app/entrypoints/web/templates/**",
     "config/frontend/ui.json", "biome.json", "tests/unit/web/**",
     "tests/integration/test_django_program.py", "tests/integration/test_public_files_program.py",
+    "tests/integration/test_base_path_program.py",
     "tests/integration/test_django_processes.py", "tests/integration/test_query_counts.py",
     "frontend/*", "frontend/.npmrc", "frontend/src/*.ts", "frontend/src/components/**", "frontend/tests/*.ts",
     "scripts/vue.py", "tests/integration/test_vue_script.py", "tests/integration/test_vue_bundles.py",
@@ -157,8 +158,10 @@ files = [
     "frontend/src/workbench/**", "frontend/tests/workbench/**",
     "tests/browsing.py", "tests/browser/test_interface.py", "tests/browser/test_accessibility.py",
     "tests/browser/test_screens.py", "tests/browser/test_journeys.py", "tests/browser/screenshots/**",
+    "tests/browser/test_below_a_path.py",
     "frontend/src/api/**", "frontend/tests/api/**", "scripts/client_code.py",
-    "frontend/build/data-urls.ts", "frontend/build/icons.ts", "frontend/build/styles.ts", "frontend/build/tokens.ts",
+    "frontend/build/base-path.ts", "frontend/build/data-urls.ts", "frontend/build/icons.ts", "frontend/build/styles.ts",
+    "frontend/build/tokens.ts",
     "config/frontend/icon.svg", "frontend/src/styles/**", "frontend/tests/build/**", "frontend/src/pages/**",
     "frontend/tests/pages/**", "frontend/src/islands/**", "frontend/tests/islands/**",
     # the reference database built from CSV seeds (DAT-09)
@@ -225,7 +228,7 @@ npm = [
     "eslint-plugin-regexp", "eslint-plugin-vue", "eslint-plugin-vuejs-accessibility", "fast-check", "focus-trap",
     "fuse.js", "globals", "jsdom", "knip", "motion-v", "msw", "pinia", "postcss", "rollup-plugin-visualizer", "sass",
     "stylelint", "stylelint-config-standard-scss", "tus-js-client", "type-coverage", "typescript", "typescript-eslint",
-    "vite", "vite-plugin-checker", "vite-plugin-vue-devtools", "vitest", "vue", "vue-echarts", "vue-eslint-parser",
+    "ufo", "vite", "vite-plugin-checker", "vite-plugin-vue-devtools", "vitest", "vue", "vue-echarts", "vue-eslint-parser",
     "vue-router", "vue-tsc", "web-vitals", "zod"
 ]
 
@@ -348,6 +351,7 @@ identifiers = [
     "MCP_PORT", "mcp_command", "requester_of_access", "BearerCheck",
     "ConnectClient", "ClientConsent", "_with_unused_clients", "UNUSED_CLIENT_DAYS", "CREATED_BY_COMMAND",
     "MCP_CLIENT_REGISTERED", "AUTHORIZATION_PATH", "withoutCodeFlow", "ConsentIsland", "ConsentStart",
+    "app.entrypoints.mcp", "app.entrypoints.web.outside",
 ]
 
 [block.external-connections]
@@ -369,7 +373,8 @@ texts = [
     "webhooks", "secret.secret", "error.outgoing_address_invalid", "error.outgoing_host_refused",
     "error.outgoing_path_invalid", "error.outgoing_redirect_refused", "error.outgoing_secret_missing",
     "error.outgoing_header_missing", "error.outgoing_header_not_allowed", "error.outgoing_busy",
-    "error.outgoing_unreachable", "error.outgoing_answer", "error.outgoing_too_large", "error.outgoing_not_json",
+    "error.outgoing_unreachable", "error.outgoing_answer", "error.outgoing_too_large", "error.outgoing_packed",
+    "error.outgoing_not_json",
     "error.connection_need_invalid", "error.connection_header_invalid", "error.connection_timeout_invalid",
     "error.connection_secret_invalid", "error.connection_unknown", "error.connection_not_ready",
     "error.connection_url_missing", "error.connection_auth_invalid", "error.connection_not_set_up",
@@ -381,7 +386,7 @@ identifiers = [
     "app.modules.connections", "ConnectionsSettings", "_wire_connections", "_ConnectionStatus",
     "deliver_webhooks", "WEBHOOK_SECONDS", "HttpOutside", "Sealer", "SpoolHandler", "DIR_CONNECTION",
     "EDIT_CONNECTION", "DIR_WEBHOOK", "NEW_WEBHOOK", "OUTGOING_CALL", "WEBHOOK_DELIVERED", "ConnectionsView",
-    "ConnectionTable", "WebhookTable", "WorkbenchConnections",
+    "ConnectionTable", "WebhookTable", "WorkbenchConnections", "app.platform.outgoing",
 ]
 
 [block.installable-app]

@@ -416,7 +416,8 @@ the driver `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5`, and Alembic for migr
 database (`docs/data.md` lists it).
 
 - **Connection:** from parts, never a URL with the password in it: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` in
-  `.env` (SEC-05), the password as the Docker secret `db_password`. Without `DB_HOST` the arm is silent: nothing
+  `.env` (SEC-05), the password as the Docker secret `db_password` or the variable `DB_PASSWORD`, as the user chose
+  (SEC-05). Without `DB_HOST` the arm is silent: nothing
   connects, SQLAlchemy is not imported, the status says no external database is set up. The program's account is
   never a superuser. Each process keeps a small pool (`external_db.pool_size`, `max_overflow`), checks a connection
   before use and replaces it after 30 minutes; `docs/operations.md` sets processes × (`pool_size` + `max_overflow`)

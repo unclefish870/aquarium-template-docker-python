@@ -2,6 +2,7 @@
 // and the days the list shows, the time in their title. A new access expires after 90 days unless one chooses otherwise; the server
 // names the roles it may have, each with whether it holds commands of the level `admin`, and the tokens are shown
 // once, by the dialog of AccessSecret.vue, never again.
+import { PAGES } from "../api/base";
 import type { AccessList, NewAccessInput } from "../api/generated";
 
 export type Access = AccessList["accesses"][number];
@@ -13,7 +14,7 @@ export const EXPIRIES = [30, 90, 365, "never"] as const;
 type Expiry = (typeof EXPIRIES)[number];
 
 /** The address where a client gets its tokens with client credentials. */
-export const TOKEN_PATH = "/o/token/";
+export const TOKEN_PATH = PAGES.token;
 
 export interface AccessForm {
   name: string;

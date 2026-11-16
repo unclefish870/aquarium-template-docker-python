@@ -53,6 +53,8 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
     assert shipped.definition.environment() == {
         "log.level": "LOG_LEVEL",
         "web.allowed_hosts": "WEB_ALLOWED_HOSTS",
+        "web.trusted_proxies": "WEB_TRUSTED_PROXIES",
+        "web.base_path": "WEB_BASE_PATH",
         "jobs.executor": "JOBS_EXECUTOR",
         "external_db.host": "DB_HOST",  # aquarium:block external-db
         "external_db.port": "DB_PORT",  # aquarium:block external-db
@@ -105,6 +107,8 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "external_db.max_overflow",  # aquarium:block external-db
         "web.password_setup",
         "web.allowed_hosts",
+        "web.trusted_proxies",
+        "web.base_path",
         "web.max_request_bytes",
         "web.backup_key",
         "web.two_factor_admins",  # aquarium:block two-factor

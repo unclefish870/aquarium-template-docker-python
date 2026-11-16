@@ -7,8 +7,10 @@
 // service worker gives the page it kept last, whose policy and nonce still belong together, and the app then says
 // that the program cannot be reached. The API, the sign-in, the error pages, /health and /llms.txt are never kept
 // and always go to the network. A new build is a new service worker, which waits until the user reloads through the
-// app's notice (`registerType: "prompt"`). It is registered as /app/sw.js with the scope /app/; Django serves the
-// built file there (vue_app_views.py), the manifest and the icons on addresses of their own (installable_app.py).
+// app's notice (`registerType: "prompt"`). The app registers it itself as /app/sw.js with the scope /app/, below the
+// base path of a reverse proxy (src/installable-app/service-worker.ts, SEC-07); Django serves the built file there
+// (vue_app_views.py), the manifest and the icons on addresses of their own (public_files.py). Nothing in it names a
+// path of the host: it finds the build relative to itself, and its scope is where it was registered.
 import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { readTokens } from "./tokens.ts";
@@ -18,14 +20,21 @@ const MANIFEST = "/manifest.webmanifest";
 const TOUCH_ICON = "/app-icons/apple-touch-icon.png";
 
 /**
- * base: where the build is served (Vite's `base`); app: the app's address, the service worker's scope; uiJson: the
- * tokens, for the colour of the browser's frame in light and dark.
+ * build: where the service worker finds the build, relative to itself; app: the app's address, the service worker's
+ * scope; uiJson: the tokens, for the colour of the browser's frame in light and dark.
  */
-export function installableApp(base: string, app: string, uiJson: string): Plugin[] {
-  return [...VitePWA(serviceWorker(base, app)), pageTags(uiJson)];
+export function installableApp(build: string, app: string, uiJson: string): Plugin[] {
+  return [...VitePWA(serviceWorker(build, app)), pageTags(uiJson)];
 }
 
-export function serviceWorker(base: string, app: string): Parameters<typeof VitePWA>[0] {
+/** A page below the service worker's scope: the app's, wherever the base path put it. */
+export function belowScope({ url }: { url: URL }): boolean {
+  return url.href.startsWith(
+    (self as unknown as { registration: { scope: string } }).registration.scope,
+  );
+}
+
+export function serviceWorker(build: string, app: string): Parameters<typeof VitePWA>[0] {
   return {
     strategies: "generateSW",
     registerType: "prompt",
@@ -55,14 +64,15 @@ export function serviceWorker(base: string, app: string): Parameters<typeof Vite
         "swagger-*",
         // aquarium:end block external-access
       ],
-      // The build lies below `base`, the service worker at /app/sw.js: the addresses are absolute.
-      modifyURLPrefix: { "": base },
+      // The build lies apart from the service worker at /app/sw.js: its addresses relative to the worker.
+      modifyURLPrefix: { "": build },
       // No page of the build answers a navigation: vite-plugin-pwa would name index.html, which is not kept, and
       // the worker would fail at its start. The app's page comes through the rule below.
       navigateFallback: null,
       runtimeCaching: [
         {
-          urlPattern: new RegExp(`^https?://[^/]+${app}`),
+          // Serialised into the worker, where `self` is the worker and its scope the app's address.
+          urlPattern: belowScope,
           handler: "NetworkFirst",
           options: {
             cacheName: "app-page",

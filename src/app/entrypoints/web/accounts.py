@@ -105,7 +105,9 @@ def confirm_password(request: HttpRequest, web: Site, password: str) -> Confirma
         web.throttle.failed(address)
         logger.warning(Event.LOGIN_FAILED, extra={"client": address, "form": "confirmation"})
         return Confirmation(confirmed=False)
-    web.throttle.succeeded(address)
+    # The user is signed in already: the right password ends the attempt, but forgets no failures,
+    # or a known password would reset the waits of guessing another one (SEC-09).
+    web.throttle.passed(address)
     request.session[_CONFIRMED_AT] = time.time()
     return Confirmation(confirmed=True)
 

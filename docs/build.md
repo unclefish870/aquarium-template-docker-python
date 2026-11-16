@@ -277,14 +277,14 @@ break. It compares the files Git would commit now with the state that last passe
 
 | A change to | adds |
 | --- | --- |
-| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel, among them Schemathesis against every operation of the API (below) |
-| `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration |
+| Python code, tests, `config/`, `reference/`, `scripts/`, the Python packages | the integration tests, in parallel, among them Schemathesis against every operation of the API (below); then those marked `heavy`, a few at a time |
+| `frontend/` | Vitest for the tests that import a changed file; all of Vitest after a change to its configuration or to `config/frontend/` (tokens, texts) |
 | the interface, the web entry point, the kernel, the interface's texts and tokens, the browser tests | the browser tests (`tests/browser/`) |
-| the npm packages, `vite.config.ts`, `config/build/` | the bundle and prune checks of the interface |
+| the npm packages, `vite.config.ts`, `config/build/`, `config/frontend/`, or a file of the interface that marks a block | the bundle and prune checks of the interface |
 | `config/build/`, the packages, `tests/blocks.py`, `tests/template/`, or a file that marks a part of `external-access` | in the template only: the program without `external-access`, which keeps nothing of it, and the unit and structural tests of that copy | <!-- aquarium:block external-access --> |
 | `config/build/`, `pyproject.toml`, `uv.lock`, `tests/blocks.py`, `tests/template/`, or a file that marks a part of `external-connections` | in the template only: the program without `external-connections` (and so without `external-access`), which calls nothing outside, and the unit and structural tests of that copy | <!-- aquarium:block external-connections --> |
-| the web entry point or the platform | the web workers under load |
-| the Dockerfile, Compose, the packages, the entry points, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
+| the web entry point, the platform or the processes of `serve` | the web workers under load |
+| the Dockerfile, Compose, the packages, the entry points, the processes of `serve`, `tests/e2e/` | the image build, the ldd gate and the end-to-end tests (on the host) |
 
 **`scripts/gates full`**, at the end of a milestone and before a release, runs the fast gates and then, in this
 order:

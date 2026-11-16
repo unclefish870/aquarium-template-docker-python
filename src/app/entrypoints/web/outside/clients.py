@@ -23,7 +23,10 @@ from urllib.parse import urlsplit
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from oauth2_provider.views import OAuthServerMetadataView
-from oauth2_provider.views.dynamic_client_registration import DynamicClientRegistrationView
+from oauth2_provider.views.dynamic_client_registration import (
+    DynamicClientRegistrationManagementView,
+    DynamicClientRegistrationView,
+)
 
 from app.entrypoints.web.outside.door import client_address, refused
 from app.entrypoints.web.site import Site
@@ -178,6 +181,16 @@ def _counted(address: str) -> int:
     except ValueError:
         return _HOUR
     return _HOUR if registrations > REGISTRATIONS_PER_HOUR else 0
+
+
+class Management(DynamicClientRegistrationManagementView):  # type: ignore[misc]  # no types
+    """A registered client reads or deletes its registration (RFC 7592), but never changes it.
+
+    A change would pass by every check of `Registration`, the grants, the redirect addresses and
+    `mcp.open_registration` alike; a client that needs other metadata registers anew.
+    """
+
+    http_method_names = ("get", "delete", "options")  # PUT answers 405
 
 
 def _error(status: HTTPStatus, error: str, web: Site, key: str) -> JsonResponse:

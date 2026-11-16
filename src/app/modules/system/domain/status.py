@@ -45,7 +45,8 @@ class ConnectionStatus:
 
     Attributes:
         name: What it connects to; its label is the text `status.connection_name.<name>`.
-        target: Where, for example `aquarium on db:5432`; never a user or a password.
+        target: Where, for example `aquarium on db:5432`; never a user or a password, and only
+            for an administrator.
         configured: The program has this connection; without it the rest is `None`.
         reachable: The service answered now.
         seconds: How long connecting and the answer took; `None` when it failed.

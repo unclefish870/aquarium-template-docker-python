@@ -15,7 +15,9 @@ from typing import Protocol
 
 from app.entrypoints.application import Application, call_command, perform
 from app.entrypoints.web.assets import STATIC, Assets
+from app.entrypoints.web.base_path import base_path
 from app.entrypoints.web.protection import LoginThrottle, allowed_hosts
+from app.entrypoints.web.proxies import Proxies, trusted_proxies
 from app.entrypoints.web.theme import Theme, load_theme
 from app.entrypoints.web.throttle_store import DatabaseThrottleStore
 from app.kernel.errors import AppError, NotAllowedError, new_error_id
@@ -194,6 +196,10 @@ class Site:
         self.secret_key = secret_key
         self.setup_code = setup_code
         self.allowed_hosts = allowed_hosts(app.settings.web.allowed_hosts)
+        # The reverse proxies that may name the client and its scheme (SEC-07).
+        self.proxies = Proxies(trusted_proxies(app.settings.web.trusted_proxies))
+        # The path below which a reverse proxy serves the program, or empty (SEC-07).
+        self.base_path = base_path(app.settings.web.base_path)
         self.throttle = LoginThrottle(DatabaseThrottleStore())
         # The start check of ui.json (UI-11); the build made the stylesheet from it.
         self.theme: Theme = load_theme(app.paths.shipped_config / "frontend" / "ui.json")

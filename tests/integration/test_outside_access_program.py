@@ -14,9 +14,17 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlencode
+from wsgiref.util import setup_testing_defaults
 
 import pytest
+from django.urls import set_script_prefix
 
+from app.entrypoints.web.base_path import wsgi_under_base_path
+from app.entrypoints.web.protection import LoginThrottle
+from app.entrypoints.web.proxies import VIA_PROXY, wsgi_behind_proxies
+from app.entrypoints.web.throttle_store import DatabaseThrottleStore
+from app.entrypoints.web.wsgi import wsgi_application
+from app.kernel.errors import DomainError
 from app.kernel.events import Event
 from app.kernel.requester import TERMINAL
 from app.modules.accounts import AccountReport, RoleReport
@@ -296,6 +304,29 @@ def test_a_wrong_client_secret_counts_in_the_sign_in_throttle(
     assert _client_token(browser, created.client_id, created.secret).status_code == 401  # waits
 
 
+def test_a_working_client_secret_forgets_no_failures_of_its_address(web: WebFactory) -> None:
+    browser = web(accounts=("anna", "ben"))
+    clock = [1000.0]
+    browser.site.throttle = LoginThrottle(DatabaseThrottleStore(), clock=lambda: clock[0])
+    created = _create(browser, "ben", "read", name="n8n", kind=AccessKind.CLIENT)
+    assert created.client_id is not None and created.secret is not None
+    assert browser.sign_in(password="wrong").status_code == 401
+    clock[0] += 2
+    assert _client_token(browser, created.client_id, created.secret).status_code == 200
+    assert browser.sign_in(password="wrong").status_code == 401
+    clock[0] += 1
+    assert browser.site.throttle.wait("127.0.0.1") == 1  # the second failure waits 2 s
+
+
+def test_an_expired_token_counts_no_failure_of_its_address(web: WebFactory) -> None:
+    browser = web(accounts=("anna", "ben"))
+    token = _token(browser, expires=datetime.now(UTC) - timedelta(seconds=1))
+    assert _get(browser, "/api/v1/session", token).status_code == 401
+    assert browser.site.throttle.blocked("127.0.0.1") == 0
+    working = _token(browser, name="another")
+    assert _get(browser, "/api/v1/session", working).status_code == 200
+
+
 def test_an_expired_client_gets_no_token(web: WebFactory) -> None:
     browser = web(accounts=("anna", "ben"))
     past = datetime.now(UTC) - timedelta(seconds=1)
@@ -375,7 +406,125 @@ def test_a_token_without_https_from_another_machine_is_warned_about_once(
         "user": "ben",
         "access": "home",
         "client": OUTSIDE,
+        "via": "direct",
     }
+
+
+def test_a_token_through_a_trusted_proxy_without_https_names_the_proxy(
+    web: WebFactory, events: pytest.LogCaptureFixture
+) -> None:
+    """SEC-07: the proxy spoke plain HTTP to the client, or did not say it spoke HTTPS."""
+    browser = web(accounts=("anna", "ben"))
+    token = _token(browser, name="home")
+    through = {"REMOTE_ADDR": OUTSIDE, VIA_PROXY: True}
+    assert _get(browser, "/api/v1/dir/job", token, **through).status_code == 200
+    assert logged(events, Event.ACCESS_WITHOUT_HTTPS)["via"] == "proxy"
+
+
+def _through_the_wsgi_server(web: Web, path: str, address: str, **headers: str) -> Any:
+    """A GET as Granian hands it to the web: the trusted proxies, the base path, then Django."""
+    return _answer_of_the_wsgi_server(web, path, address, **headers)[2]
+
+
+def _answer_of_the_wsgi_server(
+    web: Web, path: str, address: str, **headers: str
+) -> tuple[int, dict[str, str], Any]:
+    """Status, headers and JSON body of a GET through the WSGI server, as processes.web wraps it."""
+    django = wsgi_under_base_path(wsgi_application(web.site), web.site.base_path)
+    application = wsgi_behind_proxies(django, web.site.proxies)
+    environ: dict[str, Any] = {}
+    setup_testing_defaults(environ)
+    environ.update(PATH_INFO=path, REMOTE_ADDR=address, HTTP_HOST="nas.example.org")
+    environ.update(
+        {f"HTTP_{name.upper().replace('-', '_')}": value for name, value in headers.items()}
+    )
+    started: list[Any] = []
+
+    def start_response(status: str, given: list[tuple[str, str]], *_: object) -> None:
+        started.extend((int(status.split(maxsplit=1)[0]), dict(given)))
+
+    answer = application(environ, start_response)  # type: ignore[arg-type]
+    try:
+        body = json.loads(b"".join(answer))
+    finally:
+        answer.close()  # type: ignore[attr-defined]  # Django's response ends the request
+        set_script_prefix(
+            "/"
+        )  # the handler kept this request's; Django's test client never sets it
+    return started[0], started[1], body
+
+
+def test_behind_a_trusted_proxy_with_https_the_oauth_addresses_say_https(web: WebFactory) -> None:
+    """SEC-07, MCP-05: issuer, endpoints and the resource, as a client reaches them."""
+    browser = web({"WEB_TRUSTED_PROXIES": "172.18.0.0/16", "WEB_ALLOWED_HOSTS": "nas.example.org"})
+    forwarded = {"X-Forwarded-For": "192.168.1.20", "X-Forwarded-Proto": "https"}
+    server = _through_the_wsgi_server(
+        browser, "/.well-known/oauth-authorization-server", "172.18.0.5", **forwarded
+    )
+    assert server["issuer"] == "https://nas.example.org"
+    assert server["token_endpoint"] == "https://nas.example.org/o/token/"
+    assert server["authorization_endpoint"] == "https://nas.example.org/o/authorize/"
+    resource = _through_the_wsgi_server(
+        browser, "/.well-known/oauth-protected-resource/mcp", "172.18.0.5", **forwarded
+    )
+    assert resource["resource"] == "https://nas.example.org/mcp"
+    direct = _through_the_wsgi_server(
+        browser, "/.well-known/oauth-authorization-server", "192.168.1.20", **forwarded
+    )
+    assert direct["issuer"] == "http://nas.example.org"  # another machine says nothing
+
+
+def test_below_a_base_path_the_oauth_addresses_name_it_in_both_forms_of_the_metadata(
+    web: WebFactory,
+) -> None:
+    """SEC-07, RFC 8414, RFC 9728: a client asks at the root with the path behind, or below it."""
+    browser = web(
+        {
+            "WEB_TRUSTED_PROXIES": "172.18.0.0/16",
+            "WEB_ALLOWED_HOSTS": "nas.example.org",
+            "WEB_BASE_PATH": "/aquarium",
+        }
+    )
+    forwarded = {"X-Forwarded-For": "192.168.1.20", "X-Forwarded-Proto": "https"}
+    program = "https://nas.example.org/aquarium"
+    for path in (
+        "/.well-known/oauth-authorization-server/aquarium",
+        "/aquarium/.well-known/oauth-authorization-server",
+    ):
+        server = _through_the_wsgi_server(browser, path, "172.18.0.5", **forwarded)
+        assert server["issuer"] == program
+        assert server["token_endpoint"] == f"{program}/o/token/"
+        assert server["authorization_endpoint"] == f"{program}/o/authorize/"
+    for path in (
+        "/.well-known/oauth-protected-resource/aquarium/mcp",
+        "/aquarium/.well-known/oauth-protected-resource/mcp",
+    ):
+        resource = _through_the_wsgi_server(browser, path, "172.18.0.5", **forwarded)
+        assert resource["resource"] == f"{program}/mcp"
+        assert resource["authorization_servers"] == [program]
+    api = _through_the_wsgi_server(
+        browser, "/.well-known/oauth-protected-resource/aquarium", "172.18.0.5", **forwarded
+    )
+    assert api["resource"] == program
+    direct = _through_the_wsgi_server(
+        browser, "/.well-known/oauth-authorization-server", "192.168.1.20"
+    )
+    assert direct["issuer"] == "http://nas.example.org"  # at the container, without the path
+
+
+def test_below_a_base_path_a_401_names_the_metadata_at_the_root_with_the_path(
+    web: WebFactory,
+) -> None:
+    """RFC 9728: the address of the metadata puts the path behind `/.well-known/…`."""
+    browser = web({"WEB_ALLOWED_HOSTS": "nas.example.org", "WEB_BASE_PATH": "/aquarium"})
+    status, headers, _body = _answer_of_the_wsgi_server(
+        browser, "/aquarium/api/v1/dir/job", OUTSIDE, Authorization="Bearer wrong"
+    )
+    assert status == 401
+    metadata = "http://nas.example.org/.well-known/oauth-protected-resource/aquarium"
+    assert headers["WWW-Authenticate"] == (
+        f'Bearer error="invalid_token", resource_metadata="{metadata}"'
+    )
 
 
 def test_the_metadata_names_the_endpoints_and_nothing_the_program_does_not_offer(
@@ -470,6 +619,25 @@ def test_a_backup_downloads_from_outside_when_the_role_lists_backups(web: WebFac
         refused = _get(browser, address, token)
         assert refused.status_code == 403
     assert _get(browser, address, "wrong").status_code == 401
+
+
+def test_the_accesses_of_an_own_role_follow_its_name_and_keep_it_from_going(
+    web: WebFactory,
+) -> None:
+    browser = web(accounts=("anna", "ben"))
+    call = browser.site.call
+    call(RoleReport, "new_role", "keeper", allow="dir backup", requester=TERMINAL, confirmed=True)
+    call(AccountReport, "edit_user", "ben", role="keeper", requester=TERMINAL, confirmed=True)
+    keeper = _token(browser, "ben", "keeper", name="nas")
+    call(RoleReport, "ren_role", "keeper", "vault", requester=TERMINAL, confirmed=True)
+    access = _store(browser).find("ben", "nas")
+    assert access is not None
+    assert access.role == "vault"
+    assert _get(browser, "/api/v1/dir/backup", keeper).status_code == 200
+    call(AccountReport, "edit_user", "ben", role="read", requester=TERMINAL, confirmed=True)
+    with pytest.raises(DomainError) as held:
+        call(RoleReport, "del_role", "vault", requester=TERMINAL, confirmed=True)
+    assert (held.value.message_key, held.value.params["accesses"]) == ("role_held", 1)
 
 
 def test_an_access_reads_the_openapi_document(web: WebFactory) -> None:

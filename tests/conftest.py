@@ -100,6 +100,22 @@ def _temporary_files(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]
 
 
 @pytest.fixture(autouse=True)
+def _every_request_ends() -> Iterator[None]:
+    """A request ends when its response is closed, as a WSGI server does (DAT-18).
+
+    Until then the thread keeps the counters it read: a later test in the same worker would take
+    them for its own database's and find another test's values in the cache. A test that leaves
+    a response open fails here, where the cause is.
+    """
+    yield
+    from app.platform import versions  # noqa: PLC0415 - not every test loads the program
+
+    if versions._REQUEST.active:
+        versions.request_finished()
+        pytest.fail("a request never ended: close its response, as a WSGI server does (DAT-18)")
+
+
+@pytest.fixture(autouse=True)
 def _root_handlers() -> Iterator[None]:
     """Takes back the root handlers a test added, so none of them outlives its test (LOG-12).
 

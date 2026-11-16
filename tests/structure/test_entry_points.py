@@ -71,7 +71,7 @@ ROUTES = {
     ("token", "toolkit.TokenView.as_view()"),
     ("revoke-token", "toolkit.RevokeTokenView.as_view()"),
     ("dcr-register", "clients.Registration.as_view()"),
-    ("dcr-register-management", "DynamicClientRegistrationManagementView.as_view()"),
+    ("dcr-register-management", "clients.Management.as_view()"),
     ("oauth-server-metadata", "clients.ServerMetadata.as_view()"),
     ("oauth-resource-metadata", "toolkit.OAuthProtectedResourceMetadataView.as_view()"),
     ("oauth-resource-metadata-mcp", "toolkit.OAuthProtectedResourceMetadataView.as_view()"),

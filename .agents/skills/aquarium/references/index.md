@@ -129,7 +129,7 @@ Total: 294 rules in 24 files.
 | SET-03 | Prune unused building blocks with `scripts/prune` |
 | SET-04 | Remove template-only files |
 | SET-05 | Remove pointer files of unused AI tools |
-| SET-06 | Keep only the chosen deployment target templates |
+| SET-06 | Write the files for the chosen deployment targets |
 | SET-07 | Decouple the toolchain |
 | SET-08 | Decouple the base image |
 | SET-09 | `LICENSE` and the project owner's copyright line |
@@ -393,7 +393,7 @@ Total: 294 rules in 24 files.
 | CTR-09 | CPU only; no GPU support |
 | CTR-10 | The program container runs `serve` with a `HEALTHCHECK`; ldd gate |
 | CTR-11 | Development environment in the container |
-| CTR-12 | Deployment targets and their templates |
+| CTR-12 | Deployment targets: files written by fixed rules |
 | CTR-13 | Volumes: `/config` local, `/data` with the backups, secrets under `/run/secrets` |
 | CTR-14 | Delivery: Dockerfile, `ghcr.io` image, `.tar` archive |
 | CTR-15 | `serve` supervises the processes |

@@ -1,7 +1,8 @@
 """The connection to the program's own external database (DAT-13), one pool per process.
 
 The connection is made of settings from the environment (`DB_HOST`, `DB_PORT`, `DB_NAME`,
-`DB_USER`, `DB_DIALECT`) and the Docker secret `db_password` (SEC-05); the URL is built from these
+`DB_USER`, `DB_DIALECT`) and the password, the Docker secret `db_password` or the variable
+`DB_PASSWORD` as the user chose (SEC-05); the URL is built from these
 parts, never as a text with the password in it. Without a host the arm is silent: nothing
 connects, and SQLAlchemy is never imported.
 
@@ -113,7 +114,8 @@ class ExternalDatabase:
 
     Args:
         settings: Where the database is.
-        password: Reads the Docker secret `db_password`; `None` when it is not set.
+        password: Reads the Docker secret `db_password` or the variable `DB_PASSWORD`; `None`
+            when neither is set.
         engine: Makes the engine instead of the settings, for tests (SQLite in memory).
         ready: Checks the tables before the first unit of work of this process and raises when
             they do not belong to this version; `None` checks nothing.

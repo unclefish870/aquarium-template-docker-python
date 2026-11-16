@@ -1,7 +1,8 @@
 // Builds the Vue app, the islands, the stylesheet and icons.svg into the web interface's static folder (UI-06, UI-10): every file
 // with a content hash in its name, listed in .vite/manifest.json, from which Django links them, and the app's page
 // index.html, which Django serves for every address below /app/. The folder is never committed. `vite` alone is the
-// dev server of scripts/vue.py dev. Vitest runs the tests with the same configuration.
+// dev server of scripts/vue.py dev. Vitest runs the tests with the same configuration. The build names no path of the
+// host: below a reverse proxy's base path the same build serves (build/base-path.ts, SEC-07).
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { visualizer } from "rollup-plugin-visualizer";
@@ -9,6 +10,7 @@ import type { Plugin } from "vite";
 import checker from "vite-plugin-checker";
 import vueDevTools from "vite-plugin-vue-devtools";
 import { defineConfig } from "vitest/config";
+import { basePlaceholder, builtUrls } from "./build/base-path.ts";
 import { dataUrlsToFiles } from "./build/data-urls.ts";
 import { iconSprite } from "./build/icons.ts";
 import { installableApp } from "./build/installable-app.ts"; // aquarium:block installable-app
@@ -16,8 +18,9 @@ import { cssProperties, sassOptions } from "./build/styles.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const UI_JSON = resolve(ROOT, "config/frontend/ui.json");
-// Where Django serves the build, and where the dev server serves the sources.
-const BASE = "/static/build/vue/";
+// Where Django serves the build, and where the dev server serves the sources; the build itself has a relative base.
+const SERVED = "static/build/vue/";
+const BASE = `/${SERVED}`;
 // Django in the dev container: serve on the container's port (CTR-10), started by scripts/vue.py dev.
 const DJANGO = process.env.AQUARIUM_DEV_TARGET ?? "http://127.0.0.1:8080";
 // Tells Django that a page goes through the dev server; only in development mode it then links the dev server's
@@ -54,7 +57,7 @@ function appPage(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     vue(),
     // Only on the dev server (not in Vitest), into the app's entry, so that the Django pages do not get it.
@@ -71,8 +74,10 @@ export default defineConfig({
     appPage(),
     iconSprite(resolve(ROOT, "src/app/entrypoints/web/templates")),
     dataUrlsToFiles(),
+    basePlaceholder(),
     // aquarium:begin block installable-app
-    installableApp(BASE, APP, UI_JSON),
+    // The service worker lies at /app/sw.js and finds the build relative to itself.
+    installableApp(`..${BASE}`, APP, UI_JSON),
     // aquarium:end block installable-app
     TREEMAP
       ? visualizer({ filename: TREEMAP, template: "treemap", gzipSize: true, brotliSize: true })
@@ -85,7 +90,8 @@ export default defineConfig({
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "false",
     __WORKBENCH__: JSON.stringify(WORKBENCH),
   },
-  base: BASE,
+  base: command === "build" ? "./" : BASE,
+  experimental: { renderBuiltUrl: builtUrls(SERVED) },
   css: {
     preprocessorOptions: {
       scss: sassOptions(UI_JSON, import.meta.dirname),
@@ -178,4 +184,4 @@ export default defineConfig({
       thresholds: { lines: 90, statements: 90, functions: 85, branches: 75 },
     },
   },
-});
+}));

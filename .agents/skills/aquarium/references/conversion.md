@@ -151,7 +151,7 @@ program does. "Compare by hand at the end": differences found late are expensive
 - **Start check (SET-02):** way B as usual. Way A has no template commit: the check confirms that `[standards]` in
   `config/build/targets.toml` names the template version, that no remote points to the template repository, and that
   the existing remotes belong to the user.
-- **Pruning, template-only files, pointer files, deployment templates (SET-03 to SET-06):** they apply to the added
+- **Pruning, template-only files, pointer files, deployment files (SET-03 to SET-06):** they apply to the added
   Aquarium files only, never to the program's existing files.
 - **Files that exist on both sides** (`README.md`, `LICENSE`, `.gitignore`, `pyproject.toml`, requirements files,
   `Dockerfile`, CI workflows, `AGENTS.md`, `CLAUDE.md` and other agent files, `tests/`, a package folder named `app`):

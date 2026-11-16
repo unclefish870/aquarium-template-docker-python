@@ -118,11 +118,14 @@ test. Mandatory events:
 - `run_finished`: duration, counts done/skipped/failed, exit code,
 - `tool_failed`: tool, return code, shortened stderr, item,
 - `mcp_call` (MCP-04), `migration_applied` (DAT-04), `backup_created` and `backup_restored` (BAK),
+- `proxy_not_trusted`: a request named a client in `X-Forwarded-For` from an address outside `web.trusted_proxies`,
+  once per process and address (SEC-07),
 - with the block `external-access`: `access_created` (`reason=consent` for an MCP connection the user allowed),
   `access_first_used`, `access_revoked`, `access_refused` (a missing, wrong, expired or revoked token, a call outside
   its role, a token for the other door, a registration while it is off) and `access_without_https` (a call from
-  another machine without HTTPS, once per process and access; SEC-07), each with the user and the access's name, never
-  the token (UI-18, SEC-09); `mcp_client_registered` (MCP-05) with the client's address and its own name.
+  another machine without HTTPS, once per process and access, with `via` `direct` or `proxy`; SEC-07), each with the
+  user and the access's name, never the token (UI-18, SEC-09); `mcp_client_registered` (MCP-05) with the client's
+  address and its own name.
 
 **Why.** Fixed event names make logs searchable across versions and programs.
 
@@ -198,8 +201,9 @@ could land on a different worker with different events.
 
 **Rule.** Logs never contain passwords, tokens, secret keys or the contents of secret files. A logging filter masks
 known secret values and fields. An error of an external database names only its kind (the driver's error class or
-its SQLSTATE) with host and database, never the account, the password, the statement or the values (DAT-13). Logs
-stay local; the program never transmits them.
+its SQLSTATE) with host and database, never the account, the password, the statement or the values (DAT-13). An
+address the user gives, such as a webhook's, appears in the log and the audit with its scheme, host and port only:
+its path often holds a secret. Logs stay local; the program never transmits them.
 
 **Why.** Logs are copied into bug reports, forums and support chats. A secret in a log is a published secret.
 

@@ -35,6 +35,7 @@ dependencies = [
     "segno==1.6.6",
     "sqlalchemy==2.1.8",
     "stamina==26.1.0",
+    "starlette==1.9.0",
     "tinydb==4.9.0",
     "tzdata==2026.5",
     "whitenoise==6.12.0",
@@ -213,8 +214,9 @@ ignore_names = [
     "BearerMiddleware", "Validator", "validate_scopes", "get_default_scopes", "_cached_user",
     "_dont_enforce_csrf_checks",
     # the toolkit's permission classes of client registration, named in the settings, its check, and the form class of
-    # the consent page
+    # the consent page; the methods the registration's management answers
     "OpenRegistration", "AllowedClientIds", "has_permission", "form_class", "render_to_response",
+    "http_method_names",
     # aquarium:end block external-access
     # logging, from the log configuration; the handler of Python's HTTP server; the thread pool's hook
     "LeaveOutRespawnWarning", "LogfmtFormatter", "SharedFileHandler", "log_message", "prepare_context",
@@ -388,11 +390,12 @@ modules = [
 [tool.mutmut]
 source_paths = ["src/"]
 only_mutate = ["src/app/kernel/*", "src/app/modules/*/domain/*", "src/app/modules/*/application/*"]
-# Files the unit tests read besides the code: frontend/src/styles/ for the check that they use only tokens of ui.json,
-# frontend/stryker.config.json for the files Stryker leaves out;
+# Files the unit tests read besides the code: frontend/src/styles/ and frontend/build/tokens.ts for the check that the
+# styles use only tokens of ui.json, frontend/stryker.config.json for the files Stryker leaves out;
 # .git/, so that the copy counts as the dev checkout and the program skips the mount check of /data (CTR-13).
+# mutmut copies a single file only into a folder that is already there: frontend/build/ goes as a whole.
 also_copy = [
-    "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/package-lock.json",
+    "config/", "reference/", "scripts/", "frontend/src/styles/", "frontend/build/", "frontend/package-lock.json",
     "frontend/stryker.config.json", ".git/",
 ]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/contract"]

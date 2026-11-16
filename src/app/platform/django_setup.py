@@ -168,6 +168,9 @@ def setup(values: Mapping[str, object]) -> None:
     connections.close_all()
     extend(values)
     _new_caches()
+    # A request of the program before whose response nobody closed would keep its database's
+    # counters in this thread; they never count for the new one.
+    versions.request_finished()
 
 
 def _new_caches() -> None:

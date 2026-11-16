@@ -411,7 +411,12 @@ def test_an_agent_leaves_the_settings_kept_for_people_as_they_are(
     agent = Requester(None, "admin", agent=True)
     report = target.importer(name, requester=agent)
     skipped = {(s.value.key, s.reason) for s in report.skipped if s.reason != "account_unknown"}
-    kept = ("mcp.schedule_changes", "mcp.client_ids", "mcp.open_registration")
+    kept = (
+        "web.trusted_proxies",
+        "mcp.schedule_changes",
+        "mcp.client_ids",
+        "mcp.open_registration",
+    )
     assert skipped == {(key, "setting_not_for_agents") for key in kept}
     assert target.settings.describe("mcp.schedule_changes").value == "false"
     assert target.import_(name).changed  # the terminal takes it

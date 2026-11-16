@@ -1332,7 +1332,7 @@ Output with `--json`: schema version 1; `aquarium type role --help --json` shows
 
 Create an own role.
 
-Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles; every user still changes their own password and preferences. In the web interface you confirm your own password first.
+Creates an own role, empty, or granting what the role of --like grants, plus the commands of --allow. An own role may grant commands of any level, never the management of users and roles, a restore or an import of settings; every user still changes their own password and preferences. In the web interface you confirm your own password first.
 
 ```text
 aquarium new role <name> [--like <text>] [--allow <text>]
@@ -1390,7 +1390,7 @@ Output with `--json`: schema version 1; `aquarium edit role --help --json` shows
 
 Rename an own role.
 
-Gives an own role a new name; its users keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.
+Gives an own role a new name; its users and its accesses from outside keep it. The fixed roles keep theirs. In the web interface you confirm your own password first.
 
 ```text
 aquarium ren role <name> <new-name>
@@ -1417,7 +1417,7 @@ Output with `--json`: schema version 1; `aquarium ren role --help --json` shows 
 
 Delete an own role.
 
-Deletes an own role that no user has; give its users another role first (edit user). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.
+Deletes an own role that no user and no access from outside has; give its users another role first (edit user) and revoke its accesses (del access). Asks first; --dry-run shows what would happen. In the web interface you confirm your own password first.
 
 ```text
 aquarium del role <name>
@@ -1706,7 +1706,7 @@ Output with `--json`: schema version 1; `aquarium type connection --help --json`
 
 Set where a service is and how a call signs in.
 
-Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in forgets a secret set in the app. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
+Sets the address of a service the program calls and how its calls sign in: none, bearer (Authorization: Bearer), header (a header of its own, such as X-Api-Key) or basic (user:password); only the ways its need offers. What is not given stays; a connection that is not set up yet needs --url. Every call goes only to the host of this address, follows no redirect to another host and never reaches the container itself or a cloud's metadata; addresses in the home network are allowed. An address with http:// works, and the program warns that calls and their secret travel readable on the network. Changing the way to sign in, or the scheme, host or port of the address, forgets a secret set in the app; a Docker secret goes to whatever address the connection has. In the web interface you confirm your own password first. Administrators only, never from outside or through MCP.
 
 ```text
 aquarium edit connection <name> [--url <text>] [--auth none|bearer|header|basic] [--header <text>] [--timeout <integer>]

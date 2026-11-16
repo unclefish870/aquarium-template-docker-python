@@ -136,7 +136,7 @@ limit does not apply here.
 2. **Kind of start**: build a new program, convert an existing one, or extend an existing one. Extending always
    converts first (PLN-17); a program without a web interface gets one (UI-01) — say so.
 3. **Deployment targets** (multiple choice): Unraid, TrueNAS SCALE, Synology, Portainer, CasaOS, plain Docker/Compose,
-   other.
+   other. The template brings no files for them; you write them in the setup step (CTR-12).
 4. **Architecture**: x86-64, ARM64 or both; a fact: say how to find out, no recommendation; only if the user cannot
    find out, recommend "both".
 5. **AI tools** (multiple choice): every tool the user works with; they decide the pointer files.
@@ -174,8 +174,9 @@ like to tell me more first?" (PLN-04). Start the questions only when the user ag
 - Building blocks come in two kinds (BLK-02). The asked ones are the user's preference, each a question in every
   planning: two-factor sign-in, the installable app, tones and notifications in the browser, and access from outside,
   the external API and MCP as one (`two_factor`, `installable_app`, `feedback`, `external_access`; the last always
-  asked, never recommended); with access from outside, whether agents change schedules (`mcp_schedule_changes`). The
-  blocks by need (`sortable`, `dashboard`, `panes`) are never asked one by one: list those the program's functions
+  asked, never recommended); with access from outside, whether agents change schedules (`mcp_schedule_changes`);
+  whether the program calls other services or sends webhooks (`external_connections`, left out when
+  `external_access` is "yes", which keeps it). The blocks by need (`sortable`, `dashboard`, `panes`) are never asked one by one: list those the program's functions
   call for under `building_blocks`, each with its function (BLK-04).
 - No GPU: Aquarium programs compute on the CPU only. Say so openly as soon as a GPU comes up (CTR-09).
 - Before naming any tool, check the purpose table (STK-02): what the package covers comes from the package.
@@ -207,8 +208,9 @@ and reason.
 - **Mode** (AUT-01): interactive, guided or autonomous. Autonomous includes the deviation authority with its
   escalation ladder, six criteria and block list (AUT-05–AUT-08); name it when the user chooses the mode.
 - **M1-S1 setup step** (SET-01): check the start, decouple the base image, prune unused blocks with `scripts/prune`,
-  remove template-only files, unused pointer files and deployment templates, decouple the toolchain, write `LICENSE`
-  with the chosen license (SET-09), set the program name, create the documentation skeleton, complete `records/`, all gates green, one commit.
+  remove template-only files and unused pointer files, decouple the toolchain, write `LICENSE`
+  with the chosen license (SET-09), set the program name, write and test the files for the deployment targets
+  (SET-06, CTR-12), create the documentation skeleton, complete `records/`, all gates green, one commit.
   A conversion runs it with the differences of CNV-06.
 - **Steps**: one use case complete with tests, test first (QUA-10); follow the canonical patterns in the template code
   (ARC-08); documentation and the updated "Current state" in the same commit (DOC-09, GIT-12); check gates green

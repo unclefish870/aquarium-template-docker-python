@@ -5,6 +5,7 @@
 // the CSRF token it has when the form leaves.
 import { Info, LogOut, Menu, Search, UserRound } from "@lucide/vue";
 import { BDropdownItem, BDropdownText, BNavItemDropdown } from "bootstrap-vue-next";
+import { address, PAGES } from "../../api/base";
 import { CSRF_COOKIE } from "../../api/generated";
 import { csrfToken } from "../../api/http";
 import InitialsAvatar from "../../components/InitialsAvatar.vue";
@@ -17,6 +18,7 @@ defineProps<{ program: string; account: string; theme: Theme; busy: boolean }>()
 const emit = defineEmits<{ menu: []; palette: []; choose: [theme: Theme] }>();
 
 const { t } = useTexts();
+const logout = address(PAGES.logout);
 
 // Signing in again in another tab gives a new token. The other tabs sign out with this one (tabs.ts).
 function signOut(event: Event): void {
@@ -70,7 +72,7 @@ function signOut(event: Event): void {
             {{ t("vue.about.title") }}
           </BDropdownItem>
           <li>
-            <form method="post" action="/logout" @submit="signOut">
+            <form method="post" :action="logout" @submit="signOut">
               <input type="hidden" name="csrfmiddlewaretoken">
               <button type="submit" class="dropdown-item">
                 <LogOut class="icon dropdown-item-icon" aria-hidden="true" />

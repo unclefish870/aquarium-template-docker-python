@@ -96,6 +96,7 @@ class Event(StrEnum):
     LOGIN_SUCCEEDED = "login_succeeded"
     LOGIN_FAILED = "login_failed"
     REQUEST_REJECTED = "request_rejected"
+    PROXY_NOT_TRUSTED = "proxy_not_trusted"
     ACCOUNT_CREATED = "account_created"
     ACCOUNT_DELETED = "account_deleted"
     ACCOUNT_ROLE_CHANGED = "account_role_changed"

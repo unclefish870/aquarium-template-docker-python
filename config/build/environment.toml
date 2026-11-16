@@ -64,9 +64,14 @@ type = "name"
 default = "aquarium"
 
 [variable.DB_USER]
-help = "User of the external database; the password is the Docker secret db_password"
+help = "User of the external database; the password is the Docker secret db_password or DB_PASSWORD below"
 type = "name"
 default = "aquarium"
+
+[variable.DB_PASSWORD]
+help = "Password of the external database, only when compose.database.yaml takes it as a variable; chmod 600 .env"
+type = "password"
+example = ""
 
 [variable.DB_MIGRATE]
 help = "start: the program migrates its tables at every start; command: only `migrate external` does"

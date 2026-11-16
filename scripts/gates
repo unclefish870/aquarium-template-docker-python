@@ -71,19 +71,19 @@ MUTATION_MINIMUM=80
 # What a change makes due beyond the fast gates; each pattern is matched against every changed path. The fast gates
 # already run the unit, contract and structure tests and all static checks on every file.
 PYTHON='src/* tests/* config/* reference/* scripts/* pyproject.toml uv.lock'
-FRONTEND='frontend/*'
+FRONTEND='frontend/* config/frontend/*'
 # A change that can alter what the browser gets or how serve answers it.
-WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/ui/* config/i18n/* tests/browser/* tests/browsing.py'
+WEB='frontend/* src/app/entrypoints/web/* src/app/kernel/* config/frontend/* config/settings/* tests/browser/* tests/browsing.py'
 # Inputs of the bundle and prune checks.
-BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
+BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.ts config/build/* config/frontend/* tests/integration/test_vue_bundles.py tests/template/test_pruned_frontend.py'
 # aquarium:begin block external-access
 # What scripts/prune reads, besides the marks of the block in the changed files themselves (marked).
 PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json tests/blocks.py tests/template/*'
 # aquarium:end block external-access
 # serve and its worker processes.
-WORKERS='src/app/entrypoints/web/* src/app/platform/* tests/integration/test_web_workers.py'
+WORKERS='src/app/entrypoints/web/* src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py'
 # Inputs of the image and its end-to-end tests.
-IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/__main__.py tests/e2e/* scripts/gates'
+IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/processes.py src/app/__main__.py tests/e2e/* tests/https_proxy.py scripts/gates'
 
 # Succeeds when one of the changed paths ($1, one per line, `*` for all) matches one of the patterns in $2.
 touches() {
@@ -127,10 +127,12 @@ check_code() {  # $1 = changed paths
   if touches "$changed" "$PYTHON"; then
     echo "== integration tests, in parallel, in a random order (QUA-09)"
     pytest -q -n auto -m "not serial and not heavy" tests/integration
+    echo "== the integration tests with a program of their own, $HEAVY_WORKERS at a time"
+    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/integration
   fi
   if touches "$changed" "$FRONTEND"; then
     files=$(matching "$changed" 'frontend/src/* frontend/tests/*' | sed 's|^frontend/||')
-    if [[ $changed == '*' ]] || touches "$changed" 'frontend/*.json frontend/*.ts frontend/*.js'; then
+    if [[ $changed == '*' ]] || touches "$changed" 'frontend/*.json frontend/*.ts frontend/*.js config/frontend/*'; then
       echo "== Vitest, all tests (the frontend's configuration changed)"
       python3 scripts/vue.py related
     elif [[ -n $files ]]; then
@@ -141,12 +143,12 @@ check_code() {  # $1 = changed paths
   fi
   if touches "$changed" "$WEB"; then
     echo "== the browser tests, $HEAVY_WORKERS at a time"
-    pytest -q -n "$HEAVY_WORKERS" -m heavy tests/browser
+    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/browser
   fi
   # Only the template has the matrix of pruned blocks; a project drops tests/template/ in its setup step (SET-04).
-  if touches "$changed" "$BUNDLES" && [[ -d tests/template ]]; then
+  if [[ -d tests/template ]] && { touches "$changed" "$BUNDLES" || marked "$(matching "$changed" 'frontend/*')" '[a-z-]+'; }; then
     echo "== the interface without each of its blocks, $HEAVY_WORKERS at a time"
-    pytest -q -n "$HEAVY_WORKERS" -m heavy tests/template/test_pruned_frontend.py
+    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/template/test_pruned_frontend.py
   fi
   # aquarium:begin block external-access
   if [[ -d tests/template ]] && { touches "$changed" "$PRUNE" || marked "$changed" external-access; }; then
@@ -177,7 +179,7 @@ full_code() {
   echo "== all tests with coverage, Hypothesis at full strength: in parallel, in a random order (QUA-09)"
   HYPOTHESIS_PROFILE=full pytest -q -n auto -m "not serial and not heavy" --cov --cov-report=
   echo "== the tests with their own serve and browser or a build of the interface, $HEAVY_WORKERS at a time"
-  HYPOTHESIS_PROFILE=full pytest -q -n "$HEAVY_WORKERS" -m heavy --cov --cov-append --cov-report=
+  HYPOTHESIS_PROFILE=full pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" --cov --cov-append --cov-report=
   echo "== the tests that need the machine or a shared file for themselves, one at a time"
   HYPOTHESIS_PROFILE=full pytest -q -m serial --cov --cov-append --cov-report=term
   echo "== coverage of kernel, domain and application at least 90 % (QUA-10)"

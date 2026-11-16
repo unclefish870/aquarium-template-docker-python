@@ -73,8 +73,10 @@ def http_client(app: Asgi, headers: dict[str, str], address: str) -> httpx2.Asyn
     return httpx2.AsyncClient(transport=transport, base_url=BASE, headers=headers)
 
 
-def mcp_session[T](web: Web, token: str, work: Work[T], *, address: str = OUTSIDE) -> T:
-    """Runs `work` in an MCP session of the SDK's client with the bearer token."""
+def mcp_session[T](
+    web: Web, token: str, work: Work[T], *, address: str = OUTSIDE, path: str = "/mcp"
+) -> T:
+    """Runs `work` in an MCP session of the SDK's client with the bearer token, at `path`."""
     app = http_app(web.site)
 
     headers = {"Authorization": f"Bearer {token}"}
@@ -83,7 +85,7 @@ def mcp_session[T](web: Web, token: str, work: Work[T], *, address: str = OUTSID
         async with (
             running(app),
             http_client(app, headers, address) as http,
-            streamable_http_client(f"{BASE}/mcp", http_client=http) as streams,
+            streamable_http_client(f"{BASE}{path}", http_client=http) as streams,
             ClientSession(streams[0], streams[1]) as session,
         ):
             await session.initialize()

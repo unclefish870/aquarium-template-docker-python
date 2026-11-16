@@ -104,6 +104,9 @@ async function allowIt(): Promise<void> {
       <p class="mb-0">
         {{ t("web.consent.asks", { client: start.client, program: start.program, user: start.user }) }}
       </p>
+      <p class="mb-0" data-consent-resource>
+        {{ t("web.consent.at", { address: start.resource }) }}
+      </p>
       <div>
         <p class="mb-1">
           {{ t("web.consent.back_to") }}

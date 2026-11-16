@@ -8,6 +8,7 @@
 // that one runs (the screen stays awake meanwhile, app/signals.ts).
 import type { Upload as TusUpload } from "tus-js-client";
 import { getCurrentScope, onScopeDispose, type Ref, ref, watch } from "vue";
+import { address } from "../api/base";
 import { csrfToken } from "../api/http";
 
 /** The largest piece of an upload in megabytes when the server names none: the default of `transfer.chunk_mb`. */
@@ -59,7 +60,7 @@ export interface UploadHandle {
 /** The address of a download: a normal link, which the browser continues itself (`Range`). */
 export function downloadAddress(purpose: string, key: string): string {
   const path = key.split("/").map(encodeURIComponent).join("/");
-  return `/api/v1/downloads/${encodeURIComponent(purpose)}/${path}`;
+  return address(`/api/v1/downloads/${encodeURIComponent(purpose)}/${path}`);
 }
 
 /** Hands a file to the browser's own download, as a click on its link would; nothing is held in memory. */
@@ -112,7 +113,7 @@ export function useUpload(options: UploadOptions): UploadHandle {
 
   async function start(file: File): Promise<Record<string, string> | null> {
     phase.value = "running"; // before the first wait, so that no second file starts meanwhile
-    const endpoint = options.endpoint ?? "/api/v1/uploads";
+    const endpoint = address(options.endpoint ?? "/api/v1/uploads");
     const [{ Upload }, piece] = await Promise.all([import("tus-js-client"), pieceSize(endpoint)]);
     if (gone) {
       return null;
