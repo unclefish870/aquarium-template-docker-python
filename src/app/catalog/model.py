@@ -110,8 +110,9 @@ class Command:
             version, such as `health` and `restore`, which rolls back after a failed update.
         service: The command runs until it is stopped, such as `serve`; it logs to stderr at
             `log.level`, not only warnings like a single command (LOG-04).
-        checks_volume: The program checks the config volume before the command (CTR-13). Off only
-            for `health`, which Docker calls every half minute and which checks the folder itself.
+        checks_volume: The program checks that the data volume is mounted before the command
+            (CTR-13). Off only for `health`, which Docker calls every half minute. The config
+            volume and the shared cache are checked before every command.
         requester: The use case gets who asks as `requester` (a `Requester`): the signed-in
             account, or the terminal, which counts as an administrator.
         reauthenticate: In the web interface and the API the account confirms its own password
@@ -123,6 +124,8 @@ class Command:
             do; the API offers that form as `GET` as well.
         calls_per_minute: How often one account may call the command per minute through the API
             (UI-18); `None` for no limit. Only for commands that are expensive to answer.
+        long: The command is no job, but may work longer than the ten seconds of a request:
+            the request watch gives it `LONG_SECONDS` of entrypoints/cli/calls.py (DAT-11).
         queued: The command can run longer than a request may take: it is a job in the queue,
             run by a job process (DAT-10). The CLI waits for it, the API answers
             `202` with the job; a dry run still runs at once.
@@ -167,6 +170,7 @@ class Command:
     versioned: bool = False
     reads_without: tuple[str, ...] = ()
     calls_per_minute: int | None = None
+    long: bool = False
     queued: bool = False
     time_limit: int | None = None
     repeatable: bool = False

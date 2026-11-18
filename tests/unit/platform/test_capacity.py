@@ -1,6 +1,7 @@
 """Cores, memory and pressure of the container, web workers, emergency mode (CTR-16)."""
 
 import itertools
+import os
 from pathlib import Path
 
 import pytest
@@ -12,14 +13,18 @@ from app.platform.capacity import (
     HOLD_SECONDS,
     MIN_WORKERS,
     RELIEF_SECONDS,
+    Cpu,
     EmergencyMode,
     Memory,
+    Usage,
     measured_cores,
+    most_workers,
+    process_usage,
+    read_cpu,
     read_memory,
     read_pressure,
     usable_cores,
     web_threads,
-    web_workers,
 )
 
 
@@ -40,14 +45,11 @@ def test_the_usable_cores_are_the_smaller_of_affinity_and_quota(
     assert usable_cores(affinity, cpu_max) == cores
 
 
-@pytest.mark.parametrize(("cores", "workers"), [(1, 2), (2, 2), (3, 3), (4, 4), (16, 4)])
-def test_the_web_workers_follow_the_cores_between_two_and_four(cores: int, workers: int) -> None:
-    assert web_workers(cores) == workers
-
-
-def test_a_project_may_raise_the_maximum_after_its_load_test() -> None:
-    assert web_workers(16, maximum=8) == 8
-    assert web_workers(1, maximum=8) == 2
+@pytest.mark.parametrize(("cores", "workers"), [(1, 2), (2, 2), (3, 3), (4, 4), (16, 16), (64, 64)])
+def test_the_most_web_workers_are_one_per_core_and_never_fewer_than_two(
+    cores: int, workers: int
+) -> None:
+    assert most_workers(cores) == workers
 
 
 def test_the_memory_comes_from_the_cgroup_with_its_pressure(tmp_path: Path) -> None:
@@ -113,31 +115,74 @@ def test_the_pressure_comes_from_the_container_else_from_the_machine(tmp_path: P
     assert read_pressure("io", tmp_path, machine) == 7.5
 
 
+def test_the_cpu_brings_its_pressure_and_the_throttling_of_its_quota(tmp_path: Path) -> None:
+    machine = tmp_path / "proc"
+    machine.mkdir()
+    (tmp_path / "cpu.pressure").write_text("some avg10=12.50 avg60=2.00 avg300=0.00 total=9\n")
+    (tmp_path / "cpu.stat").write_text(
+        "usage_usec 99\nnr_periods 400\nnr_throttled 30\nthrottled_usec 7\n"
+    )
+    assert read_cpu(tmp_path, machine) == Cpu(12.5, 400, 30)
+    (tmp_path / "cpu.stat").write_text("usage_usec 99\n")  # no quota: no throttling
+    assert read_cpu(tmp_path, machine) == Cpu(12.5)
+    older = tmp_path / "v1"
+    (older / "cpu,cpuacct").mkdir(parents=True)
+    (older / "cpu,cpuacct" / "cpu.stat").write_text("nr_periods 10\nnr_throttled 2\n")
+    assert read_cpu(older, machine) == Cpu(0.0, 10, 2)
+
+
+def test_the_usage_of_processes_adds_their_memory_and_their_cpu_time(tmp_path: Path) -> None:
+    for pid, rss, utime, stime in ((10, 1000, 300, 100), (11, 2000, 50, 50)):
+        folder = tmp_path / str(pid)
+        folder.mkdir()
+        (folder / "status").write_text(f"Name:\tpython3\nVmRSS:\t  {rss} kB\nThreads:\t3\n")
+        # The name may hold spaces and parentheses; the times are fields 14 and 15.
+        (folder / "stat").write_text(
+            f"{pid} (granian (x)) S 1 2 3 4 5 6 7 8 9 10 {utime} {stime} 0 0 20 0 3\n"
+        )
+    (tmp_path / "12").mkdir()  # ended meanwhile
+    ticks = os.sysconf("SC_CLK_TCK")
+    assert process_usage([10, 11, 12], tmp_path) == Usage(3000 * 1024, 500 / ticks)
+
+
 SHORT = Memory(90, 100)
 PLENTY = Memory(10, 100)
 
 
-def _run(mode: EmergencyMode, readings: list[tuple[Memory, float]]) -> list[tuple[int, int]]:
+def _run(
+    mode: EmergencyMode, readings: list[tuple[Memory, float]], workers: int = 4
+) -> list[tuple[int, int]]:
     seen = []
     for memory, now in readings:
-        mode, decision = mode.observe(memory, now)
-        seen.append((decision.stage, decision.workers))
+        mode, decision = mode.observe(memory, now, workers)
+        seen.append((decision.stage, decision.cap))
     return seen
 
 
 def test_short_memory_steps_down_one_stage_at_a_time_and_never_below_two_workers() -> None:
-    mode = EmergencyMode(4)
     step = CHANGE_SECONDS
-    seen = _run(mode, [(SHORT, 0.0)] + [(SHORT, HOLD_SECONDS + i * step) for i in range(6)])
-    assert seen == [(0, 4), (1, 4), (2, 3), (2, 2), (3, 2), (3, 2), (3, 2)]
+    readings = [(SHORT, 0.0)] + [(SHORT, HOLD_SECONDS + i * step) for i in range(6)]
+    seen = _run(EmergencyMode(), readings)
+    # Stage 2 allows one worker less than run, then one less with each step, never below 2.
+    assert seen == [(0, 0), (1, 0), (2, 3), (2, 2), (3, 2), (3, 2), (3, 2)]
+
+
+def test_stage_two_allows_one_less_than_run_now_however_many_the_cores_allow() -> None:
+    mode = EmergencyMode(stage=1, changed_at=0.0)
+    assert _run(mode, [(SHORT, CHANGE_SECONDS)], workers=9) == [(1, 0)]  # short since now
+    seen = _run(mode, [(SHORT, CHANGE_SECONDS), (SHORT, CHANGE_SECONDS + HOLD_SECONDS)], workers=9)
+    assert seen == [(1, 0), (2, 8)]
+    # With the fewest workers already, stage 2 has nothing to take: stage 3 holds them at 2.
+    two = _run(mode, [(SHORT, CHANGE_SECONDS), (SHORT, CHANGE_SECONDS + HOLD_SECONDS)], workers=2)
+    assert two == [(1, 0), (3, 2)]
 
 
 def test_a_short_spike_changes_nothing() -> None:
-    assert _run(EmergencyMode(4), [(SHORT, 0.0), (PLENTY, 30.0), (SHORT, 59.0)]) == [(0, 4)] * 3
+    assert _run(EmergencyMode(), [(SHORT, 0.0), (PLENTY, 30.0), (SHORT, 59.0)]) == [(0, 0)] * 3
 
 
-def test_relief_steps_back_up_only_after_a_long_quiet_time() -> None:
-    mode = EmergencyMode(4, stage=2, workers=2, changed_at=0.0)
+def test_relief_steps_back_one_stage_at_a_time_and_lifts_the_cap_from_stage_two() -> None:
+    mode = EmergencyMode(stage=3, cap=2, changed_at=0.0)
     later = CHANGE_SECONDS
     seen = _run(
         mode,
@@ -148,27 +193,21 @@ def test_relief_steps_back_up_only_after_a_long_quiet_time() -> None:
             (PLENTY, later + RELIEF_SECONDS + 2 * CHANGE_SECONDS),
         ],
     )
-    assert seen == [(2, 2), (2, 3), (1, 4), (0, 4)]
+    # The regulator adds workers by the load once the cap is gone, each only with room.
+    assert seen == [(3, 2), (2, 2), (1, 0), (0, 0)]
 
 
-def test_relief_never_steps_above_the_normal_number_even_below_the_minimum() -> None:
-    mode = EmergencyMode(1, workers=1)
-    readings = [(SHORT, 0.0), (SHORT, HOLD_SECONDS), (SHORT, HOLD_SECONDS + CHANGE_SECONDS)]
-    later = HOLD_SECONDS + 2 * CHANGE_SECONDS
-    readings += [(PLENTY, later + i * (RELIEF_SECONDS + CHANGE_SECONDS)) for i in range(4)]
-    assert all(workers == 1 for _, workers in _run(mode, readings))
-
-
-@given(st.lists(st.tuples(st.integers(0, 100), st.floats(0, 100)), max_size=60))
-def test_the_mode_never_goes_below_two_workers_and_changes_at_most_every_ten_minutes(
-    readings: list[tuple[int, float]],
+@given(st.lists(st.tuples(st.integers(0, 100), st.floats(0, 100), st.integers(2, 16)), max_size=60))
+def test_the_mode_never_caps_below_two_workers_and_changes_at_most_every_ten_minutes(
+    readings: list[tuple[int, float, int]],
 ) -> None:
-    mode = EmergencyMode(4)
+    mode = EmergencyMode()
     changes: list[float] = []
-    for index, (used, pressure) in enumerate(readings):
+    for index, (used, pressure, workers) in enumerate(readings):
         now = index * 60.0
-        mode, decision = mode.observe(Memory(used, 100, pressure), now)
-        assert MIN_WORKERS <= decision.workers <= 4
+        mode, decision = mode.observe(Memory(used, 100, pressure), now, workers)
+        assert decision.cap == 0 or decision.cap >= MIN_WORKERS
+        assert (decision.cap == 0) == (decision.stage < 2)
         if decision.reason:
             changes.append(now)
     assert all(b - a >= CHANGE_SECONDS for a, b in itertools.pairwise(changes))

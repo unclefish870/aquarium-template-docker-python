@@ -6,7 +6,6 @@ the worker process, and the line between program data in /config and working dat
 
 import logging
 import os
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -24,6 +23,7 @@ from app.kernel.paths import AppPaths
 from app.platform.orm import stored_datetime
 from blocks import ROOT
 from conftest import Run, logged
+from databases import live
 
 type Cli = Callable[..., Run]
 
@@ -33,7 +33,7 @@ def _start(paths: AppPaths) -> Application:
 
 
 def _rows(paths: AppPaths, query: str) -> list[tuple[object, ...]]:
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         return connection.execute(query).fetchall()
 
 
@@ -54,7 +54,7 @@ def test_the_catalog_and_the_texts_are_loaded_once(
 
 def test_the_code_reads_the_texts_from_the_database(paths: AppPaths) -> None:
     _start(paths)
-    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
+    with closing(live(paths.core_db)) as connection, connection:
         connection.execute("UPDATE text SET value = 'from the database' WHERE key = 'cli.dry_run'")
     assert _start(paths).translator.text("cli.dry_run") == "from the database"
 
@@ -90,11 +90,11 @@ def test_a_dry_run_is_not_audited(cli: Cli, paths: AppPaths) -> None:
     assert _rows(paths, "SELECT command FROM audit") == []
 
 
-def test_the_upkeep_removes_old_entries_and_checkpoints(
+def test_the_upkeep_removes_old_entries_and_updates_the_statistics(
     paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
     app = _start(paths)
-    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
+    with closing(live(paths.core_db)) as connection, connection:
         connection.execute(
             "INSERT INTO event (at, level, event, fields) VALUES ('2020-01-01T00:00:00+00:00', "
             "'warning', 'old', '{}')"
@@ -109,14 +109,24 @@ def test_the_upkeep_removes_old_entries_and_checkpoints(
                 "INSERT INTO event (at, level, event, fields) VALUES (?, 'warning', ?, '{}')",
                 (stored_datetime(now - timedelta(days=days)), name),
             )
+        # The newest row of each table always stays, so that its ID is never given again (DAT-11).
+        connection.execute(
+            "INSERT INTO event (at, level, event, fields) VALUES (?, 'warning', 'now', '{}')",
+            (stored_datetime(now),),
+        )
+        connection.execute(
+            "INSERT INTO audit (at, way, command, arguments, exit_code) VALUES "
+            "(?, 'cli', 'set', '{}', 0)",
+            (stored_datetime(now),),
+        )
     parts = cast("WebServer", app.sessions["serve"]).parts
     parts.housekeeping()
-    parts.upkeep()
+    parts.upkeep()  # SQLite's statistics; multiwriter folds its log itself, no checkpoint
     pruned = logged(events, Event.DATA_PRUNED)
     assert (pruned["events"], pruned["audit"]) == (2, 1)
     assert _rows(paths, "SELECT event FROM event WHERE event IN ('kept', 'gone')") == [("kept",)]
-    wal = paths.core_db.with_name(paths.core_db.name + "-wal")
-    assert not wal.exists() or wal.stat().st_size == 0
+    failed = [r.__dict__.get("detail") for r in events.records if r.msg is Event.UPKEEP_FAILED]
+    assert failed == []
 
 
 def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
@@ -133,7 +143,7 @@ def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
     jobs = [int(str(number)) for (number,) in _rows(paths, "SELECT id FROM job ORDER BY id")]
     (paths.locks / f"job-{jobs[0]}.lock").touch()
     (paths.locks / "job-0.lock").touch()  # of a job removed long ago
-    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
+    with closing(live(paths.core_db)) as connection, connection:
         connection.execute("UPDATE job SET ended = '2020-01-01T00:00:00+00:00'")
         connection.execute("UPDATE job SET status = 'queued' WHERE id = ?", (jobs[1],))
     leftover = paths.config / ".program.version.k3.tmp"
@@ -181,12 +191,7 @@ KNOWN_DATA = data_map.known_files(data_map.load(ROOT))
 
 def _unknown_in_data(paths: AppPaths) -> list[str]:
     found = [p.relative_to(paths.config).as_posix() for p in paths.config.rglob("*") if p.is_file()]
-    folders = [folder for folder in KNOWN_DATA if folder.endswith("/")]
-    return [
-        name
-        for name in found
-        if name not in KNOWN_DATA and not any(name.startswith(folder) for folder in folders)
-    ]
+    return [name for name in found if not data_map.is_known(name, KNOWN_DATA)]
 
 
 def test_data_holds_only_the_known_files(cli: Cli, paths: AppPaths) -> None:

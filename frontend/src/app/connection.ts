@@ -1,6 +1,6 @@
 // The connection to the program (UI-05): when a call cannot reach it, or the browser goes offline, the app says
 // "reconnecting" and asks /health, at first every two seconds, then less often; while the program restores a backup,
-// the app says so and asks again the same way. Once it answers, every query asks again, without reloading the page,
+// or recovers and the broker gave up waiting for it (with the request ID), the app says so and asks again the same way. Once it answers, every query asks again, without reloading the page,
 // so that nothing typed is lost. The texts for this come with the build in every language (`offline.*`), because
 // without the program the texts of the API cannot load (UI-15). With the service worker the app's page comes from
 // the browser, so the app has to say what the maintenance page would.
@@ -39,7 +39,9 @@ export function useLastLanguage() {
 export const useConnection = defineStore("connection", () => {
   const lost = ref(false);
   const maintenance = ref(false);
-  return { lost, maintenance };
+  /** The request ID of the last call the broker gave up on while the program recovers; `null` otherwise. */
+  const recovering = ref<string | null>(null);
+  return { lost, maintenance, recovering };
 });
 
 /** Watches the connection while the calling component lives; App.vue calls it once. */
@@ -51,11 +53,12 @@ export function useConnectionWatch(): void {
   let asking = false;
   let gone = false; // the component ended: a check still under way asks no more
 
-  onReached((how) => {
+  onReached((how, requestId) => {
     if (how === "unreached") {
       connection.lost = true;
     } else {
       connection.maintenance = how === "maintenance";
+      connection.recovering = how === "recovering" ? (requestId ?? "") : null;
     }
   });
   useEventListener(window, "offline", () => {
@@ -77,31 +80,32 @@ export function useConnectionWatch(): void {
     try {
       if (connection.lost) {
         connection.lost = !(await healthy());
-      } else if (connection.maintenance) {
+      } else if (connection.maintenance || connection.recovering !== null) {
         await readAgain(cache);
       }
     } finally {
       asking = false;
     }
     clearTimeout(timer);
-    if (!gone && (connection.lost || connection.maintenance)) {
+    if (!gone && trouble()) {
       wait = Math.min(wait * 2, LAST_TRY);
       timer = setTimeout(() => void ask(), wait);
     }
   }
 
-  watch(
-    () => connection.lost || connection.maintenance,
-    (trouble) => {
-      clearTimeout(timer);
-      if (trouble) {
-        wait = FIRST_TRY;
-        timer = setTimeout(() => void ask(), wait);
-      } else {
-        void readAgain(cache);
-      }
-    },
-  );
+  function trouble(): boolean {
+    return connection.lost || connection.maintenance || connection.recovering !== null;
+  }
+
+  watch(trouble, (trouble) => {
+    clearTimeout(timer);
+    if (trouble) {
+      wait = FIRST_TRY;
+      timer = setTimeout(() => void ask(), wait);
+    } else {
+      void readAgain(cache);
+    }
+  });
   onScopeDispose(() => {
     gone = true;
     clearTimeout(timer);

@@ -4,6 +4,7 @@ import functools
 import importlib.metadata
 import importlib.resources
 import platform
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -11,6 +12,9 @@ from pathlib import Path
 from app.kernel.errors import ConfigError
 from app.kernel.program import ProgramInfo, Standards
 from app.platform.files import read_toml
+
+# The files next to a SQLite database, counted with it (`part_sizes`).
+_COMPANION = re.compile(r"-(wal|shm|mw[.\w]*)$")
 
 
 def read_program_info(pyproject: Path, targets: Path | None = None) -> ProgramInfo:
@@ -151,8 +155,9 @@ def same_device(first: Path, second: Path) -> bool:
 def part_sizes(folder: Path) -> dict[str, int]:
     """The bytes each top-level entry of a folder takes, for `status` and `/metrics` (DAT-17).
 
-    A SQLite database counts with its write-ahead log and shared memory (`-wal`, `-shm`); a
-    folder counts with everything below it. Files that vanish meanwhile count as nothing.
+    A SQLite database counts with the files next to it: SQLite's write-ahead log and shared
+    memory (`-wal`, `-shm`) and multiwriter's log (`-mw`, `-mw.<n>`); a folder counts with
+    everything below it. Files that vanish meanwhile count as nothing.
 
     Returns:
         By name, largest first; empty if the folder is missing.
@@ -163,7 +168,7 @@ def part_sizes(folder: Path) -> dict[str, int]:
     except OSError:
         return sizes
     for entry in entries:
-        name = entry.name.removesuffix("-wal").removesuffix("-shm")
+        name = _COMPANION.sub("", entry.name)
         sizes[name] = sizes.get(name, 0) + _size(entry)
     return dict(sorted(sizes.items(), key=lambda item: (-item[1], item[0])))
 

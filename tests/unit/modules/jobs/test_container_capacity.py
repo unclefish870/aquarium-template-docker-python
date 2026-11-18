@@ -1,4 +1,4 @@
-"""The container's offer for the jobs: measured every few seconds, the stage each time."""
+"""The container's offer for the jobs: measured every few seconds, the regulator's each time."""
 
 import json
 from pathlib import Path
@@ -36,3 +36,19 @@ def test_without_serve_or_a_readable_state_the_stage_is_normal(tmp_path: Path) -
     for content in ("{", "[]", '{"stage": "high"}'):
         state.write_text(content, encoding="utf-8")
         assert capacity.supply().stage == 0
+
+
+def test_the_jobs_get_the_cores_the_web_leaves_and_wait_while_the_web_comes_first(
+    tmp_path: Path,
+) -> None:
+    state = tmp_path / "serve.json"
+    capacity = ContainerCapacity(
+        state, cores=lambda: (8, None), memory=lambda: None, pressure=lambda _resource: 0.0
+    )
+    state.write_text(json.dumps({"job_cores": 3, "web_first": True}), encoding="utf-8")
+    assert capacity.supply() == Supply(3, web_first=True)
+    # Before the regulator decided, the container's cores; never more than those.
+    state.write_text(json.dumps({"job_cores": 0}), encoding="utf-8")
+    assert capacity.supply().cores == 8
+    state.write_text(json.dumps({"job_cores": 99}), encoding="utf-8")
+    assert capacity.supply().cores == 8

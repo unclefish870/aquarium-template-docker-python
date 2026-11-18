@@ -57,6 +57,7 @@ def web_settings(app: Application, secret_key: str) -> dict[str, object]:
         "CSRF_TRUSTED_ORIGINS": trusted_origins(web.allowed_hosts),
         # The headers first, so that the answers GuardMiddleware gives itself carry them too.
         "MIDDLEWARE": [
+            f"{_PACKAGE}.once.OnceMiddleware",  # first: the whole request in one transaction
             "django.middleware.security.SecurityMiddleware",
             "django.middleware.csp.ContentSecurityPolicyMiddleware",
             "django.middleware.clickjacking.XFrameOptionsMiddleware",

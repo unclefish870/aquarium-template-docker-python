@@ -12,7 +12,8 @@ import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Iterable, Mapping, Sequence
+import time
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -20,18 +21,22 @@ from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
 import granian
 import pytest
+from granian.cli import OctalIntType
 
 from app import processes
 from app.bootstrap import Bootstrap, paths_from
 from app.entrypoints.application import Application, StartOptions, Terminal
+from app.entrypoints.cli.calls import CALLS_VARIABLE
 from app.entrypoints.web import granian_log, serve
+from app.entrypoints.web.broker_state import BROKER_VARIABLE
 from app.entrypoints.web.serve import (
-    PATHS_VARIABLE,
     WebServer,
+    broker_command,
     forget_setup_code,
     granian_command,
     mcp_command,  # aquarium:block external-access
     prepare_command,
+    prepare_run_folders,
     read_setup_code,
     run_to_end,
     worker_command,
@@ -41,13 +46,28 @@ from app.entrypoints.web.supervisor import Supervisor
 from app.kernel.errors import BlockedError, UpdateFailedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
-from app.kernel.paths import AppPaths
+from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.requester import TERMINAL
 from app.modules.system.adapters.machine import ServeProbe
-from app.platform import locks
+from app.platform import locks, watched
 from app.platform.serve_state import state_path
+from app.platform.watcher_state import WatcherState
+from app.platform.watcher_state import state_file as watcher_state_file
 from app.processes import every_minute
 from conftest import logged
+
+# The stand-ins of the watcher a test started, with their environment.
+STARTED: list[tuple[subprocess.Popen[bytes], dict[str, str]]] = []
+
+
+@pytest.fixture(autouse=True)
+def _watchers_end() -> Iterator[None]:
+    """Ends the stand-ins of the watcher; the supervisor of these tests ends nothing."""
+    yield
+    while STARTED:
+        process, _ = STARTED.pop()
+        process.kill()
+        process.wait()
 
 
 def _answer(_environ: WSGIEnvironment, start_response: StartResponse) -> Iterable[bytes]:
@@ -82,6 +102,7 @@ def _server(
     """A `serve` whose supervisor returns at once; the preparing child runs in this process."""
     supervisors: list[Supervisor] = []
     children: list[tuple[Sequence[str], Mapping[str, str]]] = []
+    forbidden: list[str] = []
     session = app.sessions["serve"]
     assert isinstance(session, WebServer)
 
@@ -100,14 +121,32 @@ def _server(
         session.parts,
         interface or FakeInterface(),
         supervise=supervise,
-        memory=lambda: None,
         cores=lambda: (cores, "300000 100000"),
         port=9123,
         mcp_port=9124,  # aquarium:block external-access
         run_child=run_child,
+        start_child=_watcher_started(app.paths, forbidden),
+        forbid=forbidden.append,
         handover=lambda: False,
     )
     return server, supervisors, children
+
+
+def _watcher_started(
+    paths: AppPaths, forbidden: list[str]
+) -> Callable[..., subprocess.Popen[bytes]]:
+    """Starts a stand-in for the watcher that wrote its state, as the real one does at once."""
+
+    def start(command: Sequence[str], environ: Mapping[str, str]) -> subprocess.Popen[bytes]:
+        assert list(command) == serve.watcher_command()
+        assert forbidden, "serve forbids itself every database before it starts any child"
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        paths.watcher.mkdir(parents=True, exist_ok=True)
+        WatcherState(pid=process.pid).write(watcher_state_file(paths.watcher))
+        STARTED.append((process, dict(environ)))
+        return process
+
+    return start
 
 
 def _serve(
@@ -131,15 +170,33 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
         "mcp_port": 9124,  # aquarium:block external-access
         "cores": 3,
         "quota": "300000 100000",
-        "workers": 3,
+        "workers": 2,
+        "most_workers": 3,
         "threads": 32,
         "tcp_migrate_req": "off",
     }
     assert logged(events, Event.WEB_STOPPED) == {}
-    names = [child.name for child in supervisor.children]
-    assert names[:2] == ["web", "worker"]
-    assert names[2:] == ["mcp"]  # aquarium:block external-access
-    assert supervisor.emergency.normal == supervisor.workers == 3
+    # The watcher first, started before the migrations, then the command line's broker: the
+    # worker process announces its jobs there.
+    watcher, cli_broker, *children = supervisor.children
+    assert watcher.name == "watcher"
+    assert list(watcher.command()) == [sys.executable, "-m", "app.watching"]
+    ((started, environ),) = STARTED
+    assert started.poll() is not None  # serve ends it at its end, as the supervisor would
+    assert environ[watched.WATCHED_VARIABLE] == "1"  # every child registers itself
+    assert supervisor._watcher_file == watcher_state_file(paths.watcher)
+    assert cli_broker.name == "broker-cli"
+    calls = list(cli_broker.command())
+    assert calls[calls.index("--uds") + 1] == str(paths.sockets / "broker-cli.sock")
+    assert calls[-1] == "app.brokers:broker_cli"
+    assert supervisor.environ[CALLS_VARIABLE] == str(paths.sockets / "broker-cli.sock")
+    names = [child.name for child in children]
+    # Two web workers first; the regulator adds more by the load (platform/regulator.py).
+    assert names[:3] == ["web-1", "web-2", "worker"]
+    assert names[3:-1] == ["mcp", "broker-mcp"]  # aquarium:block external-access
+    assert names[-1] == "broker"  # last: the listener once the workers are there
+    assert [child.web for child in children[:2]] == [1, 2]
+    assert supervisor.workers == 2
     assert paths_from(supervisor.environ) == replace(paths, external={})
     # One state file per config volume, so that two programs never read each other's state.
     assert supervisor.state_file == state_path(paths.config)
@@ -148,16 +205,42 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
         3,
         "300000 100000",
     )
-    assert "--port" in (web := list(supervisor.children[0].command(3)))
-    assert web[web.index("--port") + 1] == "9123"
+    web = dict(itertools.pairwise(children[0].command()))
+    assert web["--uds"] == str(paths.sockets / "1.sock")
+    broker = list(supervisor.children[-1].command())
+    assert broker[broker.index("--port") + 1] == "9123"
+    assert broker[-1] == "app.brokers:broker_web"
+    # aquarium:begin block external-access
+    # MCP's Granian on its socket, its broker on the port of MCP.
+    mcp = dict(itertools.pairwise(children[3].command()))
+    assert mcp["--uds"] == str(paths.sockets / "mcp.sock")
+    mcp_broker = list(children[4].command())
+    assert mcp_broker[mcp_broker.index("--port") + 1] == "9124"
+    assert mcp_broker[-1] == "app.brokers:broker_mcp"
+    assert mcp_broker[mcp_broker.index("--backpressure") + 1] == str(serve.MCP_BROKER_REQUESTS)
+    # aquarium:end block external-access
+    # The broker's settings: the threads of a worker and the log, as `serve` read them.
+    settings = json.loads(supervisor.environ[BROKER_VARIABLE])
+    assert settings["threads"] == 32
+    assert settings["log"]["level"] in {"debug", "info", "warning", "error", "critical"}
+    # The folders of the sockets, the running requests and the broker, the program's alone.
+    for folder in (paths.sockets, paths.in_flight, paths.broker):
+        assert folder.stat().st_mode & 0o777 == 0o770
 
 
-@pytest.mark.parametrize(("cores", "workers"), [(1, 2), (2, 2), (3, 3), (4, 4), (16, 4)])
-def test_the_web_runs_two_to_four_workers_by_the_cores(
-    paths: AppPaths, cores: int, workers: int
+@pytest.mark.parametrize(("cores", "most"), [(1, 2), (2, 2), (3, 3), (4, 4), (16, 16)])
+def test_the_web_starts_with_two_workers_and_may_grow_to_one_per_core(
+    paths: AppPaths, cores: int, most: int
 ) -> None:
     _, (supervisor,) = _serve(_program(paths), cores=cores)
-    assert supervisor.workers == supervisor.emergency.normal == workers
+    assert supervisor.workers == 2
+    assert supervisor.facts.workers_by_cores == most
+    # A new web worker has its own Granian on its own socket, and the broker's counts tell the
+    # supervisor what is open at one it drains.
+    assert supervisor._web is not None
+    added = supervisor._web(7)
+    assert (added.name, added.web, added.socket) == ("web-7", 7, paths.sockets / "7.sock")
+    assert supervisor._broker_counts == paths.broker / "web-counts.json"
 
 
 def test_a_short_lived_child_prepares_django_before_the_others_start(paths: AppPaths) -> None:
@@ -309,34 +392,124 @@ def test_django_is_brought_up_to_date_once_before_any_worker(paths: AppPaths) ->
     assert (paths.web / "secret_key").is_file()  # made once, before the workers read it
 
 
-def test_granian_runs_django_with_the_measured_workers_and_dynamic_threads() -> None:
-    command = granian_command(3, 9000)
+def test_each_web_worker_is_a_granian_of_its_own_on_its_socket_with_dynamic_threads(
+    tmp_path: Path,
+) -> None:
+    command = granian_command(tmp_path / "2.sock")
     assert command[:3] == [sys.executable, "-m", "granian"]
     assert command[-1] == "app.processes:web"
     pairs = dict(itertools.pairwise(command))
     assert pairs["--interface"] == "wsgi"
-    assert pairs["--port"] == "9000"
-    assert pairs["--workers"] == "3"
+    assert (pairs["--uds"], pairs["--uds-permissions"]) == (str(tmp_path / "2.sock"), "0660")
+    # Granian reads the permissions as octal only with their leading 0.
+    permissions = OctalIntType().convert(pairs["--uds-permissions"], None, None)  # type: ignore[no-untyped-call]
+    assert permissions == 0o660
+    assert "--port" not in pairs and "--host" not in pairs  # only the broker listens on a port
+    assert pairs["--workers"] == "1"
     assert pairs["--blocking-threads"] == pairs["--backpressure"] == "32"
     assert "--factory" in command
     assert "--respawn-failed-workers" in command
+    # Two seconds once Granian asked it to end: its broker sends whatever it ran again.
+    assert pairs["--workers-kill-timeout"] == "2"
     assert pairs["--log-config"] == str(granian_log.CONFIG)
     assert worker_command() == [sys.executable, "-m", "app.processes"]
 
 
+def test_the_broker_is_asgi_in_one_granian_on_the_published_port() -> None:
+    command = broker_command(9002)
+    assert command[-1] == "app.brokers:broker_web"
+    pairs = dict(itertools.pairwise(command))
+    assert (pairs["--interface"], pairs["--port"], pairs["--workers"]) == ("asgi", "9002", "1")
+    assert pairs["--host"] == "0.0.0.0"  # noqa: S104 - the container's port
+    assert "--respawn-failed-workers" in command
+    assert pairs["--workers-kill-timeout"] == "40"  # it holds the callers' connections
+    assert broker_command()[broker_command().index("--port") + 1] == "8080"
+
+
+def test_a_new_serve_finds_the_run_folders_empty(paths: AppPaths) -> None:
+    for folder in (paths.sockets, paths.broker, paths.watcher, paths.registered):
+        folder.mkdir(parents=True)
+    (paths.sockets / "1.sock").touch()  # left by a killed serve
+    (paths.watcher / "state.json").touch()
+    (paths.broker / "web-counts.json").touch()
+    spools = [paths.broker / "serve-events.jsonl", paths.watcher / "events.jsonl"]
+    for spool in spools:
+        spool.write_text("{}\n")
+    (paths.registered / "4711.json").touch()
+    prepare_run_folders(paths)
+    assert list(paths.sockets.iterdir()) == []
+    assert paths.in_flight.is_dir() and paths.broker.is_dir()
+    # The events not stored yet stay, and the registrations for the watcher.
+    assert sorted(p for p in (*paths.broker.iterdir(), *paths.watcher.iterdir())) == sorted(spools)
+    assert (paths.registered / "4711.json").exists()
+
+
+def test_serve_writes_its_own_events_to_a_spool(paths: AppPaths) -> None:
+    # Started as `serve` starts: without Django, which the workers have.
+    app = Bootstrap(paths, {}).start(
+        StartOptions(None, logging.WARNING, finish_update=False, django=False)
+    )
+    session = app.sessions["serve"]
+    assert isinstance(session, WebServer)
+    prepare_run_folders(paths)  # as serve does first
+    session.parts.record_events()
+    logging.getLogger("test").error(Event.PROCESS_FAILED, extra={"child": "worker"})
+    spool = paths.broker / "serve-events.jsonl"
+    deadline = time.monotonic() + 5
+    while not spool.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    (entry,) = [json.loads(line) for line in spool.read_text().splitlines()]
+    assert (entry["event"], entry["fields"]["child"]) == ("process_failed", "worker")
+
+
+def test_the_preparing_child_runs_again_when_the_watcher_ended_it_after_a_freeze(
+    paths: AppPaths,
+) -> None:
+    app = _program(paths)
+    server, supervisors, _ = _server(app)
+    tries: list[int] = []
+    run = server._run_child
+
+    def frozen_once(command: Sequence[str], environ: Mapping[str, str]) -> int:
+        tries.append(1)
+        if len(tries) == 1:  # the watcher ended it: a new generation
+            ((started, _),) = STARTED
+            WatcherState(pid=started.pid, generation=2).write(watcher_state_file(paths.watcher))
+            return -signal.SIGKILL
+        return run(command, environ)
+
+    server._run_child = frozen_once
+    assert server(app, Terminal(), ()) == ExitCode.SUCCESS
+    assert len(tries) == 2
+    assert len(supervisors) == 1
+
+
+def test_serve_does_not_run_without_its_watcher(
+    paths: AppPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(serve, "WATCHER_START_SECONDS", 0.5)
+    app = _program(paths)
+    server, supervisors, children = _server(app)
+    server._start_child = lambda *_: subprocess.Popen([sys.executable, "-c", "pass"])
+    with pytest.raises(serve.WatcherError):
+        server(app, Terminal(), ())
+    assert children == []  # neither the migrations
+    assert supervisors == []  # nor any worker
+
+
 # aquarium:begin block external-access
-def test_granian_runs_mcp_as_asgi_with_one_worker_on_its_own_port() -> None:
-    command = mcp_command(9001)
+def test_granian_runs_mcp_as_asgi_with_one_worker_on_its_socket(tmp_path: Path) -> None:
+    command = mcp_command(tmp_path / "mcp.sock")
     assert command[:3] == [sys.executable, "-m", "granian"]
     assert command[-1] == "app.processes:mcp"
     pairs = dict(itertools.pairwise(command))
     assert pairs["--interface"] == "asgi"  # named: Granian's default would be RSGI
-    assert pairs["--port"] == "9001"
+    assert pairs["--uds"] == str(tmp_path / "mcp.sock")
+    assert "--port" not in pairs and "--host" not in pairs  # its broker listens on the port
     assert pairs["--workers"] == "1"
     assert "--factory" in command
     assert "--respawn-failed-workers" in command
     assert pairs["--log-config"] == str(granian_log.CONFIG)
-    assert mcp_command()[mcp_command().index("--port") + 1] == "8081"
 
 
 # aquarium:end block external-access
@@ -376,16 +549,16 @@ def test_the_left_out_warning_is_still_the_one_granian_writes() -> None:
 
 def test_the_children_find_the_paths_in_their_environment(paths: AppPaths) -> None:
     app = _program(paths)
-    assert paths_from({PATHS_VARIABLE: serve.paths_variable(app.paths)}) == replace(
+    assert paths_from({PATHS_VARIABLE: paths_variable(app.paths)}) == replace(
         app.paths, external={}
     )
     assert paths_from({}) == AppPaths.container()
-    assert json.loads(serve.paths_variable(app.paths))["config"] == str(paths.config)
+    assert json.loads(paths_variable(app.paths))["config"] == str(paths.config)
 
 
 def test_the_program_itself_never_takes_its_paths_from_the_environment(paths: AppPaths) -> None:
     """Only the children of `serve` read `AQUARIUM_PATHS` (app/processes.py), and tests."""
-    environ = {PATHS_VARIABLE: serve.paths_variable(paths)}
+    environ = {PATHS_VARIABLE: paths_variable(paths)}
     assert Bootstrap(environ=environ)._paths == AppPaths.container()
 
 

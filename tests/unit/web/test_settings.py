@@ -56,6 +56,8 @@ def test_debug_is_off_and_the_protections_are_set(paths: AppPaths) -> None:
     middleware = cast("list[str]", values["MIDDLEWARE"])
     headers = middleware[: middleware.index(f"{django.__package__}.middleware.GuardMiddleware")]
     assert headers == [
+        # First: the whole request in one transaction with its answer, the others inside (DAT-11).
+        f"{django.__package__}.once.OnceMiddleware",
         "django.middleware.security.SecurityMiddleware",
         "django.middleware.csp.ContentSecurityPolicyMiddleware",
         "django.middleware.clickjacking.XFrameOptionsMiddleware",

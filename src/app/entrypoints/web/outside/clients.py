@@ -20,7 +20,6 @@ from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from oauth2_provider.views import OAuthServerMetadataView
 from oauth2_provider.views.dynamic_client_registration import (
@@ -34,6 +33,8 @@ from app.entrypoints.web.wsgi import SITE, site
 from app.kernel.events import Event
 from app.kernel.settings import McpSettings
 from app.modules.accounts.accesses import Refusal
+from app.platform.cache_backend import counted
+from app.platform.cache_store import COUNT
 from app.platform.files import parse_json, parse_received_json
 
 logger = logging.getLogger(__name__)
@@ -172,14 +173,9 @@ class Registration(DynamicClientRegistrationView):  # type: ignore[misc]  # the 
 def _counted(address: str) -> int:
     """Counts a registration of the address; the seconds it waits when it was one too many.
 
-    In the cache every process shares; a cache that cannot count lets nobody register.
+    In the cache every process shares; when it fails, the registration fails (DAT-18).
     """
-    key = f"mcp_registrations:{address}"
-    try:
-        cache.add(key, 0, _HOUR)
-        registrations = int(cache.incr(key))
-    except ValueError:
-        return _HOUR
+    registrations = counted(f"{COUNT}mcp_registrations:{address}", _HOUR)
     return _HOUR if registrations > REGISTRATIONS_PER_HOUR else 0
 
 

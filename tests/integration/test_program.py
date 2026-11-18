@@ -4,7 +4,6 @@ import io
 import json
 import logging
 import platform
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 
@@ -16,6 +15,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from conftest import Run
+from databases import live
 
 type Cli = Callable[..., Run]
 
@@ -23,7 +23,7 @@ type Cli = Callable[..., Run]
 def test_settings_persist_between_calls(cli: Cli, paths: AppPaths) -> None:
     assert cli("set", "ui.language", "de").code == ExitCode.SUCCESS
     assert "Sprache: de" in cli("status").stdout
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         stored = connection.execute("SELECT scope, subject, key, value FROM setting").fetchall()
     assert stored == [("system", "", "ui.language", "de")]
     assert cli("set", "ui.language", "--reset").code == ExitCode.SUCCESS
@@ -132,13 +132,10 @@ def test_health_fails_when_the_config_volume_is_not_writable(cli: Cli, paths: Ap
     finally:
         paths.config.chmod(0o700)
     assert run.code == ExitCode.UNEXPECTED
-    # `health` skips the start's volume check, which Docker would run every half minute, and checks
-    # the folder itself (CTR-10, CTR-13).
-    assert json.loads(run.stdout)["checks"][0] == {
-        "name": "config_volume",
-        "healthy": False,
-        "required": True,
-    }
+    # Every process checks the config volume at its start, `health` too (CTR-10, CTR-13, DAT-18).
+    (check,) = json.loads(run.stdout)["checks"]
+    assert (check["name"], check["healthy"]) == ("start", False)
+    assert "cannot write in the config folder" in run.stderr
 
 
 def test_health_fails_when_the_data_volume_drops_out(cli: Cli, paths: AppPaths) -> None:
@@ -161,7 +158,7 @@ def test_a_stored_value_the_definition_refuses_does_not_stop_the_program(
     cli: Cli, paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
     assert cli("status").code == ExitCode.SUCCESS
-    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
+    with closing(live(paths.core_db)) as connection, connection:
         connection.execute("INSERT INTO setting VALUES ('system', '', 'log.level', 'loud')")
     assert cli("status").code == ExitCode.SUCCESS
     ignored = [vars(r) for r in events.records if r.msg is Event.SETTINGS_KEY_IGNORED]
@@ -184,7 +181,8 @@ def test_health_on_a_fresh_unwritable_volume_is_unhealthy(cli: Cli, paths: AppPa
     finally:
         paths.config.chmod(0o700)
     assert run.code == ExitCode.UNEXPECTED
-    assert run.stdout == "unhealthy: config_volume\n"
+    assert run.stdout == "unhealthy: start\n"
+    assert "cannot write in the config folder" in run.stderr
 
 
 def test_help_and_version_work_without_a_writable_volume(cli: Cli, paths: AppPaths) -> None:

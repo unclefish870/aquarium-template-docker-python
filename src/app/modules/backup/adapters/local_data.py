@@ -5,6 +5,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -20,6 +21,7 @@ from app.modules.backup.application.ports.backup_ports import Snapshot
 from app.modules.backup.domain.archive import ManifestFile
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
+from app.platform.database import reading
 from app.platform.files import parse_json
 
 # Never backed up or replaced: lock files belong to the running processes (`serve` holds
@@ -43,8 +45,9 @@ _RESTORE_PREFIX = ".restore-"
 _JOURNAL = f"{_RESTORE_PREFIX}journal"
 # The folders a backup is assembled in; one left by a killed process is removed after a day.
 STAGING_PREFIX = ".staging-"
-# SQLite's own files beside a database; the snapshot of the database contains their content.
-_SQLITE_COMPANIONS = ("-wal", "-shm", "-journal")
+# SQLite's and multiwriter's own files beside a database (`-mw`, `-mw.<n>`, DAT-11); the snapshot
+# of the database contains their content.
+_SQLITE_COMPANIONS = re.compile(r".+-(wal|shm|journal|mw[.\w]*)$")
 _SQLITE_HEADER = b"SQLite format 3\x00"
 # How long a backup may wait for a writer, as the program's own connections do.
 _BUSY_SECONDS = 30
@@ -64,15 +67,19 @@ class LocalData:
         locks: The lock folder; a recovery runs only while nothing else uses the data.
         kept_out: Files below /config left out of backups, such as the web interface's secret key
             (`web.backup_key`); a restore keeps their current version.
+        handed_over: The staging folders of a restore handed over for its switch, which a
+            recovery leaves alone (platform/restore_handover.py).
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - one per place a restore uses
         self,
         config: ConfigFiles,
         staging: Path,
         exclude: tuple[str, ...],
         locks: Path,
+        *,
         kept_out: tuple[str, ...] = (),
+        handed_over: Callable[[], frozenset[str]] = frozenset,
     ) -> None:
         self._writer = config
         self._config = config.root
@@ -80,6 +87,7 @@ class LocalData:
         self._exclude = ALWAYS_EXCLUDED | set(exclude)
         self._locks = locks
         self._kept_out = frozenset(kept_out)
+        self._handed_over = handed_over
 
     @contextmanager
     def snapshot(self) -> Iterator[Snapshot]:
@@ -113,15 +121,14 @@ class LocalData:
         """Returns the files a restore replaces or removes."""
         return tuple(path.relative_to(self._config).as_posix() for path in self._files())
 
-    @contextmanager
-    def staging(self) -> Iterator[Path]:
-        """An empty folder on /config to restore into, so that the switch is a rename."""
-        name = f"{_RESTORE_PREFIX}{secrets.token_hex(4)}"
-        folder = self._writer.make_folder(name)
-        try:
-            yield folder
-        finally:
-            self._writer.remove_tree(name)
+    def staging(self) -> Path:
+        """Makes an empty folder on /config to restore into, so that the switch is a rename."""
+        return self._writer.make_folder(f"{_RESTORE_PREFIX}{secrets.token_hex(4)}")
+
+    def discard(self, folder: Path) -> None:
+        """Removes a staging folder below /config; a missing one is fine."""
+        if folder.parent == self._config and folder.name.startswith(_RESTORE_PREFIX):
+            self._writer.remove_tree(folder.name)
 
     def replace(self, folder: Path, commit: Callable[[], object] | None = None) -> None:
         """Moves the current entries aside and the restored ones in, with a journal.
@@ -184,7 +191,8 @@ class LocalData:
         nothing would make a job starting at the same moment fail (`restore_running`).
         """
         old = time.time() - _STALE_SECONDS
-        if not self._left_over(old):
+        kept = self._handed_over()
+        if not self._left_over(old, kept):
             return
         with locks.held(self._locks / locks.DATA, wait=False) as alone:
             if not alone:
@@ -192,15 +200,16 @@ class LocalData:
             if self._journal.exists():
                 self._roll_back(_Journal.parse(self._journal.read_text(encoding="utf-8")))
             for entry in self._config.glob(f"{_RESTORE_PREFIX}*"):
-                self._writer.remove_tree(entry.name)
+                if entry.name not in kept:
+                    self._writer.remove_tree(entry.name)
             self._writer.remove(self._writer.relative(self._locks / "maintenance"))
             for entry in self._stale(old):
                 _remove(entry)
 
-    def _left_over(self, old: float) -> bool:
+    def _left_over(self, old: float, kept: frozenset[str]) -> bool:
         """Whether a killed restore left anything behind."""
         return (
-            any(self._config.glob(f"{_RESTORE_PREFIX}*"))
+            any(e.name not in kept for e in self._config.glob(f"{_RESTORE_PREFIX}*"))
             or (self._locks / "maintenance").exists()
             or any(self._stale(old))
         )
@@ -229,7 +238,7 @@ class LocalData:
         late = sorted(
             entry.name
             for entry in self._entries()
-            if entry.name.endswith(_SQLITE_COMPANIONS) and entry.name not in journal.old
+            if _SQLITE_COMPANIONS.fullmatch(entry.name) and entry.name not in journal.old
         )
         if not late:
             return journal
@@ -305,7 +314,7 @@ def _backed_up(path: Path) -> bool:
     temporary = name.startswith(".") and name.endswith(
         ".tmp"
     )  # half-written (platform/config_files.py)
-    companion = any(name.endswith(suffix) for suffix in _SQLITE_COMPANIONS)
+    companion = _SQLITE_COMPANIONS.fullmatch(name) is not None
     return path.is_file() and not path.is_symlink() and not temporary and not companion
 
 
@@ -339,10 +348,10 @@ def _copy_database(source: Path, target: Path) -> int:
     """
     try:
         with (
-            closing(sqlite3.connect(source, timeout=_BUSY_SECONDS)) as reading,
+            closing(reading(source, timeout=_BUSY_SECONDS)) as reader,
             closing(sqlite3.connect(target)) as copy,
         ):
-            reading.backup(copy)
+            reader.backup(copy)  # in one step: a step-wise copy restarts at every commit
             copy.execute("PRAGMA journal_mode = DELETE")
             problems = [row[0] for row in copy.execute("PRAGMA integrity_check")]
             version = int(copy.execute("PRAGMA user_version").fetchone()[0])

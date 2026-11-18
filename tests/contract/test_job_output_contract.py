@@ -1,7 +1,6 @@
 """Fake and real output store behave alike (QUA-09); the real one forgets in time (DAT-17)."""
 
 import itertools
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -15,7 +14,7 @@ from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.platform.config_files import ConfigFiles
 from app.platform.database import Database
 from app.platform.orm import stored_datetime
-from databases import core_database
+from databases import core_database, live
 from fakes.jobs import InMemoryJobOutput, InMemoryJobStore
 
 NOW = datetime(2026, 10, 29, 12, tzinfo=UTC)
@@ -96,7 +95,7 @@ def test_the_output_of_jobs_that_ended_long_ago_goes_and_says_so(tmp_path: Path)
     old, recent, running = _job(store), _job(store), _job(store)
     for job in (old, recent, running):
         output.append(job, [("stdout", f"line of {job}")])
-    with closing(sqlite3.connect(database.path)) as connection, connection:
+    with closing(live(database.path)) as connection, connection:
         for job, days in ((old, 20), (recent, 5)):
             ended = stored_datetime(NOW - timedelta(days=days))
             connection.execute(
@@ -112,6 +111,6 @@ def test_the_output_of_jobs_that_ended_long_ago_goes_and_says_so(tmp_path: Path)
     # The job itself stays for `jobs.keep_days`; its lines go with it at the latest.
     assert store.summary(old) is not None
     store.prune(NOW)
-    with closing(sqlite3.connect(database.path)) as connection:
+    with closing(live(database.path)) as connection:
         left = connection.execute("SELECT count(*) FROM job_output WHERE job_id = ?", (recent,))
         assert left.fetchone() == (0,)

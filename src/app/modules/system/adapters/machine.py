@@ -13,7 +13,8 @@ from app.modules.system.adapters.django_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
 from app.platform import capacity, system
 from app.platform.data_volume import is_in_place
-from app.platform.serve_state import read_state
+from app.platform.database import reading
+from app.platform.serve_state import BROKER, read_state
 
 
 class LocalVolumes:
@@ -67,6 +68,7 @@ class ServeStateServer:
                 cores=state.cores,
                 quota=state.quota,
                 workers=state.workers,
+                workers_min=capacity.MIN_WORKERS,
                 workers_by_cores=state.workers_by_cores,
                 threads_limit=state.threads_limit,
                 threads=state.threads,
@@ -74,6 +76,7 @@ class ServeStateServer:
                 memory_used=state.memory_used,
                 memory_limit=state.memory_limit,
                 memory_pressure=state.memory_pressure,
+                regulator=state.regulator or None,
             )
         cores, quota = self._cores()
         memory = self._memory()
@@ -82,7 +85,8 @@ class ServeStateServer:
             cores=cores,
             quota=quota,
             workers=None,
-            workers_by_cores=capacity.web_workers(cores),
+            workers_min=capacity.MIN_WORKERS,
+            workers_by_cores=capacity.most_workers(cores),
             threads_limit=capacity.THREADS,
             threads=None,
             stage=None,
@@ -185,8 +189,7 @@ class DatabaseProbe:
         if not self._database.exists():
             return True
         try:
-            uri = f"{self._database.as_uri()}?mode=ro"
-            with closing(sqlite3.connect(uri, uri=True)) as connection:
+            with closing(reading(self._database)) as connection:
                 connection.execute("SELECT count(*) FROM sqlite_schema").fetchone()
         except sqlite3.Error:
             return False
@@ -196,8 +199,8 @@ class DatabaseProbe:
 class ServeProbe:
     """Healthy while `serve` runs every child, or when `serve` does not run (CTR-10, CTR-15).
 
-    The state file names the children `serve` supervises: the web, the worker process, and with
-    access from outside MCP over the network (MCP-05).
+    The state file names the children `serve` supervises: the web workers, the worker process,
+    with access from outside MCP over the network (MCP-05), and the broker.
 
     Args:
         state_file: Where `serve` writes the process IDs of its children.
@@ -249,7 +252,7 @@ class WebProbe:
             return False
         if state is None:
             return True
-        if not state.port or "web" not in state.pids:
+        if not state.port or BROKER not in state.pids:  # the one listener on the port
             return False
         connection = http.client.HTTPConnection("127.0.0.1", state.port, timeout=self._timeout)
         try:

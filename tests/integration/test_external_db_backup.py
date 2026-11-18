@@ -14,7 +14,6 @@ import logging
 import os
 import re
 import secrets
-import sqlite3
 import tarfile
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -41,6 +40,7 @@ from app.platform.external_db.backup import (
 from app.platform.external_db.connection import ExternalDatabase
 from app.platform.external_db.migration import upgrade_on
 from conftest import Answer, Run, program_with
+from databases import live
 from next_version import NextVersion
 from web_client import CODE, WebFactory, account_model
 
@@ -592,7 +592,7 @@ def _run(paths: AppPaths, environ: dict[str, str], *argv: str) -> Run:
 
 
 def _core_migrations(paths: AppPaths) -> set[tuple[str, str]]:
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         return set(connection.execute("SELECT app, name FROM django_migrations").fetchall())
 
 

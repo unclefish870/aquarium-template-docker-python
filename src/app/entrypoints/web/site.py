@@ -6,7 +6,7 @@ framework reaches.
 
 import logging
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -40,7 +40,7 @@ from app.modules.transfer import (
 )
 from app.platform.audit import Way
 from app.platform.call_limit import CallLimit
-from app.platform.event_table import EventTable
+from app.platform.event_table import EventTable, StoredEvent
 from app.platform.i18n import Translator
 from app.platform.live_settings import LiveSettings
 from app.platform.log import as_fields
@@ -106,10 +106,10 @@ class WebParts:
         maintenance: Tells whether a restore runs now, in this or another process (BAK-04).
         clock: The clock loop of the schedules (DAT-16); the backup is one of them (BAK-06).
         events: The event table the status page reads (LOG-09).
-        upkeep: Checkpoints the databases (DAT-14); the worker process calls it at intervals,
-            `serve` once more at shutdown.
+        upkeep: Brings SQLite's statistics of the databases up to date (DAT-14); the worker
+            process calls it at intervals.
         call_limit: Counts the calls of expensive commands per account (UI-18).
-        metrics: Counts this process's requests and SQLite waits and writes them into the
+        metrics: Counts this process's requests and SQLite commits and writes them into the
             core database for `/metrics` (LOG-13); the web workers and the worker process
             start it.
         queue_figures: The length of the queue and the jobs' run times, for `/metrics`.
@@ -131,6 +131,8 @@ class WebParts:
         role: An account's role and, for an own role, the keys of the commands it grants (UI-04),
             from the process's cache per version of the accounts; `None` for an unknown account.
         own_roles: The names of the own roles, for the values of scope `role` (FMT-07).
+        store_events: Stores entries in the event table; `serve` stores those the broker spooled
+            (LOG-09, entrypoints/web/broker.py).
     """
 
     registry: SecretRegistry
@@ -154,6 +156,7 @@ class WebParts:
     tidy_exports: Callable[[], None] = lambda: None
     role: Callable[[str], tuple[str, tuple[str, ...]] | None] = lambda _name: None
     own_roles: Callable[[], tuple[str, ...]] = lambda: ()
+    store_events: Callable[[Sequence[StoredEvent]], None] = lambda _entries: None
     # aquarium:begin block external-access
     # The accesses from outside (UI-18); `None` in tests.
     accesses: AccessStore | None = None

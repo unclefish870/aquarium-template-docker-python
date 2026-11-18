@@ -10,7 +10,7 @@ from app.modules.schedules.domain.schedule import (
     ScheduleExistsError,
     ScheduleNotFoundError,
 )
-from app.platform.orm import json_value, translated
+from app.platform.orm import json_value, retrying, translated
 
 # Django is imported inside the methods, once it is set up in this process.
 # ruff: noqa: PLC0415
@@ -40,13 +40,12 @@ class DjangoScheduleStore:
 
     def add(self, schedule: Schedule) -> Schedule:
         """Stores a new schedule at version 1."""
-        from django.db import transaction
-
         now = _second(self._now())
-        with translated(), transaction.atomic():
-            if _rows().filter(name=schedule.name).exists():
-                raise ScheduleExistsError("schedule_exists", schedule=schedule.name)
-            _rows().create(**_values(schedule), version=1, created=now, updated=now)
+        for attempt in retrying():
+            with translated(), attempt:
+                if _rows().filter(name=schedule.name).exists():
+                    raise ScheduleExistsError("schedule_exists", schedule=schedule.name)
+                _rows().create(**_values(schedule), version=1, created=now, updated=now)
         stored = self.get(schedule.name)
         assert stored is not None  # noqa: S101 - stored in this call
         return stored
@@ -57,38 +56,39 @@ class DjangoScheduleStore:
         The stored next time stays unless the time or the switch changed: the clock may have
         moved it on since the caller read the schedule.
         """
-        from django.db import transaction
         from django.db.models import F
 
-        with translated(), transaction.atomic():
-            stored = _rows().filter(name=schedule.name).first()
-            if stored is None:
-                raise ScheduleNotFoundError("schedule_not_found", schedule=schedule.name)
-            if version is not None and stored.version != version:
-                raise ChangedMeanwhileError(
-                    "changed_meanwhile", version=version, current=stored.version
+        for attempt in retrying():
+            with translated(), attempt:
+                stored = _rows().filter(name=schedule.name).first()
+                if stored is None:
+                    raise ScheduleNotFoundError("schedule_not_found", schedule=schedule.name)
+                if version is not None and stored.version != version:
+                    raise ChangedMeanwhileError(
+                        "changed_meanwhile", version=version, current=stored.version
+                    )
+                values = _values(schedule)
+                if stored.cron == schedule.when and stored.enabled == schedule.enabled:
+                    values["due"] = stored.due
+                _rows().filter(name=schedule.name).update(
+                    **values, version=F("version") + 1, updated=_second(self._now())
                 )
-            values = _values(schedule)
-            if stored.cron == schedule.when and stored.enabled == schedule.enabled:
-                values["due"] = stored.due
-            _rows().filter(name=schedule.name).update(
-                **values, version=F("version") + 1, updated=_second(self._now())
-            )
         changed = self.get(schedule.name)
         assert changed is not None  # noqa: S101 - changed in this call
         return changed
 
     def remove(self, name: str, *, version: int | None) -> None:
         """Deletes the schedule, if it is still at `version`; the jobs of its runs stay."""
-        from django.db import transaction
-
-        with translated(), transaction.atomic():
-            current = _rows().filter(name=name).values_list("version", flat=True).first()
-            if current is None:
-                raise ScheduleNotFoundError("schedule_not_found", schedule=name)
-            if version is not None and current != version:
-                raise ChangedMeanwhileError("changed_meanwhile", version=version, current=current)
-            _rows().filter(name=name).delete()
+        for attempt in retrying():
+            with translated(), attempt:
+                current = _rows().filter(name=name).values_list("version", flat=True).first()
+                if current is None:
+                    raise ScheduleNotFoundError("schedule_not_found", schedule=name)
+                if version is not None and current != version:
+                    raise ChangedMeanwhileError(
+                        "changed_meanwhile", version=version, current=current
+                    )
+                _rows().filter(name=name).delete()
 
     def due(self, now: datetime) -> tuple[Schedule, ...]:
         """The enabled schedules whose time has come, earliest first."""

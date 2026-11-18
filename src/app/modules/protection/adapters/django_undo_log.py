@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.modules.protection.domain.change import Change
-from app.platform.orm import translated
+from app.platform.orm import retrying, translated
 
 # Django is imported inside the methods, once it is set up in this process.
 # ruff: noqa: PLC0415
@@ -27,27 +27,25 @@ class DjangoUndoLog:
 
     def record(self, job: int, path: Path, original: Path | None) -> None:
         """Records a change before it happens; its own transaction, committed at once."""
-        from django.db import transaction
-
         from app.modules.protection.adapters.models import UndoChange
 
-        with translated(), transaction.atomic():
-            UndoChange.objects.create(
-                job_id=job,
-                path=str(path),
-                original=None if original is None else str(original),
-                created=self._now().replace(microsecond=0),
-            )
+        for attempt in retrying():
+            with translated(), attempt:
+                UndoChange.objects.create(
+                    job_id=job,
+                    path=str(path),
+                    original=None if original is None else str(original),
+                    created=self._now().replace(microsecond=0),
+                )
 
     def record_result(self, job: int, path: Path, digest: str | None) -> None:
         """Records what the newest change of the file left."""
-        from django.db import transaction
-
         from app.modules.protection.adapters.models import UndoChange
 
-        with translated(), transaction.atomic():
-            newest = UndoChange.objects.filter(job_id=job, path=str(path)).order_by("-id")
-            UndoChange.objects.filter(id__in=newest.values("id")[:1]).update(result=digest)
+        for attempt in retrying():
+            with translated(), attempt:
+                newest = UndoChange.objects.filter(job_id=job, path=str(path)).order_by("-id")
+                UndoChange.objects.filter(id__in=newest.values("id")[:1]).update(result=digest)
 
     def changes(self, job: int) -> tuple[Change, ...]:
         """Returns the job's changes that are not undone yet."""
@@ -61,13 +59,14 @@ class DjangoUndoLog:
 
     def mark_undone(self, changes: tuple[Change, ...]) -> None:
         """Records that the changes were undone."""
-        from django.db import transaction
-
         from app.modules.protection.adapters.models import UndoChange
 
         now = self._now().replace(microsecond=0)
-        with translated(), transaction.atomic():
-            UndoChange.objects.filter(id__in=[change.id for change in changes]).update(undone=now)
+        for attempt in retrying():
+            with translated(), attempt:
+                UndoChange.objects.filter(id__in=[change.id for change in changes]).update(
+                    undone=now
+                )
 
 
 def _path(text: str | None) -> Path | None:

@@ -50,8 +50,8 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 
 | Entry | Content | Kept | Backup |
 | --- | --- | --- | --- |
-| `core.sqlite` | the core database, with its `-wal` and `-shm` | its tables as listed below | yes |
-| `program.sqlite` | the program database, with its `-wal` and `-shm`; there even while no module keeps data in it | its tables as listed below | yes |
+| `core.sqlite` | the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`) | its tables as listed below | yes |
+| `program.sqlite` | the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it | its tables as listed below | yes |
 | `program.tinydb` | the program's documents in TinyDB: the tool directory with the system profile, and the program's own | bounded by its content: only the start, a migration or an administrator's command writes it; the start replaces the tool directory | yes |
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
@@ -135,10 +135,12 @@ for pending migrations.
 | `event` | core | warnings, errors and job events of every process, each error with its error ID and its masked traceback, for the status page, `dir event` and `type error` (LOG-09) | `log.events_keep_days` (90) days | |
 | `audit` | core | who changed what, when, through which way and, for an access from outside (UI-18), which access, and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days | |
 | `api_call` | core | how often each user called an expensive API command in the current minute | the current minute | |
+| `request_answer` | core | the answer of each request that changed the core database, with its headers and cookies, by its random request ID, stored in the transaction of the change: a request the broker sends again with the same ID gets it and changes nothing twice | one hour | |
+| `program_answer` | program | the same for each request that changed the program database: the answer lies in the database of the change, whose commit it shares | one hour | |
 | `setting` | core | the values users stored for the settings of `config/settings/settings.xml`: scope, subject (a role or a user), key and value; only those that differ from what applies anyway | until changed back with `set --reset`; a user's values go with the user | |
 | `version` | core | one counter per kind of what the processes keep in memory, `settings`, `accounts` and `sessions`; every change raises its counter in the same transaction, and a process reads anew when it moved; a restore makes them jump | one row per kind | |
 | `activity` | core | the program's last day, one row per minute: memory in use and its limit, memory pressure, the stage of the emergency mode, jobs running and waiting, requests; the status page draws it (UI-13) | 24 hours; each minute removes the older rows | |
-| `metric` | core | the counters of `/metrics`: requests per URL pattern, method and status, the waits for SQLite's write lock and the Core Web Vitals the browsers reported, summed over every process (LOG-13) | one row per series; only its counts grow | |
+| `metric` | core | the counters of `/metrics`: requests per URL pattern, method and status, SQLite's write transactions with their lost tries and the Core Web Vitals the browsers reported, summed over every process (LOG-13) | one row per series; only its counts grow | |
 | `web_account` | core | a user: name, password hash (scrypt), its one role (a group of Django: `read`, `operate`, `admin` or an own role, whose commands are permissions of Django; `is_staff` follows `admin`), when it joined and last signed in (UI-04) | until `del user` | |
 | `web_signinthrottle` | core | failed sign-ins, password confirmations and codes per client address, and how long it waits (SEC-09) | one hour after its last failure | |
 | `web_twofactor` | core | a user's second factor: the encrypted secret, whether it is on, the last accepted step and the hashes of the unused recovery codes (SEC-09) | with its user | <!-- aquarium:block two-factor --> |

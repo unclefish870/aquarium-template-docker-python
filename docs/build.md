@@ -29,6 +29,7 @@ You never install anything for the program: no `pip install`, no system package,
 | Python (python-build-standalone), Node.js, gitleaks, syft | the vendor's release | version and address in `targets.toml` | the SHA-256 in `targets.toml`, compared with the vendor's own checksums when it was entered |
 | Biome | the npm registry, as the npm package `@biomejs/biome` | `package-lock.json` | as every npm package |
 | The Playwright browser (dev stage only) | the toolchain release | `targets.toml` | the SHA-256 in `targets.toml` |
+| sqlite-multiwriter, built in the stage `native` | its source archive (GitHub's archive of the tag), kept in the toolchain release because the vendor publishes no checksum for it | version and address in `targets.toml` | the SHA-256 in `targets.toml`; at every start, the version of the extension and of SQLite against `[sqlite_multiwriter]` |
 | oasdiff (dev stage only) | the vendor's release | version and address in `targets.toml` | as gitleaks and syft | <!-- aquarium:block external-access -->
 | Base image and uv | `debian:13-slim` and `ghcr.io/astral-sh/uv`, mirrored | the digest in `targets.toml` and the Dockerfile | the digest |
 
@@ -137,6 +138,12 @@ their vendors, checks every file against `targets.toml`, and resolves the Debian
 base image of the target architecture. uv installs `uv.lock` into two copies of the runtime, without and with the dev
 group, and `npm ci` installs `package-lock.json`. All later stages build without network.
 
+The `native` stage installs the group `native` (the C compiler) on top of the runtime packages and builds the SQLite
+extension sqlite-multiwriter from its source archive. Only the extension, its license and NOTICE and an SPDX SBOM go
+on to `/opt/aquarium/` in the image and the dev stage; the compiler goes nowhere else. The build stops when the
+extension needs any library but the C library, and when it and the SQLite of the bundled Python are not the pair
+`[sqlite_multiwriter]` names.
+
 The Dockerfile reads `toolchain/` as the named build context `toolchain`; only the dev stage takes something from it
 (the browser), and its `.dockerignore` keeps the source packages out. A missing or damaged file stops the build,
 naming every such file.
@@ -161,7 +168,8 @@ Written by `scripts/update_toolchain`, read by the Dockerfile, the scripts and t
 | `[uv]` | the uv image, its version and digest, the mirror |
 | `[toolchain]` | the repository that holds the toolchain releases; the architectures the project builds, the only ones whose files are loaded and for which `uv.lock` resolves |
 | `[tools]` | versions of the bundled programs; the browser follows the Playwright pin of `uv.lock` |
-| `[debian_packages]` | the snapshot time and the package groups: `runtime` for the final image, the others for the dev stage |
+| `[sqlite_multiwriter]` | the version of the SQLite extension, its license, and the SQLite version it was tested with; the start refuses any other pair |
+| `[debian_packages]` | the snapshot time and the package groups: `runtime` for the final image, `native` for the compiler of the stage `native`, the others for the dev stage |
 | `[vendored.htmx]` | the file committed under `static/vendor/` with its checksum (UI-03) |
 | `[npm_sources]` | source archives of npm packages under a weak copyleft license, for the sources release (REL-04) |
 | `[[file]]` | one entry per file: `name`, `kind`, `tool`, `arch`, `sha256`, `size`, `source`, `from`, `release` |

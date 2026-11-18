@@ -1,7 +1,9 @@
 """MCP over the network (MCP-05): the SDK's Streamable HTTP app behind the program's own door.
 
-`serve` runs it, only with the block `external-access`, in a second Granian process with
-`--interface asgi` on port 8081 (`app.processes:mcp`); Django stays WSGI on 8080. The door in
+`serve` runs it, only with the block `external-access`, in a Granian process of its own with
+`--interface asgi` on a Unix socket (`app.processes:mcp`); Django stays WSGI. A broker of its own
+listens on port 8081 and sends every request there, as the web's broker on 8080 sends to the web
+workers (entrypoints/web/broker.py): a tool call that changes data runs once (once.py). The door in
 front is the program's, not the SDK's, because it needs what only the program knows: the host
 names Django answers to (DNS rebinding, SEC-08), the client's address for the sign-in throttle,
 and the origin of each request for the metadata (RFC 9728). A bearer token passes the same check
@@ -34,6 +36,7 @@ from starlette.routing import Mount, Router
 from app.catalog.model import ErrorOutput, ErrorReport
 from app.catalog.schema import to_json
 from app.entrypoints.mcp.calls import Agent, Caller
+from app.entrypoints.mcp.once import once_guard
 from app.entrypoints.mcp.server import in_thread, serving
 from app.entrypoints.web.api_calls import exit_code_of
 from app.entrypoints.web.outside.door import BearerCheck, Turned, requester_of_access
@@ -81,7 +84,7 @@ def http_app(site: Site, check: BearerCheck | None = None) -> Asgi:
             run_job=_worker_takes_it,
         )
 
-    inner = serving(app, caller_of, None).streamable_http_app(
+    inner = serving(app, caller_of, None, once_guard(app)).streamable_http_app(
         streamable_http_path=PATH,
         stateless_http=True,
         json_response=True,

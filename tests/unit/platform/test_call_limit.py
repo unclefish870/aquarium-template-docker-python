@@ -1,11 +1,15 @@
 """The per-account limit of expensive API commands, in the core database (UI-18)."""
 
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
+import pytest
+
+from app.platform.cache_backend import SharedCache
+from app.platform.cache_store import CacheError
 from app.platform.call_limit import CallLimit
-from app.platform.shared_cache import SharedCache
 from app.platform.shipped import CommandRow, mirror_catalog
 from databases import core_database
 
@@ -57,13 +61,40 @@ def test_the_counts_live_in_the_shared_cache_and_are_saved(tmp_path: Path) -> No
     assert limit.take("anna", "status", 4) == 50  # the fifth call still counts
 
 
-def test_without_a_working_cache_the_database_counts(tmp_path: Path) -> None:
+def test_a_failing_cache_fails_the_call_and_the_database_never_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DAT-18: the program counts in the shared cache or not at all."""
+    clock = [START]
+    limit = _limit(tmp_path, clock)
+
+    def broken(*_args: object, **_kwargs: object) -> None:
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr("app.platform.cache_shards._Shard.add", broken)
+    with pytest.raises(CacheError):
+        limit.take("anna", "status", 2)
+    limit.save()
+    assert _stored() == []
+
+
+def test_a_count_the_cache_dropped_meanwhile_is_counted_again(tmp_path: Path) -> None:
+    """The entry went between `add` and `incr`, as when the cache made room: added once more."""
     clock = [START]
     limit = _limit(tmp_path, clock)
     from django.core.cache import caches  # noqa: PLC0415 - set up
 
     cache = cast("SharedCache", caches["default"])
-    cache.path.write_bytes(b"not a database" * 100)  # broken, and its thread opens it anew
-    cache._local.__dict__.clear()
-    assert [limit.take("anna", "status", 2) for _ in range(3)] == [0, 0, 50]
-    assert _stored()[0][3] == 3
+    incr = cache.incr
+    dropped: list[str] = []
+
+    def once_missing(key: str, delta: int = 1, version: int | None = None) -> int:
+        if not dropped:
+            dropped.append(key)
+            raise ValueError(f"Key '{key}' not found.")
+        return incr(key, delta, version)
+
+    cache.incr = once_missing  # type: ignore[method-assign]
+    assert limit.take("anna", "status", 2) == 0
+    assert dropped
+    assert cache.get(f"count:calls:{int(START.timestamp()) // 60}:status:anna") == 1

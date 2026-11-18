@@ -1,4 +1,8 @@
-"""The one way out (UI-20): `httpx2` only in `outgoing.py`, no other HTTP, never `verify=False`."""
+"""The one way out (UI-20): `httpx2` only in `outgoing.py`, no other HTTP, never `verify=False`.
+
+The broker uses `httpx2` too, but only towards the program's own web workers over their Unix
+sockets (entrypoints/web/broker.py): never a way out.
+"""
 
 import ast
 from pathlib import Path
@@ -6,6 +10,7 @@ from pathlib import Path
 from blocks import ROOT
 
 ONE_WAY = "src/app/platform/outgoing.py"
+BROKER = "src/app/entrypoints/web/broker.py"
 # Ways to the network, of the standard library and the usual packages; the program calls services
 # only through the one way.
 OTHER_WAYS = (
@@ -22,10 +27,14 @@ OTHER_WAYS = (
     "apprise",
 )
 # The other ways the program has, each to a place an administrator set: the probe of `health` asks
-# the program's own web server on the loopback; the one way resolves names itself; notifications
-# go through Apprise to the services of `notifications` (docs/security.md names each way).
+# the program's own web server on the loopback; the command line speaks to its own broker over a
+# Unix socket, the watcher to each Granian of its own program over its socket; the one way resolves
+# names itself; notifications go through Apprise to the services
+# of `notifications` (docs/security.md names each way).
 OWN_SERVER = {
     "src/app/modules/system/adapters/machine.py": {"http.client"},
+    "src/app/entrypoints/cli/calls.py": {"http.client", "socket"},
+    "src/app/entrypoints/watcher.py": {"http.client", "socket"},
     ONE_WAY: {"socket"},
     "src/app/platform/notify.py": {"apprise"},
 }
@@ -51,7 +60,7 @@ def test_only_the_one_way_imports_httpx2() -> None:
         for path in _program()
         if any(name.split(".")[0] == "httpx2" for name in _imports(path))
     ]
-    assert found == [ONE_WAY]
+    assert found == sorted([BROKER, ONE_WAY])
 
 
 def test_the_program_has_no_other_way_to_the_network() -> None:

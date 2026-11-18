@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.platform import locks
-from app.platform.orm import translated
+from app.platform.orm import retried, translated
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,19 +124,21 @@ def read_texts() -> dict[str, dict[str, str]]:
 
 
 def _load(lock: Path, name: str, digest: str, fill: Callable[[], None], now: datetime) -> bool:
-    from django.db import transaction  # noqa: PLC0415 - Django is set up
-
     from app.platform.models import Shipped  # noqa: PLC0415
 
     if _loaded_digest(name) == digest:
         return False
     lock.parent.mkdir(parents=True, exist_ok=True)
-    with locks.held(lock), translated(), transaction.atomic():
+
+    def load() -> bool:  # one transaction, run again after a conflict
         if _loaded_digest(name) == digest:
             return False  # another process loaded it meanwhile
         fill()
         Shipped.objects.update_or_create(name=name, defaults={"digest": digest, "loaded": now})
-    return True
+        return True
+
+    with locks.held(lock), translated():  # one process fills, the others find its digest
+        return retried(load)
 
 
 def _loaded_digest(name: str) -> str | None:

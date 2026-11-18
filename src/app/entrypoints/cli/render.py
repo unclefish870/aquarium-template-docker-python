@@ -281,11 +281,14 @@ def _volume_row(volume: VolumeStatus, t: Translator) -> _Row:
 def _web_row(server: ServerStatus, t: Translator) -> _Row:
     name = t.text("status.row.web")
     if not server.running:
-        detail = t.text("status.detail.web_stopped", by_cores=server.workers_by_cores)
+        detail = t.text(
+            "status.detail.web_stopped", least=server.workers_min, by_cores=server.workers_by_cores
+        )
         return _Row(name, t.text("status.state.offline"), detail, None)
     detail = t.text(
         "status.detail.web",
         workers=server.workers,
+        least=server.workers_min,
         by_cores=server.workers_by_cores,
         limit=server.threads_limit,
         threads="?" if server.threads is None else server.threads,
@@ -369,6 +372,9 @@ def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
     if server.stage is not None:
         key = "status.stage_normal" if server.stage == 0 else "status.stage"
         lines.append(t.text(key, stage=server.stage))
+    if server.regulator:
+        state = t.text(f"status.regulator_state.{server.regulator}")
+        lines.append(t.text("status.regulator", state=state))
     return lines
 
 

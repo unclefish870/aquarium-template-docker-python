@@ -17,7 +17,10 @@ Debian packages: the groups of [debian_packages], in their order, resolved by ap
 status of the base image as it was before the stage installed anything (--base-status), so that
 each group holds what the base image lacks; a later group gets only what the earlier ones do not
 bring. apt checks every package against the signed package index of the snapshot. The group
-`runtime` goes to debs/runtime/ for the final image, the others to debs/ for the dev stage.
+`runtime` goes to debs/runtime/ for the final image, the others to debs/ for the dev stage. The
+group `native`, the compiler of the stage `native`, is resolved on top of `runtime` alone (that
+stage builds on `system`) and goes to debs/native/; no other stage installs it, and later groups
+do not count on it.
 
 Any missing or mismatching file stops the build, with every problem named.
 
@@ -54,6 +57,9 @@ ATTEMPTS = 8
 CA_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
 # apt names a cached package with its epoch (`1%3a`); the pool file has none.
 EPOCH = re.compile(r"_\d+%3a")
+# The group of the final image, and the one of the stage that compiles from source (see the header).
+RUNTIME = "runtime"
+NATIVE = "native"
 
 
 def sha256(path: Path) -> str:
@@ -178,19 +184,31 @@ def fetch_debs(groups: dict[str, list[str]], status: Path, out: Path) -> int:
     """Resolve and load every group (see the header); return how many packages."""
     earlier: list[str] = []
     before: set[str] = set()
+    runtime: set[str] = set()
     count = 0
     with tempfile.TemporaryDirectory() as temp:
         for group, names in groups.items():
             archives = Path(temp) / group
+            if group == NATIVE:
+                files = apt_download([*groups.get(RUNTIME, []), *names], status, archives)
+                count += copy_debs(archives, files - runtime, out / "debs" / NATIVE)
+                continue
             files = apt_download(earlier + names, status, archives)
-            folder = out / "debs" / "runtime" if group == "runtime" else out / "debs"
-            folder.mkdir(parents=True, exist_ok=True)
-            for name in sorted(files - before):
-                shutil.copyfile(archives / name, folder / EPOCH.sub("_", name))
-                count += 1
+            folder = out / "debs" / RUNTIME if group == RUNTIME else out / "debs"
+            count += copy_debs(archives, files - before, folder)
             earlier += names
             before = files
+            if group == RUNTIME:
+                runtime = files
     return count
+
+
+def copy_debs(archives: Path, names: set[str], folder: Path) -> int:
+    """Copy the named packages from apt's archive folder; return how many."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in sorted(names):
+        shutil.copyfile(archives / name, folder / EPOCH.sub("_", name))
+    return len(names)
 
 
 def kinds(value: str) -> set[str]:

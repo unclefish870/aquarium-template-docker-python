@@ -1,7 +1,7 @@
 """Adapters: the maintenance flag on the config volume, and "no jobs" without the jobs block."""
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from app.platform import locks
@@ -13,12 +13,15 @@ class MaintenanceFlag:
 
     Args:
         locks: The writer of the lock folder, which a restore never touches.
+        handed_over: Tells whether a prepared restore waits for its switch
+            (platform/restore_handover.py); that is maintenance as well.
     """
 
-    def __init__(self, locks: ConfigFiles) -> None:
+    def __init__(self, locks: ConfigFiles, handed_over: Callable[[], bool] = lambda: False) -> None:
         self._files = locks
         self._locks = locks.root
         self._path = self._locks / "maintenance"
+        self._handed_over = handed_over
 
     @contextmanager
     def active(self) -> Iterator[bool]:
@@ -41,9 +44,11 @@ class MaintenanceFlag:
         """Tells whether a restore runs now.
 
         A flag that a killed process left behind does not count: a restore holds the data's lock,
-        and the lock ends with its process.
+        and the lock ends with its process. From the handover to the end of the switch, it runs
+        as well.
         """
-        return self._path.exists() and locks.is_held(self._locks / locks.DATA)
+        flagged = self._path.exists() and locks.is_held(self._locks / locks.DATA)
+        return flagged or self._handed_over()
 
 
 class NoRunningJobs:

@@ -1,0 +1,66 @@
+"""The handover of a prepared restore to whoever switches the databases (BAK-04, DAT-11)."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from app.platform import locks, restore_handover
+from app.platform.restore_handover import CALLER, SERVE, Handover
+
+
+def _handover(by: str = CALLER, pid: int | None = None) -> Handover:
+    return Handover(
+        by=by,
+        pid=os.getpid() if pid is None else pid,
+        job=7,
+        name="myprog-1.0.0-backup.tar.gz",
+        folder=".restore-1a2b3c4d",
+        loaded=None,
+        part=None,
+        files=5,
+        safety="myprog-1.0.0-backup-safety.tar.gz",
+        exit_code=0,
+        result='{"schema_version":1}',
+    )
+
+
+def test_a_handover_reads_back_as_it_was_written(tmp_path: Path) -> None:
+    written = _handover()
+    restore_handover.write(tmp_path, written)
+    assert restore_handover.read(tmp_path) == written
+    assert [p.name for p in tmp_path.iterdir()] == ["restore.json"]  # no half-written file left
+    restore_handover.remove(tmp_path)
+    assert restore_handover.read(tmp_path) is None
+
+
+def test_a_damaged_handover_is_none(tmp_path: Path) -> None:
+    restore_handover.path_of(tmp_path).write_text("{", encoding="utf-8")
+    assert restore_handover.read(tmp_path) is None
+    restore_handover.path_of(tmp_path).write_text('{"by": "caller"}', encoding="utf-8")
+    assert restore_handover.read(tmp_path) is None
+
+
+def test_a_handover_whose_caller_ended_is_left_over(tmp_path: Path) -> None:
+    """A recovery then removes its staging folders; the maintenance mode ends."""
+    ended = subprocess.Popen([sys.executable, "-c", "pass"])
+    ended.wait()
+    lock = tmp_path / "instance.lock"
+    restore_handover.write(tmp_path, _handover(pid=ended.pid))
+    assert restore_handover.pending(tmp_path, lock) is None
+    restore_handover.write(tmp_path, _handover())
+    assert restore_handover.pending(tmp_path, lock) == _handover()
+
+
+def test_a_handover_to_serve_waits_while_serve_runs(tmp_path: Path) -> None:
+    lock = tmp_path / "instance.lock"
+    restore_handover.write(tmp_path, _handover(SERVE, pid=0))
+    assert restore_handover.pending(tmp_path, lock) is None  # no `serve`: left over
+    with locks.held(lock, wait=False):
+        assert restore_handover.pending(tmp_path, lock) is not None
+
+
+def test_a_command_line_started_again_finds_the_job_it_queued(tmp_path: Path) -> None:
+    assert restore_handover.job_of_call(tmp_path, "A1B2C3") is None
+    restore_handover.remember_call(tmp_path, "A1B2C3", 12)
+    assert restore_handover.job_of_call(tmp_path, "A1B2C3") == 12

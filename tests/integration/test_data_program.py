@@ -2,7 +2,6 @@
 
 import io
 import shutil
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -15,13 +14,16 @@ from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.platform import multiwriter
 from conftest import ROOT, Run
+from databases import live
 from next_version import TAG, NextVersion
 
 type Cli = Callable[..., Run]
 # The tables of the program database: Django's record of the migrations, and the program apps'.
 PROGRAM_TABLES = {
     "django_migrations",
+    "program_answer",  # the answers of requests that changed it (DAT-11)
     "exclude_pattern",  # aquarium:block example
 }
 # The databases the first start migrates something in.
@@ -45,13 +47,13 @@ def program(tmp_path: Path) -> AppPaths:
 
 
 def _tables(database: Path) -> set[str]:
-    with closing(sqlite3.connect(database)) as connection:
+    with closing(live(database)) as connection:
         rows = connection.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")
         return {row[0] for row in rows} - {"sqlite_sequence"}
 
 
 def _migrations(database: Path) -> set[tuple[str, str]]:
-    with closing(sqlite3.connect(database)) as connection:
+    with closing(live(database)) as connection:
         return set(connection.execute("SELECT app, name FROM django_migrations"))
 
 
@@ -67,7 +69,7 @@ def test_the_start_migrates_the_core_database(
     assert _run(program, "status").code == ExitCode.SUCCESS
     later.install()
     assert _run(program, "status").code == ExitCode.SUCCESS
-    with closing(sqlite3.connect(program.core_db)) as connection:
+    with closing(live(program.core_db)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "tag" in tables
     applied = [r for r in events.records if r.msg is Event.MIGRATION_APPLIED]
@@ -128,9 +130,31 @@ def test_help_version_and_health_leave_the_database_alone(
     assert not paths.program_db.exists()
 
 
+def test_an_extension_that_is_not_the_tested_one_stops_every_start(tmp_path: Path) -> None:
+    """DAT-11: no command runs and no database opens with a pair other than targets.toml names."""
+    program = tmp_path / "app"
+    shutil.copytree(ROOT / "config", program / "config")
+    shutil.copy(ROOT / "pyproject.toml", program)
+    targets = program / "config" / "build" / "targets.toml"
+    version, _ = multiwriter.tested_pair(targets)
+    text = targets.read_text(encoding="utf-8")
+    old = f'version = "{version}"\nsqlite = '
+    assert old in text
+    targets.write_text(text.replace(old, 'version = "0.0.1"\nsqlite = '), encoding="utf-8")
+    for name in ("config", "data", "secrets"):
+        (tmp_path / name).mkdir()
+    paths = AppPaths(program, tmp_path / "config", tmp_path / "data", tmp_path / "secrets")
+    for argv in (["status"], ["--version"]):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        code = main(argv, Bootstrap(paths, {}), Terminal(io.StringIO(), stdout, stderr))
+        assert code == ExitCode.CONFIGURATION
+        assert "tested with 0.0.1" in stderr.getvalue()
+    assert not paths.core_db.exists()
+
+
 def test_a_database_from_a_newer_version_stops_the_start(cli: Cli, paths: AppPaths) -> None:
     assert cli("status").code == ExitCode.SUCCESS
-    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
+    with closing(live(paths.core_db)) as connection, connection:
         connection.execute(
             "INSERT INTO django_migrations (app, name, applied) VALUES (?, ?, '')", TAG
         )
@@ -141,7 +165,7 @@ def test_a_database_from_a_newer_version_stops_the_start(cli: Cli, paths: AppPat
 
 def test_a_newer_program_database_stops_the_start(cli: Cli, paths: AppPaths) -> None:
     assert cli("status").code == ExitCode.SUCCESS
-    with closing(sqlite3.connect(paths.program_db)) as connection, connection:
+    with closing(live(paths.program_db)) as connection, connection:
         connection.execute(
             "INSERT INTO django_migrations (app, name, applied) VALUES (?, ?, '')", TAG
         )

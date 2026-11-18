@@ -25,6 +25,7 @@ from app.entrypoints.web.site import Site
 from app.entrypoints.web.wsgi import wsgi_application
 from app.kernel.exit_codes import ExitCode
 from app.platform import django_setup
+from app.platform.orm import retried
 
 logger = logging.getLogger(__name__)
 
@@ -98,9 +99,8 @@ def clear_expired_sessions() -> int:
 
     `serve` runs it at its start, the worker process with its clean-up (DAT-17).
     """
-    removed, _ = (
-        SessionStore.get_model_class().objects.filter(expire_date__lt=timezone.now()).delete()
-    )
+    expired = SessionStore.get_model_class().objects.filter(expire_date__lt=timezone.now())
+    removed, _ = retried(expired.delete)
     return removed
 
 

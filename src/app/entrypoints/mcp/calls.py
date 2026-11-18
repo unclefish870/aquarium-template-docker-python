@@ -28,7 +28,14 @@ from app.entrypoints.mcp.tools import (
     YES,
     is_tool,
 )
-from app.entrypoints.web.api_calls import CONFIRM, DRY_RUN, RequestError, exit_code_of, parse_call
+from app.entrypoints.web.api_calls import (
+    CONFIRM,
+    DRY_RUN,
+    RequestError,
+    exit_code_of,
+    parse_call,
+    status_of,
+)
 from app.kernel.errors import AppError, NotFoundError, new_error_id
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode, ExitStatus
@@ -38,6 +45,7 @@ from app.modules.jobs import CONTINUING, JobDetails
 from app.modules.system import PreferencesExport, SettingsExport
 from app.modules.transfer import ExportReport
 from app.platform.audit import Way
+from app.platform.database import DatabaseBusyError
 from app.platform.i18n import Translator
 from app.platform.log import as_fields
 
@@ -75,6 +83,10 @@ class Answer:
         error: The call failed; the texts hold the message (`is_error` in MCP).
         exit_code: The exit code, for the log (MCP-04).
         attachment: An exported file.
+        failed: The call failed on the program's side, as an API call answers 500 or more: over
+            the network nothing of it stays and the answer is not kept for a call sent again
+            (entrypoints/mcp/once.py).
+        again: The call lost against other writers: over the network the broker sends it again.
     """
 
     structured: dict[str, JsonValue] | None
@@ -82,6 +94,8 @@ class Answer:
     error: bool = False
     exit_code: ExitCode = ExitCode.SUCCESS
     attachment: Attachment | None = None
+    failed: bool = False
+    again: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,21 +346,30 @@ class Caller:
         t = self.translator
         fields = {"error": error.message_key, **as_fields(error.params)}
         text = t.text(f"error.{error.message_key}", **error.params)
+        failed = status_of(error) >= HTTPStatus.INTERNAL_SERVER_ERROR
+        again = isinstance(error, DatabaseBusyError)
         if error.caused_by_input:
             logger.info(Event.COMMAND_REJECTED, extra=fields)
-            return self._error(text, error.exit_code, None, None)
+            return self._error(text, error.exit_code, None, None, failed=failed, again=again)
         error_id = new_error_id()
         logger.error(Event.COMMAND_FAILED, exc_info=error, extra={**fields, "error_id": error_id})
-        return self._error(text, error.exit_code, error_id, None)
+        return self._error(text, error.exit_code, error_id, None, failed=failed, again=again)
 
     def _unexpected(self) -> Answer:
         error_id = new_error_id()
         logger.critical(Event.UNEXPECTED_ERROR, exc_info=True, extra={"error_id": error_id})
         text = self.translator.text("error.unexpected", log_hint="").strip()
-        return self._error(text, ExitCode.UNEXPECTED, error_id, None)
+        return self._error(text, ExitCode.UNEXPECTED, error_id, None, failed=True)
 
-    def _error(
-        self, text: str, code: ExitCode, error_id: str | None, argument: str | None
+    def _error(  # noqa: PLR0913 - the report's fields and how the call failed
+        self,
+        text: str,
+        code: ExitCode,
+        error_id: str | None,
+        argument: str | None,
+        *,
+        failed: bool = False,
+        again: bool = False,
     ) -> Answer:
         """The answer of an error: the message, and the report as `--json` gives it (CLI-06)."""
         report = to_json(ErrorOutput(ErrorReport(text, int(code), error_id, argument)), 1)
@@ -354,7 +377,7 @@ class Caller:
         if error_id is not None:
             texts.append(self.translator.text("mcp.error_details", error_id=error_id))
         texts.append(_json_text(report))
-        return Answer(None, tuple(texts), error=True, exit_code=code)
+        return Answer(None, tuple(texts), error=True, exit_code=code, failed=failed, again=again)
 
 
 def _as_yes(refused: RequestError) -> RequestError:

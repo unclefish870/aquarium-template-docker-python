@@ -25,10 +25,12 @@ from collections.abc import Callable, Sequence
 from contextlib import closing
 from pathlib import Path
 
+from app.kernel import background
 from app.kernel.errors import AppError, UpdateFailedError
 from app.kernel.events import Event
-from app.platform import locks
+from app.platform import locks, multiwriter
 from app.platform.config_files import ConfigFiles
+from app.platform.database import reading
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,8 @@ _FROM = "from-version"
 _EXISTED = "databases"
 # The lines of `update.failed`: the version before, this version, the backup.
 _FAILED_LINES = 3
+# How long putting the copies back waits for processes that still close a database.
+_CLOSE_SECONDS = 30.0
 
 
 class ProgramUpdate:
@@ -54,6 +58,9 @@ class ProgramUpdate:
         too_new: Whether the data is newer than this version knows; then nothing is backed up,
             and the migration refuses the data.
         files: The writer of the config volume, which holds all of these files.
+        close: Closes this process's connections to the databases before the copies go back:
+            multiwriter keeps a database's commits in its log beside the file while any process
+            has it open, and that log would come over the copy again (DAT-11).
     """
 
     def __init__(  # noqa: PLR0913 - the files and the two checks of one update
@@ -67,8 +74,10 @@ class ProgramUpdate:
         lock: Path,
         too_new: Callable[[], bool],
         files: ConfigFiles,
+        close: Callable[[], None] = lambda: None,
     ) -> None:
         self._files = files
+        self._close = close
         self._version_file = version_file
         self._folder = folder
         self._partial = folder.with_name(f"{folder.name}.partial")
@@ -173,23 +182,35 @@ class ProgramUpdate:
         files.make_folder(partial)
         existed = [database for database in self._databases if database.exists()]
         for database in existed:
-            _copy(database, self._partial / database.name)
+            _copy(database, self._partial / database.name, live=True)
         files.write(partial / _FROM, (previous or "").encode())
         names = "".join(f"{database.name}\n" for database in existed)
         files.write(partial / _EXISTED, names.encode())
         files.move(partial, self._files.relative(self._folder))
 
     def _put_back(self, reason: str) -> None:
+        """Puts the copies back while no process has a database open (DAT-11).
+
+        What multiwriter kept beside each database belongs to the failed migration and goes
+        first; then the copy is written over the file.
+        """
         listed = _read(self._folder / _EXISTED)
         # Without its list the folder cannot tell what the update created: then nothing goes.
         existed = None if listed is None else set(listed.splitlines())
-        for database in self._databases:
-            copy = self._folder / database.name
-            if copy.exists():
-                _copy(copy, database)
-            elif existed is not None and database.name not in existed:  # created by the update
-                for part in (database, *_companions(database)):
+        self._close()
+        background.nudge()  # this process's writers close theirs: a restore runs meanwhile
+        with multiwriter.exclusive(self._databases, wait=_CLOSE_SECONDS, again=self._close):
+            for database in self._databases:
+                copy = self._folder / database.name
+                created = existed is not None and database.name not in existed
+                if not copy.exists() and not created:
+                    continue
+                for part in _companions(database):
                     self._files.remove(self._files.relative(part))
+                if copy.exists():
+                    _copy(copy, database, live=False)
+                else:  # created by the update
+                    self._files.remove(self._files.relative(database))
         self._files.remove_tree(self._files.relative(self._folder))
         logger.error(Event.UPDATE_ROLLED_BACK, extra={"version": self._current, "reason": reason})
 
@@ -206,11 +227,21 @@ def _read(path: Path) -> str | None:
         return None
 
 
-def _copy(source: Path, target: Path) -> None:
-    """Copies a database through SQLite's backup API, consistent also with a WAL."""
-    with closing(sqlite3.connect(source)) as reader, closing(sqlite3.connect(target)) as writer:
+def _copy(source: Path, target: Path, *, live: bool) -> None:
+    """Copies a database through SQLite's backup API in one step.
+
+    Args:
+        source: The database to copy.
+        target: Where the copy goes.
+        live: The source is one of the program's databases, read through multiwriter (DAT-11):
+            its newest commits may still be in multiwriter's log; a copy is plain SQLite.
+    """
+    opened = reading(source) if live else sqlite3.connect(source)
+    with closing(opened) as reader, closing(sqlite3.connect(target)) as writer:
         reader.backup(writer)
 
 
 def _companions(database: Path) -> tuple[Path, ...]:
-    return tuple(database.with_name(database.name + suffix) for suffix in ("-wal", "-shm"))
+    """The files SQLite and multiwriter keep next to a database (`-wal`, `-shm`, `-mw*`)."""
+    named = (database.with_name(database.name + suffix) for suffix in ("-wal", "-shm"))
+    return (*named, *database.parent.glob(database.name + "-mw*"))

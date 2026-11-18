@@ -97,6 +97,8 @@ def test_each_reason_keeps_a_job_waiting() -> None:
     assert admit(Load(Demand(), exclusive=True), running, Supply(4)) == "exclusive"
     assert admit(one, [Load(Demand(), exclusive=True)], Supply(4)) == "exclusive"
     assert admit(one, [one] * MAX_JOBS, Supply(64)) == "limit"
+    assert admit(one, running, Supply(4, web_first=True)) == "web_first"
+    assert admit(one, [], Supply(4, web_first=True)) is None  # nothing runs: it starts anyway
     assert admit(Load(Demand(cores=3.5)), running, Supply(4)) == "cores"
     assert admit(one, running, Supply(4, memory_used=65, memory_limit=100)) == "memory"
     assert admit(one, running, Supply(4, cpu_pressure=30.0)) == "cpu_pressure"

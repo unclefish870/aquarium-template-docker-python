@@ -2,12 +2,18 @@
 
 `serve` is PID 1. It holds the instance lock and runs a short-lived child first, which brings
 the core database up to date and makes the one-time setup code, so that PID 1 itself never
-loads Django. Then it measures the usable cores and supervises its child processes: Granian with
-Django (the web, `--interface wsgi`), the worker process (the clock loop and the job runner), and
-with the block `external-access` a second Granian with MCP over the network (`--interface asgi`,
-MCP-05). Each Granian names its interface; Granian's own default would be neither. The web
-workers build their `Site` through the factory in app/processes.py; the framework, Django, comes
-as an `Interface`.
+loads Django. Then it measures the usable cores and supervises its child processes: one Granian
+with Django per web worker, each with one worker on a Unix socket of its own (`--interface wsgi`),
+the worker process (the clock loop and the job runner), with the block `external-access` a Granian
+with MCP over the network on a Unix socket of its own (`--interface asgi`, MCP-05), and one broker
+per way in, a Granian on its port that sends every request to its workers and sends it again until
+an answer comes (entrypoints/web/broker.py, DAT-11): the web's on the published port, MCP's on the
+port of MCP; and the command line's broker on a Unix socket, which the command lines, the jobs and
+the schedules announce their calls to (entrypoints/cli/broker.py). Each Granian names its
+interface; Granian's own default would be neither. The web workers build their `Site` through
+the factory in app/processes.py; the framework, Django, comes as an `Interface`. It starts with
+two web workers; the capacity regulator in the watcher adds more by the load, up to one per usable
+core, and drains them again (platform/regulator.py, entrypoints/web/supervisor.py).
 
 The children find the program's paths in `AQUARIUM_PATHS`; the program itself never reads it, so
 that a variable set by hand cannot move the data (app/processes.py).
@@ -19,50 +25,90 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 from wsgiref.types import WSGIApplication
 
 from app.entrypoints.application import Application, Terminal, call_command
+from app.entrypoints.cli.calls import CALLS_VARIABLE
+from app.entrypoints.cli.calls import broker_command as broker_cli_command
 from app.entrypoints.web import granian_log
+from app.entrypoints.web.broker_state import (
+    BROKER_VARIABLE,
+    WEB,
+    cli_socket,
+    places_of,
+    socket_path,
+)
 from app.entrypoints.web.protection import new_setup_code, secret_key
 from app.entrypoints.web.site import Site, WebParts
-from app.entrypoints.web.supervisor import Child, Supervisor
+from app.entrypoints.web.supervisor import Child, RestoreStep, Supervisor
 from app.entrypoints.web.update_failed import serve_update_failed
 from app.kernel.errors import AppError, BlockedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
-from app.kernel.paths import AppPaths
+from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.modules.backup import BackupList
-from app.platform import capacity, locks
+from app.platform import cache_store, capacity, locks, multiwriter, restore_handover, watched
 from app.platform.audit import Way
-from app.platform.capacity import EmergencyMode, Memory
-from app.platform.serve_state import ServeState, state_path
+from app.platform.serve_state import (
+    BROKER,
+    CLI_BROKER,
+    MCP_BROKER,  # aquarium:block external-access
+    WATCHER,
+    WEB_PREFIX,
+    ServeState,
+    state_path,
+)
+from app.platform.watcher_state import read_watcher_state
+from app.platform.watcher_state import state_file as state_file_of
 
 logger = logging.getLogger(__name__)
 
 PORT = 8080  # the container's port (CTR-10); the deployment maps it
 # aquarium:begin block external-access
-# The port of MCP over the network (MCP-05): a second Granian process with ASGI; the deployment
-# maps it, best through a reverse proxy with HTTPS that sends `/mcp` here.
+# The port of MCP over the network (MCP-05): its broker listens there and sends to MCP's Granian
+# on its socket; the deployment maps it, best through a reverse proxy with HTTPS that sends `/mcp`
+# here.
 MCP_PORT = 8081
+# The most requests MCP's broker holds at once.
+MCP_BROKER_REQUESTS = 64
+# The socket of MCP's Granian, below the sockets of the web workers.
+MCP_SOCKET = "mcp"
 # aquarium:end block external-access
 # How long the children may take to end; compose.yaml gives a stopping container 60 seconds.
 STOP_SECONDS = 50.0
-# Granian's web workers get less, so that Granian ends them itself before `serve` would have to kill
-# Granian and leave its workers behind.
+# The brokers' Granian workers get less, so that Granian ends them itself before `serve` would
+# have to kill Granian and leave its workers behind; they hold the callers' connections.
 WORKER_STOP_SECONDS = 40
+# A web worker and MCP's get two seconds once Granian asked them to end: whatever they still run,
+# their broker sends again with the same request ID, and the watcher sees the hard end (DAT-11).
+WORKER_KILL_SECONDS = 2
 # Granian restarts a web worker whose memory stays above this; the load test backs it.
 WORKER_MAX_RSS_MB = 1024
+# The most requests the web's broker holds at once; more wait in the kernel's queue of the port.
+BROKER_REQUESTS = 256
 # Whether the kernel hands the connections waiting at a restarting web worker to the others.
 MIGRATE_REQ = Path("/proc/sys/net/ipv4/tcp_migrate_req")
 SETUP_CODE = "setup_code"
-# Where the children find the program's paths.
-PATHS_VARIABLE = "AQUARIUM_PATHS"
+# How long the watcher may take to start, and how often `serve` looks meanwhile.
+WATCHER_START_SECONDS = 30.0
+WATCHER_LOOK_SECONDS = 0.05
+# How often the preparing child runs when the watcher ended it after a freeze.
+PREPARE_TRIES = 3
+# The files of the run folders a new start keeps: the spools of events.
+SPOOL_SUFFIX = "events.jsonl"
+# The folders below the run folder belong to the program alone, as the shared cache (DAT-18).
+RUN_FOLDER_MODE = 0o770
 
 type RunChild = Callable[[Sequence[str], Mapping[str, str]], int]
 """Runs a child process to its end and returns its exit code."""
+type StartChild = Callable[[Sequence[str], Mapping[str, str]], subprocess.Popen[bytes]]
+"""Starts a child process and returns it."""
 
 
 class Interface(Protocol):
@@ -80,11 +126,13 @@ class WebServer:
         parts: What the web interface needs besides the wired program.
         interface: Django's interface.
         supervise: Runs the supervisor; tests replace it.
-        memory: Measures the memory for the emergency mode.
         cores: Measures the usable cores and the cgroup quota.
         port: The port of the web; tests choose a free one.
         mcp_port: The port of MCP; tests choose a free one.  # aquarium:block external-access
         run_child: Runs the preparing child; tests run it in their own process.
+        start_child: Starts the watcher; tests pass their own.
+        forbid: Forbids this process every database from the start on; tests, which run the
+            preparing child in their own process, pass their own.
         handover: Tells whether the kernel hands over waiting connections (`tcp_migrate_req`).
     """
 
@@ -94,11 +142,12 @@ class WebServer:
         interface: Interface,
         *,
         supervise: Callable[[Supervisor], bool] = Supervisor.run,
-        memory: Callable[[], Memory | None] = capacity.read_memory,
         cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
         port: int = PORT,
         mcp_port: int = MCP_PORT,  # aquarium:block external-access
         run_child: RunChild | None = None,
+        start_child: StartChild | None = None,
+        forbid: Callable[[str], None] = multiwriter.forbid,
         handover: Callable[[], bool] = lambda: connections_handed_over(MIGRATE_REQ),
     ) -> None:
         self.parts = parts
@@ -106,9 +155,10 @@ class WebServer:
         self.port = port
         self.mcp_port = mcp_port  # aquarium:block external-access
         self._supervise = supervise
-        self._memory = memory
         self._cores = cores
         self._run_child = run_child or run_to_end
+        self._start_child = start_child or _popen
+        self._forbid = forbid
         self._handover = handover
 
     def __call__(
@@ -132,9 +182,41 @@ class WebServer:
                 state_file.unlink(missing_ok=True)  # not /config: the state file in /tmp
 
     def _serve(self, app: Application, state_file: Path) -> ExitCode:
-        environ = children_environ(app.paths)
-        # The migrations and the setup code, once, before any worker (CTR-15).
-        prepared = self._run_child(prepare_command(), environ)
+        paths = app.paths
+        # From here on `serve` opens no database: the watcher cannot end PID 1, so PID 1 must never
+        # hold one open when the watcher ends every process that does (CTR-15). Its own events go
+        # to a spool, which the worker process adds to the event table (LOG-09).
+        self._forbid("serve (PID 1) opens no database once it started")
+        prepare_run_folders(paths)  # the spool's folder first
+        self.parts.record_events()
+        cache_store.empty(paths.shared_cache)  # every start begins with an empty one
+        environ = children_environ(paths)
+        environ[BROKER_VARIABLE] = json.dumps(
+            {"threads": capacity.THREADS, "log": asdict(app.settings.log)}
+        )
+        # The command line's broker: the worker process announces its jobs and schedules there,
+        # as does a command line in the container (entrypoints/cli/broker.py).
+        calls = cli_socket(paths)
+        environ[CALLS_VARIABLE] = str(calls)
+        # The watcher first, before the migrations, so that it watches them (CTR-15).
+        watching = state_file_of(paths.watcher)
+        watcher = Child(WATCHER, watcher_command)
+        watcher.process = self._start_watcher(watcher, environ, watching)
+        try:
+            return self._serve_with(app, state_file, environ, watcher, watching)
+        finally:
+            _stop_child(watcher)
+
+    def _serve_with(
+        self,
+        app: Application,
+        state_file: Path,
+        environ: dict[str, str],
+        watcher: Child,
+        watching: Path,
+    ) -> ExitCode:
+        paths = app.paths
+        prepared = self._prepared(environ, watching)
         update = app.update
         if prepared != ExitCode.SUCCESS:
             if update is not None and update.running:  # the migrations of an update failed
@@ -145,32 +227,42 @@ class WebServer:
             return _exit_code(prepared)  # the child reported why
         if update is not None:
             update.finish()
-        self.parts.record_events()  # the database is migrated now (LOG-09)
         cores, quota = self._cores()
-        workers = capacity.web_workers(cores)
+        most = capacity.most_workers(cores)
         port = self.port
-        children = [
-            Child("web", lambda n: granian_command(n, port)),
-            Child("worker", lambda _n: worker_command()),
-        ]
+        calls = cli_socket(paths)
+        children = [watcher, Child(CLI_BROKER, partial(broker_cli_command, calls), socket=calls)]
+        web = partial(web_child, paths)
+        children += [web(n) for n in range(1, capacity.MIN_WORKERS + 1)]
+        children.append(Child("worker", worker_command, database=True))
         # aquarium:begin block external-access
-        mcp_port = self.mcp_port
-        children.append(Child("mcp", lambda _n: mcp_command(mcp_port)))
+        mcp_socket = socket_path(paths.sockets, MCP_SOCKET)
+        children.append(
+            Child(MCP_SOCKET, partial(mcp_command, mcp_socket), socket=mcp_socket, database=True)
+        )
+        children.append(
+            Child(
+                MCP_BROKER,
+                partial(broker_command, self.mcp_port, "broker_mcp", MCP_BROKER_REQUESTS),
+            )
+        )
         # aquarium:end block external-access
+        children.append(Child(BROKER, partial(broker_command, port)))
         supervisor = Supervisor(
             children,
-            workers=workers,
-            emergency=EmergencyMode(workers),
             environ=environ,
             state_file=state_file,
+            watcher_state=watching,
             facts=ServeState(
                 port=port,
                 cores=cores,
                 quota=quota,
-                workers_by_cores=workers,
+                workers_by_cores=most,
                 threads_limit=capacity.THREADS,
             ),
-            memory=self._memory,
+            web=web,
+            broker_counts=places_of(paths, WEB).counts,
+            restore=restore_step(paths),
             stop_seconds=STOP_SECONDS,
         )
         logger.info(
@@ -180,15 +272,47 @@ class WebServer:
                 "mcp_port": self.mcp_port,  # aquarium:block external-access
                 "cores": cores,
                 "quota": quota or "none",
-                "workers": workers,
+                "workers": capacity.MIN_WORKERS,
+                "most_workers": most,
                 "threads": capacity.THREADS,
                 "tcp_migrate_req": "on" if self._handover() else "off",
             },
         )
         healthy = self._supervise(supervisor)
-        self.parts.upkeep()  # the last checkpoint, once both children have stopped (DAT-14)
         logger.info(Event.WEB_STOPPED)
         return ExitCode.SUCCESS if healthy else ExitCode.UNEXPECTED
+
+    def _start_watcher(
+        self, watcher: Child, environ: Mapping[str, str], watching: Path
+    ) -> subprocess.Popen[bytes]:
+        """Starts the watcher and waits until it watches.
+
+        Raises:
+            WatcherError: It ended, or wrote no state within `WATCHER_START_SECONDS`.
+        """
+        process = self._start_child(list(watcher.command()), environ)
+        deadline = time.monotonic() + WATCHER_START_SECONDS
+        while True:
+            state = read_watcher_state(watching)
+            if state is not None and state.pid == process.pid:
+                return process
+            if process.poll() is not None or time.monotonic() >= deadline:
+                _stop_process(process)
+                raise WatcherError(f"the watcher did not start ({watching})")
+            time.sleep(WATCHER_LOOK_SECONDS)
+
+    def _prepared(self, environ: Mapping[str, str], watching: Path) -> int:
+        """Runs the preparing child; again when the watcher ended it after a freeze."""
+        for _ in range(PREPARE_TRIES):
+            before = read_watcher_state(watching)
+            code = self._run_child(prepare_command(), environ)
+            after = read_watcher_state(watching)
+            froze = (
+                before is not None and after is not None and after.generation > before.generation
+            )
+            if code == ExitCode.SUCCESS or not froze:
+                return code
+        return code
 
     def prepare(self, app: Application) -> None:
         """The preparing child's work: the database up to date, the secret key, the code.
@@ -196,9 +320,10 @@ class WebServer:
         Raises:
             AppError: The database comes from a newer version, or a migration fails.
         """
-        from app.platform import shared_cache  # noqa: PLC0415 - Django, which `serve` never loads
+        from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
-        shared_cache.remove(app.paths.shared_cache)  # every start begins with an empty one
+        # `serve` emptied the shared cache before it started this child.
+        cache_shards.probe(app.paths.shared_cache)
         self.interface.application(self.site(app))
         self.parts.call_limit.load()  # the counts of this minute survive a restart (UI-18)
         self._write_setup_code(app)
@@ -253,8 +378,8 @@ def forget_setup_code(app: Application) -> None:
 
 
 def children_environ(paths: AppPaths) -> dict[str, str]:
-    """The environment of the children: this one, with the program's paths."""
-    return {**os.environ, PATHS_VARIABLE: paths_variable(paths)}
+    """The environment of the children: this one, with the program's paths, and watched."""
+    return {**os.environ, PATHS_VARIABLE: paths_variable(paths), watched.WATCHED_VARIABLE: "1"}
 
 
 def run_to_end(command: Sequence[str], environ: Mapping[str, str]) -> int:
@@ -278,23 +403,42 @@ def run_to_end(command: Sequence[str], environ: Mapping[str, str]) -> int:
         raise
 
 
+class WatcherError(AppError):
+    """The watcher did not start; `serve` cannot run without it (CTR-15)."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__("watcher_not_started", detail=detail)
+
+
+def _popen(command: Sequence[str], environ: Mapping[str, str]) -> subprocess.Popen[bytes]:
+    # A fixed command line from the program itself; no shell.
+    return subprocess.Popen(list(command), env=dict(environ))  # noqa: S603
+
+
+def _stop_process(process: subprocess.Popen[bytes]) -> None:
+    """SIGTERM, and SIGKILL after `STOP_SECONDS`."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(STOP_SECONDS)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def _stop_child(child: Child) -> None:
+    """Ends a child the supervisor did not end, as when the start failed before it ran."""
+    process, child.process = child.process, None
+    if process is not None:
+        _stop_process(process)
+
+
 def _exit_code(code: int) -> ExitCode:
     try:
         return ExitCode(code)
     except ValueError:  # ended by a signal, for example the kernel's out-of-memory kill
         return ExitCode.UNEXPECTED
-
-
-def paths_variable(paths: AppPaths) -> str:
-    """The program's paths for the children, as JSON."""
-    return json.dumps(
-        {
-            "program": str(paths.program),
-            "config": str(paths.config),
-            "secrets": str(paths.secrets),
-            "data": str(paths.data),
-        }
-    )
 
 
 def connections_handed_over(setting: Path) -> bool:
@@ -305,23 +449,62 @@ def connections_handed_over(setting: Path) -> bool:
         return False
 
 
-def granian_command(workers: int, port: int = PORT) -> list[str]:
-    """Granian with Django: the measured workers, dynamic threads, no version in any header."""
+def prepare_run_folders(paths: AppPaths) -> None:
+    """The folders `serve` shares with its children in memory, the program's and emptied.
+
+    What a killed `serve` left there, a socket, the mark of a request, a state file, belongs to
+    processes that no longer run. The spools of events stay: they hold events not stored yet,
+    `serve`'s own from its start among them. The registrations stay too: the watcher takes those of
+    ended processes for hard ends (entrypoints/watcher.py).
+    """
+    for folder in (paths.sockets, paths.in_flight, paths.broker, paths.watcher, paths.registered):
+        folder.mkdir(parents=True, exist_ok=True)
+        folder.chmod(RUN_FOLDER_MODE)
+        if folder == paths.registered:
+            continue
+        for entry in folder.iterdir():
+            if not entry.name.endswith(SPOOL_SUFFIX):
+                entry.unlink(missing_ok=True)
+
+
+def socket_of(paths: AppPaths, number: int) -> Path:
+    """The Unix socket of the web worker `web-<number>`."""
+    return socket_path(paths.sockets, f"{WEB_PREFIX}{number}")
+
+
+def web_child(paths: AppPaths, number: int) -> Child:
+    """The web worker `web-<number>`: its own Granian on its own socket."""
+    socket = socket_of(paths, number)
+    return Child(
+        f"{WEB_PREFIX}{number}",
+        partial(granian_command, socket),
+        web=number,
+        socket=socket,
+        database=True,
+    )
+
+
+def granian_command(socket: Path) -> list[str]:
+    """Granian with Django: one worker on its socket, dynamic threads, no version in any header.
+
+    One Granian per worker, so that the broker chooses the worker and knows which one runs which
+    request (entrypoints/web/broker.py). The broker sends at most `THREADS` requests at once.
+    """
     return [
         sys.executable,
         "-m",
         "granian",
         "--interface", "wsgi",
         "--factory",
-        "--host", "0.0.0.0",  # noqa: S104 - the login is always on (UI-02, SEC-08)
-        "--port", str(port),
-        "--workers", str(workers),
+        "--uds", str(socket),
+        "--uds-permissions", f"0{RUN_FOLDER_MODE & 0o660:o}",  # octal only with its 0
+        "--workers", "1",
         "--blocking-threads", str(capacity.THREADS),
         "--blocking-threads-idle-timeout", str(capacity.THREADS_IDLE_SECONDS),
         "--backpressure", str(capacity.THREADS),
         "--respawn-failed-workers",
         "--workers-max-rss", str(WORKER_MAX_RSS_MB),
-        "--workers-kill-timeout", str(WORKER_STOP_SECONDS),
+        "--workers-kill-timeout", str(WORKER_KILL_SECONDS),
         "--no-ws",
         "--no-access-log",
         "--log-level", "warning",
@@ -331,20 +514,23 @@ def granian_command(workers: int, port: int = PORT) -> list[str]:
 
 
 # aquarium:begin block external-access
-def mcp_command(port: int = MCP_PORT) -> list[str]:
-    """Granian with MCP over the network (MCP-05): ASGI, always named, one worker, no uvicorn."""
+def mcp_command(socket: Path) -> list[str]:
+    """Granian with MCP over the network (MCP-05): ASGI, always named, one worker, no uvicorn.
+
+    It listens on its socket; MCP's broker on the port sends every request there.
+    """
     return [
         sys.executable,
         "-m",
         "granian",
         "--interface", "asgi",
         "--factory",
-        "--host", "0.0.0.0",  # noqa: S104 - every call needs a bearer token (MCP-05)
-        "--port", str(port),
+        "--uds", str(socket),
+        "--uds-permissions", f"0{RUN_FOLDER_MODE & 0o660:o}",  # octal only with its 0
         "--workers", "1",
         "--respawn-failed-workers",
         "--workers-max-rss", str(WORKER_MAX_RSS_MB),
-        "--workers-kill-timeout", str(WORKER_STOP_SECONDS),
+        "--workers-kill-timeout", str(WORKER_KILL_SECONDS),
         "--no-ws",
         "--no-access-log",
         "--log-level", "warning",
@@ -354,9 +540,63 @@ def mcp_command(port: int = MCP_PORT) -> list[str]:
 
 
 # aquarium:end block external-access
+def broker_command(
+    port: int = PORT, factory: str = "broker_web", requests: int = BROKER_REQUESTS
+) -> list[str]:
+    """A broker: ASGI in one Granian worker on its port (CTR-10, DAT-11).
+
+    Its own backpressure is the most requests it holds in memory at once, each with a body of up
+    to 8 MiB (entrypoints/web/broker.py).
+
+    Args:
+        port: The port: the published one for the web's, MCP's for MCP's.
+        factory: Its factory in app/processes.py, which names its way in.
+        requests: The most requests it holds at once.
+    """
+    return [
+        sys.executable,
+        "-m",
+        "granian",
+        "--interface", "asgi",
+        "--factory",
+        "--host", "0.0.0.0",  # noqa: S104 - the login is always on (UI-02, SEC-08)
+        "--port", str(port),
+        "--workers", "1",
+        "--backpressure", str(requests),
+        "--respawn-failed-workers",
+        "--workers-kill-timeout", str(WORKER_STOP_SECONDS),
+        "--no-ws",
+        "--no-access-log",
+        "--log-level", "warning",
+        "--log-config", str(granian_log.CONFIG),
+        f"app.brokers:{factory}",
+    ]  # fmt: skip
+
+
+def watcher_command() -> list[str]:
+    """The watcher: its own small process, without Django and without a database."""
+    return [sys.executable, "-m", "app.watching"]
+
+
 def worker_command() -> list[str]:
     """The worker process: the clock loop and the job runner."""
     return [sys.executable, "-m", "app.processes"]
+
+
+def restore_step(paths: AppPaths) -> RestoreStep:
+    """How `serve` switches a restore's databases: the handover, and the preparing child."""
+
+    def pending() -> bool:
+        handover = restore_handover.read(paths.run)
+        return handover is not None and handover.by == restore_handover.SERVE
+
+    return RestoreStep(
+        pending=pending,
+        open_elsewhere=lambda: len(watched.running(paths.registered)),
+        command=prepare_command,
+        before=lambda: cache_store.empty(paths.shared_cache),
+        forget=lambda: restore_handover.remove(paths.run),
+    )
 
 
 def prepare_command() -> list[str]:

@@ -36,7 +36,8 @@ from app.kernel import threads
 from app.kernel.errors import UnsupportedVersionError
 from app.kernel.events import Event
 from app.kernel.paths import shared_cache_for
-from app.platform import locks, versions
+from app.platform import change_connections, locks, versions
+from app.platform.database import reading
 from app.platform.meter import Meter
 from app.platform.routers import CORE, PROGRAM
 
@@ -75,10 +76,11 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
         tasks_backend: The backend of Django Tasks, the program's queue.
         language: The language of Django's own messages, such as the password rules'.
         languages: The languages the program offers.
-        waits: Counts the waits for the write lock (LOG-13); `None` counts nothing.
+        waits: Counts the write transactions and their lost tries, and the waits of the shared
+            cache (LOG-13); `None` counts nothing.
         more_databases: Further database aliases, such as the read-only `reference`.
-        shared_cache: The file of the cache every process of the container shares; by default
-            the one of the database's folder.
+        shared_cache: The folder of the cache every process of the container shares; by
+            default the one of the database's folder.
 
     Returns:
         The settings, as `django.conf.settings.configure()` takes them.
@@ -95,9 +97,10 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
         "CACHES": {
             # The sessions and the counts of the API calls, shared by every process (DAT-18).
             "default": {
-                "BACKEND": f"{_PACKAGE}.shared_cache.SharedCache",
+                "BACKEND": f"{_PACKAGE}.cache_backend.SharedCache",
                 "LOCATION": str(shared_cache or shared_cache_for(database.parent)),
                 "TIMEOUT": None,
+                "OPTIONS": {"meter": waits},
             },
             # What every request needs, per version (platform/versions.py).
             versions.LOCAL: {
@@ -157,15 +160,15 @@ def setup(values: Mapping[str, object]) -> None:
     """
     import django  # noqa: PLC0415 - Django only when it is set up
     from django.conf import settings  # noqa: PLC0415
-    from django.db import close_old_connections, connections  # noqa: PLC0415
+    from django.db import close_old_connections  # noqa: PLC0415
 
     if not settings.configured:
         settings.configure(**values)
         django.setup()
-        threads.install(close_old_connections, connections.close_all)
+        threads.install(close_old_connections, _close_all)
         versions.connect()
         return
-    connections.close_all()
+    _close_all()
     extend(values)
     _new_caches()
     # A request of the program before whose response nobody closed would keep its database's
@@ -182,6 +185,31 @@ def _new_caches() -> None:
     handler.__dict__.pop("settings", None)  # Django keeps them from their first use
     handler._settings = None
     handler._connections = type(handler._connections)()
+
+
+def close_connections() -> None:
+    """Closes this process's connections to the databases, before a restore switches them.
+
+    This thread's, and the idle ones of every other thread (`release_everywhere`), which connect
+    anew at their next use. Without Django set up, there are none.
+
+    Returns:
+        Nothing; a connection inside a transaction stays open, and the caller tries again.
+    """
+    if not _apps_ready():
+        return
+    from app.platform.sqlite_backend.base import release_everywhere  # noqa: PLC0415
+
+    _close_all()
+    release_everywhere()
+
+
+def _close_all() -> None:
+    """Closes this thread's connections: Django's and those for changes (change_connections.py)."""
+    from django.db import connections  # noqa: PLC0415 - Django is set up
+
+    connections.close_all()
+    change_connections.close()
 
 
 def extend(values: Mapping[str, object]) -> None:
@@ -289,8 +317,7 @@ def applied_migrations(database: Path) -> frozenset[Migration]:
     """The migrations recorded in the database, read without Django; none for a new one."""
     if not database.is_file():
         return frozenset()
-    uri = f"{database.as_uri()}?mode=ro"
-    with contextlib.closing(sqlite3.connect(uri, uri=True)) as connection:
+    with contextlib.closing(reading(database)) as connection:
         try:
             rows = connection.execute("SELECT app, name FROM django_migrations").fetchall()
         except sqlite3.OperationalError:  # no migration ran yet
@@ -419,11 +446,10 @@ def migrate_restored(lock: Path) -> tuple[str, ...]:
     may.
     """
     from django.conf import settings  # noqa: PLC0415 - Django is set up
-    from django.db import connections  # noqa: PLC0415
 
     from app.platform.sqlite_backend.base import forget  # noqa: PLC0415
 
-    connections.close_all()
+    _close_all()
     for alias in (CORE, PROGRAM):
         forget(Path(settings.DATABASES[alias]["NAME"]))
     return migrate(lock, None)

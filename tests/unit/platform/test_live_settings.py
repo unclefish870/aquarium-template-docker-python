@@ -61,6 +61,28 @@ def test_a_start_before_the_settings_existed_reads_them_once_they_do() -> None:
     assert live.current().ui.language == "de"
 
 
+def test_settings_read_inside_a_transaction_apply_to_it_alone() -> None:
+    """A change that rolls back after it read its own settings must leave the process's as they
+    were: the transaction reads them for itself, and the next look outside reads them anew."""
+    stored = Stored()
+    inside = [False]
+    live = LiveSettings(stored.version, stored.settings, START, 0, pending=lambda: inside[0])
+    inside[0] = True
+    stored.change("de")  # the transaction's own change, not committed yet
+    assert live.current().ui.language == "de"
+    stored.language, stored.number = "en", 0  # it rolled back
+    inside[0] = False
+    assert live.current().ui.language == "en"
+    assert stored.reads == 1  # the version stayed: what the process kept was never replaced
+
+
+def test_inside_a_transaction_the_kept_settings_serve_while_their_version_holds() -> None:
+    stored = Stored()
+    live = LiveSettings(stored.version, stored.settings, START, 0, pending=lambda: True)
+    assert live.current().ui.language == "en"
+    assert stored.reads == 0
+
+
 @dataclass(frozen=True, slots=True)
 class DemoSettings:
     """A module's settings."""

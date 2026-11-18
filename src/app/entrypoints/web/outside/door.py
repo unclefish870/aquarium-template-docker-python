@@ -31,6 +31,7 @@ from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
 from app.kernel.requester import Requester
 from app.modules.accounts.accesses import Access, Door, Refusal
+from app.platform import once
 from app.platform.versions import ACCOUNTS, cached
 
 logger = logging.getLogger(__name__)
@@ -172,8 +173,16 @@ class BearerCheck:
         proxy spoke HTTP to its client, or did not say it spoke HTTPS.
         """
         store = web.parts.accesses
-        if store is not None and store.used(access, self._now()):
-            logger.info(Event.ACCESS_FIRST_USED, extra={"user": access.user, "access": access.name})
+        if store is not None:
+            at = self._now()
+
+            def use() -> None:
+                if store.used(access, at):
+                    fields = {"user": access.user, "access": access.name}
+                    logger.info(Event.ACCESS_FIRST_USED, extra=fields)
+
+            # No part of any change: after the commit of a request that changes data (DAT-11).
+            once.after_commit(use)
         if not secure and not _loopback(address):
             self._warn_once(access, address, "proxy" if via_proxy else "direct")
 

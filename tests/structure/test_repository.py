@@ -385,7 +385,8 @@ def _calls_and_imports(path: Path) -> list[str]:
             {"defusedxml", "defusedxml.ElementTree", "xmlschema"},
         ),
         # SEC-02: an external program is called by the tool runner alone. The others start the
-        # program itself: a job's process, the children of `serve`, the probe of the volume.
+        # program itself: a job's process, the children of `serve`, the probe of the volume, the
+        # command line's child and its core, the watcher's database probe.
         (
             {
                 "src/app/platform/tools.py",
@@ -393,6 +394,8 @@ def _calls_and_imports(path: Path) -> list[str]:
                 "src/app/entrypoints/web/supervisor.py",
                 "src/app/entrypoints/web/serve.py",
                 "src/app/platform/volumes.py",
+                "src/app/entrypoints/cli/parent.py",
+                "src/app/entrypoints/watcher.py",
             },
             {"subprocess", "pty", "os.system", "os.popen", "os.posix_spawn", "os.posix_spawnp"}
             | {f"os.{call}" for call in _OS_STARTS},
@@ -782,10 +785,10 @@ def test_every_status_number_and_yes_no_column_has_its_limits() -> None:
 
 def test_no_table_is_created_outside_the_migrations() -> None:
     """DAT-04: the schema comes from Django's migrations alone; the reference database's SQL
-    stays until it moves (B3). The shared cache in `/tmp` holds no data of the program (DAT-18)."""
+    stays until it moves (B3)."""
     found = []
     for path in (ROOT / "src").rglob("*.py"):
-        if "migrations" in path.parts or path.name == "shared_cache.py":
+        if "migrations" in path.parts:
             continue
         if re.search(r"CREATE\s+(TABLE|INDEX)", path.read_text(encoding="utf-8"), re.IGNORECASE):
             found.append(str(path.relative_to(ROOT)))

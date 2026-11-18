@@ -1,9 +1,12 @@
 """`/metrics` (LOG-13): the program's measurements as plain text, for administrators.
 
 The text format is the one Prometheus reads (`# TYPE` lines, one sample per line), written by hand
-without a metrics library. The counters of requests and SQLite waits come from the core database,
-summed over every process (platform/metrics.py); the queue from the job table; cores, workers,
-threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what
+without a metrics library. The counters of requests, SQLite commits and the shared cache's waits
+come from the core database, summed over every process (platform/metrics.py); the queue from the
+job table; cores, workers,
+threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what each
+broker sent again, held and gave up on from its counts, by way in (DAT-11,
+entrypoints/web/broker.py); what the watcher found and ended (CTR-15, entrypoints/watcher.py); what
 `/config` holds is measured at each call (DAT-17); the Core Web Vitals come from the browsers
 through `/api/v1/vitals`. The load test (QUA-14) reads it. Names start with the program's name,
 durations are in seconds. The connections to services outside the program, such as the external
@@ -11,21 +14,46 @@ database, are probed at each call.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
+from app.entrypoints.web.broker_state import (
+    Counts,
+    Places,
+    every_place,
+    read_counts,
+    waiting_seconds,
+)
 from app.entrypoints.web.site import Site
 from app.modules.jobs import QueueFigures
 from app.modules.system import ConnectionStatus
 from app.platform import system
+from app.platform.capacity import MIN_WORKERS
 from app.platform.meter import Tally, labels, parsed_labels
 from app.platform.serve_state import ServeState, read_state, state_path
+from app.platform.watcher_state import (
+    CapacityState,
+    WatcherState,
+    read_watcher_state,
+    state_file,
+)
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 # What the counted series are called in /metrics, and what they measure.
 _COUNTED = {
     "request": ("requests", "Requests answered, by URL pattern, method and status."),
-    "sqlite_wait": ("sqlite_waits", "Write transactions and their wait for SQLite's write lock."),
+    "sqlite_commit": (
+        "sqlite_commits",
+        "Write transactions and their time from the start to the commit, tries included.",
+    ),
+    "sqlite_retry": (
+        "sqlite_retries",
+        "Tries of write transactions lost against other writers, and the time they cost.",
+    ),
+    "cache_wait": (
+        "cache_waits",
+        "Operations of the shared cache that waited for a locked shard, and their time.",
+    ),
 }
 
 
@@ -48,6 +76,8 @@ def metrics_text(web: Site) -> str:
         *_vitals(prefix, rows.get("web_vital", [])),
         *_queue(prefix, web.parts.queue_figures()),
         *([] if state is None else _server(prefix, state)),
+        *_broker(prefix, every_place(web.app.paths)),
+        *_watcher(prefix, read_watcher_state(state_file(web.app.paths.watcher))),
         *_config(prefix, system.part_sizes(web.app.paths.config)),
         *_connections(prefix, web.parts.connections()),
     ]
@@ -114,11 +144,23 @@ def _server(prefix: str, state: ServeState) -> Iterator[str]:
     values: list[tuple[str, str, float | None]] = [
         ("cores", "The usable cores, measured at the start (UI-02).", state.cores),
         ("cpu_quota_cores", "The cgroup CPU quota in cores.", _quota_cores(state.quota)),
-        ("web_workers", "The web workers now.", state.workers),
-        ("web_workers_by_cores", "The web workers the cores allow.", state.workers_by_cores),
+        ("web_workers", "The web workers that take requests now.", state.workers),
+        ("web_workers_min", "The fewest web workers.", MIN_WORKERS),
+        (
+            "web_workers_by_cores",
+            "The most web workers: one per usable core.",
+            state.workers_by_cores,
+        ),
+        ("web_workers_draining", "The web workers being drained now.", len(state.draining)),
         ("web_threads_limit", "The most threads per web worker.", state.threads_limit),
         ("web_threads", "The threads of all web workers now.", state.threads),
         ("memory_stage", "The stage of the memory emergency mode, 0 normal (CTR-16).", state.stage),
+        ("job_cores", "The cores the web leaves the jobs now.", state.job_cores or None),
+        (
+            "web_first",
+            "1 while the web wants more workers and the CPU is full.",
+            int(state.web_first),
+        ),
         ("memory_used_bytes", "Memory in use, without the page cache.", state.memory_used),
         ("memory_limit_bytes", "The memory limit of the container.", state.memory_limit),
         ("memory_pressure_percent", "PSI memory some, avg60.", state.memory_pressure),
@@ -127,6 +169,162 @@ def _server(prefix: str, state: ServeState) -> Iterator[str]:
         if value is not None:
             yield from _header(f"{prefix}_{name}", "gauge", description)
             yield f"{prefix}_{name} {_number(value)}"
+
+
+def _broker(prefix: str, places: tuple[Places, ...]) -> Iterator[str]:
+    """What each broker counted since it started, by way in (`door`); none that does not run."""
+    counted = [(place, counts) for place in places if (counts := read_counts(place.counts))]
+    if not counted:
+        return
+    totals: list[tuple[str, str, Callable[[Counts], float]]] = [
+        ("broker_requests_total", "Requests the broker took.", lambda c: c.requests),
+        ("broker_resent_total", "Requests it sent more than once (DAT-11).", lambda c: c.resent),
+        ("broker_held_total", "Requests that waited for a worker.", lambda c: c.held),
+        ("broker_gave_up_total", "Requests answered 503 after a minute.", lambda c: c.gave_up),
+        ("broker_poison_total", "Requests that ended a worker twice.", lambda c: c.poison),
+        (
+            "broker_too_large_total",
+            "Requests refused with 413 (over 8 MiB).",
+            lambda c: c.too_large,
+        ),
+        ("broker_resumed_total", "Answers it continued on another worker.", lambda c: c.resumed),
+        (
+            "broker_wait_seconds_total",
+            "Time requests waited in the broker.",
+            lambda c: c.wait_seconds,
+        ),
+        ("broker_waited_total", "Requests that wait time is about.", lambda c: c.waited),
+        ("broker_answered_total", "Answers that began.", lambda c: c.answered),
+        (
+            "broker_answer_seconds_total",
+            "Time from taking a request to the start of its answer.",
+            lambda c: c.answer_seconds,
+        ),
+    ]
+    for name, description, value_of in totals:
+        yield from _header(f"{prefix}_{name}", "counter", description)
+        for place, counts in counted:
+            yield f"{prefix}_{name}{{{labels(door=place.role)}}} {_number(value_of(counts))}"
+    lost = f"{prefix}_broker_lost_total"
+    yield from _header(lost, "counter", "Tries that brought no answer, by why.")
+    for place, counts in counted:
+        yield from (
+            f"{lost}{{{labels(door=place.role, why=why)}}} {n}"
+            for why, n in sorted(counts.lost.items())
+        )
+    workers = f"{prefix}_broker_workers"
+    yield from _header(workers, "gauge", "The workers it sends to now.")
+    yield from (f"{workers}{{{labels(door=p.role)}}} {c.workers}" for p, c in counted)
+    waiting = f"{prefix}_broker_waiting_seconds"
+    yield from _header(waiting, "gauge", "The longest wait now.")
+    for place, _counts in counted:
+        seconds = waiting_seconds(place.complaint)
+        yield f"{waiting}{{{labels(door=place.role)}}} {_number(seconds)}"
+    queue = f"{prefix}_broker_queue_seconds"
+    yield from _header(queue, "gauge", "How long requests have waited for a free worker.")
+    yield from (f"{queue}{{{labels(door=p.role)}}} {_number(c.queue_seconds)}" for p, c in counted)
+    busy = f"{prefix}_broker_busy"
+    yield from _header(busy, "gauge", "The most requests open at once in the last second.")
+    yield from (f"{busy}{{{labels(door=p.role)}}} {c.busy}" for p, c in counted)
+
+
+def _watcher(prefix: str, state: WatcherState | None) -> Iterator[str]:
+    """What the watcher counted since it started (CTR-15); nothing while none runs."""
+    if state is None:
+        return
+    counts = state.counts
+    gauges: list[tuple[str, str, float]] = [
+        ("watcher_processes", "Processes with a database the watcher watches now.", state.watched),
+        ("watcher_generation", "Counts up with every recovery after a freeze.", state.generation),
+        (
+            "watcher_recovering",
+            "1 while the database has not answered after a freeze.",
+            int(state.recovering),
+        ),
+        ("watcher_recovery_seconds", "How long the last recovery took.", counts.recovery_seconds),
+    ]
+    for name, description, value in gauges:
+        yield from _header(f"{prefix}_{name}", "gauge", description)
+        yield f"{prefix}_{name} {_number(value)}"
+    totals: list[tuple[str, str, int]] = [
+        ("watcher_hard_ends_total", "Processes that ended without a clean exit.", counts.hard_ends),
+        (
+            "watcher_crashes_total",
+            "Of those, the ones that left the stacks of a crash.",
+            counts.crashes,
+        ),
+        (
+            "watcher_freezes_total",
+            "Times the database did not answer the probe in time.",
+            counts.freezes,
+        ),
+        ("watcher_recoveries_total", "Times it answered again after a freeze.", counts.recoveries),
+        (
+            "watcher_stuck_total",
+            "Requests that ran beyond their limit; their process ended.",
+            counts.stuck,
+        ),
+        (
+            "watcher_unhealthy_total",
+            "Granian instances ended because they answered no more.",
+            counts.unhealthy,
+        ),
+        (
+            "watcher_orphans_total",
+            "Web workers ended because their Granian was gone.",
+            counts.orphans,
+        ),
+        (
+            "watcher_complaints_total",
+            "Complaints of the brokers about long waits.",
+            counts.complaints,
+        ),
+    ]
+    for name, description, value in totals:
+        yield from _header(f"{prefix}_{name}", "counter", description)
+        yield f"{prefix}_{name} {value}"
+    failures = f"{prefix}_watcher_probe_failures_total"
+    yield from _header(failures, "counter", "Heartbeats that failed, by check.")
+    yield from (
+        f"{failures}{{{labels(check=check)}}} {n}"
+        for check, n in sorted(counts.probe_failures.items())
+    )
+    yield from _regulator(prefix, state.capacity)
+
+
+def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
+    """What the capacity regulator decided and measured (platform/regulator.py)."""
+    if not capacity.decided:
+        return
+    gauges: list[tuple[str, str, float]] = [
+        ("regulator_target", "The web workers the regulator wants.", capacity.target),
+        ("regulator_cap", "The most the emergency mode allows, 0 for none.", capacity.cap),
+        ("cpu_pressure_percent", "PSI cpu some, avg10.", capacity.cpu_pressure),
+        ("cpu_throttled_share", "Share of the quota's periods throttled.", capacity.throttled),
+        (
+            "web_cores_used",
+            "The cores the web workers used in the last second.",
+            capacity.web_cores,
+        ),
+    ]
+    for name, description, value in gauges:
+        yield from _header(f"{prefix}_{name}", "gauge", description)
+        yield f"{prefix}_{name} {_number(value)}"
+    status = f"{prefix}_regulator_status"
+    yield from _header(status, "gauge", "What the regulator does now: 1 for its status.")
+    yield f"{status}{{{labels(status=capacity.status)}}} 1"
+    steps = f"{prefix}_regulator_steps_total"
+    yield from _header(steps, "counter", "Steps of the regulator, by change: up, down, renew.")
+    yield from (
+        f"{steps}{{{labels(change=change)}}} {capacity.steps.get(change, 0)}"
+        for change in ("up", "down", "renew")
+    )
+    renewals = f"{prefix}_regulator_renewals_total"
+    yield from _header(renewals, "counter", "Web workers renewed, by why: lifetime, memory.")
+    yield from (
+        f"{renewals}{{{labels(why=why)}}} {capacity.renewals.get(why, 0)}"
+        for why in ("lifetime", "memory")
+    )
 
 
 def _config(prefix: str, sizes: dict[str, int]) -> Iterator[str]:

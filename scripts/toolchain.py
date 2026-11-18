@@ -606,15 +606,26 @@ def control_fields(block: str) -> dict[str, str]:
 
 
 def group_packages(apt: Apt, arch: str, groups: dict[str, list[str]]) -> list[tuple[str, str, str]]:
-    """Return (tool, name, version) per package for one architecture; each group adds its own."""
+    """Return (tool, name, version) per package for one architecture; each group adds its own.
+
+    As in the fetch stage: the group `native` is resolved on top of `runtime` alone, and later
+    groups do not count on it.
+    """
     packages = []
     earlier: list[str] = []
     before: set[tuple[str, str]] = set()
+    runtime: set[tuple[str, str]] = set()
     for tool, names in groups.items():
+        if tool == "native":
+            wanted = apt.simulate(arch, [*groups.get("runtime", []), *names])
+            packages += [(tool, name, version) for name, version in sorted(wanted - runtime)]
+            continue
         wanted = apt.simulate(arch, earlier + names)
         packages += [(tool, name, version) for name, version in sorted(wanted - before)]
         earlier += names
         before = wanted
+        if tool == "runtime":
+            runtime = wanted
     return packages
 
 

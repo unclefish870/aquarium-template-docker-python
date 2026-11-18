@@ -45,6 +45,7 @@ from app.modules.backup import (
 from app.modules.backup.adapters import tar_archives
 from app.modules.backup.adapters.local_data import LocalData
 from app.modules.backup.adapters.program_state import MaintenanceFlag, NoRunningJobs
+from app.modules.backup.adapters.switching import RestoreSwitching
 from app.modules.backup.adapters.tar_archives import TarArchiveStore
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
@@ -131,6 +132,14 @@ class Volumes:
             strict=strict,
             migrate=lambda: self.migrated.append(True),
             external=self.external,
+            switching=RestoreSwitching(
+                self.config,
+                self.config.parent / "run",
+                self.config / "locks" / ".instance.lock",
+                (self.database,),
+                close=lambda: None,
+                encode=lambda _report: (0, "{}"),
+            ),
         )
 
     def notes(self) -> list[str]:
@@ -720,22 +729,22 @@ def test_a_full_disk_while_extracting_leaves_the_data(
 def test_a_switch_a_killed_process_left_is_rolled_back(volumes: Volumes) -> None:
     """BAK-04: the journal names every step; the next start puts the old data back."""
     name = volumes.create().name
-    with volumes.source.staging() as folder:
-        volumes.archives.extract(name, folder)
-        (volumes.config / "new.txt").write_text("after the backup", encoding="utf-8")
-        aside = volumes.config / ".restore-old-test"
-        aside.mkdir()
-        journal = {
-            "aside": aside.name,
-            "staging": folder.name,
-            "old": ["new.txt", "settings", "core.sqlite"],
-            "new": ["settings", "core.sqlite"],
-        }
-        (volumes.config / ".restore-journal").write_text(json.dumps(journal), encoding="utf-8")
-        # killed after moving two entries aside and one new entry in
-        (volumes.config / "core.sqlite").rename(aside / "core.sqlite")
-        (volumes.config / "settings").rename(aside / "settings")
-        (folder / "settings").rename(volumes.config / "settings")
+    folder = volumes.source.staging()  # stays for the switch, as a killed one left it
+    volumes.archives.extract(name, folder)
+    (volumes.config / "new.txt").write_text("after the backup", encoding="utf-8")
+    aside = volumes.config / ".restore-old-test"
+    aside.mkdir()
+    journal = {
+        "aside": aside.name,
+        "staging": folder.name,
+        "old": ["new.txt", "settings", "core.sqlite"],
+        "new": ["settings", "core.sqlite"],
+    }
+    (volumes.config / ".restore-journal").write_text(json.dumps(journal), encoding="utf-8")
+    # killed after moving two entries aside and one new entry in
+    (volumes.config / "core.sqlite").rename(aside / "core.sqlite")
+    (volumes.config / "settings").rename(aside / "settings")
+    (folder / "settings").rename(volumes.config / "settings")
     volumes.source.recover()
     assert volumes.notes() == ["kept"]
     assert (volumes.config / "new.txt").exists()

@@ -1,24 +1,26 @@
 """What the container may use: cores for the web workers and the jobs, memory, pressure.
 
-`serve` measures the usable cores at every start (CPU affinity and the cgroup quota, the smaller
-value, rounded up) and starts `max(2, min(cores, 4))` Granian workers, each with up to 32 threads
-(UI-02). These limits are constants, never settings; a project raises MAX_WORKERS only when its load
-test shows the benefit (ADR). The job slots use the same cores, the memory and the pressure of CPU
-and I/O. Everything is read from the container's own cgroup, v2 and the older v1 of some NAS
-systems, so that the program sees what Docker gave it, not the whole machine.
+The usable cores are the CPU affinity and the cgroup quota, the smaller value, rounded up; a
+hyperthread counts as a core. `serve` runs between 2 web workers and one per usable core, each with
+up to 32 threads (UI-02); the capacity regulator in the watcher chooses the number by the load
+(platform/regulator.py). These limits are constants, never settings. The job slots use the same
+cores, the memory and the pressure of CPU and I/O. Everything is read from the container's own
+cgroup, v2 and the older v1 of some NAS systems, so that the program sees what Docker gave it, not
+the whole machine.
 
 The memory emergency mode (CTR-16) steps down when memory runs short and back up after lasting
-relief: stage 1 starts new jobs one at a time, stage 2 restarts Granian with one worker less (never
-below 2), stage 3 starts no new jobs. `EmergencyMode` decides; `serve` measures and acts.
+relief: stage 1 starts new jobs one at a time, stage 2 allows one web worker less than run now, and
+one less with each further step (never below 2), stage 3 starts no new jobs. `EmergencyMode`
+decides inside the regulator; `serve` acts.
 """
 
 import math
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 MIN_WORKERS = 2
-MAX_WORKERS = 4
 THREADS = 32
 THREADS_IDLE_SECONDS = 30
 # The memory emergency mode, backed by the load test (QUA-14).
@@ -31,11 +33,14 @@ CHANGE_SECONDS = 600.0
 LAST_STAGE = 3
 
 CGROUP = Path("/sys/fs/cgroup")
+_V1_CPU_FOLDERS = ("cpu", "cpu,cpuacct", "cpuacct,cpu")
 PROC = Path("/proc")
 MEMINFO = PROC / "meminfo"
 PRESSURE = PROC / "pressure"
 # cgroup v1 reports "no limit" as a number near the largest 64-bit value.
 _V1_NO_LIMIT = 1 << 60
+# The clock ticks of the CPU times in /proc.
+_TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
 
 def usable_cores(affinity: int, cpu_max: str | None) -> int:
@@ -56,9 +61,9 @@ def usable_cores(affinity: int, cpu_max: str | None) -> int:
     return cores
 
 
-def web_workers(cores: int, maximum: int = MAX_WORKERS) -> int:
-    """The number of Granian workers: the usable cores, at least 2, at most `maximum`."""
-    return max(MIN_WORKERS, min(cores, maximum))
+def most_workers(cores: int) -> int:
+    """The most web workers: one per usable core, and never fewer than the least, 2."""
+    return max(MIN_WORKERS, cores)
 
 
 def measured_cores(cgroup: Path = CGROUP) -> tuple[int, str | None]:
@@ -76,7 +81,7 @@ def measured_cores(cgroup: Path = CGROUP) -> tuple[int, str | None]:
 
 def _v1_quota(cgroup: Path) -> str | None:
     """The cgroup v1 quota as `"<quota> <period>"` or `"max <period>"`; `None` without one."""
-    for folder in ("cpu", "cpu,cpuacct", "cpuacct,cpu"):
+    for folder in _V1_CPU_FOLDERS:
         try:
             quota = int((cgroup / folder / "cpu.cfs_quota_us").read_text(encoding="ascii"))
             period = int((cgroup / folder / "cpu.cfs_period_us").read_text(encoding="ascii"))
@@ -191,6 +196,80 @@ def read_pressure(resource: str, cgroup: Path = CGROUP, machine: Path = PRESSURE
     return 0.0
 
 
+@dataclass(frozen=True, slots=True)
+class Cpu:
+    """One reading of the CPU.
+
+    Attributes:
+        pressure: Percent of the last 10 seconds in which tasks waited for a core (PSI "some").
+        periods: The quota's periods since the container started (`nr_periods`), 0 without one.
+        throttled: In how many of them the quota held the container back (`nr_throttled`); it
+            grows while the quota is used up.
+    """
+
+    pressure: float
+    periods: int = 0
+    throttled: int = 0
+
+
+def read_cpu(cgroup: Path = CGROUP, machine: Path = PRESSURE) -> Cpu:
+    """The pressure on the CPU and how often the quota throttled, from cgroup v2 or v1."""
+    pressure = read_pressure("cpu", cgroup, machine)
+    for stat in (cgroup / "cpu.stat", *(cgroup / f / "cpu.stat" for f in _V1_CPU_FOLDERS)):
+        throttled = _stat_field(stat, "nr_throttled")
+        if throttled is not None:
+            return Cpu(pressure, _stat_field(stat, "nr_periods") or 0, throttled)
+    return Cpu(pressure)
+
+
+def _stat_field(stat: Path, field: str) -> int | None:
+    """One field of a file of lines `<name> <value>`; `None` without the file or the field."""
+    try:
+        for line in stat.read_text(encoding="ascii").splitlines():
+            name, _, value = line.partition(" ")
+            if name == field:
+                return int(value)
+    except OSError, ValueError:
+        return None
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class Usage:
+    """What a process and every process below it use now.
+
+    Attributes:
+        rss: Resident memory in bytes, shared pages counted in each process: an upper bound.
+        cpu_seconds: CPU time since each started, user and system.
+    """
+
+    rss: int
+    cpu_seconds: float
+
+
+def process_usage(pids: Iterable[int], proc: Path = PROC) -> Usage:
+    """The memory and the CPU time of some processes together; one that ended counts nothing."""
+    rss, ticks = 0, 0
+    for pid in pids:
+        folder = proc / str(pid)
+        try:
+            rss += _resident(folder / "status")
+            fields = (folder / "stat").read_text(encoding="ascii").rsplit(")", 1)[-1].split()
+            ticks += int(fields[11]) + int(fields[12])  # utime and stime, fields 14 and 15
+        except OSError, IndexError, ValueError:
+            continue
+    return Usage(rss, ticks / _TICKS)
+
+
+def _resident(status: Path) -> int:
+    """`VmRSS` of a process's `status` in bytes; 0 for a kernel thread or a zombie."""
+    for line in status.read_text(encoding="ascii").splitlines():
+        words = line.split()
+        if words[:1] == ["VmRSS:"] and len(words) >= 2:  # noqa: PLR2004 - name, number
+            return int(words[1]) * 1024
+    return 0
+
+
 def _inactive_file(stat: Path, field: str = "inactive_file") -> int:
     try:
         for line in stat.read_text(encoding="ascii").splitlines():
@@ -229,12 +308,12 @@ class Decision:
 
     Attributes:
         stage: 0 normal, 1 jobs one at a time, 2 fewer web workers, 3 no new jobs.
-        workers: The number of Granian workers for this stage.
+        cap: The most web workers it allows, 0 for no cap of its own.
         reason: Why the stage changed, for the event; empty when it stayed.
     """
 
     stage: int
-    workers: int
+    cap: int
     reason: str = ""
 
 
@@ -243,32 +322,30 @@ class EmergencyMode:
     """The stages of the memory emergency mode (CTR-16), as an immutable state.
 
     Attributes:
-        normal: The workers by cores, as `serve` started them.
         stage: The current stage.
-        workers: The current number of workers.
+        cap: The most web workers it allows, 0 while it allows as many as the regulator wants.
         short_since: Since when memory has been short, `None` while it is not.
         relief_since: Since when memory has been plentiful, `None` while it is not.
         changed_at: When the stage last changed.
     """
 
-    normal: int
     stage: int = 0
-    workers: int = 0
+    cap: int = 0
     short_since: float | None = None
     relief_since: float | None = None
     changed_at: float = -math.inf
 
-    def __post_init__(self) -> None:
-        """Starts with the normal number of workers."""
-        if not self.workers:
-            object.__setattr__(self, "workers", self.normal)
-
-    def observe(self, memory: Memory, now: float) -> tuple[EmergencyMode, Decision]:
+    def observe(self, memory: Memory, now: float, workers: int) -> tuple[EmergencyMode, Decision]:
         """Takes one reading and returns the new state and what to do.
 
         A stage changes only after memory has been short for HOLD_SECONDS (or plentiful for
         RELIEF_SECONDS), one stage at a time, and at most once every CHANGE_SECONDS. Never fewer
         than MIN_WORKERS.
+
+        Args:
+            memory: The reading.
+            now: Monotonic seconds.
+            workers: The web workers that run now; stage 2 allows one less.
         """
         short = memory.share >= HIGH_SHARE or memory.pressure >= PRESSURE_HIGH
         plenty = memory.share < LOW_SHARE and memory.pressure < PRESSURE_HIGH
@@ -282,33 +359,38 @@ class EmergencyMode:
             else None,
         )
         if now - self.changed_at < CHANGE_SECONDS:
-            return state, Decision(state.stage, state.workers)
+            return state, Decision(state.stage, state.cap)
         if short and state.short_since is not None and now - state.short_since >= HOLD_SECONDS:
-            return state._step_down(now)
+            return state._step_down(now, workers)
         waited = state.relief_since is not None and now - state.relief_since >= RELIEF_SECONDS
         if plenty and self.stage and waited:
             return state._step_up(now)
-        return state, Decision(state.stage, state.workers)
+        return state, Decision(state.stage, state.cap)
 
-    def _step_down(self, now: float) -> tuple[EmergencyMode, Decision]:
+    def _step_down(self, now: float, workers: int) -> tuple[EmergencyMode, Decision]:
+        base = min(self.cap or workers, workers)
         if self.stage == 0:
-            stage, workers = 1, self.workers
-        elif self.workers > MIN_WORKERS:
-            stage, workers = 2, self.workers - 1
+            stage, cap = 1, self.cap
+        elif self.stage < LAST_STAGE and base > MIN_WORKERS:
+            stage, cap = 2, base - 1
         elif self.stage < LAST_STAGE:
-            stage, workers = LAST_STAGE, self.workers
+            stage, cap = LAST_STAGE, max(MIN_WORKERS, base)
         else:
-            return self, Decision(self.stage, self.workers)
-        state = replace(self, stage=stage, workers=workers, short_since=now, changed_at=now)
-        return state, Decision(stage, workers, "memory_short")
+            return self, Decision(self.stage, self.cap)
+        state = replace(self, stage=stage, cap=cap, short_since=now, changed_at=now)
+        return state, Decision(stage, cap, "memory_short")
 
     def _step_up(self, now: float) -> tuple[EmergencyMode, Decision]:
+        """One stage back: from 3 jobs again one at a time, from 2 the cap lifted, then normal.
+
+        The regulator adds web workers again only by the load, one at a time, and only while the
+        memory has room for one more (platform/regulator.py).
+        """
         if self.stage == LAST_STAGE:
-            stage, workers = (2 if self.workers < self.normal else 1), self.workers
-        elif self.workers < self.normal:
-            workers = self.workers + 1
-            stage = 2 if workers < self.normal else 1
+            stage, cap = 2, self.cap
+        elif self.stage == 2:  # noqa: PLR2004 - the stage of fewer web workers
+            stage, cap = 1, 0
         else:
-            stage, workers = 0, self.workers
-        state = replace(self, stage=stage, workers=workers, relief_since=now, changed_at=now)
-        return state, Decision(stage, workers, "memory_relieved")
+            stage, cap = 0, 0
+        state = replace(self, stage=stage, cap=cap, relief_since=now, changed_at=now)
+        return state, Decision(stage, cap, "memory_relieved")

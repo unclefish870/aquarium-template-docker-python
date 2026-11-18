@@ -20,6 +20,7 @@ dependencies = [
     "croniter==6.2.4",
     "cryptography==50.0.2",
     "defusedxml==0.7.1",
+    "diskcache==5.6.3",
     "django==6.1.2",
     "django-oauth-toolkit==3.4.1",
     "fsspec==2026.9.0",
@@ -167,6 +168,11 @@ mypy_path = "src:scripts:tests"
 files = ["src", "scripts", "tests"]
 warn_unreachable = true
 
+# diskcache brings no types (DAT-18): the shared cache's modules take what they use of it as Any.
+[[tool.mypy.overrides]]
+module = ["diskcache", "diskcache.*"]
+ignore_missing_imports = true
+
 # aquarium:begin block external-access
 # django-oauth-toolkit brings no types (UI-18): what the program takes of it counts as Any.
 [[tool.mypy.overrides]]
@@ -204,6 +210,10 @@ ignore_names = [
     "handler400", "handler403", "handler404", "handler500", "page_values", "urlpatterns",
     "has_key", "touch", "validate_key", "cache_key_prefix", "session_data", "transaction_mode", "_csp_config",
     "supports_async_task", "supports_defer", "supports_get_result", "supports_priority",
+    # Django's database backend: the suffix of each key column's type, and the factory of its cursors
+    "data_types_suffix", "create_cursor",
+    # diskcache and Django call these by name: the shared cache's `Disk`, its shards' connection, `decr`, `aload`
+    "fetch", "_con", "decr", "aload",
     # Django models: the classes are found through the app registry, the options of `Meta` by name
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
     "CommandRight", "default_permissions", "managed", "is_superuser",
@@ -224,6 +234,11 @@ ignore_names = [
     "complete_event", "get_completions", "lex_document",
     # a protocol's call signature
     "__call__",
+    # Granian's factories, named in the command lines of `serve`; Django's middleware and model options
+    "broker_web", "broker_cli", "OnceMiddleware", "abstract",
+    # http.client reads the socket a connection over a Unix socket sets; the tests take back `forbid`
+    "sock", "allow_again",
+    "broker_mcp",  # aquarium:block external-access
     # fields that leave through the serializers of the API, the settings and the CLI, and columns only SQL reads
     "background", "copyright", "cpu_quota", "extension", "foreground", "joined", "license", "media_type",
     "open_world", "output_dropped", "output_removed", "reported_job", "stylesheet", "upcoming",
@@ -232,7 +247,7 @@ ignore_names = [
     # members of an enumeration that arrive as stored or sent values
     "DARK", "MCP", "PENDING",
     # read by the structural tests: the data map's comparisons, the keys only the YAML file sets
-    "backup_mismatches", "external_mismatches", "folder_mismatches", "known_files", "table_mismatches",
+    "backup_mismatches", "external_mismatches", "folder_mismatches", "is_known", "known_files", "table_mismatches",
     "yaml_only_keys",
     # offered to the program's own modules, which the base does not use itself: tasks queued for an account, the
     # shipped documents (DAT-03), the reader of a foreign database
@@ -253,6 +268,8 @@ extend-exclude = [
 
 [tool.typos.default.extend-identifiers]
 PNGs = "PNGs"
+# Django's asynchronous `add` of a cache
+aadd = "aadd"
 
 [tool.typos.default.extend-words]
 # names

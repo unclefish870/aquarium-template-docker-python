@@ -17,7 +17,7 @@ from app.modules.jobs.domain.job import (
     JobOutput,
     OutputLine,
 )
-from app.platform.orm import translated
+from app.platform.orm import retried, retrying, translated
 
 # Django is imported inside the methods, once it is set up in this process.
 # ruff: noqa: PLC0415
@@ -38,14 +38,14 @@ class DjangoJobOutput:
 
     def append(self, job: int, lines: Sequence[tuple[Stream, str]]) -> None:
         """Adds lines of a job; only its newest lines stay, the others are counted as dropped."""
-        from django.db import transaction
         from django.db.models import F
 
         from app.modules.jobs.adapters.models import JobOutput as Row
 
         if not lines:
             return
-        with translated(), transaction.atomic():
+
+        def added() -> None:
             if not _jobs().filter(id=job).exists():
                 return  # a restore replaced the job table meanwhile
             Row.objects.bulk_create(Row(job_id=job, stream=s, text=text) for s, text in lines)
@@ -58,6 +58,9 @@ class DjangoJobOutput:
                 )
                 Row.objects.filter(id__in=list(oldest)).delete()
                 _jobs().filter(id=job).update(output_dropped=F("output_dropped") + excess)
+
+        with translated():
+            retried(added)
 
     def output(self, job: int, after: int = 0, limit: int | None = None) -> JobOutput:
         """Returns the job's lines after line `after`, oldest first, at most `limit`.
@@ -92,7 +95,6 @@ class DjangoJobOutput:
         Returns:
             How many jobs lost their output.
         """
-        from django.db import transaction
         from django.db.models import Exists, OuterRef
         from django.db.models.functions import Coalesce
 
@@ -113,10 +115,11 @@ class DjangoJobOutput:
             )
         if not jobs:
             return 0
-        with translated(), transaction.atomic():
-            for part in batched(jobs, _REMOVED, strict=False):
-                Row.objects.filter(job_id__in=part).delete()
-                _jobs().filter(id__in=part).update(output_removed=True)
+        for attempt in retrying():
+            with translated(), attempt:
+                for part in batched(jobs, _REMOVED, strict=False):
+                    Row.objects.filter(job_id__in=part).delete()
+                    _jobs().filter(id__in=part).update(output_removed=True)
         return len(jobs)
 
 

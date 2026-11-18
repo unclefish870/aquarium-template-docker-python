@@ -93,6 +93,18 @@ def test_an_entry_moves_within_the_volume(files: ConfigFiles) -> None:
         files.move("missing", "other")
 
 
+def test_a_second_name_is_the_same_file_and_an_existing_one_stays(files: ConfigFiles) -> None:
+    files.write("inbox/uploads/a.part", b"bytes")
+    files.link("inbox/uploads/a.part", "inbox/uploads/a.taken")
+    first, second = files.path("inbox/uploads/a.part"), files.path("inbox/uploads/a.taken")
+    assert first.stat().st_ino == second.stat().st_ino
+    files.write("inbox/uploads/b.part", b"other")
+    files.link("inbox/uploads/b.part", "inbox/uploads/a.taken")  # taken already: stays
+    assert second.read_bytes() == b"bytes"
+    with pytest.raises(FileNotFoundError):
+        files.link("inbox/uploads/missing.part", "inbox/uploads/missing.taken")
+
+
 def test_a_copy_keeps_the_time_and_refuses_a_link(files: ConfigFiles, tmp_path: Path) -> None:
     source = tmp_path / "source.txt"
     source.write_bytes(b"content")

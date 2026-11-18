@@ -13,7 +13,7 @@ from app.modules.system.adapters.django_settings import (
 )
 from app.platform.database import Database
 from conftest import shipped_config
-from databases import core_database
+from databases import core_database, written
 from fakes.system import FakeSettingsRepository
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -249,7 +249,7 @@ def test_the_start_check_renames_removes_and_reports(
     tmp_path: Path, events: pytest.LogCaptureFixture
 ) -> None:
     repository, database = _real(tmp_path)
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.executemany(
             "INSERT INTO setting (scope, subject, key, value) VALUES (?, ?, ?, ?)",
             [

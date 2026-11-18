@@ -100,14 +100,14 @@ def test_dir_metric_sorts_by_name_and_labels_and_pages() -> None:
                 _series("web_vital", name="LCP", rating="good"),
                 _series("request", route="api/v1/status", method="GET", status="200"),
                 _series("web_vital", name="CLS", rating="good"),
-                _series("sqlite_wait", process="web"),
+                _series("sqlite_commit", process="web"),
             ]
         )
     )
     first = show(limit=3)
     assert [(s.name, s.labels.get("name")) for s in first.series] == [
         ("request", None),
-        ("sqlite_wait", None),
+        ("sqlite_commit", None),
         ("web_vital", "CLS"),
     ]
     rest = show(limit=3, after=first.next)

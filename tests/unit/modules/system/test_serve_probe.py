@@ -74,6 +74,10 @@ def test_a_state_file_with_wrong_types_is_unhealthy(tmp_path: Path) -> None:
     assert not _state(path, pids={"web": pid, "worker": "x"}).healthy()
     assert not _state(path, pids={"web": pid, "worker": pid}, failed="no").healthy()
     assert not _state(path, children="web", pids={"web": pid}).healthy()
+    assert not _state(path, pids={"web": pid}, draining="web-2").healthy()
+    assert not _state(path, pids={"web": pid}, job_cores="3").healthy()
+    assert not _state(path, pids={"web": pid}, regulator=None).healthy()
+    assert not _state(path, pids={"web": pid}, web_first=1).healthy()
 
 
 def test_every_child_serve_supervises_must_run(tmp_path: Path) -> None:
@@ -109,7 +113,8 @@ def web() -> Iterator[ThreadingHTTPServer]:
 
 
 def _web_state(path: Path, port: int) -> Path:
-    path.write_text(json.dumps({"pids": {"web": 1, "worker": 2}, "port": port}), encoding="utf-8")
+    pids = {"web-1": 1, "worker": 2, "broker": 3}
+    path.write_text(json.dumps({"pids": pids, "port": port}), encoding="utf-8")
     return path
 
 
@@ -131,8 +136,9 @@ def test_a_web_that_does_not_answer_is_unhealthy(tmp_path: Path) -> None:
 
 def test_without_serve_the_web_is_not_asked(tmp_path: Path) -> None:
     assert WebProbe(tmp_path / "none.json").healthy()
-    (tmp_path / "s.json").write_text(json.dumps({"pids": {"worker": 2}}), encoding="utf-8")
-    assert not WebProbe(tmp_path / "s.json").healthy()  # serve runs, but Granian does not
+    pids = {"web-1": 1, "worker": 2}
+    (tmp_path / "s.json").write_text(json.dumps({"pids": pids}), encoding="utf-8")
+    assert not WebProbe(tmp_path / "s.json").healthy()  # serve runs, but the broker does not
 
 
 def test_the_status_shows_what_serve_measured(tmp_path: Path) -> None:
@@ -150,16 +156,19 @@ def test_the_status_shows_what_serve_measured(tmp_path: Path) -> None:
         memory_used=900,
         memory_limit=1000,
         memory_pressure=12.0,
+        regulator="steady",
     ).write(path)
     server = ServeStateServer(path).server()
-    assert server == ServerStatus(True, 3, "300000 100000", 2, 3, 32, 40, 2, 900, 1000, 12.0)
+    assert server == ServerStatus(
+        True, 3, "300000 100000", 2, 2, 3, 32, 40, 2, 900, 1000, 12.0, "steady"
+    )
 
 
 def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> None:
     server = ServeStateServer(
         tmp_path / "none.json", cores=lambda: (1, None), memory=lambda: Memory(10, 100, 1.5)
     ).server()
-    assert server == ServerStatus(False, 1, None, None, 2, 32, None, None, 10, 100, 1.5)
+    assert server == ServerStatus(False, 1, None, None, 2, 2, 32, None, None, 10, 100, 1.5)
     (tmp_path / "bad.json").write_text("[]", encoding="utf-8")
     unread = ServeStateServer(tmp_path / "bad.json", cores=lambda: (4, None), memory=lambda: None)
     assert unread.server().running is False

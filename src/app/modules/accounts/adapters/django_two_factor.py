@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.kernel.events import Event
 from app.modules.accounts.application.ports.two_factor_store import SecondFactor
+from app.platform.orm import retried
 
 # Django is imported inside the functions, once `ready` set it up (see django_accounts.py).
 # ruff: noqa: PLC0415
@@ -50,7 +51,7 @@ class DjangoTwoFactorStore:
             sealed = bytes(row.secret)
             secret = self._cipher().decrypt(sealed[:_NONCE], sealed[_NONCE:], name.encode())
         except InvalidTag:
-            row.delete()
+            retried(row.delete)
             logger.warning(Event.TWO_FACTOR_UNREADABLE, extra={"user": name})
             return None
         return SecondFactor(secret, row.enabled, row.last_step, frozenset(row.recovery))
@@ -68,9 +69,11 @@ class DjangoTwoFactorStore:
         from django.contrib.auth import get_user_model
 
         account = get_user_model().objects.get(username=name)
-        _model().objects.update_or_create(
-            account=account,
-            defaults={"secret": sealed, "enabled": False, "last_step": 0, "recovery": []},
+        retried(
+            lambda: _model().objects.update_or_create(
+                account=account,
+                defaults={"secret": sealed, "enabled": False, "last_step": 0, "recovery": []},
+            )
         )
 
     def enable(self, name: str, step: int, recovery: frozenset[str]) -> None:
@@ -83,9 +86,8 @@ class DjangoTwoFactorStore:
     def used(self, name: str, step: int | None = None, recovery: str | None = None) -> bool:
         """Records an accepted code in one transaction; a parallel sign-in cannot use it twice."""
         self._ready()
-        from django.db import transaction
 
-        with transaction.atomic():
+        def use() -> bool:  # one transaction, run again after a conflict
             row = _model().objects.filter(account__username=name, enabled=True).first()
             if row is None:
                 return False
@@ -98,12 +100,14 @@ class DjangoTwoFactorStore:
                     return False
                 row.recovery = [code for code in row.recovery if code != recovery]
             row.save(update_fields=["last_step", "recovery"])
-        return True
+            return True
+
+        return retried(use)
 
     def remove(self, name: str) -> None:
         """Forgets the second factor."""
         self._ready()
-        _model().objects.filter(account__username=name).delete()
+        retried(_model().objects.filter(account__username=name).delete)
 
     def _cipher(self) -> AESGCM:
         return AESGCM(hmac.new(self._secret_key(), _PURPOSE, hashlib.sha256).digest())

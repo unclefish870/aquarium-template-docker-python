@@ -16,8 +16,10 @@ KINDS = frozenset(
     {"database", "config-file", "config-folder", "data-folder", "external-path", "external-db"}
 )
 KERNEL = "kernel"
-# SQLite's own files beside a database.
-COMPANIONS = ("-wal", "-shm")
+# SQLite's own files beside a database, and multiwriter's log (DAT-11).
+COMPANIONS = ("-wal", "-shm", "-mw")
+# multiwriter's segments of its log: `<database>-mw.<n>`.
+_SEGMENT = re.compile(r"-mw\.\d+")
 # Where each kind lies.
 _WHERE = {
     "database": "/config",
@@ -120,6 +122,19 @@ def _problems(place: Place) -> list[str]:
     if place.where != "/config" and place.backup and place.kind != "external-db":
         found.append(f"{label}: a backup holds only /config and the own external database")
     return found
+
+
+def is_known(name: str, known: Iterable[str]) -> bool:
+    """Whether /config may hold a file.
+
+    By its name, below a known folder, or as a segment of multiwriter's log next to a known
+    database (`<database>-mw.<n>`).
+    """
+    known = tuple(known)
+    if name in known or any(name.startswith(folder) for folder in known if folder.endswith("/")):
+        return True
+    base, _, segment = name.rpartition("-mw.")
+    return bool(base) and f"{base}-mw" in known and _SEGMENT.fullmatch(f"-mw.{segment}") is not None
 
 
 def known_files(places: Iterable[Place]) -> tuple[str, ...]:

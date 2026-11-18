@@ -442,6 +442,36 @@ def test_run_one_waits_for_a_job_that_ends_on_its_own() -> None:
     assert processes.started[job].signals == []
 
 
+def test_a_job_that_ended_by_itself_hands_over_to_its_caller_and_a_stopped_one_does_not() -> None:
+    """BAK-04: a restore's job hands its switch to the process that ran it, before it returns."""
+    store, processes, clock, _ = _setup(cores=3)
+    finished: list[int] = []
+    original = clock.sleep
+    job, stopped = _backup(store), _backup(store, n=1)
+
+    def sleep(seconds: float) -> None:
+        original(seconds)
+        if job in processes.started:
+            processes.started[job].end(0)
+
+    executor = JobExecutor(
+        store,
+        processes,
+        policies={},
+        grace=GRACE,
+        capacity=FakeCapacity(),
+        paused=lambda: False,
+        now=lambda: store.now,
+        finished=finished.append,
+        clock=clock,
+        sleep=sleep,
+    )
+    assert executor.run_one(job, lambda: False)
+    assert finished == [job]
+    assert executor.run_one(stopped, lambda: True)
+    assert finished == [job]  # stopped by its caller: nothing it handed over counts
+
+
 def test_run_one_waits_for_the_next_attempt_of_a_retried_job() -> None:
     store, processes, clock, _ = _setup()
     job = _backup(store)

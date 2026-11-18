@@ -10,6 +10,7 @@ import os
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from functools import partial
 from itertools import batched, islice
 from pathlib import Path
 from typing import Any, cast
@@ -39,7 +40,7 @@ from app.modules.jobs.domain.job import (
 )
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
-from app.platform.orm import json_value, stored_datetime, translated
+from app.platform.orm import json_value, retried, retrying, stored_datetime, translated
 
 # Django is imported inside the methods, once it is set up in this process.
 # ruff: noqa: PLC0415
@@ -133,17 +134,17 @@ class DjangoJobStore:
 
     def add_items(self, job: int, items: Iterable[str], batch: int) -> int:
         """Adds items in batches of one transaction each; items the job has are skipped."""
-        from django.db import transaction
-
         added = 0
         for chunk in batched(items, batch, strict=False):
-            with translated(), transaction.atomic():
-                before = _items().filter(job_id=job).count()
-                _items().bulk_create(
-                    [_item_model()(job_id=job, item=item) for item in chunk],
-                    ignore_conflicts=True,
-                )
-                added += _items().filter(job_id=job).count() - before
+            for attempt in retrying():
+                with translated(), attempt:
+                    before = _items().filter(job_id=job).count()
+                    _items().bulk_create(
+                        [_item_model()(job_id=job, item=item) for item in chunk],
+                        ignore_conflicts=True,
+                    )
+                    new = _items().filter(job_id=job).count() - before
+            added += new
         return added
 
     def mark_listed(self, job: int) -> None:
@@ -167,10 +168,10 @@ class DjangoJobStore:
 
     def record(self, job: int, results: Iterable[ItemResult]) -> None:
         """Stores the outcomes of a batch in one transaction; unprocessed items stay pending."""
-        from django.db import transaction
+        stored = tuple(results)  # read again when the transaction runs again
 
-        with translated(), transaction.atomic():
-            for result in results:
+        def store() -> None:  # one transaction, run again after a conflict
+            for result in stored:
                 if result.state is None:
                     continue
                 _items().filter(id=result.seq, job_id=job).update(
@@ -181,6 +182,9 @@ class DjangoJobStore:
                     error_id=result.error_id,
                 )
             _jobs().filter(id=job).update(updated=self._timestamp())
+
+        with translated():
+            retried(store)
 
     def set_status(self, job: int, status: str) -> None:
         """Stores the status and clears a stop request."""
@@ -294,11 +298,10 @@ class DjangoJobStore:
         access: str | None = None,
     ) -> Enqueued:
         """Puts a job into the queue, or returns the identical one that waits."""
-        from django.db import transaction
-
         now = self._timestamp()
         values = json_value(dict(arguments))
-        with translated(), transaction.atomic():
+
+        def enqueue() -> Enqueued:  # one transaction, run again after a conflict
             waiting = (
                 _jobs()
                 .filter(status="queued", stop_requested=False, command=command, arguments=values)
@@ -326,6 +329,9 @@ class DjangoJobStore:
             )
             return Enqueued(int(row.id))
 
+        with translated():
+            return retried(enqueue)
+
     def take(self, job: int | None = None) -> Taken | None:
         """Takes the oldest waiting job that is due, or this one once it is due, and locks it.
 
@@ -333,7 +339,6 @@ class DjangoJobStore:
         interrupted on its way to its process; a job whose lock another process holds, for
         example during `undo job`, waits for the next round.
         """
-        from django.db import transaction
         from django.db.models import Q
 
         rows = _jobs().filter(Q(due__isnull=True) | Q(due__lte=self._timestamp()), status="queued")
@@ -346,14 +351,8 @@ class DjangoJobStore:
             if fd is None:
                 continue
             try:
-                with translated(), transaction.atomic():
-                    now = self._timestamp()
-                    changed = (
-                        _jobs()
-                        .filter(id=candidate, status="queued")
-                        .update(status="running", started=now, ended=None, updated=now)
-                    )
-                    row = _jobs().filter(id=candidate).first() if changed else None
+                with translated():
+                    row = retried(partial(self._started, candidate))
             except BaseException:
                 os.close(fd)
                 raise
@@ -362,6 +361,16 @@ class DjangoJobStore:
                 continue
             return Taken(_queued(row, JobState.RUNNING), fd)
         return None
+
+    def _started(self, job: int) -> Any:  # Any (QUA-02): the row, `None` if it was taken
+        """Marks a waiting job running; one transaction, run again after a conflict."""
+        now = self._timestamp()
+        changed = (
+            _jobs()
+            .filter(id=job, status="queued")
+            .update(status="running", started=now, ended=None, updated=now)
+        )
+        return _jobs().filter(id=job).first() if changed else None
 
     def heads(self, now: datetime) -> tuple[Head, ...]:
         """The first waiting job of each share that is due now (Spezial-SQL: a window)."""
@@ -465,7 +474,6 @@ class DjangoJobStore:
             return 0
 
     def _prune(self, before: datetime, removing: Callable[[tuple[int, ...]], object]) -> int:
-        from django.db import transaction
         from django.db.models import Max, Q
         from django.db.models.functions import Coalesce
 
@@ -486,9 +494,13 @@ class DjangoJobStore:
         jobs = tuple(number for number in ended if not locks.is_held(self._lock(number)))
         if jobs:
             removing(jobs)
-            with translated(), transaction.atomic():
+
+            def remove() -> None:  # one transaction, run again after a conflict
                 for part in batched(jobs, _COUNTED, strict=False):
                     _jobs().filter(id__in=part).delete()
+
+            with translated():
+                retried(remove)
         self._forget_locks(jobs)
         return len(jobs)
 
@@ -520,11 +532,11 @@ class DjangoJobStore:
 
     def retry(self, job: int, failure: JobFailure, due: datetime) -> bool:
         """Keeps the failed attempt and queues the job again, unless a stop was asked."""
-        from django.db import transaction
         from django.db.models import F
 
         now = self._timestamp()
-        with translated(), transaction.atomic():
+
+        def fail() -> bool:  # one transaction, run again after a conflict
             row = _jobs().filter(id=job).first()
             if row is not None and row.stop_requested:
                 _jobs().filter(id=job).update(
@@ -558,6 +570,9 @@ class DjangoJobStore:
             )
             return True
 
+        with translated():
+            return retried(fail)
+
     def attempts(self, job: int) -> tuple[JobAttempt, ...]:
         """The attempts of the job that failed and were retried."""
         rows = (
@@ -588,12 +603,11 @@ class DjangoJobStore:
         return _queued(row, summary.state if summary else JobState.INTERRUPTED)
 
     def requeue(self, job: int, *, retry: bool) -> int:
-        """Puts a job that ended back into the queue; checked again under the write lock."""
-        from django.db import transaction
+        """Puts a job that ended back into the queue; checked again in the same transaction."""
 
-        with translated(), transaction.atomic():
-            # Another resume may have queued it since the use case looked, and the executor may run
-            # it already: only a job that ended, or whose process is gone, goes back.
+        def requeue() -> int:  # one transaction, run again after a conflict
+            # Another resume may have queued it since the use case looked, and the executor
+            # may run it already: only a job that ended, or whose process is gone, goes back.
             status = _jobs().filter(id=job).values_list("status", flat=True).first()
             if status is None:
                 raise JobNotFoundError("job_not_found", job=job)
@@ -612,6 +626,9 @@ class DjangoJobStore:
                 updated=self._timestamp(),
             )
             return int(reset)
+
+        with translated():
+            return retried(requeue)
 
     def complete(
         self,
@@ -654,10 +671,9 @@ class DjangoJobStore:
         A failure the executor names replaces the stored one; without one the job keeps what its
         process stored, and its exit code is 130 if it stored none.
         """
-        from django.db import transaction
-
         now = self._timestamp()
-        with translated(), transaction.atomic():
+
+        def mark() -> None:
             row = _jobs().filter(id=job).exclude(status="finished").first()
             if row is None:
                 return
@@ -671,6 +687,9 @@ class DjangoJobStore:
                 ended=now,
                 updated=now,
             )
+
+        with translated():
+            retried(mark)
 
     def started(self, job: int, pid: int, parent: int) -> None:
         """Stores the process that runs the job and the one that started it."""
@@ -710,11 +729,10 @@ class DjangoJobStore:
 
     def restored(self, job: QueuedJob, *, exit_code: int, result: str) -> int:
         """Enters a job again after it replaced the data with a backup."""
-        from django.db import transaction
-
         now = self._timestamp()
         error = JobFailure("job_restored", {}, 130)
-        with translated(), transaction.atomic():
+
+        def restore() -> int:  # one transaction, run again after a conflict
             _jobs().filter(status__in=("queued", "running")).update(
                 status="stopped",
                 stop_requested=False,
@@ -744,6 +762,9 @@ class DjangoJobStore:
                 result=result,
             )
             return int(row.id)
+
+        with translated():
+            return retried(restore)
 
     def _summaries(self, rows: Any) -> Iterator[JobSummary]:  # Any (QUA-02): a QuerySet
         from django.db.models import Count

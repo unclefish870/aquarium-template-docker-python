@@ -1,10 +1,12 @@
-"""SQLite without Django: transactions, checkpoints, dumps, locks and CSV (DAT-06, FMT-08)."""
+"""SQLite without Django: multiwriter, transactions run again, dumps, CSV (DAT-06, DAT-11)."""
 
 import os
 import sqlite3
 import stat
 import tempfile
-import time
+import threading
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
@@ -12,15 +14,21 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.kernel.errors import ConfigError
-from app.platform import database as database_module
 from app.platform.config_files import ConfigFiles
 from app.platform.database import (
+    RETRY_SECONDS,
     Database,
+    DatabaseBusyError,
     DatabaseError,
+    attempts,
     dump_tables,
+    is_busy,
+    reading,
+    run_again,
     shared_file,
 )
 from app.platform.files import read_csv, write_csv
+from databases import written
 
 NOTES = "CREATE TABLE note (id INTEGER PRIMARY KEY, text TEXT NOT NULL);\n"
 
@@ -29,18 +37,192 @@ NOTES = "CREATE TABLE note (id INTEGER PRIMARY KEY, text TEXT NOT NULL);\n"
 def database(tmp_path: Path) -> Database:
     """A database with the table `note`."""
     database = Database(tmp_path / "config" / "core.sqlite", tmp_path / "config" / "locks")
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.execute(NOTES)
     return database
 
 
+def _busy() -> sqlite3.OperationalError:
+    """SQLite's error of a commit that lost against another one (`SQLITE_BUSY_SNAPSHOT`)."""
+    error = sqlite3.OperationalError("database is locked")
+    error.sqlite_errorcode = 517  # set by SQLite itself
+    return error
+
+
 def test_a_transaction_commits_or_rolls_back(database: Database) -> None:
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.execute("INSERT INTO note (text) VALUES ('kept')")
-    with pytest.raises(RuntimeError), database.transaction() as connection:
+    with pytest.raises(RuntimeError), written(database) as connection:
         connection.execute("INSERT INTO note (text) VALUES ('lost')")
         raise RuntimeError
     assert database.count("note") == 1
+
+
+def test_a_transaction_that_lost_is_run_again_whole(database: Database) -> None:
+    """DAT-11: the first try loses at its commit; the second runs the block anew and commits."""
+    tries = 0
+    for attempt in database.transactions():
+        with attempt as connection:
+            tries += 1
+            connection.execute("INSERT INTO note (text) VALUES (?)", (f"try {tries}",))
+            if tries == 1:
+                raise _busy()
+    assert tries == 2
+    assert [row[1] for row in list(database.rows("note"))[1:]] == ["try 2"]
+
+
+def test_a_transaction_gives_up_after_the_limit(tmp_path: Path) -> None:
+    """DAT-11: then the caller hears `DatabaseBusyError`; the clock runs past the limit at once."""
+    times = iter([0.0, 0.0, RETRY_SECONDS, RETRY_SECONDS])
+    waits: list[float] = []
+
+    @contextmanager
+    def losing() -> Iterator[None]:
+        yield
+        raise _busy()
+
+    with pytest.raises(DatabaseBusyError) as refused:
+        for attempt in attempts(
+            losing, tmp_path / "x.sqlite", clock=lambda: next(times), sleep=waits.append
+        ):
+            with attempt:
+                pass
+    assert refused.value.message_key == "database_busy"
+    assert refused.value.params["tries"] == 1
+    assert waits == []
+
+
+def test_the_wait_between_tries_grows_and_stays_short(tmp_path: Path) -> None:
+    """DAT-11: a random wait below 0.2 ms times the tries, at most 1.6 ms."""
+    waits: list[float] = []
+    left = 12
+
+    @contextmanager
+    def losing_a_while() -> Iterator[None]:
+        nonlocal left
+        yield
+        left -= 1
+        if left > 0:
+            raise _busy()
+
+    for attempt in attempts(losing_a_while, tmp_path / "x.sqlite", sleep=waits.append):
+        with attempt:
+            pass
+    assert len(waits) == 11
+    assert all(0 <= wait < 0.0002 * min(n, 8) for n, wait in enumerate(waits, start=1))
+
+
+def test_an_error_that_is_no_conflict_is_never_run_again(tmp_path: Path) -> None:
+    tries = 0
+    with pytest.raises(sqlite3.OperationalError):
+        for attempt in attempts(closing_nothing, tmp_path / "x.sqlite"):
+            with attempt:
+                tries += 1
+                raise sqlite3.OperationalError("no such table: missing")
+    assert tries == 1
+
+
+@contextmanager
+def closing_nothing() -> Iterator[None]:
+    yield
+
+
+def test_inside_an_open_transaction_a_conflict_goes_up(tmp_path: Path) -> None:
+    """The outermost try runs everything again; an inner one must not keep the conflict."""
+    with pytest.raises(sqlite3.OperationalError):
+        for attempt in attempts(closing_nothing, tmp_path / "x.sqlite", again=False):
+            with attempt:
+                raise _busy()
+
+
+def test_a_conflict_is_told_through_djangos_errors_and_its_own() -> None:
+    try:
+        try:
+            raise _busy()
+        except sqlite3.OperationalError as error:
+            raise RuntimeError("wrapped") from error
+    except RuntimeError as wrapped:
+        assert is_busy(wrapped)
+    try:
+        try:
+            raise _busy()
+        except sqlite3.OperationalError:
+            raise KeyError("raised while handling it")  # noqa: B904 - as Django's sessions do
+    except KeyError as handled:
+        assert is_busy(handled)
+    assert not is_busy(sqlite3.OperationalError("no such table"))
+    assert not is_busy(ValueError())
+
+
+def test_a_statement_alone_is_run_again_until_it_commits(tmp_path: Path) -> None:
+    calls = 0
+
+    def statement() -> int:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise _busy()
+        return 7
+
+    assert run_again(statement, tmp_path / "x.sqlite", sleep=lambda _: None) == 7
+    assert calls == 3
+
+
+def test_writers_in_threads_write_at_the_same_time_and_lose_nothing(database: Database) -> None:
+    """DAT-11: through multiwriter every commit counts, also those that had to run again."""
+    errors: list[BaseException] = []
+
+    def add(text: str) -> None:
+        for attempt in database.transactions():
+            with attempt as connection:
+                connection.execute("INSERT INTO note (text) VALUES (?)", (text,))
+
+    def write(name: str) -> None:
+        try:
+            for n in range(40):
+                add(f"{name} {n}")
+        except BaseException as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=write, args=(f"t{i}",)) for i in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert database.count("note") == 240
+
+
+def test_a_database_is_written_through_multiwriter(database: Database) -> None:
+    """DAT-11: while a connection is open, multiwriter keeps its log next to the file."""
+    with database.connect() as connection:
+        connection.execute("SELECT count(*) FROM note").fetchone()
+        assert list(database.path.parent.glob("core.sqlite-mw*"))
+        with closing(reading(database.path)) as reader:
+            assert reader.execute("SELECT count(*) FROM note").fetchone() == (0,)
+    assert not list(database.path.parent.glob("core.sqlite-mw*"))
+
+
+def test_a_new_database_is_never_made_beside_multiwriters_files_of_an_earlier_one(
+    tmp_path: Path,
+) -> None:
+    """DAT-11: those files hold commits of a database that is gone; they would spoil a new one."""
+    path = tmp_path / "core.sqlite"
+    (tmp_path / "core.sqlite-mw").write_bytes(b"left over")
+    with pytest.raises(DatabaseError) as refused, Database(path, tmp_path).connect():
+        pass
+    assert refused.value.message_key == "database_stray_files"
+    assert refused.value.params["files"] == "core.sqlite-mw"
+    assert not path.exists()
+
+
+def test_optimize_brings_the_statistics_up_to_date(database: Database) -> None:
+    with written(database) as connection:
+        connection.execute("CREATE INDEX note_text ON note (text)")
+        connection.executemany("INSERT INTO note (text) VALUES (?)", [(str(n),) for n in range(50)])
+    database.optimize()
+    Database(database.path.with_name("missing.sqlite"), database.path.parent).optimize()
+    assert not database.path.with_name("missing.sqlite").exists()
 
 
 def test_sqlite_errors_become_database_errors(database: Database) -> None:
@@ -60,27 +242,29 @@ def test_a_damaged_file_is_a_database_error(tmp_path: Path) -> None:
 def test_rows_come_sorted_by_primary_key(tmp_path: Path) -> None:
     sql = "CREATE TABLE pair (b TEXT, a INTEGER, PRIMARY KEY (a, b)) WITHOUT ROWID"
     database = Database(tmp_path / "p.sqlite", tmp_path)
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.execute(sql)
         connection.executemany("INSERT INTO pair VALUES (?, ?)", [("z", 2), ("y", 1), ("x", 2)])
     assert list(database.rows("pair")) == [("b", "a"), ("y", 1), ("x", 2), ("z", 2)]
 
 
 def test_the_reference_database_is_attached_read_only(tmp_path: Path) -> None:
-    reference = Database(tmp_path / "reference.sqlite", tmp_path, wal=False)
-    with reference.transaction() as connection:
-        connection.execute("CREATE TABLE kind (name TEXT)")
-        connection.execute("INSERT INTO kind VALUES ('photo')")
-    user = Database(tmp_path / "core.sqlite", tmp_path, reference=reference.path)
+    """DAT-03: plain SQLite, `immutable`, not through multiwriter: nothing to coordinate."""
+    reference = tmp_path / "reference.sqlite"
+    with closing(sqlite3.connect(reference)) as building, building:
+        building.execute("CREATE TABLE kind (name TEXT)")
+        building.execute("INSERT INTO kind VALUES ('photo')")
+    assert Database(reference, tmp_path, plain=True).tables() == ("kind",)
+    user = Database(tmp_path / "core.sqlite", tmp_path, reference=reference)
     assert user.tables("reference") == ("kind",)
     with user.connect() as connection:
         assert connection.execute("SELECT name FROM reference.kind").fetchall() == [("photo",)]
-    with pytest.raises(DatabaseError), user.transaction() as connection:
+    with pytest.raises(DatabaseError), written(user) as connection:
         connection.execute("INSERT INTO reference.kind VALUES ('video')")
 
 
 def test_tables_are_dumped_as_csv_for_excel_and_git(database: Database, tmp_path: Path) -> None:
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.executemany(
             "INSERT INTO note (id, text) VALUES (?, ?)", [(2, 'Grüße, "Welt"'), (1, "a\nb")]
         )
@@ -132,48 +316,19 @@ def test_every_connection_is_set_up_for_safety(database: Database) -> None:
     assert settings == ["wal", 2, 1]  # synchronous 2 = FULL (DAT-14)
 
 
-def test_a_checkpoint_empties_the_write_ahead_log(database: Database) -> None:
-    wal = database.path.with_name(database.path.name + "-wal")
-    # While another process keeps a connection open, SQLite keeps the log; that is when it grows.
-    with database.connect() as other:
-        other.execute("SELECT count(*) FROM note").fetchone()
-        with database.transaction() as connection:
-            connection.executemany("INSERT INTO note (text) VALUES (?)", [("x",)] * 100)
-        assert wal.stat().st_size > 0
-        database.checkpoint()
-        assert wal.stat().st_size == 0
-    assert database.count("note") == 100
-
-
-def test_a_checkpoint_gives_up_soon_while_someone_reads(
-    database: Database, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """New writers wait for a checkpoint that waits for readers: it must not wait long (DAT-14)."""
-    monkeypatch.setattr(database_module, "CHECKPOINT_WAIT_SECONDS", 0.2)
-    with database.transaction() as connection:
-        connection.executemany("INSERT INTO note (text) VALUES (?)", [("x",)] * 100)
-    with database.connect() as reader:
-        reader.execute("BEGIN")
-        reader.execute("SELECT count(*) FROM note").fetchone()  # a long read, like a dump
-        started = time.monotonic()
-        database.checkpoint()
-        assert time.monotonic() - started < 2
-        reader.execute("COMMIT")
-    assert database.count("note") == 100
-
-
 def test_every_user_id_of_group_0_may_write_the_database(tmp_path: Path) -> None:
     """CTR-13: under the program's umask SQLite alone would make the file 0640."""
     previous = os.umask(0o007)
     try:
         database = Database(tmp_path / "p.sqlite", tmp_path / "locks")
-        with database.transaction() as connection:
+        with written(database) as connection:
             connection.execute("CREATE TABLE t (x INTEGER) STRICT")
             modes = {
-                name: stat.S_IMODE((tmp_path / name).stat().st_mode)
-                for name in ("p.sqlite", "p.sqlite-wal", "p.sqlite-shm")
+                found.name: stat.S_IMODE(found.stat().st_mode)
+                for found in tmp_path.glob("p.sqlite*")
             }
-        assert modes == {"p.sqlite": 0o660, "p.sqlite-wal": 0o660, "p.sqlite-shm": 0o660}
+        assert set(modes.values()) == {0o660}  # multiwriter's files take the database's mode
+        assert any(name.startswith("p.sqlite-mw") for name in modes)
         older = tmp_path / "older.sqlite"
         sqlite3.connect(older).close()
         older.chmod(0o640)
@@ -185,7 +340,7 @@ def test_every_user_id_of_group_0_may_write_the_database(tmp_path: Path) -> None
 
 def test_a_dump_leaves_out_the_tables_it_is_told_to(database: Database, tmp_path: Path) -> None:
     """DAT-09: Django's record of the migrations is written by the build, never by a seed."""
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.execute("CREATE TABLE django_migrations (app TEXT, name TEXT)")
     leave_out = frozenset({"django_migrations"})
     counts = dump_tables(database, [("main", ConfigFiles(tmp_path).below("seed"))], leave_out)
@@ -199,3 +354,24 @@ def test_a_database_opened_once_is_never_created_anew(database: Database) -> Non
     with pytest.raises(DatabaseError), database.connect():
         pass
     assert not database.path.exists()
+
+
+def test_a_value_comes_out_only_of_the_try_whose_commit_went_through(tmp_path: Path) -> None:
+    """`run_again` (as `orm.retried`) gives the value of the try that committed, never of one
+    whose commit lost in `__exit__` (`Attempt.committed`, DAT-11)."""
+    commits = iter([False, False, True])
+
+    @contextmanager
+    def committing() -> Iterator[None]:
+        yield
+        if not next(commits):
+            raise _busy()  # the commit itself lost, after the block had its value
+
+    values = iter(["rolled back", "rolled back too", "committed"])
+    found = []
+    for attempt in attempts(committing, tmp_path / "x.sqlite", sleep=lambda _s: None):
+        with attempt:
+            value = next(values)
+        if attempt.committed:
+            found.append(value)
+    assert found == ["committed"]

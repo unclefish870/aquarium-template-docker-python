@@ -89,6 +89,18 @@ def test_an_event_without_its_own_text_lists_its_fields(handler_for: object) -> 
     assert sent.messages[0] == ("myprog: backup failed", "backup_failed: reason=scheduled")
 
 
+def test_an_event_another_process_spooled_notifies_when_it_is_chosen(handler_for: object) -> None:
+    """The watcher and the brokers have no notifications of their own (app/processes.py)."""
+    sent = Sent()
+    handler = handler_for(sent)  # type: ignore[operator]
+    handler.pass_on("backup_failed", {"reason": "scheduled"})
+    handler.pass_on("backup_created", {"backup": "b"})  # not chosen
+    handler.pass_on("no_such_event", {})
+    handler.pass_on("notification_failed", {})  # would notify about itself
+    handler.close()
+    assert sent.messages == [("myprog: backup failed", "backup_failed: reason=scheduled")]
+
+
 def test_an_error_key_is_shown_as_its_message(handler_for: object) -> None:
     sent = Sent()
     handler = handler_for(sent)  # type: ignore[operator]

@@ -12,7 +12,7 @@ from enum import StrEnum
 from typing import cast
 
 from app.kernel.changes import Change
-from app.platform.orm import json_value, translated
+from app.platform.orm import json_value, older, retried, retrying, translated
 
 
 class Way(StrEnum):
@@ -77,22 +77,21 @@ class AuditLog:
         access: str | None = None,
     ) -> None:
         """Adds an entry for a command that just ended."""
-        from django.db import transaction  # noqa: PLC0415 - Django is set up in this process
-
         from app.platform.models import Audit  # noqa: PLC0415
 
-        with translated(), transaction.atomic():
-            Audit.objects.create(
-                at=self._now(),
-                actor=actor,
-                way=way.value,
-                command_id=command,
-                arguments=json_value(arguments),
-                exit_code=exit_code,
-                error=error,
-                changes=[asdict(change) for change in changes],
-                access=access,
-            )
+        for attempt in retrying():
+            with translated(), attempt:
+                Audit.objects.create(
+                    at=self._now(),
+                    actor=actor,
+                    way=way.value,
+                    command_id=command,
+                    arguments=json_value(arguments),
+                    exit_code=exit_code,
+                    error=error,
+                    changes=[asdict(change) for change in changes],
+                    access=access,
+                )
 
     def latest(  # noqa: PLR0913 - one per filter
         self,
@@ -153,8 +152,8 @@ class AuditLog:
         from app.platform.models import Audit  # noqa: PLC0415 - Django is set up
 
         with translated():
-            removed, _ = Audit.objects.filter(at__lt=before).delete()
-        return removed
+            removed, _ = retried(lambda: older(Audit.objects, before).delete())
+        return int(removed)
 
 
 def _change(stored: Mapping[str, str | None]) -> Change:

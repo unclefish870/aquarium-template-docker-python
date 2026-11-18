@@ -50,7 +50,7 @@ for _ in $(seq 120); do
 done
 
 app() {  # command…: the program in the server's network, with the password as Docker secret
-  docker run --rm --read-only --tmpfs /tmp:size=128m --network "$network" --cap-drop ALL \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network "$network" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$config:/config" -v "$data:/data" \
     -v "$secrets/db_password:/run/secrets/db_password:ro" -e DB_HOST=db -e DB_NAME=aquarium -e DB_USER="$user" \
     "$image" "$@"

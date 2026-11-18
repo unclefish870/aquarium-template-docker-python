@@ -1,9 +1,10 @@
 """The web with several Granian workers (UI-02, ARC-01): any worker answers any request.
 
-`serve` runs on temporary volumes (tests/serving.py), with 2 to 4 workers by the cores. The
-requests of each test use a new connection each and run in parallel, so they spread over the
-workers; the context switches of each worker's threads (`/proc/<pid>/task/*/status`, on every
-kernel, unlike `/proc/<pid>/io`) show that at least two of them answered. A worker that kept a
+`serve` runs on temporary volumes (tests/serving.py), with 2 to 4 workers by the cores, each a
+Granian of its own behind the broker. The requests of each test use a new connection each and run
+in parallel, so the broker spreads them over the workers; the context switches of each worker's
+threads (`/proc/<pid>/task/*/status`, on every kernel, unlike `/proc/<pid>/io`) show that at
+least two of them answered. A worker that kept a
 session, a sign-in failure, an event or a job in its own memory would answer the others' requests
 wrongly.
 """
@@ -12,7 +13,6 @@ import json
 import os
 import signal
 import socket
-import sqlite3
 import subprocess
 import sys
 import time
@@ -24,9 +24,10 @@ from pathlib import Path
 
 import pytest
 
-from app.entrypoints.web.serve import PATHS_VARIABLE
+from app.kernel.paths import PATHS_VARIABLE
 from app.platform.serve_state import read_state, state_path
 from conftest import ROOT
+from databases import live
 from load_test import PASSWORD, Browser
 
 PARALLEL = 16
@@ -101,24 +102,37 @@ def _wait_for_workers(config: Path, process: subprocess.Popen[bytes]) -> tuple[i
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         assert process.poll() is None, "serve ended"
-        state = read_state(state_path(config))
-        if state is not None and "web" in state.pids and (config / "web" / "setup_code").exists():
-            workers = _workers(state.pids["web"])
-            if len(workers) == state.workers >= 2:
-                time.sleep(1)  # until every worker has built its application
-                return workers
+        workers = _running(config) if (config / "web" / "setup_code").exists() else None
+        if workers is not None:
+            time.sleep(1)  # until every worker has built its application
+            return workers
         time.sleep(0.2)
     raise AssertionError("serve did not start its web workers")
 
 
+def _running(config: Path) -> tuple[int, ...] | None:
+    """The worker processes of the web workers `serve` runs now; `None` before it runs all."""
+    state = read_state(state_path(config))
+    if state is None or "broker" not in state.pids:
+        return None
+    # One Granian per web worker, each with its worker process (entrypoints/web/serve.py).
+    instances = [pid for name, pid in state.pids.items() if name.startswith("web-")]
+    workers = tuple(sorted(w for pid in instances for w in _workers(pid)))
+    return workers if len(workers) == state.workers >= 2 else None
+
+
 def _spread[T](serving: Serving, request: Callable[[int], T]) -> list[T]:
-    """Runs the requests in parallel; asserts that two workers or more answered them."""
-    before = {pid: _context_switches(pid) for pid in serving.workers}
+    """Runs the requests in parallel; asserts that two workers or more answered them.
+
+    The workers that run now: a restore's switch starts them anew (BAK-04).
+    """
+    workers = _running(serving.config) or serving.workers
+    before = {pid: _context_switches(pid) for pid in workers}
     with ThreadPoolExecutor(PARALLEL) as pool:
         answers = list(pool.map(request, range(REQUESTS)))
     # An idle worker switches a few times in seconds, one that answered requests hundreds of times.
-    busy = [pid for pid in serving.workers if _context_switches(pid) - before[pid] > REQUESTS]
-    assert len(busy) >= 2, f"only workers {busy} of {serving.workers} answered"
+    busy = [pid for pid in workers if _context_switches(pid) - before[pid] > REQUESTS]
+    assert len(busy) >= 2, f"only workers {busy} of {workers} answered"
     return answers
 
 
@@ -269,11 +283,12 @@ def _log_level(admin: Browser) -> str:
 def test_after_a_restore_every_worker_uses_the_restored_database(
     serving: Serving, admin: Browser
 ) -> None:
-    """BAK-04, DAT-14: warm connections of the web workers and the worker process.
+    """BAK-04, DAT-11: the switch ends every process with a database and starts it anew.
 
-    The web workers and the worker process keep their connections open; the restore replaces
-    the file under them. Each one opens the restored file at its next use, and nothing writes
-    into the replaced one or puts a write-ahead log of its own beside the restored one.
+    The web workers and the worker process keep their connections open; multiwriter shares the
+    state of a file between all of them, so `serve` ends them for the switch, holds the requests
+    meanwhile and starts them again. Each new one reads the restored file, and nothing writes
+    into the replaced one.
     """
     _finished(admin, admin.request("POST", "/api/v1/backup", body={}).json()["job"])
     backups = admin.request("GET", "/api/v1/dir/backup").json()["backups"]
@@ -294,7 +309,7 @@ def test_after_a_restore_every_worker_uses_the_restored_database(
     assert set(_spread(serving, lambda _n: _log_level(admin))) == {before}
     assert set(_spread(serving, lambda _n: _accounts(admin))) == {("admin",)}
     time.sleep(7)  # the workers' counts and events of the last seconds are written
-    with closing(sqlite3.connect(serving.config / "core.sqlite")) as connection:
+    with closing(live(serving.config / "core.sqlite")) as connection:
         assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         restored = connection.execute(
             "SELECT count(*) FROM event WHERE event = 'backup_restored'"

@@ -166,6 +166,24 @@ describe("answers", () => {
     expect(reached).toEqual(["reached", "maintenance", "unreached", "unreached", "unreached"]);
   });
 
+  it("tell the broker's own 503 apart: the program recovers, with the request ID", async () => {
+    const reached: [Reach, string | null][] = [];
+    onReached((how, requestId) => reached.push([how, requestId]));
+    const problem = {
+      type: "urn:aquarium:recovering",
+      status: 503,
+      request_id: "00000000000000ab",
+    };
+    answer(503, problem, {
+      "Content-Type": "application/problem+json",
+      "X-Request-Id": "00000000000000ab",
+      "Retry-After": "5",
+    });
+    const failure = (await status().catch((error: unknown) => error)) as ApiError;
+    expect(reached).toEqual([["recovering", "00000000000000ab"]]);
+    expect([failure.status, failure.retryAfter, failure.report]).toEqual([503, 5, null]);
+  });
+
   it("429 says when to try again", async () => {
     const report = { message: "later", exit_code: 2, error_id: null, argument: null };
     answer(429, { schema_version: 1, error: report }, { "Retry-After": "30" });

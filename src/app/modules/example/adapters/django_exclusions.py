@@ -1,7 +1,7 @@
 """Adapter: the exclusions in the program database, through Django's ORM (DAT-03).
 
-The reference for an adapter of a program app: every write in `program_transaction()`, every
-error translated with the program database's name.
+The reference for an adapter of a program app: every write in `retrying(PROGRAM)`, run again
+whole after a conflict (DAT-11), every error translated with the program database's name.
 """
 
 from typing import Any
@@ -11,7 +11,7 @@ from app.modules.example.domain.exclusion import (
     ExclusionExistsError,
     ExclusionNotFoundError,
 )
-from app.platform.orm import program_transaction, translated
+from app.platform.orm import retrying, translated
 from app.platform.routers import PROGRAM
 
 # Django is imported inside the functions, once it is set up in this process.
@@ -35,21 +35,23 @@ class DjangoExclusionStore:
 
     def add(self, exclusion: Exclusion) -> Exclusion:
         """Stores a new exclusion."""
-        with translated(PROGRAM), program_transaction():
-            if _rows().filter(name=exclusion.name).exists():
-                raise ExclusionExistsError("exclusion_exists", exclusion=exclusion.name)
-            row = _rows().create(
-                name=exclusion.name,
-                pattern=exclusion.pattern,
-                owner=exclusion.owner,
-                created=exclusion.created,
-            )
+        for attempt in retrying(PROGRAM):
+            with translated(PROGRAM), attempt:
+                if _rows().filter(name=exclusion.name).exists():
+                    raise ExclusionExistsError("exclusion_exists", exclusion=exclusion.name)
+                row = _rows().create(
+                    name=exclusion.name,
+                    pattern=exclusion.pattern,
+                    owner=exclusion.owner,
+                    created=exclusion.created,
+                )
         return _exclusion(row)
 
     def remove(self, name: str) -> None:
         """Deletes the exclusion."""
-        with translated(PROGRAM), program_transaction():
-            deleted, _ = _rows().filter(name=name).delete()
+        for attempt in retrying(PROGRAM):
+            with translated(PROGRAM), attempt:
+                deleted, _ = _rows().filter(name=name).delete()
         if not deleted:
             raise ExclusionNotFoundError("exclusion_not_found", exclusion=name)
 

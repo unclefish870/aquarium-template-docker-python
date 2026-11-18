@@ -34,8 +34,9 @@ CORE_LABELS = frozenset(
         "staticfiles",
     }
 )
-# Apps of neither: the read-only reference database.
-OTHER_LABELS = frozenset({"reference"})
+# Apps of neither: the read-only reference database, and the answers of requests in the program
+# database (DAT-11), a program app of the platform.
+OTHER_LABELS = frozenset({"reference", "answers"})
 MODULES = ROOT / "src" / "app" / "modules"
 
 
@@ -143,26 +144,6 @@ def test_the_relation_check_finds_a_crossing_relation() -> None:
         apps.unset_installed_apps()
 
 
-def _plain_atomic(source: str) -> list[int]:
-    """The lines with Django's `atomic` without a database: as a call, or bare as a decorator."""
-    tree = ast.parse(source)
-    named = {
-        id(node.func)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and (node.args or any(k.arg == "using" for k in node.keywords))
-    }
-    return sorted(
-        node.lineno
-        for node in ast.walk(tree)
-        if (
-            (isinstance(node, ast.Attribute) and node.attr == "atomic")
-            or (isinstance(node, ast.Name) and node.id == "atomic")
-        )
-        and id(node) not in named
-    )
-
-
 def _program_modules() -> list[Path]:
     """The folders of the modules with a program app."""
     from app.platform.apps import ProgramApp  # noqa: PLC0415 - Django is set up
@@ -176,29 +157,45 @@ def _program_modules() -> list[Path]:
 
 def test_a_program_module_writes_in_the_program_databases_transaction() -> None:
     """DAT-03: Django's `atomic()` opens its transaction on the core database; a program
-    module's writes would run outside it. It uses `program_transaction()`."""
+    module's writes would run outside it. It names the program database: `retrying(PROGRAM)`,
+    `retried(work, PROGRAM)`."""
     found = [
         f"{path.relative_to(ROOT)}:{line}"
         for folder in _program_modules()
         for path in sorted(folder.rglob("*.py"))
-        for line in _plain_atomic(path.read_text(encoding="utf-8"))
+        for line in _unnamed_transactions(path.read_text(encoding="utf-8"))
     ]
     assert found == []
 
 
-def test_the_transaction_check_finds_each_plain_form() -> None:
+def test_the_transaction_check_finds_each_unnamed_form() -> None:
     source = (
         "from django.db import transaction\n"
-        "from django.db.transaction import atomic\n"
-        "with transaction.atomic():\n"
+        "with transaction.atomic(using=PROGRAM):\n"
         "    pass\n"
-        "@transaction.atomic\n"
-        "def f(): ...\n"
-        "with atomic(durable=True):\n"
+        "for attempt in retrying():\n"
         "    pass\n"
-        "with transaction.atomic(using=PROGRAM), transaction.atomic(PROGRAM):\n"
+        "retried(work)\n"
+        "for attempt in retrying(PROGRAM):\n"
         "    pass\n"
-        "with program_transaction():\n"
-        "    pass\n"
+        "retried(work, PROGRAM)\n"
+        "retried(work, using=PROGRAM)\n"
     )
-    assert _plain_atomic(source) == [3, 5, 7]
+    assert _unnamed_transactions(source) == [2, 4, 6]
+
+
+def _unnamed_transactions(source: str) -> list[int]:
+    """The lines of a transaction on the core database: `retrying()` and `retried(work)` without
+    a database, and any `atomic` (only platform/orm.py opens one, test_transactions.py)."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Attribute) and node.attr == "atomic":
+            found.append(node.lineno)
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            continue
+        named = any(k.arg == "using" for k in node.keywords)
+        if node.func.id == "retrying" and not (node.args or named):
+            found.append(node.lineno)
+        if node.func.id == "retried" and not (len(node.args) > 1 or named):
+            found.append(node.lineno)
+    return sorted(found)

@@ -6,7 +6,7 @@ from app.modules.system.domain.metrics import MetricList, MetricSeries
 
 
 class ShowMetrics:
-    """`dir metric`: requests, SQLite waits and web vitals, as the metrics page shows them.
+    """`dir metric`: requests, SQLite commits and retries, web vitals, as the metrics page shows.
 
     Args:
         reader: The counted series.

@@ -94,11 +94,16 @@ message explains what to change, without an ID.
 | `shipped_loaded` | info | the catalog or the texts changed and were loaded into the core database: `loaded` | |
 | `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `leftovers` (temporary files of killed processes on `/config`), `part_files` (part files of interrupted writes on `/data` and in the external folders, a day old), `uploads` (unfinished uploads), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions`, and of the waiting backups and exports it `delivered` | |
 | `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
+| `followup_failed` | warning | a write that follows the commit of a request (such as the audit entry of a change of the program database, or when an access was last used) failed; the change itself stands: `detail` | |
+| `request_repeated` | info | the broker sent a request again that had already committed; it got its stored answer and changed nothing twice: `request_id` | |
+| `request_conflict` | info | the commit of a request or an MCP tool call lost against another writer; it was rolled back and answered 503, the broker sends it again with the same request ID: `call` (such as `POST /api/v1/…` or `mcp <tool>`), `tables` (what it wrote, `database.table`) | |
+| `request_two_databases` | error | a request or an MCP tool call wrote the core database besides a change of the program database; an error of the program, the second commit could fail after the first: `call` | |
 | `upkeep_failed` | warning | the regular upkeep of the databases failed; the worker process tries again later: `detail` | |
 | `executor_failed` | error | a round of the job executor failed, for example on a database that stayed locked; the next round tries again, with the traceback under the error ID | |
 | `metrics_failed` | warning | a process could not write its counters for `/metrics`; the counts of those seconds are lost: `detail` | |
 | `call_counts_failed` | warning | a process could not write the counts of the API calls into the core database; it tries again in five seconds, and the counts stay in the shared cache meanwhile: `detail` | |
-| `cache_failed` | warning | the cache the processes share in `/tmp` could not be read or written, once per process; it answers as an empty one until it works again, so sessions are read from the database and the API calls are counted in the core database instead: `file`, `detail` | |
+| `cache_failed` | error | the cache the processes share (`/run/aquarium/cache`) could not be read or written; the request or command fails, the program never works without it: `file`, `detail` | |
+| `cache_entry_refused` | warning | the shared cache held an entry the program never writes, such as a pickled one; it was removed without being read, and the value is built anew from the database. Someone with write access to the cache folder put it there: `file`, `detail` | |
 | `reference_built` | info | the reference database was built from its seeds: `rows` | |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `scripts/reference.py dump` saves the changes | |
 | `job_queued` | info | a long-running command became a job in the queue, or `resume job`/`retry job` put one back: `job`, `command`, `way` or `resumed`, `retried` | |
@@ -139,11 +144,35 @@ message explains what to change, without an ID.
 | `list_exported` | info | `export <object>` wrote a list as a CSV file to download: `list`, `rows`, `file`, `user` (empty in the terminal) | |
 | `notification_failed` | warning | a notification could not be sent: `title` | |
 | `password_changed` | info | the password of the user `user` was set, wherever it was set; `signed_out` other sessions of the user ended | |
-| `web_started` | info | `serve` answers on `port` (and with access from outside MCP on `mcp_port`); `cores` and `quota` as measured, `workers` started by the rule 2 to 4, `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
+| `web_started` | info | `serve` answers on `port` (and with access from outside MCP on `mcp_port`); `cores` and `quota` as measured, `workers` started (2), `most_workers` the cores allow (one per core), `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
 | `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
-| `process_restarted` | warning | a child of `serve` (`child`: `web` or `worker`) ended with `exit_code` and starts again after `pause` seconds | |
+| `process_restarted` | warning | a child of `serve` (`child`: `web-<n>`, `worker`, `mcp`, `broker`, `broker-mcp` or `broker-cli`) ended with `exit_code` and starts again after `pause` seconds | |
+| `broker_gave_up` | error | a broker found no worker that answered a request within a minute and answered it 503 with `Retry-After`; the app says the program is recovering: `request_id`, `method`, `path`, `tries` | |
+| `broker_poison_request` | error | a request ended a worker twice; the broker sends it no more and answers 500 with its request ID: `request_id`, `method`, `path`, `tries` | |
+| `broker_answer_broken` | warning | a worker ended in the middle of an answer that had begun and the broker could not continue it (no download with `Range`, no stream of events, or the file changed); the caller's connection ended with it: `request_id`, `method`, `path` | |
+| `broker_answer_resumed` | info | a worker ended in the middle of a download or a stream of events; the broker continues it on another worker with `Range` or `Last-Event-ID`: `request_id`, `method`, `path` | |
+| `broker_complained` | warning | a request has waited five seconds in a broker; it writes the complaint file for `serve` until none waits that long: `request_id`, `seconds` | |
+| `broker_call_restarted` | warning | the process of a command line ended in the middle, by `signal`; the command line's broker lets it start again with the same request ID, and a change it made already is not made twice: `request_id`, `call`, `kind`, `signal`, `tries` | |
+| `broker_call_not_restarted` | warning | the process of a call ended in the middle, by `signal`, and it is not started again: a session, a line of the shell, a job or a command that reads the standard input; the command line reports it with its request ID: `request_id`, `call`, `kind`, `signal`, `tries` | |
+| `broker_call_poison` | error | a call ended its process twice; it is not started again, the command line reports it with its request ID: `request_id`, `call`, `kind`, `signal`, `tries` | |
+| `broker_call_lost` | warning | the process of a call ended without reporting it, for example killed together with the command line that started it; the broker gives it up: `request_id`, `call`, `kind` | |
 | `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
 | `memory_stage` | warning | the memory emergency mode changed to `stage` with `workers` web workers (`reason`, `used`, `limit`, `pressure`) | |
+| `capacity_step` | info | the capacity regulator changed the web workers: `change` `up`, `down` or `renew`, `reason` (`queue`, `threads`, `low_load`, `lifetime`, `memory`, `emergency`), the `worker` drained or renewed, `workers` wanted now, and what it measured: `busy`, `queue_seconds`, `cpu_pressure`, `web_cores` | |
+| `capacity_limited` | info | the load wants more web workers, but the regulator holds back: `status` `most` (one per core, or the emergency mode's cap), `cpu_full` or `memory_short`, with `workers`, `most`, `cap`, `cpu_pressure`, `throttled`, `memory_used`, `memory_limit`; once each time it begins | |
+| `worker_drained` | info | `serve` drains a web worker the regulator named: `step` `begun` (the broker sends it nothing new) or `ended` (SIGTERM once nothing but answers that flow was open, or after 15 seconds; those answers continue on another worker): `child`, `seconds`, `open`, `streams` | |
+| `restore_switch` | info | `serve` switches the databases of a restore its job prepared: `step` `begun` (the brokers hold the requests, every process with a database ends), `switching` (the switch runs in a child of its own: `processes` it waited for, `seconds`) or `ended` (every process starts again: `exit_code`, `seconds`); a switch that does not begin within two minutes is given up with `step` `given_up` as an error, and the data stays as it was | |
+| `watcher_started` | info | the watcher of every process with a database started (`generation`) | |
+| `watcher_process_ended` | warning | a registered process ended without its clean exit, killed or crashed; the watcher probes the database at once: `pid`, `command`, `net` (`pidfd`, `look`, `start`), `stacks` of a crash | |
+| `watcher_frozen` | error | the database did not answer the watcher's probe in time; it ends every registered process, their owners start them again: `reason`, `processes`, `generation` | |
+| `watcher_recovered` | warning | the database answers again after a freeze: `seconds`, `generation` | |
+| `watcher_failed` | error | the database froze too often within ten minutes (`freezes`, `seconds`); `serve` stops, Docker's restart policy takes over | |
+| `watcher_request_stuck` | error | a request or command ran beyond its limit; the watcher logged the stacks of its process and ended exactly that one, the broker sends it again: `request_id`, `pid`, `seconds`, `limit`, `stacks` | |
+| `watcher_unhealthy` | warning | a Granian no longer answered over its socket; the watcher ended it with its workers, `serve` starts it again: `child`, `pid`, `failures` | |
+| `watcher_orphan_ended` | warning | a web worker lived on after its Granian was killed; the watcher ended it, `serve` had started a new Granian already: `pid`, `parent` | |
+| `watcher_complaint` | warning | a broker's request waits long; the watcher probes at once: `door`, `request_id`, `seconds` | |
+| `watcher_probe_failed` | warning | the database probe answered with an error, no freeze: `check`, `detail` | |
+| `watcher_kill_refused` | error | the watcher may not end a process, for example one of another user: `pid`, `why` | |
 | `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | |
 | `browser_error` | error | the Vue app reported an error no view caught: `kind` (`vue`, `error`, `rejection`), the message as `error`, `stack`, `page`, the user `user`, and the `error_id` the app shows; addresses without query string | |
 | `browser_errors_dropped` | warning | more than 60 errors of browsers came in one minute; this process logs no more of them until the minute is over | |
@@ -372,6 +401,7 @@ fields:
 | `TZ` | your time zone, for example `Europe/Berlin` |
 | Secrets | each one as a read-only file at `/run/secrets/<name>` (docs/configuration.md, Secrets) |
 | Stop timeout | 60 seconds, so that a running job may end and save its state |
+| tmpfs `/run/aquarium` | 64 MiB with the mode 1777, as `compose.yaml` mounts it: the cache every process shares; the program does not start without it (`cache_not_tmpfs`) |
 | Health check | keep the one of the image; the system then shows whether the program is healthy |
 
 **Memory limit.** A container may get a limit for its memory (`mem_limit` in Compose, `--memory` on Unraid under
@@ -393,7 +423,7 @@ The program runs as one container from the Docker tab ("Add Container"):
 | Port | container port `8080` to a free port of the server |
 | Path `/config` | a folder on the pool by its own path, `/mnt/cache/appdata/<program>`; never `/mnt/user/…`, whose FUSE file system the program refuses for `/config` (`config_volume_fuse`), and never a share of another server |
 | Path `/data` | a share, for example `/mnt/user/<program>`, on another disk than `/config`, so that the backups survive that disk |
-| Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--sysctl net.ipv4.tcp_migrate_req=1` (Web interface); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
+| Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--tmpfs /run/aquarium:size=64m,mode=1777`, the cache every process shares, without which the program does not start; `--sysctl net.ipv4.tcp_migrate_req=1` (Web interface); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
 | Variable `TZ` | your time zone, for example `Europe/Berlin` |
 | Variable `WEB_ALLOWED_HOSTS` | the server's name, for example `tower.local`, if you open the program by name |
 
@@ -416,7 +446,7 @@ The container runs it as its Docker `HEALTHCHECK`. `/health` in the web runs the
 
 `status` shows version, platform, language, whether log files are on, and the free space of `/config`, `/data` and each external path.
 It warns when `/data`, which holds the backups, is on the same disk as `/config`, and shows what `/config` holds, largest first. Then the web server: the usable cores and the CPU quota,
-the web workers now and by the cores (2 to 4), the threads per worker at most and of all workers now, the memory in
+the web workers now and their range (2 to one per core), the threads per worker at most and of all workers now, the memory in
 use against the limit with its pressure, and the stage of the memory emergency mode. Without `serve` it shows what
 the cores allow. `status --json` and `GET /api/v1/status` give the same, with the web server under `server`.
 
@@ -495,7 +525,7 @@ shows it. Setting up an agent: [mcp.md](mcp.md).
 
 The program keeps running when something runs short, with less, and says so; it never loses data for it.
 
-**Memory.** `serve` measures the container's memory all the time against its limit (CTR-16). When more than 85 %
+**Memory.** The watcher measures the container's memory all the time against its limit (CTR-16). When more than 85 %
 of it is in use, or tasks waited for memory more than 10 % of the last minute, for 60 seconds, it steps down one stage,
 at most every ten minutes; after ten minutes below 70 % without that pressure it steps up again:
 
@@ -503,7 +533,7 @@ at most every ten minutes; after ten minutes below 70 % without that pressure it
 | --- | --- |
 | `0` | normal |
 | `1` | new jobs start one at a time |
-| `2` | Granian is restarted with one web worker less at each step, never below 2 |
+| `2` | one web worker less than run now, and one less at each further step, never below 2; the capacity regulator drains it |
 | `3` | no new job starts; running ones go on |
 
 Each change is logged as `memory_stage` with the reason and the measurements; `status`, the status page and its
@@ -526,13 +556,15 @@ The load test of the full gate (`scripts/load_test.py`) runs against the image: 
 the events with `after` and ETag, reading the status and the job list, changing a setting with the version it read and
 now and then starting a backup. It fails on any 5xx, on any answer other than the expected ones (412 when another
 user changed the setting first), on a job that ran twice or failed, on a lost event, when `/metrics` did not count
-every request, and when the 95th percentile of a kind of request is above the limit of the architecture. Measured with
-two web workers (`--cpus 2`):
+every request, and when the 95th percentile of a kind of request is above the limit of the architecture, or twice
+that limit for the setting change and the backup: each request that changes data runs as one transaction with its
+answer (exactly once), and changes of the core database at the same time run one after the other, here all of the
+same setting. Measured with two web workers (`--cpus 2`):
 
 | Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
 | --- | --- | --- | --- |
-| x86-64 | 201 | 0.38 s (job list) | 1 s |
-| ARM64 | 227 | 0.43 s (setting change) | 2 s |
+| x86-64 | 201 | 0.38 s (job list) | 1 s, changes 2 s |
+| ARM64 | 227 | 0.43 s (setting change) | 2 s, changes 4 s |
 
 ## Troubleshooting
 
@@ -541,6 +573,11 @@ Every refusal names what is wrong and what to do; the key in the first column is
 | What you see | Why | What to do |
 | --- | --- | --- |
 | the container stops at once: `config_volume_network`, `config_volume_fuse`, `config_volume_unsafe` | `/config` is on a network share, a FUSE file system or one whose file locks fail; the databases would get damaged | put `/config` on a local disk or a named volume (Unraid: `/mnt/cache/appdata/…`) |
+| the container or a command stops at once: `cache_not_tmpfs`, `cache_tmpfs_too_small` | `/run/aquarium` is not a tmpfs of at least 64 MiB, for example its line is missing from the container's settings | mount it as `compose.yaml` does: `tmpfs` `/run/aquarium:size=64m,mode=1777` |
+| `cache_folder_foreign` | a command runs as a user ID that is neither the owner of the shared cache nor in its group, for example `docker exec --user` with another ID; the program works with the cache or not at all | run it as the container's user: `docker exec <container> …` without `--user`, or with the user and group the message names |
+| `multiwriter_folder_foreign`, `multiwriter_folder_unsafe`, `multiwriter_folder_unusable` | `/dev/shm/aquarium`, where the processes share the files of the databases, belongs to another user and group, has other rights, or cannot be made | as for the shared cache: run commands as the container's user; restart the container, `/dev/shm` starts empty |
+| `cache_folder_unsafe`, `cache_unusable` | the shared cache's folder is no plain folder with the rights 0770, or a probe on it failed | restart the container: the tmpfs starts empty; the message names the cause |
+| `cache_failed` | the shared cache failed while the program ran; the request or command failed | the event `cache_failed` names the cause; restart the container, which empties the cache |
 | `config_volume_not_writable`, `data_volume_not_writable` | the container's user cannot write the folder | give the folder to that user, or start with `--user` set to the folder's owner (Volumes) |
 | `data_volume_not_mounted` | `/data` is not mounted, for example the share is missing | mount it; the program never writes into the container instead |
 | `data_volume_marker_missing` | `/data` holds files but is not this program's, or a folder lost its marker | mount the right volume; an empty volume is set up by itself |
@@ -572,7 +609,7 @@ Every refusal names what is wrong and what to do; the key in the first column is
 
 `serve` starts the web interface on port 8080 of the container. The image runs it when the container gets no command;
 `compose.yaml` publishes the port on `127.0.0.1` only. First a short-lived process brings Django's database up to date;
-then Granian runs 2 to 4 web workers by the usable cores, each with up to 32 threads, next to the worker process for
+then Granian runs 2 web workers, and the capacity regulator up to one per usable core by the load, each with up to 32 threads, next to the worker process for
 jobs and schedules. `docker stop` ends it cleanly, also during the migrations of the start: it stops taking requests,
 running jobs get the signal and save their state, and the ones that can be repeated run again after the next start. It
 logs at `log.level`.

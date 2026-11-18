@@ -4,7 +4,6 @@ import hashlib
 import logging
 import os
 import signal
-import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import replace
@@ -24,6 +23,7 @@ from app.platform.audit import Way
 from app.platform.event_table import EventTable
 from app.platform.files import parse_json
 from conftest import logged
+from databases import live
 
 ANNA = Requester("anna", "operate", frozenset())
 
@@ -188,7 +188,7 @@ def test_a_command_without_retries_fails_at_once_on_a_tool_failure(app: Applicat
 def _due_and_taken(app: Application, job: int) -> int:
     """Takes the job as if its pause were over, as the executor would; returns its lock."""
     store = _queue(app)
-    with closing(sqlite3.connect(app.paths.core_db)) as connection, connection:
+    with closing(live(app.paths.core_db)) as connection, connection:
         connection.execute("UPDATE job SET due = NULL WHERE id = ?", (job,))
     taken = store.take(job)
     assert taken is not None

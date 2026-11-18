@@ -356,6 +356,8 @@ WEB_PARTS = {
     "preferences",
     "second_factor",
     "record_events",
+    # The events the broker spooled, which `serve` stores (LOG-09).
+    "store_events",
     "transfer",
     "connections",
     "accounts_exist",

@@ -38,6 +38,8 @@ from app.entrypoints.web.wsgi import site
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.modules.accounts import SIGN_OUT_KEY, SignOut, Theme
+from app.platform import once
+from app.platform.database import is_busy
 from app.platform.meter import labels
 
 logger = logging.getLogger(__name__)
@@ -126,21 +128,24 @@ class GuardMiddleware:
         if not _asset(request):
             response.headers.setdefault("Cache-Control", "no-store")
             ms = (time.monotonic() - started) * 1000
-            logger.info(
-                Event.WEB_REQUEST,
-                extra={
-                    "method": request.method,
-                    "path": request.path,
-                    "status": response.status_code,
-                    "ms": round(ms),
-                },
-            )
+            fields = {
+                "method": request.method,
+                "path": request.path,
+                "status": response.status_code,
+                "ms": round(ms),
+            }
             series = labels(
                 route=_route(request),
                 method=_method(request),
                 status=str(response.status_code),
             )
-            web.parts.metrics.meter.add("request", series, ms)
+
+            def note() -> None:
+                logger.info(Event.WEB_REQUEST, extra=fields)
+                web.parts.metrics.meter.add("request", series, ms)
+
+            # Once the answer goes out: a try whose commit lost comes again (web/once.py).
+            once.when_answered(note)
         return response
 
     def _guarded(self, request: HttpRequest, web: Site) -> HttpResponseBase:
@@ -179,9 +184,12 @@ class GuardMiddleware:
         if isinstance(exception, _DJANGO_ANSWERS):
             return None
         text, error_id = site(request).failure(exception)
+        # A write of code outside the program's adapters, such as the OAuth toolkit's, that lost
+        # against other writers (DAT-11): the same request may be sent again.
+        status = HTTPStatus.SERVICE_UNAVAILABLE if is_busy(exception) else 500
         if is_api(request):
-            return error_json(500, text, ExitCode.UNEXPECTED, error_id)
-        return error_page(request, 500, text, error_id)
+            return error_json(status, text, ExitCode.UNEXPECTED, error_id)
+        return error_page(request, status, text, error_id)
 
 
 def _secure_cookies(response: HttpResponseBase) -> None:

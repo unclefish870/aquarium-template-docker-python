@@ -32,6 +32,7 @@ from app.modules.accounts.accesses import Access, AccessKind, AccessStore, Creat
 from app.modules.backup import BackupReport
 from app.platform.audit import AuditLog
 from conftest import logged
+from databases import live
 from web_client import Web, WebFactory, account_model
 
 if TYPE_CHECKING:
@@ -97,7 +98,7 @@ def _client_token(web: Web, client_id: str, secret: str, **form: str) -> Respons
 
 
 def _core(web: Web) -> contextlib.closing[sqlite3.Connection]:
-    return contextlib.closing(sqlite3.connect(web.site.app.paths.core_db))
+    return contextlib.closing(live(web.site.app.paths.core_db))
 
 
 def test_a_personal_token_calls_as_its_user_without_session_or_csrf(web: WebFactory) -> None:

@@ -35,16 +35,21 @@ export class ApiError extends Error {
 const REMEMBERED = 50;
 const remembered = new Map<string, { etag: string; body: unknown }>();
 
-/** How a call ended: it reached the program, the program restores a backup (`503`), or it never got there. */
-export type Reach = "reached" | "maintenance" | "unreached";
+/**
+ * How a call ended: it reached the program, the program restores a backup (`503`), the program recovers and the
+ * broker in front of it gave up waiting (`503` with its problem JSON, DAT-11), or it never got there.
+ */
+export type Reach = "reached" | "maintenance" | "recovering" | "unreached";
 
 let signedOut: (reason: string) => void = () => undefined;
-let reached: (how: Reach) => void = () => undefined;
+let reached: (how: Reach, requestId: string | null) => void = () => undefined;
 
 // What a proxy in front answers while the program is not there (SEC-07): no answer of the program itself.
 const UNREACHED = new Set([502, 504]);
 // The program's answer to every call while it restores a backup (UI-03); no command answers it.
 const MAINTENANCE = 503;
+// The broker's own answer after waiting a minute for the program (RFC 9457 problem JSON, entrypoints/web/broker.py).
+const PROBLEM = "application/problem+json";
 
 // The header of a `401` that tells why the session ended (UI-03); without it, it expired.
 const SIGNED_OUT_HEADER = "X-Aquarium-Signed-Out";
@@ -55,8 +60,8 @@ export function onSignedOut(handler: (reason: string) => void): void {
   signedOut = handler;
 }
 
-/** What happens after every call: how it ended. */
-export function onReached(handler: (how: Reach) => void): void {
+/** What happens after every call: how it ended, with the request ID the broker gave it. */
+export function onReached(handler: (how: Reach, requestId: string | null) => void): void {
   reached = handler;
 }
 
@@ -158,22 +163,17 @@ export function client(csrfCookie: string) {
       });
     } catch (error) {
       if (!options.signal?.aborted) {
-        reached("unreached");
+        reached("unreached", null);
       }
       throw error;
     }
+    const requestId = response.headers.get("X-Request-Id");
     if (redirected(response)) {
-      reached("reached");
+      reached("reached", requestId);
       signedOut(EXPIRED);
       throw new ApiError(401, null);
     }
-    reached(
-      UNREACHED.has(response.status)
-        ? "unreached"
-        : response.status === MAINTENANCE
-          ? "maintenance"
-          : "reached",
-    );
+    reached(reach(response), requestId);
     if (response.status === 304 && known !== undefined) {
       return known.body as T;
     }
@@ -191,6 +191,17 @@ export function client(csrfCookie: string) {
     return body as T;
   }
   return { call };
+}
+
+/** How a call that got an answer ended. */
+function reach(response: Response): Reach {
+  if (UNREACHED.has(response.status)) {
+    return "unreached";
+  }
+  if (response.status !== MAINTENANCE) {
+    return "reached";
+  }
+  return response.headers.get("Content-Type")?.startsWith(PROBLEM) ? "recovering" : "maintenance";
 }
 
 /** A redirect the call did not follow: browsers hide it (`opaqueredirect`), other runtimes give the 3xx itself. */

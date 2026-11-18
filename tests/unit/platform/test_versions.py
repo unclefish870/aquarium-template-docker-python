@@ -74,6 +74,14 @@ def test_inside_a_transaction_nothing_is_cached() -> None:
     assert versions.cached(versions.SETTINGS, "rows", lambda: "read anew") == "read anew"
 
 
+def test_a_transaction_is_known_to_the_caches_outside_this_module() -> None:
+    """platform/live_settings.py keeps nothing that a transaction read (`in_transaction`)."""
+    assert not versions.in_transaction()
+    with transaction.atomic():
+        assert versions.in_transaction()
+    assert not versions.in_transaction()
+
+
 def test_a_restore_makes_every_version_jump() -> None:
     """A restored database counts from older numbers; none may meet one this process saw."""
     before = {kind: versions.current(kind) for kind in versions.KINDS}

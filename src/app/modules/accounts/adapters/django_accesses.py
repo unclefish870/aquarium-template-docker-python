@@ -22,7 +22,7 @@ from app.modules.accounts.domain.access import (
     Refusal,
     connection_name,
 )
-from app.platform.orm import translated
+from app.platform.orm import retried, retrying, translated
 
 # Django is imported inside the functions, once `ready` set it up (see django_accounts.py).
 # ruff: noqa: PLC0415
@@ -146,10 +146,9 @@ class DjangoAccessStore:
         A connection takes its user's tokens, refresh tokens and codes of its client along; the
         client stays for the other users that connected it.
         """
-        from django.db import transaction
-
         self._ready()
-        with translated(), transaction.atomic():
+
+        def revoked() -> None:
             row = _rows().filter(id=access.id).select_related("token", "application").first()
             if row is None:  # revoked meanwhile
                 return
@@ -160,6 +159,9 @@ class DjangoAccessStore:
                 row.application.delete()
             else:
                 row.token.delete()
+
+        with translated():
+            retried(revoked)
 
     def connect(
         self,
@@ -179,11 +181,11 @@ class DjangoAccessStore:
             The connection, and whether it replaced one.
         """
         from django.contrib.auth import get_user_model
-        from django.db import transaction
         from oauth2_provider.models import get_application_model
 
         self._ready()
-        with translated(), transaction.atomic():
+
+        def connected() -> tuple[Access, bool]:  # one transaction, run again after a conflict
             owner = get_user_model().objects.get(username=user)
             client = get_application_model().objects.get(client_id=client_id)
             mine = _rows().filter(user=owner)
@@ -206,6 +208,9 @@ class DjangoAccessStore:
                 )
             row.user, row.application = owner, client
             return _access(row), replaced
+
+        with translated():
+            return retried(connected)
 
     def forget_clients(self, before: datetime) -> int:
         """Removes the MCP clients registered before `before` that no user connected (DAT-17).
@@ -238,26 +243,30 @@ class DjangoAccessStore:
 
     def rename_role(self, role: str, name: str) -> None:
         """Moves the accesses with a role, their tokens and their codes, to its new name."""
-        from django.db import transaction
         from oauth2_provider.models import get_access_token_model, get_grant_model
 
         self._ready()
-        with translated(), transaction.atomic():
-            _rows().filter(role=role).update(role=name)
-            get_access_token_model().objects.filter(scope=role).update(scope=name)
-            get_grant_model().objects.filter(scope=role).update(scope=name)
+        for attempt in retrying():
+            with translated(), attempt:
+                _rows().filter(role=role).update(role=name)
+                get_access_token_model().objects.filter(scope=role).update(scope=name)
+                get_grant_model().objects.filter(scope=role).update(scope=name)
 
     def used(self, access: Access, at: datetime) -> bool:
         """Writes "last used" when it is unset or older than `USED_EVERY`; tells the first use."""
         if access.last_used is not None and at - access.last_used < USED_EVERY:
             return False
         self._ready()
-        with translated():
+
+        def mark() -> bool:
             first = _rows().filter(id=access.id, last_used__isnull=True).update(last_used=at)
             if first:
                 return True
             _rows().filter(id=access.id, last_used__lt=at - USED_EVERY).update(last_used=at)
-        return False
+            return False
+
+        with translated():
+            return retried(mark)
 
     def create(  # noqa: PLR0913 - what an access is made of
         self,
@@ -271,7 +280,6 @@ class DjangoAccessStore:
     ) -> CreatedAccess:
         """Creates the access with its token or its client, in one transaction."""
         from django.contrib.auth import get_user_model
-        from django.db import transaction
         from oauth2_provider.generators import generate_client_secret
         from oauth2_provider.models import (
             get_access_token_model,
@@ -280,7 +288,8 @@ class DjangoAccessStore:
         )
 
         self._ready()
-        with translated(), transaction.atomic():
+
+        def created() -> CreatedAccess:  # one transaction, run again after a conflict
             owner = get_user_model().objects.get(username=user)
             if kind is AccessKind.TOKEN:
                 raw = secrets.token_urlsafe(TOKEN_BYTES)
@@ -319,6 +328,9 @@ class DjangoAccessStore:
                 application=client,
             )
             return CreatedAccess(_access(stored), client_id=client.client_id, secret=secret)
+
+        with translated():
+            return retried(created)
 
 
 def _of_token(token: Any) -> Any:  # Any (QUA-02): the toolkit's token, a row of `access`

@@ -18,7 +18,6 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django import forms
-from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from oauth2_provider.forms import AllowForm
 from oauth2_provider.settings import oauth2_settings
@@ -32,6 +31,7 @@ from app.entrypoints.web.protection import CONTENT_SECURITY_POLICY
 from app.entrypoints.web.wsgi import site
 from app.kernel.errors import AppError
 from app.modules.accounts.accesses import DEFAULT_DAYS, MAX_DAYS, ClientConsent, Door
+from app.platform.orm import retried
 
 # The one method of PKCE a client may use (RFC 9700).
 S256 = "S256"
@@ -132,21 +132,24 @@ class Consent(AuthorizationView):  # type: ignore[misc]  # the toolkit has no ty
         connection made for it, and the one it replaced, go back to what they were.
         """
         data = form.cleaned_data
+
+        def connected() -> HttpResponse:  # one transaction, run again after a conflict
+            connect.allow(
+                str(data["client_id"]),
+                role=str(data["scope"]),
+                days=None if data.get("never") else data.get("days") or DEFAULT_DAYS,
+                never=bool(data.get("never")),
+                requester=requester(self.request),
+            )
+            allowed: HttpResponse = super(Consent, self).form_valid(form)
+            if "code" not in parse_qs(urlsplit(allowed.get("Location", "")).query):
+                raise _Undone(allowed)
+            return allowed
+
         try:
-            with transaction.atomic():
-                connect.allow(
-                    str(data["client_id"]),
-                    role=str(data["scope"]),
-                    days=None if data.get("never") else data.get("days") or DEFAULT_DAYS,
-                    never=bool(data.get("never")),
-                    requester=requester(self.request),
-                )
-                allowed: HttpResponse = super().form_valid(form)
-                if "code" not in parse_qs(urlsplit(allowed.get("Location", "")).query):
-                    raise _Undone(allowed)
+            return retried(connected)
         except _Undone as undone:
             return undone.answer
-        return allowed
 
 
 class _Undone(Exception):  # noqa: N818 - no error: it carries the toolkit's answer out

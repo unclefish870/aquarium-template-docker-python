@@ -186,12 +186,8 @@ full_code() {
   coverage report --include="$CORE" --fail-under=90 --skip-covered
   echo "== Vitest with coverage (Vue components, UI-09, QUA-10)"
   python3 scripts/vue.py test
-  echo "== pip-audit (every package of uv.lock)"
-  local locked
-  locked=$(mktemp)
-  uv export --frozen --all-groups --format requirements-txt --quiet >"$locked"
-  pip-audit --disable-pip --require-hashes --progress-spinner off -r "$locked" || { rm -f "$locked"; return 1; }
-  rm -f "$locked"
+  echo "== pip-audit (every package of uv.lock, SEC-13)"
+  python3 scripts/python_audit.py
   echo "== npm audit (SEC-13)"
   python3 scripts/vue.py audit
   echo "== gitleaks over the history"

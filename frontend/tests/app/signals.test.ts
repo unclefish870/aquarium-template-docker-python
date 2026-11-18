@@ -166,7 +166,9 @@ describe("the tab's icon", () => {
 
   it("counts the first visit as seen, so that older failures bring no dot", async () => {
     jobs([job({ id: 1, state: "failed", ended: "2026-10-29T12:00:00+00:00" })]);
-    const before = Date.now();
+    // The wall clock, as `new Date()` in signals.ts reads it: tests/setup.ts makes `Date.now` count on from the
+    // start, and after a long run the two differ by the steps a virtual machine's clock took (WSL).
+    const before = new Date().getTime();
     await mountApp("/");
     await flushPromises();
     await flushPromises();

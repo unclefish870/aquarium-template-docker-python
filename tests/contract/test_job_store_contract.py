@@ -16,7 +16,7 @@ from app.modules.jobs.domain.job import ItemResult, ItemState, JobRunningError
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.orm import stored_datetime
-from databases import core_database, on_its_database
+from databases import core_database, on_its_database, written
 from fakes.jobs import InMemoryJobStore
 
 
@@ -480,7 +480,7 @@ def test_jobs_interrupted_long_ago_go_like_ended_ones(tmp_path: Path) -> None:
     store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now)
     interrupted, running, recent, newest = (_new(store, None) for _ in range(4))
     old = stored_datetime(now - timedelta(days=100))
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.execute(
             "UPDATE job SET status = 'running', updated = ? WHERE id IN (?, ?)",
             (old, interrupted, running),

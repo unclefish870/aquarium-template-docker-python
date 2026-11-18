@@ -8,9 +8,11 @@ Two pure decisions the executor makes whenever it looks for work:
   waited longest since its last start (round robin), then the oldest job. A share is an account,
   the terminal or the schedules; one share alone gets every slot.
 - `admit`: whether the next job fits what the container offers now. Its demand is learned from
-  earlier runs of its command (`Demand`); the offer is measured (`Supply`). An empty executor
-  always starts the next job, except in stage 3 of the emergency mode, so that a job larger than
-  the container still runs, alone.
+  earlier runs of its command (`Demand`); the offer is measured (`Supply`): the cores are those
+  the web leaves now, and while the web wants more workers and the CPU is full, no job starts
+  beside those that run (the web first, platform/regulator.py). An empty executor always starts
+  the next job, except in stage 3 of the emergency mode, so that a job larger than the container
+  still runs, alone.
 
 The thresholds are constants, backed by the load test (QUA-14); there are no settings.
 """
@@ -61,12 +63,14 @@ class Supply:
     """What the container offers now.
 
     Attributes:
-        cores: The cores the container may use (affinity and quota, CTR-16, UI-02).
+        cores: The cores the jobs may use: those of the container (affinity and quota, CTR-16,
+            UI-02) the web does not use now, as the capacity regulator counts them.
         memory_used: Bytes in use, without the page cache; `None` when unknown.
         memory_limit: The container's limit, or the machine's memory; `None` when unknown.
         cpu_pressure: PSI "some" of the CPU, average of 10 seconds, in percent.
         io_pressure: PSI "some" of I/O, average of 10 seconds, in percent.
         stage: The stage of the memory emergency mode, 0 normal.
+        web_first: The web wants more workers and the CPU is full.
     """
 
     cores: int
@@ -75,6 +79,7 @@ class Supply:
     cpu_pressure: float = 0.0
     io_pressure: float = 0.0
     stage: int = 0
+    web_first: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,8 +142,8 @@ def admit(candidate: Load, running: Sequence[Load], supply: Supply) -> str | Non
         supply: What the container offers.
 
     Returns:
-        `None`, or the reason: `emergency`, `exclusive`, `limit`, `cores`, `memory`,
-        `cpu_pressure` or `io_pressure`.
+        `None`, or the reason: `emergency`, `exclusive`, `limit`, `web_first`, `cores`,
+        `memory`, `cpu_pressure` or `io_pressure`.
     """
     if supply.stage >= STAGE_NO_JOBS:
         return "emergency"
@@ -154,9 +159,10 @@ def admit(candidate: Load, running: Sequence[Load], supply: Supply) -> str | Non
 
 
 def _room(candidate: Load, running: Sequence[Load], supply: Supply) -> str | None:
-    """Whether the cores, the memory and the pressure leave room for one more job."""
+    """Whether the web, the cores, the memory and the pressure leave room for one more job."""
     cores = sum(_cores(load.demand) for load in (*running, candidate))
     checks = (
+        ("web_first", supply.web_first),
         ("cores", cores > supply.cores),
         ("memory", _memory_short(candidate.demand, supply)),
         ("cpu_pressure", supply.cpu_pressure >= CPU_PRESSURE),

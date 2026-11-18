@@ -153,6 +153,7 @@ export const STATUS: StatusReport = {
     cores: 4,
     quota: null,
     workers: 4,
+    workers_min: 2,
     workers_by_cores: 4,
     threads_limit: 32,
     threads: 9,
@@ -160,6 +161,7 @@ export const STATUS: StatusReport = {
     memory_used: 600_000_000,
     memory_limit: 2_000_000_000,
     memory_pressure: 0.5,
+    regulator: "steady",
   },
   data: [],
   last_day: {

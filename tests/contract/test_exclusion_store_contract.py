@@ -1,6 +1,5 @@
 """The fake and the SQLite exclusion store behave the same (QUA-09, DAT-03)."""
 
-import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +13,7 @@ from app.modules.example import (
     ExclusionStore,
 )
 from app.modules.example.adapters.django_exclusions import DjangoExclusionStore
-from databases import core_database, program_beside
+from databases import core_database, live, program_beside
 from fakes.exclusions import InMemoryExclusionStore
 
 NOW = datetime(2026, 11, 8, 12, tzinfo=UTC)
@@ -65,10 +64,10 @@ def test_the_rows_lie_in_the_program_database(tmp_path: Path) -> None:
     core = tmp_path / "core.sqlite"
     core_database(core, tmp_path)
     DjangoExclusionStore().add(_exclusion())
-    with closing(sqlite3.connect(program_beside(core))) as program:
+    with closing(live(program_beside(core))) as program:
         assert program.execute("SELECT name, pattern FROM exclude_pattern").fetchall() == [
             ("raw", "*.raw")
         ]
-    with closing(sqlite3.connect(core)) as connection:
+    with closing(live(core)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "exclude_pattern" not in tables

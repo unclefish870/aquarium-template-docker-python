@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import socket
-import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable
@@ -23,6 +22,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform.external_db.migration import STAMP, ExternalMigrations
 from conftest import ROOT, Run
+from databases import live
 from next_version import NextVersion
 from web_client import WebFactory
 
@@ -154,7 +154,7 @@ def _run(paths: AppPaths, *argv: str) -> Run:
 
 
 def _core_migrations(paths: AppPaths) -> set[tuple[str, str]]:
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         return set(connection.execute("SELECT app, name FROM django_migrations").fetchall())
 
 

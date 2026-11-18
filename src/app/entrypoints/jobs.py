@@ -34,7 +34,7 @@ from app.modules.jobs import (
     retried,
     retry_pause,
 )
-from app.platform import locks
+from app.platform import locks, restore_handover
 from app.platform.audit import Way
 from app.platform.log import as_fields
 
@@ -177,14 +177,61 @@ def run_job(app: Application, number: int) -> ExitCode:
     store_events()
     code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
     result = json.dumps(to_json(outcome, command.schema_version), separators=(",", ":"))
-    if command.replaces_data:
-        # The job table is the backup's now: the job is entered again.
-        queue.store.restored(job, exit_code=int(code), result=result)
-    else:
+    # A restore's switch comes after this process ended, from `serve` or the caller, which
+    # enters the job again into the backup's job table (`finish_restore`).
+    if not command.replaces_data:
         stopped = isinstance(outcome, JobReport) and outcome.state is JobState.STOPPED
         status = "stopped" if stopped else "finished"
         queue.store.complete(number, status=status, exit_code=int(code), result=result)
     return code
+
+
+def finish_restore(app: Application, by: str, finish: Callable[[str], object | None]) -> bool:
+    """Switches a restore its job handed over to this process, and enters the job again (BAK-04).
+
+    `serve`'s switch calls it before anything else, the caller of a job once the job's process
+    ended (platform/restore_handover.py). The job table is the backup's afterwards: the job is
+    entered into it again with its result. A failed switch leaves the data as it was and ends the
+    job with its error there. The job's call was audited when it ran (LOG-14); the switch is no
+    call of its own.
+
+    Args:
+        app: The wired program.
+        by: Who this process is: `serve` or `caller`.
+        finish: The restore's switch (module `backup`): the restore it switched, `None` when
+            none was handed over to this process.
+
+    Returns:
+        Whether a restore was handed over to this process.
+    """
+    queue = app.queue
+    handover = restore_handover.read(app.paths.run)
+    if queue is None or handover is None or handover.by != by:
+        return False
+    job = queue.store.get(handover.job)  # from the job table before the switch
+    try:
+        if finish(by) is None:
+            return False
+    except AppError as error:
+        store_events()
+        failure = _failed(error)
+        queue.store.complete(
+            handover.job, status="finished", exit_code=error.exit_code, error=failure
+        )
+        return True
+    except Exception:
+        error_id = new_error_id()
+        logger.critical(Event.UNEXPECTED_ERROR, exc_info=True, extra={"error_id": error_id})
+        failure = JobFailure("job_unexpected", {}, ExitCode.UNEXPECTED, error_id)
+        store_events()
+        queue.store.complete(
+            handover.job, status="finished", exit_code=failure.exit_code, error=failure
+        )
+        return True
+    store_events()
+    if job is not None:
+        queue.store.restored(job, exit_code=handover.exit_code, result=handover.result)
+    return True
 
 
 def store_events() -> None:

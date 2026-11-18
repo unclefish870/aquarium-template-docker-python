@@ -31,7 +31,7 @@ class DataPart:
     """One top-level entry of `/config` and the bytes it takes (DAT-17).
 
     Attributes:
-        name: For example `core.sqlite` (with its `-wal` and `-shm`) or `logs`.
+        name: For example `core.sqlite` (with the files next to it) or `logs`.
         size: Bytes, everything below a folder included.
     """
 
@@ -72,20 +72,25 @@ class ServerStatus:
             workers, threads and the stage are unknown.
         cores: The usable cores (affinity and cgroup quota).
         quota: The cgroup CPU quota as `cpu.max` writes it, `None` without one.
-        workers: The web workers now, `None` without `serve`.
-        workers_by_cores: The web workers the cores allow, before the emergency mode.
+        workers: The web workers that take requests now, `None` without `serve`.
+        workers_min: The fewest web workers.
+        workers_by_cores: The most web workers: one per usable core, at least `workers_min`.
         threads_limit: The most threads per web worker.
         threads: The threads of all web workers now, `None` until measured.
         stage: The stage of the memory emergency mode, 0 for normal, `None` without `serve`.
         memory_used: Bytes in use, `None` when they cannot be read.
         memory_limit: The container's limit, or the machine's memory.
         memory_pressure: Percent of the last minute in which tasks waited for memory.
+        regulator: What the capacity regulator does now (`steady`, `starting`, `draining`,
+            `pausing`, `most`, `cpu_full`, `memory_short`), `None` without `serve` or before it
+            decided.
     """
 
     running: bool
     cores: int
     quota: str | None
     workers: int | None
+    workers_min: int
     workers_by_cores: int
     threads_limit: int
     threads: int | None
@@ -93,6 +98,7 @@ class ServerStatus:
     memory_used: int | None
     memory_limit: int | None
     memory_pressure: float | None
+    regulator: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

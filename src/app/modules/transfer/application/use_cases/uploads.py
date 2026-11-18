@@ -175,6 +175,8 @@ class AppendToUpload:
             state = _own(self._store, caller, upload_id)
             if state.result is not None:
                 return state  # complete already; a repeated last piece changes nothing
+            if state.complete:  # the last piece came, and its worker ended during the purpose:
+                return self._finish(caller, state)  # the same request again takes the file
             check_piece(state, offset, size)
             if size:
                 reached = self._store.append(upload_id, offset, piece, size)

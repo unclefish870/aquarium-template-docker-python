@@ -13,6 +13,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
 
 from app.kernel.errors import AppError
@@ -46,6 +47,8 @@ class ScheduleClock:
         clock: Monotonic seconds, for the loop.
         paused: Tells whether a restore runs; meanwhile the loop leaves the database alone
             (BAK-04).
+        announce: Announces the queuing of a run for the length of a block, as every call of
+            the program is announced to its broker (DAT-11).
     """
 
     def __init__(  # noqa: PLR0913 - the ports it needs
@@ -59,6 +62,7 @@ class ScheduleClock:
         now: Callable[[], datetime],
         clock: Callable[[], float] = time.monotonic,
         paused: Callable[[], bool] = lambda: False,
+        announce: Callable[[str], AbstractContextManager[object]] = lambda _what: nullcontext(),
     ) -> None:
         self._store = store
         self._cron = cron
@@ -68,6 +72,7 @@ class ScheduleClock:
         self._now = now
         self._clock = clock
         self._paused = paused
+        self._announce = announce
 
     def run(self, stop: threading.Event, tick: float = TICK_SECONDS) -> None:
         """Ticks until `stop` is set; meant for a thread of the worker process."""
@@ -87,10 +92,11 @@ class ScheduleClock:
         queued = []
         for schedule in self._store.due(now):
             following = self._cron.next_after(schedule.when, now)
-            job = self._start(schedule)
-            self._store.planned(
-                schedule.name, due=following, last_job=schedule.last_job if job is None else job
-            )
+            with self._announce("schedule"):
+                job = self._start(schedule)
+                self._store.planned(
+                    schedule.name, due=following, last_job=schedule.last_job if job is None else job
+                )
             if job is not None:
                 queued.append(job)
         self._report()

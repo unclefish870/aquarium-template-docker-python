@@ -1,11 +1,12 @@
 """Counters for `/metrics` (LOG-13), shared by every process through the core database.
 
-Each process counts what it measures, the requests of a web worker and the time a transaction
-waited for SQLite's write lock, in a `Meter` in its memory, and a `Flusher` adds the counts to the
-table `metric` every few seconds and when the process ends. So no request waits for a write of its
-own, and `/metrics` shows the sum over all web workers, the worker process and the job processes.
-What a process counted in its last seconds is lost when it is killed; the numbers are measurements,
-not records (ARC-01 keeps records in the database at once).
+Each process counts what it measures, the requests of a web worker and the write transactions of
+SQLite with their time to the commit and their lost tries, in a `Meter` in its memory, and a
+`Flusher` adds the counts to the table `metric` every few seconds and when the process ends. So
+no request waits for a write of its own, and `/metrics` shows the sum over all web workers, the
+worker process and the job processes. What a process counted in its last seconds is lost when it
+is killed; the numbers are measurements, not records (ARC-01 keeps records in the database at
+once).
 
 A series is a name and its labels, for example `request` with
 `route="api/v1/status",method="GET",status="200"`; each has a count, the sum and the largest
@@ -19,7 +20,7 @@ from app.kernel.background import Periodic
 from app.kernel.events import Event
 from app.platform.database import DatabaseError
 from app.platform.meter import Meter, Series, Tally, unmeasured
-from app.platform.orm import translated
+from app.platform.orm import retrying, translated
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,7 @@ class MetricStore:
         Raises:
             DatabaseError: SQLite fails, or the table is missing (an older database).
         """
-        from django.db import connection, transaction  # noqa: PLC0415 - Django is set up
+        from django.db import connection  # noqa: PLC0415 - Django is set up
 
         if not tallies:
             return
@@ -49,15 +50,16 @@ class MetricStore:
             for (name, series_labels), t in tallies.items()
         ]
         # Not measured itself: the flush would otherwise always have something to write.
-        with translated(), unmeasured(), transaction.atomic(), connection.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO metric (name, labels, count, total_ms, max_ms)"
-                " VALUES (%s, %s, %s, %s, %s)"
-                " ON CONFLICT (name, labels) DO UPDATE SET count = count + excluded.count,"
-                " total_ms = total_ms + excluded.total_ms,"
-                " max_ms = max(max_ms, excluded.max_ms)",
-                rows,
-            )
+        for attempt in retrying():
+            with translated(), unmeasured(), attempt, connection.cursor() as cursor:
+                cursor.executemany(
+                    "INSERT INTO metric (name, labels, count, total_ms, max_ms)"
+                    " VALUES (%s, %s, %s, %s, %s)"
+                    " ON CONFLICT (name, labels) DO UPDATE SET count = count + excluded.count,"
+                    " total_ms = total_ms + excluded.total_ms,"
+                    " max_ms = max(max_ms, excluded.max_ms)",
+                    rows,
+                )
 
     def read(self) -> Iterator[tuple[Series, Tally]]:
         """Every stored series, sorted by name and labels.

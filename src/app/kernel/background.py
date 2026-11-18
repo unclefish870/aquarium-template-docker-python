@@ -10,21 +10,36 @@ output and the item results of a job, the activity of each minute.
 - `Periodic` does one step every `seconds`, or when `due` says, and once more when it stops.
 
 Both write nothing while `paused` says so, during a restore (BAK-04): the items wait and are
-written into the restored database. A write that fails keeps its items for the next try; a writer
-that would rather lose them catches its own error. Both run their thread as a `ProgramThread`:
-`unit()` before each write, the connections closed at its end (DAT-11).
+written into the restored database. Meanwhile their thread closes its connections, so that the
+switch finds no database open in this process (DAT-11). A write that fails keeps its items for
+the next try; a writer that would rather lose them catches its own error. Both run their thread
+as a `ProgramThread`: `unit()` before each write, the connections closed at its end (DAT-11).
 """
 
 import threading
 import time
+import weakref
 from collections.abc import Callable, Sequence
+from typing import Any
 
-from app.kernel.threads import ProgramThread, unit
+from app.kernel.threads import ProgramThread, ending, unit
 
 # How often a paused writer looks whether the restore has ended.
 PAUSE_SECONDS = 0.5
 # How long `flush` and `stop` wait for the thread.
 WAIT_SECONDS = 30.0
+
+# Every writer of this process with a thread, for `nudge`.
+_BATCHES: weakref.WeakSet[Batches[Any]] = weakref.WeakSet()  # Any (QUA-02): any item type
+
+
+def nudge() -> None:
+    """Wakes every writer of this process: one paused for a restore closes its connections now.
+
+    The switch of a restore calls it before it waits for the databases to be closed (BAK-04).
+    """
+    for batches in list(_BATCHES):
+        batches.nudge()
 
 
 class Batches[T]:
@@ -70,7 +85,13 @@ class Batches[T]:
         if self._thread is None:
             self._thread = ProgramThread(target=self._run, name=self._name, daemon=True)
             self._thread.start()
+            _BATCHES.add(self)
         return self
+
+    def nudge(self) -> None:
+        """Wakes the thread, which closes its connections while paused."""
+        with self._wake:
+            self._wake.notify()
 
     def add(self, *items: T) -> None:
         """Adds items; a full batch is written now, in this thread, unless `at_once`."""
@@ -133,6 +154,8 @@ class Batches[T]:
                 if not self._stopping and not ready:
                     self._wake.wait(PAUSE_SECONDS if self._paused() else self._seconds)
             stopping = self._stopping
+            if self._paused():
+                ending()  # the restore's switch waits for every connection of this process
             if stopping and self._items and self._paused():
                 time.sleep(PAUSE_SECONDS)  # the rest waits for the end of the restore
             unit()
@@ -199,9 +222,11 @@ class Periodic:
             self.step()
 
     def step(self) -> None:
-        """Does the step now, in this thread, unless a restore runs."""
-        if not self._paused():
-            self._step()
+        """Does the step now, in this thread, unless a restore runs; then closes its connections."""
+        if self._paused():
+            ending()  # the restore's switch waits for every connection of this process
+            return
+        self._step()
 
     def run(self, stop: threading.Event) -> None:
         """The loop, in the calling thread, until `stop` is set; `start` runs it in a thread."""

@@ -9,9 +9,10 @@ from collections.abc import Callable
 import pytest
 
 from app import processes
-from app.entrypoints.application import Application
-from app.entrypoints.web.serve import PATHS_VARIABLE, paths_variable
-from app.kernel.paths import AppPaths
+from app.bootstrap import Bootstrap
+from app.entrypoints.application import Application, StartOptions
+from app.kernel.errors import ConfigError
+from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import django_setup
 from conftest import ROOT
 
@@ -23,6 +24,7 @@ from pathlib import Path
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import StartOptions, Terminal
 from app.entrypoints.cli.run import main
+from app.kernel.errors import ConfigError
 from app.kernel.paths import AppPaths
 paths = AppPaths(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
 argv = json.loads(sys.argv[5])
@@ -75,3 +77,17 @@ def test_every_child_of_serve_sets_django_up_for_the_programs_database(
     assert not django_setup.is_set_up(paths.core_db)
     app = start()
     assert django_setup.is_set_up(app.paths.core_db)
+
+
+def test_every_process_checks_the_config_volume_also_the_children_of_serve(
+    paths: AppPaths,
+) -> None:
+    """CTR-13, DAT-18: like the shared cache, also where the data volume is left to `serve`."""
+    paths.config.mkdir(parents=True, exist_ok=True)
+    paths.config.chmod(0o500)
+    try:
+        with pytest.raises(ConfigError) as refused:
+            Bootstrap(paths, {}).start(StartOptions(None, None, check_volume=False))
+    finally:
+        paths.config.chmod(0o700)
+    assert refused.value.message_key == "config_volume_not_writable"

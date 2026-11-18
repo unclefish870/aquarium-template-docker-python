@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, TextIO
 from urllib.parse import urlsplit
 
 from app.catalog.model import Command, Kind
+from app.entrypoints.cli.calls import Calls
 from app.kernel.changes import Change, ReportsChanges
 from app.kernel.errors import AppError
 from app.kernel.events import Event
@@ -16,11 +17,13 @@ from app.kernel.exit_codes import ExitCode, ExitStatus
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import Settings
+from app.platform import once
 from app.platform.audit import AuditLog, Way
 from app.platform.config_files import MEGABYTE, ConfigFiles
 from app.platform.database import DatabaseError
 from app.platform.i18n import Translator
 from app.platform.log import MASK
+from app.platform.routers import PROGRAM
 from app.platform.secrets import SecretsReader
 from app.platform.settings_definition import Definition
 from app.platform.update import ProgramUpdate
@@ -59,8 +62,10 @@ class StartOptions:
             pending database migrations (DAT-04). Off for `--help`, `--version` and the
             commands that work on data of any version (`Command.prepares_data`); they read the
             settings without changing them.
-        check_volume: Check the config volume (CTR-13). Off for `--help`, `--version`, `health`
-            and the children of `serve`, which checked it before it started them.
+        check_volume: Check that the data volume is mounted (CTR-13). Off for `--help`,
+            `--version`, `health` and the children of `serve`, which checked it before it started
+            them. The config volume and the shared cache are checked by every process but
+            `--help` and `--version` (DAT-18).
         job: The job this process runs, in a job process (DAT-10); its own lock does not count
             as a running job, so that a restore can run as one.
         web_worker: The process is one of Granian's web workers: `health` leaves out the request
@@ -116,6 +121,12 @@ class Application:
         queue: The queue (DAT-10); `None` while the core database is not prepared.
         update: The guard of this start's migrations (DAT-04); `serve` finishes it once Django's
             database is migrated too. `None` while the core database is not prepared.
+        calls: The command line's broker, which the shell's lines, the jobs and the schedules are
+            announced to (DAT-11); `None` in a process no parent named one for, such as the
+            program in the tests.
+        changes_once: A command line that changes data runs once, in one transaction with its
+            answer (DAT-11): the program with its databases, not `--help`, `serve` itself or
+            `health`, which have no Django.
     """
 
     program: ProgramInfo
@@ -131,6 +142,8 @@ class Application:
     audit: AuditLog | None = field(default=None, hash=False)
     queue: JobQueue | None = field(default=None, hash=False)
     update: ProgramUpdate | None = field(default=None, hash=False)
+    calls: Calls | None = field(default=None, hash=False)
+    changes_once: bool = False
 
     @property
     def files(self) -> ConfigFiles:
@@ -285,19 +298,25 @@ def _audit(  # noqa: PLR0913 - one value per column
         for name, value in arguments.items()
         if name not in {"dry_run", "requester"}  # the actor has a column of its own
     }
-    try:
-        audit.record(
-            actor=actor,
-            way=way,
-            command=command.key,
-            arguments=shown,
-            exit_code=int(code),
-            error=error,
-            changes=changes,
-            access=access,
-        )
-    except DatabaseError as failure:
-        logger.warning(
-            Event.AUDIT_FAILED,
-            extra={"command": command.key, "detail": failure.params.get("detail", "")},
-        )
+
+    def write() -> None:
+        try:
+            audit.record(
+                actor=actor,
+                way=way,
+                command=command.key,
+                arguments=shown,
+                exit_code=int(code),
+                error=error,
+                changes=changes,
+                access=access,
+            )
+        except DatabaseError as failure:
+            logger.warning(
+                Event.AUDIT_FAILED,
+                extra={"command": command.key, "detail": failure.params.get("detail", "")},
+            )
+
+    # With the change in the core database; after the commit of one in the program database
+    # (DAT-11, platform/once.py).
+    once.after_change(write, PROGRAM)

@@ -2,9 +2,10 @@
 
 `serve` writes it every half second into the temporary folder, one file per config volume, so that
 two programs on different data never read each other's state. `health` reads which children run
-and on which port the web answers; the job slots read the emergency stage (CTR-16); `status` and
-`/metrics` read the cores, the workers and the threads (LOG-13). The file is gone while `serve`
-does not run.
+and on which port the web answers; the brokers which web workers run and which are drained; the job
+slots read the emergency stage and the cores the capacity regulator leaves them (CTR-16); `status`
+and `/metrics` read the cores, the workers, the threads and the regulator (LOG-13). The file is
+gone while `serve` does not run.
 """
 
 import hashlib
@@ -14,6 +15,25 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from app.platform.files import parse_json
+
+# The children's names: the web workers `web-1`, `web-2` …, the broker on each port, and the
+# broker of the command line, the jobs and the schedules on its socket, which ends last.
+WEB_PREFIX = "web-"
+BROKER = "broker"
+CLI_BROKER = "broker-cli"
+# The watcher of every process with a database, the first child and among the last to end.
+WATCHER = "watcher"
+# aquarium:begin block external-access
+MCP_BROKER = "broker-mcp"
+# aquarium:end block external-access
+BROKERS = (
+    BROKER,
+    MCP_BROKER,  # aquarium:block external-access
+)
+# The steps of a restore's switch (`ServeState.restoring`): the processes with a database end,
+# then the switch runs (platform/restore_handover.py).
+RESTORE_STOPPING = "stopping"
+RESTORE_SWITCHING = "switching"
 
 
 def state_path(config: Path, folder: Path | None = None) -> Path:
@@ -27,19 +47,33 @@ class ServeState:
     """One round of `serve`.
 
     Attributes:
-        children: The names of every child `serve` supervises (`web`, `worker`, and `mcp` with
-            access from outside); `health` wants each of them running.
-        pids: The process IDs of the running children, by name.
+        children: The names of every child `serve` runs now (`web-1` …, `worker`, `mcp` and
+            `broker-mcp` with access from outside, `broker`); `health` wants each of them running.
+            A web worker being drained is not among them.
+        pids: The process IDs of the running children, by name, those being drained too.
+        draining: The web workers being drained: the broker sends them nothing new, and `serve`
+            ends each once its requests are done.
         failed: A child crashed too often; `serve` is ending.
+        stopping: `serve` ends its children; the watcher ends none of them meanwhile.
+        generation: The watcher's generation: it counts up with every recovery after a freeze.
+        recovering: The watcher ended every process with a database after a freeze, and the
+            database has not answered again yet.
         update_failed: An update failed; `serve` answers every request with 503 (DAT-04).
-        port: The port Granian listens on.
+        restoring: The step of a restore's switch: `stopping` (every process with a database
+            ends, the brokers hold the requests), `switching` (the switch runs), empty otherwise
+            (platform/restore_handover.py).
+        port: The port the web's broker listens on.
         cores: The usable cores measured at the start.
         quota: The cgroup CPU quota read, `None` without one.
-        workers: The web workers now.
-        workers_by_cores: The web workers the cores allow, without the emergency mode.
+        workers: The web workers that take requests now.
+        workers_by_cores: The most web workers: one per usable core, at least 2.
         threads_limit: The most threads per web worker.
         threads: The threads of all web workers now, `None` until measured.
+        regulator: What the capacity regulator does now (platform/regulator.py), empty until it
+            decided.
         stage: The stage of the memory emergency mode, 0 for normal.
+        job_cores: The cores the jobs may use now, 0 until the regulator decided.
+        web_first: The web wants more workers and the CPU is full: no job starts beside others.
         memory_used: Bytes in use, `None` when they cannot be read.
         memory_limit: The limit of the container or the machine.
         memory_pressure: PSI "some" of memory, percent over 60 seconds.
@@ -47,8 +81,13 @@ class ServeState:
 
     children: list[str] = field(default_factory=list)
     pids: dict[str, int] = field(default_factory=dict)
+    draining: list[str] = field(default_factory=list)
     failed: bool = False
+    stopping: bool = False
+    generation: int = 0
+    recovering: bool = False
     update_failed: bool = False
+    restoring: str = ""
     port: int = 0
     cores: int = 0
     quota: str | None = None
@@ -56,7 +95,10 @@ class ServeState:
     workers_by_cores: int = 0
     threads_limit: int = 0
     threads: int | None = None
+    regulator: str = ""
     stage: int = 0
+    job_cores: int = 0
+    web_first: bool = False
     memory_used: int | None = None
     memory_limit: int | None = None
     memory_pressure: float | None = None
@@ -93,7 +135,18 @@ def read_state(path: Path) -> ServeState | None:
 
 
 # The types of the fields, as JSON brings them; `None` is allowed where the field allows it.
-_INTEGERS = frozenset({"port", "cores", "workers", "workers_by_cores", "threads_limit", "stage"})
+_INTEGERS = frozenset(
+    {
+        "port",
+        "cores",
+        "workers",
+        "workers_by_cores",
+        "threads_limit",
+        "stage",
+        "generation",
+        "job_cores",
+    }
+)
 _OPTIONAL_INTEGERS = frozenset({"threads", "memory_used", "memory_limit"})
 
 
@@ -105,10 +158,10 @@ def _fits(name: str, value: object) -> bool:
         return isinstance(value, dict) and all(
             isinstance(key, str) and isinstance(pid, int) for key, pid in value.items()
         )
-    if name == "children":
+    if name in {"children", "draining"}:
         return isinstance(value, list) and all(isinstance(child, str) for child in value)
-    if name == "failed":
+    if name in {"failed", "stopping", "recovering", "update_failed", "web_first"}:
         return isinstance(value, bool)
-    if name == "quota":
-        return value is None or isinstance(value, str)
+    if name in {"quota", "regulator", "restoring"}:
+        return isinstance(value, str) or (value is None and name == "quota")
     return value is None or isinstance(value, int | float)  # memory_pressure

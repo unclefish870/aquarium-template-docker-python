@@ -4101,7 +4101,7 @@
       "get": {
         "operationId": "dir_metric",
         "summary": "list the counted metrics",
-        "description": "Lists the series that /metrics counts, summed over every process: requests by URL pattern, method and status, waits for SQLite's write lock, and the Core Web Vitals the browsers measured of the interface. Each with how often, the average and the largest value. Administrators only.",
+        "description": "Lists the series that /metrics counts, summed over every process: requests by URL pattern, method and status, SQLite's write transactions and their lost tries, and the Core Web Vitals the browsers measured of the interface. Each with how often, the average and the largest value. Administrators only.",
         "tags": [
           "metric"
         ],
@@ -4115,7 +4115,9 @@
               "type": "string",
               "enum": [
                 "request",
-                "sqlite_wait",
+                "sqlite_commit",
+                "sqlite_retry",
+                "cache_wait",
                 "web_vital"
               ]
             }
@@ -4273,7 +4275,9 @@
               "name": "--name",
               "choices": [
                 "request",
-                "sqlite_wait",
+                "sqlite_commit",
+                "sqlite_retry",
+                "cache_wait",
                 "web_vital"
               ]
             },
@@ -4996,7 +5000,7 @@
       "get": {
         "operationId": "download",
         "summary": "download a file",
-        "description": "The file a purpose gives for a key, such as `backup` and a backup's name; a normal link of the browser. One `Range` continues a download (`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a continued download from joining two versions of a file.",
+        "description": "The file a purpose gives for a key, such as `backup` and a backup's name; a normal link of the browser. One `Range` continues a download (`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a continued download from joining two versions of a file; `If-Match` with it refuses another version (`412`), as the broker continues a download whose worker ended.",
         "tags": [
           "transfer"
         ],
@@ -5028,6 +5032,14 @@
           },
           {
             "name": "If-Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
             "in": "header",
             "required": false,
             "schema": {
@@ -5069,6 +5081,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "The file is no longer the one `If-Match` names."
           },
           "416": {
             "description": "The range lies outside the file.",
@@ -8846,7 +8861,9 @@
                     "type": "string",
                     "enum": [
                       "request",
-                      "sqlite_wait",
+                      "sqlite_commit",
+                      "sqlite_retry",
+                      "cache_wait",
                       "web_vital"
                     ],
                     "description": "only the series of this name"
@@ -9019,7 +9036,9 @@
               "name": "--name",
               "choices": [
                 "request",
-                "sqlite_wait",
+                "sqlite_commit",
+                "sqlite_retry",
+                "cache_wait",
                 "web_vital"
               ]
             }
@@ -22203,7 +22222,9 @@
                 "name": {
                   "enum": [
                     "request",
-                    "sqlite_wait",
+                    "sqlite_commit",
+                    "sqlite_retry",
+                    "cache_wait",
                     "web_vital"
                   ]
                 },
@@ -24022,6 +24043,9 @@
                   }
                 ]
               },
+              "workers_min": {
+                "type": "integer"
+              },
               "workers_by_cores": {
                 "type": "integer"
               },
@@ -24077,6 +24101,16 @@
                     "type": "null"
                   }
                 ]
+              },
+              "regulator": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -24084,13 +24118,15 @@
               "cores",
               "quota",
               "workers",
+              "workers_min",
               "workers_by_cores",
               "threads_limit",
               "threads",
               "stage",
               "memory_used",
               "memory_limit",
-              "memory_pressure"
+              "memory_pressure",
+              "regulator"
             ],
             "additionalProperties": false
           },

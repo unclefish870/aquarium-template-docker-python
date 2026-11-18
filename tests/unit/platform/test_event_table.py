@@ -24,7 +24,7 @@ from app.platform.event_table import (
 from app.platform.log import MASK, ErrorIdFilter, SecretFilter
 from app.platform.secrets import SecretRegistry
 from app.platform.shipped import CommandRow, mirror_catalog, mirror_texts, read_texts
-from databases import core_database
+from databases import core_database, written
 
 NOW = datetime(2026, 10, 26, 12, tzinfo=UTC)
 
@@ -87,7 +87,7 @@ def test_every_process_sees_the_same_events_and_ids_are_never_reused() -> None:
     assert first.prune(NOW - timedelta(days=30)) == 1
     second.add([StoredEvent(0, NOW, "error", "later", "E-0002", {})])
     assert [e.event for e in second.after(0, 10)] == ["new", "later"]
-    assert second.latest(1)[0].id > newest  # AUTOINCREMENT: an ID is never given twice
+    assert second.latest(1)[0].id > newest  # the newest row stays: an ID is never given twice
 
 
 @pytest.mark.usefixtures("database")
@@ -127,7 +127,7 @@ def test_a_log_call_inside_a_write_transaction_never_waits_for_its_own_lock(
     logger = logging.getLogger("app.test.event_table")
     logger.addHandler(handler)
     try:
-        with database.transaction() as connection:
+        with written(database) as connection:
             connection.execute("INSERT INTO shipped VALUES ('x', 'y', 'z')")
             logger.warning(Event.SETTINGS_KEY_IGNORED, extra={"key": "inside"})
         handler.flush()
@@ -214,8 +214,9 @@ def test_the_audit_log_keeps_who_changed_what(database: Database) -> None:
         0,
     )
     assert (newest.actor, newest.way, newest.error) == (None, Way.CLI, "backup_not_found")
-    assert audit.prune(NOW + timedelta(seconds=1)) == 2
-    assert audit.latest(10) == []
+    # The newest entry stays, so that its ID is never given again (DAT-11).
+    assert audit.prune(NOW + timedelta(seconds=1)) == 1
+    assert [entry.id for entry in audit.latest(10)] == [newest.id]
 
 
 @pytest.mark.usefixtures("database")

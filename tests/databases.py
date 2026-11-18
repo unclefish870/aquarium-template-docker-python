@@ -7,17 +7,39 @@ to each core database lies its program database (`program_beside`).
 
 import sqlite3
 import tempfile
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import cast
 
 from app.bootstrap import django_core
 from app.platform import django_setup
-from app.platform.database import Database
+from app.platform.database import Database, reading
 from app.platform.meter import Meter
 from conftest import ROOT
 
 _TEMPLATE: list[Path] = []
+
+
+def live(path: Path) -> sqlite3.Connection:
+    """A connection to one of the program's databases, through multiwriter as the program opens
+    them (DAT-11): while the program has it open, plain SQLite would miss its newest commits.
+
+    The file must exist; close the connection after use.
+    """
+    return reading(path)
+
+
+@contextmanager
+def written(database: Database) -> Iterator[sqlite3.Connection]:
+    """One write transaction of `database` as one `with`, tried once: the test writes alone.
+
+    A `with` cannot run its block again, so it never wraps the tries (`transactions`).
+    """
+    attempt = next(database.transactions())
+    with attempt as connection:
+        yield connection
+    assert attempt.conflict is None
 
 
 def program_beside(core: Path) -> Path:

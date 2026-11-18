@@ -1,37 +1,250 @@
-"""SQLite for what the ORM does not do (DAT-03, DAT-06, DAT-14), building block `program-db`.
+"""SQLite for what the ORM does not do (DAT-03, DAT-11, DAT-14), building block `program-db`.
 
 Django's ORM keeps the program's data (platform/django_setup.py); its migrations make the schema.
-This module stays for Spezial-SQL without Django: `serve`'s own events (it loads no Django), the
-checkpoint at its end, and the seeds of the reference database, which `scripts/reference.py dump`
-writes from its tables. Each connection here is short-lived and used by one thread; a write
-transaction starts with `BEGIN IMMEDIATE`, so that it waits for the one writer instead of failing
-(DAT-11).
+This module stays for Spezial-SQL without Django: `serve`'s own events (it loads no Django) and
+the seeds of the reference database, which `scripts/reference.py dump` writes from its tables.
+Each connection here is short-lived and used by one thread.
+
+Every database the program writes is opened through sqlite-multiwriter (platform/multiwriter.py):
+several processes and threads write it at the same time, each on a snapshot of its own, and a
+commit that lost against another one on the same page fails with `SQLITE_BUSY_SNAPSHOT`. The
+whole transaction is then run again (`attempts`), after a short random wait that grows with each
+try, until it commits or `RETRY_SECONDS` have passed; then `DatabaseBusyError`. multiwriter folds
+its own log into the file, so there is no checkpoint; when the last connection closes, an
+ordinary SQLite file remains.
 """
 
 import logging
 import os
+import random
 import sqlite3
 import stat
 import time
-from collections.abc import Iterator, Sequence
-from contextlib import closing, contextmanager
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
+from types import TracebackType
 
 from app.kernel.errors import AdapterError
+from app.platform import multiwriter
 from app.platform.config_files import ConfigFiles
 from app.platform.files import write_csv
-from app.platform.meter import Meter, labels
+from app.platform.meter import Meter, labels, measured
 
 logger = logging.getLogger(__name__)
 
-# How long a checkpoint waits for readers, while new writers wait for it (`checkpoint`).
-CHECKPOINT_WAIT_SECONDS = 1.0
-# How long a connection waits for another writer before it gives up (DAT-11).
+# How long a connection waits for a lock of SQLite, such as a schema change, before it fails.
 _BUSY_TIMEOUT_MS = 30_000
+# How long a transaction that lost a conflict is run again before it gives up (DAT-11).
+RETRY_SECONDS = 5.0
+# The wait before the next try grows by this much with each try, up to `_WAIT_STEPS` of them.
+_WAIT_STEP_SECONDS = 0.0002
+_WAIT_STEPS = 8
+# SQLite's primary result code for a busy database; `SQLITE_BUSY_SNAPSHOT` is 517, also 5 below.
+_SQLITE_BUSY = 5
+# How many errors back `is_busy` looks for SQLite's own.
+_CHAIN = 8
+# The files multiwriter keeps next to a database while it is open: its log and its segments.
+_SIDECARS = "-mw*"
 
 
 class DatabaseError(AdapterError):
     """SQLite failed: a damaged file, a full disk, a locked database (ARC-09)."""
+
+
+class DatabaseBusyError(DatabaseError):
+    """A transaction lost against other writers again and again until `RETRY_SECONDS` passed."""
+
+
+def is_busy(error: BaseException) -> bool:
+    """Whether an error, or one it was raised from, is SQLite's `SQLITE_BUSY` of any kind.
+
+    A transaction that failed so changed nothing and may be run again whole.
+    """
+    seen: BaseException | None = error
+    for _ in range(_CHAIN):
+        if seen is None:
+            break
+        code = getattr(seen, "sqlite_errorcode", None)
+        if isinstance(seen, sqlite3.Error) and isinstance(code, int):
+            return code & 0xFF == _SQLITE_BUSY
+        # Django's errors name SQLite's as their cause; its sessions raise one while handling it.
+        seen = seen.__cause__ or seen.__context__
+    return False
+
+
+class Attempt[T]:
+    """One try of a transaction: a context around it that keeps a conflict instead of raising it.
+
+    Args:
+        opened: Starts the transaction; its context commits at the end of the block.
+        again: Whether a conflict may be kept for another try; `False` inside a transaction
+            that is already open, whose own outermost try runs everything again.
+    """
+
+    def __init__(self, opened: Callable[[], AbstractContextManager[T]], *, again: bool) -> None:
+        self._opened = opened
+        self._again = again
+        self._context: AbstractContextManager[T] | None = None
+        self.conflict: BaseException | None = None
+
+    @property
+    def committed(self) -> bool:
+        """Whether the try committed; read after its `with`, never return inside it.
+
+        A `return` (or `break`, `yield`) inside the `with` ends the block normally: the commit runs
+        in `__exit__`, and a commit that lost is kept as `conflict`, which Python cannot turn into
+        an error of the `return`. The caller would get the value of a rolled-back try, and the loop
+        would never run again. A structural test keeps every such block free of them.
+        """
+        return self.conflict is None
+
+    def __enter__(self) -> T:
+        """Starts the transaction."""
+        self._context = self._opened()
+        return self._context.__enter__()
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool:
+        """Commits, or rolls back; a conflict is kept for the next try."""
+        if self._context is None:  # pragma: no cover - `with` entered it
+            return False
+        try:
+            suppressed = bool(self._context.__exit__(kind, error, traceback))
+        except Exception as raised:  # the commit itself lost
+            if self._again and is_busy(raised):
+                self.conflict = raised
+                return True
+            raise
+        if error is not None and not suppressed and self._again and is_busy(error):
+            self.conflict = error
+            return True
+        return suppressed
+
+
+def attempts[T](  # noqa: PLR0913 - one per part a caller decides
+    opened: Callable[[], AbstractContextManager[T]],
+    file: Path,
+    *,
+    again: bool = True,
+    retried: Callable[[float], None] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Iterator[Attempt[T]]:
+    """The tries of one transaction, until one commits (DAT-11).
+
+    Used as `for attempt in attempts(...): with attempt as connection: ...`; the body of the
+    `with` is the whole transaction and runs again after a conflict. What it does besides the
+    database, such as writing a file or sending a mail, belongs after the loop, or it would
+    happen once per try.
+
+    Args:
+        opened: Starts the transaction; its context commits at the end of the block.
+        file: The database, named in `DatabaseBusyError`.
+        again: Whether a conflict is tried again here; `False` inside an open transaction.
+        retried: Told the milliseconds each lost try cost, for `/metrics` (LOG-13).
+        clock: The clock of the limit.
+        sleep: Waits between two tries.
+
+    Raises:
+        DatabaseBusyError: The transaction lost for `RETRY_SECONDS`.
+    """
+    started = clock()
+    tries = 0
+    while True:
+        begun = clock()
+        attempt = Attempt(opened, again=again)
+        yield attempt
+        if attempt.conflict is None:
+            return
+        tries += 1
+        if retried is not None:
+            retried((clock() - begun) * 1000)
+        if clock() - started >= RETRY_SECONDS:
+            raise DatabaseBusyError(
+                "database_busy", file=str(file), tries=tries
+            ) from attempt.conflict
+        sleep(random.random() * min(tries, _WAIT_STEPS) * _WAIT_STEP_SECONDS)  # noqa: S311
+
+
+def run_again[T](
+    statement: Callable[[], T],
+    file: Path,
+    *,
+    retried: Callable[[float], None] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> T:
+    """Runs one statement outside a transaction until it commits (DAT-11).
+
+    Outside a transaction a statement is a transaction of its own: one that lost changed
+    nothing and is run again whole, as `attempts` does with a transaction.
+
+    Raises:
+        DatabaseBusyError: The statement lost for `RETRY_SECONDS`.
+    """
+    for attempt in attempts(_nothing, file, retried=retried, clock=clock, sleep=sleep):
+        with attempt:
+            result = statement()
+        if attempt.committed:
+            return result
+    raise AssertionError  # pragma: no cover - `attempts` ends in a return or an error
+
+
+@contextmanager
+def _nothing() -> Iterator[None]:
+    yield
+
+
+def uri(path: Path, *, created: bool) -> str:
+    """The URI that opens a database through sqlite-multiwriter, for several processes (DAT-11).
+
+    Args:
+        path: The database file.
+        created: The file was opened before; it is never created anew (`mode=rw`): a restore
+            switches the files, and an empty database beside the restored one would spoil it.
+    """
+    return path.as_uri() + "?vfs=multiwriter&mw_mp=1" + ("&mode=rw" if created else "")
+
+
+def reading(path: Path, *, timeout: float = _BUSY_TIMEOUT_MS / 1000) -> sqlite3.Connection:
+    """A connection to read a database the program writes, through multiwriter (DAT-11).
+
+    While any process has the database open, commits may still be in multiwriter's log next to
+    the file; plain SQLite would read an older state. The file is never created (`mode=rw`):
+    callers check that it exists. Close it after use.
+
+    Raises:
+        sqlite3.Error: SQLite cannot open it.
+        ConfigError: The extension is missing or does not load.
+    """
+    multiwriter.load()
+    return sqlite3.connect(uri(path, created=True), uri=True, timeout=timeout)
+
+
+def read_only_uri(path: Path) -> str:
+    """The URI of a database the program only reads, plain SQLite: the reference database."""
+    return path.as_uri() + "?mode=ro&immutable=1"
+
+
+def check_sidecars(path: Path) -> None:
+    """Refuses to create a database next to multiwriter's files of an earlier one.
+
+    multiwriter keeps commits in `<db>-mw*` until it folds them into the file; for a missing file
+    those belong to a database that is gone, and a new file with them would be spoilt.
+
+    Raises:
+        DatabaseError: The file is missing and such files are there.
+    """
+    if path.exists():
+        return
+    stray = sorted(found.name for found in path.parent.glob(path.name + _SIDECARS))
+    if stray:
+        raise DatabaseError("database_stray_files", file=str(path), files=", ".join(stray))
 
 
 class Database:
@@ -42,10 +255,10 @@ class Database:
         locks: The folder of lock files; migrations of processes sharing the volume run one at a
             time (`migration_lock`).
         reference: The reference database, attached read-only as `reference` (DAT-03).
-        wal: Write-ahead logging, so that readers never wait for the writer. Off for a database
-            that is opened read-only, which WAL would need write access for.
-        waits: Counts how long each write transaction waited for the write lock, for `/metrics`
-            (LOG-13); `None` counts nothing.
+        plain: Plain SQLite, read-only and without multiwriter, for a database the program only
+            reads, such as the reference database; otherwise through multiwriter.
+        waits: Counts the write transactions, their time to commit and their lost tries, for
+            `/metrics` (LOG-13); `None` counts nothing.
     """
 
     def __init__(
@@ -54,13 +267,13 @@ class Database:
         locks: Path,
         *,
         reference: Path | None = None,
-        wal: bool = True,
+        plain: bool = False,
         waits: Meter | None = None,
     ) -> None:
         self.path = path
         self._locks = locks
         self._reference = reference
-        self._wal = wal
+        self._plain = plain
         self._waits = waits
         self._shared = False
         self._opened = False
@@ -72,63 +285,72 @@ class Database:
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        """Opens a connection in autocommit mode; use `transaction` to change data.
+        """Opens a connection in autocommit mode; use `transactions` to change data.
 
         Returns:
             A context with the connection, closed afterwards.
 
         Raises:
-            DatabaseError: SQLite fails while the block runs.
+            DatabaseError: SQLite fails while the block runs, or the extension does not load.
         """
         with self._translated():
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            if self._wal and not self._shared:  # once per process; a read-only one is never made
-                shared_file(self.path)
-                self._shared = True
-            # A URI, so that the reference database can be attached read-only. A file this object
-            # opened once is never created anew: a restore switches the files, and an empty
-            # database with a write-ahead log of its own beside the restored one would spoil it.
-            uri = self.path.as_uri() + ("?mode=rw" if self._opened and self._wal else "")
-            connection = sqlite3.connect(
-                uri, uri=True, autocommit=True, timeout=_BUSY_TIMEOUT_MS / 1000
-            )
-            self._opened = True
+            connection = self._open()
             try:
                 connection.execute("PRAGMA foreign_keys = ON")
-                if self._wal:
+                if not self._plain:
                     connection.execute("PRAGMA journal_mode = WAL")
-                    # Little is written; safety before speed (DAT-14).
+                    # Every commit on disk when it returns (DAT-14).
                     connection.execute("PRAGMA synchronous = FULL")
                 if self._reference is not None:
-                    uri = self._reference.as_uri() + "?mode=ro"
-                    connection.execute("ATTACH DATABASE ? AS reference", (uri,))
+                    attached = read_only_uri(self._reference)
+                    connection.execute("ATTACH DATABASE ? AS reference", (attached,))
                 yield connection
-                if not connection.in_transaction:
-                    # SQLite's advice for short-lived connections; `main` only, the reference
-                    # database is read-only.
-                    connection.execute("PRAGMA main.optimize")
             finally:
                 connection.close()
 
-    @contextmanager
-    def transaction(self, *, measured: bool = True) -> Iterator[sqlite3.Connection]:
-        """Opens a connection with a write transaction, committed when the block ends normally.
+    def _open(self) -> sqlite3.Connection:
+        timeout = _BUSY_TIMEOUT_MS / 1000
+        if self._plain:
+            name = read_only_uri(self.path)
+            return sqlite3.connect(name, uri=True, autocommit=True, timeout=timeout)
+        multiwriter.load()
+        if not self._opened:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            check_sidecars(self.path)
+        if not self._shared:  # once per process
+            shared_file(self.path)
+            self._shared = True
+        name = uri(self.path, created=self._opened)
+        connection = sqlite3.connect(name, uri=True, autocommit=True, timeout=timeout)
+        self._opened = True
+        return connection
+
+    def transactions(self, *, measured: bool = True) -> Iterator[Attempt[sqlite3.Connection]]:
+        """The tries of one write transaction, until one commits (`attempts`).
+
+        Used as `for attempt in database.transactions(): with attempt as connection: ...`; on
+        an error that is no conflict everything is rolled back and the error raised.
 
         Args:
-            measured: Count the wait for the write lock (LOG-13); off for writing the counts.
-
-        Returns:
-            A context with the connection; on an error everything is rolled back.
+            measured: Count the transaction for `/metrics` (LOG-13); off for writing the counts.
 
         Raises:
             DatabaseError: SQLite fails while the block runs.
+            DatabaseBusyError: The transaction lost for `RETRY_SECONDS`.
         """
+        counted = measured and self._waits is not None
+        yield from attempts(
+            lambda: self._transaction(counted=counted),
+            self.path,
+            retried=self._retried if counted else None,
+        )
+
+    @contextmanager
+    def _transaction(self, *, counted: bool) -> Iterator[sqlite3.Connection]:
         with self.connect() as connection:
-            started = time.monotonic()
-            connection.execute("BEGIN IMMEDIATE")
-            if measured and self._waits is not None:
-                ms = (time.monotonic() - started) * 1000
-                self._waits.add("sqlite_wait", labels(database=self.path.stem), ms)
+            # Deferred: multiwriter has no lock for one writer; a conflict shows at the commit.
+            begun = time.monotonic()
+            connection.execute("BEGIN")
             try:
                 yield connection
             except BaseException:
@@ -136,13 +358,36 @@ class Database:
                 if connection.in_transaction:
                     connection.execute("ROLLBACK")
                 raise
-            connection.execute("COMMIT")
+            try:
+                connection.execute("COMMIT")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
+            if counted:
+                self._count("sqlite_commit", (time.monotonic() - begun) * 1000)
 
-    def checkpoint(self) -> None:
-        """Copies the write-ahead log into the database and empties it (DAT-14)."""
-        if self._wal:
-            with self._translated():
-                checkpoint(self.path)
+    def _retried(self, ms: float) -> None:
+        self._count("sqlite_retry", ms)
+
+    def _count(self, name: str, ms: float) -> None:
+        if self._waits is not None and measured():
+            self._waits.add(name, labels(database=self.path.stem), ms)
+
+    def optimize(self) -> None:
+        """Brings SQLite's statistics up to date (`PRAGMA optimize`, DAT-14).
+
+        The warm connections of Django never do it themselves; the worker process calls it at
+        intervals. A database that does not exist yet is left alone.
+
+        Raises:
+            DatabaseError: SQLite fails, also after running it again for `RETRY_SECONDS`.
+        """
+        if self._plain or not self.path.exists():
+            return
+        with self.connect() as connection:
+            # `main` only: the attached reference database is read-only.
+            run_again(lambda: connection.execute("PRAGMA main.optimize"), self.path)
 
     def tables(self, schema: str = "main") -> tuple[str, ...]:
         """Returns the names of the tables of the database or of the attached reference database.
@@ -196,9 +441,10 @@ def shared_file(path: Path) -> None:
     """Lets every user ID of group 0 write a database, before SQLite opens it (CTR-13, SEC-10).
 
     SQLite creates a new database with 0644 under the umask, so 0640: another user ID of group 0
-    could read it but not write, and the write-ahead log and the shared memory next to it get the
-    same mode. A new file is created empty with 0660 instead, which SQLite takes as an empty
-    database; files of this user from an older version get 0660. Also for Django's database.
+    could read it but not write, and the files next to it get the same mode (multiwriter makes
+    its own, also those in `/dev/shm/aquarium`, with the mode of the database). A new file is
+    created empty with 0660 instead, which SQLite takes as an empty database; files of this user
+    from an older version get 0660. Also for Django's database.
     """
     try:
         descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o660)
@@ -209,35 +455,13 @@ def shared_file(path: Path) -> None:
     else:
         os.close(descriptor)
         return
-    for file in (path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
+    for file in (path, *path.parent.glob(path.name + "-*")):
         try:
             info = file.stat()
             if info.st_uid == os.geteuid() and info.st_mode & 0o060 != 0o060:  # noqa: PLR2004
                 file.chmod(stat.S_IMODE(info.st_mode) | 0o060)
         except OSError:
             continue
-
-
-def checkpoint(path: Path) -> None:
-    """Copies the write-ahead log of a database into it and empties the log (DAT-14).
-
-    The worker process calls it at intervals, `serve` once more at shutdown, so that the log never
-    grows without bound and a copy of the file alone is complete. Also for Django's database,
-    which has no `Database` of its own. A database that does not exist yet is left alone.
-
-    Emptying the log waits for the readers of the moment, a `dump` for example, and new writers
-    wait with it; so it waits a second at most and otherwise tries again at the next interval.
-    First SQLite's statistics are brought up to date (`PRAGMA optimize`), which the warm
-    connections of Django never do themselves (DAT-14).
-
-    Raises:
-        sqlite3.Error: SQLite fails.
-    """
-    if not path.exists():
-        return
-    with closing(sqlite3.connect(path, timeout=CHECKPOINT_WAIT_SECONDS)) as connection:
-        connection.execute("PRAGMA optimize")
-        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
 def _identifier(name: str) -> str:

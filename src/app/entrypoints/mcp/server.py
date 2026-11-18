@@ -110,7 +110,12 @@ def build(app: Application, caller: Caller) -> Server[Any]:
     return serving(app, lambda: caller, caller.agent.profile)
 
 
-def serving(app: Application, caller_of: Callable[[], Caller], profile: str | None) -> Server[Any]:
+def serving(
+    app: Application,
+    caller_of: Callable[[], Caller],
+    profile: str | None,
+    guard: Callable[[str, Callable[[], Answer]], Answer] | None = None,
+) -> Server[Any]:
     """The SDK's server with this program's tools, for the agent of each request.
 
     Args:
@@ -118,6 +123,8 @@ def serving(app: Application, caller_of: Callable[[], Caller], profile: str | No
         caller_of: The caller of the request being answered: one for stdio, over the network
             the one the door signed in (http.py).
         profile: The local profile, for the instructions; `None` over the network.
+        guard: Runs each tool call in the database thread, by the tool's name: over the network
+            once (entrypoints/mcp/once.py); `None` runs it as it is.
     """
 
     async def list_tools(
@@ -132,7 +139,12 @@ def serving(app: Application, caller_of: Callable[[], Caller], profile: str | No
         _context: object, params: types.CallToolRequestParams
     ) -> types.CallToolResult:
         caller = caller_of()
-        answer = await in_thread(lambda: caller(params.name, params.arguments or {}))
+        name, values = params.name, params.arguments or {}
+
+        def work() -> Answer:
+            return caller(name, values)
+
+        answer = await in_thread(work if guard is None else lambda: guard(name, work))
         return _result(answer)
 
     return Server(

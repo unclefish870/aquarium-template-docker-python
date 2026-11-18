@@ -21,7 +21,7 @@ app() {  # [docker run options --] command…
     while [[ $1 != -- ]]; do options+=("$1"); shift; done
     shift
   fi
-  docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$config:/config" -v "$data:/data" "${options[@]}" "$image" "$@"
 }
 
@@ -166,7 +166,7 @@ as_nobody_on_bind_mounts() {  # Unraid's shares belong to nobody:users (99:100);
   docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint sh "$image" -c \
     'mkdir /b/config /b/data && chown 99:100 /b/config /b/data && chmod 770 /b/config /b/data'
   bound() {
-    docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
+    docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL \
       --security-opt no-new-privileges:true --user 99:100 -v "$base/config:/config" -v "$base/data:/data" "$image" "$@"
   }
   { bound set ui.language de >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
@@ -227,12 +227,12 @@ restored_into_a_new_installation() {  # BAK-04: a fresh /config on the same /dat
 }
 
 fresh_app() {  # command…: the program on a new, empty config volume with the same data volume
-  docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$fresh:/config" -v "$data:/data" "$image" "$@"
 }
 
 without_data_volume() {  # CTR-13: without /data the program would write its backups into the container
-  docker run --rm --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$config:/config" "$image" status --lang en
 }
 
@@ -246,11 +246,13 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   local container=$run_id-job code job
   docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
-  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --network none --cap-drop ALL \
+  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL \
     --cpus 1 -v "$config:/config" -v "$data:/data" "$image" \
     run checksum /data/many --yes >/dev/null
-  for _ in $(seq 100); do  # until the job runs, at most 10 seconds
-    app dir job --status running | grep -q checksum && break
+  # Until the job runs, at most 10 seconds: its process marks its call (`<pid>-0-<request ID>`, kind `job`). Looked at
+  # inside, never by a second container on the same volumes (DAT-11).
+  for _ in $(seq 100); do
+    docker exec "$container" sh -c 'cat /run/aquarium/requests/*-0-* 2>/dev/null' 2>/dev/null | grep -q '"job"' && break
     sleep 0.1
   done
   docker stop --timeout 30 "$container" >/dev/null
@@ -268,7 +270,33 @@ checksum_in_data_volume() {  # DAT-01: working data and what the program makes o
   app run checksum /data/few --yes --lang en
 }
 
+restarted_after_kill() {  # DAT-11: without serve, a command whose process is killed starts again; its job runs once
+  local container=$run_id-again code=0 before after
+  before=$(app dir job --json | grep -c '"command": "run_checksum"' || true)
+  docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
+    'mkdir -p /data/again && cd /data/again && for i in $(seq 3000); do echo "$i" > "f$i"; done'
+  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 \
+    --network none --cap-drop ALL --cpus 1 -v "$config:/config" -v "$data:/data" "$image" \
+    run checksum /data/again --yes --lang en >/dev/null
+  # The command's mark `<pid>-0-<request ID>` holds its kind and, once it waits for its job, since when; the shell's own
+  # kill, as the image has no kill program.
+  for _ in $(seq 100); do  # at most 10 seconds
+    docker exec "$container" sh -c 'for m in /run/aquarium/requests/*-0-*; do
+        case $(cat "$m" 2>/dev/null) in *command*since\"*[0-9]*) p=${m##*/}; kill -9 "${p%%-*}"; exit 0;; esac
+      done; exit 1' 2>/dev/null && break
+    sleep 0.1
+  done
+  code=$(docker wait "$container")
+  docker logs "$container" 2>&1 | grep -E "starts again|finished" | head -3
+  docker rm "$container" >/dev/null
+  after=$(app dir job --json | grep -c '"command": "run_checksum"' || true)
+  echo "new jobs: $((after - before))"
+  [[ $code -eq 0 ]]
+}
+
 check "a job writes its checksum files to /data" 0 "finished" checksum_in_data_volume
+check "a command killed in the middle starts again with its request ID, its job runs once" 0 \
+  "starts again.*finished.*new jobs: 1" restarted_after_kill
 check "working data is never written below /config" 5 "not allowed" app run checksum /config --yes --lang en
 check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_and_resumed
 # aquarium:end block example

@@ -194,6 +194,21 @@ def test_the_debian_sources_are_those_of_every_package_the_groups_bring(
     assert sources == {("ca-certificates", "1"), ("openssl", "3"), ("git", "2"), ("curl", "8.0-1")}
 
 
+def test_the_compiler_group_counts_on_the_runtime_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """REL-04: `native` is resolved as the fetch stage resolves it, on top of `runtime` alone."""
+    monkeypatch.setattr(toolchain, "ARCHITECTURES", ("x86_64",))
+    groups = {"runtime": ["ca-certificates"], "native": ["git"], "late": ["git"]}
+    packages = toolchain.group_packages(_Apt(), "amd64", groups)  # type: ignore[arg-type]
+    assert packages == [
+        ("runtime", "ca-certificates", "1"),
+        ("runtime", "openssl", "3"),
+        ("native", "git", "2"),
+        ("native", "libcurl", "8"),
+        ("late", "git", "2"),
+        ("late", "libcurl", "8"),
+    ]
+
+
 def test_the_architectures_come_from_targets() -> None:
     assert toolchain.ARCHITECTURES == ("x86_64", "aarch64")
 

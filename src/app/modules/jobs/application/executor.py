@@ -73,6 +73,8 @@ class JobExecutor:
         grace: Seconds a job may take to end after SIGTERM (`jobs.shutdown_grace`).
         capacity: What the container offers now, with the stage of the emergency mode.
         paused: Tells whether a restore runs; meanwhile no job starts (BAK-04).
+        finished: Runs once a job's process ended by itself: a restore the job handed over to
+            this process, the job's caller, is switched there (BAK-04).
         now: The current time, with time zone.
         clock: Monotonic seconds.
         sleep: Waits during the shutdown and for a retry.
@@ -88,6 +90,7 @@ class JobExecutor:
         capacity: Capacity,
         paused: Callable[[], bool],
         now: Callable[[], datetime],
+        finished: Callable[[int], object] = lambda _job: None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -97,6 +100,7 @@ class JobExecutor:
         self._grace = grace
         self._capacity = capacity
         self._paused = paused
+        self._finished = finished
         self._now = now
         self._clock = clock
         self._sleep = sleep
@@ -306,6 +310,8 @@ class JobExecutor:
     def _ended(self, entry: _Running, code: int) -> None:
         self._running.remove(entry)
         job = entry.job.id
+        if entry.reason is None:  # it ended by itself: what it handed over comes first
+            self._finished(job)
         self._learn(entry)
         if entry.reason == "shutdown":
             self._queue.interrupt(job)

@@ -194,6 +194,39 @@ def test_runtime_debian_packages_go_where_the_system_stage_installs_them(
     ]
 
 
+def test_the_compiler_group_is_resolved_on_the_runtime_alone_and_kept_apart(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, apt: list[list[str]]
+) -> None:
+    """CTR-04: `native` goes only to the stage that compiles; the dev stage never installs it.
+
+    That stage builds on `system`, so the group is resolved on top of `runtime` alone, also when it
+    comes after other groups, and a later group still gets what it shares with `native`.
+    """
+    head = GROUPS + 'native = ["gcc"]\nlate = ["curl"]\n'
+    BRINGS["gcc"] = ["gcc_14_amd64.deb", "libcurl_8_amd64.deb"]
+    BRINGS["curl"] = ["curl_8_amd64.deb", "libcurl_8_amd64.deb"]
+    try:
+        _run_main(monkeypatch, tmp_path, [], "--base-status", str(tmp_path / "s"), head=head)
+    finally:
+        del BRINGS["gcc"], BRINGS["curl"]
+    out = tmp_path / "out" / "debs"
+    assert sorted(p.name for p in (out / "native").iterdir()) == [
+        "gcc_14_amd64.deb",
+        "libcurl_8_amd64.deb",
+    ]
+    assert sorted(p.name for p in out.iterdir() if p.is_file()) == [
+        "curl_8_amd64.deb",
+        "git_2.47_amd64.deb",
+        "libcurl_8_amd64.deb",
+    ]
+    assert [call[call.index("--yes") + 1 :] for call in apt] == [
+        ["ca-certificates"],
+        ["ca-certificates", "git"],
+        ["ca-certificates", "gcc"],
+        ["ca-certificates", "git", "curl"],
+    ]
+
+
 def test_a_package_apt_cannot_install_stops_the_build(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, apt: list[list[str]]
 ) -> None:

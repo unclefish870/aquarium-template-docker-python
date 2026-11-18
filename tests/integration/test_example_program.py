@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -13,6 +12,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.modules.example.adapters.sha256sum import SHA256SUM, Sha256sumTool
 from conftest import Run
+from databases import live
 
 type Cli = Callable[..., Run]
 
@@ -95,7 +95,7 @@ def test_the_exclusions_are_made_listed_and_deleted_in_the_program_database(
     assert [(e["name"], e["pattern"], e["owner"]) for e in listing["exclusions"]] == [
         ("raw", "*.raw", None)  # the terminal has no account
     ]
-    with closing(sqlite3.connect(paths.program_db)) as program:
+    with closing(live(paths.program_db)) as program:
         assert program.execute("SELECT name FROM exclude_pattern").fetchall() == [("raw",)]
     assert cli("del", "exclusion", "raw", "--yes").code == ExitCode.SUCCESS
     assert cli("del", "exclusion", "raw", "--yes").code == ExitCode.INPUT

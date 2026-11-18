@@ -127,6 +127,21 @@ class NotificationHandler(logging.Handler):
         except queue.Full:
             self.handleError(record)
 
+    def pass_on(self, event: str, fields: Mapping[str, object]) -> None:
+        """Queues a notification for an event another process spooled, if it is a chosen one.
+
+        The watcher and the brokers have no notifications of their own: the worker process passes
+        their events on when it stores them (app/processes.py). Their fields were masked there.
+        """
+        try:
+            chosen = Event(event)
+        except ValueError:
+            return
+        if chosen not in self._events or chosen is Event.NOTIFICATION_FAILED:
+            return
+        with contextlib.suppress(queue.Full):
+            self._queue.put_nowait((self._title(chosen), self._body(chosen, fields)))
+
     def close(self) -> None:
         """Sends what is queued, waiting at most `timeout` seconds, then stops the thread."""
         if self._thread.is_alive():

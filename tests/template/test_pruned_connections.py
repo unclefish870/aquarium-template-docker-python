@@ -2,9 +2,10 @@
 
 `external-access` requires the block, so a program without it has neither (BLK-02): the copy is
 the template without both, and without `example`, as every project. The first test builds it as
-scripts/prune would, checks what leaves the lock file (`httpx2` and what it pulls in, which only
-the two blocks own), then runs the copy's unit and structural tests and the checks below with
-`AQUARIUM_PRUNED=external-connections`.
+scripts/prune would, checks the lock file and the imports (`httpx2` stays, as the broker sends
+every request with it to the program's own workers over their Unix sockets, DAT-11; in the copy
+nothing else imports it), then runs the copy's unit and structural tests and the checks below
+with `AQUARIUM_PRUNED=external-connections`.
 
 The checks below run twice: in the template they find every part of the block, in the copy none
 of it. No one way out, no tables of connections and webhooks, no commands, no worker round of the
@@ -12,6 +13,7 @@ webhooks, no page "Connections". A program with the block but without `external-
 copy of tests/template/test_pruned_outside.py.
 """
 
+import ast
 import os
 import shutil
 import subprocess
@@ -28,8 +30,10 @@ PRUNED = os.environ.get("AQUARIUM_PRUNED") == BLOCK
 WITH = not PRUNED
 # The cores of the copy's tests: four heavy tests run at a time (scripts/gates).
 _SHARE = max(1, (os.cpu_count() or 4) // 4)
-# What `httpx2` pulls in; only the two blocks of calls own it (never the core).
+# What `httpx2` pulls in; the core keeps it for the broker, which sends to its own workers.
 HTTP = {"httpx2", "httpcore2", "h11", "truststore"}
+# The one module of the core that imports it (tests/unit/connections/test_one_way.py).
+BROKER = "src/app/entrypoints/web/broker.py"
 
 
 def _reach(graph: dict[str, set[str]], roots: set[str]) -> set[str]:
@@ -71,17 +75,19 @@ def test_a_program_without_the_block_calls_nothing_outside(tmp_path: Path) -> No
     )
     direct = {d["name"] for d in project.get("dependencies", [])}
     left = _reach(graph, direct - leaving(gone, "requirements"))
-    assert not HTTP & left
-    only_access = _reach(
-        graph, direct - leaving(with_dependents({"external-access"}), "requirements")
-    )
-    assert only_access >= HTTP  # the block alone keeps them
-    assert set(BLOCKS["block"][BLOCK]["requirements"]) <= leaving(gone, "requirements")
+    assert left >= HTTP  # the broker's
+    assert set(BLOCKS["block"][BLOCK].get("requirements", [])) <= leaving(gone, "requirements")
 
     root = pruned(tmp_path / "copy", gone)
     pins = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert not {pin.split("==")[0] for pin in pins["project"]["dependencies"]} & HTTP
+    assert "httpx2" in {pin.split("==")[0] for pin in pins["project"]["dependencies"]}
     assert not (root / "src" / "app" / "platform" / "outgoing.py").exists()
+    importing = [
+        path.relative_to(root).as_posix()
+        for path in sorted((root / "src").rglob("*.py"))
+        if "httpx2" in _imported(path)
+    ]
+    assert importing == [BROKER]  # towards its own workers only: no way out
     (root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue").mkdir(parents=True)
     _run(["git", "init", "-q"], root)
     _run(
@@ -107,6 +113,16 @@ def test_a_program_without_the_block_calls_nothing_outside(tmp_path: Path) -> No
         AQUARIUM_PRUNED=BLOCK,
         PYTHONPATH=f"{root / 'src'}",  # the dev container's points at the template's sources
     )
+
+
+def _imported(path: Path) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.add(node.module.split(".")[0])
+    return names
 
 
 def test_the_core_database_has_the_tables_of_connections_only_with_the_block(

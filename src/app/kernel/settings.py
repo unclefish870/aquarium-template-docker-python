@@ -41,6 +41,9 @@ class AtMost:
 
 type Count = Annotated[int, AtLeast(0)]
 type Positive = Annotated[int, AtLeast(1)]
+# The largest request body the broker takes, in MiB: a larger one gets 413 before any worker sees
+# it (entrypoints/web/broker.py, `BODY_LIMIT`).
+BROKER_BODY_MB = 8
 
 
 class Source(StrEnum):
@@ -155,12 +158,12 @@ class TransferSettings:
     Attributes:
         max_upload_gb: The largest upload in gigabytes; a purpose may allow less.
         chunk_mb: The largest piece of an upload, the one request body above
-            `web.max_request_bytes` (SEC-08).
+            `web.max_request_bytes` (SEC-08); at most what the broker takes.
         unfinished_hours: How long an upload may get no piece before the clean-up removes it.
     """
 
     max_upload_gb: Positive
-    chunk_mb: Positive
+    chunk_mb: Annotated[int, AtLeast(1), AtMost(BROKER_BODY_MB)]
     unfinished_hours: Positive
 
 
@@ -253,7 +256,8 @@ class WebSettings:
             empty: no proxy is trusted.
         base_path: The path below which a reverse proxy serves the program on a host name it
             shares, for example `/aquarium` (SEC-07); empty: none.
-        max_request_bytes: The largest request body the server accepts (SEC-08).
+        max_request_bytes: The largest request body the server accepts (SEC-08); at most what
+            the broker takes.
         backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
             PLN-05); whoever can read such a backup could forge a login.
     """
@@ -262,7 +266,7 @@ class WebSettings:
     allowed_hosts: str
     trusted_proxies: tuple[str, ...]
     base_path: str
-    max_request_bytes: Positive
+    max_request_bytes: Annotated[int, AtLeast(1), AtMost(BROKER_BODY_MB * 1024 * 1024)]
     backup_key: bool
     two_factor_admins: bool  # aquarium:block two-factor
 

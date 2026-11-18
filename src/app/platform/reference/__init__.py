@@ -90,7 +90,8 @@ def _building(temporary: Path) -> Iterator[None]:
 
     _set_up_django()
     base = settings.DATABASES["default"]
-    alias = {**base, "ENGINE": _BACKEND, "NAME": str(temporary), "OPTIONS": {}}
+    # Plain SQLite: the build alone writes the new file, which ends without a write-ahead log.
+    alias = {**base, "ENGINE": _BACKEND, "NAME": str(temporary), "OPTIONS": {"plain": True}}
     alias["CONN_MAX_AGE"] = 0
     settings.DATABASES[BUILD] = alias
     connections.settings[BUILD] = alias  # the same mapping, or Django's copy of it

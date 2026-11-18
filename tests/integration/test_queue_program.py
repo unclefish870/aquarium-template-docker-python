@@ -6,7 +6,6 @@ import logging
 import os
 import re
 import signal
-import sqlite3
 import subprocess
 import sys
 import threading
@@ -18,15 +17,15 @@ from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
 from app.entrypoints.cli import run
 from app.entrypoints.cli.output import Output
-from app.entrypoints.web.serve import PATHS_VARIABLE, paths_variable
 from app.kernel.exit_codes import ExitCode
-from app.kernel.paths import AppPaths
+from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.requester import TERMINAL, Requester
 from app.kernel.threads import ProgramThread
 from app.modules.jobs import JobExecutor, JobState
 from app.platform import locks
 from app.platform.audit import Way
 from conftest import Run
+from databases import live
 
 ANNA = Requester("anna", "operate", frozenset())
 # A backup through the worker takes a few seconds, also under the load of all tests at once.
@@ -40,7 +39,7 @@ def _program(paths: AppPaths) -> Application:
 
 
 def _rows(paths: AppPaths, query: str) -> list[tuple[object, ...]]:
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         return connection.execute(query).fetchall()
 
 
@@ -134,7 +133,9 @@ def test_with_serve_running_the_cli_waits_for_the_worker(cli: Cli, paths: AppPat
 def test_before_the_first_migration_a_backup_runs_at_once(cli: Cli, paths: AppPaths) -> None:
     run = cli("backup")
     assert run.code == ExitCode.SUCCESS, run.stderr
-    assert _rows(paths, "SELECT name FROM sqlite_schema WHERE name = 'job'") == []
+    # Nothing was queued: there is no core database yet, or one without the job table.
+    unqueued = not paths.core_db.exists()
+    assert unqueued or _rows(paths, "SELECT name FROM sqlite_schema WHERE name = 'job'") == []
 
 
 def test_a_dry_run_runs_at_once_and_queues_nothing(cli: Cli, paths: AppPaths) -> None:

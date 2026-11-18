@@ -215,6 +215,7 @@ SERVING = ServerStatus(
     cores=3,
     quota="250000 100000",
     workers=2,
+    workers_min=2,
     workers_by_cores=3,
     threads_limit=32,
     threads=41,
@@ -222,6 +223,7 @@ SERVING = ServerStatus(
     memory_used=900_000_000,
     memory_limit=1_000_000_000,
     memory_pressure=12.5,
+    regulator="cpu_full",
 )
 
 
@@ -264,7 +266,7 @@ def test_status_lists_the_volumes() -> None:
         "\N{HEAVY BALLOT X} volume data    NOT READY  /data \N{MIDDLE DOT} ? free "
         "\N{MIDDLE DOT} NOT writable",
         "\N{HEAVY CHECK MARK} web            ONLINE     "
-        "2 of 3 workers, up to 32 threads each, 41 threads now",
+        "2 workers (2 to 3 by the load), up to 32 threads each, 41 threads now",
         "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
         "Backup signing key: 3f2a 91bc (note it down: after the loss of /config a restore asks "
         "for it)",
@@ -273,6 +275,7 @@ def test_status_lists_the_volumes() -> None:
         "Cores: 3 (CPU quota: 250000 100000)",
         "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5 %",
         "Memory emergency mode: stage 2",
+        "Capacity regulator: CPU full, no further web worker helps",
         "Last 24 hours: 812 minutes measured, memory at most 63.2 %, emergency mode at most "
         "stage 1, at most 3 jobs at once, 12400 requests",
         "Jobs ended in the last 24 hours: 40 finished, 2 failed, 1 stopped",
@@ -340,6 +343,7 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
         threads=None,
         stage=None,
         memory_used=None,
+        regulator=None,
     )
     report = StatusReport(
         "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), QUIET_DAY, None
@@ -350,7 +354,7 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
         "Last 24 hours: nothing measured; serve measures once a minute while it runs",
         "Jobs ended in the last 24 hours: 0 finished, 0 failed, 0 stopped",
     ]
-    assert "  web  OFFLINE  serve does not run (3 workers by the cores)" in lines[4]
+    assert "  web  OFFLINE  serve does not run (2 to 3 workers by the load)" in lines[4]
 
 
 def test_a_restore_preview_says_what_happens_to_the_external_database() -> None:

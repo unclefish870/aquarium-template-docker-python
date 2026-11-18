@@ -21,10 +21,12 @@ services:
       additional_contexts:
         toolchain: ./toolchain
     read_only: true
-    # In memory: the cache the processes share (DAT-18, at most 32 MiB) and the tools' temporary files; it counts
-    # toward the container's memory.
+    # In memory, counted toward the container's memory: the tools' temporary files in /tmp, and the cache every process
+    # shares in /run/aquarium (DAT-18, at most 32 MiB of entries). Each process makes its folder there with the rights
+    # of /config and works with it or not at all.
     tmpfs:
       - /tmp:size=128m
+      - /run/aquarium:size=64m,mode=1777
     cap_drop:
       - ALL
     security_opt:

@@ -40,7 +40,7 @@ def dump(folder: Path) -> dict[str, int]:
     target, seed = folder / "reference.sqlite", folder / "seed"
     if not target.is_file():
         raise FileNotFoundError(target)
-    database = Database(target, folder, wal=False)
+    database = Database(target, folder, plain=True)
     counts = dump_tables(database, [("main", ConfigFiles(seed))], MIGRATIONS_TABLE)
     mark_built(target, seed)
     return {table: rows for (_, table), rows in counts.items()}

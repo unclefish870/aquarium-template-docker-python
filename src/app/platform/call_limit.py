@@ -1,13 +1,13 @@
 """How often one account may call an expensive command through the API (UI-18).
 
 The calls are counted per account, command and minute in the cache every process of the
-container shares (platform/shared_cache.py): every Granian worker sees the same count at once, and
+container shares (platform/cache_backend.py): every Granian worker sees the same count at once, and
 no call waits for a write to the core database. A thread writes the counts each process
 changed into the table `api_call` every few seconds and when the process ends (DAT-14), and the
 start of the container loads those of the current minute back, so that a restart keeps them. A
 command opts in with `calls_per_minute` in the catalog.
 
-When the cache cannot count, the core database counts, as it did before the cache.
+The program counts in the cache or not at all: when the cache fails, the call fails (DAT-18).
 """
 
 import logging
@@ -18,8 +18,9 @@ from typing import Any
 
 from app.kernel.background import Periodic
 from app.kernel.events import Event
+from app.platform.cache_store import COUNT
 from app.platform.database import DatabaseError
-from app.platform.orm import translated
+from app.platform.orm import retrying, translated
 
 logger = logging.getLogger(__name__)
 
@@ -61,23 +62,17 @@ class CallLimit:
             Seconds until the next minute begins if the limit is reached, else 0.
 
         Raises:
-            DatabaseError: The cache cannot count and the core database cannot be written.
+            CacheError: The shared cache failed.
+            DatabaseError: The saved count of a new minute cannot be read.
         """
+        from app.platform.cache_backend import counted  # noqa: PLC0415 - Django is set up
+
         seconds = int(self._now().timestamp())
-        counted = (account, command, seconds // _MINUTE)
-        cache = _cache()
-        name = _name(counted)
-        try:
-            if cache.add(name, 0, _KEEP_SECONDS):  # new, or the cache made room: the saved count
-                saved = _saved(counted)
-                if saved:
-                    cache.incr(name, saved)
-            calls = cache.incr(name)
-        except ValueError:  # the cache cannot count: the database does
-            calls = _count_in_database(counted)
-        else:
-            with self._lock:
-                self._changed.add(counted)
+        this = (account, command, seconds // _MINUTE)
+        # New, or the cache made room: it starts from the saved count.
+        calls = counted(_name(this), _KEEP_SECONDS, lambda: _saved(this))
+        with self._lock:
+            self._changed.add(this)
         return 0 if calls <= per_minute else _MINUTE - seconds % _MINUTE
 
     def start(self) -> None:
@@ -98,7 +93,7 @@ class CallLimit:
         A count is never lowered: another process may have written a higher one. On an error the
         counts stay for the next try and the error is logged.
         """
-        from django.db import connection, transaction  # noqa: PLC0415 - Django is set up
+        from django.db import connection  # noqa: PLC0415 - Django is set up
 
         from app.platform.models import ApiCall  # noqa: PLC0415
 
@@ -106,19 +101,20 @@ class CallLimit:
             changed, self._changed = self._changed, set()
         cache = _cache()
         rows = [(*c, calls) for c in sorted(changed) if (calls := cache.get(_name(c))) is not None]
-        if not rows:  # nothing to write: no write lock taken
+        if not rows:  # nothing to write: no transaction
             return
         minute = int(self._now().timestamp()) // _MINUTE
         try:
-            with translated(), transaction.atomic(), connection.cursor() as cursor:
-                ApiCall.objects.filter(minute__lt=minute - 1).delete()
-                # Spezial-SQL: the ORM cannot keep the larger of two counts in one upsert.
-                cursor.executemany(
-                    "INSERT INTO api_call (account, command, minute, calls)"
-                    " VALUES (%s, %s, %s, %s) ON CONFLICT (account, command, minute)"
-                    " DO UPDATE SET calls = max(calls, excluded.calls)",
-                    rows,
-                )
+            for attempt in retrying():
+                with translated(), attempt, connection.cursor() as cursor:
+                    ApiCall.objects.filter(minute__lt=minute - 1).delete()
+                    # Spezial-SQL: the ORM cannot keep the larger of two counts in one upsert.
+                    cursor.executemany(
+                        "INSERT INTO api_call (account, command, minute, calls)"
+                        " VALUES (%s, %s, %s, %s) ON CONFLICT (account, command, minute)"
+                        " DO UPDATE SET calls = max(calls, excluded.calls)",
+                        rows,
+                    )
         except DatabaseError as error:
             with self._lock:
                 self._changed |= changed
@@ -147,7 +143,7 @@ class CallLimit:
 
 def _name(counted: Counted) -> str:
     account, command, minute = counted
-    return f"calls:{minute}:{command}:{account}"
+    return f"{COUNT}calls:{minute}:{command}:{account}"
 
 
 def _cache() -> Any:  # Any (QUA-02): Django's cache, known once it is set up
@@ -168,23 +164,3 @@ def _saved(counted: Counted) -> int:
             .first()
         )
     return int(found or 0)
-
-
-def _count_in_database(counted: Counted) -> int:
-    """Counts one call in `api_call`, in one statement that adds and returns the sum."""
-    from django.db import connection, transaction  # noqa: PLC0415 - Django is set up
-
-    from app.platform.models import ApiCall  # noqa: PLC0415
-
-    account, command, minute = counted
-    with translated(), transaction.atomic():
-        ApiCall.objects.filter(minute__lt=minute).delete()
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "INSERT INTO api_call (account, command, minute, calls) VALUES (%s, %s, %s, 1) "
-                "ON CONFLICT (account, command, minute) DO UPDATE SET calls = calls + 1 "
-                "RETURNING calls",
-                [account, command, minute],
-            )
-            (calls,) = cursor.fetchone()
-    return int(calls)

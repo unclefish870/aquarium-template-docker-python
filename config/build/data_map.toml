@@ -25,7 +25,7 @@ name = "core.sqlite"
 kind = "database"
 where = "/config"
 module = "kernel"
-purpose = "the core database, with its `-wal` and `-shm`"
+purpose = "the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`)"
 kept = "its tables as listed below"
 backup = true
 
@@ -34,7 +34,7 @@ name = "program.sqlite"
 kind = "database"
 where = "/config"
 module = "kernel"
-purpose = "the program database, with its `-wal` and `-shm`; there even while no module keeps data in it"
+purpose = "the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it"
 kept = "its tables as listed below"
 backup = true
 

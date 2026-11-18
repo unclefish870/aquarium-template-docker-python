@@ -29,8 +29,8 @@ import pytest
 from PIL import Image, ImageChops
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
-from app.entrypoints.web.serve import PATHS_VARIABLE
 from app.entrypoints.web.theme import Theme, load_theme
+from app.kernel.paths import PATHS_VARIABLE
 
 ROOT = Path(__file__).resolve().parents[1]
 # axe-core from npm (frontend/package.json), only for the tests.

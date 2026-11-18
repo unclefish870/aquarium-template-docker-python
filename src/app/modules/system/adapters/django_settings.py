@@ -11,8 +11,8 @@ the version in the same transaction.
 
 import logging
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import closing, contextmanager
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -31,7 +31,8 @@ from app.platform.config import (
     setting_keys,
     usable_values,
 )
-from app.platform.orm import translated
+from app.platform.database import reading
+from app.platform.orm import retried, translated
 from app.platform.settings_definition import SettingDefinition
 from app.platform.versions import SETTINGS, cached, current, raise_version
 
@@ -176,8 +177,12 @@ class DjangoSettingsRepository:
         if scope == "system" and value == self._definition.get(key).default:
             self.remove(key, scope=scope, subject=subject, version=version)
             return
-        with self._change(version) as rows:
-            rows.update_or_create(scope=scope, subject=subject, key=key, defaults={"value": value})
+        self._change(
+            version,
+            lambda rows: rows.update_or_create(
+                scope=scope, subject=subject, key=key, defaults={"value": value}
+            ),
+        )
 
     def remove(
         self,
@@ -192,23 +197,23 @@ class DjangoSettingsRepository:
         Raises:
             ChangedMeanwhileError: The settings are no longer at `version`.
         """
-        with self._change(version) as rows:
-            rows.filter(scope=scope, subject=subject, key=key).delete()
+        self._change(
+            version, lambda rows: rows.filter(scope=scope, subject=subject, key=key).delete()
+        )
 
     def forget(self, account: str) -> None:
         """Removes the values of an account that was deleted, so that a new one starts afresh."""
-        with self._change(None) as rows:
-            rows.filter(scope="user", subject=account).delete()
+        self._change(None, lambda rows: rows.filter(scope="user", subject=account).delete())
 
     def forget_role(self, role: str) -> None:
         """Removes the values of an own role that was deleted, so that a new one starts afresh."""
-        with self._change(None) as rows:
-            rows.filter(scope="role", subject=role).delete()
+        self._change(None, lambda rows: rows.filter(scope="role", subject=role).delete())
 
     def rename_role(self, role: str, name: str) -> None:
         """Moves the values of an own role to its new name."""
-        with self._change(None) as rows:
-            rows.filter(scope="role", subject=role).update(subject=name)
+        self._change(
+            None, lambda rows: rows.filter(scope="role", subject=role).update(subject=name)
+        )
 
     def scopes(self) -> tuple[Scope, ...]:
         """The scopes the program knows."""
@@ -294,14 +299,17 @@ class DjangoSettingsRepository:
         """
         if not self._planned(values, _all())[1]:
             return 0
-        with self._change(None) as rows:
+
+        def load(rows: Any) -> int:  # Any (QUA-02): Django's manager
             after, changed = self._planned(values, _all())  # again: a `set` meanwhile stays
             for scope, subject, key in changed:
                 rows.filter(scope=scope, subject=subject, key=key).delete()
                 if (scope, subject, key) in after:
                     text = after[scope, subject, key]
                     rows.create(scope=scope, subject=subject, key=key, value=text)
-        return len(changed)
+            return len(changed)
+
+        return self._change(None, load)
 
     def _planned(
         self, values: Sequence[StoredValue], rows: Sequence[tuple[str, str, str, str]]
@@ -344,14 +352,19 @@ class DjangoSettingsRepository:
         renamed, removed = self._definition.renamed, self._definition.removed
         rows = _all()
         if any(key in renamed or key in removed for _, _, key, _ in rows):
-            with self._change(None) as stored, connection.cursor() as cursor:
-                for old, new in renamed.items():
-                    # Spezial-SQL: a value the new key has already stays; the ORM cannot ignore.
-                    cursor.execute(
-                        "UPDATE OR IGNORE setting SET key = %s WHERE key = %s", [new, old]
-                    )
-                    logger.info(Event.SETTINGS_MIGRATED, extra={"key": old, "renamed_to": new})
+
+            def migrate(stored: Any) -> None:  # Any (QUA-02): Django's manager
+                with connection.cursor() as cursor:
+                    for old, new in renamed.items():
+                        # Spezial-SQL: a value the new key has already stays; the ORM cannot.
+                        cursor.execute(
+                            "UPDATE OR IGNORE setting SET key = %s WHERE key = %s", [new, old]
+                        )
                 stored.filter(key__in=(*renamed, *removed)).delete()
+
+            self._change(None, migrate)
+            for old, new in renamed.items():
+                logger.info(Event.SETTINGS_MIGRATED, extra={"key": old, "renamed_to": new})
             rows = _all()
         for scope, subject, key, value in rows:
             reason = rejection(self._definition, scope, key, value) or self._subject_problem(
@@ -425,23 +438,30 @@ class DjangoSettingsRepository:
             return "setting_subject_invalid"
         return None
 
-    @contextmanager
-    def _change(self, version: int | None) -> Iterator[Any]:  # Any (QUA-02): Django's manager
+    @staticmethod
+    def _change[T](version: int | None, change: Callable[[Any], T]) -> T:
         """One transaction that changes the stored settings and raises their version.
 
-        Yields:
-            The stored values, to change them.
-        """
-        from django.db import transaction
+        Run again whole after a conflict (DAT-11).
 
+        Args:
+            version: The version the settings must still have; `None` checks nothing.
+            change: Changes the stored values, given Django's manager of them (Any, QUA-02).
+
+        Returns:
+            What `change` returns.
+        """
         from app.modules.system.adapters.models import Setting
 
-        with translated(), transaction.atomic():
+        def changed() -> T:
             now = current(SETTINGS)
             if version is not None and version != now:
                 raise ChangedMeanwhileError("changed_meanwhile", version=version, current=now)
             raise_version(SETTINGS)
-            yield Setting.objects
+            return change(Setting.objects)
+
+        with translated():
+            return retried(changed)
 
 
 def _stored(scope: Scope, subject: str) -> dict[str, str]:
@@ -473,9 +493,10 @@ def peek_system_values(database: Path) -> tuple[int, dict[str, str]]:
     Returns:
         The version, -1 without one, and the stored values of scope `system`.
     """
-    uri = f"{database.resolve().as_uri()}?mode=ro"
+    if not database.is_file():
+        return -1, {}
     try:  # Spezial-SQL: before Django and the migrations, also in `serve`
-        with closing(sqlite3.connect(uri, uri=True)) as connection:
+        with closing(reading(database.resolve())) as connection:
             version = connection.execute(
                 "SELECT value FROM version WHERE name = 'settings'"
             ).fetchone()

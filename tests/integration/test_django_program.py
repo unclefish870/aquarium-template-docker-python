@@ -36,9 +36,10 @@ from app.modules.accounts.domain.account import SignOut
 from app.modules.backup import BackupReport
 from app.modules.jobs import JobList
 from app.modules.system import StatusReport
-from app.platform import django_setup, shared_cache
-from app.platform.shared_cache import SharedCache
+from app.platform import cache_store, django_setup, versions
+from app.platform.cache_backend import SharedCache
 from conftest import Run, logged, program_with
+from databases import live
 from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client, web_factory
 
 if TYPE_CHECKING:
@@ -241,8 +242,9 @@ def test_sessions_ended_in_another_container_sign_the_browser_out(web: WebFactor
     from django.core.cache import caches  # noqa: PLC0415 - after setup
 
     shared = caches["default"]
-    elsewhere = SharedCache(str(browser.site.app.paths.config / "elsewhere.sqlite"), {})
-    caches["default"] = elsewhere  # the other container's cache
+    folder = browser.site.app.paths.config / "elsewhere"
+    elsewhere = SharedCache(str(folder), {})  # the other container's cache
+    caches["default"] = elsewhere
     try:
         assert DjangoAccountStore(lambda: None).end_sessions("ben", reason=SignOut.PASSWORD) == 1
     finally:
@@ -251,7 +253,7 @@ def test_sessions_ended_in_another_container_sign_the_browser_out(web: WebFactor
     assert (answer.status_code, answer["X-Aquarium-Signed-Out"]) == (401, "password")
 
 
-def test_caches_that_are_emptied_or_removed_are_never_an_error(web: WebFactory) -> None:
+def test_caches_that_are_emptied_are_never_an_error(web: WebFactory) -> None:
     """DAT-18: every layer holds copies only; a request reads what is missing anew."""
     browser = web(accounts=("ben",))
     ben = browser.browser()
@@ -262,11 +264,31 @@ def test_caches_that_are_emptied_or_removed_are_never_an_error(web: WebFactory) 
     paths = browser.site.app.paths
     caches["local"].clear()  # the process's own
     shared = cast("SharedCache", caches["default"])
-    shared_cache.remove(shared.path)  # the container's
+    cache_store.empty(shared.folder)  # the container's, as the start of `serve` does
     shutil.rmtree(paths.file_cache, ignore_errors=True)  # the files'
     assert ben.client.get("/api/v1/session").status_code == 200  # the session from the database
     assert ben.client.get("/api/v1/dir/job").status_code == 200
-    assert shared.path.exists()  # opened anew
+    assert shared.has_key(
+        f"session:{versions.current(versions.SESSIONS)}:{ben.client.session.session_key}"
+    )
+
+
+def test_a_failing_shared_cache_fails_the_request_instead_of_working_without_it(
+    web: WebFactory, monkeypatch: pytest.MonkeyPatch, events: pytest.LogCaptureFixture
+) -> None:
+    """DAT-18: the program works with the shared cache or not at all, never from the database
+    alone."""
+    browser = web(accounts=("ben",))
+    ben = browser.browser()
+    ben.sign_in("ben")
+
+    def broken(*_args: object, **_kwargs: object) -> None:
+        raise sqlite3.DatabaseError("disk I/O error")
+
+    monkeypatch.setattr("app.platform.cache_shards._Shard.get", broken)
+    ben.client.raise_request_exception = False  # as a browser sees it
+    assert ben.client.get("/api/v1/session").status_code == 500
+    assert [r.detail for r in events.records if r.msg is Event.CACHE_FAILED] == ["disk I/O error"]  # type: ignore[attr-defined]
 
 
 def test_an_error_page_replaces_the_whole_page_also_for_htmx(web: WebFactory) -> None:
@@ -688,7 +710,7 @@ def test_the_setups_account_comes_from_the_catalog_into_the_audit_log(web: WebFa
     form = {"username": "anna", "password": PASSWORD}
     assert browser.call("/api/v1/setup/check", form).json()["problems"] == []  # a dry run
     assert browser.call("/api/v1/setup", form).json()["next"] == "/app/"
-    with closing(sqlite3.connect(browser.site.app.paths.core_db)) as connection:
+    with closing(live(browser.site.app.paths.core_db)) as connection:
         rows = connection.execute("SELECT actor, way, command, arguments FROM audit").fetchall()
     arguments = '{"first": true, "name": "anna", "password": "***", "role": "admin"}'
     assert rows == [("(setup)", "web", "new_user", arguments)]
@@ -705,7 +727,7 @@ def test_a_database_from_a_newer_version_is_refused(
 ) -> None:
     """DAT-04: an older version never works on data a newer one migrated."""
     assert cli("status").code == ExitCode.SUCCESS
-    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
+    with closing(live(paths.core_db)) as connection, connection:
         connection.execute(
             "INSERT INTO django_migrations (app, name, applied) VALUES ('jobs', '9999_later', '')"
         )

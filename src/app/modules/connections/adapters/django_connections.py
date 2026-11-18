@@ -11,6 +11,7 @@ from typing import Any, cast
 from app.modules.connections.adapters.sealed import Sealer
 from app.modules.connections.domain.connection import AuthKind, Connection
 from app.modules.connections.domain.webhook import Delivery, DeliveryState, Webhook
+from app.platform.orm import retried
 
 # Django is imported inside the functions, once `ready` set it up (see django_accounts.py).
 # ruff: noqa: PLC0415
@@ -56,7 +57,11 @@ class DjangoConnectionStore:
         }
         if not keep_secret:
             values["sealed_secret"] = None
-        _model("Connection").objects.update_or_create(name=connection.name, defaults=values)
+        retried(
+            lambda: _model("Connection").objects.update_or_create(
+                name=connection.name, defaults=values
+            )
+        )
 
     def save_secret(self, name: str, secret: str) -> None:
         """Stores a secret set in the app, encrypted for this connection."""
@@ -85,7 +90,7 @@ class DjangoConnectionStore:
     def delete(self, name: str) -> bool:
         """Forgets a connection's values and secret."""
         self._ready()
-        deleted, _ = _model("Connection").objects.filter(name=name).delete()
+        deleted, _ = retried(_model("Connection").objects.filter(name=name).delete)
         return int(deleted) > 0
 
 
@@ -130,7 +135,7 @@ class DjangoWebhookStore:
     def delete(self, name: str) -> bool:
         """Forgets a webhook; its deliveries go with it."""
         self._ready()
-        deleted, _ = _model("Webhook").objects.filter(name=name).delete()
+        deleted, _ = retried(_model("Webhook").objects.filter(name=name).delete)
         return int(deleted) > 0
 
     def secret(self, name: str) -> str | None:

@@ -1581,7 +1581,9 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                 "description": "The file a purpose gives for a key, such as `backup` and a "
                 "backup's name; a normal link of the browser. One `Range` continues a download "
                 "(`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a "
-                "continued download from joining two versions of a file.",
+                "continued download from joining two versions of a file; `If-Match` with it "
+                "refuses another version (`412`), as the broker continues a download whose "
+                "worker ended.",
                 "tags": ["transfer"],
                 "parameters": [
                     {"name": "purpose", "in": "path", "required": True, "schema": header},
@@ -1594,6 +1596,7 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                     },
                     {"name": "Range", "in": "header", "required": False, "schema": header},
                     {"name": "If-Range", "in": "header", "required": False, "schema": header},
+                    {"name": "If-Match", "in": "header", "required": False, "schema": header},
                 ],
                 "responses": {
                     "200": {
@@ -1607,6 +1610,7 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                     "206": {"description": "The range of `Content-Range`."},
                     "403": _answer(HTTPStatus.FORBIDDEN, "The purpose is not for this account."),
                     "404": _answer(HTTPStatus.NOT_FOUND, "No such purpose or file."),
+                    "412": {"description": "The file is no longer the one `If-Match` names."},
                     "416": _answer(
                         HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE,
                         "The range lies outside the file.",

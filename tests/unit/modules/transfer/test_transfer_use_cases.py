@@ -51,10 +51,14 @@ class Taker:
     def __init__(self, refuse: bool = False) -> None:
         self.taken: list[tuple[TakenFile, bytes, str]] = []
         self.refuse = refuse
+        self.ends = False  # its worker ends right after it moved the file
 
     def __call__(self, file: TakenFile) -> Mapping[str, str]:
         if self.refuse:
             raise UploadInvalidError("upload_type_refused", name=file.name, allowed="x")
+        if self.ends:
+            file.path.unlink()  # renamed into the inbox, then the worker ended
+            raise KeyboardInterrupt  # as SIGKILL would: no answer, nothing finished
         self.taken.append((file, file.path.read_bytes(), file.sha256()))
         file.path.unlink()  # moved away, as a backup is renamed into the inbox
         return {"backup": f"got-{file.name}"}
@@ -130,6 +134,24 @@ def test_an_upload_in_pieces_ends_with_the_purposes_result(
     assert uploads.append(ANN, upload.id, 10, io.BytesIO(b""), 0).result is not None
     assert len(taker.taken) == 1
     assert not uploads.files.path(f"{upload.id}.part").exists()
+
+
+def test_the_last_piece_sent_again_after_its_worker_ended_in_the_purpose_takes_the_file(
+    uploads: Uploads, taker: Taker
+) -> None:
+    """DAT-11: the broker sends the request again; the part stays until the purpose answered."""
+    upload = uploads.start(ANN, "backup", "b.tar.gz", 10)
+    uploads.append(ANN, upload.id, 0, io.BytesIO(b"01234"), 5)
+    taker.ends = True
+    with pytest.raises(KeyboardInterrupt):
+        uploads.append(ANN, upload.id, 5, io.BytesIO(b"56789"), 5)
+    taker.ends = False
+    shown = uploads.show(ANN, upload.id)
+    assert (shown.offset, shown.result) == (10, None)  # complete, not taken yet
+    again = uploads.append(ANN, upload.id, 5, io.BytesIO(b"56789"), 5)  # the same request
+    assert again.result == {"backup": "got-b.tar.gz"}
+    assert taker.taken[0][1] == b"0123456789"
+    assert sorted(p.name for p in uploads.files.root.iterdir()) == [f"{upload.id}.json"]
 
 
 def test_an_empty_upload_is_complete_at_once(uploads: Uploads, taker: Taker) -> None:

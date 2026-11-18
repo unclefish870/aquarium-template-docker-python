@@ -7,7 +7,6 @@ network, and the refusal is what the commands and the status show.
 
 import contextlib
 import json
-import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
@@ -16,6 +15,7 @@ import pytest
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from conftest import Run, program_with
+from databases import live
 
 type Cli = Callable[..., Run]
 
@@ -68,7 +68,7 @@ def test_the_secret_is_kept_encrypted_and_never_shown(cli: Cli, paths: AppPaths)
     assert "secret set in the app" in listed
     assert TOKEN not in listed
     assert TOKEN.encode() not in paths.core_db.read_bytes()
-    with contextlib.closing(sqlite3.connect(paths.core_db)) as db:
+    with contextlib.closing(live(paths.core_db)) as db:
         audited = db.execute(
             "SELECT arguments FROM audit WHERE command = 'edit_connection-secret'"
         ).fetchall()
@@ -79,7 +79,7 @@ def test_the_secret_is_kept_encrypted_and_never_shown(cli: Cli, paths: AppPaths)
 def test_a_secret_the_program_cannot_decrypt_is_shown_as_such(cli: Cli, paths: AppPaths) -> None:
     """After a restore without the backup's key: set, but unreadable, and not ready."""
     _set_up(cli)
-    with contextlib.closing(sqlite3.connect(paths.core_db)) as db, db:
+    with contextlib.closing(live(paths.core_db)) as db, db:
         db.execute("UPDATE connection SET sealed_secret = randomblob(60)")
     listed = cli("dir", "connection").stdout
     assert "secret set in the app, but unreadable: set it again" in listed

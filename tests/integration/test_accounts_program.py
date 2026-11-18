@@ -1,12 +1,12 @@
 """The user commands through the wired program and the CLI (SEC-09, LOG-14)."""
 
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from conftest import Run
+from databases import live
 
 type Cli = Callable[..., Run]
 PHRASE = "a long phrase for the test\n"
@@ -40,7 +40,7 @@ def test_the_terminal_names_the_account_and_passwords_follow_the_rules(cli: Cli)
 
 def test_the_audit_log_masks_the_password(cli: Cli, paths: AppPaths) -> None:
     cli("new", "user", "anna", "--role", "admin", stdin=PHRASE)
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         rows = connection.execute("SELECT actor, way, command, arguments FROM audit").fetchall()
     assert rows == [
         (None, "cli", "new_user", '{"name": "anna", "password": "***", "role": "admin"}')

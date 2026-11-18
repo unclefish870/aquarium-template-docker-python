@@ -37,7 +37,7 @@ const measured = computed(() => vitals(series.value));
 /** The tables below the web vitals, by the name of their heading. */
 const tables = computed(() => [
   { name: "requests", found: rows(series.value, "request") },
-  { name: "waits", found: rows(series.value, "sqlite_wait") },
+  { name: "waits", found: rows(series.value, "sqlite_commit") },
 ]);
 
 /** A web vital as one reads it: the layout shift score to three places, the others in whole milliseconds. */

@@ -1,5 +1,5 @@
 // What the frame gives every view (STK-02, UI-05): the user's theme, the command palette and the shortcut help
-// on the keyboard, the notices for a lost connection and a new version.
+// on the keyboard, the notices for a lost connection, a recovering program and a new version.
 import { flushPromises } from "@vue/test-utils";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -217,6 +217,41 @@ describe("the notices", () => {
     await vi.advanceTimersByTimeAsync(FIRST_TRY * 2 + 100);
     await vi.waitFor(() => expect(wrapper.text()).not.toContain("reconnecting"));
     expect(sessions).toBeGreaterThan(before);
+  });
+
+  it("says the program recovers with the request ID while the broker gives up, and loads again after", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { wrapper } = await mountApp("/");
+    let up = false;
+    // The broker gives up on every call alike while no worker answers; once one does, the calls
+    // go on to their usual answers.
+    server.use(
+      http.all("/api/v1/*", () =>
+        up
+          ? undefined
+          : HttpResponse.json(
+              { type: "urn:aquarium:recovering", status: 503, request_id: "0123456789abcdef" },
+              {
+                status: 503,
+                headers: {
+                  "Content-Type": "application/problem+json",
+                  "X-Request-Id": "0123456789abcdef",
+                  "Retry-After": "5",
+                },
+              },
+            ),
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        "The program is recovering just now – the app tries again by itself",
+      ),
+    );
+    expect(wrapper.text()).toContain("Request ID 0123456789abcdef");
+    up = true;
+    await vi.advanceTimersByTimeAsync(FIRST_TRY * 2 + 100);
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain("recovering"));
   });
 
   it("asks /health once at a time, also when the browser says it is online again meanwhile", async () => {

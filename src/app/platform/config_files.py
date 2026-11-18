@@ -236,6 +236,30 @@ class ConfigFiles:
             if old != new:
                 os.fsync(old)
 
+    def link(self, source: str | PurePosixPath, target: str | PurePosixPath) -> None:
+        """A second name for a file within the volume (a hard link); an existing target stays.
+
+        Raises:
+            FileNotFoundError: The source is missing.
+        """
+        *source_folders, source_name = self._steps(source)
+        *target_folders, target_name = self._steps(target)
+        with (
+            self._folder(source_folders, create=False) as old,
+            self._folder(target_folders, create=True) as new,
+        ):
+            try:
+                os.link(
+                    source_name,
+                    target_name,
+                    src_dir_fd=old,
+                    dst_dir_fd=new,
+                    follow_symlinks=False,
+                )
+            except FileExistsError:
+                return
+            os.fsync(new)
+
     def remove(self, relative: str | PurePosixPath, *, missing_ok: bool = True) -> None:
         """Removes a file; a link is removed itself, never what it points to.
 

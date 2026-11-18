@@ -8,14 +8,6 @@
 # and on an entry npm no longer reports. Every entry is also a row in docs/security.md.
 
 [[exception]]
-id = "GHSA-gcqx-w48m-w2h4"
-package = "deepmerge"
-reason = """Prototype poisoning in mergeObject(), no fixed version. Only in the build: vite-plugin-pwa →
-workbox-build → @rollup/plugin-node-resolve, which merges the build's own Rollup options; nothing of it is in the
-image or the browser."""
-review = 2027-01-29
-
-[[exception]]
 id = "GHSA-g3hv-75wg-m249"
 package = "minimatch"
 reason = """Denial of service through glob patterns built to amplify, fixed only in 11.0.1, a major version that
@@ -64,3 +56,18 @@ reason = """Array-limit bypass through bracket-key comma parsing, fixed only abo
 @stryker-mutator/core → typed-rest-client, the HTTP client of Stryker's dashboard reporter, which the project does
 not use; nothing of it is in the image or the browser."""
 review = 2027-02-12
+
+# Advisories of Python packages the audit accepts (SEC-13): scripts/python_audit.py, part of the full gates. Only one
+# without a fixed version, in a path the program never takes, and with the test that proves it (`guard`); `id` is the
+# advisory's ID or any of its aliases. The audit fails on every other advisory, after the review date, when the test
+# is missing, and on an entry pip-audit no longer reports. Every entry is also a row in docs/security.md.
+
+[[python_exception]]
+id = "CVE-2025-69872"
+package = "diskcache"
+reason = """Its default Disk unpickles what it reads, so whoever can write the cache folder can run code in the
+program; no fixed version exists. The program never unpickles: its own Disk stores keys and values as JSON or raw
+numbers and refuses a pickled row without loading it, the cache lies on a tmpfs only the program's user and group can
+write, and nothing else constructs a diskcache Disk."""
+guard = "tests/unit/platform/test_cache_disk.py"
+review = 2027-05-16

@@ -13,13 +13,15 @@ import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Protocol
 
 from app.kernel.background import Batches
 from app.kernel.events import Event
 from app.platform.database import Database
+from app.platform.files import parse_json
 from app.platform.log import context_fields, event_name
-from app.platform.orm import json_value, stored_datetime, translated
+from app.platform.orm import json_value, older, retried, retrying, stored_datetime, translated
 
 # Most entries one write takes, so that a flood never holds the writer for long.
 _BATCH = 200
@@ -61,8 +63,6 @@ class EventTable:
 
     def add(self, entries: Sequence[StoredEvent]) -> None:
         """Stores entries; their `id` is ignored, the table gives the next one."""
-        from django.db import transaction  # noqa: PLC0415 - Django is set up in this process
-
         from app.platform.models import Event as Row  # noqa: PLC0415
 
         rows = [
@@ -75,8 +75,9 @@ class EventTable:
             )
             for e in entries
         ]
-        with translated(), transaction.atomic():
-            Row.objects.bulk_create(rows)
+        for attempt in retrying():
+            with translated(), attempt:
+                Row.objects.bulk_create(rows)
 
     def latest(self, limit: int) -> list[StoredEvent]:
         """Returns the newest errors and the newest other entries, up to `limit` each, newest first.
@@ -156,8 +157,8 @@ class EventTable:
         from app.platform.models import Event as Row  # noqa: PLC0415 - Django is set up
 
         with translated():
-            removed, _ = Row.objects.filter(at__lt=before).delete()
-        return removed
+            removed, _ = retried(lambda: older(Row.objects, before).delete())
+        return int(removed)
 
 
 class EventWriter:
@@ -176,20 +177,21 @@ class EventWriter:
 
     def add(self, entries: Sequence[StoredEvent]) -> None:
         """Stores entries; their `id` is ignored, the table gives the next one."""
-        with self._database.transaction() as connection:
-            connection.executemany(
-                "INSERT INTO event (at, level, event, error_id, fields) VALUES (?, ?, ?, ?, ?)",
-                [
-                    (
-                        stored_datetime(e.at),
-                        e.level,
-                        e.event,
-                        e.error_id,
-                        json.dumps(json_value(_kept(e)), ensure_ascii=False),
-                    )
-                    for e in entries
-                ],
-            )
+        for attempt in self._database.transactions():
+            with attempt as connection:
+                connection.executemany(
+                    "INSERT INTO event (at, level, event, error_id, fields) VALUES (?, ?, ?, ?, ?)",
+                    [
+                        (
+                            stored_datetime(e.at),
+                            e.level,
+                            e.event,
+                            e.error_id,
+                            json.dumps(json_value(_kept(e)), ensure_ascii=False),
+                        )
+                        for e in entries
+                    ],
+                )
 
 
 def _stored(row: Any) -> StoredEvent:  # Any (QUA-02): Django's model, imported once it is set up
@@ -231,6 +233,89 @@ class EventSink(Protocol):
     def add(self, entries: Sequence[StoredEvent]) -> None:
         """Stores entries."""
         ...
+
+
+# Events the event table keeps at any level; warnings and errors it keeps anyway (LOG-09).
+KEPT_EVENTS = (
+    Event.JOB_STARTED,
+    Event.JOB_FINISHED,
+    Event.JOB_STOP_REQUESTED,
+    Event.BACKUP_CREATED,
+    Event.BACKUP_RESTORED,
+    Event.PASSWORD_CHANGED,
+    Event.ACCOUNT_CREATED,
+)
+# Never in the event table, which backups hold: the one-time code of the first setup belongs in the
+# container log only (SEC-09).
+LEFT_OUT_EVENTS = (Event.WEB_SETUP_CODE,)
+
+
+class EventSpool:
+    """The events of a process that writes no database, for `serve` to store (LOG-09).
+
+    The broker never opens a database (entrypoints/web/broker.py): its handler appends each entry
+    as one JSON line to this file, and `serve` takes them into the event table every round
+    (`take_spool`).
+
+    Args:
+        path: The spool file.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def add(self, entries: Sequence[StoredEvent]) -> None:
+        """Appends entries; the handler reports a failure on stderr."""
+        lines = "".join(
+            json.dumps(
+                {
+                    "at": entry.at.isoformat(),
+                    "level": entry.level,
+                    "event": entry.event,
+                    "error_id": entry.error_id,
+                    "fields": entry.fields,
+                    "traceback": entry.traceback,
+                },
+                default=str,
+            )
+            + "\n"
+            for entry in entries
+        )
+        with self._path.open("a", encoding="utf-8") as file:
+            file.write(lines)
+
+
+def take_spool(path: Path) -> list[StoredEvent]:
+    """Takes every entry of a spool: renamed first, so that none is read twice or lost.
+
+    A line that is no entry, such as the half line of a killed writer, is left out.
+    """
+    taken = path.with_name(path.name + ".taken")
+    try:
+        path.replace(taken)
+    except FileNotFoundError:
+        return []
+    entries = []
+    try:
+        for line in taken.read_text(encoding="utf-8").splitlines():
+            try:
+                raw = parse_json(line)
+                entries.append(
+                    StoredEvent(
+                        id=0,
+                        at=datetime.fromisoformat(raw["at"]),
+                        level=str(raw["level"]),
+                        event=str(raw["event"]),
+                        error_id=raw["error_id"],
+                        fields=dict(raw["fields"]),
+                        traceback=raw["traceback"],
+                    )
+                )
+            except ValueError, KeyError, TypeError:
+                continue
+    finally:
+        taken.unlink(missing_ok=True)
+    return entries
 
 
 class EventTableHandler(logging.Handler):

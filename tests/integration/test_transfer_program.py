@@ -178,6 +178,11 @@ def test_a_backup_downloads_whole_and_in_parts(web: WebFactory) -> None:
     assert b"".join(rest.streaming_content) == content[100:]  # type: ignore[attr-defined]
     changed = browser.client.get(address, headers={"Range": "bytes=100-", "If-Range": '"0-0"'})
     assert changed.status_code == 200
+    # The broker continues with `If-Match`: the rest of the same file, or nothing.
+    same = browser.client.get(address, headers={"Range": "bytes=100-", "If-Match": whole["ETag"]})
+    assert same.status_code == 206
+    another = browser.client.get(address, headers={"Range": "bytes=100-", "If-Match": '"0-0"'})
+    assert another.status_code == 412
     head = browser.client.head(address)
     assert (head.status_code, head.content, head["Content-Length"]) == (200, b"", str(len(content)))
     outside = browser.client.get(address, headers={"Range": f"bytes={len(content)}-"})

@@ -16,7 +16,9 @@ from app.modules.backup.application.ports.backup_ports import (
     ExternalData,
     Maintenance,
     OwnKey,
+    PendingRestore,
     RunningJobs,
+    Switching,
 )
 from app.modules.backup.application.use_cases.create_backup import CreateBackup
 from app.modules.backup.application.use_cases.show_backups import archive_name
@@ -49,6 +51,12 @@ class RestoreBackup:
     failure on either side leaves both as they were. `--internal-only` leaves the database as it
     is, for when it cannot be reached or its part of the backup is not wanted.
 
+    It runs in two halves (DAT-11): first the archive is checked and extracted and the safety
+    backup made while the program runs on; then the files are switched (`finish`) only where no
+    process has a database open. `switching` decides where: `serve` ends every process with a
+    database and runs the switch in a child of its own, without `serve` the job's caller switches
+    once the job ended, and a restore outside a job switches at once in its own process.
+
     Args:
         archives: The archives.
         source: The data.
@@ -63,6 +71,7 @@ class RestoreBackup:
         check: Checks the extracted files before anything changes, for databases whose version
             the manifest cannot tell, such as Django's; raises like `check_restorable`.
         external: The program's own external database; `None` without the database arm.
+        switching: Who switches the databases, and how they stay closed meanwhile.
     """
 
     def __init__(  # noqa: PLR0913 - every step of BAK-04 has its port
@@ -80,6 +89,7 @@ class RestoreBackup:
         migrate: Callable[[], object],
         check: Callable[[Path], object] = lambda _folder: None,
         external: ExternalData | None = None,
+        switching: Switching,
     ) -> None:
         self._archives = archives
         self._source = source
@@ -93,6 +103,7 @@ class RestoreBackup:
         self._check = check
         self._migrate = migrate
         self._external = external
+        self._switching = switching
 
     def __call__(  # noqa: PLR0913 - the options of `restore`
         self,
@@ -172,48 +183,32 @@ class RestoreBackup:
             if not alone:
                 self._refuse_while_jobs_run(always=True)
             replaced = self._source.current()
-            signer, safety = self._switch(name, manifest, part, own=own, signed_by=signed_by)
-            self._migrate()
-        logger.info(
-            Event.BACKUP_RESTORED,
-            extra={
-                "backup": name,
-                "files": len(files),
-                "safety_backup": safety,
-            }
-            | ({} if part is None else {"external_tables": len(part.tables)}),
-        )
-        report = RestoreReport(
-            name,
-            manifest.version,
-            manifest.created,
-            files,
-            replaced,
-            safety,
-            True,
-            signer,
-            not trusted(signer, own, signed_by),
-        )
-        return self._with_external(report, manifest, part)
+            pending, report = self._prepare(
+                name, manifest, part, replaced=replaced, own=own, signed_by=signed_by
+            )
+        if self._switching.hand_over(pending, report):
+            self.finish(pending)
+        return report
 
-    def _switch(
+    def _prepare(  # noqa: PLR0913 - what the report says about the archive
         self,
         name: str,
         manifest: Manifest,
         part: ExternalPart | None,
         *,
+        replaced: tuple[str, ...],
         own: str,
         signed_by: str | None,
-    ) -> tuple[str, str]:
-        """Extracts the archive, backs up the current state and puts the backup's in its place.
+    ) -> tuple[PendingRestore, RestoreReport]:
+        """Extracts the archive and backs up the current state; the switch comes after.
 
-        Returns:
-            The fingerprint of the key that signed the archive as extracted, and the name of the
-            safety backup.
+        The staging folders stay for the switch, which moves their entries in place; on an error
+        here they are removed.
         """
-        with ExitStack() as stack:
-            folder = stack.enter_context(self._source.staging())
-            loaded = None if part is None else stack.enter_context(self._source.staging())
+        folder = self._source.staging()
+        loaded = None
+        try:
+            loaded = None if part is None else self._source.staging()
             # The archive may have been replaced since it was checked: its key counts as read.
             extracted = self._archives.extract(name, folder, loaded)
             if self._strict:
@@ -229,13 +224,88 @@ class RestoreBackup:
             self._check(folder)  # before the safety backup, which a refusal does not need
             # The database is backed up first only when the restore replaces it.
             safety = self._backup(reason="restore", protect=(name,), internal_only=part is None)
-            with ExitStack() as database:
-                if part is not None and loaded is not None and self._external is not None:
-                    # Loaded now and committed once /config is in place, before its old state is
-                    # deleted: a failing switch rolls the database back, a failing commit /config.
-                    database.enter_context(self._external.restore(loaded, part))
-                self._source.replace(folder, commit=database.close)
-        return extracted.signer, safety.name
+        except BaseException:  # also Ctrl+C: nothing is left on /config
+            self._source.discard(folder)
+            if loaded is not None:
+                self._source.discard(loaded)
+            raise
+        files = tuple(f.path for f in manifest.files)
+        report = RestoreReport(
+            name,
+            manifest.version,
+            manifest.created,
+            files,
+            replaced,
+            safety.name,
+            True,
+            extracted.signer,
+            not trusted(extracted.signer, own, signed_by),
+        )
+        pending = PendingRestore(name, folder, loaded, part, len(files), safety.name)
+        return pending, self._with_external(report, manifest, part)
+
+    def finish(self, pending: PendingRestore) -> None:
+        """Switches the databases of a prepared restore and migrates them (BAK-04, DAT-11).
+
+        Runs only where no other process has a database open: `serve`'s switch, the job's
+        caller, or the restore itself outside a job (`Switching`). The external database's part
+        is loaded first and committed once /config is in place, before its old state is deleted:
+        a failing switch rolls the database back, a failing commit /config. The staging folders
+        and the handover are gone afterwards, also after an error.
+
+        Raises:
+            AdapterError: The switch failed; the data is as before, or the next start puts it
+                back.
+            BlockedError: A job uses the data (exit code 7).
+        """
+        part = pending.part
+        try:
+            with self._maintenance.active() as alone:
+                if not alone:
+                    self._refuse_while_jobs_run(always=True)
+                self._replace(pending)
+                self._migrate()
+        finally:
+            self._source.discard(pending.folder)
+            if pending.loaded is not None:
+                self._source.discard(pending.loaded)
+            self._switching.done()
+        logger.info(
+            Event.BACKUP_RESTORED,
+            extra={
+                "backup": pending.name,
+                "files": pending.files,
+                "safety_backup": pending.safety,
+            }
+            | ({} if part is None else {"external_tables": len(part.tables)}),
+        )
+
+    def _replace(self, pending: PendingRestore) -> None:
+        """The external part loaded, /config switched while no process has a database open."""
+        part = pending.part
+        with ExitStack() as database:
+            if part is not None and pending.loaded is not None and self._external is not None:
+                database.enter_context(self._external.restore(pending.loaded, part))
+            with self._switching.closed():
+                self._source.replace(pending.folder, commit=database.close)
+
+    def finish_taken(self, by: str) -> PendingRestore | None:
+        """Switches the restore handed over to this process, if there is one.
+
+        Args:
+            by: Who this process is: `serve`'s switch (`serve`), or a job's caller (`caller`).
+
+        Returns:
+            The restore it switched, `None` when none was handed over.
+
+        Raises:
+            AdapterError: The switch failed, as `finish`.
+            BlockedError: As `finish`.
+        """
+        pending = self._switching.taken(by)
+        if pending is not None:
+            self.finish(pending)
+        return pending
 
     def _external_missing(self, manifest: Manifest, *, internal_only: bool) -> bool:
         """Whether the backup's external database is asked for, but none is set up here.

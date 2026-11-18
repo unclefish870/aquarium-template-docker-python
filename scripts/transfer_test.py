@@ -1,6 +1,7 @@
 """Transfer test of a running program (module `transfer`): large files in pieces and as streams.
 
     python3 transfer_test.py <base-url> --download <backup name> --size <bytes> [--upload-mb 512]
+    python3 transfer_test.py <base-url> --download <backup name> --size <bytes> --sha256 <hex>
 
 `tests/e2e/serve` runs it next to the image's `serve` after the load test, which created the
 account it signs in with (load_test.py), and measures the container's memory meanwhile: the web
@@ -10,10 +11,15 @@ Checked: an upload of `--upload-mb` of zeros in pieces of `transfer.chunk_mb` re
 where the purpose `backup` refuses it (no backup) with 422 and removes it; the download of the
 backup that `tests/e2e/serve` put on the data volume arrives whole, and its last mebibyte again as
 a range (206). The speeds go to stdout.
+
+With `--sha256` it only downloads, slowly, and checks the bytes: meanwhile `tests/e2e/serve` ends
+the web worker that sends them, and the broker continues the download on another one with `Range`
+and `If-Match` (DAT-11); the caller must get the file whole, once, in one answer.
 """
 
 import argparse
 import base64
+import hashlib
 import http.client
 import sys
 import time
@@ -93,6 +99,23 @@ def download(base: str, browser: Browser, name: str, size: int) -> float:
     return seconds
 
 
+def slow_download(base: str, browser: Browser, name: str, size: int, sha256: str) -> None:
+    """Downloads the backup slowly in one answer and checks its length and its SHA-256."""
+    headers = {"Host": "localhost", "Cookie": browser.cookies()}
+    connection = _connection(base)
+    connection.request("GET", f"/api/v1/downloads/backup/{name}", headers=headers)
+    answer = connection.getresponse()
+    digest = hashlib.sha256()
+    received = 0
+    while chunk := answer.read(_READ):
+        received += len(chunk)
+        digest.update(chunk)
+        time.sleep(0.02)  # slow enough that the worker ends in the middle of it
+    if (answer.status, received, digest.hexdigest()) != (200, size, sha256):
+        raise SystemExit(f"FAIL  the download answered {answer.status} with {received} bytes")
+    sys.stdout.write(f"Download continued: {received} bytes, SHA-256 matches\n")
+
+
 def main() -> int:
     """Runs both directions and prints the speeds."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -100,10 +123,14 @@ def main() -> int:
     parser.add_argument("--download", required=True, help="the name of a backup on /data")
     parser.add_argument("--size", type=int, required=True, help="its size in bytes")
     parser.add_argument("--upload-mb", type=int, default=512)
+    parser.add_argument("--sha256", help="only the slow download, checked against this")
     arguments = parser.parse_args()
     browser = Browser(arguments.base)
     if browser.sign_in().status != 200:  # noqa: PLR2004
         raise SystemExit("FAIL  sign-in")
+    if arguments.sha256:
+        slow_download(arguments.base, browser, arguments.download, arguments.size, arguments.sha256)
+        return 0
     size = arguments.upload_mb * 1024 * 1024
     up = upload(arguments.base, browser, size)
     down = download(arguments.base, browser, arguments.download, arguments.size)

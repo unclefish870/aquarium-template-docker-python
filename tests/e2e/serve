@@ -34,7 +34,7 @@ serve() {  # name [docker run options…]: starts `serve` on fresh volumes as co
   shift
   volumes+=("$name-config" "$name-data")
   containers+=("$name")
-  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --network "${network:-none}" --cap-drop ALL \
+  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network "${network:-none}" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$name-config:/config" -v "$name-data:/data" "$@" "$image" serve \
     >/dev/null
 }
@@ -70,18 +70,60 @@ check() {  # name expected-exit-code expected-output-pattern command…
   fi
 }
 
-signal_web() {  # container signal: sends the signal to Granian and its workers, found by the state file of serve
-  docker exec "$1" sh -c 'pid=$(sed -n "s/.*\"web\": \([0-9]*\).*/\1/p" /tmp/aquarium-serve-*.json)
+signal_web() {  # container signal child: sends the signal to a Granian of serve (`broker`, `web-1` …) and its workers
+  docker exec "$1" sh -c 'pid=$(sed -n "s/.*\"'"$3"'\": \([0-9]*\).*/\1/p" /tmp/aquarium-serve-*.json)
     [ -n "$pid" ] && kill -'"$2"' "$pid" $(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status | cut -d/ -f3)'
 }
 
-web_stopped() {  # health notices a Granian that runs but does not answer, and passes again once it answers
+web_stopped() {  # health notices a broker that runs but does not answer, and passes again once it answers
   local container=$1 code=0
-  signal_web "$container" STOP
+  signal_web "$container" STOP broker
   in_container "$container" health || code=$?
-  signal_web "$container" CONT
-  [[ $code -eq 1 ]] || { echo "health passed with a stopped web"; return 1; }
+  signal_web "$container" CONT broker
+  [[ $code -eq 1 ]] || { echo "health passed with a stopped broker"; return 1; }
   ready "$container"
+}
+
+worker_frozen() {  # DAT-11: a frozen web worker costs a request the delivery wait, never an error
+  local container=$1 code=0
+  signal_web "$container" STOP web-1
+  docker exec "$container" python3 -c '
+import http.client, time
+for n in range(8):
+    started = time.monotonic()
+    connection = http.client.HTTPConnection("127.0.0.1", 8080, timeout=30)
+    connection.request("GET", "/health", headers={"Host": "localhost"})
+    status = connection.getresponse().status
+    print("request", n, status, round(time.monotonic() - started, 1))
+    assert status == 200
+' || code=$?
+  signal_web "$container" CONT web-1
+  return "$code"
+}
+
+logged_within() {  # container seconds pattern: waits until the container's log has a line that matches
+  local _
+  for _ in $(seq $(($2 * 2))); do
+    docker logs "$1" 2>&1 | grep -qE "$3" && return 0
+    sleep 0.5
+  done
+  echo "not logged within $2 s: $3"
+  return 1
+}
+
+watcher_ends_a_frozen_worker() {  # CTR-15: a web worker that answers no more is ended, serve starts it at once
+  local container=$1
+  signal_web "$container" STOP web-2
+  logged_within "$container" 20 "event=watcher_unhealthy child=web-2" &&
+    logged_within "$container" 10 "event=process_restarted child=web-2 .*why=unhealthy" &&
+    ready "$container"
+}
+
+watcher_ends_an_orphan() {  # CTR-15: Granian killed alone (web-1): the watcher ends the worker it left behind
+  local container=$1
+  docker exec "$container" sh -c 'pid=$(sed -n "s/.*\"web-1\": \([0-9]*\).*/\1/p" /tmp/aquarium-serve-*.json)
+    [ -n "$pid" ] && kill -9 "$pid"'
+  logged_within "$container" 10 "event=watcher_orphan_ended" && ready "$container"
 }
 
 load_test() {  # container: the load test against it, from a second container in its network namespace
@@ -116,6 +158,37 @@ large_files() {  # container: 1 GiB up in pieces, 1 GiB down as a stream (module
   peak=$(docker exec "$container" cat /tmp/transfer-peak)
   echo "anonymous memory: $((before / 1048576)) MiB before, $((peak / 1048576)) MiB at the most"
   [[ $code -eq 0 && $((peak - before)) -lt $((256 * 1048576)) ]]
+}
+
+download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of a download; the broker continues it
+  local container=$1 program version name size=$((256 * 1024 * 1024)) sha client=$run_id-download code=0 mark=""
+  program=$(in_container "$container" status --json | grep -o '"program": "[^"]*"' | cut -d'"' -f4)
+  version=$(in_container "$container" status --json | grep -o '"version": "[^"]*"' | head -1 | cut -d'"' -f4)
+  name=$program-$version-backup-2026-01-02T00-00-00Z.tar.gz
+  sha=$(docker exec "$container" sh -c "head -c $size /dev/urandom > /data/backups/$name && sha256sum /data/backups/$name" |
+    cut -d' ' -f1)
+  containers+=("$client")
+  docker run -d --name "$client" --read-only --network "container:$container" --cap-drop ALL \
+    --security-opt no-new-privileges:true -v "$PWD/scripts/load_test.py:/tools/load_test.py:ro" \
+    -v "$PWD/scripts/transfer_test.py:/tools/transfer_test.py:ro" -e PYTHONPATH=/tools \
+    --entrypoint python3 "$image" /tools/transfer_test.py http://127.0.0.1:8080 --download "$name" \
+    --size "$size" --sha256 "$sha" >/dev/null
+  # The mark of the running download names the worker's process (`<pid>-<thread>-<request ID>`); a mark that is
+  # still there a second later is the download's, not that of a short request. The calls of the command line, the
+  # jobs and the schedules are marked `<pid>-0-<request ID>`.
+  for _ in $(seq 100); do
+    sleep 0.2
+    mark=$(docker exec "$container" ls /run/aquarium/requests | grep -v -- '-0-' | head -1)
+    [[ -n $mark ]] && sleep 1 && docker exec "$container" test -e "/run/aquarium/requests/$mark" && break
+    mark=""
+  done
+  [[ -n $mark ]] || { echo "no running download found"; docker logs "$client" 2>&1 | tail -5; return 1; }
+  docker exec "$container" sh -c "kill -9 ${mark%%-*}"  # the shell's own: the image has no kill program
+  code=$(docker wait "$client")
+  docker logs "$client" 2>&1 | tail -3
+  docker exec "$container" rm -f "/data/backups/$name"
+  docker logs "$container" 2>&1 | grep -q "event=broker_answer_resumed" || { echo "no broker_answer_resumed"; return 1; }
+  [[ $code -eq 0 ]]
 }
 
 quiet_granian() {  # CTR-16: web_started tells the state of tcp_migrate_req; Granian's warning about it stays out
@@ -153,6 +226,13 @@ sys.exit(f"wrong Cache-Control: {wrong}" if wrong else 0)
 }
 
 # aquarium:begin block example
+cli_announced() {  # DAT-11: `docker exec` runs the command through its parent, which announces it to serve's broker
+  local container=$1
+  in_container "$container" status >/dev/null || return 1
+  sleep 1.5  # the broker writes its counts for /metrics every second
+  docker exec "$container" cat /run/aquarium/broker/cli-counts.json
+}
+
 stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a running job; at the next start it goes on
   local container=$1 job="" state=""
   docker exec "$container" sh -c 'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
@@ -179,10 +259,11 @@ stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a run
 # aquarium:end block example
 
 # aquarium:begin block external-access
-mcp_over_network() {  # MCP-05: the third child serves MCP on 8081, a bearer token of `new access` signs an agent in
+mcp_over_network() {  # MCP-05: MCP's broker on 8081 sends to MCP's Granian; a bearer token of `new access` signs in
   local container=$1 token
-  docker exec "$container" sh -c 'grep -q "\"mcp\": [0-9]" /tmp/aquarium-serve-*.json' || {
-    echo "no third child in the state file"
+  docker exec "$container" sh -c 'grep -q "\"mcp\": [0-9]" /tmp/aquarium-serve-*.json &&
+    grep -q "\"broker-mcp\": [0-9]" /tmp/aquarium-serve-*.json' || {
+    echo "no MCP or no broker of MCP in the state file"
     return 1
   }
   docker exec -i "$container" python3 -m app new user eve --role read <<<'correct horse battery' >/dev/null
@@ -412,10 +493,22 @@ serve web --cpus 2
 web=$run_id-web
 check "serve starts and health asks the web over HTTP" 0 "" ready "$web"
 check "two workers or more, by the cores" 0 '"workers": [2-4],' in_container "$web" status --json
+check "a command line in the container is announced to serve's broker of the command line (DAT-11)" 0 \
+  '"requests": [1-9]' cli_announced "$web"
+check "another user ID of the group works with the shared cache" 0 '"workers": [2-4],' \
+  docker exec --user 4242:0 "$web" python3 -m app status --json
+check "a user ID outside the group gets no function, not even health" 1 "cannot write|belongs to user" \
+  docker exec --user 4242:4242 "$web" python3 -m app health
 check "the log tells tcp_migrate_req, without Granian's warning" 0 "tcp_migrate_req=(on|off)" quiet_granian "$web"
 check "health notices a web that does not answer" 0 "" web_stopped "$web"
+check "a frozen web worker is bypassed: every request answers" 0 "request 7 200" worker_frozen "$web"
+check "the watcher ends a web worker that answers no more, serve starts it again" 0 "" \
+  watcher_ends_a_frozen_worker "$web"
+check "the watcher ends a web worker its killed Granian left behind" 0 "" watcher_ends_an_orphan "$web"
 check "the load test: correct under load, times within the limits" 0 "Load test on" load_test "$web"
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
+check "a download goes on when its web worker is killed in the middle" 0 "SHA-256 matches" \
+  download_survives_its_worker "$web"
 check "pages and the API are never kept, the build's hashed files for good" 0 "immutable" cache_headers "$web"
 # aquarium:begin block external-access
 check "MCP over the network on 8081, signed in with an access's token" 0 "mcp over the network" \

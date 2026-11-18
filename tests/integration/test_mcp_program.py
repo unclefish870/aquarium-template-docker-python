@@ -23,9 +23,8 @@ from app.entrypoints.application import Application
 from app.entrypoints.mcp.calls import Agent, Caller
 from app.entrypoints.mcp.server import build
 from app.entrypoints.mcp.tools import POLL_SECONDS, profile_requester
-from app.entrypoints.web.serve import PATHS_VARIABLE, paths_variable
 from app.kernel.exit_codes import ExitCode
-from app.kernel.paths import AppPaths
+from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform.call_limit import CallLimit
 from conftest import Run
 from web_client import program
@@ -282,8 +281,8 @@ def test_myprog_mcp_serves_a_client_over_standard_input_and_output(paths: AppPat
     event loop running in this thread, where neither Django nor `asyncio.run` would work.
     """
     start = (
-        "import os, sys; from app.bootstrap import Bootstrap, paths_from; "
-        "from app.entrypoints.cli.run import main; "
+        "import os, sys; from app.bootstrap import Bootstrap; "
+        "from app.bootstrap import paths_from; from app.entrypoints.cli.run import main; "
         "sys.exit(main(sys.argv[1:], Bootstrap(paths_from(os.environ))))"
     )
     environ = {**os.environ, PATHS_VARIABLE: paths_variable(paths)}

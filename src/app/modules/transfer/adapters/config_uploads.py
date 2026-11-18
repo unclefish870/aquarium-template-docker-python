@@ -35,7 +35,7 @@ from app.platform.files import parse_json
 # Where the uploads wait, relative to /config.
 FOLDER = "inbox/uploads"
 _CHUNK = 1 << 20
-_SUFFIXES = (".json", ".part", ".lock")
+_SUFFIXES = (".json", ".part", ".taken", ".lock")
 
 
 class ConfigUploads:
@@ -102,8 +102,14 @@ class ConfigUploads:
         return offset + size
 
     def taken(self, upload: Upload) -> TakenFile:
-        """The complete part, with its SHA-256 computed only when asked for."""
-        path = self._files.path(f"{upload.id}.part")
+        """The complete part for the purpose, with its SHA-256 computed only when asked for.
+
+        The purpose gets a second name of the part (`<id>.taken`), which it may rename into a
+        place of its own: the part stays until `finish`, so that the last piece sent again after
+        its worker ended in the middle of the purpose finds it still (DAT-11).
+        """
+        self._files.link(f"{upload.id}.part", f"{upload.id}.taken")
+        path = self._files.path(f"{upload.id}.taken")
         return TakenFile(upload.name, upload.length, path, upload.owner, lambda: _sha256(path))
 
     def finish(self, upload_id: str, result: Mapping[str, str]) -> None:
@@ -111,12 +117,13 @@ class ConfigUploads:
         record = self._record(upload_id) or {}
         record["result"] = dict(result)
         self._files.write(f"{upload_id}.json", _encoded(record))
+        self._files.remove(f"{upload_id}.taken")
         self._files.remove(f"{upload_id}.part")
         self._files.remove(f"{upload_id}.lock")  # held until the block ends; nobody appends again
 
     def remove(self, upload_id: str) -> None:
         """Removes the part, the record and the lock file; missing ones are fine."""
-        for suffix in (".part", ".json", ".lock"):
+        for suffix in (".taken", ".part", ".json", ".lock"):
             self._files.remove(f"{upload_id}{suffix}")
 
     def older_than(self, moment: datetime) -> Iterator[str]:

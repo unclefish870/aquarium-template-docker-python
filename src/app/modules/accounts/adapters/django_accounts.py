@@ -12,6 +12,7 @@ from typing import Any
 from app.kernel.errors import DomainError
 from app.kernel.requester import ADMIN
 from app.modules.accounts.domain.account import SIGN_OUT_KEY, AccountSummary, SignOut
+from app.platform.orm import retried
 from app.platform.versions import SESSIONS, raise_version
 
 # Django is imported inside the methods, once `ready` set it up: importing its models earlier
@@ -85,19 +86,29 @@ class DjangoAccountStore:
                 an account exists already (`accounts_exist`).
         """
         self._ready()
+        from django.contrib.auth.hashers import make_password
         from django.contrib.auth.models import Group
-        from django.db import IntegrityError, transaction
+        from django.db import IntegrityError
 
         admin = role == ADMIN
-        account = _accounts()(
-            username=name, role=Group.objects.get(name=role), is_staff=admin, is_superuser=admin
-        )
-        account.set_password(password)
+        hashed = make_password(password)  # once: hashing is slow on purpose
+
+        def created() -> Any:  # Any (QUA-02): Django's model; run again after a conflict
+            if first and _accounts().objects.exists():
+                raise DomainError("accounts_exist")
+            # A new object each try: a lost one keeps the ID it was given.
+            account = _accounts()(
+                username=name,
+                password=hashed,
+                role=Group.objects.get(name=role),
+                is_staff=admin,
+                is_superuser=admin,
+            )
+            account.save()
+            return account
+
         try:
-            with transaction.atomic():
-                if first and _accounts().objects.exists():
-                    raise DomainError("accounts_exist")
-                account.save()
+            account = retried(created)
         except IntegrityError as error:
             raise DomainError("account_exists", user=name) from error
         return self._summary(account)
@@ -105,12 +116,11 @@ class DjangoAccountStore:
     def set_password(self, name: str, password: str) -> None:
         """Replaces the password; Django hashes it."""
         self._ready()
-        from django.db import transaction
 
         account = _accounts().objects.get(username=name)
         account.set_password(password)
-        with transaction.atomic():  # with the version `accounts` (platform/versions.py)
-            account.save(update_fields=["password"])
+        # With the version `accounts` (platform/versions.py).
+        retried(lambda: account.save(update_fields=["password"]))
 
     def end_sessions(self, name: str, keep: str | None = None, *, reason: SignOut) -> int:
         """Ends the account's sessions except `keep`; returns how many.
@@ -122,13 +132,13 @@ class DjangoAccountStore:
         """
         self._ready()
         from django.contrib.sessions.models import Session
-        from django.db import transaction
 
         account = _accounts().objects.filter(username=name).first()
         if account is None:
             return 0
-        ended = 0
-        with transaction.atomic():  # the sessions with their version
+
+        def end() -> int:  # the sessions with their version; run again after a conflict
+            ended = 0
             for session in Session.objects.filter(expire_date__gt=datetime.now(UTC)):
                 if session.session_key == keep:
                     continue
@@ -138,12 +148,14 @@ class DjangoAccountStore:
                     ended += 1
             if ended:  # the cached sessions are old now, in every container (platform/sessions.py)
                 raise_version(SESSIONS)
-        return ended
+            return ended
+
+        return retried(end)
 
     def delete(self, name: str) -> None:
         """Deletes the account; its second factor goes with it."""
         self._ready()
-        _accounts().objects.filter(username=name).delete()
+        retried(_accounts().objects.filter(username=name).delete)
 
 
 def _accounts() -> Any:  # Any (QUA-02): Django's account model, known only once it is set up

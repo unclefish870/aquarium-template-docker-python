@@ -20,6 +20,7 @@ from app.kernel.events import Event
 from app.kernel.json_value import JsonValue
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Language, LogSettings, Settings
+from app.platform import multiwriter
 from app.platform.config import AppConfig, load_app_config
 from app.platform.log import context_fields
 from app.platform.settings_definition import Definition, load_definition, load_schema
@@ -129,6 +130,17 @@ def _root_handlers() -> Iterator[None]:
         root.removeHandler(handler)
         handler.close()
     root.setLevel(level)
+
+
+@pytest.fixture(autouse=True)
+def _databases_allowed() -> Iterator[None]:
+    """Lets the next test open databases again after one ran `serve` in this process.
+
+    `serve` (PID 1) forbids itself every database once it started (platform/multiwriter.py); in a
+    test it runs in the test's own process.
+    """
+    yield
+    multiwriter.allow_again()
 
 
 @pytest.fixture

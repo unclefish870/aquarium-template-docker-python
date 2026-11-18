@@ -12,7 +12,7 @@ from app.platform.database import Database
 from app.platform.meter import Meter, Tally, labels, parsed_labels
 from app.platform.metrics import Flusher, MetricStore
 from conftest import logged
-from databases import core_database, empty_database
+from databases import core_database, empty_database, written
 
 
 @pytest.fixture
@@ -62,10 +62,10 @@ def test_threads_never_lose_a_count() -> None:
 def test_the_store_adds_the_counts_of_every_process() -> None:
     store = MetricStore()
     store.add({("request", "a"): Tally(2, 20.0, 15.0)})
-    store.add({("request", "a"): Tally(1, 30.0, 30.0), ("sqlite_wait", "b"): Tally(1, 2.0, 2.0)})
+    store.add({("request", "a"): Tally(1, 30.0, 30.0), ("sqlite_commit", "b"): Tally(1, 2.0, 2.0)})
     assert list(store.read()) == [
         (("request", "a"), Tally(3, 50.0, 30.0)),
-        (("sqlite_wait", "b"), Tally(1, 2.0, 2.0)),
+        (("sqlite_commit", "b"), Tally(1, 2.0, 2.0)),
     ]
 
 
@@ -91,17 +91,17 @@ def test_flushing_in_any_split_sums_to_the_same(
         assert stored[series].total_ms == pytest.approx(tally.total_ms)
 
 
-def test_each_write_transaction_counts_its_wait_but_not_the_flush(tmp_path: Path) -> None:
+def test_each_write_transaction_is_counted_but_not_the_flush(tmp_path: Path) -> None:
     meter = Meter()
     database = core_database(tmp_path / "p.sqlite", tmp_path / "l", waits=meter)
     meter.take()  # nothing counted before
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.execute("SELECT 1")
     flusher = Flusher(meter, MetricStore())
     flusher.flush()
-    flusher.flush()  # the first flush wrote, but counted no wait of its own
+    flusher.flush()  # the first flush wrote, but counted no transaction of its own
     ((series, tally),) = MetricStore().read()
-    assert series == ("sqlite_wait", 'database="p"')
+    assert series == ("sqlite_commit", 'database="p"')
     assert tally.count == 1
 
 

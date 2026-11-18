@@ -1,4 +1,5 @@
-# Multi-stage build: fetch -> system -> deps -> frontend -> build -> runtime, and dev for the dev container (CTR-04).
+# Multi-stage build: fetch -> system -> native -> deps -> frontend -> build -> runtime, and dev for the dev container
+# (CTR-04).
 #
 # Only `fetch` may reach the network; every later RUN has --network=none. Everything installed is pinned and checked
 # (CTR-05): Python packages by uv.lock, npm packages by frontend/package-lock.json, Debian packages by the signed
@@ -124,6 +125,91 @@ fi
 rm -rf /var/cache/debconf/*-old /var/lib/dpkg/*-old /var/log/dpkg.log /var/log/apt
 EOF
 
+# --- native: sqlite-multiwriter from its source archive -------------------------------------------------------------
+# The C compiler (the group `native` of [debian_packages]) builds the loadable SQLite extension of [sqlite_multiwriter]
+# in targets.toml for the target architecture, without network. Only the result goes on: the extension, its license
+# and NOTICE, and an SPDX SBOM of what was built from what. The compiler never reaches the image or the dev stage. The
+# extension may need nothing but the C library; anything else stops the build.
+FROM system AS native
+RUN --network=none \
+    --mount=type=bind,from=fetch,source=/fetch,target=/fetch \
+    --mount=type=bind,source=config/build/targets.toml,target=/build/targets.toml <<'EOF'
+set -eu
+value() {  # $1 = section, $2 = key: a string value of targets.toml
+    awk -v section="[$1]" -v key="$2" '/^\[/ { inside = ($0 == section) }
+        inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' /build/targets.toml
+}
+entry() {  # $1 = file name, $2 = key: a string value of its [[file]] entry
+    awk -v want="\"$1\"" -v key="$2" '/^\[/ { inside = 0 } $1 == "name" { inside = ($3 == want) }
+        inside && $1 == key { gsub(/"/, "", $3); print $3; exit }' /build/targets.toml
+}
+dpkg --install --skip-same-version /fetch/debs/native/*.deb >/dev/null
+version=$(value sqlite_multiwriter version)
+license=$(value sqlite_multiwriter license)
+archive="sqlite-multiwriter-$version.tar.gz"
+mkdir /tmp/src
+tar -xzf "/fetch/tools/$archive" -C /tmp/src --strip-components=1
+cd /tmp/src
+# The time of the SBOM below: the newest file of the archive (the commit), so that the same sources give the same SBOM.
+created=$(date -u -d "@$(find . -type f -printf '%T@\n' | sort -n | tail -n 1 | cut -d. -f1)" +%Y-%m-%dT%H:%M:%SZ)
+built=$(make --no-print-directory version)
+[ "$built" = "$version" ] || { echo "native: the archive holds sqlite-multiwriter $built, not $version" >&2; exit 1; }
+make extension PLATFORM=linux >/tmp/build.log 2>&1 || { tail -n 40 /tmp/build.log >&2; exit 1; }
+for library in $(readelf --dynamic dist/multiwriter.so | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+    case "$library" in
+        libc.so.6 | libm.so.6 | libpthread.so.0 | ld-linux-*.so.*) ;;
+        *) echo "native: multiwriter.so needs $library; only the C library is allowed" >&2; exit 1 ;;
+    esac
+done
+install -D -m 0644 dist/multiwriter.so /out/lib/multiwriter.so
+install -D -m 0644 LICENSE /out/licenses/sqlite-multiwriter/LICENSE
+install -D -m 0644 NOTICE /out/licenses/sqlite-multiwriter/NOTICE
+# The SBOM: the package from its archive, and the file built from it.
+arch=$(uname -m)
+source_sha=$(entry "$archive" sha256)
+source_url=$(entry "$archive" source)
+file_sha=$(sha256sum /out/lib/multiwriter.so | cut -d' ' -f1)
+copyright=$(sed -n '/^Copyright /p' NOTICE | head -n 1)
+install -d /out/sbom
+cat >/out/sbom/sqlite-multiwriter.spdx.json <<SBOM
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "sqlite-multiwriter-$version-$arch",
+  "documentNamespace": "https://spdx.org/spdxdocs/sqlite-multiwriter-$version-$arch-$file_sha",
+  "creationInfo": {"created": "$created", "creators": ["Tool: Dockerfile stage native"]},
+  "packages": [{
+    "name": "sqlite-multiwriter",
+    "SPDXID": "SPDXRef-Package-sqlite-multiwriter",
+    "versionInfo": "$version",
+    "supplier": "Organization: SQLite Cloud, Inc.",
+    "downloadLocation": "$source_url",
+    "filesAnalyzed": false,
+    "checksums": [{"algorithm": "SHA256", "checksumValue": "$source_sha"}],
+    "licenseConcluded": "$license",
+    "licenseDeclared": "$license",
+    "copyrightText": "$copyright",
+    "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl",
+      "referenceLocator": "pkg:github/sqliteai/sqlite-multiwriter@$version"}]
+  }],
+  "files": [{
+    "fileName": "/opt/aquarium/lib/multiwriter.so",
+    "SPDXID": "SPDXRef-File-multiwriter",
+    "checksums": [{"algorithm": "SHA256", "checksumValue": "$file_sha"}],
+    "licenseConcluded": "$license",
+    "copyrightText": "$copyright"
+  }],
+  "relationships": [
+    {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-sqlite-multiwriter"},
+    {"spdxElementId": "SPDXRef-File-multiwriter", "relationshipType": "GENERATED_FROM",
+      "relatedSpdxElement": "SPDXRef-Package-sqlite-multiwriter"}
+  ]
+}
+SBOM
+EOF
+
 # --- deps: the runtime and the runtime packages ----------------------------------------------------------------------
 FROM system AS deps
 ENV PATH=/opt/python/bin:$PATH
@@ -164,8 +250,14 @@ COPY config/build/targets.toml /app/config/build/
 COPY reference/ /app/reference/
 # The built Vue app (UI-10).
 COPY --from=frontend /out/vue/ /app/src/app/entrypoints/web/static/build/vue/
+# sqlite-multiwriter with its license, NOTICE and SBOM.
+COPY --from=native /out/ /opt/aquarium/
 RUN --network=none <<'EOF'
 set -eu
+# No image ships an extension that its own start would refuse: the version and SQLite are the tested pair.
+PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -c 'from pathlib import Path
+from app.platform import multiwriter
+multiwriter.check(Path("/app/config/build/targets.toml"))'
 # The reference database is built here, never committed; the CSV seeds stay out of the image (DAT-09).
 PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 python3 -m app.platform.reference /app
 rm -f /app/reference/seed/*.csv
@@ -188,7 +280,7 @@ name=$(python3 -I -c 'import tomllib; print(tomllib.load(open("/app/pyproject.to
 printf '#!/bin/sh\nexec python3 -m app "$@"\n' > "/opt/python/bin/$name"
 chmod 755 "/opt/python/bin/$name"
 # Readable for every user ID, whatever the umask of the computer that checked out the source.
-chmod -R u=rwX,go=rX /app
+chmod -R u=rwX,go=rX /app /opt/aquarium
 # Mount points of the volumes (CTR-13). A new named volume takes over owner and mode: the default user and group 0
 # can write, the group Docker gives a user ID set without a group (SEC-10). The setgid bit keeps everything created
 # inside in group 0, and the program creates it group-writable (umask 007), so any user ID in group 0 can use it.
@@ -208,6 +300,8 @@ ENV PATH=/opt/tools/bin:/opt/node/bin:/opt/python/bin:$PATH \
     UV_NO_SYNC=1
 COPY --from=fetch /fetch/python-dev/ /opt/python/
 COPY --from=uv /uv /opt/tools/bin/uv
+# sqlite-multiwriter as in the image, so that the program runs here as it does there.
+COPY --from=native /out/ /opt/aquarium/
 # The bytecode of Python and the packages: the container runs with the host user's ID, which cannot write it below
 # /opt/python, so without it every process would compile Django and the others anew. Checked by time stamp, as a
 # package may still change here.
@@ -277,6 +371,7 @@ WORKDIR /app
 # --- runtime: the final image, only COPY from earlier stages ---------------------------------------------------------
 FROM system AS runtime
 COPY --from=build /opt/python /opt/python
+COPY --from=build /opt/aquarium /opt/aquarium
 COPY --from=build /app /app
 COPY --from=build --chown=10001:0 /volumes/ /
 ENV PATH=/opt/python/bin:$PATH \

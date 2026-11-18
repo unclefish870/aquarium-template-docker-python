@@ -1,12 +1,21 @@
 """All program paths in one object (ARC-12); working data goes through the file arm (DAT-01)."""
 
 import hashlib
+import json
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from app.kernel.settings import ExternalPath
+
+# The config volume in the container (CTR-13).
+CONFIG = Path("/config")
+# The tmpfs of the shared cache in the container (DAT-18, compose.yaml).
+CACHE_MOUNT = Path("/run/aquarium")
+# Where the children of `serve` and of the command line find the program's paths; the program
+# itself never reads it, so that a variable set by hand cannot move the data (app/processes.py).
+PATHS_VARIABLE = "AQUARIUM_PATHS"
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +43,7 @@ class AppPaths:
     @classmethod
     def container(cls) -> AppPaths:
         """Returns the paths inside the container, without external folders."""
-        return cls(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
+        return cls(Path("/app"), CONFIG, Path("/data"), Path("/run/secrets"))
 
     def with_external(self, external: Mapping[str, ExternalPath]) -> AppPaths:
         """Returns a copy with the configured folders of processed data."""
@@ -110,8 +119,38 @@ class AppPaths:
 
     @property
     def shared_cache(self) -> Path:
-        """The cache every process of the container shares, in memory under `/tmp` (DAT-18)."""
+        """The folder of the cache every process of the container shares, in memory (DAT-18)."""
         return shared_cache_for(self.config)
+
+    @property
+    def run(self) -> Path:
+        """The folder of what the processes of `serve` share in memory (CTR-15)."""
+        return run_folder_for(self.config)
+
+    @property
+    def sockets(self) -> Path:
+        """The Unix sockets of the web workers, one Granian each (entrypoints/web/broker.py)."""
+        return self.run / "web"
+
+    @property
+    def in_flight(self) -> Path:
+        """The marks of the requests the web workers run, one file each (DAT-11)."""
+        return self.run / "requests"
+
+    @property
+    def broker(self) -> Path:
+        """What the broker leaves for `serve`: its counts, its complaint, its events."""
+        return self.run / "broker"
+
+    @property
+    def registered(self) -> Path:
+        """The processes that use a database, one file each, for the watcher (DAT-11, CTR-15)."""
+        return self.run / "processes"
+
+    @property
+    def watcher(self) -> Path:
+        """What the watcher leaves for the others: its state and its events (CTR-15)."""
+        return self.run / "watcher"
 
     @property
     def reference_db(self) -> Path:
@@ -140,10 +179,37 @@ class AppPaths:
 
 
 def shared_cache_for(config: Path) -> Path:
-    """The shared cache of a config folder: in `/tmp` (`TMPDIR`), named after the folder.
+    """The folder of the shared cache of a config folder (DAT-18).
 
-    Two programs, or two tests, with a different config folder never share a cache; in the
-    container it is always `/config`.
+    In the container (`/config`) on the tmpfs `/run/aquarium`; elsewhere, in the dev container
+    and the tests, in `/tmp` (`TMPDIR`), named after the config folder, so that two programs, or
+    two tests, never share a cache.
     """
+    if config == CONFIG:
+        return CACHE_MOUNT / "cache"
     digest = hashlib.sha256(str(config).encode()).hexdigest()[:16]
-    return Path(tempfile.gettempdir()) / f"cache-{digest}.sqlite"
+    return Path(tempfile.gettempdir()) / f"cache-{digest}"
+
+
+def run_folder_for(config: Path) -> Path:
+    """The folder of what the processes of `serve` share in memory, of a config folder (CTR-15).
+
+    In the container the tmpfs `/run/aquarium`, beside the shared cache; elsewhere, in the dev
+    container and the tests, in `/tmp` (`TMPDIR`), named after the config folder, as the cache.
+    """
+    if config == CONFIG:
+        return CACHE_MOUNT
+    digest = hashlib.sha256(str(config).encode()).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / f"run-{digest}"
+
+
+def paths_variable(paths: AppPaths) -> str:
+    """The program's paths for the children, as JSON."""
+    return json.dumps(
+        {
+            "program": str(paths.program),
+            "config": str(paths.config),
+            "secrets": str(paths.secrets),
+            "data": str(paths.data),
+        }
+    )

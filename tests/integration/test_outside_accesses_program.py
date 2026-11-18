@@ -7,7 +7,6 @@ back once is then used as another program would use it, with a bearer token.
 import base64
 import contextlib
 import json
-import sqlite3
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
@@ -17,6 +16,7 @@ import pytest
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from conftest import Run, logged
+from databases import live
 from web_client import PASSWORD, Web, WebFactory
 
 if TYPE_CHECKING:
@@ -205,7 +205,7 @@ def test_deleting_a_user_revokes_their_accesses(
     assert _bearer(browser, token).status_code == 401
     fields = logged(events, Event.ACCESS_REVOKED)
     assert (fields["user"], fields["access"], fields["reason"]) == ("ben", "script", "user_deleted")
-    with contextlib.closing(sqlite3.connect(browser.site.app.paths.core_db)) as core:
+    with contextlib.closing(live(browser.site.app.paths.core_db)) as core:
         assert core.execute("SELECT count(*) FROM access").fetchone() == (0,)
         assert core.execute("SELECT count(*) FROM oauth2_provider_accesstoken").fetchone() == (0,)
 

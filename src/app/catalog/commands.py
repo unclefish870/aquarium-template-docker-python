@@ -1092,6 +1092,7 @@ RUN_WEBHOOK = Command(
     level=Level.ADMIN,
     changes_data=True,  # it records a delivery: never a `GET`, always in the audit log
     open_world=True,
+    long=True,  # it waits for the target
     inside_only=True,  # aquarium:block external-access
 )
 
@@ -1231,6 +1232,7 @@ MIGRATE_EXTERNAL = Command(
     level=Level.ADMIN,
     changes_data=True,
     idempotent=True,
+    long=True,  # it migrates a database outside the program
 )
 
 # aquarium:end block external-db

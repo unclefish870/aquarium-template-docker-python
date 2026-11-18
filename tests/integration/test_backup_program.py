@@ -20,6 +20,7 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.platform import locks
 from conftest import ROOT, Run, program_with
+from databases import live
 from next_version import TAG, NextVersion
 
 type Cli = Callable[..., Run]
@@ -85,7 +86,7 @@ def test_a_backup_restores_from_the_standard_input_and_from_a_file_in_the_data_v
 
 
 def _versions(paths: AppPaths) -> dict[str, int]:
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         return dict(connection.execute("SELECT name, value FROM version").fetchall())
 
 
@@ -186,7 +187,7 @@ def test_an_unknown_backup_is_reported(cli: Cli) -> None:
 def test_restore_is_refused_while_a_job_runs(cli: Cli, paths: AppPaths) -> None:
     cli("status")  # migrates the core database
     name = json.loads(cli("backup", "--json").stdout)["name"]
-    with closing(sqlite3.connect(paths.core_db)) as connection, connection:
+    with closing(live(paths.core_db)) as connection, connection:
         connection.execute(
             "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
             "VALUES (5, 'run_scan', 'scan', '{}', 'cli', 'running', ?, ?)",
@@ -235,7 +236,7 @@ def test_a_backup_is_made_before_a_migration(
 
 
 def _applied(program: AppPaths) -> set[tuple[str, str]]:
-    with closing(sqlite3.connect(program.core_db)) as connection:
+    with closing(live(program.core_db)) as connection:
         return set(connection.execute("SELECT app, name FROM django_migrations").fetchall())
 
 
@@ -279,7 +280,7 @@ def test_a_failed_update_leaves_the_data_as_it_was(program: AppPaths, later: Nex
     assert run.code == ExitCode.VERSION
     assert "version 1.0.0" in run.stderr
     assert _applied(program) == before
-    with closing(sqlite3.connect(program.core_db)) as connection:
+    with closing(live(program.core_db)) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     assert "tag" not in tables
     assert program.program_version.read_text(encoding="utf-8") == "1.0.0\n"

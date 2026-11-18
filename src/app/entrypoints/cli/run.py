@@ -5,11 +5,13 @@ same (CLI-09).
 """
 
 import argparse
+import json
 import logging
+import random
 import signal
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from types import FrameType
 from typing import IO, Protocol, runtime_checkable
 
@@ -30,6 +32,7 @@ from app.entrypoints.application import (
     perform,
     shown_argument,
 )
+from app.entrypoints.cli.calls import CALL_SECONDS, LONG_SECONDS, Call
 from app.entrypoints.cli.help import (
     HELP_SCHEMA_VERSION,
     catalog_json,
@@ -60,15 +63,23 @@ from app.kernel.requester import TERMINAL
 from app.modules.jobs import CONTINUING, JobState, QueuedJob
 from app.modules.system import CheckResult, HealthReport, PreferencesExport
 from app.modules.transfer import ExportReport
+from app.platform import request_ids, restore_handover
 from app.platform.audit import Way
 from app.platform.files import parse_json
 from app.platform.i18n import Translator
 from app.platform.log import as_fields, console_level
+from app.platform.once_run import LostCommit, Shape, run_once
+from app.platform.routers import CORE, PROGRAM
 
 logger = logging.getLogger(__name__)
 # How often the CLI looks at the job it waits for, and when it says that the job still waits.
 _WAIT_SECONDS = 0.5
 _WAITING_NOTE_SECONDS = 2.0
+# How long a command's change is run again while its commit loses against other writers, as long
+# as the web's broker sends a request again; and the random wait before the next try grows by up
+# to this much with each try (DAT-11).
+CONFLICT_SECONDS = 60.0
+CONFLICT_STEP_SECONDS = 0.001
 # Global options a session such as `serve` or `manage` cannot honour.
 _NOT_FOR_SESSIONS = (("--dry-run", "dry_run"), ("--json", "json"), ("--yes", "yes"))
 # `restore -` and `import preference -`: the file comes from the standard input.
@@ -98,8 +109,21 @@ class Starter(Protocol):
         ...
 
 
-def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None) -> int:
-    """Runs the command line of the process and returns its exit code; never raises."""
+def main(
+    argv: Sequence[str],
+    starter: Starter,
+    terminal: Terminal | None = None,
+    call: Call | None = None,
+) -> int:
+    """Runs the command line of the process and returns its exit code; never raises.
+
+    Args:
+        argv: The command line without the program name.
+        starter: Wires the program.
+        terminal: The streams to use.
+        call: The call of a command line's child (entrypoints/cli/parent.py): its request ID and
+            its try; `None` for a command line run at once, as in the tests.
+    """
     terminal = terminal or Terminal()
     options = scan_global_options(program_words(argv, COMMANDS))
     peek = options.help or options.version
@@ -115,6 +139,10 @@ def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None
         finish_update=not service,
         django=not peek and not service and command is not HEALTH,
     )
+    if call is not None and call.ended is not None:  # it only reports, and changes nothing
+        start = replace(
+            start, peek_settings=True, prepare_data=False, check_volume=False, django=False
+        )
     if service and not peek:
         # `serve` is PID 1, for which the kernel ignores SIGTERM without a handler; from here on
         # `docker stop` ends it at once, also during the migrations of the start (CTR-15).
@@ -127,20 +155,49 @@ def main(argv: Sequence[str], starter: Starter, terminal: Terminal | None = None
         if service and not peek:  # keeps the port with the reason, instead of a restart loop
             return starter.serve_failed_update(error)
         return _start_failed(argv, options, starter, terminal, error)
-    except AppError as error:
+    except Exception as error:  # an AppError, or anything unexpected: an ID and a message (ARC-10)
         return _start_failed(argv, options, starter, terminal, error)
-    except Exception as error:  # ARC-10: anything unexpected still gets an ID and a message
-        return _start_failed(argv, options, starter, terminal, error)
-    return execute(app, argv, replace(terminal, no_color=options.no_color))
+    terminal = replace(terminal, no_color=options.no_color)
+    if call is not None and call.ended is not None:
+        return _call_ended(app, call, options, terminal)
+    return execute(app, argv, terminal, call)
 
 
-def execute(app: Application, argv: Sequence[str], terminal: Terminal) -> ExitCode:
+def _call_ended(
+    app: Application, call: Call, options: GlobalOptions, terminal: Terminal
+) -> ExitCode:
+    """Reports why a command ended without its result (entrypoints/cli/parent.py).
+
+    Its process ended twice, or it read the standard input, or its broker did not answer.
+    """
+    output = Output(
+        terminal.stdout, terminal.stderr, app.translator, no_color=terminal.no_color,
+        quiet=options.quiet,
+    )  # fmt: skip
+    request_id = request_ids.text(call.key)
+    text = output.translator.text(f"error.call_{call.ended}", request_id=request_id)
+    logger.error(
+        Event.COMMAND_FAILED,
+        extra={
+            "error": f"call_{call.ended}",
+            "request_id": request_id,
+            "signal": call.signal or "",
+        },
+    )
+    _report(output, text, ExitCode.UNEXPECTED, None, as_json=options.json)
+    return ExitCode.UNEXPECTED
+
+
+def execute(
+    app: Application, argv: Sequence[str], terminal: Terminal, call: Call | None = None
+) -> ExitCode:
     """Runs one command line against the wired program; never raises.
 
     Args:
         app: The wired program.
         argv: The command line without the program name.
         terminal: The streams to use.
+        call: Its call at the command line's broker, `None` without one (entrypoints/cli/calls.py).
 
     Returns:
         The exit code of the command (ARC-11).
@@ -157,7 +214,7 @@ def execute(app: Application, argv: Sequence[str], terminal: Terminal) -> ExitCo
         if options.language:
             output = output.with_language(options.language)
         with console_level(_console_level(options)):
-            code, outcome = _run(app, argv, options, output, terminal)
+            code, outcome = _run(app, argv, options, output, terminal, call=call)
         if isinstance(outcome, ItemCounts):
             counts = outcome.item_counts()
     except AppError as error:
@@ -178,12 +235,14 @@ def execute(app: Application, argv: Sequence[str], terminal: Terminal) -> ExitCo
     return code
 
 
-def _run(
+def _run(  # noqa: PLR0913 - what the call needs
     app: Application,
     argv: Sequence[str],
     options: GlobalOptions,
     output: Output,
     terminal: Terminal,
+    *,
+    call: Call | None,
 ) -> tuple[ExitCode, object]:
     """Runs the command line; returns the exit code and the use case's result, if one ran."""
     if options.version:
@@ -208,7 +267,7 @@ def _run(
     if command.session:
         words = tuple(argv[len(own) :])
         return _session(app, command, namespace, words, output=output, terminal=terminal), None
-    return _call(app, command, namespace, output, terminal)
+    return _call(app, command, namespace, output, terminal, call=call)
 
 
 def _parse(app: Application, own: Sequence[str], output: Output) -> argparse.Namespace | None:
@@ -311,14 +370,20 @@ def _run_fields(
     }
 
 
-def _call(
+def _call(  # noqa: PLR0913 - what the call needs
     app: Application,
     command: Command,
     namespace: argparse.Namespace,
     output: Output,
     terminal: Terminal,
+    *,
+    call: Call | None = None,
 ) -> tuple[ExitCode, object]:
     """Calls the command's use case, after a confirmation if it needs one, and writes the result.
+
+    A command that changes data runs once (DAT-11): in one transaction with its exit code and
+    result, stored under its request ID (`_once`). Started again after its process ended in the
+    middle, it shows that stored result if its change was made already, and asks again otherwise.
 
     Returns:
         The exit code and the result, whose item counts go to `run_finished` (LOG-06).
@@ -327,6 +392,267 @@ def _call(
     action = app.actions[command.key]
     # `export <object>` and `export preference`
     hand_over: HandOver | None = getattr(action, "hand_over", None)
+    given = {a.parameter: getattr(namespace, a.parameter, None) for a in command.arguments}
+    once = app.changes_once and _runs_once(
+        command, given, dry_run=command.dry_run and options.dry_run
+    )
+    level = _console_level(options) or logging.WARNING
+    if call is not None and call.attempt > 1:
+        restoring = _restore_job(app, command, call)
+        if restoring is not None:  # its job waited for the switch of `serve`, which ended it
+            output.message("cli.restarted", request_id=request_ids.text(call.key))
+            return _queued(
+                app,
+                command,
+                restoring,
+                output,
+                as_json=options.json,
+                level=level,
+                hand_over=hand_over,
+            )
+        replayed = _again(app, command, call, output, once=once, options=options, hand=hand_over)
+        if replayed is not None:
+            return replayed
+    arguments = _arguments(command, namespace, action, output, terminal)
+    if asks_first(command, arguments, app.commands) and not options.dry_run and not options.yes:
+        refused, confirmed = _confirm(command, action, arguments, output, terminal)
+        if refused is not None:
+            return refused, None
+        arguments |= confirmed
+    queue = app.queue
+    dry_run = command.dry_run and options.dry_run
+    key = None if call is None else call.key
+    if command.queued and not dry_run and queue is not None and queue.usable(command):
+        _working(app, key, None)  # it waits for its job, which is announced itself
+        job = _submitted(app, command, arguments, key if once else None, once=once)
+        if command.replaces_data and key is not None:
+            restore_handover.remember_call(app.paths.run, request_ids.text(key), job)
+        return _queued(
+            app, command, job, output, as_json=options.json, level=level, hand_over=hand_over
+        )
+    _working(app, key, LONG_SECONDS if command.long else CALL_SECONDS)
+
+    def performed() -> object:
+        return perform(
+            app, command, lambda: action(**arguments), way=Way.CLI, actor=None, arguments=arguments
+        )
+
+    outcome = _once(app, command, key, performed) if once else performed()
+    if dry_run:
+        output.message("cli.dry_run")
+    _written(command, outcome, output, as_json=options.json, hand_over=hand_over)
+    return _code_of(outcome), outcome
+
+
+def _written(
+    command: Command, outcome: object, output: Output, *, as_json: bool, hand_over: HandOver | None
+) -> None:
+    """Writes a command's result: as JSON for `--json`, in words otherwise."""
+    if as_json:
+        output.json(to_json(outcome, command.schema_version))
+        return
+    _show(command, outcome, output, hand_over)
+    following = getattr(outcome, "next", None) if command.paged else None
+    if following:
+        output.message("cli.next_page", after=following)
+
+
+def _code_of(outcome: object) -> ExitCode:
+    return outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
+
+
+def _runs_once(command: Command, given: Mapping[str, object], *, dry_run: bool) -> bool:
+    """Whether a command runs once with its answer (DAT-11): it changes the program's data.
+
+    Not a call that only reads (`set <key>`), nor a dry run, which changes nothing, nor a command
+    that works on data of any version (`prepares_data` off: `backup`, `restore`), whose database
+    may not have the table of the answers yet.
+    """
+    changes = command.changes_data or command.deletes_data
+    if not changes or dry_run or command.only_reads(given):
+        return False
+    return command.prepares_data and not command.session
+
+
+def _restore_job(app: Application, command: Command, call: Call) -> int | None:
+    """The job a restore's command line queued before `serve` ended it for the switch (BAK-04)."""
+    if not command.replaces_data:
+        return None
+    return restore_handover.job_of_call(app.paths.run, request_ids.text(call.key))
+
+
+def _working(app: Application, key: int | None, limit: float | None) -> None:
+    """Tells the broker that the command's work begins, after its questions (DAT-11)."""
+    if app.calls is not None and key is not None:
+        app.calls.working(key, limit)
+
+
+@dataclass(frozen=True, slots=True)
+class _Refused:
+    """A command the program refused: its audit row commits, no answer is stored."""
+
+    error: AppError
+
+
+def _once(
+    app: Application, command: Command, key: int | None, performed: Callable[[], object]
+) -> object:
+    """Runs a command that changes data once, its exit code and result stored with its change."""
+    return _committed(
+        app,
+        command,
+        key,
+        performed,
+        answer_of=lambda outcome: _answer_of(command, outcome),
+        replayed=lambda answer: _outcome_of(command, answer),
+    )
+
+
+def _once_job(
+    app: Application, command: Command, key: int | None, submitted: Callable[[], int]
+) -> int:
+    """Queues a command's job once: its number stored with the job (DAT-11)."""
+    return _committed(
+        app,
+        command,
+        key,
+        submitted,
+        answer_of=lambda job: request_ids.Answer(0, (), json.dumps({"job": job}).encode()),
+        replayed=_job_of,
+    )
+
+
+def _committed[R](  # noqa: PLR0913 - the call and how its answer is kept
+    app: Application,
+    command: Command,
+    key: int | None,
+    run: Callable[[], R],
+    *,
+    answer_of: Callable[[R], request_ids.Answer],
+    replayed: Callable[[request_ids.Answer], R],
+) -> R:
+    """Runs a call that may change data in one transaction with its answer (DAT-11).
+
+    A refusal (`AppError`) commits as a web request's 4xx does, with its audit row (LOG-14), but
+    stores no answer: it changed nothing, and a start again may run it again. Anything unexpected
+    rolls everything back.
+
+    Raises:
+        AppError: The program refused the call.
+    """
+
+    def refusable() -> R | _Refused:
+        try:
+            return run()
+        except AppError as error:
+            return _Refused(error)
+
+    shape = Shape[R | _Refused](
+        answer_of=lambda done: None if isinstance(done, _Refused) else answer_of(done),
+        replayed=replayed,
+        failed=lambda _done: False,
+        goes_out=lambda _done: True,
+        what=f"cli {command.name}",
+    )
+    done = _until_committed(lambda: run_once(key, refusable, shape, development=_dev(app)))
+    if isinstance(done, _Refused):
+        raise done.error
+    return done
+
+
+def _dev(app: Application) -> bool:
+    return app.paths.development
+
+
+def _until_committed[R](attempt: Callable[[], R]) -> R:
+    """Runs a call again while its commit loses against another writer (DAT-11).
+
+    As the web's broker sends a request again; after `CONFLICT_SECONDS` the last loss is the error.
+    """
+    began = time.monotonic()
+    tries = 0
+    while True:
+        tries += 1
+        try:
+            return attempt()
+        except LostCommit:
+            if time.monotonic() - began >= CONFLICT_SECONDS:
+                raise
+            time.sleep(random.random() * min(tries, 8) * CONFLICT_STEP_SECONDS)  # noqa: S311
+
+
+def _answer_of(command: Command, outcome: object) -> request_ids.Answer:
+    """A command's answer as it is stored: its exit code, its result as JSON."""
+    body = None if command.result is None else to_json(outcome, command.schema_version)
+    return request_ids.Answer(int(_code_of(outcome)), (), json.dumps(body).encode())
+
+
+def _outcome_of(command: Command, answer: request_ids.Answer) -> object:
+    """The command's result as it was the first time."""
+    body = parse_json(answer.body.decode())
+    return None if body is None or command.result is None else from_json(command.result, body)
+
+
+def _job_of(answer: request_ids.Answer) -> int:
+    body = parse_json(answer.body.decode())
+    if not isinstance(body, dict) or not isinstance(body.get("job"), int):
+        raise TypeError(f"the stored answer of a queued command holds no job: {body!r}")
+    return int(body["job"])
+
+
+def _stored(key: int) -> request_ids.Answer | None:
+    """The stored answer of a command's change, if it committed before its process ended."""
+    return request_ids.answered(key, PROGRAM) or request_ids.answered(key, CORE)
+
+
+def _again(  # noqa: PLR0913 - what showing the stored answer needs
+    app: Application,
+    command: Command,
+    call: Call,
+    output: Output,
+    *,
+    once: bool,
+    options: GlobalOptions,
+    hand: HandOver | None,
+) -> tuple[ExitCode, object] | None:
+    """A command started again: its stored answer if its change was made already, else `None`."""
+    output.message("cli.restarted", request_id=request_ids.text(call.key))
+    stored = _stored(call.key) if once else None
+    if stored is None:
+        return None  # it runs, and asks, again
+    return _replayed(app, command, stored, output, options=options, hand_over=hand)
+
+
+def _replayed(  # noqa: PLR0913 - what showing the stored answer needs
+    app: Application,
+    command: Command,
+    stored: request_ids.Answer,
+    output: Output,
+    *,
+    options: GlobalOptions,
+    hand_over: HandOver | None,
+) -> tuple[ExitCode, object]:
+    """Shows the stored answer of a command whose change was made before its process ended."""
+    if command.queued:  # its job was queued: wait for it, as the first start did
+        level = _console_level(options) or logging.WARNING
+        job = _job_of(stored)
+        return _queued(
+            app, command, job, output, as_json=options.json, level=level, hand_over=hand_over
+        )
+    outcome = _outcome_of(command, stored)
+    _written(command, outcome, output, as_json=options.json, hand_over=hand_over)
+    return _exit_code(stored.status), outcome
+
+
+def _arguments(
+    command: Command,
+    namespace: argparse.Namespace,
+    action: object,
+    output: Output,
+    terminal: Terminal,
+) -> dict[str, object]:
+    """The use case's arguments: from the command line, the secrets asked, the standard input."""
+    options = global_options(namespace)
     arguments = {
         arg.parameter: getattr(namespace, arg.parameter)
         for arg in command.arguments
@@ -341,32 +667,7 @@ def _call(
         arguments["name"] = _from_stdin(
             command, action, terminal, yes=options.yes or options.dry_run
         )
-    if asks_first(command, arguments, app.commands) and not options.dry_run and not options.yes:
-        refused, confirmed = _confirm(command, action, arguments, output, terminal)
-        if refused is not None:
-            return refused, None
-        arguments |= confirmed
-    queue = app.queue
-    dry_run = command.dry_run and options.dry_run
-    if command.queued and not dry_run and queue is not None and queue.usable(command):
-        level = _console_level(options) or logging.WARNING
-        return _queued(
-            app, command, arguments, output, as_json=options.json, level=level, hand_over=hand_over
-        )
-    outcome = perform(
-        app, command, lambda: action(**arguments), way=Way.CLI, actor=None, arguments=arguments
-    )
-    if dry_run:
-        output.message("cli.dry_run")
-    if options.json:
-        output.json(to_json(outcome, command.schema_version))
-    else:
-        _show(command, outcome, output, hand_over)
-        following = getattr(outcome, "next", None) if command.paged else None
-        if following:
-            output.message("cli.next_page", after=following)
-    code = outcome.exit_status() if isinstance(outcome, ExitStatus) else ExitCode.SUCCESS
-    return code, outcome
+    return arguments
 
 
 def _from_stdin(command: Command, action: object, terminal: Terminal, *, yes: bool) -> str:
@@ -385,17 +686,44 @@ def _from_stdin(command: Command, action: object, terminal: Terminal, *, yes: bo
     return str(action.receive(stream))  # type: ignore[attr-defined]
 
 
-def _queued(  # noqa: PLR0913 - what the wait needs of the call
+def _submitted(
     app: Application,
     command: Command,
     arguments: Mapping[str, object],
+    key: int | None,
+    *,
+    once: bool,
+) -> int:
+    """Queues a long-running command and returns its job; once, when it changes data (DAT-11)."""
+    queue = app.queue
+    assert queue is not None  # noqa: S101 - checked by the caller
+
+    def submitted() -> int:
+        if command.key in CONTINUING:  # the job keeps its account; the audit names who continued
+            return perform(
+                app,
+                command,
+                lambda: queue.submit(command, arguments, requester=TERMINAL, way=Way.CLI),
+                way=Way.CLI,
+                actor=None,
+                arguments=arguments,
+            )
+        return queue.submit(command, arguments, requester=TERMINAL, way=Way.CLI)
+
+    return _once_job(app, command, key, submitted) if once else submitted()
+
+
+def _queued(  # noqa: PLR0913 - what the wait needs of the call
+    app: Application,
+    command: Command,
+    job: int,
     output: Output,
     *,
     as_json: bool,
     level: int,
     hand_over: HandOver | None = None,
 ) -> tuple[ExitCode, object]:
-    """Queues a long-running command, waits for its job and shows its result.
+    """Waits for the job of a long-running command and shows its result.
 
     The worker process of `serve` runs the job; without `serve` this process starts the job
     process itself. Ctrl+C stops the job, a second Ctrl+C stops waiting.
@@ -405,17 +733,6 @@ def _queued(  # noqa: PLR0913 - what the wait needs of the call
     """
     queue = app.queue
     assert queue is not None  # noqa: S101 - checked by the caller
-    if command.key in CONTINUING:  # the job keeps its account; the audit names who continued it
-        job = perform(
-            app,
-            command,
-            lambda: queue.submit(command, arguments, requester=TERMINAL, way=Way.CLI),
-            way=Way.CLI,
-            actor=None,
-            arguments=arguments,
-        )
-    else:
-        job = queue.submit(command, arguments, requester=TERMINAL, way=Way.CLI)
     label = output.translator.text("cli.progress_label", job=job)
     with output.progress(label) as bar, queue.interruption.watch() as interrupted:
         watch = interrupted if bar is None else _watching(queue, job, bar, interrupted)

@@ -6,18 +6,22 @@ session manager. A client of the official SDK calls it with an access's bearer t
 on another machine would, against temporary volumes.
 """
 
+import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import httpx2
 import pytest
 from mcp import ClientSession, types
 
-from app.entrypoints.mcp.http import METADATA_PATH
+from app.entrypoints.mcp.http import METADATA_PATH, http_app
+from app.entrypoints.web.brokered import BrokeredAsgi
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import TERMINAL
 from app.modules.accounts import AccountReport
+from app.platform import request_ids
 from app.platform.audit import AuditLog
 from conftest import logged
 from mcp_client import (
@@ -25,8 +29,10 @@ from mcp_client import (
     OUTSIDE,
     access_token,
     call_tool,
+    http_client,
     mcp_session,
     raw,
+    running,
     texts,
     tool_names,
 )
@@ -270,3 +276,42 @@ def test_a_token_works_only_at_the_door_it_was_issued_for(web: WebFactory) -> No
     other.client.defaults["REMOTE_ADDR"] = "192.0.2.9"
     answer = other.client.get("/api/v1/session", HTTP_AUTHORIZATION=f"Bearer {for_api}")
     assert answer.status_code == 200
+
+
+def test_a_changing_call_sent_again_with_its_request_id_runs_once(
+    web: WebFactory, events: pytest.LogCaptureFixture
+) -> None:
+    """DAT-11: MCP's broker sends a call again with the same ID; the program changes once."""
+    browser = web(accounts=("anna", "ben"))
+    token = access_token(browser, "ben", "read", name="desk")
+    folder = browser.site.app.paths.in_flight
+    folder.mkdir(parents=True, exist_ok=True)
+    app = BrokeredAsgi(http_app(browser.site), folder)
+    key = request_ids.text(request_ids.new_key())
+    call = {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {"name": "set", "arguments": {"key": "ui.theme", "value": "dark", "user": "ben"}},
+    }
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "X-Request-Id": key,
+        "X-Aquarium-Client": OUTSIDE,
+    }
+
+    async def twice() -> list[httpx2.Response]:
+        async with running(app), http_client(app, headers, OUTSIDE) as http:
+            return [await http.post("/mcp", content=json.dumps(call)) for _ in range(2)]
+
+    first, again = asyncio.run(twice())
+    assert first.status_code == again.status_code == 200
+    assert first.headers["x-aquarium-answer"] == "program"
+    assert first.json() == again.json()
+    assert first.json()["result"]["isError"] is False
+    entries = AuditLog(lambda: datetime.now(UTC)).latest(10)
+    assert [(e.actor, e.command) for e in entries].count(("ben", "set")) == 1
+    assert logged(events, Event.REQUEST_REPEATED)["request_id"] == key
+    assert list(folder.iterdir()) == []  # no request runs anymore

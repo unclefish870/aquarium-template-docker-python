@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -13,6 +12,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from conftest import Answer, Run, program_with
+from databases import live
 
 type Cli = Callable[..., Run]
 
@@ -123,7 +123,7 @@ def test_an_outdated_checksum_file_comes_back_with_undo(cli: Cli, photos: Path) 
 
 def test_an_interrupted_job_is_resumed(cli: Cli, photos: Path, paths: AppPaths) -> None:
     assert cli("run", "checksum", str(photos), "--yes").code == ExitCode.SUCCESS
-    connection = sqlite3.connect(paths.core_db)
+    connection = live(paths.core_db)
     with connection:  # as if the process had died after the first item
         connection.execute("UPDATE job SET status = 'running'")
         connection.execute("UPDATE job_item SET state = 'pending' WHERE id = 2")
@@ -170,6 +170,6 @@ def test_the_worker_processes_of_the_pool_write_the_undo_log(
         (file.parent / f"{file.name}.sha256").write_text("old\n", encoding="utf-8")
     run = cli("run", "checksum", str(photos), "--yes", environ={"JOBS_EXECUTOR": "process"})
     assert run.code == ExitCode.SUCCESS, run.stderr
-    with closing(sqlite3.connect(paths.core_db)) as connection:
+    with closing(live(paths.core_db)) as connection:
         changes = connection.execute("SELECT count(*) FROM undo_change").fetchone()[0]
     assert changes == 2

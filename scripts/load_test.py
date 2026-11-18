@@ -11,8 +11,9 @@ changes a setting with the version it read (`If-Match`) and now and then starts 
 Checked strictly: no answer is 5xx, every answer is one of the expected ones (412 when another
 user changed the setting first), no job ran twice or failed, no event was lost (one
 `backup_created` per backup job), and `/metrics` counted exactly the requests sent. The times are
-checked against generous limits per architecture: the 95th percentile of every kind. The table of
-the measurements goes to stdout and, with `--report`, into a file for docs/operations.md.
+checked against generous limits per architecture: the 95th percentile of every kind, twice the limit
+for the kinds that change the core database. The table of the measurements goes to stdout and, with
+`--report`, into a file for docs/operations.md.
 """
 
 import argparse
@@ -45,6 +46,11 @@ EXPECTED = {
     "job": {200, 304},
 }
 DEFAULT_LIMITS = "x86_64=1.0,aarch64=2.0"
+# The kinds that change the core database, and how many times the limit they get. Each runs as one
+# transaction with its answer (DAT-11, entrypoints/web/once.py), and changes at the same time run
+# one after the other, each for its whole request: every user here changes the same setting.
+CHANGING = frozenset({"change setting", "backup"})
+CHANGING_FACTOR = 2.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,11 +240,16 @@ def _events(browser: Browser) -> list[dict[str, Any]]:
         after = page["last"]
 
 
+# The program's counter of answered requests, `<prefix>_requests_total`; the brokers count what they
+# took as `<prefix>_broker_requests_total`, which is no answer of the program.
+_REQUESTS = r"^(?!\w*_broker_requests_total)(\w+)_requests_total"
+
+
 def _counted_requests(text: str) -> int:
-    """The sum of every `<prefix>_requests_total` sample of `/metrics`."""
+    """The sum of every `<prefix>_requests_total` sample of `/metrics`; not the brokers' own."""
     return sum(
-        int(match.group(1))
-        for match in re.finditer(r"^\w+_requests_total\{[^}]*\} (\d+)$", text, re.MULTILINE)
+        int(match.group(2))
+        for match in re.finditer(_REQUESTS + r"\{[^}]*\} (\d+)$", text, re.MULTILINE)
     )
 
 
@@ -276,7 +287,7 @@ def check(base: str, code: str, users: int, seconds: float) -> tuple[Results, di
     if counted != sent:
         results.errors.append(f"/metrics counted {counted} requests, {sent} were sent")
     samples = dict(re.findall(r"^(\w+) (\S+)$", text, re.MULTILINE))
-    prefix = next(iter(re.findall(r"^(\w+)_requests_total\{", text, re.MULTILINE)), "")
+    prefix = next(iter(re.findall(_REQUESTS + r"\{", text, re.MULTILINE)), "")
     server = {
         name: float(samples[f"{prefix}_{name}"])
         for name in ("cores", "web_workers", "web_threads", "memory_stage")
@@ -315,6 +326,11 @@ def report(results: Results, server: Mapping[str, float], users: int, seconds: f
     return "\n".join(lines) + "\n"
 
 
+def _limit_of(kind: str, limit: float) -> float:
+    """The p95 limit of a kind: the architecture's, or `CHANGING_FACTOR` times it."""
+    return limit * CHANGING_FACTOR if kind in CHANGING else limit
+
+
 def _limits(text: str) -> dict[str, float]:
     return {name: float(value) for name, value in (part.split("=") for part in text.split(","))}
 
@@ -338,9 +354,9 @@ def main() -> int:
     limits = _limits(arguments.limits)
     limit = limits.get(platform.machine(), max(limits.values()))
     slow = [
-        f"{kind}: p95 {percentile(times, 0.95):.2f} s above {limit} s"
+        f"{kind}: p95 {percentile(times, 0.95):.2f} s above {_limit_of(kind, limit)} s"
         for kind, times in results.times.items()
-        if percentile(times, 0.95) > limit
+        if percentile(times, 0.95) > _limit_of(kind, limit)
     ]
     for error in [*results.errors[:20], *slow]:
         sys.stderr.write(f"FAIL  {error}\n")

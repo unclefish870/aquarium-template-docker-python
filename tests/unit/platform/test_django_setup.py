@@ -14,12 +14,18 @@ from django.db.utils import DatabaseError, OperationalError
 
 from app.bootstrap import django_core
 from app.kernel import threads
-from app.platform import django_setup
+from app.platform import django_setup, multiwriter
+from app.platform.database import DatabaseBusyError, reading
 from app.platform.database import DatabaseError as ProgramDatabaseError
 from app.platform.meter import Meter, unmeasured
-from app.platform.orm import program_transaction, translated
+from app.platform.orm import older, retried, retrying, translated
 from app.platform.routers import PROGRAM, DatabaseRouter, database_of
-from app.platform.sqlite_backend.base import PRAGMAS
+from app.platform.sqlite_backend.base import (
+    PAGE_CACHE_MAX_KIB,
+    PAGE_CACHE_MIN_KIB,
+    page_cache_kib,
+    pragmas,
+)
 
 
 def _set_up(database: Path, waits: Meter | None = None) -> None:
@@ -42,6 +48,13 @@ def _write(database: Path, value: int) -> None:
         other.execute("CREATE TABLE IF NOT EXISTS probe (value INTEGER)")
         other.execute("DELETE FROM probe")
         other.execute("INSERT INTO probe VALUES (?)", (value,))
+
+
+def _set_counter(n: int) -> None:
+    from django.db import connection  # noqa: PLC0415 - after setup
+
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE counter SET n = %s", [n])
 
 
 def _app(label: str) -> Any:
@@ -92,16 +105,18 @@ def _add_note() -> None:
 
 
 def test_the_program_transaction_rolls_back_the_program_databases_writes(tmp_path: Path) -> None:
-    """DAT-03: `program_transaction()` holds the writes to `program.sqlite`; Django's plain
+    """DAT-03: `retrying(PROGRAM)` holds the writes to `program.sqlite`; Django's plain
     `atomic()`, the counter-check, holds the core database's and lets them through."""
     from django.db import connections, transaction  # noqa: PLC0415 - after setup
 
     _set_up(tmp_path / "core.sqlite")
     with connections[PROGRAM].cursor() as cursor:
         cursor.execute("CREATE TABLE note (value INTEGER)")
-    with pytest.raises(RuntimeError), program_transaction():
-        _add_note()
-        raise RuntimeError
+    with pytest.raises(RuntimeError):
+        for attempt in retrying(PROGRAM):
+            with attempt:
+                _add_note()
+                raise RuntimeError
     assert _notes() == 0
     with pytest.raises(RuntimeError), transaction.atomic():
         _add_note()
@@ -124,28 +139,101 @@ def test_an_error_of_the_program_database_names_its_file(tmp_path: Path) -> None
 def test_every_connection_has_the_programs_pragmas(tmp_path: Path) -> None:
     database = tmp_path / "config" / "core.sqlite"
     _set_up(database)
-    assert len(PRAGMAS) == 5
+    assert len(pragmas(writing=True)) == 4
     assert _value("PRAGMA journal_mode") == "wal"
     assert _value("PRAGMA synchronous") == 2  # FULL
     assert _value("PRAGMA foreign_keys") == 1
-    assert _value("PRAGMA cache_size") == -2048
-    assert _value("PRAGMA mmap_size") == 256 * 1024 * 1024
+    assert _value("PRAGMA cache_size") == int(pragmas(writing=True)[2].rsplit(" ", 1)[1])
+    assert _value("PRAGMA mmap_size") == 0  # multiwriter reads the pages through its own store
     assert _value("PRAGMA temp_store") == 2  # MEMORY
+    assert _value("PRAGMA auto_vacuum") == 0  # multiwriter cannot do it
+    assert list(tmp_path.glob("config/core.sqlite-mw*"))  # written through multiwriter (DAT-11)
 
 
-def test_every_atomic_block_takes_the_write_lock_at_once(tmp_path: Path) -> None:
+def test_the_page_cache_of_all_connections_fits_the_container() -> None:
+    """DAT-14: a quarter of the memory over every connection, between 2 and 64 MiB each."""
+    gib = 1024**3
+    assert page_cache_kib(None) == PAGE_CACHE_MIN_KIB
+    assert page_cache_kib(1 * gib) == PAGE_CACHE_MIN_KIB
+    assert page_cache_kib(16 * gib, connections=256) == 16 * 1024
+    assert page_cache_kib(1024 * gib) == PAGE_CACHE_MAX_KIB
+
+
+def test_no_table_has_autoincrement(tmp_path: Path) -> None:
+    """DAT-11: every insert would write the same row of `sqlite_sequence`; all would conflict."""
+    from databases import schema_copy  # noqa: PLC0415 - only this test
+
+    database = schema_copy(tmp_path / "core.sqlite")
+    for path in (database, tmp_path / "program.sqlite"):
+        with closing(sqlite3.connect(path)) as connection:
+            found = connection.execute(
+                "SELECT name FROM sqlite_schema WHERE sql LIKE '%AUTOINCREMENT%'"
+            ).fetchall()
+        assert found == []
+
+
+def test_a_transaction_that_lost_against_another_writer_runs_again(tmp_path: Path) -> None:
+    """DAT-11: `BEGIN` is deferred; the commit that loses runs its whole block again."""
+    database = tmp_path / "core.sqlite"
+    _set_up(database)
+    _value("CREATE TABLE IF NOT EXISTS counter (n INTEGER)")
+    _value("INSERT INTO counter VALUES (0)")
+    tries = 0
+
+    def add_one() -> None:
+        nonlocal tries
+        tries += 1
+        n = _value("SELECT n FROM counter")
+        if tries == 1:  # another writer commits on the same page meanwhile
+            with closing(reading(database)) as other, other:
+                other.execute("UPDATE counter SET n = n + 10")
+        _set_counter(int(str(n)) + 1)
+
+    for attempt in retrying():
+        with attempt:
+            add_one()
+    assert tries == 2
+    assert _value("SELECT n FROM counter") == 11
+
+
+def test_a_conflict_outside_retrying_is_told_as_busy(tmp_path: Path) -> None:
+    """DAT-11: a write Django runs in a transaction of its own may be sent again by the caller."""
     from django.db import transaction  # noqa: PLC0415 - after setup
 
     database = tmp_path / "core.sqlite"
     _set_up(database)
-    _value("SELECT 1")
-    with transaction.atomic(), closing(sqlite3.connect(database, timeout=0)) as other:
-        _value("SELECT 1")  # only reads, and still holds the lock
-        with pytest.raises(sqlite3.OperationalError, match="locked"):
-            other.execute("BEGIN IMMEDIATE")
+    _value("CREATE TABLE IF NOT EXISTS counter (n INTEGER)")
+    _value("INSERT INTO counter VALUES (0)")
+    with pytest.raises(DatabaseBusyError) as refused, translated(), transaction.atomic():
+        _value("SELECT n FROM counter")
+        with closing(reading(database)) as other, other:
+            other.execute("UPDATE counter SET n = n + 10")
+        _value("UPDATE counter SET n = n + 1")
+    assert refused.value.message_key == "database_busy"
+    assert retried(lambda: _value("SELECT n FROM counter")) == 10
 
 
-def test_the_wait_for_the_write_lock_is_counted_unless_unmeasured(tmp_path: Path) -> None:
+def test_the_newest_row_is_never_removed_so_that_no_id_comes_back(tmp_path: Path) -> None:
+    """DAT-11: SQLite gives the next ID after the largest; `after=<id>` must never see it again."""
+    from datetime import UTC, datetime, timedelta  # noqa: PLC0415
+
+    from databases import core_database  # noqa: PLC0415 - only this test
+
+    core_database(tmp_path / "core.sqlite")
+    from app.platform.models import Event  # noqa: PLC0415 - after setup
+
+    old = datetime(2020, 1, 1, tzinfo=UTC)
+    for name in ("a", "b"):
+        Event.objects.create(at=old, level="warning", event=name, fields={})
+    removed, _ = retried(lambda: older(Event.objects, old + timedelta(days=1)).delete())
+    assert removed == 1
+    newest = Event.objects.get()
+    assert newest.event == "b"
+    assert Event.objects.create(at=old, level="warning", event="c", fields={}).id > newest.id
+
+
+def test_write_transactions_are_counted_unless_unmeasured(tmp_path: Path) -> None:
+    """LOG-13: each commit with its time from `BEGIN`; a rolled back one is not counted."""
     from django.db import transaction  # noqa: PLC0415 - after setup
 
     meter = Meter()
@@ -154,9 +242,11 @@ def test_the_wait_for_the_write_lock_is_counted_unless_unmeasured(tmp_path: Path
         pass
     with unmeasured(), transaction.atomic():
         pass
+    with pytest.raises(RuntimeError), transaction.atomic():
+        raise RuntimeError
     taken = meter.take()
-    assert list(taken) == [("sqlite_wait", 'database="core"')]
-    assert taken["sqlite_wait", 'database="core"'].count == 1
+    assert list(taken) == [("sqlite_commit", 'database="core"')]
+    assert taken["sqlite_commit", 'database="core"'].count == 1
 
 
 def test_a_connection_stays_open_between_units_of_work(tmp_path: Path) -> None:
@@ -253,7 +343,11 @@ def test_a_program_thread_closes_its_connection_after_an_error(
 def test_a_file_that_is_no_database_leaves_no_connection_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Django's own pragma fails on it; the test keeps the connection, the backend closes it."""
+    """A connection opened before something fails on it is closed: none stays open.
+
+    multiwriter reads the file when it opens it, so the failure may come before any connection;
+    plain SQLite opened it and failed at Django's first pragma.
+    """
     from django.db import connection  # noqa: PLC0415 - after setup
 
     database = tmp_path / "core.sqlite"
@@ -261,8 +355,8 @@ def test_a_file_that_is_no_database_leaves_no_connection_open(
     _value("SELECT 1")
     connection.close()
     database.write_bytes(b"no database here " * 256)
-    for companion in ("-wal", "-shm"):
-        database.with_name(database.name + companion).unlink(missing_ok=True)
+    for companion in database.parent.glob(database.name + "-*"):
+        companion.unlink()
     opened: list[sqlite3.Connection] = []
     connect = dbapi2.connect  # Django's `Database`
 
@@ -273,9 +367,9 @@ def test_a_file_that_is_no_database_leaves_no_connection_open(
     monkeypatch.setattr(dbapi2, "connect", recorded)
     with pytest.raises(DatabaseError, match="not a database"):
         _value("SELECT 1")
-    (left,) = opened
-    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
-        left.execute("SELECT 1")
+    for left in opened:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            left.execute("SELECT 1")
 
 
 def test_django_is_set_up_for_one_database_at_a_time(tmp_path: Path) -> None:
@@ -304,3 +398,33 @@ def test_while_the_file_is_missing_the_connection_stays_and_none_is_created(
     with pytest.raises(OperationalError):
         _value("SELECT 1")
     assert not database.exists()
+
+
+def test_a_restore_closes_the_idle_connection_of_another_thread_which_connects_anew(
+    tmp_path: Path,
+) -> None:
+    """BAK-04, DAT-11: multiwriter shares a file's state between all connections of a process."""
+    from django.db import connections  # noqa: PLC0415 - after setup
+
+    database = tmp_path / "core.sqlite"
+    _write(database, 1)
+    _set_up(database)
+    used, again = threading.Event(), threading.Event()
+    seen: list[object] = []
+
+    def work() -> None:
+        seen.append(_value("SELECT value FROM probe"))
+        used.set()
+        again.wait(10)
+        seen.append(_value("SELECT value FROM probe"))  # the same file, a new connection
+        connections.close_all()
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    used.wait(10)
+    django_setup.close_connections()
+    with multiwriter.exclusive([database], wait=1):  # no connection of the process holds it
+        pass
+    again.set()
+    thread.join(10)
+    assert seen == [1, 1]

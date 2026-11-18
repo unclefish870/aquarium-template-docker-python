@@ -32,11 +32,13 @@ files = [
     "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
     "pyproject.toml", "uv.lock", "scripts/dev", "scripts/gates", "scripts/hooks/**",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
+    "scripts/python_audit.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
     "scripts/generate_docs.py", "scripts/data_map.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
     "src/app/kernel/**", "src/app/platform/__init__.py", "src/app/platform/config.py", "src/app/platform/files.py",
     "src/app/platform/i18n.py", "src/app/platform/locks.py", "src/app/platform/log.py", "src/app/platform/secrets.py",
     "src/app/platform/system.py", "src/app/platform/settings_definition.py",
     "src/app/platform/live_settings.py", "src/app/platform/capacity.py",
+    "src/app/platform/regulator.py",
     "src/app/platform/volumes.py", "src/app/platform/config_files.py", "src/app/platform/signing.py",
     "src/app/platform/safe_walk.py", "src/app/platform/file_arm/**", "tests/unit/platform/test_file_arm.py",
     "src/app/platform/outbox.py", "tests/unit/platform/test_outbox.py",
@@ -44,10 +46,17 @@ files = [
     "frontend/src/transfer/**", "frontend/tests/transfer/**",
     "tests/unit/platform/test_signing.py",
     "src/app/platform/data_volume.py", "src/app/platform/update.py", "src/app/processes.py",
+    "src/app/platform/restore_handover.py", "tests/unit/platform/test_restore_handover.py",
+    "src/app/brokers.py", "src/app/watching.py", "src/app/entrypoints/watcher.py",
+    "src/app/platform/watched.py", "src/app/platform/watcher_state.py",
+    "tests/unit/platform/test_watched.py", "tests/unit/entrypoints/test_watcher.py",
+    "tests/unit/web/test_watcher_metrics.py", "tests/integration/test_watcher_program.py",
+    "tests/integration/test_capacity_program.py",
     "src/app/entrypoints/web/update_failed.py", "tests/unit/web/test_update_failed.py", "src/app/catalog/**",
     "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
     "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py", "src/app/entrypoints/cli/parser.py",
     "src/app/entrypoints/cli/render.py", "src/app/entrypoints/cli/run.py", "src/app/entrypoints/cli/units.py",
+    "src/app/entrypoints/cli/broker.py", "src/app/entrypoints/cli/calls.py", "src/app/entrypoints/cli/parent.py",
     "src/app/entrypoints/shell/**", "src/app/modules/__init__.py", "src/app/modules/system/**/__init__.py",
     "src/app/modules/system/domain/health.py", "src/app/modules/system/domain/setting.py",
     "src/app/modules/system/domain/status.py", "src/app/modules/system/application/ports/probes.py",
@@ -85,7 +94,8 @@ files = [
     "tests/fakes/system.py", "tests/fakes/throttle.py", "tests/unit/kernel/**", "tests/unit/platform/test_config.py",
     "tests/unit/platform/test_files.py", "tests/unit/platform/test_locks.py", "tests/unit/platform/test_log.py",
     "tests/unit/platform/test_system.py", "tests/unit/platform/test_texts_and_secrets.py",
-    "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_volumes.py",
+    "tests/unit/platform/test_capacity.py", "tests/unit/platform/test_regulator.py",
+    "tests/unit/platform/test_volumes.py",
     "tests/unit/platform/test_data_volume.py", "tests/unit/platform/test_config_files.py",
     "tests/unit/platform/test_update.py",
     "tests/unit/platform/test_live_settings.py",
@@ -93,15 +103,23 @@ files = [
     "tests/unit/modules/system/test_system_domain.py", "tests/unit/modules/system/test_system_use_cases.py",
     "tests/unit/modules/system/test_serve_probe.py",
     "tests/unit/scripts/**", "tests/contract/test_settings_repository_contract.py",
-    "tests/integration/test_program.py", "tests/e2e/run", "tests/e2e/serve", "tests/structure/**", "toolchain/README.md",
+    "tests/integration/test_program.py", "tests/integration/test_cli_calls_program.py", "tests/e2e/run", "tests/e2e/serve", "tests/structure/**", "toolchain/README.md",
     "toolchain/.dockerignore", "src/app/platform/database.py", "src/app/platform/django_setup.py",
-    "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/shared_cache.py",
+    "src/app/platform/orm.py", "src/app/platform/versions.py", "src/app/platform/cache_backend.py",
+    "src/app/platform/cache_store.py", "src/app/platform/cache_shards.py",
+    "src/app/platform/group_folder.py",
+    "src/app/platform/cache_disk.py",
     "src/app/platform/sessions.py", "src/app/platform/file_cache.py",
     "src/app/platform/sqlite_backend/**", "src/app/platform/apps.py", "src/app/platform/routers.py",
-    "src/app/platform/models.py",
+    "src/app/platform/models.py", "src/app/platform/request_ids.py", "src/app/platform/once.py",
+    "src/app/platform/once_run.py",
+    "src/app/platform/change_connections.py",
+    "src/app/platform/answers/**",
+    "tests/unit/platform/test_request_ids.py", "tests/unit/platform/test_change_connections.py",
     "src/app/platform/migrations/**", "src/app/modules/system/adapters/apps.py",
     "tests/unit/platform/test_django_setup.py", "src/app/platform/constraints.py",
-    "tests/unit/platform/test_shared_cache.py", "tests/unit/platform/test_versions.py",
+    "tests/unit/platform/test_cache_backend.py", "tests/unit/platform/test_cache_store.py",
+    "tests/unit/platform/test_cache_disk.py", "tests/unit/platform/test_versions.py",
     "tests/unit/platform/test_file_cache.py",
     "src/app/modules/system/adapters/models.py", "src/app/modules/system/adapters/migrations/**",
     "src/app/entrypoints/cli/render_data.py", "tests/unit/platform/test_database.py",
@@ -145,6 +163,7 @@ files = [
     "src/app/modules/backup/*.py", "src/app/modules/backup/domain/**", "src/app/modules/backup/application/**",
     "src/app/modules/backup/adapters/__init__.py", "src/app/modules/backup/adapters/local_data.py",
     "src/app/modules/backup/adapters/program_state.py", "src/app/modules/backup/adapters/tar_archives.py",
+    "src/app/modules/backup/adapters/switching.py",
     "src/app/entrypoints/cli/render_backup.py",
     "docs/backup.md", "tests/unit/modules/backup/**", "tests/integration/test_backup_program.py",
     "src/app/entrypoints/web/*", "src/app/entrypoints/web/static/**", "src/app/entrypoints/web/templates/**",
@@ -193,11 +212,12 @@ files = [
     "frontend/src/logview/**", "frontend/tests/logview/**",
 ]
 requirements = [
-    "adaptive-concurrency", "apprise", "asgiref", "boltons", "brotli", "certifi", "cffi", "charset-normalizer",
-    "click", "croniter", "cryptography", "defusedxml", "django", "elementpath", "fsspec", "granian", "idna",
-    "markdown", "markdown-it-py", "mdurl", "oauthlib", "pathvalidate", "prompt-toolkit", "psutil", "pycparser",
-    "pygments", "python-dateutil", "pyyaml", "requests", "requests-oauthlib", "rich", "six", "sqlparse", "stamina",
-    "tenacity", "tinydb", "typing-extensions", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
+    "adaptive-concurrency", "anyio", "apprise", "asgiref", "boltons", "brotli", "certifi", "cffi",
+    "charset-normalizer", "click", "croniter", "cryptography", "defusedxml", "django", "elementpath", "fsspec",
+    "granian", "h11", "httpcore2", "httpx2", "idna", "markdown", "markdown-it-py", "mdurl", "oauthlib",
+    "pathvalidate", "prompt-toolkit", "psutil", "pycparser", "pygments", "python-dateutil", "pyyaml", "requests",
+    "requests-oauthlib", "rich", "six", "sqlparse", "stamina", "tenacity", "tinydb", "truststore",
+    "typing-extensions", "tzdata", "urllib3", "wcwidth", "whitenoise", "xmlschema"
 ]
 requirements_dev = [
     "asgiref", "ast-serialize", "boolean-py", "cachecontrol", "certifi", "cfgv", "charset-normalizer", "click",
@@ -318,10 +338,9 @@ files = [
     "tests/browser/test_consent.py",
 ]
 requirements = [
-    "annotated-types", "anyio", "attrs", "django-oauth-toolkit", "h11", "httpcore2", "httpx2", "jsonschema",
-    "jsonschema-specifications", "jwcrypto", "mcp", "mcp-types", "opentelemetry-api", "pydantic", "pydantic-core",
-    "pyjwt", "python-multipart", "referencing", "rpds-py", "sse-starlette", "starlette", "truststore",
-    "typing-inspection", "uvicorn"
+    "annotated-types", "attrs", "django-oauth-toolkit", "jsonschema", "jsonschema-specifications", "jwcrypto", "mcp",
+    "mcp-types", "opentelemetry-api", "pydantic", "pydantic-core", "pyjwt", "python-multipart", "referencing",
+    "rpds-py", "sse-starlette", "starlette", "typing-inspection", "uvicorn"
 ]
 toolchain = ["oasdiff"]
 npm = ["swagger-ui-dist"]
@@ -365,7 +384,6 @@ files = [
     "tests/unit/connections/**", "tests/integration/test_connections_program.py", "frontend/src/connections/**",
     "frontend/tests/connections/**",
 ]
-requirements = ["anyio", "h11", "httpcore2", "httpx2", "truststore"]
 texts = [
     "command.dir_connection", "command.export_connection", "command.type_connection", "command.edit_connection",
     "command.edit_connection-secret", "command.del_connection", "command.dir_webhook", "command.export_webhook",

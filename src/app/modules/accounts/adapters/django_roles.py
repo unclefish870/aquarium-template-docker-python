@@ -12,6 +12,8 @@ from typing import Any
 from app.kernel.errors import DomainError
 from app.kernel.requester import ADMIN, FIXED_ROLES
 from app.modules.accounts.domain.role import RoleSummary
+from app.platform import once
+from app.platform.orm import retried, retrying
 
 # Django is imported inside the methods, once `ready` set it up (see django_accounts.py).
 # ruff: noqa: PLC0415
@@ -35,7 +37,9 @@ class DjangoRoleStore:
     def _prepared(self) -> None:
         self._ready()
         if not self._synced:
-            self.sync()
+            # Once per process, no part of any change: in a request after its commit (DAT-11).
+            # Until then a missing permission only means that no role grants that command yet.
+            once.after_commit(self.sync)
             self._synced = True
 
     def sync(self) -> None:
@@ -45,22 +49,22 @@ class DjangoRoleStore:
         """
         self._ready()
         from django.contrib.auth.models import Permission
-        from django.db import transaction
 
         kind = _kind()
         present = set(
             Permission.objects.filter(content_type=kind).values_list("codename", flat=True)
         )
         wanted = {_PREFIX + key for key in self._grantable}
-        with transaction.atomic():
-            Permission.objects.bulk_create(
-                [
-                    Permission(content_type=kind, codename=code, name=f"Can run {code[4:]}")
-                    for code in sorted(wanted - present)
-                ],
-                ignore_conflicts=True,
-            )
-            Permission.objects.filter(content_type=kind, codename__in=present - wanted).delete()
+        for attempt in retrying():
+            with attempt:
+                Permission.objects.bulk_create(
+                    [
+                        Permission(content_type=kind, codename=code, name=f"Can run {code[4:]}")
+                        for code in sorted(wanted - present)
+                    ],
+                    ignore_conflicts=True,
+                )
+                Permission.objects.filter(content_type=kind, codename__in=present - wanted).delete()
 
     def roles(self) -> tuple[RoleSummary, ...]:
         """Returns every role."""
@@ -93,12 +97,13 @@ class DjangoRoleStore:
         """
         self._prepared()
         from django.contrib.auth.models import Group
-        from django.db import IntegrityError, transaction
+        from django.db import IntegrityError
 
         try:
-            with transaction.atomic():
-                group = Group.objects.create(name=name)
-                group.permissions.set(_permissions(commands))
+            for attempt in retrying():
+                with attempt:
+                    group = Group.objects.create(name=name)
+                    group.permissions.set(_permissions(commands))
         except IntegrityError as error:
             raise DomainError("role_exists", role=name) from error
         return self._summary(_counted().get(pk=group.pk))
@@ -113,15 +118,18 @@ class DjangoRoleStore:
         """
         self._prepared()
         from django.contrib.auth.models import Group
-        from django.db import IntegrityError, transaction
+        from django.db import IntegrityError
 
         group = Group.objects.get(name=name)
+
+        def change() -> None:  # one transaction, run again after a conflict
+            if new_name is not None and new_name != name:
+                group.name = new_name
+                group.save(update_fields=["name"])
+            group.permissions.set(_permissions(commands))
+
         try:
-            with transaction.atomic():
-                if new_name is not None and new_name != name:
-                    group.name = new_name
-                    group.save(update_fields=["name"])
-                group.permissions.set(_permissions(commands))
+            retried(change)
         except IntegrityError as error:
             raise DomainError("role_exists", role=new_name or name) from error
         return self._summary(_counted().get(pk=group.pk))
@@ -131,7 +139,7 @@ class DjangoRoleStore:
         self._prepared()
         from django.contrib.auth.models import Group
 
-        Group.objects.filter(name=name).delete()
+        retried(Group.objects.filter(name=name).delete)
 
     def assign(self, account: str, role: str) -> None:
         """Gives the account the role; `admin` makes it an administrator, any other role not."""

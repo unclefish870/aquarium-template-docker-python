@@ -166,7 +166,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `config.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/config`, so that the databases never run out of space; a write that would eat into them stops with a message | |
 | `data.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/data` and on each external folder the program writes to; a write that would eat into them stops with a message | |
 | `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the file cache in `/config/cache` holds; the clean-up removes the oldest entries first | |
-| `transfer.chunk_mb` | whole number, at least 1 | `8` | the largest piece of an upload in megabytes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
+| `transfer.chunk_mb` | whole number, 1 to 8 | `8` | the largest piece of an upload in megabytes (MiB), at most the 8 MiB the broker takes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
@@ -178,7 +178,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
-| `web.max_request_bytes` | whole number, at least 1 | `1000000` | the largest request body the web server accepts | |
+| `web.max_request_bytes` | whole number, 1 to 8388608 | `1000000` | the largest request body the web server accepts, at most the 8 MiB the broker takes | |
 
 ## Notifications
 

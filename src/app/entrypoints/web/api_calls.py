@@ -28,6 +28,7 @@ from app.kernel.errors import (
     NotFoundError,
 )
 from app.kernel.exit_codes import ExitCode
+from app.platform.database import DatabaseBusyError
 
 PREFIX = "/api/v1/"
 # Lists in pages: the size of a page when the call names none, and the most it may name.
@@ -254,6 +255,8 @@ def status_of(error: AppError) -> HTTPStatus:
         return HTTPStatus.FORBIDDEN
     if isinstance(error, ChangedMeanwhileError):
         return HTTPStatus.PRECONDITION_FAILED
+    if isinstance(error, DatabaseBusyError):
+        return HTTPStatus.SERVICE_UNAVAILABLE  # lost against other writers: send it again
     if error.exit_code is ExitCode.CONFIGURATION and error.caused_by_input:
         return HTTPStatus.BAD_REQUEST  # a setting the call named is unknown or its value invalid
     return _STATUS.get(error.exit_code, HTTPStatus.INTERNAL_SERVER_ERROR)

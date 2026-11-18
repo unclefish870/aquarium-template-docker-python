@@ -26,6 +26,8 @@ class LiveSettings:
             command line before them as at the start.
         start: The settings the process started with.
         known: The version `start` was read at.
+        pending: Whether this thread reads inside a transaction, whose reads may still be rolled
+            back: settings read there are never kept for the process (platform/versions.py).
     """
 
     def __init__(
@@ -34,8 +36,10 @@ class LiveSettings:
         resolve: Callable[[], Settings],
         start: Settings,
         known: int,
+        pending: Callable[[], bool] = lambda: False,
     ) -> None:
         self._version = version
+        self._pending = pending
         self._resolve = resolve
         self._settings = start
         self._known = known
@@ -45,7 +49,7 @@ class LiveSettings:
         """The settings, read again if their version moved since the last look.
 
         Settings that cannot be read keep those of the last look; the health check reports the
-        database.
+        database. Inside a transaction other settings than those kept are read for it alone.
         """
         try:
             version = self._version()
@@ -53,6 +57,13 @@ class LiveSettings:
             return self._settings
         if version == self._known:
             return self._settings
+        if self._pending():
+            # The transaction may have changed the settings itself and roll back: read for it
+            # alone. The settings kept above are committed, and the same at their version.
+            try:
+                return self._resolve()
+            except AppError:
+                return self._settings
         with self._lock:
             if version != self._known:
                 try:

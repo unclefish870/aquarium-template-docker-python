@@ -14,6 +14,7 @@ from app.modules.backup.domain.archive import (
     ExternalPart,
     Manifest,
     ManifestFile,
+    RestoreReport,
 )
 
 
@@ -81,12 +82,23 @@ class DataSource(Protocol):
         """
         ...
 
-    def staging(self) -> AbstractContextManager[Path]:
-        """An empty folder on the config volume to restore into, removed when the block ends."""
+    def staging(self) -> Path:
+        """Makes an empty folder on the config volume to restore into.
+
+        It stays for the switch (`replace`), which may come in another process; `discard`
+        removes it after the switch or an error.
+        """
+        ...
+
+    def discard(self, folder: Path) -> None:
+        """Removes a staging folder, whatever is left in it; a missing one is fine."""
         ...
 
     def recover(self) -> None:
-        """Rolls back a restore a killed process left half done, and removes its leftovers."""
+        """Rolls back a restore a killed process left half done, and removes its leftovers.
+
+        The staging folders of a restore handed over for its switch stay (`Switching`).
+        """
         ...
 
 
@@ -337,4 +349,66 @@ class Maintenance(Protocol):
         Returns:
             A context that tells whether it is on; `False` while a job uses the data.
         """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class PendingRestore:
+    """A restore whose archive is extracted, checked and backed up, before its switch (BAK-04).
+
+    Attributes:
+        name: The archive's name.
+        folder: The staging folder on /config with the backup's files.
+        loaded: The staging folder with the external database's part, `None` without one.
+        part: That part, `None` when the restore leaves the external database as it is.
+        files: How many files the backup restores.
+        safety: The name of the safety backup made just before.
+    """
+
+    name: str
+    folder: Path
+    loaded: Path | None
+    part: ExternalPart | None
+    files: int
+    safety: str
+
+
+class Switching(Protocol):
+    """Who switches the databases of a prepared restore, and how no process has them open.
+
+    multiwriter shares state between the processes of a database by its path: the files are only
+    switched while no process, no thread of this one either, has a database open (DAT-11).
+    """
+
+    def hand_over(self, pending: PendingRestore, report: RestoreReport) -> bool:
+        """Leaves the switch to `serve` or to the job's caller, or tells the caller to switch.
+
+        Args:
+            pending: The prepared restore.
+            report: What it reports once switched: the job's result.
+
+        Returns:
+            `True` when this process switches now itself; `False` when another does it later
+            and keeps the staging folders until then.
+        """
+        ...
+
+    def taken(self, by: str) -> PendingRestore | None:
+        """The restore handed over to this process to switch now; `None` without one.
+
+        Args:
+            by: Who this process is: `serve`'s switch, or the caller of a job.
+        """
+        ...
+
+    def closed(self) -> AbstractContextManager[None]:
+        """Closes this process's connections and holds every database closed for all processes.
+
+        Raises:
+            AdapterError: A database is still open elsewhere (`database_in_use`).
+        """
+        ...
+
+    def done(self) -> None:
+        """Forgets the handover once its switch is done or failed."""
         ...

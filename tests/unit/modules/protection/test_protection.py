@@ -16,7 +16,7 @@ from app.modules.protection.adapters.local_originals import LocalOriginals
 from app.modules.protection.domain.change import Change, undo_order
 from app.platform.file_arm import LocalArea
 from conftest import logged
-from databases import core_database
+from databases import core_database, written
 
 
 class Jobs:
@@ -33,7 +33,7 @@ class Jobs:
 @pytest.fixture
 def protection(tmp_path: Path) -> tuple[DjangoUndoLog, LocalOriginals]:
     database = core_database(tmp_path / "core.sqlite", tmp_path)
-    with database.transaction() as connection:
+    with written(database) as connection:
         connection.execute(
             "INSERT INTO job (id, command, task, arguments, way, status, created, updated) "
             "VALUES (1, 'run_t', 't', '{}', 'cli', 'finished', '', '')"

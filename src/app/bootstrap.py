@@ -4,6 +4,7 @@ Only this module knows every part. Entry points receive the wired `Application`.
 """
 
 import functools
+import json
 import logging
 import os
 import sqlite3
@@ -15,24 +16,26 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.catalog.commands import COMMANDS, DIR_BACKUP, EXPORT_SETTING
+from app.brokers import children_paths
+from app.catalog.commands import COMMANDS, DIR_BACKUP, EXPORT_SETTING, RESTORE
 from app.catalog.rights import grantable, granted, requester_for
+from app.catalog.schema import to_json
 from app.catalog.table import columns, page
 from app.entrypoints.application import Application, Session, StartOptions
-from app.entrypoints.jobs import JobQueue
+from app.entrypoints.cli.calls import SCHEDULE, announced, calls_of
+from app.entrypoints.jobs import JobQueue, finish_restore
 from app.entrypoints.mcp import mcp_session  # aquarium:block external-access
 from app.entrypoints.schedules import AccountOwners, CatalogLines, QueueRuns
 from app.entrypoints.shell.shell import run_shell
 from app.entrypoints.web import protection  # aquarium:block external-connections
+from app.entrypoints.web.broker_state import serve_spool
 from app.entrypoints.web.interface import DjangoInterface
 from app.entrypoints.web.protection import secret_key  # aquarium:block two-factor
 from app.entrypoints.web.serve import (
     MCP_PORT,  # aquarium:block external-access
-    PATHS_VARIABLE,
     PORT,
     STOP_SECONDS,
     WebServer,
-    paths_variable,
 )
 from app.entrypoints.web.site import Scheduler, SecondFactorCheck, TransferParts, WebParts
 from app.entrypoints.web.update_failed import serve_update_failed
@@ -46,8 +49,8 @@ from app.kernel.errors import (
     UpdateFailedError,
 )
 from app.kernel.events import Event
-from app.kernel.exit_codes import ExitCode
-from app.kernel.paths import AppPaths
+from app.kernel.exit_codes import ExitCode, ExitStatus
+from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.program import ProgramInfo
 from app.kernel.requester import ADMIN, FIXED_ROLES, READ, TERMINAL, Requester
 from app.kernel.settings import (
@@ -106,12 +109,14 @@ from app.modules.backup import (
     ExternalData,
     ListBackups,
     RestoreBackup,
+    RestoreReport,
     RunningJobs,
     VerifyBackup,
 )
 from app.modules.backup.adapters import (
     local_data,
     program_state,
+    switching,
     tar_archives,
 )
 
@@ -284,7 +289,17 @@ from app.modules.transfer.adapters.config_exports import FOLDER as EXPORTS
 from app.modules.transfer.adapters.config_exports import ConfigExports
 from app.modules.transfer.adapters.config_uploads import FOLDER as UPLOADS
 from app.modules.transfer.adapters.config_uploads import ConfigUploads
-from app.platform import django_setup, locks, log, versions
+from app.platform import (
+    cache_store,
+    django_setup,
+    locks,
+    log,
+    multiwriter,
+    request_ids,
+    restore_handover,
+    versions,
+    watched,
+)
 from app.platform import reference as reference_db
 from app.platform.audit import AuditLog
 from app.platform.call_limit import CallLimit
@@ -299,7 +314,14 @@ from app.platform.data_volume import (
 )
 from app.platform.database import Database
 from app.platform.encryption import AesGcmCipher  # aquarium:block backup-encryption
-from app.platform.event_table import EventTable, EventTableHandler, EventWriter
+from app.platform.event_table import (
+    KEPT_EVENTS,
+    LEFT_OUT_EVENTS,
+    EventSpool,
+    EventTable,
+    EventTableHandler,
+    EventWriter,
+)
 
 # aquarium:begin block external-db
 from app.platform.external_db.backup import ExternalBackup
@@ -327,6 +349,7 @@ from app.platform.notify import NotificationHandler, apprise_sender, notificatio
 from app.platform.outbox import OUTBOX, Outbox
 from app.platform.parallel import PoolWorkers
 from app.platform.qr import path as qr_path  # aquarium:block two-factor
+from app.platform.restore_handover import CALLER
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.serve_state import state_path
 from app.platform.settings_definition import Definition, load_definition
@@ -352,6 +375,8 @@ class _Wired:
         queue: The queue, once the jobs are wired.
         update: The guard of the migrations of this start (DAT-04).
         accounts: The accounts, once the web is wired; the settings of scope `user` need them.
+        switch: The switch of a restore its job handed over to this process (BAK-04), once the
+            backup is wired.
     """
 
     app: Application | None = None
@@ -359,6 +384,7 @@ class _Wired:
     update: ProgramUpdate | None = None
     accounts: DjangoAccountStore | None = None
     roles: DjangoRoleStore | None = None
+    switch: Callable[[str], object | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -412,15 +438,8 @@ def kept_out_of_backups(paths: AppPaths, settings: Settings) -> tuple[str, ...]:
 
 
 def paths_from(environ: Mapping[str, str]) -> AppPaths:
-    """The paths `serve` hands its children, or the container's; only children and tests use it."""
-    given = environ.get(PATHS_VARIABLE)
-    if not given:
-        return AppPaths.container()
-    values = parse_json(given)
-    return AppPaths(
-        Path(values["program"]), Path(values["config"]), Path(values["data"]),
-        Path(values["secrets"]),
-    )  # fmt: skip
+    """The paths a parent hands its children, or the container's; only children and tests use it."""
+    return children_paths(environ)
 
 
 class Bootstrap:
@@ -446,6 +465,30 @@ class Bootstrap:
         self._port = port
         self._mcp_port = mcp_port  # aquarium:block external-access
 
+    def _check_before_the_databases(self, options: StartOptions) -> None:
+        """Refuses an unsafe volume, an untested SQLite extension, a cache that fails (DAT-18).
+
+        CTR-13 for the volume, DAT-11 for the extension.
+
+        Raises:
+            ConfigError: The volume is not local or not writable, the SQLite extension and
+                SQLite are not the pair that targets.toml names, or the shared cache cannot be
+                used by this process.
+        """
+        # Before anything is written to the volume; in every process, as the shared cache below.
+        if not options.peek_settings:
+            check_config_volume(self._paths.config)
+        # Before any database is opened, for every command.
+        multiwriter.check(self._paths.program / "config" / "build" / "targets.toml")
+        # Every process works with the shared cache or not at all, `serve` itself and `health`
+        # too; only `--help` and `--version` do no work. Those with Django probe each shard.
+        if not options.peek_settings:
+            cache_store.check(self._paths.shared_cache)
+        if options.django and not options.peek_settings:
+            from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
+
+            cache_shards.probe(self._paths.shared_cache)
+
     def start(self, options: StartOptions) -> Application:
         """Builds the program with the global options of the call.
 
@@ -462,9 +505,9 @@ class Bootstrap:
         registry = SecretRegistry()
         # Logging starts with the defaults, so that reading the stored settings can log already.
         self._configure_logging(logging_config, options, config.defaults.log, registry)
-        # Before anything is written to the volume.
-        if options.check_volume and not options.peek_settings:
-            check_config_volume(self._paths.config)
+        self._check_before_the_databases(options)
+        # Before the first database opens: a child of `serve` or of the core is watched from now on.
+        watched.register(self._paths.registered, self._environ)
         # Read only and before the migrations, so that the start already works with them (FMT-07).
         known, stored = peek_system_values(self._paths.core_db)
         environ = self._environ
@@ -495,7 +538,9 @@ class Bootstrap:
             stored = repository.system_values()
             return resolve(config, stored=stored, environ=environ, arguments=arguments).settings
 
-        live = LiveSettings(repository.version, effective, settings, known)
+        live = LiveSettings(
+            repository.version, effective, settings, known, pending=versions.in_transaction
+        )
         actions: dict[str, Callable[..., object]] = {
             "set": ManageSettings(repository),
             **transfer,
@@ -547,6 +592,8 @@ class Bootstrap:
             audit=audit,
             queue=None if options.peek_settings else wired.queue,
             update=wired.update,
+            calls=calls_of(self._environ),
+            changes_once=options.django and not options.peek_settings,
         )
         return wired.app
 
@@ -716,12 +763,23 @@ class Bootstrap:
             shown=paths.backups,
             areas=parts.areas,
         )
+        # The switch of a restore waits until no process has a database open (BAK-04).
+        switch = switching.RestoreSwitching(
+            paths.config,
+            paths.run,
+            paths.instance_lock,
+            (paths.core_db, paths.program_db),
+            close=django_setup.close_connections,
+            encode=_restore_result,
+            job=parts.options.job,
+        )
         data = local_data.LocalData(
             config_files,
             paths.config / OUTBOX,
             settings.backup.exclude,
             paths.locks,
             kept_out=kept_out_of_backups(paths, settings),
+            handed_over=switch.handed_over,
         )
         if parts.options.prepare_data:
             data.recover()  # before anything reads the data
@@ -752,7 +810,7 @@ class Bootstrap:
             record_tools,
         ]
         maintenance = program_state.MaintenanceFlag(
-            parts.files.below(parts.files.relative(paths.locks))
+            parts.files.below(parts.files.relative(paths.locks)), _handed_over(paths)
         )
         submit = SubmitJob(jobs, jobs, runs, starts)
         parts.wired.queue = self._queue(
@@ -775,7 +833,9 @@ class Bootstrap:
             migrate=lambda: [step() for step in after_restore],
             check=DjangoInterface.check_restored,
             external=external,
+            switching=switch,
         )
+        parts.wired.switch = restore.finish_taken
         uploads.append(
             UploadPurpose(
                 "backup",
@@ -861,6 +921,7 @@ class Bootstrap:
                     for file in (paths.core_db, paths.program_db)
                 ),
                 files=parts.files,
+                close=django_setup.close_connections,
             )
             _migrate(parts, parts.wired.update, migration_backup, later)
             # The one start of the program, not the children it starts, writes the record (DAT-07).
@@ -907,6 +968,7 @@ class Bootstrap:
                 capacity=ContainerCapacity(state_path(parts.paths.config)),
                 paused=maintenance.is_active,
                 now=_now,
+                finished=lambda _job: _finish_restore(parts.wired, CALLER),
             )
 
         return JobQueue(
@@ -922,6 +984,14 @@ class Bootstrap:
             requester_of=lambda actor, access: _requester_of(parts.wired, actor, access),
             progress=lambda job: _item_counts(jobs, job),
         )
+
+    def shipped_log(self) -> LogSettings:
+        """The shipped log settings, without stored values or the environment.
+
+        Raises:
+            AppError: The shipped configuration cannot be loaded.
+        """
+        return self._config(self._paths.shipped_config / "backend").defaults.log
 
     def fallback_translator(self) -> Translator | None:
         """Returns English texts for a message when the start failed, if they can be loaded."""
@@ -1094,19 +1164,6 @@ class Bootstrap:
 
 
 APP_CONFIG = "config/backend/app_config.yaml"
-# Events the event table keeps at any level; warnings and errors it keeps anyway (LOG-09).
-KEPT_EVENTS = (
-    Event.JOB_STARTED,
-    Event.JOB_FINISHED,
-    Event.JOB_STOP_REQUESTED,
-    Event.BACKUP_CREATED,
-    Event.BACKUP_RESTORED,
-    Event.PASSWORD_CHANGED,
-    Event.ACCOUNT_CREATED,
-)
-# Never in the event table, which backups hold: the one-time code of the first setup belongs in the
-# container log only (SEC-09).
-LEFT_OUT_EVENTS = (Event.WEB_SETUP_CODE,)
 # How many rows an export reads per page of its list: the largest page of the API.
 EXPORT_PAGE = 1000
 
@@ -1128,6 +1185,7 @@ EXTERNAL_MODELS: tuple[str, ...] = (
 # platform's shared tables, the web's templates, and Django's own.
 DJANGO_APPS: tuple[str, ...] = (
     "app.platform.apps.PlatformConfig",
+    "app.platform.answers.apps.AnswersConfig",
     "app.modules.accounts.adapters.apps.AccountsConfig",
     "app.modules.accounts.adapters.two_factor.apps.TwoFactorConfig",  # aquarium:block two-factor
     "app.modules.accounts.adapters.accesses.apps.AccessesConfig",  # aquarium:block external-access
@@ -1439,26 +1497,60 @@ def _shipped(
     return read_texts()
 
 
+def _event_store(parts: _Parts) -> EventTable | EventWriter:
+    """The event table: through the ORM, or with a writer of its own in `serve` (no Django)."""
+    return EventTable() if parts.options.django else EventWriter(parts.database)
+
+
+def _finish_restore(wired: _Wired, by: str) -> None:
+    """Switches a restore its job handed over to this process (BAK-04): the job's caller."""
+    if wired.app is not None and wired.switch is not None:
+        finish_restore(wired.app, by, wired.switch)
+
+
+def _handed_over(paths: AppPaths) -> Callable[[], bool]:
+    """Tells whether a prepared restore waits for its switch: maintenance (BAK-04)."""
+    return lambda: restore_handover.pending(paths.run, paths.instance_lock) is not None
+
+
+def _restore_result(report: RestoreReport) -> tuple[int, str]:
+    """The exit code and result of a restore's job, as the job process stores them (DAT-10)."""
+    code = report.exit_status() if isinstance(report, ExitStatus) else ExitCode.SUCCESS
+    result = json.dumps(to_json(report, RESTORE.schema_version), separators=(",", ":"))
+    return int(code), result
+
+
 def _record_events(parts: _Parts) -> None:
     """Adds the event table to the root logger, masked like the log (LOG-09, LOG-11)."""
     restoring = program_state.MaintenanceFlag(
-        parts.files.below(parts.files.relative(parts.paths.locks))
+        parts.files.below(parts.files.relative(parts.paths.locks)), _handed_over(parts.paths)
     ).is_active
     # `serve` loads no Django: it adds its few events with a writer of its own.
-    table = EventTable() if parts.options.django else EventWriter(parts.database)
-    handler = EventTableHandler(table, KEPT_EVENTS, LEFT_OUT_EVENTS, paused=restoring)
+    handler = EventTableHandler(_event_store(parts), KEPT_EVENTS, LEFT_OUT_EVENTS, paused=restoring)
+    handler.addFilter(log.ErrorIdFilter())
+    handler.addFilter(log.SecretFilter(parts.registry))
+    logging.getLogger().addHandler(handler)
+
+
+def _spool_events(parts: _Parts) -> None:
+    """Adds the spool of `serve`'s events to the root logger, masked like the log (LOG-09).
+
+    `serve` (PID 1) opens no database once it started, so that the watcher may end every process
+    that does (CTR-15); the worker process adds the spool to the event table.
+    """
+    handler = EventTableHandler(EventSpool(serve_spool(parts.paths)), KEPT_EVENTS, LEFT_OUT_EVENTS)
     handler.addFilter(log.ErrorIdFilter())
     handler.addFilter(log.SecretFilter(parts.registry))
     logging.getLogger().addHandler(handler)
 
 
 def _upkeep(parts: _Parts) -> Callable[[], None]:
-    """Both databases checkpointed (DAT-14); also `serve` at its end, which loads no Django."""
+    """SQLite's statistics of both databases brought up to date (DAT-14), by the worker process."""
 
     def upkeep() -> None:
         for database in (parts.database, parts.program_database):
             try:
-                database.checkpoint()
+                database.optimize()
             except Exception as error:  # the next interval tries again
                 logger.warning(Event.UPKEEP_FAILED, extra={"detail": str(error)})
 
@@ -1475,10 +1567,10 @@ def _clean_up(
 ) -> Callable[[], dict[str, int]]:
     """Removes what the program keeps only for a while (DAT-17, LOG-09, LOG-14).
 
-    Old events, audit entries, ended jobs (with their items, attempts, output, lock files and
-    copies of `undo job`) and before them the output of ended jobs, temporary files a killed
-    process left in /config, and the oldest entries of the file cache beyond
-    `cache.files_max_mb` (DAT-18), and uploads that got no piece for
+    Old events, audit entries and answers of requests by their ID (DAT-11), ended jobs (with
+    their items, attempts, output, lock files and copies of `undo job`) and before them the output
+    of ended jobs, temporary files a killed process left in /config, and the oldest entries of the
+    file cache beyond `cache.files_max_mb` (DAT-18), and uploads that got no piece for
     `transfer.unfinished_hours`. Before that, the backups and exports that wait on /config for the
     data volume are delivered (the outbox). From the working data it removes one thing only, once
     a day: the file arm's own part files that killed writes left behind a day ago.
@@ -1495,6 +1587,7 @@ def _clean_up(
             "delivered": len(deliver()),
             "events": EventTable().prune(events),
             "audit": AuditLog(_now).prune(audit),
+            "request_answers": request_ids.forget(now - request_ids.KEEP),
             "job_output": output(now - timedelta(days=output_kept)),
             "jobs": jobs(now - timedelta(days=kept)),
             "leftovers": remove_leftovers(parts.files),
@@ -1935,7 +2028,14 @@ def _wire_schedules(
         "run_schedule": RunSchedule(store, lines, runs),
     }
     return lambda owners: ScheduleClock(
-        store, cron, lines, runs, owners=owners, now=_now, paused=restoring
+        store,
+        cron,
+        lines,
+        runs,
+        owners=owners,
+        now=_now,
+        paused=restoring,
+        announce=lambda what: announced(_app(parts).calls, SCHEDULE, what),
     )
 
 
@@ -2042,14 +2142,15 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         activity[1],
         preferences.get,
         second_factor,
-        # `serve` itself adds the event table once its preparing child migrated the database.
-        _nothing_more if parts.options.django else lambda: _record_events(parts),
+        # `serve` itself (PID 1) writes its events to a spool: it opens no database (CTR-15).
+        _nothing_more if parts.options.django else lambda: _spool_events(parts),
         transfer,
         lambda: tuple(connection.status() for connection in connections),
         lambda: bool(accounts.accounts(limit=1)),
         _unless(restoring, tidy_exports),
         lambda name: _role_and_rights(parts.wired, name),
         lambda: _own_roles(parts.wired),
+        store_events=_event_store(parts).add,
         # aquarium:begin block external-connections
         deliver_webhooks=_unless(restoring, deliver_webhooks),
         # aquarium:end block external-connections

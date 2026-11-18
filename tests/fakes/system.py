@@ -31,7 +31,7 @@ class FakeServer:
     """The web server as `serve` measured it."""
 
     def server(self) -> ServerStatus:
-        return ServerStatus(True, 2, None, 2, 2, 32, 9, 0, 100, 1000, 0.0)
+        return ServerStatus(True, 2, None, 2, 2, 2, 32, 9, 0, 100, 1000, 0.0, "steady")
 
 
 class FakeVolumes:

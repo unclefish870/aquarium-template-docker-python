@@ -2,7 +2,7 @@
 
 Every request needs the stored settings, its session and the signed-in account. A process keeps
 the settings and the accounts in its own cache (Django's cache `local`, a LocMemCache), the
-sessions in the cache of the container (platform/shared_cache.py), each under the version that was
+sessions in the cache of the container (platform/cache_backend.py), each under the version that was
 current when it was read. The table `version` holds one counter per kind; every change raises
 the counter of its kind in the same transaction, so that the next look in any process misses the
 cache and reads anew.
@@ -85,6 +85,17 @@ def current(kind: str) -> int:
     return _REQUEST.versions[kind]
 
 
+def in_transaction() -> bool:
+    """Whether this thread works inside a transaction on the core database.
+
+    What a transaction reads may still be rolled back: nothing of it goes into a cache that
+    outlives it (platform/live_settings.py).
+    """
+    from django.db import connection  # noqa: PLC0415 - Django is set up
+
+    return bool(connection.in_atomic_block)
+
+
 def latest(kind: str) -> int:
     """The counter of a kind as the database says now, also inside a request."""
     return _read()[kind]
@@ -138,16 +149,19 @@ def raise_version(kind: str) -> int:
 
 def jump() -> None:
     """Raises every counter by a random amount, after a restore (BAK-04)."""
-    from django.db import connection, transaction  # noqa: PLC0415 - Django is set up
+    from django.db import connection  # noqa: PLC0415 - Django is set up
 
-    from app.platform.orm import translated  # noqa: PLC0415
+    from app.platform.orm import retrying, translated  # noqa: PLC0415
 
     _REQUEST.versions = None
     low, high = _JUMP
-    with translated(), transaction.atomic(), connection.cursor() as cursor:
-        for kind in KINDS:
-            step = low + secrets.randbelow(high - low)
-            cursor.execute("UPDATE version SET value = value + %s WHERE name = %s", [step, kind])
+    for attempt in retrying():
+        with translated(), attempt, connection.cursor() as cursor:
+            for kind in KINDS:
+                step = low + secrets.randbelow(high - low)
+                cursor.execute(
+                    "UPDATE version SET value = value + %s WHERE name = %s", [step, kind]
+                )
 
 
 def _read() -> dict[str, int]:

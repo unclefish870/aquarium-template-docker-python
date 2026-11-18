@@ -2,7 +2,8 @@
 
 The event table and the audit log (LOG-09, LOG-14), the counts of `/metrics` (LOG-13) and of the
 API calls (UI-18), the mirrors of the shipped catalog and texts (DAT-15), the sign-in throttle
-(SEC-09) and the versions of what the processes keep in memory (DAT-18). The tables keep their
+(SEC-09), the versions of what the processes keep in memory (DAT-18) and the answers of requests
+by their request ID (DAT-11). The tables keep their
 names; the limits of every status, number and yes/no column are constraints of the database
 (DAT-14).
 """
@@ -143,7 +144,7 @@ class Metric(models.Model):
     """Count, sum and largest of one series of `/metrics`, over every process (LOG-13)."""
 
     pk = models.CompositePrimaryKey("name", "labels")
-    name: models.TextField[str, str] = models.TextField()  # request, sqlite_wait
+    name: models.TextField[str, str] = models.TextField()  # request, sqlite_commit, ...
     # in the text format of /metrics, for example method="GET"
     labels: models.TextField[str, str] = models.TextField()
     count: models.PositiveBigIntegerField[int, int] = models.PositiveBigIntegerField()
@@ -226,3 +227,40 @@ class Version(models.Model):
 
         db_table = "version"
         constraints = (one_of("version", "name", KINDS), between("version", "value", 0, None))
+
+
+class AnswerRow(models.Model):
+    """The answer of one request that changed data, by its request ID (DAT-11).
+
+    Stored in the transaction of the change itself: a request sent again with the same ID gets
+    this answer and changes nothing twice (platform/request_ids.py). The key is random and is
+    SQLite's row ID (`integer`, 64 bits; a `bigint` key would be an index beside row IDs that
+    grow at the end), so that requests at the same time add their rows on different pages; there
+    is no index on `at`, whose last page every insert would write. The core database and the
+    program database each have the table (`request_answer`, and `program_answer` of
+    `answers.ProgramAnswer`): the answer lies with the change.
+    """
+
+    key: models.IntegerField[int, int] = models.IntegerField(primary_key=True)
+    at: models.DateTimeField[datetime, datetime] = models.DateTimeField()  # when it was answered
+    status: models.IntegerField[int, int] = models.IntegerField()  # HTTP status or exit code
+    headers: models.TextField[str, str] = models.TextField()  # JSON: [[name, value], ...]
+    body: models.BinaryField[bytes, bytes] = models.BinaryField()
+
+    class Meta:
+        """Only the columns; each database has its own table."""
+
+        abstract = True
+
+
+class RequestAnswer(AnswerRow):
+    """The answers of requests whose change lies in the core database."""
+
+    class Meta:
+        """The table and its limits."""
+
+        db_table = "request_answer"
+        constraints = (
+            between("request_answer", "key", 1, 2**63 - 1),
+            between("request_answer", "status", 0, 999),
+        )

@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from app.kernel import background, threads
 from app.kernel.background import Batches, Periodic
 
 
@@ -116,3 +117,19 @@ def test_periodic_steps_at_intervals_once_more_at_the_end_and_never_during_a_res
     restoring[0] = False
     periodic.stop()
     assert len(steps) >= counted + 1  # the last step
+
+
+def test_a_paused_writer_closes_its_connections_when_nudged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """BAK-04: the switch of a restore wakes the writers of its process, which rest meanwhile."""
+    ended = threading.Event()
+    monkeypatch.setattr(threads.HOOKS, "ending", ended.set)
+    store = Store()
+    batches = Batches("t", store.write, seconds=60, size=10, paused=lambda: True).start()
+    time.sleep(0.05)
+    ended.clear()  # it may have looked once already
+    background.nudge()
+    assert ended.wait(5)
+    assert store.items() == []
+    batches.stop(0.1)

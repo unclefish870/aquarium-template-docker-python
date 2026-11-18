@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from app.modules.system.domain.activity import DAY, ActivitySample, Measurement
-from app.platform.orm import translated
+from app.platform.orm import retrying, translated
 
 # Django is imported inside the methods: the module is wired in every process, Django is set up
 # where the database is used.
@@ -20,32 +20,32 @@ class DjangoActivity:
 
     def record(self, at: datetime, measurement: Measurement) -> None:
         """Stores the minute `at`, with its requests against the minute before; drops the old."""
-        from django.db import transaction
-
         from app.modules.system.adapters.models import Activity
 
         minute = at.replace(microsecond=0)
-        with translated(), transaction.atomic():
-            before = (
-                Activity.objects.filter(at=minute - timedelta(minutes=1))
-                .values_list("requests_total", flat=True)
-                .first()
-            )
-            total = measurement.requests_total
-            # A missing minute or a smaller total (a restore brought older counters) tells nothing.
-            requests = total - before if before is not None and total >= before else None
-            Activity(
-                at=minute,
-                memory_used=measurement.memory_used,
-                memory_limit=measurement.memory_limit,
-                memory_pressure=measurement.memory_pressure,
-                stage=measurement.stage,
-                jobs_running=measurement.jobs_running,
-                jobs_waiting=measurement.jobs_waiting,
-                requests_total=total,
-                requests=requests,
-            ).save()
-            Activity.objects.filter(at__lte=minute - DAY).delete()
+        for attempt in retrying():
+            with translated(), attempt:
+                before = (
+                    Activity.objects.filter(at=minute - timedelta(minutes=1))
+                    .values_list("requests_total", flat=True)
+                    .first()
+                )
+                total = measurement.requests_total
+                # A missing minute or a smaller total (a restore brought older counters) tells
+                # nothing.
+                requests = total - before if before is not None and total >= before else None
+                Activity(
+                    at=minute,
+                    memory_used=measurement.memory_used,
+                    memory_limit=measurement.memory_limit,
+                    memory_pressure=measurement.memory_pressure,
+                    stage=measurement.stage,
+                    jobs_running=measurement.jobs_running,
+                    jobs_waiting=measurement.jobs_waiting,
+                    requests_total=total,
+                    requests=requests,
+                ).save()
+                Activity.objects.filter(at__lte=minute - DAY).delete()
 
     def samples(self, after: datetime | None = None) -> tuple[ActivitySample, ...]:
         """Returns the stored minutes after `after`, oldest first."""

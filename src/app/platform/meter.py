@@ -1,6 +1,6 @@
 """What one process measured for `/metrics` (LOG-13), until platform/metrics.py writes it.
 
-Kept apart from the store, so that platform/database.py can count the waits for SQLite's write lock
+Kept apart from the store, so that platform/database.py can count SQLite's write transactions
 without importing the store that writes into it.
 """
 
@@ -25,7 +25,7 @@ def unmeasured() -> Iterator[None]:
 
 
 def measured() -> bool:
-    """Whether the waits of this thread's transactions count now."""
+    """Whether this thread's transactions count now."""
     return not _UNMEASURED.get()
 
 
