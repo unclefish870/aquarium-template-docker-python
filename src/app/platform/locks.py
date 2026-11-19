@@ -8,12 +8,17 @@ lock, so asking never gets in the way of a process that wants it.
 `DATA` is the lock of the data as a whole: every running job holds it shared, a restore holds it
 exclusively, so that neither starts while the other runs.
 
+`key_held` locks one byte of a file per key instead of the whole file: the shared cache's
+single flight (platform/cache_backend.py) holds one lock per value being built, all in one file,
+so no file is made per key.
+
 The lock files are the one thing on `/config` the volume's writer does not create
 (platform/config_files.py): a lock needs the open file itself, and the file holds nothing.
 """
 
 import errno
 import fcntl
+import hashlib
 import os
 import struct
 from collections.abc import Iterator
@@ -59,6 +64,44 @@ def held(path: Path, *, wait: bool = True, shared: bool = False) -> Iterator[boo
         try:
             command = OFD_SETLKW if wait else OFD_SETLK
             fcntl.fcntl(fd, command, struct.pack(_FLOCK, kind, os.SEEK_SET, 0, 0, 0))
+        except OSError as error:
+            if error.errno not in {errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES}:
+                raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def key_held(path: Path, key: str) -> Iterator[bool]:
+    """Tries once, without waiting, to hold the lock of one key while the block runs.
+
+    The lock is one byte of the file, at an offset from the key's SHA-256; two keys meet only
+    when 56 bits of their digests do. Each call opens the file anew: an OFD lock belongs to the
+    open file, so two threads of one process exclude each other as two processes do.
+
+    Args:
+        path: The lock file; it and its folder are created when missing.
+        key: Names what the lock guards.
+
+    Returns:
+        A context that tells whether this call holds the lock; `False` means another holds it.
+
+    Raises:
+        AdapterError: The lock file cannot be created or locked.
+    """
+    offset = int.from_bytes(hashlib.sha256(key.encode()).digest()[:7])
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, _OPEN, 0o660)
+    except OSError as error:
+        raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error
+    try:
+        try:
+            lock = struct.pack(_FLOCK, fcntl.F_WRLCK, os.SEEK_SET, offset, 1, 0)
+            fcntl.fcntl(fd, OFD_SETLK, lock)
         except OSError as error:
             if error.errno not in {errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES}:
                 raise AdapterError("lock_failed", file=str(path), detail=error.strerror) from error

@@ -12,8 +12,9 @@ reports it, in the program's language.
 
 While `serve` runs, its command line's broker takes the calls and its watcher watches the child.
 While it does not run, as in `docker compose run --rm app <command>`, the parent starts the core for
-the length of the command: the command line's broker on its socket and the watcher
-(entrypoints/watcher.py). Several commands at once share one core; the last that ends stops it. A
+the length of the command: the command line's broker on its socket, the watcher
+(entrypoints/watcher.py) and the planner, which writes the program's documents
+(platform/planner.py). Several commands at once share one core; the last that ends stops it. A
 command whose broker does not answer within `HOLD_SECONDS` is not run.
 
 Without announcement, as before, run `--help`, `--version`, `health`, which Docker calls every half
@@ -47,11 +48,19 @@ from app.entrypoints.cli.calls import (
     broker_command,
 )
 from app.entrypoints.cli.parser import command_words, program_words, scan_global_options
-from app.entrypoints.web.broker_state import CLI, cli_socket, places_of, watcher_spool
+from app.entrypoints.web.broker_state import (
+    CLI,
+    cli_socket,
+    places_of,
+    planner_socket,
+    planner_spool,
+    watcher_spool,
+)
 from app.kernel.errors import AppError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
-from app.platform import locks, request_ids, watched
+from app.platform import database_owner, locks, request_ids, watched
+from app.platform.planner import PLANNER_VARIABLE
 
 # What the last child reports when the command is not started again, or never started.
 POISON = "poison"
@@ -67,8 +76,8 @@ CORE_STOP_SECONDS = 10.0
 RUN_FOLDER_MODE = 0o770
 # The command line of the container's first process, which is `serve` while the program runs.
 PID_1_COMMAND = Path("/proc/1/cmdline")
-# The process IDs of the core's broker and watcher, for the command that stops them.
-CORE_PIDS = ("core.pid", "core-watcher.pid")
+# The process IDs of the core's broker, watcher and planner, for the command that stops them.
+CORE_PIDS = ("core.pid", "core-watcher.pid", "core-planner.pid")
 _LOOK_SECONDS = 0.05
 
 type Start = Callable[[Sequence[str], Mapping[str, str]], subprocess.Popen[bytes]]
@@ -179,8 +188,15 @@ class Parent:
         self._stopping = False
 
     def run(self, argv: Sequence[str]) -> int:
-        """Runs the command line and returns its exit code."""
+        """Runs the command line and returns its exit code.
+
+        In a second container on the same volume the command runs here, unannounced: as it
+        starts it is refused with the reason (`database_other_container`), instead of waiting for
+        a broker of the other container that it cannot reach.
+        """
         try:
+            if database_owner.foreign(self._paths.locks):
+                return self._here(argv)
             running = serve_runs(self._paths)
         except AppError:  # the lock cannot be read: the command reports why, as it starts
             return self._here(argv)
@@ -230,6 +246,7 @@ class Parent:
             CALLS_VARIABLE: str(calls.socket),
             PATHS_VARIABLE: paths_variable(self._paths),
             watched.WATCHED_VARIABLE: "1",  # it registers itself for the watcher
+            PLANNER_VARIABLE: str(planner_socket(self._paths)),  # `serve`'s or the core's
         }
         process = self._start([*self._child, *argv], environ)
         self._running = process
@@ -291,7 +308,7 @@ class Parent:
 
 
 class Core:
-    """The core while `serve` does not run: the command line's broker on its socket, the watcher.
+    """The core while `serve` does not run: the command line's broker, the watcher, the planner.
 
     Every command that uses it holds a shared lock on `core.lock` in the broker's folder. The
     first starts the broker and the watcher under an exclusive lock; the last one, whose exclusive
@@ -346,15 +363,21 @@ class Core:
         (self._paths.broker / CORE_PIDS[0]).write_text(str(process.pid), encoding="ascii")
         watcher = self._start([sys.executable, "-m", "app.watching"], self._environ)
         (self._paths.broker / CORE_PIDS[1]).write_text(str(watcher.pid), encoding="ascii")
+        # The planner writes the documents of every command meanwhile (platform/planner.py); it
+        # registers itself for the watcher, as `serve`'s does.
+        planning = {**self._environ, watched.WATCHED_VARIABLE: "1"}
+        planner = self._start([sys.executable, "-m", "app.planning"], planning)
+        (self._paths.broker / CORE_PIDS[2]).write_text(str(planner.pid), encoding="ascii")
         deadline = time.monotonic() + CORE_START_SECONDS
         calls = Calls(self._socket)
         while not calls.ready():
             if process.poll() is not None or time.monotonic() >= deadline:
+                _stop(planner)
                 _stop(watcher)
                 _stop(process)
                 raise CallsError(f"the command line's broker did not start at {self._socket}")
             time.sleep(_LOOK_SECONDS)
-        return [watcher, process]
+        return [planner, watcher, process]
 
     def _end(self, lock: int, started: list[subprocess.Popen[bytes]] | None) -> None:
         """Stops the core when no other command holds it; the last one does."""
@@ -383,8 +406,12 @@ class Core:
                 time.sleep(_LOOK_SECONDS)
 
     def _store_events(self) -> None:
-        """The warnings and errors of the broker and the watcher go to the event table."""
-        spools = (places_of(self._paths, CLI).spool, watcher_spool(self._paths))
+        """What the broker, the watcher and the planner warned of goes to the event table."""
+        spools = (
+            places_of(self._paths, CLI).spool,
+            watcher_spool(self._paths),
+            planner_spool(self._paths),
+        )
         waiting = False
         for spool in spools:
             with contextlib.suppress(OSError):

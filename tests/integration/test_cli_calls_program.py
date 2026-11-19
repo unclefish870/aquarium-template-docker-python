@@ -21,10 +21,19 @@ from app.bootstrap import Bootstrap
 from app.entrypoints.application import Terminal
 from app.entrypoints.cli.calls import Call
 from app.entrypoints.cli.run import main
-from app.entrypoints.web.broker_state import CLI, places_of, read_counts
+from app.entrypoints.web.broker_state import (
+    CLI,
+    places_of,
+    planner_counts,
+    planner_socket,
+    read_counts,
+)
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
+from app.modules.system.adapters.tinydb_tool_directory import GROUP
 from app.platform import request_ids
+from app.platform.documents import group_file
+from app.platform.planner import read_planner_counts
 from conftest import Run
 from databases import live
 
@@ -106,6 +115,23 @@ def test_a_command_runs_announced_and_the_core_ends_with_it(
     assert counts is not None
     assert (counts.requests, counts.resent, counts.workers) == (1, 0, 0)
     assert list(paths.in_flight.iterdir()) == []  # its mark went with it
+
+
+def test_a_command_writes_its_documents_through_the_cores_planner(
+    paths: AppPaths, parented: Parented
+) -> None:
+    """DAT-07: the core runs the planner for its commands; the start records through it."""
+    system = group_file(paths.documents, GROUP)
+    system.unlink()  # the prepared program recorded the tool directory itself, without a planner
+    done = parented("status", "--json")
+    assert done.code == ExitCode.SUCCESS, done.stderr
+    assert system.exists()
+    counts = read_planner_counts(planner_counts(paths))
+    assert counts is not None
+    assert (counts.changes, counts.writes, counts.failed) == (1, 1, 0)
+    pid = int((paths.broker / "core-planner.pid").read_text(encoding="ascii"))
+    assert not Path(f"/proc/{pid}").exists()  # it ended with the core
+    assert not planner_socket(paths).exists()
 
 
 def test_a_command_killed_after_its_change_starts_again_and_changes_nothing_twice(

@@ -84,6 +84,27 @@ class ServerStatus:
         regulator: What the capacity regulator does now (`steady`, `starting`, `draining`,
             `pausing`, `most`, `cpu_full`, `memory_short`), `None` without `serve` or before it
             decided.
+        caches_used: What the caches hold together, `None` before the memory regulator decided.
+        caches_budget: What the memory regulator allows them together.
+        shared_most: The most the shared cache may hold: half its tmpfs.
+        cache_tmpfs: The size of the shared cache's tmpfs, its ceiling.
+        workers_most: The most web workers the regulator starts now: `workers_by_cores`, or
+            fewer with `WEB_WORKERS_MAX` (`workers_ceiling`).
+        workers_ceiling: The cap of `WEB_WORKERS_MAX`, `None` without one.
+        draining: The web workers being drained now.
+        jobs_most: The most jobs at a time: 8, or fewer with `JOBS_MAX_PARALLEL`.
+        jobs_ceiling: The cap of `JOBS_MAX_PARALLEL`, `None` without one.
+        broker_requests: The most requests the web's broker holds at once, by the memory.
+        mcp_broker_requests: The same for MCP's broker, `None` without it.
+        shm_size: The size of `/dev/shm`, where the database engine maps its shared files.
+        shm_used: What those files take of it now.
+        cache_shared: What the shared cache holds now, `None` before the watcher measured it.
+        cache_entries: Its entries, `None` when they cannot be counted.
+        planner_queue: The writes of documents waiting for the planner, `None` without it.
+        planner_failed: The planner's writes that failed since it started.
+        watched: The processes the watcher watches now, `None` without its state.
+        crashes: Processes that ended without a clean exit since the watcher started.
+        freezes: Times the database froze since the watcher started.
     """
 
     running: bool
@@ -99,6 +120,26 @@ class ServerStatus:
     memory_limit: int | None
     memory_pressure: float | None
     regulator: str | None = None
+    caches_used: int | None = None
+    caches_budget: int | None = None
+    shared_most: int | None = None
+    cache_tmpfs: int | None = None
+    workers_most: int | None = None
+    workers_ceiling: int | None = None
+    draining: int = 0
+    jobs_most: int | None = None
+    jobs_ceiling: int | None = None
+    broker_requests: int | None = None
+    mcp_broker_requests: int | None = None
+    shm_size: int | None = None
+    shm_used: int | None = None
+    cache_shared: int | None = None
+    cache_entries: int | None = None
+    planner_queue: int | None = None
+    planner_failed: int | None = None
+    watched: int | None = None
+    crashes: int | None = None
+    freezes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

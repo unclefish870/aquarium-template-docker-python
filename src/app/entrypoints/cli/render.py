@@ -375,6 +375,78 @@ def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
     if server.regulator:
         state = t.text(f"status.regulator_state.{server.regulator}")
         lines.append(t.text("status.regulator", state=state))
+    if server.caches_used is not None and server.caches_budget:
+        lines.append(
+            t.text(
+                "status.caches",
+                used=units.size_text(server.caches_used),
+                budget=units.size_text(server.caches_budget),
+            )
+        )
+    if server.cache_tmpfs and server.shared_most:
+        lines.append(
+            t.text(
+                "status.cache_ceiling",
+                tmpfs=units.size_text(server.cache_tmpfs),
+                most=units.size_text(server.shared_most),
+            )
+        )
+    return lines + _operation_lines(server, t)
+
+
+def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
+    """The caps, the brokers, `/dev/shm`, the shared cache, the planner and the watcher."""
+    lines = []
+    if server.workers_most is not None:
+        source = "environment" if server.workers_ceiling is not None else "cores"
+        lines.append(
+            t.text(
+                "status.workers_most",
+                most=server.workers_most,
+                source=t.text(f"status.workers_source.{source}"),
+            )
+        )
+    if server.jobs_most is not None:
+        source = "environment" if server.jobs_ceiling is not None else "program"
+        lines.append(
+            t.text(
+                "status.jobs_most",
+                most=server.jobs_most,
+                source=t.text(f"status.jobs_source.{source}"),
+            )
+        )
+    if server.broker_requests is not None:
+        lines.append(t.text("status.brokers", web=server.broker_requests))
+    if server.mcp_broker_requests is not None:
+        lines.append(t.text("status.mcp_broker", mcp=server.mcp_broker_requests))
+    if server.shm_size is not None and server.shm_used is not None:
+        lines.append(
+            t.text(
+                "status.shm",
+                used=units.size_text(server.shm_used),
+                size=units.size_text(server.shm_size),
+            )
+        )
+    if server.cache_shared is not None:
+        entries = "?" if server.cache_entries is None else server.cache_entries
+        lines.append(
+            t.text(
+                "status.shared_cache", used=units.size_text(server.cache_shared), entries=entries
+            )
+        )
+    if server.planner_queue is not None:
+        lines.append(
+            t.text("status.planner", queue=server.planner_queue, failed=server.planner_failed or 0)
+        )
+    if server.watched is not None:
+        lines.append(
+            t.text(
+                "status.watcher",
+                watched=server.watched,
+                crashes=server.crashes or 0,
+                freezes=server.freezes or 0,
+            )
+        )
     return lines
 
 

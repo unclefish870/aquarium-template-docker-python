@@ -4,9 +4,10 @@ The watcher (entrypoints/watcher.py) writes it at least every second into its fo
 folder. `serve` reads which of its children the watcher ended, to start them again at once instead
 of after a pause, whether the watcher gave up after too many freezes, and what the capacity
 regulator decided: how many web workers, which one to drain, the stage of the memory emergency mode
-and the cores of the jobs (platform/regulator.py); the brokers read why a worker ended, so that a
-request a freeze interrupted never counts as a poison request; `status` and `/metrics` read the
-counts. It is gone while no watcher runs.
+and the cores of the jobs (platform/regulator.py); every process with caches reads the memory
+regulator's budget (platform/memory_share.py, platform/memory_regulator.py); the brokers read why
+a worker ended, so that a request a freeze interrupted never counts as a poison request; `status`
+and `/metrics` read the counts. It is gone while no watcher runs.
 """
 
 import json
@@ -64,7 +65,8 @@ class CapacityState:
         decided: It decided at least once; until then `serve` keeps the workers it started.
         target: The web workers that take requests.
         drain: The web workers `serve` drains and ends.
-        most: The most web workers, one per usable core.
+        most: The most web workers: one per usable core, or fewer with `WEB_WORKERS_MAX`.
+        ceiling: What `WEB_WORKERS_MAX` allows, 0 for no cap; above the cores it changes nothing.
         cap: The most the emergency mode allows, 0 for none.
         status: What it does now (`steady`, `starting`, `draining`, `pausing`, `most`,
             `cpu_full`, `memory_short`).
@@ -79,6 +81,8 @@ class CapacityState:
         memory_used: Bytes in use, `None` when they cannot be read.
         memory_limit: The limit of the container or the machine.
         memory_pressure: PSI "some" of memory, percent over 60 seconds.
+        caches_reclaimable: What the caches hold above their least: room they give back for a
+            web worker or a job (platform/memory_regulator.py).
         steps: The steps since the start, by `up`, `down` and `renew`.
         renewals: The renewals since the start, by why: `lifetime` or `memory`.
         last: The last step: `change`, `reason` and `worker`.
@@ -88,6 +92,7 @@ class CapacityState:
     target: int = 0
     drain: list[str] = field(default_factory=list)
     most: int = 0
+    ceiling: int = 0
     cap: int = 0
     status: str = ""
     stage: int = 0
@@ -101,9 +106,46 @@ class CapacityState:
     memory_used: int | None = None
     memory_limit: int | None = None
     memory_pressure: float | None = None
+    caches_reclaimable: int = 0
     steps: dict[str, int] = field(default_factory=dict)
     renewals: dict[str, int] = field(default_factory=dict)
     last: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class MemoryState:
+    """What the memory regulator decided and measured last (platform/memory_regulator.py).
+
+    Attributes:
+        generation: Counts up with every new budget; 0 until the first.
+        budget: The budget per unit of each kind of cache, in bytes.
+        need: `anon` and `shmem` of the container, `None` when they cannot be read.
+        aim: The need the regulator aims at.
+        reserve: What the brokers may hold at once, kept free (`broker_requests`).
+        tmpfs: The size of the shared cache's tmpfs, its ceiling; `None` when unknown.
+        shared_most: The most the shared cache may hold: half its tmpfs.
+        reclaimable: What the caches hold above their least.
+        exhausted: Every cache holds its least and memory stays short.
+        caches: By kind: `used`, `budget` (over every unit), `units`, `hits` and `misses` since
+            the watcher started.
+        other: The need without what the caches hold: the processes, the tmpfs, the brokers.
+        steps: The changes since the start, by `grow` and `shrink`.
+        freed: Bytes the steps down took from the caches since the start.
+    """
+
+    generation: int = 0
+    budget: dict[str, int] = field(default_factory=dict)
+    need: int | None = None
+    aim: int = 0
+    reserve: int = 0
+    tmpfs: int | None = None
+    shared_most: int = 0
+    reclaimable: int = 0
+    exhausted: bool = False
+    caches: dict[str, dict[str, int]] = field(default_factory=dict)
+    other: int | None = None
+    steps: dict[str, int] = field(default_factory=dict)
+    freed: int = 0
 
 
 @dataclass(slots=True)
@@ -121,6 +163,7 @@ class WatcherState:
         killed: The processes the watcher ended lately, by process ID (as text), with why.
         counts: What it counted since it started.
         capacity: What the capacity regulator decided last.
+        memory: What the memory regulator decided last.
     """
 
     pid: int = 0
@@ -131,6 +174,7 @@ class WatcherState:
     killed: dict[str, str] = field(default_factory=dict)
     counts: WatcherCounts = field(default_factory=WatcherCounts)
     capacity: CapacityState = field(default_factory=CapacityState)
+    memory: MemoryState = field(default_factory=MemoryState)
 
     def why_ended(self, pid: int) -> str | None:
         """Why the watcher ended a process; `None` when it did not."""
@@ -169,6 +213,8 @@ def read_watcher_state(path: Path) -> WatcherState | None:
         known["counts"] = WatcherCounts(**_known(raw.get("counts"), WatcherCounts))
         capacity = CapacityState(**_known(raw.get("capacity"), CapacityState))
         known["capacity"] = capacity
+        memory = MemoryState(**_known(raw.get("memory"), MemoryState))
+        known["memory"] = memory
         state = WatcherState(**known)
     except TypeError:
         return None
@@ -178,6 +224,7 @@ def read_watcher_state(path: Path) -> WatcherState | None:
         and isinstance(raw.get("generation", 1), int)
         and isinstance(raw.get("pid", 0), int)
         and _fits(capacity)
+        and _fits_memory(memory)
     )
     return state if fits else None
 
@@ -199,4 +246,17 @@ def _fits(capacity: CapacityState) -> bool:
         and isinstance(capacity.drain, list)
         and all(isinstance(name, str) for name in capacity.drain)
         and isinstance(capacity.web_first, bool)
+    )
+
+
+def _fits_memory(memory: MemoryState) -> bool:
+    """Whether the budget has the types the processes act on."""
+    return (
+        isinstance(memory.generation, int)
+        and not isinstance(memory.generation, bool)
+        and isinstance(memory.budget, dict)
+        and all(
+            isinstance(kind, str) and isinstance(n, int) and not isinstance(n, bool) and n > 0
+            for kind, n in memory.budget.items()
+        )
     )

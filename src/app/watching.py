@@ -17,6 +17,7 @@ import signal
 import sqlite3
 import sys
 import threading
+from collections.abc import Mapping
 from contextlib import closing
 from pathlib import Path
 from types import FrameType
@@ -30,13 +31,19 @@ from app.entrypoints.web.broker_state import (
     places_of,
     watcher_spool,
 )
+from app.kernel.errors import SettingsError
+from app.kernel.paths import AppPaths
 from app.platform import multiwriter, watched
+from app.platform.capacity import MIN_WORKERS, ceiling
 from app.platform.database import reading
 from app.platform.serve_state import state_path
+from app.platform.settings_definition import load_definition
 from app.platform.watcher_state import state_file
 
 # The folder of the watcher belongs to the program alone, as the other run folders.
 FOLDER_MODE = 0o770
+# The setting of the cap on the web workers (`WEB_WORKERS_MAX`).
+WORKERS_MAX = "web.workers_max"
 # How long the probe waits for a lock of SQLite: a database that is busy answers with an error,
 # never with a freeze.
 PROBE_BUSY_SECONDS = 0.2
@@ -69,9 +76,24 @@ def watch() -> int:
         maintenance=paths.locks / "maintenance",
         complaints=tuple(place.complaint for place in every_place(paths)),
         counts=places_of(paths, WEB).counts,
+        shared_cache=paths.shared_cache,
     )
-    Watcher(places, probe).run(stop)
+    Watcher(places, probe, workers_max=workers_max(paths, os.environ)).run(stop)
     return 0
+
+
+def workers_max(paths: AppPaths, environ: Mapping[str, str]) -> int | None:
+    """The cap of `WEB_WORKERS_MAX` on the web workers, as settings.xml defines it (UI-02).
+
+    The watcher has no database and reads the variable itself; `serve` refused an invalid value
+    at its start already, so one here is no cap. At least `MIN_WORKERS`, without a word.
+    """
+    setting = load_definition(paths.settings_definition).settings[WORKERS_MAX]
+    try:
+        value = setting.parse(environ.get(setting.environment or "", ""))
+    except SettingsError:
+        return None
+    return ceiling(str(value), least=MIN_WORKERS, most=sys.maxsize)
 
 
 def probe() -> int:

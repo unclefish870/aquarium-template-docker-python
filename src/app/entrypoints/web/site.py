@@ -30,7 +30,7 @@ from app.modules.accounts.accesses import AccessStore, ClientConsent
 
 # aquarium:end block external-access
 from app.modules.jobs import CONTINUING, QueueFigures
-from app.modules.system import ActivityList, ConnectionStatus
+from app.modules.system import ActivityList, ConnectionStatus, ServerStatus
 from app.modules.transfer import (
     AppendToUpload,
     CancelUpload,
@@ -133,6 +133,8 @@ class WebParts:
         own_roles: The names of the own roles, for the values of scope `role` (FMT-07).
         store_events: Stores entries in the event table; `serve` stores those the broker spooled
             (LOG-09, entrypoints/web/broker.py).
+        server: The status of the web server and the container, as `status` shows it, for
+            `/metrics`; `None` in tests that need none.
     """
 
     registry: SecretRegistry
@@ -157,6 +159,7 @@ class WebParts:
     role: Callable[[str], tuple[str, tuple[str, ...]] | None] = lambda _name: None
     own_roles: Callable[[], tuple[str, ...]] = lambda: ()
     store_events: Callable[[Sequence[StoredEvent]], None] = lambda _entries: None
+    server: Callable[[], ServerStatus] | None = None
     # aquarium:begin block external-access
     # The accesses from outside (UI-18); `None` in tests.
     accesses: AccessStore | None = None

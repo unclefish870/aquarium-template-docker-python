@@ -313,7 +313,7 @@ List the counted metrics.
 Lists the series that /metrics counts, summed over every process: requests by URL pattern, method and status, SQLite's write transactions and their lost tries, and the Core Web Vitals the browsers measured of the interface. Each with how often, the average and the largest value. Administrators only.
 
 ```text
-aquarium dir metric [--name request|sqlite_commit|sqlite_retry|cache_wait|web_vital] [--limit <integer>] [--after <text>]
+aquarium dir metric [--name request|sqlite_commit|sqlite_retry|cache_wait|cache_refused|web_vital] [--limit <integer>] [--after <text>]
 ```
 
 | Argument | Meaning |
@@ -341,7 +341,7 @@ Export the counted series of /metrics as CSV.
 Writes every row of dir metric, with the same filters, as a CSV file: in English with commas, in German with semicolons, always UTF-8 with a byte order mark. It runs as a job; the web interface then downloads the file, and the CLI writes it to standard output, for example into a file with \> jobs.csv. The file waits only for the user who exported it and is removed once it was downloaded whole, or five minutes after it was written or a download last began.
 
 ```text
-aquarium export metric [--name request|sqlite_commit|sqlite_retry|cache_wait|web_vital]
+aquarium export metric [--name request|sqlite_commit|sqlite_retry|cache_wait|cache_refused|web_vital]
 ```
 
 | Argument | Meaning |

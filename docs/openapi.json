@@ -4118,6 +4118,7 @@
                 "sqlite_commit",
                 "sqlite_retry",
                 "cache_wait",
+                "cache_refused",
                 "web_vital"
               ]
             }
@@ -4278,6 +4279,7 @@
                 "sqlite_commit",
                 "sqlite_retry",
                 "cache_wait",
+                "cache_refused",
                 "web_vital"
               ]
             },
@@ -8864,6 +8866,7 @@
                       "sqlite_commit",
                       "sqlite_retry",
                       "cache_wait",
+                      "cache_refused",
                       "web_vital"
                     ],
                     "description": "only the series of this name"
@@ -9039,6 +9042,7 @@
                 "sqlite_commit",
                 "sqlite_retry",
                 "cache_wait",
+                "cache_refused",
                 "web_vital"
               ]
             }
@@ -22225,6 +22229,7 @@
                     "sqlite_commit",
                     "sqlite_retry",
                     "cache_wait",
+                    "cache_refused",
                     "web_vital"
                   ]
                 },
@@ -24111,6 +24116,199 @@
                     "type": "null"
                   }
                 ]
+              },
+              "caches_used": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "caches_budget": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shared_most": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cache_tmpfs": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "workers_most": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "workers_ceiling": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "draining": {
+                "type": "integer"
+              },
+              "jobs_most": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "jobs_ceiling": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "broker_requests": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mcp_broker_requests": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shm_size": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shm_used": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cache_shared": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cache_entries": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "planner_queue": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "planner_failed": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "watched": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "crashes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "freezes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -24126,7 +24324,27 @@
               "memory_used",
               "memory_limit",
               "memory_pressure",
-              "regulator"
+              "regulator",
+              "caches_used",
+              "caches_budget",
+              "shared_most",
+              "cache_tmpfs",
+              "workers_most",
+              "workers_ceiling",
+              "draining",
+              "jobs_most",
+              "jobs_ceiling",
+              "broker_requests",
+              "mcp_broker_requests",
+              "shm_size",
+              "shm_used",
+              "cache_shared",
+              "cache_entries",
+              "planner_queue",
+              "planner_failed",
+              "watched",
+              "crashes",
+              "freezes"
             ],
             "additionalProperties": false
           },

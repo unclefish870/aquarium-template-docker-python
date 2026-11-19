@@ -28,13 +28,15 @@ OTHER_WAYS = (
 )
 # The other ways the program has, each to a place an administrator set: the probe of `health` asks
 # the program's own web server on the loopback; the command line speaks to its own broker over a
-# Unix socket, the watcher to each Granian of its own program over its socket; the one way resolves
+# Unix socket, the watcher to each Granian of its own program over its socket, every process to the
+# planner of its documents over its Unix socket, where the planner listens; the one way resolves
 # names itself; notifications go through Apprise to the services
 # of `notifications` (docs/security.md names each way).
 OWN_SERVER = {
     "src/app/modules/system/adapters/machine.py": {"http.client"},
     "src/app/entrypoints/cli/calls.py": {"http.client", "socket"},
     "src/app/entrypoints/watcher.py": {"http.client", "socket"},
+    "src/app/platform/planner.py": {"socket"},
     ONE_WAY: {"socket"},
     "src/app/platform/notify.py": {"apprise"},
 }

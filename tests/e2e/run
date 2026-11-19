@@ -21,7 +21,7 @@ app() {  # [docker run options --] command…
     while [[ $1 != -- ]]; do options+=("$1"); shift; done
     shift
   fi
-  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$config:/config" -v "$data:/data" "${options[@]}" "$image" "$@"
 }
 
@@ -166,7 +166,7 @@ as_nobody_on_bind_mounts() {  # Unraid's shares belong to nobody:users (99:100);
   docker run --rm --network none --user 0:0 -v "$base:/b" --entrypoint sh "$image" -c \
     'mkdir /b/config /b/data && chown 99:100 /b/config /b/data && chmod 770 /b/config /b/data'
   bound() {
-    docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL \
+    docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL \
       --security-opt no-new-privileges:true --user 99:100 -v "$base/config:/config" -v "$base/data:/data" "$image" "$@"
   }
   { bound set ui.language de >/dev/null && bound backup >/dev/null && bound dir backup --lang en; } || code=$?
@@ -227,12 +227,12 @@ restored_into_a_new_installation() {  # BAK-04: a fresh /config on the same /dat
 }
 
 fresh_app() {  # command…: the program on a new, empty config volume with the same data volume
-  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$fresh:/config" -v "$data:/data" "$image" "$@"
 }
 
 without_data_volume() {  # CTR-13: without /data the program would write its backups into the container
-  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL --security-opt no-new-privileges:true \
     -v "$config:/config" "$image" status --lang en
 }
 
@@ -246,7 +246,7 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   local container=$run_id-job code job
   docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
-  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network none --cap-drop ALL \
+  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network none --cap-drop ALL \
     --cpus 1 -v "$config:/config" -v "$data:/data" "$image" \
     run checksum /data/many --yes >/dev/null
   # Until the job runs, at most 10 seconds: its process marks its call (`<pid>-0-<request ID>`, kind `job`). Looked at
@@ -275,7 +275,7 @@ restarted_after_kill() {  # DAT-11: without serve, a command whose process is ki
   before=$(app dir job --json | grep -c '"command": "run_checksum"' || true)
   docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/again && cd /data/again && for i in $(seq 3000); do echo "$i" > "f$i"; done'
-  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 \
+  docker run -d --name "$container" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
     --network none --cap-drop ALL --cpus 1 -v "$config:/config" -v "$data:/data" "$image" \
     run checksum /data/again --yes --lang en >/dev/null
   # The command's mark `<pid>-0-<request ID>` holds its kind and, once it waits for its job, since when; the shell's own

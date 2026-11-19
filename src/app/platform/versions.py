@@ -1,11 +1,12 @@
 """What a process keeps in its memory, and the versions that keep every process current (DAT-18).
 
 Every request needs the stored settings, its session and the signed-in account. A process keeps
-the settings and the accounts in its own cache (Django's cache `local`, a LocMemCache), the
-sessions in the cache of the container (platform/cache_backend.py), each under the version that was
-current when it was read. The table `version` holds one counter per kind; every change raises
-the counter of its kind in the same transaction, so that the next look in any process misses the
-cache and reads anew.
+the settings and the accounts in its own cache (Django's cache `local`, platform/cache_local.py),
+the sessions in the cache of the container (platform/cache_backend.py), each under the version that
+was current when it was read. The process's cache keeps JSON, never objects: each caller turns its
+value into JSON and back (`cached`). The table `version` holds one counter per kind; every change
+raises the counter of its kind in the same transaction, so that the next look in any process
+misses the cache and reads anew.
 Nothing has to tell the other processes, and nothing in the cache is ever the only copy.
 
 Within one web request the counters are read once, in one query; outside a request at every
@@ -22,7 +23,10 @@ import hashlib
 import secrets
 import threading
 from collections.abc import Callable
-from typing import cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from app.platform.cache_local import LocalCache
 
 KINDS = ("settings", "accounts", "sessions")
 """What the counters stand for: the stored settings (FMT-07), the accounts and their sessions
@@ -32,7 +36,6 @@ SETTINGS, ACCOUNTS, SESSIONS = KINDS
 LOCAL = "local"
 # The least and the most a restore adds to a counter.
 _JUMP = (2**32, 2**40)
-_MISSING = object()
 
 
 class _Request(threading.local):
@@ -101,30 +104,38 @@ def latest(kind: str) -> int:
     return _read()[kind]
 
 
-def cached[T](kind: str, key: str, build: Callable[[], T]) -> T:
+def cached[T](kind: str, key: str, build: Callable[[], object], restore: Callable[[Any], T]) -> T:
     """The value under `key` as of the current version of its kind; built once per version.
+
+    The process's cache keeps JSON (platform/cache_local.py): `build` returns what JSON holds,
+    `restore` turns it back, such as a list into a tuple. Inside a transaction the value goes the
+    same way, without the cache, so that a caller always gets the same form.
 
     Args:
         kind: The kind whose changes make the value old, one of `KINDS`.
         key: Names the value within its kind.
-        build: Reads the value from the database.
+        build: Reads the value from the database, in a form JSON holds.
+        restore: Makes the caller's value of the JSON (Any, QUA-02: whatever JSON holds).
 
     Returns:
-        The value, a copy each time (the cache keeps it pickled).
+        The value, made anew from JSON each time.
     """
-    from django.core.cache import caches  # noqa: PLC0415 - Django is set up
-    from django.db import connection  # noqa: PLC0415
+    from django.db import connection  # noqa: PLC0415 - Django is set up
+
+    from app.platform.cache_local import copy  # noqa: PLC0415
 
     if connection.in_atomic_block:
-        return build()
+        return restore(copy(build()))
     # The key holds names users chose (a role's); its digest keeps the cache's key short and plain.
     name = f"{kind}:{current(kind)}:{hashlib.sha256(key.encode()).hexdigest()}"
-    cache = caches[LOCAL]
-    value = cache.get(name, _MISSING)
-    if value is _MISSING:
-        value = build()
-        cache.set(name, value, None)
-    return cast("T", value)
+    return restore(local().get_or_compute(name, build, None))
+
+
+def local() -> LocalCache:
+    """The process's own cache (platform/cache_local.py), Django's cache `LOCAL`."""
+    from django.core.cache import caches  # noqa: PLC0415 - Django is set up
+
+    return cast("LocalCache", caches[LOCAL])
 
 
 def raise_version(kind: str) -> int:

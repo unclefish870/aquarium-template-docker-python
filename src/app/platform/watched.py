@@ -13,7 +13,8 @@ reaches; the watcher ends such an orphan.
 
 It also has `faulthandler` write the stacks of all its threads into `<pid>.stacks`: by itself when
 it crashes, and on `STACKS_SIGNAL`, which the watcher sends to a process whose request hangs, just
-before it ends that process. Without the variable, as in the tests and in `serve` itself (PID 1,
+before it ends that process. Beside it, the process reports what its caches hold in `<pid>.memory`
+(platform/memory_share.py). Without the variable, as in the tests and in `serve` itself (PID 1,
 which opens no database once it started), nothing is registered.
 """
 
@@ -87,6 +88,11 @@ def registration_path(folder: Path, pid: int) -> Path:
 def stacks_path(folder: Path, pid: int) -> Path:
     """Where a registered process writes the stacks of its threads."""
     return folder / f"{pid}.stacks"
+
+
+def memory_path(folder: Path, pid: int) -> Path:
+    """Where a registered process reports what its caches hold (platform/memory_share.py)."""
+    return folder / f"{pid}.memory"
 
 
 def register(folder: Path, environ: Mapping[str, str] = os.environ) -> Path | None:
@@ -171,6 +177,7 @@ def unregister() -> None:
                 faulthandler.unregister(STACKS_SIGNAL)
             stacks.close()
             stacks_path(mine.parent, int(mine.stem)).unlink(missing_ok=True)
+        memory_path(mine.parent, int(mine.stem)).unlink(missing_ok=True)
         mine.unlink(missing_ok=True)
 
 

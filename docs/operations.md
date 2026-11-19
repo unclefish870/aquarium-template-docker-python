@@ -103,6 +103,7 @@ message explains what to change, without an ID.
 | `metrics_failed` | warning | a process could not write its counters for `/metrics`; the counts of those seconds are lost: `detail` | |
 | `call_counts_failed` | warning | a process could not write the counts of the API calls into the core database; it tries again in five seconds, and the counts stay in the shared cache meanwhile: `detail` | |
 | `cache_failed` | error | the cache the processes share (`/run/aquarium/cache`) could not be read or written; the request or command fails, the program never works without it: `file`, `detail` | |
+| `cache_nearly_full` | warning | the shared cache holds `used` bytes, at least 80 % of the `most` it may hold (half its tmpfs `tmpfs`); once full, it drops the entries used least long ago. Logged once, again after it fell below 70 %. Give `/run/aquarium` more room if it stays there (`size=33%` is a third of the host's memory) | |
 | `cache_entry_refused` | warning | the shared cache held an entry the program never writes, such as a pickled one; it was removed without being read, and the value is built anew from the database. Someone with write access to the cache folder put it there: `file`, `detail` | |
 | `reference_built` | info | the reference database was built from its seeds: `rows` | |
 | `reference_kept` | warning | the dev container kept a reference database changed since its last build, although a seed is newer; `scripts/reference.py dump` saves the changes | |
@@ -128,7 +129,9 @@ message explains what to change, without an ID.
 | `tool_failed` | warning | an external program failed: `tool`, `returncode`, shortened `stderr`, `item` | |
 | `tools_recorded` | info | the start found other tools or another system than the last one and replaced the tool directory: `tools` (how many) | |
 | `tool_unusable` | warning | the start that replaced the tool directory found an external program it cannot use; jobs that need it do not start: `tool`, `path`, `state` (`missing`, `failed`: it did not answer as expected, `unfit`: its version does not fit) | |
-| `tools_not_recorded` | warning | the tool directory could not be written, for example because `/config/program.tinydb` is damaged; `status` shows the last record: `error` | |
+| `tools_not_recorded` | warning | the tool directory could not be written, for example because `/config/documents/system.tinydb` is damaged; `status` shows the last record: `error` | |
+| `documents_not_written` | warning | the planner could not write a file of documents, for example because it is damaged or `/config` is full; the processes whose changes it held get the error; an error of the planner itself is logged as error with its stack: `group`, `error`, `changes` | |
+| `planner_started` | info | the planner, the one writer of the program's documents, takes changes on its socket: `socket` | |
 | `backup_created` | info | a backup was created: `backup`, `reason`, `files`, `size`, `removed`, `waiting` (it waits on `/config` for `/data`) | |
 | `backup_failed` | error | a backup failed: `backup`, `reason`, `error` | |
 | `backup_dropped` | warning | a backup that waited on `/config` for `/data` was removed, because more than `backup.keep` waited and it was the oldest: `backup`, `keep` | |
@@ -144,7 +147,7 @@ message explains what to change, without an ID.
 | `list_exported` | info | `export <object>` wrote a list as a CSV file to download: `list`, `rows`, `file`, `user` (empty in the terminal) | |
 | `notification_failed` | warning | a notification could not be sent: `title` | |
 | `password_changed` | info | the password of the user `user` was set, wherever it was set; `signed_out` other sessions of the user ended | |
-| `web_started` | info | `serve` answers on `port` (and with access from outside MCP on `mcp_port`); `cores` and `quota` as measured, `workers` started (2), `most_workers` the cores allow (one per core), `threads` per worker at most, `tcp_migrate_req` `on` or `off` (Web interface) | |
+| `web_started` | info | `serve` answers on `port` (and with access from outside MCP on `mcp_port`); `cores` and `quota` as measured, `workers` started (2), `most_workers` the cores allow (one per core), `threads` per worker at most, `broker_requests` the web's broker holds at once by the memory (a tenth of it, 8 MiB each, 32 to 256; with access from outside `mcp_broker_requests` for MCP's, a fortieth, 8 to 64; the memory regulator keeps what they may hold free), `cache_tmpfs` the size of the shared cache's tmpfs and `shared_cache_most` what the cache may hold of it (half), `tcp_migrate_req` `on` or `off` (Web interface) | |
 | `web_stopped` | info | `serve` ended after `docker stop` or Ctrl+C | |
 | `process_restarted` | warning | a child of `serve` (`child`: `web-<n>`, `worker`, `mcp`, `broker`, `broker-mcp` or `broker-cli`) ended with `exit_code` and starts again after `pause` seconds | |
 | `broker_gave_up` | error | a broker found no worker that answered a request within a minute and answered it 503 with `Retry-After`; the app says the program is recovering: `request_id`, `method`, `path`, `tries` | |
@@ -158,6 +161,7 @@ message explains what to change, without an ID.
 | `broker_call_lost` | warning | the process of a call ended without reporting it, for example killed together with the command line that started it; the broker gives it up: `request_id`, `call`, `kind` | |
 | `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
 | `memory_stage` | warning | the memory emergency mode changed to `stage` with `workers` web workers (`reason`, `used`, `limit`, `pressure`) | |
+| `memory_budget` | info | the memory regulator shrank the caches: `freed` bytes, the `need` (`anon` and `shmem`), the `aim`, the `limit`, the `pressure`, whether every cache holds its least (`exhausted`) and the `budget` per unit of each kind | |
 | `capacity_step` | info | the capacity regulator changed the web workers: `change` `up`, `down` or `renew`, `reason` (`queue`, `threads`, `low_load`, `lifetime`, `memory`, `emergency`), the `worker` drained or renewed, `workers` wanted now, and what it measured: `busy`, `queue_seconds`, `cpu_pressure`, `web_cores` | |
 | `capacity_limited` | info | the load wants more web workers, but the regulator holds back: `status` `most` (one per core, or the emergency mode's cap), `cpu_full` or `memory_short`, with `workers`, `most`, `cap`, `cpu_pressure`, `throttled`, `memory_used`, `memory_limit`; once each time it begins | |
 | `worker_drained` | info | `serve` drains a web worker the regulator named: `step` `begun` (the broker sends it nothing new) or `ended` (SIGTERM once nothing but answers that flow was open, or after 15 seconds; those answers continue on another worker): `child`, `seconds`, `open`, `streams` | |
@@ -401,7 +405,8 @@ fields:
 | `TZ` | your time zone, for example `Europe/Berlin` |
 | Secrets | each one as a read-only file at `/run/secrets/<name>` (docs/configuration.md, Secrets) |
 | Stop timeout | 60 seconds, so that a running job may end and save its state |
-| tmpfs `/run/aquarium` | 64 MiB with the mode 1777, as `compose.yaml` mounts it: the cache every process shares; the program does not start without it (`cache_not_tmpfs`) |
+| tmpfs `/run/aquarium` | `size=33%` with the mode 1777, as `compose.yaml` mounts it: the cache every process shares; the size is only a ceiling, a third of the host's memory, which the kernel measures at each start and which reserves nothing (the memory regulator gives the cache at most half of it), at least 64 MiB; the program does not start without it (`cache_not_tmpfs`) |
+| Shared memory (`shm_size`) | `1g`, as `compose.yaml` sets it: the database engine maps the files its processes share into `/dev/shm`; a ceiling that reserves nothing. Docker's own 64 MiB are too little: the program does not start below the files of three databases whole (`shm_too_small`) |
 | Health check | keep the one of the image; the system then shows whether the program is healthy |
 
 **Memory limit.** A container may get a limit for its memory (`mem_limit` in Compose, `--memory` on Unraid under
@@ -423,7 +428,7 @@ The program runs as one container from the Docker tab ("Add Container"):
 | Port | container port `8080` to a free port of the server |
 | Path `/config` | a folder on the pool by its own path, `/mnt/cache/appdata/<program>`; never `/mnt/user/…`, whose FUSE file system the program refuses for `/config` (`config_volume_fuse`), and never a share of another server |
 | Path `/data` | a share, for example `/mnt/user/<program>`, on another disk than `/config`, so that the backups survive that disk |
-| Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--tmpfs /run/aquarium:size=64m,mode=1777`, the cache every process shares, without which the program does not start; `--sysctl net.ipv4.tcp_migrate_req=1` (Web interface); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
+| Extra Parameters | `--user 99:100`, so that files on the shares belong to `nobody:users`; `--tmpfs /run/aquarium:size=33%,mode=1777`, the cache every process shares, without which the program does not start (the size is a ceiling, a third of the host's memory, at least 64 MiB); `--shm-size 1g`, the shared memory of the database engine (a ceiling as well); `--sysctl net.ipv4.tcp_migrate_req=1` (Web interface); `--stop-timeout 60`, so that a running job may end and save its state before the container stops (Docker waits only 10 seconds otherwise) |
 | Variable `TZ` | your time zone, for example `Europe/Berlin` |
 | Variable `WEB_ALLOWED_HOSTS` | the server's name, for example `tower.local`, if you open the program by name |
 
@@ -559,7 +564,8 @@ user changed the setting first), on a job that ran twice or failed, on a lost ev
 every request, and when the 95th percentile of a kind of request is above the limit of the architecture, or twice
 that limit for the setting change and the backup: each request that changes data runs as one transaction with its
 answer (exactly once), and changes of the core database at the same time run one after the other, here all of the
-same setting. Measured with two web workers (`--cpus 2`):
+same setting. A kind needs at least 50 requests for a 95th percentile of its own; the backup, started only now and
+then (about 15 times a run), counts with the setting changes in one percentile of all changes. Measured with two web workers (`--cpus 2`):
 
 | Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
 | --- | --- | --- | --- |
@@ -573,7 +579,10 @@ Every refusal names what is wrong and what to do; the key in the first column is
 | What you see | Why | What to do |
 | --- | --- | --- |
 | the container stops at once: `config_volume_network`, `config_volume_fuse`, `config_volume_unsafe` | `/config` is on a network share, a FUSE file system or one whose file locks fail; the databases would get damaged | put `/config` on a local disk or a named volume (Unraid: `/mnt/cache/appdata/…`) |
-| the container or a command stops at once: `cache_not_tmpfs`, `cache_tmpfs_too_small` | `/run/aquarium` is not a tmpfs of at least 64 MiB, for example its line is missing from the container's settings | mount it as `compose.yaml` does: `tmpfs` `/run/aquarium:size=64m,mode=1777` |
+| the container or a command stops at once: `shm_too_small`, `shm_unusable` | `/dev/shm` is smaller than the database engine's shared files need, Docker's own 64 MiB for example, or it cannot be measured | give the container `shm_size: 1g` as `compose.yaml` does (`docker run --shm-size 1g`) |
+| the container or a command stops at once: `kernel_too_old` | the host's kernel is older than 5.3, which the watcher needs (pidfd) | update the host's operating system |
+| a command stops at once: `database_other_container` | processes of another container work with the same `/config`; each container keeps its own shared files of the databases, so two would spoil them | run the command in the container that runs: `docker exec <container> python -m app …`; never start a second container on the same volumes |
+| the container or a command stops at once: `cache_not_tmpfs`, `cache_tmpfs_too_small` | `/run/aquarium` is not a tmpfs of at least 64 MiB, for example its line is missing from the container's settings | mount it as `compose.yaml` does: `tmpfs` `/run/aquarium:size=33%,mode=1777` |
 | `cache_folder_foreign` | a command runs as a user ID that is neither the owner of the shared cache nor in its group, for example `docker exec --user` with another ID; the program works with the cache or not at all | run it as the container's user: `docker exec <container> …` without `--user`, or with the user and group the message names |
 | `multiwriter_folder_foreign`, `multiwriter_folder_unsafe`, `multiwriter_folder_unusable` | `/dev/shm/aquarium`, where the processes share the files of the databases, belongs to another user and group, has other rights, or cannot be made | as for the shared cache: run commands as the container's user; restart the container, `/dev/shm` starts empty |
 | `cache_folder_unsafe`, `cache_unusable` | the shared cache's folder is no plain folder with the rights 0770, or a probe on it failed | restart the container: the tmpfs starts empty; the message names the cause |

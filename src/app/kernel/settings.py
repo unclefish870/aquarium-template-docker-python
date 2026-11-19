@@ -136,12 +136,15 @@ class JobSettings:
 
     How many jobs run at a time, how many items of a job and how many per transaction is not
     set here: the slots and the workers decide it from what the container offers.
+    `max_parallel` only caps the jobs at a time below that (`JOBS_MAX_PARALLEL`): empty for no
+    cap, a number from 1 to 8 (`capacity.ceiling`).
     """
 
     shutdown_grace: Positive
     keep_days: Positive
     output_keep_days: Positive
     executor: Literal["thread", "process"]
+    max_parallel: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,6 +263,8 @@ class WebSettings:
             the broker takes.
         backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
             PLN-05); whoever can read such a backup could forge a login.
+        workers_max: Caps the web workers the regulator starts (`WEB_WORKERS_MAX`, UI-02): empty
+            for no cap, otherwise at least 2 and at most one per core (`capacity.ceiling`).
     """
 
     password_setup: Literal["code", "terminal", "first_visit"]
@@ -268,6 +273,7 @@ class WebSettings:
     base_path: str
     max_request_bytes: Annotated[int, AtLeast(1), AtMost(BROKER_BODY_MB * 1024 * 1024)]
     backup_key: bool
+    workers_max: str
     two_factor_admins: bool  # aquarium:block two-factor
 
 

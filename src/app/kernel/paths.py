@@ -163,9 +163,9 @@ class AppPaths:
         return self.program / "reference" / "seed"
 
     @property
-    def program_documents(self) -> Path:
-        """The program's document-like information (DAT-07)."""
-        return self.config / "program.tinydb"
+    def documents(self) -> Path:
+        """The program's document-like information, one TinyDB file per group (DAT-07)."""
+        return self.config / "documents"
 
     @property
     def reference_documents(self) -> Path:

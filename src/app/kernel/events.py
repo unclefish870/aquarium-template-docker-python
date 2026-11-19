@@ -47,6 +47,7 @@ class Event(StrEnum):
     METRICS_FAILED = "metrics_failed"
     CACHE_FAILED = "cache_failed"
     CACHE_ENTRY_REFUSED = "cache_entry_refused"
+    CACHE_NEARLY_FULL = "cache_nearly_full"  # the shared cache reached 80 % of its ceiling
     CALL_COUNTS_FAILED = "call_counts_failed"
     REFERENCE_BUILT = "reference_built"
     REFERENCE_KEPT = "reference_kept"
@@ -73,6 +74,8 @@ class Event(StrEnum):
     TOOL_UNUSABLE = "tool_unusable"  # the start found a tool missing, failing or not fitting
     TOOLS_RECORDED = "tools_recorded"  # the start replaced the tool directory (DAT-07)
     TOOLS_NOT_RECORDED = "tools_not_recorded"
+    DOCUMENTS_NOT_WRITTEN = "documents_not_written"  # the planner could not write a file (DAT-07)
+    PLANNER_STARTED = "planner_started"
     BACKUP_CREATED = "backup_created"
     BACKUP_FAILED = "backup_failed"
     BACKUP_DROPPED = "backup_dropped"  # a waiting backup beyond `backup.keep` was removed
@@ -102,6 +105,7 @@ class Event(StrEnum):
     BROKER_CALL_LOST = "broker_call_lost"
     PROCESS_FAILED = "process_failed"
     MEMORY_STAGE = "memory_stage"
+    MEMORY_BUDGET = "memory_budget"
     CAPACITY_STEP = "capacity_step"
     CAPACITY_LIMITED = "capacity_limited"
     WORKER_DRAINED = "worker_drained"

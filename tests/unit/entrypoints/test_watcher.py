@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -29,6 +29,7 @@ from app.entrypoints.web.broker_state import Counts
 from app.kernel.events import Event
 from app.platform import watched
 from app.platform.capacity import Cpu, Memory, Usage
+from app.platform.memory_regulator import KINDS, LOCAL, SHARED
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import (
     FROZEN,
@@ -109,6 +110,14 @@ class Meter(Gauges):
     def usage(self, pids: Sequence[int]) -> Usage:
         found = [self.used[pid] for pid in pids if pid in self.used]
         return Usage(sum(u.rss for u in found), sum(u.cpu_seconds for u in found))
+
+    def folder_bytes(self, folder: Path) -> int:  # noqa: ARG002 - the test sets it
+        return self.shared
+
+    def file_system_bytes(self, folder: Path) -> int | None:  # noqa: ARG002
+        return 1 << 30
+
+    shared = 0
 
 
 class Clock:
@@ -636,6 +645,39 @@ def test_a_queue_with_room_in_the_cpu_and_the_memory_asks_serve_for_one_more_wor
     assert (step["change"], step["reason"], step["workers"]) == ("up", "queue", 3)
 
 
+def test_web_workers_max_caps_the_most_workers_and_the_load_still_decides_below_it(
+    places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    capped = Watcher(
+        places, Probe(), system=kernel, clock=clock, wall=lambda: clock.now,
+        sleep=clock.advance, parent=PARENT, gauges=Meter(), workers_max=3,
+    )  # fmt: skip
+    try:
+        _serving(places, 1, 2)
+        _answered(capped, clock, 1, 2)
+        clock.advance(15.0)
+        _broker_counted(places, busy=64, queue_seconds=3.0)
+        capped.round(0)
+        decided = capped.state.capacity
+        assert (decided.target, decided.most, decided.ceiling) == (3, 3, 3)
+        _serving(places, 1, 2, 3)
+        _answered(capped, clock, 1, 2, 3)
+        clock.advance(15.0)
+        _broker_counted(places, busy=96, queue_seconds=3.0)
+        capped.round(0)
+        assert (capped.state.capacity.target, capped.state.capacity.status) == (3, "most")
+    finally:
+        capped._probe.close()
+
+
+def test_without_web_workers_max_the_cores_alone_decide(
+    watcher: Watcher, places: WatchPlaces, clock: Clock
+) -> None:
+    _serving(places, 1, 2)
+    _answered(watcher, clock, 1, 2)
+    assert (watcher.state.capacity.most, watcher.state.capacity.ceiling) == (4, 0)
+
+
 def test_a_full_cpu_gets_no_further_worker_and_holds_the_jobs_back(
     watcher: Watcher, places: WatchPlaces, clock: Clock, events: pytest.LogCaptureFixture
 ) -> None:
@@ -707,6 +749,105 @@ def test_a_long_low_load_drains_a_worker_and_awaits_serve_s_drain(
     watcher.round(0)
     assert watcher.state.capacity.drain == []
     assert watcher.state.capacity.steps == {"down": 1}
+
+
+def _reported(places: WatchPlaces, pid: int, used: int, hits: int) -> None:
+    values = {"used": used, "hits": hits, "misses": 1, "units": 1}
+    content = {"pid": pid, "applied": [0, 0], "caches": {LOCAL: values}}
+    watched.memory_path(places.registered, pid).write_text(json.dumps(content))
+
+
+def test_the_memory_regulator_reads_the_reports_and_writes_the_budget(
+    places: WatchPlaces,
+    kernel: Kernel,
+    clock: Clock,
+    tmp_path: Path,
+    events: pytest.LogCaptureFixture,
+) -> None:
+    """CTR-16: what every process's caches hold, and the shared cache on its tmpfs."""
+    events.set_level("INFO")
+    meter = Meter()
+    meter.shared = 30 << 20
+    watcher = Watcher(
+        replace(places, shared_cache=tmp_path / "cache"),
+        Probe(),
+        system=kernel,
+        clock=clock,
+        wall=lambda: clock.now,
+        sleep=clock.advance,
+        parent=PARENT,
+        gauges=meter,
+    )
+    for pid in (601, 602):
+        _register(places, kernel, pid)
+        _reported(places, pid, 16 << 20, 10)
+    _serving(places, 1, 2)
+    meter.reading = Memory(int(0.9 * (8 << 30)), 8 << 30)  # above 80 %: the caches give
+    watcher.round(0)
+    state = read_watcher_state(places.state)
+    assert state is not None
+    memory = state.memory
+    assert memory.generation == 1
+    assert memory.budget[LOCAL] == KINDS[LOCAL].least
+    assert memory.caches[LOCAL] == {
+        "used": 32 << 20,
+        "budget": 2 * KINDS[LOCAL].least,
+        "units": 2,
+        "hits": 20,
+        "misses": 2,
+    }
+    assert memory.caches[SHARED]["used"] == 30 << 20
+    assert memory.exhausted  # far more than the caches hold
+    assert memory.need == int(0.9 * (8 << 30))
+    assert memory.other == memory.need - (62 << 20)
+    assert memory.steps == {"shrink": 1}
+    assert (memory.tmpfs, memory.shared_most) == (1 << 30, 512 << 20)  # half the ceiling
+    budget = logged(events, Event.MEMORY_BUDGET)
+    assert (budget["change"], budget["exhausted"]) == ("shrink", True)
+    assert state.capacity.caches_reclaimable == 0
+    # A process that ended takes its report with it; the hits counted stay.
+    _reported(places, 601, 2 << 20, 15)
+    kernel.started.pop(602)
+    clock.advance(1.0)
+    watcher.round(0)
+    assert not watched.memory_path(places.registered, 602).exists()
+    assert watcher.state.memory.caches[LOCAL]["hits"] == 25
+    assert watcher.state.memory.caches[LOCAL]["units"] == 1
+
+
+def test_a_shared_cache_near_its_ceiling_is_reported_once_until_it_fell_again(
+    places: WatchPlaces,
+    kernel: Kernel,
+    clock: Clock,
+    tmp_path: Path,
+    events: pytest.LogCaptureFixture,
+) -> None:
+    """DAT-18: 80 % of half the tmpfs (1 GiB here, so 512 MiB), again only after 70 %."""
+    meter = Meter()
+    meter.reading = Memory(1 << 30, 8 << 30)  # plenty of memory: no step of the budget
+    watcher = Watcher(
+        replace(places, shared_cache=tmp_path / "cache"), Probe(), system=kernel, clock=clock,
+        wall=lambda: clock.now, sleep=clock.advance, parent=PARENT, gauges=meter,
+    )  # fmt: skip
+    _serving(places, 1, 2)
+
+    def warned_after(shared: int) -> int:
+        meter.shared = shared
+        clock.advance(1.0)
+        watcher.round(0)
+        return len([r for r in events.records if r.msg is Event.CACHE_NEARLY_FULL])
+
+    assert warned_after(400 << 20) == 0  # below 409.6 MiB
+    assert warned_after(420 << 20) == 1
+    assert logged(events, Event.CACHE_NEARLY_FULL) == {
+        "used": 420 << 20,
+        "most": 512 << 20,
+        "tmpfs": 1 << 30,
+    }
+    assert warned_after(500 << 20) == 1  # once while it lasts
+    assert warned_after(380 << 20) == 1  # above 70 %: still the same fill
+    assert warned_after(300 << 20) == 1  # below 70 %: the next fill is reported again
+    assert warned_after(450 << 20) == 2
 
 
 def test_the_regulator_rests_while_serve_stops_or_the_database_recovers(

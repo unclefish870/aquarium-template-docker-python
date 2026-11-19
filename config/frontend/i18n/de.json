@@ -666,10 +666,12 @@
         "trusted_proxies": "Vertrauenswürdige Reverse-Proxys",
         "base_path": "Pfad hinter dem Reverse-Proxy",
         "backup_key": "Den Schlüssel der Anmeldungen mitsichern",
+        "workers_max": "Höchstens Web-Worker",
         "two_factor_admins": "Administratoren melden sich mit zweitem Faktor an"
       },
       "jobs": {
-        "executor": "Wie Jobs laufen"
+        "executor": "Wie Jobs laufen",
+        "max_parallel": "Höchstens gleichzeitige Jobs"
       },
       "transfer": {
         "max_upload_gb": "Größter Upload in Gigabyte"
@@ -710,10 +712,12 @@
         "trusted_proxies": "IP-Adressen und Netze der Reverse-Proxys vor dem Programm, durch Kommas getrennt, zum Beispiel 172.18.0.0/16 für einen Proxy-Container im selben Docker-Netz. Nur eine Anfrage von dort darf die Adresse des Clients und HTTPS nennen (X-Forwarded-For, X-Forwarded-Proto). Nie das ganze Heimnetz: Jedes Gerät darin könnte sich dann eine andere Adresse geben.",
         "base_path": "Der Pfad, unter dem ein Reverse-Proxy das Programm auf einem Hostnamen anbietet, den es mit anderen teilt, zum Beispiel /aquarium für https://nas.example.org/aquarium/. Der Proxy gibt den Pfad unverändert weiter, ohne ihn abzuschneiden. Leer: Das Programm hat den Hostnamen für sich. Direkt am Container antwortet das Programm auch ohne den Pfad.",
         "backup_key": "Sicherungen enthalten /config/web/secret_key, der die Anmeldungen signiert: Wer eine solche Sicherung lesen kann, könnte eine Anmeldung fälschen. Ohne ihn behält eine Wiederherstellung den aktuellen Schlüssel, und auf einem neuen Rechner melden sich alle neu an.",
+        "workers_max": "Leer: so viele, wie die Kerne erlauben. Eine Zahl begrenzt die Web-Worker, die das Programm nach Last startet: mindestens 2, höchstens einer je Kern; nur ihre Umgebungsvariable ändert sie.",
         "two_factor_admins": "Administratoren müssen sich mit einem zweiten Faktor anmelden; wer noch keinen hat, richtet ihn direkt nach der Anmeldung ein."
       },
       "jobs": {
-        "executor": "Threads für Dateien und externe Programme, Prozesse für rechenintensive Arbeit; nur die Umgebungsvariable ändert es."
+        "executor": "Threads für Dateien und externe Programme, Prozesse für rechenintensive Arbeit; nur die Umgebungsvariable ändert es.",
+        "max_parallel": "Leer: so viele, wie Kerne und Speicher erlauben, höchstens 8. Eine Zahl begrenzt sie: mindestens 1, höchstens 8; wartende Jobs bleiben in der Warteschlange. Nur ihre Umgebungsvariable ändert sie."
       },
       "transfer": {
         "max_upload_gb": "Die größte Datei, die der Browser hochladen darf, zum Beispiel eine Sicherung; ein Zweck des Programms kann weniger erlauben. Der Upload braucht auch so viel freien Platz auf /config."
@@ -767,6 +771,24 @@
     "stage_normal": "Notbetrieb bei Speicherknappheit: aus",
     "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}",
     "regulator": "Kapazitätsregler: {state}",
+    "caches": "Caches: {used} von {budget}, die der Speicherregler zulässt",
+    "cache_ceiling": "Cache-Decke: {tmpfs} (tmpfs), gemeinsamer Cache höchstens {most}",
+    "workers_most": "Web-Worker: höchstens {most} ({source})",
+    "workers_source": {
+      "cores": "einer je Kern",
+      "environment": "WEB_WORKERS_MAX"
+    },
+    "jobs_most": "Jobs: höchstens {most} gleichzeitig ({source})",
+    "jobs_source": {
+      "program": "Grenze des Programms",
+      "environment": "JOBS_MAX_PARALLEL"
+    },
+    "brokers": "Web-Vermittler: höchstens {web} Anfragen gleichzeitig, nach dem Speicher",
+    "mcp_broker": "MCP-Vermittler: höchstens {mcp} Anfragen gleichzeitig, nach dem Speicher",
+    "shm": "Gemeinsamer Speicher (/dev/shm): {used} von {size} belegt",
+    "shared_cache": "Gemeinsamer Cache: {used} belegt, {entries} Einträge",
+    "planner": "Planer: {queue} Änderungen warten, {failed} fehlgeschlagen",
+    "watcher": "Wächter: {watched} Prozesse überwacht, {crashes} ohne sauberes Ende beendet, die Datenbank fror {freezes}-mal ein",
     "regulator_state": {
       "steady": "ruhig",
       "starting": "wartet auf einen neuen Web-Worker",
@@ -1025,13 +1047,17 @@
     "config_volume_network": "Der Konfigurationsordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /config auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/data).",
     "config_volume_not_writable": "Das Programm kann im Konfigurationsordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
     "config_volume_unsafe": "Der Konfigurationsordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /config auf ein lokales Volume.",
-    "cache_not_tmpfs": "Der gemeinsame Cache braucht ein tmpfs unter {folder}, und dort ist keines. Hängen Sie eines ein wie in compose.yaml: tmpfs /run/aquarium:size=64m,mode=1777. Das Programm arbeitet mit diesem Cache oder gar nicht.",
-    "cache_tmpfs_too_small": "Das tmpfs {folder} des gemeinsamen Caches hat {size}, das Programm braucht mindestens {needed}. Hängen Sie es ein wie in compose.yaml: tmpfs /run/aquarium:size=64m,mode=1777.",
+    "cache_not_tmpfs": "Der gemeinsame Cache braucht ein tmpfs unter {folder}, und dort ist keines. Hängen Sie eines ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "cache_tmpfs_too_small": "Das tmpfs {folder} des gemeinsamen Caches hat {size}, das Programm braucht mindestens {needed}. Hängen Sie es ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777.",
     "cache_folder_foreign": "Der gemeinsame Cache {folder} gehört dem Nutzer {owner}, und dieser Prozess läuft als {user}, der weder Besitzer noch in dessen Gruppe ist. Starten Sie den Befehl als Nutzer des Containers, zum Beispiel docker exec ohne --user. Das Programm arbeitet mit diesem Cache oder gar nicht.",
     "cache_folder_unsafe": "Der gemeinsame Cache {folder} ist kein einfacher Ordner mit den Rechten 0770 ({mode}). Starten Sie den Container neu; sein tmpfs beginnt leer.",
     "cache_unusable": "Der gemeinsame Cache {folder} lässt sich nicht benutzen ({detail}). Starten Sie den Container neu; sein tmpfs beginnt leer. Das Programm arbeitet mit diesem Cache oder gar nicht.",
     "cache_failed": "Der gemeinsame Cache {folder} ließ sich nicht lesen oder schreiben ({detail}); die Anfrage oder der Befehl wurde abgebrochen. Starten Sie den Container neu, wenn es wieder geschieht; sein tmpfs beginnt leer.",
     "multiwriter_missing": "Die SQLite-Erweiterung {file} fehlt im Image. Das Programm schreibt seine Datenbanken nur über sie; bauen Sie das Image mit dem Dockerfile dieser Version neu.",
+    "kernel_too_old": "Der Kernel des Hosts ist {found}; das Programm braucht mindestens {needed}, weil sein Wächter über einen pidfd von beendeten Prozessen erfährt. Aktualisieren Sie das Betriebssystem des Hosts.",
+    "shm_too_small": "Der gemeinsame Speicher {folder} hat {size}, davon {free} nutzbar, und das Programm braucht {needed}: Seine Datenbank-Engine legt dort ihre gemeinsamen Dateien ab, und ein volles {folder} würde Prozesse sofort beenden. Geben Sie dem Container mehr, wie compose.yaml: shm_size: 1g (docker run --shm-size 1g); das ist eine Obergrenze und reserviert nichts.",
+    "shm_unusable": "Der gemeinsame Speicher {folder} lässt sich nicht messen: {detail}.",
+    "database_other_container": "Prozesse eines anderen Containers arbeiten schon mit den Datenbanken in {folder}; das darf nur ein Container, weil jeder seine eigenen gemeinsamen Dateien davon hält. Führen Sie den Befehl in diesem Container aus: docker exec <container> python -m app …",
     "multiwriter_not_loaded": "Die SQLite-Erweiterung {file} lässt sich nicht laden ({detail}). Das Programm schreibt seine Datenbanken nur über sie; bauen Sie das Image mit dem Dockerfile dieser Version neu.",
     "multiwriter_version": "Die SQLite-Erweiterung {file} hat die Version {found}, diese Programmversion wurde aber mit {expected} geprüft. Bauen Sie das Image mit dem Dockerfile dieser Version neu.",
     "multiwriter_sqlite_version": "Das Python des Programms bringt SQLite {found} mit, die SQLite-Erweiterung wurde aber mit SQLite {expected} geprüft. Bauen Sie das Image mit dem Dockerfile dieser Version neu.",
@@ -1045,6 +1071,9 @@
     "documents_damaged": "Die Dokumentdatei {file} ist beschädigt oder kann nicht gelesen werden.",
     "documents_read_only": "Die Dokumentdatei {file} wird mit dem Programm ausgeliefert und kann nicht geändert werden.",
     "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /config schreiben darf.",
+    "documents_not_json": "Ein Dokument kann nicht als JSON gespeichert werden: {detail}",
+    "documents_change_refused": "Die Änderung der Dokumente wurde abgelehnt: {detail}.",
+    "documents_planner_unreachable": "Der Schreiber der Dokumente antwortet nicht unter {socket}. Starten Sie den Container neu, wenn das so bleibt.",
     "file_exists": "{path} gibt es schon.",
     "file_missing": "{path} existiert nicht.",
     "file_unreadable": "{path} ist nicht lesbar.",
@@ -1576,6 +1605,9 @@
       },
       "requests": "Anfragen",
       "waits": "Datenbank-Commits",
+      "retries": "Verlorene Versuche von Datenbank-Commits",
+      "cache_waits": "Wartezeiten des gemeinsamen Caches",
+      "cache_refused": "Abgelehnte Einträge des gemeinsamen Caches",
       "series": "Reihe",
       "count": "Anzahl",
       "average": "Durchschnitt",
@@ -1673,6 +1705,26 @@
       "connection_reachable": "erreichbar, {ms} ms",
       "connection_unreachable": "nicht erreichbar",
       "connection_none": "keine eingerichtet",
+      "operation": "Betrieb",
+      "op_workers": "Web-Worker",
+      "op_workers_value": "höchstens {most} ({source})",
+      "op_draining": "{state}, {draining} wird geleert",
+      "op_regulator": "Kapazitätsregler",
+      "op_jobs": "Jobs",
+      "op_jobs_value": "höchstens {most} gleichzeitig ({source})",
+      "op_web_broker": "Web-Vermittler",
+      "op_mcp_broker": "MCP-Vermittler",
+      "op_broker_value": "höchstens {requests} Anfragen gleichzeitig",
+      "op_caches": "Caches",
+      "op_caches_value": "{used} von {budget}",
+      "op_shared_cache": "Gemeinsamer Cache",
+      "op_shared_cache_value": "{used}, {entries} Einträge, höchstens {most}",
+      "op_shm": "Gemeinsamer Speicher (/dev/shm)",
+      "op_shm_value": "{used} von {size}",
+      "op_planner": "Planer",
+      "op_planner_value": "{queue} Änderungen warten, {failed} fehlgeschlagen",
+      "op_watcher": "Wächter",
+      "op_watcher_value": "{watched} Prozesse, {crashes} ohne sauberes Ende beendet, {freezes}-mal eingefroren",
       "tools": "Werkzeuge",
       "tool_ok": "bereit",
       "tool_missing": "fehlt",

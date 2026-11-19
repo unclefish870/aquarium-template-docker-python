@@ -39,12 +39,12 @@ kept = "its tables as listed below"
 backup = true
 
 [[place]]
-name = "program.tinydb"
-kind = "database"
+name = "documents/"
+kind = "config-folder"
 where = "/config"
 module = "kernel"
-purpose = "the program's documents in TinyDB: the tool directory with the system profile, and the program's own"
-kept = "bounded by its content: only the start, a migration or an administrator's command writes it; the start replaces the tool directory"
+purpose = "the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the planner writes them"
+kept = "bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory"
 backup = true
 
 [[place]]

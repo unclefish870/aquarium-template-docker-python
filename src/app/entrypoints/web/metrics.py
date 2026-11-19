@@ -3,35 +3,40 @@
 The text format is the one Prometheus reads (`# TYPE` lines, one sample per line), written by hand
 without a metrics library. The counters of requests, SQLite commits and the shared cache's waits
 come from the core database, summed over every process (platform/metrics.py); the queue from the
-job table; cores, workers,
-threads and the memory emergency mode from the state file of `serve` (CTR-15, CTR-16); what each
-broker sent again, held and gave up on from its counts, by way in (DAT-11,
-entrypoints/web/broker.py); what the watcher found and ended (CTR-15, entrypoints/watcher.py); what
-`/config` holds is measured at each call (DAT-17); the Core Web Vitals come from the browsers
-through `/api/v1/vitals`. The load test (QUA-14) reads it. Names start with the program's name,
-durations are in seconds. The connections to services outside the program, such as the external
-database, are probed at each call.
+job table; cores, workers, threads and the memory emergency mode from the state file of `serve`
+(CTR-15, CTR-16); what each broker sent again, held and gave up on from its counts, by way in
+(DAT-11, entrypoints/web/broker.py); what the watcher found and ended, and what its capacity and
+memory regulators decided (CTR-15, CTR-16, entrypoints/watcher.py); the planner's queue, bundles
+and writes of the documents (DAT-07, platform/planner.py); what `/config` holds is measured at each
+call (DAT-17); the Core Web Vitals come from the browsers through `/api/v1/vitals`. The load test
+(QUA-14) reads it. Names start with the program's name, durations are in seconds. The connections
+to services outside the program, such as the external database, are probed at each call.
 """
 
 import re
 from collections.abc import Callable, Iterator
 
 from app.entrypoints.web.broker_state import (
+    MCP,  # aquarium:block external-access
+    WEB,
     Counts,
     Places,
     every_place,
+    planner_counts,
     read_counts,
     waiting_seconds,
 )
 from app.entrypoints.web.site import Site
 from app.modules.jobs import QueueFigures
-from app.modules.system import ConnectionStatus
+from app.modules.system import ConnectionStatus, ServerStatus
 from app.platform import system
 from app.platform.capacity import MIN_WORKERS
 from app.platform.meter import Tally, labels, parsed_labels
+from app.platform.planner import PlannerCounts, read_planner_counts
 from app.platform.serve_state import ServeState, read_state, state_path
 from app.platform.watcher_state import (
     CapacityState,
+    MemoryState,
     WatcherState,
     read_watcher_state,
     state_file,
@@ -53,6 +58,10 @@ _COUNTED = {
     "cache_wait": (
         "cache_waits",
         "Operations of the shared cache that waited for a locked shard, and their time.",
+    ),
+    "cache_refused": (
+        "cache_refused",
+        "Entries of the shared cache the program never wrote, refused and removed (DAT-18).",
     ),
 }
 
@@ -78,7 +87,9 @@ def metrics_text(web: Site) -> str:
         *([] if state is None else _server(prefix, state)),
         *_broker(prefix, every_place(web.app.paths)),
         *_watcher(prefix, read_watcher_state(state_file(web.app.paths.watcher))),
+        *_planner(prefix, read_planner_counts(planner_counts(web.app.paths))),
         *_config(prefix, system.part_sizes(web.app.paths.config)),
+        *_operation(prefix, None if web.parts.server is None else web.parts.server()),
         *_connections(prefix, web.parts.connections()),
     ]
     return "\n".join(lines) + "\n"
@@ -161,7 +172,7 @@ def _server(prefix: str, state: ServeState) -> Iterator[str]:
             "1 while the web wants more workers and the CPU is full.",
             int(state.web_first),
         ),
-        ("memory_used_bytes", "Memory in use, without the page cache.", state.memory_used),
+        ("memory_used_bytes", "Memory in use: anon and shmem.", state.memory_used),
         ("memory_limit_bytes", "The memory limit of the container.", state.memory_limit),
         ("memory_pressure_percent", "PSI memory some, avg60.", state.memory_pressure),
     ]
@@ -169,6 +180,17 @@ def _server(prefix: str, state: ServeState) -> Iterator[str]:
         if value is not None:
             yield from _header(f"{prefix}_{name}", "gauge", description)
             yield f"{prefix}_{name} {_number(value)}"
+    limits = [
+        (WEB, state.broker_requests),
+        (MCP, state.mcp_broker_requests),  # aquarium:block external-access
+    ]
+    limits = [(door, value) for door, value in limits if value]
+    if limits:
+        limit = f"{prefix}_broker_requests_limit"
+        yield from _header(
+            limit, "gauge", "The most requests a broker holds at once, by the memory."
+        )
+        yield from (f"{limit}{{{labels(door=door)}}} {value}" for door, value in limits)
 
 
 def _broker(prefix: str, places: tuple[Places, ...]) -> Iterator[str]:
@@ -290,6 +312,82 @@ def _watcher(prefix: str, state: WatcherState | None) -> Iterator[str]:
         for check, n in sorted(counts.probe_failures.items())
     )
     yield from _regulator(prefix, state.capacity)
+    yield from _memory(prefix, state.memory)
+
+
+def _memory(prefix: str, memory: MemoryState) -> Iterator[str]:
+    """What the memory regulator decided and measured (platform/memory_regulator.py)."""
+    if memory.need is None:
+        return
+    gauges: list[tuple[str, str, float | None]] = [
+        ("memory_budget_generation", "Counts up with every new budget.", memory.generation),
+        ("memory_aim_bytes", "The need the memory regulator aims at.", memory.aim),
+        ("memory_reserve_bytes", "Kept free for the web's broker.", memory.reserve),
+        ("cache_tmpfs_bytes", "The tmpfs of the shared cache: its ceiling.", memory.tmpfs),
+        ("cache_shared_most_bytes", "The most the shared cache may hold.", memory.shared_most),
+        (
+            "memory_reclaimable_bytes",
+            "What the caches hold above their least.",
+            memory.reclaimable,
+        ),
+        ("memory_caches_exhausted", "1 while every cache holds its least.", int(memory.exhausted)),
+        ("memory_other_bytes", "The need without what the caches hold.", memory.other),
+    ]
+    for name, description, value in gauges:
+        if value is not None:
+            yield from _header(f"{prefix}_{name}", "gauge", description)
+            yield f"{prefix}_{name} {_number(value)}"
+    per_kind: list[tuple[str, str, str, str]] = [
+        ("memory_cache_bytes", "gauge", "What each kind of cache holds.", "used"),
+        ("memory_cache_budget_bytes", "gauge", "The budget of each kind, all units.", "budget"),
+        ("memory_cache_units", "gauge", "Processes or connections that hold one.", "units"),
+        ("memory_cache_hits_total", "counter", "Hits of each kind of cache.", "hits"),
+        ("memory_cache_misses_total", "counter", "Misses of each kind of cache.", "misses"),
+    ]
+    for name, kind, description, field in per_kind:
+        yield from _header(f"{prefix}_{name}", kind, description)
+        yield from (
+            f"{prefix}_{name}{{{labels(cache=cache)}}} {values.get(field, 0)}"
+            for cache, values in sorted(memory.caches.items())
+        )
+    steps = f"{prefix}_memory_budget_steps_total"
+    yield from _header(steps, "counter", "Changes of the budget, by change: grow, shrink.")
+    yield from (
+        f"{steps}{{{labels(change=change)}}} {memory.steps.get(change, 0)}"
+        for change in ("grow", "shrink")
+    )
+    freed = f"{prefix}_memory_freed_bytes_total"
+    yield from _header(freed, "counter", "Bytes the steps down took from the caches.")
+    yield f"{freed} {memory.freed}"
+
+
+def _planner(prefix: str, counts: PlannerCounts | None) -> Iterator[str]:
+    """What the planner of the documents counted since it started (DAT-07); nothing without one."""
+    if counts is None:
+        return
+    gauges: list[tuple[str, str, float]] = [
+        ("planner_queue", "Changes of documents waiting for their write.", counts.queue),
+        ("planner_last_bundle", "Changes in the last bundle.", counts.last_bundle),
+        ("planner_largest_bundle", "Changes in the largest bundle.", counts.largest_bundle),
+        ("planner_last_write_seconds", "The last write of a file.", counts.last_write_seconds),
+    ]
+    for name, description, value in gauges:
+        yield from _header(f"{prefix}_{name}", "gauge", description)
+        yield f"{prefix}_{name} {_number(value)}"
+    totals: list[tuple[str, str, float]] = [
+        ("planner_changes_total", "Changes of documents taken.", counts.changes),
+        ("planner_bundles_total", "Bundles written.", counts.bundles),
+        ("planner_writes_total", "Files written.", counts.writes),
+        (
+            "planner_failed_total",
+            "Changes not written: a file damaged or unwritable.",
+            counts.failed,
+        ),
+        ("planner_write_seconds_total", "Time spent writing files.", counts.write_seconds),
+    ]
+    for name, description, value in totals:
+        yield from _header(f"{prefix}_{name}", "counter", description)
+        yield f"{prefix}_{name} {_number(value)}"
 
 
 def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
@@ -325,6 +423,29 @@ def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
         f"{renewals}{{{labels(why=why)}}} {capacity.renewals.get(why, 0)}"
         for why in ("lifetime", "memory")
     )
+
+
+def _operation(prefix: str, server: ServerStatus | None) -> Iterator[str]:
+    """The caps of the environment, `/dev/shm` and the entries of the shared cache (CTR-16)."""
+    if server is None:
+        return
+    values: list[tuple[str, str, float | None]] = [
+        (
+            "web_workers_most",
+            "The most web workers the regulator starts: one per core, or WEB_WORKERS_MAX.",
+            server.workers_most,
+        ),
+        ("web_workers_ceiling", "The cap of WEB_WORKERS_MAX.", server.workers_ceiling),
+        ("jobs_most", "The most jobs at a time: 8, or JOBS_MAX_PARALLEL.", server.jobs_most),
+        ("jobs_ceiling", "The cap of JOBS_MAX_PARALLEL.", server.jobs_ceiling),
+        ("shm_bytes", "The size of /dev/shm, where the database engine maps.", server.shm_size),
+        ("shm_used_bytes", "What the database engine's files take of it.", server.shm_used),
+        ("cache_shared_entries", "The entries of the shared cache.", server.cache_entries),
+    ]
+    for name, description, value in values:
+        if value is not None:
+            yield from _header(f"{prefix}_{name}", "gauge", description)
+            yield f"{prefix}_{name} {_number(value)}"
 
 
 def _config(prefix: str, sizes: dict[str, int]) -> Iterator[str]:

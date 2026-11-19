@@ -42,12 +42,12 @@ def test_a_value_is_built_once_per_version() -> None:
         built.append(len(built))
         return len(built)
 
-    assert versions.cached(versions.SETTINGS, "value", build) == 1
-    assert versions.cached(versions.SETTINGS, "value", build) == 1
-    assert versions.cached(versions.ACCOUNTS, "value", build) == 2  # another kind
+    assert versions.cached(versions.SETTINGS, "value", build, int) == 1
+    assert versions.cached(versions.SETTINGS, "value", build, int) == 1
+    assert versions.cached(versions.ACCOUNTS, "value", build, int) == 2  # another kind
     versions.raise_version(versions.SETTINGS)
-    assert versions.cached(versions.SETTINGS, "value", build) == 3
-    assert versions.cached(versions.ACCOUNTS, "value", build) == 2  # its kind did not change
+    assert versions.cached(versions.SETTINGS, "value", build, int) == 3
+    assert versions.cached(versions.ACCOUNTS, "value", build, int) == 2  # its kind did not change
 
 
 def test_a_key_of_any_name_is_kept_without_a_warning() -> None:
@@ -55,23 +55,34 @@ def test_a_key_of_any_name_is_kept_without_a_warning() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # Django warns of keys memcached could not take
         assert [
-            versions.cached(versions.ACCOUNTS, n, functools.partial(str, n)) for n in names
+            versions.cached(versions.ACCOUNTS, n, functools.partial(str, n), str) for n in names
         ] == names
-        assert [versions.cached(versions.ACCOUNTS, n, lambda: "built") for n in names] == names
+        assert [versions.cached(versions.ACCOUNTS, n, lambda: "built", str) for n in names] == names
+
+
+def test_a_value_comes_back_from_json_also_inside_a_transaction() -> None:
+    """The process's cache keeps JSON (platform/cache_local.py); `restore` makes the value."""
+    assert versions.cached(versions.SETTINGS, "pair", lambda: (1, "a"), tuple) == (1, "a")
+    assert versions.cached(versions.SETTINGS, "pair", lambda: (2, "b"), list) == [1, "a"]
+    with transaction.atomic():
+        assert versions.cached(versions.SETTINGS, "pair", lambda: (3, "c"), list) == [3, "c"]
+    with pytest.raises(TypeError):
+        versions.cached(versions.SETTINGS, "set", lambda: {1}, set)
 
 
 def test_inside_a_transaction_nothing_is_cached() -> None:
     """What a transaction reads may be rolled back: neither taken from the cache nor put in it."""
     before = versions.current(versions.SETTINGS)
-    assert versions.cached(versions.SETTINGS, "rows", lambda: "committed") == "committed"
+    assert versions.cached(versions.SETTINGS, "rows", lambda: "committed", str) == "committed"
     with pytest.raises(RuntimeError), transaction.atomic():
         versions.raise_version(versions.SETTINGS)
-        assert versions.cached(versions.SETTINGS, "rows", lambda: "rolled back") == "rolled back"
+        rolled_back = versions.cached(versions.SETTINGS, "rows", lambda: "rolled back", str)
+        assert rolled_back == "rolled back"
         raise RuntimeError
     assert versions.current(versions.SETTINGS) == before
-    assert versions.cached(versions.SETTINGS, "rows", lambda: "read anew") == "committed"
+    assert versions.cached(versions.SETTINGS, "rows", lambda: "read anew", str) == "committed"
     versions.raise_version(versions.SETTINGS)
-    assert versions.cached(versions.SETTINGS, "rows", lambda: "read anew") == "read anew"
+    assert versions.cached(versions.SETTINGS, "rows", lambda: "read anew", str) == "read anew"
 
 
 def test_a_transaction_is_known_to_the_caches_outside_this_module() -> None:
@@ -100,12 +111,11 @@ def test_another_program_forgets_a_request_that_never_ended(tmp_path: Path) -> N
         old = versions.current(versions.SETTINGS)  # kept for the rest of the request
         core_database(tmp_path / "next" / "core.sqlite")  # the next program, a new database
         assert versions.current(versions.SETTINGS) == versions.latest(versions.SETTINGS) < old
-        assert (
-            versions.cached(versions.SETTINGS, "values", lambda: "at the start") == "at the start"
-        )
+        start = versions.cached(versions.SETTINGS, "values", lambda: "at the start", str)
+        assert start == "at the start"
         for _ in range(old - versions.latest(versions.SETTINGS)):
             versions.raise_version(versions.SETTINGS)  # its counter reaches the old number
-        assert versions.cached(versions.SETTINGS, "values", lambda: "changed") == "changed"
+        assert versions.cached(versions.SETTINGS, "values", lambda: "changed", str) == "changed"
     finally:
         versions.request_finished()
 

@@ -4,8 +4,9 @@
 the core database up to date and makes the one-time setup code, so that PID 1 itself never
 loads Django. Then it measures the usable cores and supervises its child processes: one Granian
 with Django per web worker, each with one worker on a Unix socket of its own (`--interface wsgi`),
-the worker process (the clock loop and the job runner), with the block `external-access` a Granian
-with MCP over the network on a Unix socket of its own (`--interface asgi`, MCP-05), and one broker
+the planner, the one writer of the program's documents (platform/planner.py), the worker process
+(the clock loop and the job runner), with the block `external-access` a Granian with MCP over the
+network on a Unix socket of its own (`--interface asgi`, MCP-05), and one broker
 per way in, a Granian on its port that sends every request to its workers and sends it again until
 an answer comes (entrypoints/web/broker.py, DAT-11): the web's on the published port, MCP's on the
 port of MCP; and the command line's broker on a Unix socket, which the command lines, the jobs and
@@ -42,6 +43,7 @@ from app.entrypoints.web.broker_state import (
     WEB,
     cli_socket,
     places_of,
+    planner_socket,
     socket_path,
 )
 from app.entrypoints.web.protection import new_setup_code, secret_key
@@ -52,13 +54,17 @@ from app.kernel.errors import AppError, BlockedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
+from app.kernel.settings import BROKER_BODY_MB
 from app.modules.backup import BackupList
 from app.platform import cache_store, capacity, locks, multiwriter, restore_handover, watched
 from app.platform.audit import Way
+from app.platform.memory_regulator import shared_most
+from app.platform.planner import PLANNER_VARIABLE
 from app.platform.serve_state import (
     BROKER,
     CLI_BROKER,
     MCP_BROKER,  # aquarium:block external-access
+    PLANNER,
     WATCHER,
     WEB_PREFIX,
     ServeState,
@@ -75,8 +81,12 @@ PORT = 8080  # the container's port (CTR-10); the deployment maps it
 # on its socket; the deployment maps it, best through a reverse proxy with HTTPS that sends `/mcp`
 # here.
 MCP_PORT = 8081
-# The most requests MCP's broker holds at once.
+# The most requests MCP's broker holds at once: as many whole bodies as fit into
+# `MCP_BROKER_MEMORY_SHARE` of the container's memory, between the least and the most; the memory
+# regulator keeps that much free beside the web's broker.
 MCP_BROKER_REQUESTS = 64
+MCP_BROKER_REQUESTS_LEAST = 8
+MCP_BROKER_MEMORY_SHARE = 0.025
 # The socket of MCP's Granian, below the sockets of the web workers.
 MCP_SOCKET = "mcp"
 # aquarium:end block external-access
@@ -91,7 +101,13 @@ WORKER_KILL_SECONDS = 2
 # Granian restarts a web worker whose memory stays above this; the load test backs it.
 WORKER_MAX_RSS_MB = 1024
 # The most requests the web's broker holds at once; more wait in the kernel's queue of the port.
+# Each may have a whole body in memory, so it holds as many as fit into `BROKER_MEMORY_SHARE` of the
+# container's memory, at least `BROKER_REQUESTS_LEAST`; the memory regulator keeps that much free
+# (platform/memory_regulator.py).
 BROKER_REQUESTS = 256
+BROKER_REQUESTS_LEAST = 32
+BROKER_MEMORY_SHARE = 0.10
+BROKER_BODY_BYTES = BROKER_BODY_MB * 1024 * 1024
 # Whether the kernel hands the connections waiting at a restarting web worker to the others.
 MIGRATE_REQ = Path("/proc/sys/net/ipv4/tcp_migrate_req")
 SETUP_CODE = "setup_code"
@@ -127,6 +143,7 @@ class WebServer:
         interface: Django's interface.
         supervise: Runs the supervisor; tests replace it.
         cores: Measures the usable cores and the cgroup quota.
+        memory: Measures the container's memory, for the web's broker.
         port: The port of the web; tests choose a free one.
         mcp_port: The port of MCP; tests choose a free one.  # aquarium:block external-access
         run_child: Runs the preparing child; tests run it in their own process.
@@ -143,6 +160,7 @@ class WebServer:
         *,
         supervise: Callable[[Supervisor], bool] = Supervisor.run,
         cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
+        memory: Callable[[], capacity.Memory | None] = capacity.read_memory,
         port: int = PORT,
         mcp_port: int = MCP_PORT,  # aquarium:block external-access
         run_child: RunChild | None = None,
@@ -156,6 +174,7 @@ class WebServer:
         self.mcp_port = mcp_port  # aquarium:block external-access
         self._supervise = supervise
         self._cores = cores
+        self._memory = memory
         self._run_child = run_child or run_to_end
         self._start_child = start_child or _popen
         self._forbid = forbid
@@ -198,6 +217,8 @@ class WebServer:
         # as does a command line in the container (entrypoints/cli/broker.py).
         calls = cli_socket(paths)
         environ[CALLS_VARIABLE] = str(calls)
+        # The planner: every child writes the program's documents through it (DAT-07).
+        environ[PLANNER_VARIABLE] = str(planner_socket(paths))
         # The watcher first, before the migrations, so that it watches them (CTR-15).
         watching = state_file_of(paths.watcher)
         watcher = Child(WATCHER, watcher_command)
@@ -232,10 +253,26 @@ class WebServer:
         port = self.port
         calls = cli_socket(paths)
         children = [watcher, Child(CLI_BROKER, partial(broker_cli_command, calls), socket=calls)]
+        # The planner ends for a restore's switch like the children with a database, so that no
+        # document is written while the files are switched (BAK-04).
+        children.append(
+            Child(PLANNER, planner_command, socket=planner_socket(paths), database=True)
+        )
         web = partial(web_child, paths)
         children += [web(n) for n in range(1, capacity.MIN_WORKERS + 1)]
         children.append(Child("worker", worker_command, database=True))
+        memory = self._memory()
+        limit = None if memory is None else memory.limit
+        requests = broker_requests(limit)
+        held = requests
         # aquarium:begin block external-access
+        mcp_requests = broker_requests(
+            limit,
+            share=MCP_BROKER_MEMORY_SHARE,
+            least=MCP_BROKER_REQUESTS_LEAST,
+            most=MCP_BROKER_REQUESTS,
+        )
+        held += mcp_requests
         mcp_socket = socket_path(paths.sockets, MCP_SOCKET)
         children.append(
             Child(MCP_SOCKET, partial(mcp_command, mcp_socket), socket=mcp_socket, database=True)
@@ -243,11 +280,11 @@ class WebServer:
         children.append(
             Child(
                 MCP_BROKER,
-                partial(broker_command, self.mcp_port, "broker_mcp", MCP_BROKER_REQUESTS),
+                partial(broker_command, self.mcp_port, "broker_mcp", mcp_requests),
             )
         )
         # aquarium:end block external-access
-        children.append(Child(BROKER, partial(broker_command, port)))
+        children.append(Child(BROKER, partial(broker_command, port, requests=requests)))
         supervisor = Supervisor(
             children,
             environ=environ,
@@ -259,6 +296,9 @@ class WebServer:
                 quota=quota,
                 workers_by_cores=most,
                 threads_limit=capacity.THREADS,
+                broker_requests=requests,
+                mcp_broker_requests=mcp_requests,  # aquarium:block external-access
+                broker_reserve=held * BROKER_BODY_BYTES,
             ),
             web=web,
             broker_counts=places_of(paths, WEB).counts,
@@ -275,6 +315,10 @@ class WebServer:
                 "workers": capacity.MIN_WORKERS,
                 "most_workers": most,
                 "threads": capacity.THREADS,
+                "broker_requests": requests,
+                "mcp_broker_requests": mcp_requests,  # aquarium:block external-access
+                "cache_tmpfs": cache_store.tmpfs_bytes(paths.shared_cache),
+                "shared_cache_most": shared_most(cache_store.tmpfs_bytes(paths.shared_cache)),
                 "tcp_migrate_req": "on" if self._handover() else "off",
             },
         )
@@ -540,6 +584,30 @@ def mcp_command(socket: Path) -> list[str]:
 
 
 # aquarium:end block external-access
+def broker_requests(
+    memory_limit: int | None,
+    *,
+    share: float = BROKER_MEMORY_SHARE,
+    least: int = BROKER_REQUESTS_LEAST,
+    most: int = BROKER_REQUESTS,
+) -> int:
+    """The most requests a broker holds at once, by the container's memory.
+
+    As many whole bodies as fit into `share` of the limit, between `least` and `most`; the most
+    without a reading. The defaults are the web's broker.
+
+    Args:
+        memory_limit: The container's memory limit, `None` or 0 without one.
+        share: The share of the limit its bodies may take.
+        least: The fewest, however small the limit.
+        most: The most, however large the limit.
+    """
+    if not memory_limit:
+        return most
+    fitting = int(memory_limit * share) // BROKER_BODY_BYTES
+    return max(least, min(most, fitting))
+
+
 def broker_command(
     port: int = PORT, factory: str = "broker_web", requests: int = BROKER_REQUESTS
 ) -> list[str]:
@@ -576,6 +644,11 @@ def broker_command(
 def watcher_command() -> list[str]:
     """The watcher: its own small process, without Django and without a database."""
     return [sys.executable, "-m", "app.watching"]
+
+
+def planner_command() -> list[str]:
+    """The planner: the one writer of the program's documents (platform/planner.py)."""
+    return [sys.executable, "-m", "app.planning"]
 
 
 def worker_command() -> list[str]:

@@ -4,7 +4,8 @@ The cores, memory and pressure come from `platform.capacity`, which reads the co
 cgroup (v2, or v1 on older hosts). The capacity regulator in the watcher, another process, decides
 the stage of the memory emergency mode, the cores the web leaves the jobs and whether the web comes
 first (platform/regulator.py); `serve` passes them on in its state file, which the worker process
-reads.
+reads. What the caches hold above their least counts as free: the memory regulator takes it back
+from them once a job needs it (platform/memory_regulator.py).
 """
 
 import time
@@ -12,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from app.modules.jobs.application.slots import Supply
+from app.modules.jobs.application.slots import MAX_JOBS, Supply
 from app.platform import capacity
 from app.platform.serve_state import read_state
 
@@ -29,9 +30,10 @@ class ContainerCapacity:
         cores: The usable cores and the quota read.
         memory: The memory reading.
         pressure: The PSI of a resource, `cpu` or `io`.
+        most_jobs: The most jobs at a time, less than `MAX_JOBS` with `JOBS_MAX_PARALLEL`.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the parts tests replace, and the cap
         self,
         state_file: Path,
         *,
@@ -39,8 +41,10 @@ class ContainerCapacity:
         cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
         memory: Callable[[], capacity.Memory | None] = capacity.read_memory,
         pressure: Callable[[str], float] = capacity.read_pressure,
+        most_jobs: int = MAX_JOBS,
     ) -> None:
         self._state_file = state_file
+        self._most_jobs = most_jobs
         self._clock = clock
         self._cores = cores
         self._memory = memory
@@ -58,6 +62,7 @@ class ContainerCapacity:
                 memory_limit=None if memory is None else memory.limit,
                 cpu_pressure=self._pressure("cpu"),
                 io_pressure=self._pressure("io"),
+                most_jobs=self._most_jobs,
             )
             self._measured = (now, measured)
         measured = self._measured[1]
@@ -67,8 +72,12 @@ class ContainerCapacity:
             state = None
         if state is None:  # without `serve`: the container's cores, no regulator
             return measured
+        used = measured.memory_used
+        if used is not None:
+            used = max(0, used - state.memory_reclaimable)
         return replace(
             measured,
+            memory_used=used,
             cores=min(measured.cores, state.job_cores) if state.job_cores else measured.cores,
             stage=state.stage,
             web_first=state.web_first,

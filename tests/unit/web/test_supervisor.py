@@ -21,7 +21,7 @@ from app.entrypoints.web.broker_state import Counts
 from app.entrypoints.web.supervisor import Child, RestoreStep, Supervisor
 from app.kernel.events import Event
 from app.platform.serve_state import ServeState
-from app.platform.watcher_state import FROZEN, CapacityState, WatcherState
+from app.platform.watcher_state import FROZEN, CapacityState, MemoryState, WatcherState
 from conftest import logged
 
 SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]
@@ -183,8 +183,12 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
     tmp_path: Path,
 ) -> None:
     watching = tmp_path / "watcher" / "state.json"
-    capacity = CapacityState(decided=True, target=4, status="starting", stage=1, job_cores=3)
-    _watcher_wrote(watching, capacity=capacity)
+    capacity = CapacityState(
+        decided=True, target=4, status="starting", stage=1, job_cores=3, caches_reclaimable=7
+    )
+    caches = {"local": {"used": 10, "budget": 30}, "shared": {"used": 5, "budget": 8}}
+    memory = MemoryState(generation=2, caches=caches, tmpfs=900, shared_most=450)
+    _watcher_wrote(watching, capacity=capacity, memory=memory)
     starts: list[str] = []
     make = _web(starts)
     children = [make(1), make(3)]  # web-2 ended for good before
@@ -199,6 +203,9 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
     assert last["workers"] == 4
     # What the regulator decided goes on to the job slots, `status` and `/metrics`.
     assert (last["regulator"], last["stage"], last["job_cores"]) == ("starting", 1, 3)
+    # And the memory regulator's: what the caches give back for a job, what they hold.
+    assert (last["memory_reclaimable"], last["caches_used"], last["caches_budget"]) == (7, 15, 38)
+    assert (last["cache_tmpfs"], last["shared_most"]) == (900, 450)
 
 
 def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_again(

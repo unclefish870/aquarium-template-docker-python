@@ -21,10 +21,12 @@ from app.modules.system import (
     ToolUnusableError,
 )
 from app.modules.system.adapters.measured_tool_directory import MeasuredToolDirectory
-from app.modules.system.adapters.tinydb_tool_directory import TABLE, TinyDbToolDirectory
+from app.modules.system.adapters.tinydb_tool_directory import GROUP, TABLE, TinyDbToolDirectory
 from app.modules.system.domain.tool_directory import require
-from app.platform import capacity
-from app.platform.documents import DocumentsError, opened
+from app.platform.config_files import ConfigFiles
+from app.platform.document_record import Changeset, Put
+from app.platform.documents import Documents, DocumentsError
+from app.platform.planner import DocumentFiles
 from app.platform.tools import ToolFacts
 from fakes.system import FakeDirectoryProbe, InMemoryToolDirectory
 
@@ -108,7 +110,7 @@ def test_a_record_that_cannot_be_read_is_replaced() -> None:
     class Unreadable(InMemoryToolDirectory):
         def recorded(self) -> ToolDirectory | None:
             if self.writes == 0:
-                raise DocumentsError("documents_damaged", file="program.tinydb")
+                raise DocumentsError("documents_damaged", file="system.tinydb")
             return super().recorded()
 
     store = Unreadable()
@@ -128,11 +130,17 @@ def test_the_check_before_a_job_reads_the_record_each_time() -> None:
         check()
 
 
+def _store(tmp_path: Path) -> tuple[TinyDbToolDirectory, Path, DocumentFiles]:
+    """The store as a process without a planner has it: it writes itself, under the file's lock."""
+    Documents.forget_all()
+    files = DocumentFiles(tmp_path / "documents", ConfigFiles(tmp_path), tmp_path / "locks")
+    path = tmp_path / "documents" / f"{GROUP}.tinydb"
+    return TinyDbToolDirectory(tmp_path / "documents", files.write_one), path, files
+
+
 def test_the_record_is_one_document_beside_the_program_s_other_documents(tmp_path: Path) -> None:
-    path, locks = tmp_path / "program.tinydb", tmp_path / "locks"
-    with opened(path, locks) as database:
-        database.table("notes").insert({"text": "kept"})
-    store = TinyDbToolDirectory(path, locks)
+    store, path, files = _store(tmp_path)
+    files.write_one(GROUP, Changeset([Put("notes", 1, {"text": "kept"})]))
     store.record(DIRECTORY)
     store.record(ToolDirectory(SYSTEM, (OK,)))
     stored = json.loads(path.read_text(encoding="utf-8"))
@@ -166,22 +174,23 @@ def test_the_record_is_one_document_beside_the_program_s_other_documents(tmp_pat
     ],
 )
 def test_a_record_of_another_form_counts_as_none(tmp_path: Path, change: object) -> None:
-    path, locks = tmp_path / "program.tinydb", tmp_path / "locks"
-    store = TinyDbToolDirectory(path, locks)
+    store, path, _ = _store(tmp_path)
     store.record(DIRECTORY)
     stored = json.loads(path.read_text(encoding="utf-8"))
     assert callable(change)
     change(stored[TABLE]["1"])
-    path.write_text(json.dumps(stored), encoding="utf-8")
+    replaced = path.with_name("replaced")
+    replaced.write_text(json.dumps(stored), encoding="utf-8")
+    replaced.replace(path)  # a new version, as every write makes one
     assert store.recorded() is None
     store.record(DIRECTORY)  # the next start replaces it
     assert store.recorded() == DIRECTORY
 
 
 def test_a_damaged_file_is_an_error_of_the_documents(tmp_path: Path) -> None:
-    path = tmp_path / "program.tinydb"
+    store, path, _ = _store(tmp_path)
+    path.parent.mkdir()
     path.write_text("{", encoding="utf-8")
-    store = TinyDbToolDirectory(path, tmp_path / "locks")
     with pytest.raises(DocumentsError):
         store.recorded()
     with pytest.raises(DocumentsError):
@@ -202,12 +211,10 @@ class FixedTool:
 
 PROGRAM = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
 TARGETS = Path(__file__).resolve().parents[4] / "config" / "build" / "targets.toml"
-MEMORY = capacity.Memory(1, 4_000_000_000, 0.0)
+MEMORY = 4_000_000_000
 
 
-def _measured(
-    wrappers: list[FixedTool], memory: capacity.Memory | None = MEMORY
-) -> MeasuredToolDirectory:
+def _measured(wrappers: list[FixedTool], memory: int | None = MEMORY) -> MeasuredToolDirectory:
     return MeasuredToolDirectory(
         wrappers,
         None,

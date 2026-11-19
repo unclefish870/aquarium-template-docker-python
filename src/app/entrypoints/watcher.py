@@ -31,7 +31,11 @@ watcher measures the broker's queue and open requests, the pressure on the CPU, 
 the quota, the memory and what each web worker uses, and writes what the regulator decided: how
 many web workers `serve` runs, which one it drains, the stage of the memory emergency mode, and the
 cores left to the jobs. The watcher starts and ends no worker for it; `serve` does
-(entrypoints/web/supervisor.py).
+(entrypoints/web/supervisor.py). Before it, the memory regulator (platform/memory_regulator.py)
+reads what the caches of every registered process hold (their reports beside the registrations,
+platform/memory_share.py) and what the shared cache holds on the tmpfs, and writes the budget each
+process applies itself; only once the caches have nothing left to give does the emergency mode
+step down.
 
 What it ended and why, its counts and the regulator's decision go to its state file
 (platform/watcher_state.py); its warnings and errors to a spool, which the worker process adds to
@@ -50,6 +54,7 @@ import os
 import select
 import signal
 import socket
+import stat
 import subprocess
 import threading
 import time
@@ -69,9 +74,19 @@ from app.entrypoints.web.broker_state import (
     targets,
 )
 from app.kernel.events import Event
-from app.platform import capacity, watched
+from app.platform import capacity, memory_share, watched
 from app.platform.capacity import MIN_WORKERS, Cpu, Memory, Usage
 from app.platform.files import parse_json
+from app.platform.memory_regulator import (
+    KINDS,
+    SHARED,
+    SHRINK,
+    CacheReading,
+    MemoryReading,
+    MemoryRegulator,
+    MemoryStep,
+    shared_most,
+)
 from app.platform.regulator import (
     CPU_FULL,
     MEMORY_SHORT,
@@ -128,6 +143,10 @@ READY = "ready"
 OK = "ok"
 # How often the capacity regulator takes a reading.
 REGULATE_SECONDS = 1.0
+# The share of its ceiling at which the shared cache is reported nearly full, and the share below
+# which a later fill is reported again.
+CACHE_FULL_SHARE = 0.80
+CACHE_RELIEF_SHARE = 0.70
 # The states of the regulator that hold the web back, logged once each time they begin.
 _LIMITED = frozenset({MOST, CPU_FULL, MEMORY_SHORT})
 
@@ -173,6 +192,7 @@ class WatchPlaces:
         maintenance: The flag of a running restore.
         complaints: The complaint files of the brokers.
         counts: The counts of the web's broker: its queue and open requests, for the regulator.
+        shared_cache: The folder of the shared cache on its tmpfs, for the memory regulator.
     """
 
     registered: Path
@@ -183,6 +203,7 @@ class WatchPlaces:
     maintenance: Path
     complaints: tuple[Path, ...]
     counts: Path | None = None
+    shared_cache: Path | None = None
 
 
 class Gauges:
@@ -195,6 +216,18 @@ class Gauges:
     def cpu(self) -> Cpu:
         """The pressure on the CPU and the throttling of the quota."""
         return capacity.read_cpu()
+
+    def folder_bytes(self, folder: Path) -> int:
+        """What the shards of the shared cache's entries take on its tmpfs."""
+        return _shards_bytes(folder)
+
+    def file_system_bytes(self, folder: Path) -> int | None:
+        """The size of the file system the folder is on; `None` when it cannot be read."""
+        try:
+            space = os.statvfs(folder)
+        except OSError:
+            return None
+        return space.f_blocks * space.f_frsize
 
     def usage(self, pids: Sequence[int]) -> Usage:
         """What some processes use together."""
@@ -305,6 +338,7 @@ class Watcher:
         sleep: Waits, while the stacks are written.
         parent: The process that started the watcher, never ended by it.
         gauges: What the capacity regulator measures; tests pass their own.
+        workers_max: The cap of `WEB_WORKERS_MAX` on the web workers, `None` for none.
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace
@@ -319,8 +353,10 @@ class Watcher:
         sleep: Callable[[float], None] = time.sleep,
         parent: int | None = None,
         gauges: Gauges | None = None,
+        workers_max: int | None = None,
     ) -> None:
         self.places = places
+        self._workers_max = workers_max
         self.state = WatcherState(pid=os.getpid())
         self._probe = probe
         self._http = http or answers_over
@@ -357,6 +393,11 @@ class Watcher:
         self._broker_answers: dict[str, int] = {}  # the broker's answers by worker, last heartbeat
         self._restore_seen: float | None = None  # when the switch of a restore was first seen
         self._limited = ""
+        # The memory regulator, and the hits and misses of each process's caches it saw last.
+        self._memory = MemoryRegulator()
+        self._cache_counts: dict[int, dict[str, tuple[int, int]]] = {}
+        self._cache_totals: dict[str, tuple[int, int]] = {}
+        self._cache_full = False  # warned that the shared cache is near its ceiling
 
     # -- the loop -----------------------------------------------------------------------------
 
@@ -450,6 +491,8 @@ class Watcher:
         self._dirty = True
         path = watched.registration_path(self.places.registered, pid)
         stacks_file = watched.stacks_path(self.places.registered, pid)
+        watched.memory_path(self.places.registered, pid).unlink(missing_ok=True)
+        self._cache_counts.pop(pid, None)
         if not path.exists():
             stacks_file.unlink(missing_ok=True)
             return  # a clean end: it removed its registration itself
@@ -688,12 +731,22 @@ class Watcher:
             return  # before `serve` measured the cores and supervises its children
         self._regulated = now
         if self._regulator is None:
+            most = max(MIN_WORKERS, serve.workers_by_cores)
             self._regulator = Regulator(
-                most=max(MIN_WORKERS, serve.workers_by_cores),
+                most=most if self._workers_max is None else min(most, self._workers_max),
                 cores=max(1, serve.cores),
                 target=max(MIN_WORKERS, serve.workers),
             )
         reading = self._reading(serve, now)
+        if reading.memory is not None:
+            memory = self._memory_reading(serve, reading.memory, now)
+            self._memory, budget = self._memory.observe(memory)
+            self._record_memory(budget, memory)
+            reading = replace(
+                reading,
+                caches_reclaimable=budget.reclaimable,
+                caches_exhausted=budget.exhausted,
+            )
         self._regulator, step = self._regulator.observe(reading)
         self._record(step, reading)
 
@@ -728,6 +781,112 @@ class Watcher:
         throttled = (cpu.throttled - before.throttled) / periods if before and periods > 0 else 0.0
         return replace(reading, cpu_pressure=cpu.pressure, throttled=max(0.0, throttled))
 
+    def _memory_reading(self, serve: ServeState, memory: Memory, now: float) -> MemoryReading:
+        """The memory with what the caches of every registered process hold."""
+        used: dict[str, int] = {}
+        units: dict[str, int] = {}
+        for pid in list(self._watched):
+            report = memory_share.read_report(watched.memory_path(self.places.registered, pid))
+            if report is None:
+                continue
+            before = self._cache_counts.setdefault(pid, {})
+            for kind, (held, hits, misses, count) in report.items():
+                used[kind] = used.get(kind, 0) + held
+                units[kind] = units.get(kind, 0) + count
+                last_hits, last_misses = before.get(kind, (0, 0))
+                total_hits, total_misses = self._cache_totals.get(kind, (0, 0))
+                self._cache_totals[kind] = (
+                    total_hits + max(0, hits - last_hits),
+                    total_misses + max(0, misses - last_misses),
+                )
+                before[kind] = (hits, misses)
+        for pid in [p for p in self._cache_counts if p not in self._watched]:
+            del self._cache_counts[pid]
+        folder = self.places.shared_cache
+        tmpfs = None
+        if folder is not None:
+            used[SHARED], units[SHARED] = self._gauges.folder_bytes(folder), 1
+            tmpfs = self._gauges.file_system_bytes(folder)
+        caches = {
+            kind: CacheReading(used.get(kind, 0), *self._cache_totals.get(kind, (0, 0)), count)
+            for kind, count in units.items()
+            if kind in KINDS
+        }
+        return MemoryReading(
+            now,
+            memory.used,
+            memory.limit,
+            memory.pressure,
+            reserve=serve.broker_reserve,
+            caches=caches,
+            shared_most=shared_most(tmpfs),
+            tmpfs=tmpfs,
+        )
+
+    def _record_memory(self, step: MemoryStep, reading: MemoryReading) -> None:
+        """Writes the budget to the state and logs a step down."""
+        state = self.state.memory
+        if step.generation != state.generation:
+            self._dirty = True
+        state.generation = step.generation
+        state.budget = dict(step.budget)
+        state.need = reading.need
+        state.aim = step.aim
+        state.reserve = reading.reserve
+        state.tmpfs = reading.tmpfs
+        state.shared_most = reading.shared_most
+        state.reclaimable = step.reclaimable
+        state.exhausted = step.exhausted
+        state.caches = {
+            kind: {
+                "used": cache.used,
+                "budget": step.budget.get(kind, 0) * max(1, cache.units),
+                "units": cache.units,
+                "hits": cache.hits,
+                "misses": cache.misses,
+            }
+            for kind, cache in reading.caches.items()
+        }
+        state.other = max(0, reading.need - sum(c.used for c in reading.caches.values()))
+        self._watch_cache_fill(reading)
+        if not step.change:
+            return
+        state.steps[step.change] = state.steps.get(step.change, 0) + 1
+        if step.change != SHRINK:
+            return
+        state.freed += step.freed
+        logger.info(
+            Event.MEMORY_BUDGET,
+            extra={
+                "change": step.change,
+                "freed": step.freed,
+                "need": reading.need,
+                "aim": step.aim,
+                "limit": reading.limit,
+                "pressure": reading.pressure,
+                "exhausted": step.exhausted,
+                "budget": dict(step.budget),
+            },
+        )
+
+    def _watch_cache_fill(self, reading: MemoryReading) -> None:
+        """Warns once when the shared cache reaches `CACHE_FULL_SHARE` of its ceiling (DAT-18).
+
+        Its budget is the memory regulator's and it fills that by design; near its ceiling, half
+        the tmpfs, it can grow no further whatever the memory allows.
+        """
+        shared, most = reading.caches.get(SHARED), reading.shared_most
+        if shared is None or not most:
+            return
+        if shared.used >= CACHE_FULL_SHARE * most and not self._cache_full:
+            self._cache_full = True
+            logger.warning(
+                Event.CACHE_NEARLY_FULL,
+                extra={"used": shared.used, "most": most, "tmpfs": reading.tmpfs},
+            )
+        elif shared.used < CACHE_RELIEF_SHARE * most:
+            self._cache_full = False
+
     def _web_cores(self, cpu_seconds: dict[int, float], now: float) -> float:
         """The cores the web workers used since the last reading."""
         before, self._cpu_seconds = self._cpu_seconds, (now, cpu_seconds)
@@ -748,6 +907,7 @@ class Watcher:
         state.target = step.target
         state.drain = list(step.drain)
         state.most = 0 if regulator is None else regulator.most
+        state.ceiling = self._workers_max or 0
         state.cap = 0 if regulator is None else regulator.emergency.cap
         state.status = step.status
         state.stage = step.stage
@@ -761,6 +921,7 @@ class Watcher:
         state.memory_used = None if memory is None else memory.used
         state.memory_limit = None if memory is None else memory.limit
         state.memory_pressure = None if memory is None else memory.pressure
+        state.caches_reclaimable = reading.caches_reclaimable
         if before != (state.target, state.drain, state.stage, state.web_first):
             self._dirty = True
         if step.change:
@@ -964,6 +1125,24 @@ def _request_overdue(mark: Path, now: float) -> tuple[float, float] | None:
     if status.st_size > 0 or seconds <= REQUEST_SECONDS:
         return None
     return seconds, REQUEST_SECONDS
+
+
+def _shards_bytes(folder: Path) -> int:
+    """What the shards of the entries take, on the tmpfs, with their logs; not the counts."""
+    try:
+        shards = [entry for entry in folder.iterdir() if entry.name.isdigit()]
+    except OSError:
+        return 0
+    return sum(_blocks(file) for shard in shards for file in shard.rglob("*"))
+
+
+def _blocks(path: Path) -> int:
+    """The bytes a file takes in its file system; 0 for a folder or one that went meanwhile."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return 0
+    return info.st_blocks * 512 if stat.S_ISREG(info.st_mode) else 0
 
 
 def _size(path: Path) -> int:

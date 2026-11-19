@@ -216,31 +216,6 @@ def _no_constant(name: str) -> object:
     raise ValueError(f"not JSON: {name}")
 
 
-def read_json_document(path: Path) -> Document | None:
-    """Reads a JSON object the program wrote itself, for example TinyDB documents (DAT-07).
-
-    Args:
-        path: The file.
-
-    Returns:
-        The object, or `None` if the file does not exist or is empty.
-
-    Raises:
-        OSError: The file cannot be read.
-        ValueError: The file is not UTF-8 JSON or holds no object.
-    """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return None
-    if not text.strip():
-        return None
-    content = json.loads(text)
-    if not isinstance(content, dict):
-        raise ValueError(str(path))  # holds no object
-    return content
-
-
 def _read_text(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")

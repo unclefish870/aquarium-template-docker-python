@@ -531,7 +531,7 @@ export type JobSummary = {
 export type MetricList = {
   schema_version: number;
   series: {
-    name: "request" | "sqlite_commit" | "sqlite_retry" | "cache_wait" | "web_vital";
+    name: "request" | "sqlite_commit" | "sqlite_retry" | "cache_wait" | "cache_refused" | "web_vital";
     labels: Record<string, string>;
     count: number;
     total: number;
@@ -854,6 +854,26 @@ export type StatusReport = {
     memory_limit: number | null;
     memory_pressure: number | null;
     regulator: string | null;
+    caches_used: number | null;
+    caches_budget: number | null;
+    shared_most: number | null;
+    cache_tmpfs: number | null;
+    workers_most: number | null;
+    workers_ceiling: number | null;
+    draining: number;
+    jobs_most: number | null;
+    jobs_ceiling: number | null;
+    broker_requests: number | null;
+    mcp_broker_requests: number | null;
+    shm_size: number | null;
+    shm_used: number | null;
+    cache_shared: number | null;
+    cache_entries: number | null;
+    planner_queue: number | null;
+    planner_failed: number | null;
+    watched: number | null;
+    crashes: number | null;
+    freezes: number | null;
   };
   data: {
     name: string;
@@ -1178,7 +1198,7 @@ export const dirJobInput = z.object({
 export type DirJobInput = z.infer<typeof dirJobInput>;
 
 export const dirMetricInput = z.object({
-  name: z.enum(["request", "sqlite_commit", "sqlite_retry", "cache_wait", "web_vital"]).optional(),
+  name: z.enum(["request", "sqlite_commit", "sqlite_retry", "cache_wait", "cache_refused", "web_vital"]).optional(),
   limit: z.number().int().min(0).max(1000).optional(),
   after: z.string().optional(),
 });
@@ -1339,7 +1359,7 @@ export const exportJobInput = z.object({
 export type ExportJobInput = z.infer<typeof exportJobInput>;
 
 export const exportMetricInput = z.object({
-  name: z.enum(["request", "sqlite_commit", "sqlite_retry", "cache_wait", "web_vital"]).optional(),
+  name: z.enum(["request", "sqlite_commit", "sqlite_retry", "cache_wait", "cache_refused", "web_vital"]).optional(),
   dry_run: z.boolean().optional(),
 });
 export type ExportMetricInput = z.infer<typeof exportMetricInput>;
@@ -2732,7 +2752,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--name", choices: ["request", "sqlite_commit", "sqlite_retry", "cache_wait", "web_vital"] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
+    options: [{ name: "--name", choices: ["request", "sqlite_commit", "sqlite_retry", "cache_wait", "cache_refused", "web_vital"] }, { name: "--limit", choices: [] }, { name: "--after", choices: [] }],
   },
   dirRole: {
     command: "dir role",
@@ -2963,7 +2983,7 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: false,
-    options: [{ name: "--name", choices: ["request", "sqlite_commit", "sqlite_retry", "cache_wait", "web_vital"] }],
+    options: [{ name: "--name", choices: ["request", "sqlite_commit", "sqlite_retry", "cache_wait", "cache_refused", "web_vital"] }],
   },
   exportPreference: {
     command: "export preference",

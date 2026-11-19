@@ -13,6 +13,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from contextlib import closing
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,13 +21,18 @@ import pytest
 
 from app.modules.system import ServerStatus
 from app.modules.system.adapters.machine import (
+    Ceilings,
     DatabaseProbe,
     ServeProbe,
+    ServerFiles,
     ServeStateServer,
     WebProbe,
 )
 from app.platform.capacity import Memory
+from app.platform.host import SharedMemory
+from app.platform.planner import PlannerCounts
 from app.platform.serve_state import ServeState, state_path
+from app.platform.watcher_state import WatcherState
 
 
 def test_the_database_check_reads_without_creating_the_file(tmp_path: Path) -> None:
@@ -158,17 +164,53 @@ def test_the_status_shows_what_serve_measured(tmp_path: Path) -> None:
         memory_pressure=12.0,
         regulator="steady",
     ).write(path)
-    server = ServeStateServer(path).server()
+    server = ServeStateServer(path, shared_memory=_shm).server()
     assert server == ServerStatus(
-        True, 3, "300000 100000", 2, 2, 3, 32, 40, 2, 900, 1000, 12.0, "steady"
-    )
+        True, 3, "300000 100000", 2, 2, 3, 32, 40, 2, 900, 1000, 12.0, "steady",
+        workers_most=3, shm_size=1024, shm_used=16,
+    )  # fmt: skip
+
+
+def _shm() -> SharedMemory:
+    return SharedMemory(size=1024, free=1000, ours=16)
 
 
 def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> None:
     server = ServeStateServer(
-        tmp_path / "none.json", cores=lambda: (1, None), memory=lambda: Memory(10, 100, 1.5)
+        tmp_path / "none.json",
+        cores=lambda: (1, None),
+        memory=lambda: Memory(10, 100, 1.5),
+        shared_memory=_shm,
     ).server()
-    assert server == ServerStatus(False, 1, None, None, 2, 2, 32, None, None, 10, 100, 1.5)
+    assert server == ServerStatus(
+        False, 1, None, None, 2, 2, 32, None, None, 10, 100, 1.5,
+        workers_most=2, shm_size=1024, shm_used=16,
+    )  # fmt: skip
+
+
+def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: Path) -> None:
+    """`WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, the watcher, the planner, the shared cache."""
+    state = tmp_path / "s.json"
+    ServeState(
+        cores=8, workers=2, workers_by_cores=8, broker_requests=51, draining=["web-3"]
+    ).write(state)
+    watcher = WatcherState(pid=1, watched=7)
+    watcher.counts.hard_ends, watcher.counts.freezes = 2, 1
+    watcher.memory.caches = {"shared": {"used": 4096}}
+    watcher.write(tmp_path / "watcher.json")
+    counts = tmp_path / "planner.json"
+    counts.write_text(json.dumps(asdict(PlannerCounts(queue=3, failed=1))), encoding="utf-8")
+    files = ServerFiles(tmp_path / "watcher.json", counts, tmp_path / "cache")
+    server = ServeStateServer(
+        state, files=files, ceilings=Ceilings(6, 3, jobs_capped=True), shared_memory=_shm
+    ).server()
+    assert (server.workers_most, server.workers_ceiling, server.draining) == (6, 6, 1)
+    assert (server.jobs_most, server.jobs_ceiling, server.broker_requests) == (3, 3, 51)
+    assert (server.watched, server.crashes, server.freezes) == (7, 2, 1)
+    assert (server.planner_queue, server.planner_failed) == (3, 1)
+    assert (server.cache_shared, server.cache_entries) == (4096, None)  # no shard yet
+    uncapped = ServeStateServer(state, ceilings=Ceilings(None, 8), shared_memory=_shm).server()
+    assert (uncapped.workers_most, uncapped.jobs_most, uncapped.jobs_ceiling) == (8, 8, None)
     (tmp_path / "bad.json").write_text("[]", encoding="utf-8")
     unread = ServeStateServer(tmp_path / "bad.json", cores=lambda: (4, None), memory=lambda: None)
     assert unread.server().running is False

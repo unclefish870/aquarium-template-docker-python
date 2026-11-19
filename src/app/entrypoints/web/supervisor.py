@@ -1,11 +1,12 @@
 """`serve` as the container's supervisor over its child processes (CTR-15).
 
 PID 1 starts the watcher first (`serve` started it already, before the migrations), then the
-command line's broker, one Granian per web worker (`web-1`, `web-2` …, each on its own Unix socket),
-the worker process, with the block `external-access` Granian with MCP over the network (MCP-05) and
-its broker, and last the broker on the published port (entrypoints/web/broker.py). It passes SIGTERM
-and SIGINT on, the brokers on the ports first, so that they take no more requests while the workers
-finish theirs, the watcher and the command line's broker last; it collects every child that ended
+command line's broker, the planner of the documents (platform/planner.py), one Granian per web
+worker (`web-1`, `web-2` …, each on its own Unix socket), the worker process, with the block
+`external-access` Granian with MCP over the network (MCP-05) and its broker, and last the broker on
+the published port (entrypoints/web/broker.py). It passes SIGTERM and SIGINT on, the brokers on the
+ports first, so that they take no more requests while the workers finish theirs, the watcher, the
+planner and the command line's broker last; it collects every child that ended
 (also orphans, as PID 1 must), restarts a crashed child with a growing pause and gives up after too
 many restarts, so that Docker's restart policy takes over. A child the watcher ended
 (entrypoints/watcher.py) starts again at once and counts as no crash; a watcher that gave up after
@@ -44,6 +45,7 @@ from app.platform import capacity
 from app.platform.serve_state import (
     BROKERS,
     CLI_BROKER,
+    PLANNER,
     RESTORE_STOPPING,
     RESTORE_SWITCHING,
     WATCHER,
@@ -74,7 +76,8 @@ class Child:
     """A child process of `serve`.
 
     Attributes:
-        name: `watcher`, `broker-cli`, `web-<n>`, `worker`, `mcp`, `broker-mcp` or `broker`, for
+        name: `watcher`, `broker-cli`, `planner`, `web-<n>`, `worker`, `mcp`, `broker-mcp` or
+            `broker`, for
             the log and the state file.
         command: Builds the command line.
         web: The number of a web worker, 1 for `web-1`; 0 for every other child.
@@ -87,8 +90,9 @@ class Child:
         draining: Since when it is drained (a web worker the regulator named); `None` while not.
             A drained child is never started again and leaves the supervisor once it ended.
         ending: Since when it was asked to end with SIGTERM after its drain; `None` before.
-        database: It opens a database: it ends for the switch of a restore and starts again
-            afterwards (the web workers, the worker process, MCP's Granian).
+        database: It opens a database, or writes the documents: it ends for the switch of a
+            restore and starts again afterwards (the web workers, the worker process, MCP's
+            Granian, the planner).
     """
 
     name: str
@@ -454,6 +458,16 @@ class Supervisor:
                 memory_used=decided.memory_used,
                 memory_limit=decided.memory_limit,
                 memory_pressure=decided.memory_pressure,
+                memory_reclaimable=decided.caches_reclaimable,
+            )
+        memory = None if watcher is None else watcher.memory
+        if memory is not None and memory.generation:
+            state = replace(
+                state,
+                caches_used=sum(c.get("used", 0) for c in memory.caches.values()),
+                caches_budget=sum(c.get("budget", 0) for c in memory.caches.values()),
+                shared_most=memory.shared_most or None,
+                cache_tmpfs=memory.tmpfs,
             )
         try:
             state.write(self.state_file)
@@ -464,10 +478,11 @@ class Supervisor:
         self._stopping = True
         self._write_state()  # the watcher ends nothing from now on
         # The brokers first: they take no more requests, the workers finish theirs. The command
-        # line's broker and the watcher last: the jobs that end meanwhile still report it, and
-        # the watcher watches the processes until they ended.
+        # line's broker, the planner and the watcher last: the jobs that end meanwhile still
+        # report it and write their documents, and the watcher watches the processes until they
+        # ended.
         self._terminate([c for c in self.children if c.name in BROKERS])
-        last = {CLI_BROKER, WATCHER}
+        last = {CLI_BROKER, PLANNER, WATCHER}
         self._terminate([c for c in self.children if c.name not in last and c.process])
         remaining = [c for c in self.children if c.process is not None]
         if remaining:

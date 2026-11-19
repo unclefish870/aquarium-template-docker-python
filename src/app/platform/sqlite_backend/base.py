@@ -9,8 +9,15 @@
   `atomic()` runs inside `app.platform.orm.retrying()`, which runs it again whole. A statement
   outside a transaction is a transaction of its own and is run again here
   (`database.run_again`).
-- Every connection gets the program's pragmas: WAL, `synchronous=FULL`, foreign keys, a page
-  cache sized against the container's memory (`page_cache_kib`), temporary tables in memory.
+- Every connection gets the program's pragmas: WAL, `synchronous=FULL`, foreign keys, temporary
+  tables in memory, and a page cache the memory regulator sizes (platform/memory_regulator.py, kind
+  `sqlite`, per connection; `SqliteShare`): each new budget counts a generation up, and each
+  connection takes the new `cache_size` at its next use, in its own thread, outside a transaction,
+  and a smaller one with `PRAGMA shrink_memory`, which frees what that connection held above it.
+  What a process holds is the budget times its connections. There is no `soft_heap_limit`: above
+  it, SQLite frees memory of every connection of the process, also of one in the middle of a
+  transaction, and multiwriter then refuses commits that read nothing changed
+  (`SQLITE_BUSY_SNAPSHOT`); a small `cache_size` per connection does not.
   There is no `auto_vacuum` (multiwriter cannot do it), no `page_size` (multiwriter ignores it on
   a new file) and no memory map (multiwriter reads the pages through its own store; `mmap_size`
   stays 0). The reference database, read through plain SQLite, has a memory map of 256 MiB, its
@@ -40,17 +47,16 @@ reference database: plain SQLite without multiwriter.
 """
 
 import sqlite3
+import threading
 import time
 import weakref
 from collections.abc import Callable
-from functools import cache
 from pathlib import Path
 from typing import Any
 
 from django.db.backends.sqlite3 import base
 
-from app.platform import multiwriter
-from app.platform.capacity import read_memory
+from app.platform import memory_share, multiwriter
 from app.platform.database import (
     check_sidecars,
     read_only_uri,
@@ -58,9 +64,10 @@ from app.platform.database import (
     shared_file,
     uri,
 )
+from app.platform.memory_regulator import SQLITE
 from app.platform.meter import Meter, labels, measured
 
-# The pragmas of every connection, after its page cache (`pragmas`).
+# The pragmas of every connection; its page cache comes after (`_apply_cache`).
 EVERY = ("PRAGMA temp_store = MEMORY",)
 # Of a database the program reads only, through plain SQLite.
 READING = ("PRAGMA mmap_size = 268435456",)
@@ -72,14 +79,6 @@ WRITING = (
 )
 # How long a connection waits for a lock of SQLite, such as a schema change, before it fails.
 BUSY_TIMEOUT_SECONDS = 30.0
-# The page cache of one connection: at most this much, at least `PAGE_CACHE_MIN_KIB` ...
-PAGE_CACHE_MAX_KIB = 64 * 1024
-PAGE_CACHE_MIN_KIB = 2 * 1024
-# ... and together no more than this share of the container's memory, over every connection:
-PAGE_CACHE_SHARE = 0.25
-# two databases for each thread of every web worker (platform/capacity.py), twice: the thread's
-# connections for changes beside Django's (platform/change_connections.py); and some for the jobs.
-CONNECTIONS = 2 * 2 * 4 * 32 + 16
 # The database files this process has opened; they are never created anew.
 _OPENED: set[str] = set()
 # Every connection wrapper of this process, in any thread, for `release_everywhere`.
@@ -122,30 +121,88 @@ def release_everywhere() -> int:
     return left
 
 
-def page_cache_kib(memory_limit: int | None, connections: int = CONNECTIONS) -> int:
-    """The page cache of one connection in KiB, so that all of them fit the container (DAT-14).
-
-    Args:
-        memory_limit: The container's memory in bytes; `None` when it cannot be read.
-        connections: How many connections the program may hold at once.
-    """
-    if memory_limit is None:
-        return PAGE_CACHE_MIN_KIB
-    share = int(memory_limit * PAGE_CACHE_SHARE / connections / 1024)
-    return max(PAGE_CACHE_MIN_KIB, min(PAGE_CACHE_MAX_KIB, share))
-
-
-@cache
-def _page_cache_kib() -> int:
-    """`page_cache_kib` of this container, read once per process."""
-    memory = read_memory()
-    return page_cache_kib(None if memory is None else memory.limit)
-
-
 def pragmas(*, writing: bool) -> tuple[str, ...]:
     """The pragmas of a new connection; `writing` for a database the program writes."""
-    cache_size = f"PRAGMA cache_size = -{_page_cache_kib()}"
-    return (*WRITING, cache_size, *EVERY) if writing else (cache_size, *EVERY, *READING)
+    return (*WRITING, *EVERY) if writing else (*EVERY, *READING)
+
+
+class _Cache:
+    """The page cache of this process's connections, as the memory regulator sizes it."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.bytes = memory_share.limit(SQLITE)
+        self.generation = 0
+        self.statements = 0  # what the connections ran: the uses of their page caches
+
+
+_cache = _Cache()
+
+
+class SqliteShare(memory_share.Participant):
+    """SQLite's page caches of the process as one participant, kind `sqlite`, per connection.
+
+    What a page cache holds is estimated: its limit, at most the size of its file.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(SQLITE)
+
+    def current_bytes(self) -> int:
+        """The page caches of the open connections, each at most its file."""
+        total = 0
+        for wrapper in _open_wrappers():
+            try:
+                size = wrapper.file.stat().st_size
+            except OSError:
+                continue
+            total += min(_cache.bytes, size)
+        return total
+
+    def units(self) -> int:
+        """The open connections."""
+        return len(_open_wrappers())
+
+    def hits(self) -> tuple[int, int]:
+        """The statements run, as uses; SQLite tells Python nothing about its cache's hits."""
+        return _cache.statements, 0
+
+    def set_limit(self, limit: int) -> None:
+        """A new page cache per connection: each takes it at its next use, in its thread."""
+        with _cache.lock:
+            if limit != _cache.bytes:
+                _cache.bytes = limit
+                _cache.generation += 1
+
+    def shrink(self) -> None:
+        """Nothing now: each connection shrinks at its next use, the soft limit meanwhile."""
+
+
+def _open_wrappers() -> list[DatabaseWrapper]:
+    return [wrapper for wrapper in list(_WRAPPERS) if wrapper.connection is not None]
+
+
+def _apply_cache(connection: sqlite3.Connection, before: int | None) -> tuple[int, int]:
+    """Gives a connection the page cache of the budget; a smaller one frees what lies above.
+
+    Called in the connection's own thread, outside a transaction.
+
+    Args:
+        connection: The connection.
+        before: The bytes of its page cache until now, `None` for a new connection.
+
+    Returns:
+        The generation and the bytes it applied.
+    """
+    with _cache.lock:
+        size, generation = _cache.bytes, _cache.generation
+    connection.execute(f"PRAGMA cache_size = -{max(1, size // 1024)}")
+    if before is not None and size < before:
+        connection.execute("PRAGMA shrink_memory")
+    return generation, size
+
+
+SHARE = memory_share.join(SqliteShare())
 
 
 def _keeping(opened: list[sqlite3.Connection]) -> Callable[..., sqlite3.Connection]:
@@ -179,6 +236,7 @@ class Cursor(base.SQLiteCursorWrapper):
 
     def execute(self, query: str, params: Any = None) -> Any:
         """Runs the statement; alone, it is run again until it commits."""
+        _cache.statements += 1
         if self.connection.in_transaction or self.wrapper.plain:
             return super().execute(query, params)
         statement = super().execute
@@ -195,6 +253,8 @@ class DatabaseWrapper(base.DatabaseWrapper):
 
     _waits: Meter | None = None
     _identity: Identity = None
+    _cache_generation = -1
+    _cache_bytes: int | None = None
     _read_only = False
     plain = False
     _begun: float | None = None
@@ -236,6 +296,7 @@ class DatabaseWrapper(base.DatabaseWrapper):
                 _OPENED.add(str(path))
             for pragma in pragmas(writing=not self.plain):
                 connection.execute(pragma)
+            self._cache_generation, self._cache_bytes = _apply_cache(connection, None)
         except BaseException:
             # Django's own pragmas fail on a file that is no database, and leave it open.
             for unfinished in opened:
@@ -251,10 +312,17 @@ class DatabaseWrapper(base.DatabaseWrapper):
         return cursor
 
     def ensure_connection(self) -> None:
-        """Connects anew when the file was replaced since; never inside a transaction."""
+        """Connects anew when the file was replaced since; never inside a transaction.
+
+        Outside a transaction, a connection takes a new page cache of the memory regulator.
+        """
+        memory_share.look()
         if self.connection is not None and not self.in_atomic_block and self._replaced():
             self.close()
         super().ensure_connection()
+        if not self.in_atomic_block and self._cache_generation != _cache.generation:
+            applied = _apply_cache(self.connection, self._cache_bytes)
+            self._cache_generation, self._cache_bytes = applied
 
     def close_if_unusable_or_obsolete(self) -> None:
         """The identity guard between two units of work, and Django's own checks."""

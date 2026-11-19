@@ -49,8 +49,6 @@ _VALIDATION = "django.contrib.auth.password_validation"
 _PACKAGE = __package__ or "app.platform"
 BACKEND = f"{_PACKAGE}.sqlite_backend"
 ROUTER = f"{_PACKAGE}.routers.DatabaseRouter"
-# The most entries the process's own cache keeps: a few per account and kind (DAT-18).
-LOCAL_ENTRIES = 2000
 
 
 def core_settings(  # noqa: PLR0913 - one per part the program decides
@@ -102,12 +100,12 @@ def core_settings(  # noqa: PLR0913 - one per part the program decides
                 "TIMEOUT": None,
                 "OPTIONS": {"meter": waits},
             },
-            # What every request needs, per version (platform/versions.py).
+            # What every request needs, per version (platform/versions.py), as JSON, bounded in
+            # bytes (platform/cache_local.py).
             versions.LOCAL: {
-                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "BACKEND": f"{_PACKAGE}.cache_local.LocalCache",
                 "LOCATION": "local",
                 "TIMEOUT": None,
-                "OPTIONS": {"MAX_ENTRIES": LOCAL_ENTRIES},
             },
         },
         "AUTH_USER_MODEL": user_model,

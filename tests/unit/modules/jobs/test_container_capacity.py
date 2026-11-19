@@ -52,3 +52,18 @@ def test_the_jobs_get_the_cores_the_web_leaves_and_wait_while_the_web_comes_firs
     assert capacity.supply().cores == 8
     state.write_text(json.dumps({"job_cores": 99}), encoding="utf-8")
     assert capacity.supply().cores == 8
+
+
+def test_what_the_caches_could_give_back_counts_as_free_for_a_job(tmp_path: Path) -> None:
+    """CTR-16: the memory regulator takes it back from the caches once the job needs it."""
+    state = tmp_path / "serve.json"
+    capacity = ContainerCapacity(
+        state,
+        cores=lambda: (4, None),
+        memory=lambda: Memory(80, 100),
+        pressure=lambda _resource: 0.0,
+    )
+    state.write_text(json.dumps({"memory_reclaimable": 30}), encoding="utf-8")
+    assert capacity.supply().memory_used == 50
+    state.write_text(json.dumps({"memory_reclaimable": 300}), encoding="utf-8")
+    assert capacity.supply().memory_used == 0

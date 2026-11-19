@@ -224,6 +224,10 @@ SERVING = ServerStatus(
     memory_limit=1_000_000_000,
     memory_pressure=12.5,
     regulator="cpu_full",
+    caches_used=40_000_000,
+    caches_budget=60_000_000,
+    shared_most=2_500_000_000,
+    cache_tmpfs=5_000_000_000,
 )
 
 
@@ -276,6 +280,8 @@ def test_status_lists_the_volumes() -> None:
         "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5 %",
         "Memory emergency mode: stage 2",
         "Capacity regulator: CPU full, no further web worker helps",
+        "Caches: 40.0 MB of 60.0 MB the memory regulator allows",
+        "Cache ceiling: 5.0 GB (tmpfs), shared cache at most 2.5 GB",
         "Last 24 hours: 812 minutes measured, memory at most 63.2 %, emergency mode at most "
         "stage 1, at most 3 jobs at once, 12400 requests",
         "Jobs ended in the last 24 hours: 40 finished, 2 failed, 1 stopped",
@@ -344,6 +350,10 @@ def test_status_without_serve_shows_what_the_cores_allow() -> None:
         stage=None,
         memory_used=None,
         regulator=None,
+        caches_used=None,
+        caches_budget=None,
+        shared_most=None,
+        cache_tmpfs=None,
     )
     report = StatusReport(
         "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, server, (), QUIET_DAY, None

@@ -4,8 +4,15 @@ Each shard is diskcache's `Cache` with the program's `Disk` (platform/cache_disk
 pickle) and settings; a key's shard is the same in every process. Importing diskcache loads Django,
 so only processes with Django import this module; the check of every process is
 platform/cache_store.py.
+
+What the entries may hold together is the memory regulator's budget (platform/memory_regulator.py,
+kind `shared`), split evenly over the shards: each process gives its open shards each new budget
+(`resize`), as diskcache keeps the limit per `Cache` object and drops entries on its own writes;
+a smaller budget is culled at once, so that the tmpfs gives the memory back. The shards of the
+counts are never resized: they drop nothing to make room.
 """
 
+import logging
 import os
 import sqlite3
 import stat
@@ -16,23 +23,24 @@ from pathlib import Path
 from diskcache.core import DEFAULT_SETTINGS, Cache, Timeout
 
 from app.kernel.errors import ConfigError
-from app.platform import group_folder
+from app.platform import group_folder, memory_share
 from app.platform.cache_disk import SafeJSONDisk, UnsafeEntry
 from app.platform.cache_store import (
     COUNT_SHARDS,
     DATABASE,
     FILE_MODE,
     SHARDS,
-    SIZE_LIMIT,
     WAIT_SECONDS,
     check_folder,
     emptied,
 )
 from app.platform.database import shared_file
+from app.platform.memory_regulator import SHARED
 from app.platform.volumes import MOUNTS
 
+logger = logging.getLogger(__name__)
+
 _SETTINGS: dict[str, object] = {
-    "size_limit": SIZE_LIMIT // SHARDS,
     # Removes the oldest writes first; reading writes nothing ("least-recently-used" would).
     "eviction_policy": "least-recently-stored",
     # Nothing to sync: the tmpfs is empty after every start anyway.
@@ -112,9 +120,8 @@ class Shards:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.emptied = emptied(folder)
-        self.entries = tuple(
-            _shard(folder / f"{number:03d}", _SETTINGS) for number in range(SHARDS)
-        )
+        settings = {**_SETTINGS, "size_limit": shard_limit(memory_share.limit(SHARED))}
+        self.entries = tuple(_shard(folder / f"{number:03d}", settings) for number in range(SHARDS))
         counts = folder / "counts"
         group_folder.make(counts)
         self.counts = tuple(
@@ -157,6 +164,47 @@ def shards_of(folder: Path, mounts: Path = MOUNTS) -> Shards:
             check_folder(folder, mounts)
             found = _OPEN[os.getpid(), folder] = Shards(folder)
         return found
+
+
+def close_all() -> None:
+    """Closes this thread's connections to every shard this process opened, and forgets them.
+
+    For the tests, which open a folder of their own per test; a program has one folder for its
+    whole life. A cache that still uses its shards opens a connection again at its next use.
+    """
+    with _OPENING:
+        opened = [shards for (pid, _), shards in list(_OPEN.items()) if pid == os.getpid()]
+        _OPEN.clear()
+    for shard in (shard for shards in opened for shard in shards.every):
+        shard.close()
+
+
+def shard_limit(limit: int) -> int:
+    """What one shard of the entries may hold of the whole cache's limit."""
+    return max(1, limit // SHARDS)
+
+
+def resize(limit: int) -> None:
+    """Gives every open shard of the entries in this process its part of a new limit.
+
+    A smaller one culls at once: the oldest entries go until the shard fits. A shard that is
+    busy longer than diskcache waits is culled by its next write.
+    """
+    part = shard_limit(limit)
+    with _OPENING:
+        opened = [shards for (pid, _), shards in list(_OPEN.items()) if pid == os.getpid()]
+    for shard in (shard for shards in opened for shard in shards.entries):
+        smaller = part < shard.size_limit
+        shard.reset("size_limit", part, update=False)
+        if smaller:
+            _cull(shard)
+
+
+def _cull(shard: _Shard) -> None:
+    try:
+        shard.cull(retry=True)
+    except sqlite3.Error, OSError, Timeout, UnsafeEntry:
+        logger.debug("cache shard not culled", exc_info=True)
 
 
 def _shard(path: Path, settings: dict[str, object]) -> _Shard:

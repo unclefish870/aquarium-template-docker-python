@@ -7,7 +7,9 @@ from typing import Literal
 # What is counted: answered requests, the write transactions of SQLite with their time to the
 # commit, their tries lost against other writers, the operations of the shared cache that waited
 # for a locked shard, and what the browsers measured of the Vue app (Core Web Vitals).
-type MetricName = Literal["request", "sqlite_commit", "sqlite_retry", "cache_wait", "web_vital"]
+type MetricName = Literal[
+    "request", "sqlite_commit", "sqlite_retry", "cache_wait", "cache_refused", "web_vital"
+]
 
 
 @dataclass(frozen=True, slots=True)

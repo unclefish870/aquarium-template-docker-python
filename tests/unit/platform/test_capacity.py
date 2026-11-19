@@ -17,7 +17,9 @@ from app.platform.capacity import (
     EmergencyMode,
     Memory,
     Usage,
+    ceiling,
     measured_cores,
+    memory_size,
     most_workers,
     process_usage,
     read_cpu,
@@ -52,6 +54,17 @@ def test_the_most_web_workers_are_one_per_core_and_never_fewer_than_two(
     assert most_workers(cores) == workers
 
 
+@pytest.mark.parametrize(
+    ("text", "capped"),
+    [(None, None), ("", None), ("0", 2), ("1", 2), ("2", 2), ("3", 3), ("6", 6), ("9", 8)],
+)
+def test_a_cap_from_the_environment_only_lowers_the_limit_and_never_below_the_least(
+    text: str | None, capped: int | None
+) -> None:
+    """Empty is no cap; below the least or above the most it is the least or the most, silently."""
+    assert ceiling(text, least=2, most=8) == capped
+
+
 def test_the_memory_comes_from_the_cgroup_with_its_pressure(tmp_path: Path) -> None:
     (tmp_path / "memory.current").write_text("600\n")
     (tmp_path / "memory.max").write_text("1000\n")
@@ -71,13 +84,60 @@ def test_the_page_cache_the_kernel_can_drop_does_not_count_as_used(tmp_path: Pat
     assert memory is not None and memory.used == 350
 
 
+def test_used_is_anon_and_shmem_the_memory_the_container_cannot_give_back(
+    tmp_path: Path,
+) -> None:
+    """CTR-16: the tmpfs and /dev/shm count in full, the page cache of files not at all."""
+    (tmp_path / "memory.current").write_text("900\n")
+    (tmp_path / "memory.max").write_text("1000\n")
+    (tmp_path / "memory.stat").write_text(
+        "anon 300\nfile 500\nshmem 120\ninactive_file 100\nactive_file 280\n"
+    )
+    memory = read_memory(tmp_path, tmp_path / "meminfo")
+    assert memory is not None and memory.used == 420
+    v1 = tmp_path / "v1"
+    (v1 / "memory").mkdir(parents=True)
+    (v1 / "memory" / "memory.usage_in_bytes").write_text("900\n")
+    (v1 / "memory" / "memory.limit_in_bytes").write_text("1000\n")
+    (v1 / "memory" / "memory.stat").write_text("total_rss 300\ntotal_shmem 50\n")
+    assert read_memory(v1, tmp_path / "meminfo") == Memory(350, 1000)
+
+
 def test_without_a_limit_the_machine_memory_counts(tmp_path: Path) -> None:
     (tmp_path / "memory.current").write_text("600\n")
     (tmp_path / "memory.max").write_text("max\n")
     (tmp_path / "meminfo").write_text("MemTotal: 4 kB\nMemAvailable: 1 kB\n")
-    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(600, 4096, 0.0)
+    # Without a limit of the container: what it uses and what the host has available.
+    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(600, 600 + 1024, 0.0)
     assert read_memory(tmp_path / "none", tmp_path / "meminfo") == Memory(3072, 4096)
     assert read_memory(tmp_path / "none", tmp_path / "none") is None
+
+
+def test_without_a_limit_the_other_services_of_the_host_come_first(tmp_path: Path) -> None:
+    """CTR-16: the limit is what the container uses and what the host has available, at most all."""
+    (tmp_path / "memory.current").write_text("900\n")
+    (tmp_path / "memory.max").write_text("max\n")
+    (tmp_path / "memory.stat").write_text("anon 2048\nshmem 1024\n")
+    (tmp_path / "meminfo").write_text("MemTotal: 16 kB\nMemAvailable: 4 kB\n")
+    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(3072, 3072 + 4096, 0.0)
+    (tmp_path / "meminfo").write_text("MemTotal: 4 kB\nMemAvailable: 3 kB\n")
+    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(3072, 4096, 0.0)
+
+
+def test_the_memory_the_container_has_for_good_is_its_limit_or_the_hosts(tmp_path: Path) -> None:
+    """The system profile records it: it never moves with what the host has available."""
+    (tmp_path / "meminfo").write_text("MemTotal: 16 kB\nMemAvailable: 4 kB\n")
+    (tmp_path / "memory.max").write_text("1000\n")
+    assert memory_size(tmp_path, tmp_path / "meminfo") == 1000
+    (tmp_path / "memory.max").write_text("max\n")
+    assert memory_size(tmp_path, tmp_path / "meminfo") == 16 * 1024
+    v1 = tmp_path / "v1"
+    (v1 / "memory").mkdir(parents=True)
+    (v1 / "memory" / "memory.limit_in_bytes").write_text("2000\n")
+    assert memory_size(v1, tmp_path / "meminfo") == 2000
+    (v1 / "memory" / "memory.limit_in_bytes").write_text("9223372036854771712\n")
+    assert memory_size(v1, tmp_path / "meminfo") == 16 * 1024
+    assert memory_size(tmp_path / "none", tmp_path / "none") is None
 
 
 def test_cgroup_v1_quota_and_memory_count_on_older_hosts(
@@ -100,7 +160,7 @@ def test_cgroup_v1_quota_and_memory_count_on_older_hosts(
     (tmp_path / "meminfo").write_text("MemTotal: 8 kB\nMemAvailable: 4 kB\n")
     assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(500, 1000)
     (memory / "memory.limit_in_bytes").write_text("9223372036854771712\n")
-    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(500, 8192)
+    assert read_memory(tmp_path, tmp_path / "meminfo") == Memory(500, 500 + 4096)
 
 
 def test_the_pressure_comes_from_the_container_else_from_the_machine(tmp_path: Path) -> None:
@@ -157,6 +217,16 @@ def _run(
         mode, decision = mode.observe(memory, now, workers)
         seen.append((decision.stage, decision.cap))
     return seen
+
+
+def test_the_emergency_mode_steps_only_once_the_caches_are_exhausted() -> None:
+    mode = EmergencyMode()
+    for now in (0.0, HOLD_SECONDS + 1):
+        mode, decision = mode.observe(SHORT, now, 4, caches_exhausted=False)
+    assert decision.stage == 0
+    for now in (HOLD_SECONDS + 2, 2 * HOLD_SECONDS + 3):
+        mode, decision = mode.observe(SHORT, now, 4, caches_exhausted=True)
+    assert decision.stage == 1
 
 
 def test_short_memory_steps_down_one_stage_at_a_time_and_never_below_two_workers() -> None:

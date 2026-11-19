@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from app.kernel.errors import ChangedMeanwhileError, NotFoundError, SettingsError
 from app.kernel.events import Event
@@ -466,14 +466,20 @@ class DjangoSettingsRepository:
 
 def _stored(scope: Scope, subject: str) -> dict[str, str]:
     """The values stored for a subject, from the process's cache of every stored value."""
-    return dict(cached(SETTINGS, "stored", _by_subject).get((scope, subject), {}))
+    stored = cached(SETTINGS, "stored", _by_subject, _as_stored)
+    return dict(stored.get(scope, {}).get(subject, {}))
 
 
-def _by_subject() -> dict[tuple[str, str], dict[str, str]]:
-    stored: dict[tuple[str, str], dict[str, str]] = {}
+def _by_subject() -> dict[str, dict[str, dict[str, str]]]:
+    """Every stored value by scope, subject and key: JSON, as the process's cache keeps it."""
+    stored: dict[str, dict[str, dict[str, str]]] = {}
     for scope, subject, key, value in _all():
-        stored.setdefault((scope, subject), {})[key] = value
+        stored.setdefault(scope, {}).setdefault(subject, {})[key] = value
     return stored
+
+
+def _as_stored(kept: Any) -> dict[str, dict[str, dict[str, str]]]:  # Any (QUA-02): JSON
+    return cast("dict[str, dict[str, dict[str, str]]]", kept)
 
 
 def _all() -> list[tuple[str, str, str, str]]:

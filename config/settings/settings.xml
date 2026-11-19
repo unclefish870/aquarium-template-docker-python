@@ -52,6 +52,8 @@
              label="settings.label.web.base_path" help="settings.help.web.base_path"/>
     <setting key="web.backup_key" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.backup_key" help="settings.help.web.backup_key"/>
+    <setting key="web.workers_max" type="string" default="" scopes="" restart="true" env="WEB_WORKERS_MAX"
+             pattern="([0-9]{1,4})?" label="settings.label.web.workers_max" help="settings.help.web.workers_max"/>
     <!-- aquarium:begin block two-factor -->
     <setting key="web.two_factor_admins" type="bool" default="false" scopes="system" restart="true"
              label="settings.label.web.two_factor_admins" help="settings.help.web.two_factor_admins"/>
@@ -68,6 +70,9 @@
       <choice>thread</choice>
       <choice>process</choice>
     </setting>
+    <setting key="jobs.max_parallel" type="string" default="" scopes="" restart="true" env="JOBS_MAX_PARALLEL"
+             pattern="([0-9]{1,4})?" label="settings.label.jobs.max_parallel"
+             help="settings.help.jobs.max_parallel"/>
   </group>
   <!-- aquarium:begin block external-access -->
   <group name="mcp" label="settings.group.mcp">

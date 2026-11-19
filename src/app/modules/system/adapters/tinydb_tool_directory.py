@@ -1,15 +1,14 @@
-"""Adapter: the tool directory as one document in `/config/program.tinydb` (DAT-07).
+"""Adapter: the tool directory as one document in `/config/documents/system.tinydb` (DAT-07).
 
-The reference for a program's own documents in TinyDB (ARC-08): one table, opened for one use,
-written by one way only (the start) under the file's lock, read without it. The record is one
-document, so that a reader sees the old or the new record, never a part (BAK-02).
+The reference for a program's own documents in TinyDB (ARC-08): its group of documents in a file of
+its own, read in every process through the one open instance of the file, written through the
+planner (platform/planner.py) as one document set under its ID, so that a reader sees the old or the
+new record, never a part, and a change sent again changes nothing more (BAK-02).
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from pathlib import Path
-
-from tinydb.table import Document
 
 from app.modules.system.domain.tool_directory import (
     SystemProfile,
@@ -17,8 +16,11 @@ from app.modules.system.domain.tool_directory import (
     ToolEntry,
     ToolState,
 )
-from app.platform import documents
+from app.platform.document_record import transaction
+from app.platform.documents import Documents, group_file
+from app.platform.planner import Write
 
+GROUP = "system"
 TABLE = "tool_directory"
 _RECORD = 1  # the table holds this one document
 
@@ -27,13 +29,13 @@ class TinyDbToolDirectory:
     """Keeps the record of the start with the program's documents.
 
     Args:
-        path: The file, `AppPaths.program_documents`.
-        locks: The lock folder, `AppPaths.locks`.
+        folder: The documents' folder, `AppPaths.documents`.
+        write: How this process writes documents (platform/planner.py).
     """
 
-    def __init__(self, path: Path, locks: Path) -> None:
-        self._path = path
-        self._locks = locks
+    def __init__(self, folder: Path, write: Write) -> None:
+        self._documents = Documents.of(group_file(folder, GROUP))
+        self._write = write
 
     def recorded(self) -> ToolDirectory | None:
         """The record; `None` without one, or when it has another form than this version writes.
@@ -41,8 +43,7 @@ class TinyDbToolDirectory:
         Raises:
             DocumentsError: The file is damaged or cannot be read.
         """
-        with documents.opened(self._path, read_only=True) as database:
-            found = database.table(TABLE).get(doc_id=_RECORD)
+        found = self._documents.get(TABLE, _RECORD)
         if not isinstance(found, Mapping):
             return None
         try:
@@ -63,8 +64,8 @@ class TinyDbToolDirectory:
                 for tool in directory.tools
             ],
         }
-        with documents.opened(self._path, self._locks) as database:
-            database.table(TABLE).upsert(Document(record, doc_id=_RECORD))
+        with transaction(lambda changes: self._write(GROUP, changes)) as change:
+            change.put(TABLE, _RECORD, record)
 
 
 def _directory(found: Mapping[str, object]) -> ToolDirectory:

@@ -6,6 +6,7 @@ import logging
 import platform
 from collections.abc import Callable
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +15,8 @@ from app.entrypoints.application import StartOptions
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.modules.system.adapters.tinydb_tool_directory import GROUP
+from app.platform.documents import group_file
 from conftest import Run
 from databases import live
 
@@ -73,10 +76,11 @@ def test_the_terminal_moves_the_preferences_of_an_account_through_stdout_and_std
 def test_the_start_records_the_system_profile_and_writes_only_what_changed(
     cli: Cli, paths: AppPaths
 ) -> None:
-    """DAT-07: the record is in /config/program.tinydb; a start that finds the same leaves it."""
+    """DAT-07: the record is in /config/documents/system.tinydb; a start that finds the same
+    leaves it."""
     assert cli("--version").code == ExitCode.SUCCESS
     assert cli("health").code == ExitCode.SUCCESS
-    assert not paths.program_documents.exists()  # they read, they never record
+    assert not _system(paths).exists()  # they read, they never record
     assert cli("status").code == ExitCode.SUCCESS
     system = json.loads(cli("status", "--json").stdout)["system"]
     assert (system["python"], system["architecture"]) == (
@@ -87,11 +91,15 @@ def test_the_start_records_the_system_profile_and_writes_only_what_changed(
     assert system["granian"][:1].isdigit()
     assert system["base_image"].startswith("debian:13-slim@sha256:")
     assert system["cores"] >= 1
-    record = paths.program_documents.stat()
+    record = _system(paths).stat()
     shown = cli("status")
     assert f"Recorded at the start: Django {system['django']}, Granian" in shown.stdout
-    after = paths.program_documents.stat()
+    after = _system(paths).stat()
     assert (after.st_ino, after.st_mtime_ns) == (record.st_ino, record.st_mtime_ns)
+
+
+def _system(paths: AppPaths) -> Path:
+    return group_file(paths.documents, GROUP)
 
 
 def test_a_damaged_documents_file_does_not_stop_the_start(
@@ -99,13 +107,13 @@ def test_a_damaged_documents_file_does_not_stop_the_start(
 ) -> None:
     """DAT-07: the record cannot be written; the log says so and `status` shows none."""
     assert cli("status").code == ExitCode.SUCCESS
-    paths.program_documents.write_text("{", encoding="utf-8")
+    _system(paths).write_text("{", encoding="utf-8")
     capfd.readouterr()
     run = cli("status")
     assert run.code == ExitCode.SUCCESS
     assert "event=tools_not_recorded error=documents_damaged" in capfd.readouterr().err
     assert "Tool directory: nothing recorded yet" in run.stdout
-    assert paths.program_documents.read_text(encoding="utf-8") == "{"  # never thrown away
+    assert _system(paths).read_text(encoding="utf-8") == "{"  # never thrown away
 
 
 def test_the_environment_overrides_a_stored_level(cli: Cli) -> None:

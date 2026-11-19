@@ -3,6 +3,9 @@
 import os
 from pathlib import Path
 
+import pytest
+
+from app.platform import file_cache
 from app.platform.config_files import ConfigFiles
 from app.platform.file_cache import FileCache
 
@@ -52,3 +55,21 @@ def test_the_clean_up_keeps_the_limit_and_removes_the_oldest_first(tmp_path: Pat
     assert [cache.get(f"entry-{n}") is not None for n in range(6)] == [False] * 3 + [True] * 3
     total = sum(p.stat().st_size for p in (tmp_path / "cache").rglob("*.json"))
     assert total <= 1024 * 1024
+
+
+def test_the_file_cache_gives_way_to_the_rest_of_the_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It keeps a tenth of the file system free: no new value, and the clean-up lowers its limit."""
+    cache = FileCache(ConfigFiles(tmp_path).below("cache"), 100)
+    for number in range(4):
+        cache.set(f"entry-{number}", "x" * 300_000)
+    held = sum(p.stat().st_size for p in (tmp_path / "cache").rglob("*.json"))
+    disk = 10 * 1024 * 1024
+    monkeypatch.setattr(file_cache, "_disk", lambda _folder: (disk, disk // 10 + 1000))
+    cache.set("new", "x" * 300_000)
+    assert cache.get("new") is None  # less than a tenth would be left
+    monkeypatch.setattr(file_cache, "_disk", lambda _folder: (disk, disk // 10 - 650_000))
+    assert cache.prune() == 3  # 650 kB more had to go: three of the four
+    left = sum(p.stat().st_size for p in (tmp_path / "cache").rglob("*.json"))
+    assert left <= held - 650_000

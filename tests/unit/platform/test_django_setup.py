@@ -17,15 +17,12 @@ from app.kernel import threads
 from app.platform import django_setup, multiwriter
 from app.platform.database import DatabaseBusyError, reading
 from app.platform.database import DatabaseError as ProgramDatabaseError
+from app.platform.memory_regulator import KINDS, SQLITE
 from app.platform.meter import Meter, unmeasured
 from app.platform.orm import older, retried, retrying, translated
 from app.platform.routers import PROGRAM, DatabaseRouter, database_of
-from app.platform.sqlite_backend.base import (
-    PAGE_CACHE_MAX_KIB,
-    PAGE_CACHE_MIN_KIB,
-    page_cache_kib,
-    pragmas,
-)
+from app.platform.sqlite_backend import base as sqlite_base
+from app.platform.sqlite_backend.base import pragmas
 
 
 def _set_up(database: Path, waits: Meter | None = None) -> None:
@@ -139,24 +136,53 @@ def test_an_error_of_the_program_database_names_its_file(tmp_path: Path) -> None
 def test_every_connection_has_the_programs_pragmas(tmp_path: Path) -> None:
     database = tmp_path / "config" / "core.sqlite"
     _set_up(database)
-    assert len(pragmas(writing=True)) == 4
+    assert len(pragmas(writing=True)) == 3
     assert _value("PRAGMA journal_mode") == "wal"
     assert _value("PRAGMA synchronous") == 2  # FULL
     assert _value("PRAGMA foreign_keys") == 1
-    assert _value("PRAGMA cache_size") == int(pragmas(writing=True)[2].rsplit(" ", 1)[1])
+    assert _value("PRAGMA cache_size") == -(KINDS[SQLITE].start // 1024)
     assert _value("PRAGMA mmap_size") == 0  # multiwriter reads the pages through its own store
     assert _value("PRAGMA temp_store") == 2  # MEMORY
     assert _value("PRAGMA auto_vacuum") == 0  # multiwriter cannot do it
     assert list(tmp_path.glob("config/core.sqlite-mw*"))  # written through multiwriter (DAT-11)
 
 
-def test_the_page_cache_of_all_connections_fits_the_container() -> None:
-    """DAT-14: a quarter of the memory over every connection, between 2 and 64 MiB each."""
-    gib = 1024**3
-    assert page_cache_kib(None) == PAGE_CACHE_MIN_KIB
-    assert page_cache_kib(1 * gib) == PAGE_CACHE_MIN_KIB
-    assert page_cache_kib(16 * gib, connections=256) == 16 * 1024
-    assert page_cache_kib(1024 * gib) == PAGE_CACHE_MAX_KIB
+def test_the_page_cache_follows_the_memory_regulator(tmp_path: Path) -> None:
+    """DAT-14, CTR-16: a connection takes each new budget at its next use, in its own thread.
+
+    Never inside a transaction; a smaller one frees what the connection held above it, and no
+    soft limit of the process frees the memory of other connections.
+    """
+    from django.db import connection, transaction  # noqa: PLC0415 - after setup
+
+    _set_up(tmp_path / "config" / "core.sqlite")
+    _value("SELECT 1")
+    before = KINDS[SQLITE].start  # as long as the regulator did not decide
+    seen: list[str] = []
+    try:
+        sqlite_base.SHARE.set_limit(4 * 1024 * 1024)
+        assert _value("PRAGMA cache_size") == -4096
+        assert _value("PRAGMA soft_heap_limit") == 0
+        connection.connection.set_trace_callback(seen.append)
+        with transaction.atomic():
+            _value("SELECT 1")
+            sqlite_base.SHARE.set_limit(1024 * 1024)
+            assert _value("PRAGMA cache_size") == -4096  # not inside the transaction
+            assert "PRAGMA shrink_memory" not in seen
+        assert _value("PRAGMA cache_size") == -1024  # once it ended
+        assert seen.index("PRAGMA shrink_memory") > seen.index("COMMIT")  # freed at once
+        seen.clear()
+        sqlite_base.SHARE.set_limit(3 * 1024 * 1024)
+        assert _value("PRAGMA cache_size") == -3072
+        assert "PRAGMA shrink_memory" not in seen  # a larger one has nothing to free
+        assert sqlite_base.SHARE.units() >= 1
+        assert 0 < sqlite_base.SHARE.current_bytes() <= 1024 * 1024 * sqlite_base.SHARE.units()
+        used, _ = sqlite_base.SHARE.hits()
+        _value("SELECT 1")
+        assert sqlite_base.SHARE.hits()[0] > used
+    finally:
+        connection.connection.set_trace_callback(None)
+        sqlite_base.SHARE.set_limit(before)
 
 
 def test_no_table_has_autoincrement(tmp_path: Path) -> None:

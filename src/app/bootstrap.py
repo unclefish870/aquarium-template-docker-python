@@ -28,7 +28,7 @@ from app.entrypoints.mcp import mcp_session  # aquarium:block external-access
 from app.entrypoints.schedules import AccountOwners, CatalogLines, QueueRuns
 from app.entrypoints.shell.shell import run_shell
 from app.entrypoints.web import protection  # aquarium:block external-connections
-from app.entrypoints.web.broker_state import serve_spool
+from app.entrypoints.web.broker_state import planner_counts, serve_spool
 from app.entrypoints.web.interface import DjangoInterface
 from app.entrypoints.web.protection import secret_key  # aquarium:block two-factor
 from app.entrypoints.web.serve import (
@@ -199,6 +199,7 @@ from app.modules.jobs.adapters.container_capacity import ContainerCapacity
 from app.modules.jobs.adapters.django_jobs import DjangoJobStore
 from app.modules.jobs.adapters.django_output import DjangoJobOutput
 from app.modules.jobs.adapters.signals import SignalInterruption
+from app.modules.jobs.application.slots import MAX_JOBS
 from app.modules.protection import (
     ProtectChange,  # aquarium:block example
     UndoJob,
@@ -254,10 +255,12 @@ from app.modules.system.adapters.external_db_status import ExternalDatabaseConne
 # aquarium:end block external-db
 from app.modules.system.adapters.machine import (
     AreaProbe,
+    Ceilings,
     DatabaseProbe,
     DataVolumeProbe,
     LocalVolumes,
     ServeProbe,
+    ServerFiles,
     ServeStateServer,
     SettingsProbe,
     WebProbe,
@@ -291,9 +294,12 @@ from app.modules.transfer.adapters.config_uploads import FOLDER as UPLOADS
 from app.modules.transfer.adapters.config_uploads import ConfigUploads
 from app.platform import (
     cache_store,
+    database_owner,
     django_setup,
+    host,
     locks,
     log,
+    memory_share,
     multiwriter,
     request_ids,
     restore_handover,
@@ -303,7 +309,7 @@ from app.platform import (
 from app.platform import reference as reference_db
 from app.platform.audit import AuditLog
 from app.platform.call_limit import CallLimit
-from app.platform.capacity import measured_cores
+from app.platform.capacity import MIN_WORKERS, ceiling, measured_cores
 from app.platform.config import AppConfig, load_app_config, resolve, usable_values
 from app.platform.config_files import MEGABYTE, ConfigFiles
 from app.platform.cron import LocalCron, local_zone
@@ -348,6 +354,7 @@ from app.platform.metrics import Flusher, MetricStore
 from app.platform.notify import NotificationHandler, apprise_sender, notification_urls
 from app.platform.outbox import OUTBOX, Outbox
 from app.platform.parallel import PoolWorkers
+from app.platform.planner import DocumentFiles, writer_of
 from app.platform.qr import path as qr_path  # aquarium:block two-factor
 from app.platform.restore_handover import CALLER
 from app.platform.secrets import SecretRegistry, SecretsReader
@@ -362,6 +369,7 @@ from app.platform.tools import (
 )
 from app.platform.update import ProgramUpdate
 from app.platform.volumes import check_config_volume
+from app.platform.watcher_state import state_file as watcher_state_file
 
 logger = logging.getLogger(__name__)
 
@@ -466,20 +474,26 @@ class Bootstrap:
         self._mcp_port = mcp_port  # aquarium:block external-access
 
     def _check_before_the_databases(self, options: StartOptions) -> None:
-        """Refuses an unsafe volume, an untested SQLite extension, a cache that fails (DAT-18).
+        """Refuses an unsafe host or volume, an untested SQLite extension, a cache that fails.
 
-        CTR-13 for the volume, DAT-11 for the extension.
+        CTR-13 for the volume, DAT-11 for the extension, the room in `/dev/shm` and one container
+        on the databases, DAT-18 for the cache (platform/host.py, platform/database_owner.py).
 
         Raises:
-            ConfigError: The volume is not local or not writable, the SQLite extension and
-                SQLite are not the pair that targets.toml names, or the shared cache cannot be
-                used by this process.
+            ConfigError: The kernel is older than 5.3, the volume is not local or not writable,
+                the SQLite extension and SQLite are not the pair that targets.toml names,
+                `/dev/shm` is too small, or the shared cache cannot be used by this process.
+            BlockedError: Processes of another container work with the databases.
         """
         # Before anything is written to the volume; in every process, as the shared cache below.
         if not options.peek_settings:
+            host.check_kernel()
             check_config_volume(self._paths.config)
         # Before any database is opened, for every command.
         multiwriter.check(self._paths.program / "config" / "build" / "targets.toml")
+        if not options.peek_settings:
+            host.check_shared_memory()
+            database_owner.claim(self._paths.locks)
         # Every process works with the shared cache or not at all, `serve` itself and `health`
         # too; only `--help` and `--version` do no work. Those with Django probe each shard.
         if not options.peek_settings:
@@ -488,6 +502,18 @@ class Bootstrap:
             from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
 
             cache_shards.probe(self._paths.shared_cache)
+
+    def _register(self) -> None:
+        """Registers a child of `serve` or of the core with the watcher (platform/watched.py).
+
+        Its caches take the memory regulator's budget from then on (platform/memory_share.py).
+        """
+        registration = watched.register(self._paths.registered, self._environ)
+        if registration is not None:
+            memory_share.setup(
+                watched.memory_path(registration.parent, os.getpid()),
+                watcher_state_file(self._paths.watcher),
+            )
 
     def start(self, options: StartOptions) -> Application:
         """Builds the program with the global options of the call.
@@ -507,7 +533,7 @@ class Bootstrap:
         self._configure_logging(logging_config, options, config.defaults.log, registry)
         self._check_before_the_databases(options)
         # Before the first database opens: a child of `serve` or of the core is watched from now on.
-        watched.register(self._paths.registered, self._environ)
+        self._register()
         # Read only and before the migrations, so that the start already works with them (FMT-07).
         known, stored = peek_system_values(self._paths.core_db)
         environ = self._environ
@@ -669,11 +695,12 @@ class Bootstrap:
         jobs = DjangoJobStore(parts.files.below(parts.files.relative(paths.locks)), _now)
         output = DjangoJobOutput()
         activity = DjangoActivity()
-        server = ServeStateServer(state_path(paths.config))
+        server = _server(paths, parts.settings)
         # The tool directory (DAT-07): every wrapper of a tool is added here, the start records
         # them with the system profile, and a task that needs a tool checks the record first.
         wrappers: list[ToolWrapper] = []
-        directory = TinyDbToolDirectory(paths.program_documents, paths.locks)
+        document_files = DocumentFiles(paths.documents, parts.files, paths.locks)
+        directory = TinyDbToolDirectory(paths.documents, writer_of(self._environ, document_files))
         starts: dict[str, JobStart] = {}  # what must hold before a job of a task starts
         # Signs every backup; the restore trusts what it signed (BAK-03).
         signing_key = SigningKey(lambda: parts.secrets.read(SECRET), parts.files)
@@ -965,7 +992,9 @@ class Bootstrap:
                 processes,
                 policies=policies,
                 grace=settings.shutdown_grace,
-                capacity=ContainerCapacity(state_path(parts.paths.config)),
+                capacity=ContainerCapacity(
+                    state_path(parts.paths.config), most_jobs=most_jobs(settings.max_parallel)
+                ),
                 paused=maintenance.is_active,
                 now=_now,
                 finished=lambda _job: _finish_restore(parts.wired, CALLER),
@@ -1205,6 +1234,27 @@ DJANGO_APPS: tuple[str, ...] = (
     "django.contrib.sessions",
     "django.contrib.staticfiles",
 )
+
+
+def _server(paths: AppPaths, settings: Settings) -> ServeStateServer:
+    """The status of `serve`, the caps of the environment and what its helpers counted."""
+    files = ServerFiles(
+        watcher_state=watcher_state_file(paths.watcher),
+        planner_counts=planner_counts(paths),
+        shared_cache=paths.shared_cache,
+    )
+    ceilings = Ceilings(
+        workers=ceiling(settings.web.workers_max, least=MIN_WORKERS, most=sys.maxsize),
+        jobs=most_jobs(settings.jobs.max_parallel),
+        jobs_capped=bool(settings.jobs.max_parallel),
+    )
+    return ServeStateServer(state_path(paths.config), files=files, ceilings=ceilings)
+
+
+def most_jobs(max_parallel: str) -> int:
+    """The most jobs at a time: the slots' own limit, or less with `JOBS_MAX_PARALLEL` (CTR-16)."""
+    capped = ceiling(max_parallel, least=1, most=MAX_JOBS)
+    return MAX_JOBS if capped is None else capped
 
 
 def _now() -> datetime:
@@ -1797,7 +1847,9 @@ def _rights_of(wired: _Wired, role: str) -> tuple[str, ...]:
     if wired.roles is None or role in FIXED_ROLES:
         return ()
     roles = wired.roles
-    return versions.cached(versions.ACCOUNTS, f"rights:{role}", lambda: roles.commands(role))
+    return versions.cached(
+        versions.ACCOUNTS, f"rights:{role}", lambda: roles.commands(role), restore=tuple
+    )
 
 
 def _with_unused_clients(
@@ -1851,7 +1903,10 @@ def _role_and_rights(wired: _Wired, name: str) -> tuple[str, tuple[str, ...]] | 
         rights = () if wired.roles is None else wired.roles.commands(account.role)
         return account.role, rights
 
-    return versions.cached(versions.ACCOUNTS, f"role:{name}", read)
+    def restore(kept: typing.Any) -> tuple[str, tuple[str, ...]] | None:  # Any (QUA-02): JSON
+        return None if kept is None else (str(kept[0]), tuple(kept[1]))
+
+    return versions.cached(versions.ACCOUNTS, f"role:{name}", read, restore)
 
 
 def _once(make: Callable[[], object]) -> Callable[[], object]:
@@ -2151,6 +2206,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
         lambda name: _role_and_rights(parts.wired, name),
         lambda: _own_roles(parts.wired),
         store_events=_event_store(parts).add,
+        server=_server(parts.paths, parts.settings).server,
         # aquarium:begin block external-connections
         deliver_webhooks=_unless(restoring, deliver_webhooks),
         # aquarium:end block external-connections

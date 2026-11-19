@@ -65,12 +65,14 @@ class Supply:
     Attributes:
         cores: The cores the jobs may use: those of the container (affinity and quota, CTR-16,
             UI-02) the web does not use now, as the capacity regulator counts them.
-        memory_used: Bytes in use, without the page cache; `None` when unknown.
+        memory_used: Bytes in use (anon and shmem), less what the caches would give back; `None`
+            when unknown.
         memory_limit: The container's limit, or the machine's memory; `None` when unknown.
         cpu_pressure: PSI "some" of the CPU, average of 10 seconds, in percent.
         io_pressure: PSI "some" of I/O, average of 10 seconds, in percent.
         stage: The stage of the memory emergency mode, 0 normal.
         web_first: The web wants more workers and the CPU is full.
+        most_jobs: The most jobs at a time: `MAX_JOBS`, or less with `JOBS_MAX_PARALLEL`.
     """
 
     cores: int
@@ -80,6 +82,7 @@ class Supply:
     io_pressure: float = 0.0
     stage: int = 0
     web_first: bool = False
+    most_jobs: int = MAX_JOBS
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +156,7 @@ def admit(candidate: Load, running: Sequence[Load], supply: Supply) -> str | Non
         return "emergency"
     if candidate.exclusive or any(load.exclusive for load in running):
         return "exclusive"
-    if len(running) >= MAX_JOBS:
+    if len(running) >= min(MAX_JOBS, supply.most_jobs):
         return "limit"
     return _room(candidate, running, supply)
 

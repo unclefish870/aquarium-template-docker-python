@@ -200,6 +200,21 @@ def watcher_spool(paths: AppPaths) -> Path:
     return paths.watcher / "events.jsonl"
 
 
+def planner_socket(paths: AppPaths) -> Path:
+    """The Unix socket of the planner, the one writer of the documents (platform/planner.py)."""
+    return paths.sockets / "planner.sock"
+
+
+def planner_spool(paths: AppPaths) -> Path:
+    """The spool of the planner's warnings and errors (LOG-09)."""
+    return paths.broker / "planner-events.jsonl"
+
+
+def planner_counts(paths: AppPaths) -> Path:
+    """The planner's counts for `/metrics`."""
+    return paths.broker / "planner-counts.json"
+
+
 def every_spool(paths: AppPaths) -> tuple[tuple[Path, bool], ...]:
     """Every spool of events of a program, each with whether storing it also notifies (UI-16).
 
@@ -208,5 +223,6 @@ def every_spool(paths: AppPaths) -> tuple[tuple[Path, bool], ...]:
     return (
         (serve_spool(paths), False),
         (watcher_spool(paths), True),
+        (planner_spool(paths), True),
         *((place.spool, True) for place in every_place(paths)),
     )

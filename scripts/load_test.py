@@ -12,8 +12,10 @@ Checked strictly: no answer is 5xx, every answer is one of the expected ones (41
 user changed the setting first), no job ran twice or failed, no event was lost (one
 `backup_created` per backup job), and `/metrics` counted exactly the requests sent. The times are
 checked against generous limits per architecture: the 95th percentile of every kind, twice the limit
-for the kinds that change the core database. The table of the measurements goes to stdout and, with
-`--report`, into a file for docs/operations.md.
+for the kinds that change the core database. A kind with fewer than `SAMPLES` requests has no
+meaningful 95th percentile of its own (it would be its slowest request): a rare changing kind, the
+backup, counts only in `changes`, all changing requests together. The table of the measurements
+goes to stdout and, with `--report`, into a file for docs/operations.md.
 """
 
 import argparse
@@ -51,6 +53,10 @@ DEFAULT_LIMITS = "x86_64=1.0,aarch64=2.0"
 # one after the other, each for its whole request: every user here changes the same setting.
 CHANGING = frozenset({"change setting", "backup"})
 CHANGING_FACTOR = 2.0
+# The fewest requests of a kind whose 95th percentile is checked on its own; a rarer changing kind
+# counts only in `CHANGES`, the changing kinds together.
+SAMPLES = 50
+CHANGES = "changes"
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,7 +334,24 @@ def report(results: Results, server: Mapping[str, float], users: int, seconds: f
 
 def _limit_of(kind: str, limit: float) -> float:
     """The p95 limit of a kind: the architecture's, or `CHANGING_FACTOR` times it."""
-    return limit * CHANGING_FACTOR if kind in CHANGING else limit
+    return limit * CHANGING_FACTOR if kind in CHANGING or kind == CHANGES else limit
+
+
+def checked(times: Mapping[str, list[float]]) -> dict[str, list[float]]:
+    """The groups whose 95th percentile is checked, by name.
+
+    Every kind on its own, except a changing kind with fewer than `SAMPLES` requests; the changing
+    kinds together as `CHANGES`.
+    """
+    groups = {
+        kind: values
+        for kind, values in times.items()
+        if kind not in CHANGING or len(values) >= SAMPLES
+    }
+    changes = [value for kind, values in times.items() if kind in CHANGING for value in values]
+    if changes:
+        groups[CHANGES] = changes
+    return groups
 
 
 def _limits(text: str) -> dict[str, float]:
@@ -355,7 +378,7 @@ def main() -> int:
     limit = limits.get(platform.machine(), max(limits.values()))
     slow = [
         f"{kind}: p95 {percentile(times, 0.95):.2f} s above {_limit_of(kind, limit)} s"
-        for kind, times in results.times.items()
+        for kind, times in checked(results.times).items()
         if percentile(times, 0.95) > _limit_of(kind, limit)
     ]
     for error in [*results.errors[:20], *slow]:

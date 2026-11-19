@@ -666,10 +666,12 @@
         "trusted_proxies": "Trusted reverse proxies",
         "base_path": "Path behind the reverse proxy",
         "backup_key": "Back up the key that signs the logins",
+        "workers_max": "Most web workers",
         "two_factor_admins": "Administrators sign in with a second factor"
       },
       "jobs": {
-        "executor": "How jobs run"
+        "executor": "How jobs run",
+        "max_parallel": "Most jobs at a time"
       },
       "transfer": {
         "max_upload_gb": "Largest upload in gigabytes"
@@ -710,10 +712,12 @@
         "trusted_proxies": "IP addresses and networks of the reverse proxies in front of the program, comma-separated, for example 172.18.0.0/16 for a proxy container in the same Docker network. Only a request from these may name the client's address and HTTPS (X-Forwarded-For, X-Forwarded-Proto). Never the whole home network: any device in it could then claim another address.",
         "base_path": "The path under which a reverse proxy serves the program on a host name it shares with others, for example /aquarium for https://nas.example.org/aquarium/. The proxy passes the path on as it came, without cutting it off. Empty: the program has the host name to itself. Directly at the container the program answers without the path as well.",
         "backup_key": "Backups hold /config/web/secret_key, which signs the logins: whoever can read such a backup could forge a login. Without it a restore keeps the current key, and on a new computer everyone signs in again.",
+        "workers_max": "Empty: as many as the cores allow. A number caps the web workers the program starts by the load: at least 2, at most one per core; only its environment variable changes it.",
         "two_factor_admins": "Administrators must sign in with a second factor; one without it sets it up right after signing in."
       },
       "jobs": {
-        "executor": "Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it."
+        "executor": "Threads for files and external programs, processes for CPU-bound work; only its environment variable changes it.",
+        "max_parallel": "Empty: as many as the cores and the memory allow, at most 8. A number caps them: at least 1, at most 8; waiting jobs stay in the queue. Only its environment variable changes it."
       },
       "transfer": {
         "max_upload_gb": "The largest file the browser may upload, for example a backup; a purpose of the program may allow less. The upload also needs this much free space on /config."
@@ -767,6 +771,24 @@
     "stage_normal": "Memory emergency mode: off",
     "stage": "Memory emergency mode: stage {stage}",
     "regulator": "Capacity regulator: {state}",
+    "caches": "Caches: {used} of {budget} the memory regulator allows",
+    "cache_ceiling": "Cache ceiling: {tmpfs} (tmpfs), shared cache at most {most}",
+    "workers_most": "Web workers: at most {most} ({source})",
+    "workers_source": {
+      "cores": "one per core",
+      "environment": "WEB_WORKERS_MAX"
+    },
+    "jobs_most": "Jobs: at most {most} at a time ({source})",
+    "jobs_source": {
+      "program": "the program's limit",
+      "environment": "JOBS_MAX_PARALLEL"
+    },
+    "brokers": "Web broker: at most {web} requests at once, by the memory",
+    "mcp_broker": "MCP broker: at most {mcp} requests at once, by the memory",
+    "shm": "Shared memory (/dev/shm): {used} of {size} in use",
+    "shared_cache": "Shared cache: {used} in use, {entries} entries",
+    "planner": "Planner: {queue} changes waiting, {failed} failed",
+    "watcher": "Watcher: {watched} processes watched, {crashes} ended without a clean exit, the database froze {freezes} times",
     "regulator_state": {
       "steady": "steady",
       "starting": "waits for a new web worker",
@@ -1025,13 +1047,17 @@
     "config_volume_network": "The config folder {folder} is on a network file system ({type}). Internal data must be on a local volume: put /config on a named Docker volume on the computer's own disk; backups and working data may stay on the NAS (/data).",
     "config_volume_not_writable": "The program cannot write in the config folder {folder}: it runs as user {user}, the folder belongs to {owner}. Give the folder to that user, or start the container with --user set to the folder's owner.",
     "config_volume_unsafe": "The config folder {folder} ({type}) fails the self-test: its file locks or shared memory do not work, which can damage the databases. Put /config on a local volume.",
-    "cache_not_tmpfs": "The shared cache needs a tmpfs at {folder}, and there is none. Mount one as compose.yaml does: tmpfs /run/aquarium:size=64m,mode=1777. The program works with this cache or not at all.",
-    "cache_tmpfs_too_small": "The tmpfs {folder} of the shared cache has {size}, and the program needs at least {needed}. Mount it as compose.yaml does: tmpfs /run/aquarium:size=64m,mode=1777.",
+    "cache_not_tmpfs": "The shared cache needs a tmpfs at {folder}, and there is none. Mount one as compose.yaml does: tmpfs /run/aquarium:size=33%,mode=1777. The program works with this cache or not at all.",
+    "cache_tmpfs_too_small": "The tmpfs {folder} of the shared cache has {size}, and the program needs at least {needed}. Mount it as compose.yaml does: tmpfs /run/aquarium:size=33%,mode=1777.",
     "cache_folder_foreign": "The shared cache {folder} belongs to user {owner}, and this process runs as {user}, which is neither its owner nor in its group. Run the command as the container's user, for example docker exec without --user. The program works with this cache or not at all.",
     "cache_folder_unsafe": "The shared cache {folder} is no plain folder with the rights 0770 ({mode}). Restart the container; its tmpfs starts empty.",
     "cache_unusable": "The shared cache {folder} cannot be used ({detail}). Restart the container; its tmpfs starts empty. The program works with this cache or not at all.",
     "cache_failed": "The shared cache {folder} could not be read or written ({detail}); the request or command was stopped. Restart the container if it happens again; its tmpfs starts empty.",
     "multiwriter_missing": "The SQLite extension {file} is missing from the image. The program writes its databases only through it; build the image again with the Dockerfile of this version.",
+    "kernel_too_old": "The kernel of the host is {found}; the program needs at least {needed}, because its watcher learns of ended processes through a pidfd. Update the host's operating system.",
+    "shm_too_small": "The shared memory {folder} has {size}, with {free} usable, and the program needs {needed}: its database engine maps its shared files there, and a full {folder} would end processes at once. Give the container more, as compose.yaml does: shm_size: 1g (docker run --shm-size 1g); it is a ceiling and reserves nothing.",
+    "shm_unusable": "The shared memory {folder} cannot be measured: {detail}.",
+    "database_other_container": "Processes of another container already work with the databases in {folder}; only one container may, because each keeps its own shared files of them. Run the command in that container: docker exec <container> python -m app …",
     "multiwriter_not_loaded": "The SQLite extension {file} cannot be loaded ({detail}). The program writes its databases only through it; build the image again with the Dockerfile of this version.",
     "multiwriter_version": "The SQLite extension {file} has version {found}, but this program version was tested with {expected}. Build the image again with the Dockerfile of this version.",
     "multiwriter_sqlite_version": "The program's Python brings SQLite {found}, but the SQLite extension was tested with SQLite {expected}. Build the image again with the Dockerfile of this version.",
@@ -1045,6 +1071,9 @@
     "documents_damaged": "The document file {file} is damaged or cannot be read.",
     "documents_read_only": "The document file {file} is shipped with the program and cannot be changed.",
     "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /config.",
+    "documents_not_json": "A document cannot be stored as JSON: {detail}",
+    "documents_change_refused": "The change of the documents was refused: {detail}.",
+    "documents_planner_unreachable": "The writer of the documents does not answer at {socket}. Restart the container if this stays so.",
     "file_exists": "{path} exists already.",
     "file_missing": "{path} does not exist.",
     "file_unreadable": "{path} cannot be read.",
@@ -1576,6 +1605,9 @@
       },
       "requests": "Requests",
       "waits": "Database commits",
+      "retries": "Lost tries of database commits",
+      "cache_waits": "Waits for the shared cache",
+      "cache_refused": "Refused entries of the shared cache",
       "series": "Series",
       "count": "Count",
       "average": "Average",
@@ -1673,6 +1705,26 @@
       "connection_reachable": "reachable, {ms} ms",
       "connection_unreachable": "not reachable",
       "connection_none": "none set up",
+      "operation": "Operation",
+      "op_workers": "Web workers",
+      "op_workers_value": "at most {most} ({source})",
+      "op_draining": "{state}, {draining} being drained",
+      "op_regulator": "Capacity regulator",
+      "op_jobs": "Jobs",
+      "op_jobs_value": "at most {most} at a time ({source})",
+      "op_web_broker": "Web broker",
+      "op_mcp_broker": "MCP broker",
+      "op_broker_value": "at most {requests} requests at once",
+      "op_caches": "Caches",
+      "op_caches_value": "{used} of {budget}",
+      "op_shared_cache": "Shared cache",
+      "op_shared_cache_value": "{used}, {entries} entries, at most {most}",
+      "op_shm": "Shared memory (/dev/shm)",
+      "op_shm_value": "{used} of {size}",
+      "op_planner": "Planner",
+      "op_planner_value": "{queue} changes waiting, {failed} failed",
+      "op_watcher": "Watcher",
+      "op_watcher_value": "{watched} processes, {crashes} ended without a clean exit, {freezes} freezes",
       "tools": "Tools",
       "tool_ok": "ready",
       "tool_missing": "missing",

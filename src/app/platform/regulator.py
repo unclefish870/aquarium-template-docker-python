@@ -22,7 +22,9 @@ processes, so that its rules are tested with readings alone.
   time and `RENEW_GAP_SECONDS` apart, so that workers started together are renewed one after the
   other. Without room in the memory for one more, it is drained first and started anew.
 - **The memory emergency mode** (`EmergencyMode`, CTR-16) runs inside: its stage 2 caps the
-  workers, and every step up waits for room in the memory.
+  workers, and every step up waits for room in the memory. It steps down only once the memory
+  regulator (platform/memory_regulator.py) has nothing left to take from the caches; what the
+  caches hold above their least counts as room, since they give it back for a worker.
 - **The web first:** the jobs get the cores the web does not use now, and none beside those that
   run while the web wants more workers and the CPU is full (`web_first`).
 """
@@ -120,6 +122,9 @@ class Reading:
         throttled: The share of the quota's periods the container was held back in.
         memory: The memory, `None` when it cannot be read.
         web_cores: The cores the web workers used in the last second.
+        caches_reclaimable: What the caches hold above their least: room they give back.
+        caches_exhausted: Every cache holds its least and memory stays short; without the memory
+            regulator, as before it, always.
     """
 
     now: float
@@ -131,6 +136,8 @@ class Reading:
     throttled: float = 0.0
     memory: Memory | None = None
     web_cores: float = 0.0
+    caches_reclaimable: int = 0
+    caches_exhausted: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,7 +229,9 @@ class Regulator:
         if reading.memory is None:
             return self, None
         workers = len(reading.workers) or self.target
-        mode, decision = self.emergency.observe(reading.memory, reading.now, workers)
+        mode, decision = self.emergency.observe(
+            reading.memory, reading.now, workers, caches_exhausted=reading.caches_exhausted
+        )
         return replace(self, emergency=mode), decision
 
     def _forget_drains(self, reading: Reading) -> Regulator:
@@ -325,14 +334,19 @@ class Regulator:
         return (_renew_reason(worker) if worker is not None else "") or LIFETIME
 
     def _memory_room(self, reading: Reading) -> bool:
-        """Whether the memory has room for one more worker, as large as the largest now."""
+        """Whether the memory has room for one more worker, as large as the largest now.
+
+        What the caches hold above their least is room: the memory regulator takes it from them
+        once the worker uses it.
+        """
         memory = reading.memory
         if memory is None or not memory.limit:
             return True
         if self.emergency.stage >= 2:  # noqa: PLR2004 - the stage of fewer web workers
             return False
         one = max((w.rss for w in reading.workers), default=0) or WORKER_BYTES
-        room = (memory.used + one) / memory.limit < WEB_MEMORY_SHARE
+        used = max(0, memory.used - reading.caches_reclaimable)
+        room = (used + one) / memory.limit < WEB_MEMORY_SHARE
         return room and memory.pressure < PRESSURE_HIGH
 
     def _draining(self) -> tuple[str, ...]:

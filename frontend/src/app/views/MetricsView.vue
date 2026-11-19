@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The metrics (LOG-13), for administrators: the Core Web Vitals the browsers measured of this interface, each with
-// how often it was good, needed improvement or was poor, then the requests by URL pattern and the waits for SQLite's
-// write lock, the slowest first to look at. The same numbers as /metrics, summed over every process; polled.
+// how often it was good, needed improvement or was poor, then the requests by URL pattern, the commits of SQLite and
+// the tries lost against other writers, the waits for the shared cache and the cache entries it refused, the most
+// measured first. The same numbers as /metrics, summed over every process; polled.
 import { Gauge } from "@lucide/vue";
 import { useQuery } from "@pinia/colada";
 import { BAlert, BProgress, BProgressBar } from "bootstrap-vue-next";
@@ -38,6 +39,9 @@ const measured = computed(() => vitals(series.value));
 const tables = computed(() => [
   { name: "requests", found: rows(series.value, "request") },
   { name: "waits", found: rows(series.value, "sqlite_commit") },
+  { name: "retries", found: rows(series.value, "sqlite_retry") },
+  { name: "cache_waits", found: rows(series.value, "cache_wait") },
+  { name: "cache_refused", found: rows(series.value, "cache_refused") },
 ]);
 
 /** A web vital as one reads it: the layout shift score to three places, the others in whole milliseconds. */

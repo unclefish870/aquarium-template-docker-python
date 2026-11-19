@@ -17,6 +17,7 @@ dependencies = [
     "apprise==2.0.1",
     "boltons==26.2.0",
     "brotli==1.2.1",
+    "cachetools==8.0.0",
     "croniter==6.2.4",
     "cryptography==50.0.2",
     "defusedxml==0.7.1",
@@ -27,6 +28,7 @@ dependencies = [
     "granian==2.8.5",
     "httpx2==2.14.0",
     "mcp==2.3.0",
+    "orjson==3.13.0",
     "pathvalidate==3.3.1",
     "prompt-toolkit==3.0.53",
     "psutil==7.2.2",
@@ -34,10 +36,12 @@ dependencies = [
     "pyyaml==6.0.3",
     "rich==15.0.0",
     "segno==1.6.6",
+    "sortedcontainers==2.4.0",
     "sqlalchemy==2.1.8",
     "stamina==26.1.0",
     "starlette==1.9.0",
     "tinydb==4.9.0",
+    "tinydb-smartcache==2.0.0",
     "tzdata==2026.5",
     "whitenoise==6.12.0",
     "xmlschema==4.3.2",
@@ -173,6 +177,11 @@ warn_unreachable = true
 module = ["diskcache", "diskcache.*"]
 ignore_missing_imports = true
 
+# sortedcontainers and tinydb-smartcache bring no types (DAT-07): platform/documents.py takes them as Any.
+[[tool.mypy.overrides]]
+module = ["sortedcontainers", "sortedcontainers.*", "tinydb_smartcache", "tinydb_smartcache.*"]
+ignore_missing_imports = true
+
 # aquarium:begin block external-access
 # django-oauth-toolkit brings no types (UI-18): what the program takes of it counts as Any.
 [[tool.mypy.overrides]]
@@ -214,6 +223,8 @@ ignore_names = [
     "data_types_suffix", "create_cursor",
     # diskcache and Django call these by name: the shared cache's `Disk`, its shards' connection, `decr`, `aload`
     "fetch", "_con", "decr", "aload",
+    # cachetools keeps the size of a cache in this private name, without a setter (platform/cache_local.py)
+    "_Cache__maxsize",
     # Django models: the classes are found through the app registry, the options of `Meta` by name
     "Account", "MediaType", "constraints", "default_auto_field", "indexes", "ordering",
     "CommandRight", "default_permissions", "managed", "is_superuser",
@@ -236,8 +247,12 @@ ignore_names = [
     "__call__",
     # Granian's factories, named in the command lines of `serve`; Django's middleware and model options
     "broker_web", "broker_cli", "OnceMiddleware", "abstract",
-    # http.client reads the socket a connection over a Unix socket sets; the tests take back `forbid`
-    "sock", "allow_again",
+    # http.client reads the socket a connection over a Unix socket sets; the tests take back `forbid` and the claims
+    # of the databases
+    "sock", "allow_again", "release_all",
+    # socketserver reads the planner's options by name; the tests close the files of documents and the shared cache's
+    # shards; tinyrecord's `abort`
+    "daemon_threads", "block_on_close", "forget_all", "close_all", "abort",
     "broker_mcp",  # aquarium:block external-access
     # fields that leave through the serializers of the API, the settings and the CLI, and columns only SQL reads
     "background", "copyright", "cpu_quota", "extension", "foreground", "joined", "license", "media_type",

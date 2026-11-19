@@ -5,16 +5,20 @@ import os
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
+from dataclasses import dataclass, replace
 from http import HTTPStatus
 from pathlib import Path
 
 from app.kernel.files import FileArea
 from app.modules.system.adapters.django_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
-from app.platform import capacity, system
+from app.platform import cache_store, capacity, host, system
 from app.platform.data_volume import is_in_place
 from app.platform.database import reading
+from app.platform.memory_regulator import SHARED
+from app.platform.planner import read_planner_counts
 from app.platform.serve_state import BROKER, read_state
+from app.platform.watcher_state import read_watcher_state
 
 
 class LocalVolumes:
@@ -37,6 +41,36 @@ class LocalVolumes:
         return system.part_sizes(folder)
 
 
+@dataclass(frozen=True, slots=True)
+class ServerFiles:
+    """Where the status finds what the processes beside `serve` counted (CTR-15, CTR-16, DAT-07).
+
+    Attributes:
+        watcher_state: The watcher's state file.
+        planner_counts: The planner's counts.
+        shared_cache: The folder of the shared cache on its tmpfs.
+    """
+
+    watcher_state: Path | None = None
+    planner_counts: Path | None = None
+    shared_cache: Path | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Ceilings:
+    """The optional caps of the environment, as this process read them (`capacity.ceiling`).
+
+    Attributes:
+        workers: `WEB_WORKERS_MAX`, `None` without one.
+        jobs: The most jobs at a time, with `JOBS_MAX_PARALLEL` or without.
+        jobs_capped: Whether `JOBS_MAX_PARALLEL` set `jobs`.
+    """
+
+    workers: int | None = None
+    jobs: int | None = None
+    jobs_capped: bool = False
+
+
 class ServeStateServer:
     """The web server's state from the state file of `serve`, else measured now (UI-02, CTR-16).
 
@@ -44,17 +78,27 @@ class ServeStateServer:
         state_file: Where `serve` writes its state.
         cores: Measures the usable cores and the quota, for when `serve` does not run.
         memory: Reads the memory, for when `serve` does not run.
+        files: Where the watcher, the planner and the shared cache leave what they counted.
+        ceilings: The caps of the environment.
+        shared_memory: Measures `/dev/shm`.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the parts tests replace
         self,
         state_file: Path,
         cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
         memory: Callable[[], capacity.Memory | None] = capacity.read_memory,
+        *,
+        files: ServerFiles | None = None,
+        ceilings: Ceilings | None = None,
+        shared_memory: Callable[[], host.SharedMemory] = host.shared_memory,
     ) -> None:
         self._state_file = state_file
         self._cores = cores
         self._memory = memory
+        self._files = files or ServerFiles()
+        self._ceilings = ceilings or Ceilings()
+        self._shared_memory = shared_memory
 
     def server(self) -> ServerStatus:
         """What `serve` wrote last; an unreadable file counts as `serve` not running."""
@@ -63,7 +107,7 @@ class ServeStateServer:
         except OSError, ValueError:
             state = None
         if state is not None:
-            return ServerStatus(
+            found = ServerStatus(
                 running=True,
                 cores=state.cores,
                 quota=state.quota,
@@ -77,22 +121,67 @@ class ServeStateServer:
                 memory_limit=state.memory_limit,
                 memory_pressure=state.memory_pressure,
                 regulator=state.regulator or None,
+                caches_used=state.caches_used,
+                caches_budget=state.caches_budget,
+                shared_most=state.shared_most,
+                cache_tmpfs=state.cache_tmpfs,
+                draining=len(state.draining),
+                broker_requests=state.broker_requests or None,
+                # aquarium:begin block external-access
+                mcp_broker_requests=state.mcp_broker_requests or None,
+                # aquarium:end block external-access
             )
-        cores, quota = self._cores()
-        memory = self._memory()
-        return ServerStatus(
-            running=False,
-            cores=cores,
-            quota=quota,
-            workers=None,
-            workers_min=capacity.MIN_WORKERS,
-            workers_by_cores=capacity.most_workers(cores),
-            threads_limit=capacity.THREADS,
-            threads=None,
-            stage=None,
-            memory_used=None if memory is None else memory.used,
-            memory_limit=None if memory is None else memory.limit,
-            memory_pressure=None if memory is None else memory.pressure,
+        else:
+            cores, quota = self._cores()
+            memory = self._memory()
+            found = ServerStatus(
+                running=False,
+                cores=cores,
+                quota=quota,
+                workers=None,
+                workers_min=capacity.MIN_WORKERS,
+                workers_by_cores=capacity.most_workers(cores),
+                threads_limit=capacity.THREADS,
+                threads=None,
+                stage=None,
+                memory_used=None if memory is None else memory.used,
+                memory_limit=None if memory is None else memory.limit,
+                memory_pressure=None if memory is None else memory.pressure,
+            )
+        return self._operation(found)
+
+    def _operation(self, found: ServerStatus) -> ServerStatus:
+        """Adds the caps, `/dev/shm`, the shared cache, the planner and the watcher."""
+        ceilings = self._ceilings
+        most = found.workers_by_cores
+        if ceilings.workers is not None:
+            most = min(most, ceilings.workers)
+        try:
+            shm: host.SharedMemory | None = self._shared_memory()
+        except OSError:
+            shm = None
+        files = self._files
+        watcher = None if files.watcher_state is None else read_watcher_state(files.watcher_state)
+        planner = (
+            None if files.planner_counts is None else read_planner_counts(files.planner_counts)
+        )
+        shared = None if watcher is None else watcher.memory.caches.get(SHARED, {}).get("used")
+        entries = None if files.shared_cache is None else cache_store.entries(files.shared_cache)
+        return replace(
+            found,
+            workers_most=most,
+            workers_ceiling=ceilings.workers,
+            jobs_most=ceilings.jobs,
+            jobs_ceiling=ceilings.jobs if ceilings.jobs_capped else None,
+            shm_size=None if shm is None else shm.size,
+            shm_used=None if shm is None else shm.ours,
+            cache_shared=shared,
+            cache_entries=entries,
+            planner_queue=None if planner is None else planner.queue,
+            planner_failed=None if planner is None else planner.failed,
+            watched=None if watcher is None else watcher.watched,
+            crashes=None if watcher is None else watcher.counts.hard_ends,
+            freezes=None if watcher is None else watcher.counts.freezes,
         )
 
 

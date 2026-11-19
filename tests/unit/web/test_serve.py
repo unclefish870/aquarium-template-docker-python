@@ -49,7 +49,9 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.kernel.requester import TERMINAL
 from app.modules.system.adapters.machine import ServeProbe
-from app.platform import locks, watched
+from app.platform import capacity, locks, watched
+from app.platform.memory_regulator import shared_most
+from app.platform.planner import PLANNER_VARIABLE
 from app.platform.serve_state import state_path
 from app.platform.watcher_state import WatcherState
 from app.platform.watcher_state import state_file as watcher_state_file
@@ -122,6 +124,7 @@ def _server(
         interface or FakeInterface(),
         supervise=supervise,
         cores=lambda: (cores, "300000 100000"),
+        memory=lambda: capacity.Memory(1024**3, 4 * 1024**3),
         port=9123,
         mcp_port=9124,  # aquarium:block external-access
         run_child=run_child,
@@ -160,12 +163,31 @@ def _serve(
     return server(app, Terminal(), ()), supervisors
 
 
+def test_serve_runs_the_planner_of_the_documents_after_the_command_lines_broker(
+    paths: AppPaths,
+) -> None:
+    """DAT-07: every child writes the documents through it; it ends for a restore's switch."""
+    code, (supervisor,) = _serve(_program(paths), cores=3)
+    assert code == ExitCode.SUCCESS
+    planner = supervisor.children[2]
+    assert planner.name == "planner"
+    assert list(planner.command()) == [sys.executable, "-m", "app.planning"]
+    assert (planner.socket, planner.database) == (paths.sockets / "planner.sock", True)
+    assert supervisor.environ[PLANNER_VARIABLE] == str(paths.sockets / "planner.sock")
+
+
+def _web_started(events: pytest.LogCaptureFixture) -> dict[str, object]:
+    """What `web_started` logged, without the cache's ceiling, measured here (its own test)."""
+    started = logged(events, Event.WEB_STARTED)
+    return {k: v for k, v in started.items() if k not in {"cache_tmpfs", "shared_cache_most"}}
+
+
 def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
     code, (supervisor,) = _serve(_program(paths), cores=3)
     assert code == ExitCode.SUCCESS
-    assert logged(events, Event.WEB_STARTED) == {
+    assert _web_started(events) == {
         "port": 9123,
         "mcp_port": 9124,  # aquarium:block external-access
         "cores": 3,
@@ -173,12 +195,14 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
         "workers": 2,
         "most_workers": 3,
         "threads": 32,
+        "broker_requests": 51,  # 10 % of 4 GiB, a whole body of 8 MiB each
+        "mcp_broker_requests": 12,  # aquarium:block external-access
         "tcp_migrate_req": "off",
     }
     assert logged(events, Event.WEB_STOPPED) == {}
     # The watcher first, started before the migrations, then the command line's broker: the
     # worker process announces its jobs there.
-    watcher, cli_broker, *children = supervisor.children
+    watcher, cli_broker, _planner, *children = supervisor.children  # the planner: own test
     assert watcher.name == "watcher"
     assert list(watcher.command()) == [sys.executable, "-m", "app.watching"]
     ((started, environ),) = STARTED
@@ -217,7 +241,7 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     mcp_broker = list(children[4].command())
     assert mcp_broker[mcp_broker.index("--port") + 1] == "9124"
     assert mcp_broker[-1] == "app.brokers:broker_mcp"
-    assert mcp_broker[mcp_broker.index("--backpressure") + 1] == str(serve.MCP_BROKER_REQUESTS)
+    assert mcp_broker[mcp_broker.index("--backpressure") + 1] == "12"  # 2.5 % of 4 GiB
     # aquarium:end block external-access
     # The broker's settings: the threads of a worker and the log, as `serve` read them.
     settings = json.loads(supervisor.environ[BROKER_VARIABLE])
@@ -424,6 +448,59 @@ def test_the_broker_is_asgi_in_one_granian_on_the_published_port() -> None:
     assert "--respawn-failed-workers" in command
     assert pairs["--workers-kill-timeout"] == "40"  # it holds the callers' connections
     assert broker_command()[broker_command().index("--port") + 1] == "8080"
+
+
+def test_serve_sizes_the_web_broker_by_the_memory(
+    paths: AppPaths, events: pytest.LogCaptureFixture
+) -> None:
+    """4 GiB: 51 requests at once, MCP's 12; what they may hold the regulator keeps free."""
+    code, (supervisor,) = _serve(_program(paths), cores=3)
+    assert code == ExitCode.SUCCESS
+    # The ceiling of the shared cache: the tmpfs the kernel measured, half of it for the entries.
+    started = logged(events, Event.WEB_STARTED)
+    tmpfs = started["cache_tmpfs"]
+    assert isinstance(tmpfs, int)
+    assert started["shared_cache_most"] == shared_most(tmpfs)
+    broker = list(supervisor.children[-1].command())
+    assert broker[broker.index("--backpressure") + 1] == "51"
+    facts = supervisor.facts
+    held = 51
+    held += 12  # aquarium:block external-access
+    assert facts.mcp_broker_requests == 12  # aquarium:block external-access
+    assert (facts.broker_requests, facts.broker_reserve) == (51, held * 8 * 1024 * 1024)
+
+
+def test_the_web_broker_holds_as_many_requests_as_fit_a_tenth_of_the_memory() -> None:
+    """Each with a whole body of 8 MiB: between 32 and 256, the most without a reading."""
+    gib = 1024**3
+    assert serve.broker_requests(None) == serve.broker_requests(0) == 256
+    assert serve.broker_requests(1 * gib) == 32
+    assert serve.broker_requests(4 * gib) == 51
+    assert serve.broker_requests(20 * gib) == 256
+    assert serve.broker_requests(512 * gib) == 256
+
+
+# aquarium:begin block external-access
+def test_mcp_s_broker_holds_as_many_requests_as_fit_a_fortieth_of_the_memory() -> None:
+    """2.5 % of the memory, between 8 and 64, the most without a reading."""
+    gib = 1024**3
+
+    def mcp(limit: int | None) -> int:
+        return serve.broker_requests(
+            limit,
+            share=serve.MCP_BROKER_MEMORY_SHARE,
+            least=serve.MCP_BROKER_REQUESTS_LEAST,
+            most=serve.MCP_BROKER_REQUESTS,
+        )
+
+    assert mcp(None) == mcp(0) == 64
+    assert mcp(1 * gib) == 8
+    assert mcp(4 * gib) == 12
+    assert mcp(20 * gib) == 64
+    assert mcp(512 * gib) == 64
+
+
+# aquarium:end block external-access
 
 
 def test_a_new_serve_finds_the_run_folders_empty(paths: AppPaths) -> None:

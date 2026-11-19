@@ -32,6 +32,7 @@ from app.kernel.events import Event
 from app.kernel.requester import Requester
 from app.modules.accounts.accesses import Access, Door, Refusal
 from app.platform import once
+from app.platform.cache_local import model_from_row, model_row
 from app.platform.versions import ACCOUNTS, cached
 
 logger = logging.getLogger(__name__)
@@ -255,12 +256,16 @@ def _unauthorized(
 
 
 def active_user(name: str) -> Any:  # Any (QUA-02): Django's account
-    """The access's user, from the process's cache per version of the accounts; `None` if off."""
+    """The access's user, from the process's cache per version of the accounts; `None` if off.
 
-    def read() -> Any:  # Any (QUA-02): Django's account
-        return get_user_model()._default_manager.filter(username=name, is_active=True).first()
+    The cache keeps the account's row, never the object (platform/cache_local.py).
+    """
+    model = get_user_model()
 
-    return cached(ACCOUNTS, f"active:{name}", read)
+    def read() -> dict[str, Any] | None:
+        return model_row(model._default_manager.filter(username=name, is_active=True).first())
+
+    return cached(ACCOUNTS, f"active:{name}", read, lambda row: model_from_row(model, row))
 
 
 def _behind_the_door(path: str) -> bool:

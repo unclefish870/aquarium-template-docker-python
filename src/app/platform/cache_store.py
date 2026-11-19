@@ -16,6 +16,7 @@ The folder has the rights of `/config` (CTR-13): every user ID of the program's 
 writes it, no other; shard folders 0770, files 0660. `serve` empties it at its start (`empty`).
 """
 
+import contextlib
 import os
 import shutil
 import sqlite3
@@ -34,12 +35,11 @@ WAIT_SECONDS = 0.1
 # to make room: only its time ends it. Their keys start with `COUNT`.
 COUNT = "count:"
 COUNT_SHARDS = 4
-# The tmpfs the container gives the cache at least (compose.yaml); smaller, the program refuses to
-# start, instead of running full later.
+# The tmpfs the container gives the cache at least; smaller, the program refuses to start,
+# instead of running full later. compose.yaml gives it a third of the host's memory, as a ceiling:
+# what the entries hold is the memory regulator's budget, at most half the tmpfs
+# (platform/memory_regulator.py).
 TMPFS_BYTES = 64 * 1024 * 1024
-# What the entries may take together: half of the tmpfs, with room for the counts and the
-# write-ahead logs of the shards.
-SIZE_LIMIT = 32 * 1024 * 1024
 FILE_MODE = 0o660
 # diskcache's name of each shard's database.
 DATABASE = "cache.db"
@@ -81,6 +81,35 @@ def check(folder: Path, mounts: Path = MOUNTS) -> None:
                 connection.close()
         except sqlite3.Error as error:
             raise ConfigError("cache_unusable", folder=str(folder), detail=str(error)) from error
+
+
+def tmpfs_bytes(folder: Path) -> int | None:
+    """The size of the file system the folder is on: the tmpfs's ceiling; `None` when unknown."""
+    try:
+        space = os.statvfs(folder)
+    except OSError:
+        return None
+    return space.f_blocks * space.f_frsize
+
+
+def entries(folder: Path) -> int | None:
+    """How many entries the shards of the entries hold now, without the counts' shards.
+
+    diskcache keeps the number in each shard's table `Settings` (`count`); read without a lock
+    of the shards' writers. `None` while no shard exists, or when one cannot be read.
+    """
+    shards = sorted(path for path in folder.glob(f"*/{DATABASE}") if path.parent.name.isdigit())
+    if not shards:
+        return None
+    found = 0
+    for shard in shards:
+        try:
+            with contextlib.closing(sqlite3.connect(f"{shard.as_uri()}?mode=ro", uri=True)) as db:
+                row = db.execute("SELECT value FROM Settings WHERE key = 'count'").fetchone()
+        except sqlite3.Error:
+            return None
+        found += int(row[0]) if row else 0
+    return found
 
 
 def check_folder(folder: Path, mounts: Path = MOUNTS) -> None:

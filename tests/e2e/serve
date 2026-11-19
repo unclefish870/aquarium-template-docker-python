@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end tests of `serve` in the image (QUA-14): health over HTTP, the load test, the workers by the cores, MCP
-# over the network (with the block external-access), the memory emergency mode with `docker run --memory`, and
-# `docker stop`.
+# over the network (with the block external-access), the memory regulator and the emergency mode with
+# `docker run --memory`, and `docker stop`.
 #
 #   tests/e2e/serve <image> [report-file]    on the host; scripts/gates full runs it after tests/e2e/run
 #
@@ -21,6 +21,8 @@ networks=()
 folders=()
 cleanup() {
   ((${#containers[@]})) && docker rm --force "${containers[@]}" >/dev/null 2>&1 || true
+  # A check runs in $(…): a container it started is not in the list above, but has the run's name in front.
+  docker ps -aq --filter "name=^$run_id-" | xargs -r docker rm --force >/dev/null 2>&1 || true
   ((${#volumes[@]})) && docker volume rm --force "${volumes[@]}" >/dev/null 2>&1 || true
   ((${#networks[@]})) && docker network rm "${networks[@]}" >/dev/null 2>&1 || true
   ((${#folders[@]})) && rm -rf "${folders[@]}" || true
@@ -34,7 +36,7 @@ serve() {  # name [docker run options…]: starts `serve` on fresh volumes as co
   shift
   volumes+=("$name-config" "$name-data")
   containers+=("$name")
-  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --network "${network:-none}" --cap-drop ALL \
+  docker run -d --name "$name" --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g --network "${network:-none}" --cap-drop ALL \
     --security-opt no-new-privileges:true -v "$name-config:/config" -v "$name-data:/data" "$@" "$image" serve \
     >/dev/null
 }
@@ -489,12 +491,21 @@ stopped_at_once() {  # docker stop ends serve and its children cleanly, well wit
   [[ $code -eq 0 && $(($(date +%s) - started)) -lt 30 ]]
 }
 
+second_container() {  # container: a command in a second container on the same volumes is refused (DAT-11)
+  local container=$1
+  docker run --rm --read-only --tmpfs /tmp:size=128m --tmpfs /run/aquarium:size=64m,mode=1777 --shm-size 1g \
+    --network none --cap-drop ALL --security-opt no-new-privileges:true -v "$container-config:/config" \
+    -v "$container-data:/data" "$image" status
+}
+
 serve web --cpus 2
 web=$run_id-web
 check "serve starts and health asks the web over HTTP" 0 "" ready "$web"
 check "two workers or more, by the cores" 0 '"workers": [2-4],' in_container "$web" status --json
 check "a command line in the container is announced to serve's broker of the command line (DAT-11)" 0 \
   '"requests": [1-9]' cli_announced "$web"
+check "a command in a second container on the same volumes is refused (DAT-11)" 7 "another container" \
+  second_container "$web"
 check "another user ID of the group works with the shared cache" 0 '"workers": [2-4],' \
   docker exec --user 4242:0 "$web" python3 -m app status --json
 check "a user ID outside the group gets no function, not even health" 1 "cannot write|belongs to user" \
@@ -537,17 +548,27 @@ check "below a base path the OAuth metadata at the root name it, MCP answers the
   oauth_below_the_base_path
 # aquarium:end block external-access
 
-memory_short() {  # CTR-16: memory above 85 % of the limit for a minute steps down to stage 1
+memory_short() {  # CTR-16: above 80 % of the limit the caches give first, then a minute later stage 1
   local container=$1 limit used
   limit=$(docker exec "$container" cat /sys/fs/cgroup/memory.max)
-  # What the program counts as used (CTR-16): without the page cache the kernel can drop at once.
-  used=$(docker exec "$container" sh -c \
-    'echo $(($(cat /sys/fs/cgroup/memory.current) - $(sed -n "s/^inactive_file //p" /sys/fs/cgroup/memory.stat)))')
-  # Touched pages count; the allocation keeps memory at about 90 % until the container ends.
+  # What the kernel counts against the limit: the ballast takes it to 93 %, so that the program, which counts only anon
+  # and shmem (CTR-16), sees well above 85 %, and the kernel's own memory and the page cache still leave room: the
+  # kernel would end the largest process, the ballast, at the limit.
+  used=$(docker exec "$container" cat /sys/fs/cgroup/memory.current)
+  # Touched pages count; the allocation keeps memory there until the container ends.
   docker exec -d "$container" python3 -c \
-    "import time; b = bytearray(b'x') * ($limit * 90 // 100 - $used); time.sleep(600)"
+    "import time; b = bytearray(b'x') * ($limit * 93 // 100 - $used); time.sleep(600)"
+  # The memory regulator shrinks the caches at once, before any stage of the emergency mode.
+  logged_within "$container" 15 'event=memory_budget.*change=shrink' || return 1
+  if docker logs "$container" 2>&1 | grep -q 'event=memory_stage'; then
+    echo "a stage before the caches gave"
+    return 1
+  fi
   for _ in $(seq 120); do
     if docker logs "$container" 2>&1 | grep -q 'event=memory_stage.*stage=1'; then
+      # The ballast ends first: each command in the container is a parent and a child of its own, room that 1 GiB
+      # at 93 % lacks; the stage stays (back up only after ten minutes of relief).
+      end_ballast "$container"
       in_container "$container" status --lang en
       return 0
     fi
@@ -557,11 +578,37 @@ memory_short() {  # CTR-16: memory above 85 % of the limit for a minute steps do
   return 1
 }
 
+end_ballast() {  # container: ends the allocation of memory_short, found by its sleep (the search names it in parts)
+  docker exec "$1" python3 -c "
+import os, signal
+needle = b'time.sleep(' + b'600)'
+for pid in (p for p in os.listdir('/proc') if p.isdigit()):
+    try:
+        if needle in open(f'/proc/{pid}/cmdline', 'rb').read():
+            os.kill(int(pid), signal.SIGTERM)
+    except OSError:
+        pass
+"
+}
+
+never_killed() {  # container: the kernel never ended a process of it for its memory, and it still runs
+  local container=$1
+  docker inspect -f 'oom={{.State.OOMKilled}} running={{.State.Running}}' "$container"
+  docker exec "$container" sed -n 's/^oom_kill //p' /sys/fs/cgroup/memory.events
+}
+
 serve memory --memory 1g --memory-swap 1g
 short=$run_id-memory
 check "serve starts with a memory limit" 0 "" ready "$short"
-check "short memory steps down to stage 1 and stays healthy" 0 "emergency mode: stage 1" memory_short "$short"
+check "short memory shrinks the caches first, then steps down to stage 1 and stays healthy" 0 \
+  "emergency mode: stage 1.*Caches: .* the memory regulator allows.*Cache ceiling: .* \(tmpfs\), shared cache at most " \
+  memory_short "$short"
 check "health still passes in the emergency mode" 0 "^healthy$" in_container "$short" health
+check "no process of the container was killed for its memory" 0 $'oom=false running=true\n0$' \
+  never_killed "$short"
+check "the watcher's state names the steps down and the budget of every cache" 0 \
+  '"budget": \{"documents": [0-9]+, "local": [0-9]+, "shared": [0-9]+, "sqlite": [0-9]+\}.*"shrink": [1-9]' \
+  docker exec "$short" cat /run/aquarium/watcher/state.json
 
 if ((failures > 0)); then
   echo "e2e serve: $failures failed" >&2

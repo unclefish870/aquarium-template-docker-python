@@ -22,11 +22,17 @@ services:
         toolchain: ./toolchain
     read_only: true
     # In memory, counted toward the container's memory: the tools' temporary files in /tmp, and the cache every process
-    # shares in /run/aquarium (DAT-18, at most 32 MiB of entries). Each process makes its folder there with the rights
-    # of /config and works with it or not at all.
+    # shares in /run/aquarium (DAT-18). Its size is only a ceiling, a third of the host's memory, measured by the kernel
+    # at each start; it reserves nothing. The memory regulator gives the cache what the container's memory allows, at
+    # most half of the ceiling (CTR-16). Each process makes its folder there with the rights of /config and works with
+    # it or not at all.
     tmpfs:
       - /tmp:size=128m
-      - /run/aquarium:size=64m,mode=1777
+      - /run/aquarium:size=33%,mode=1777
+    # The shared memory, where the database engine maps the files its processes share (DAT-11): sparse files that take
+    # memory only as they fill, but a full /dev/shm ends a process at once (SIGBUS). Docker gives 64 MiB without this;
+    # every process checks at its start that the files of three databases fit whole. A ceiling; it reserves nothing.
+    shm_size: 1g
     cap_drop:
       - ALL
     security_opt:

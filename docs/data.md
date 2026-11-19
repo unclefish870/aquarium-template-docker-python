@@ -52,7 +52,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | --- | --- | --- | --- |
 | `core.sqlite` | the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`) | its tables as listed below | yes |
 | `program.sqlite` | the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it | its tables as listed below | yes |
-| `program.tinydb` | the program's documents in TinyDB: the tool directory with the system profile, and the program's own | bounded by its content: only the start, a migration or an administrator's command writes it; the start replaces the tool directory | yes |
+| `documents/` | the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the planner writes them | bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory | yes |
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
@@ -234,10 +234,12 @@ with `scripts/dev scripts/reference.py dump`; then commit the CSV files.
 ## Documents
 
 Program information without a fixed structure that is mostly read, for example the descriptions of a tool, lives in
-`/config/program.tinydb`, a TinyDB file. Everything relational or written by several processes belongs in the program
-database. Only one way writes to the file, under a lock: the start, a migration or an administrator's command.
-Documents shipped with the program, once it has some, are read from `reference/seed/reference.tinydb` and never
-changed.
+`/config/documents/`, one TinyDB file per group of documents (`<group>.tinydb`). Everything relational, counters and
+values that change often belong in the program database. Every process reads the files itself and reads one again
+when it changed; only the planner writes them, a process of its own that bundles the changes of all processes into
+one write per file, under the file's lock. A change sets a document under its ID or deletes it, so that a change sent
+again does no harm. Documents shipped with the program, once it has some, are read from
+`reference/seed/reference.tinydb` and never changed.
 
 The program itself keeps one document there, the **tool directory with the system profile**. Every start describes
 the system it runs on (architecture, the CPU and memory limits of the container, the versions of Python, Django and

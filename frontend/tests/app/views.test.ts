@@ -76,6 +76,40 @@ describe("the status page", () => {
     expect(wrapper.find(".badge.bg-warning-lt").text()).toBe("stage 2");
   });
 
+  it("shows how the program runs: the caps with their source, the brokers, shared memory, planner and watcher", async () => {
+    const { wrapper } = await mountApp("/");
+    const card = wrapper.find("#operation-title").element.closest(".card");
+    const text = card?.textContent ?? "";
+    expect(text).toContain("at most 3 (WEB_WORKERS_MAX)");
+    expect(text).toContain("at most 8 at a time (the program's limit)");
+    expect(text).toContain("at most 51 requests at once");
+    expect(text).toContain("at most 12 requests at once");
+    expect(text).toContain("2 MB of 1,074 MB");
+    expect(text).toContain("8 MB, 120 entries, at most 512 MB");
+    expect(text).toContain("0 changes waiting, 0 failed");
+    expect(text).toContain("7 processes");
+  });
+
+  it("leaves out what nobody measured, and names the cores as the source without a cap", async () => {
+    server.use(
+      answers.status({
+        ...STATUS,
+        server: {
+          ...STATUS.server,
+          workers_ceiling: null,
+          workers_most: 4,
+          watched: null,
+          planner_queue: null,
+        },
+      }),
+    );
+    const { wrapper } = await mountApp("/");
+    const text = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
+    expect(text).toContain("at most 4 (one per core)");
+    expect(text).not.toContain("Watcher");
+    expect(text).not.toContain("Planner");
+  });
+
   it("shows the connections to services outside the program only when there are any", async () => {
     const { wrapper } = await mountApp("/");
     expect(wrapper.find("#connections-title").exists()).toBe(false);

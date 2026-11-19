@@ -28,7 +28,7 @@ class MeasuredToolDirectory:
         program: Python and the architecture.
         targets: config/build/targets.toml, which names the base image.
         cores: Measures the usable cores and the CPU quota.
-        memory: Reads the memory.
+        memory: Reads the memory the container has for good (`capacity.memory_size`).
         version: Returns the installed version of a Python package.
     """
 
@@ -40,7 +40,7 @@ class MeasuredToolDirectory:
         targets: Path,
         *,
         cores: Callable[[], tuple[int, str | None]] = capacity.measured_cores,
-        memory: Callable[[], capacity.Memory | None] = capacity.read_memory,
+        memory: Callable[[], int | None] = capacity.memory_size,
         version: Callable[[str], str] = system.package_version,
     ) -> None:
         self._wrappers = wrappers
@@ -76,12 +76,11 @@ class MeasuredToolDirectory:
 
     def _system(self) -> SystemProfile:
         cores, quota = self._cores()
-        memory = self._memory()
         return SystemProfile(
             architecture=self._program.architecture,
             cores=cores,
             cpu_quota=quota,
-            memory_limit=None if memory is None else memory.limit,
+            memory_limit=self._memory(),
             python=self._program.python,
             django=self._version("django"),
             granian=self._version("granian"),

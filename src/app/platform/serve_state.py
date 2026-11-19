@@ -23,6 +23,8 @@ BROKER = "broker"
 CLI_BROKER = "broker-cli"
 # The watcher of every process with a database, the first child and among the last to end.
 WATCHER = "watcher"
+# The one writer of the program's documents (platform/planner.py), among the last to end.
+PLANNER = "planner"
 # aquarium:begin block external-access
 MCP_BROKER = "broker-mcp"
 # aquarium:end block external-access
@@ -77,6 +79,16 @@ class ServeState:
         memory_used: Bytes in use, `None` when they cannot be read.
         memory_limit: The limit of the container or the machine.
         memory_pressure: PSI "some" of memory, percent over 60 seconds.
+        memory_reclaimable: What the caches hold above their least: room they give back for a
+            job (platform/memory_regulator.py).
+        broker_requests: The most requests the web's broker holds at once, by the memory.
+        mcp_broker_requests: The same for MCP's broker with access from outside, 0 without.
+        broker_reserve: What the brokers' requests may take with a whole body each, kept free of
+            the caches.
+        caches_used: What the caches hold together, `None` before the memory regulator decided.
+        caches_budget: What the memory regulator allows them together.
+        shared_most: The most the shared cache may hold: half its tmpfs.
+        cache_tmpfs: The size of the shared cache's tmpfs, its ceiling.
     """
 
     children: list[str] = field(default_factory=list)
@@ -102,6 +114,14 @@ class ServeState:
     memory_used: int | None = None
     memory_limit: int | None = None
     memory_pressure: float | None = None
+    memory_reclaimable: int = 0
+    broker_requests: int = 0
+    mcp_broker_requests: int = 0  # aquarium:block external-access
+    broker_reserve: int = 0
+    caches_used: int | None = None
+    caches_budget: int | None = None
+    shared_most: int | None = None
+    cache_tmpfs: int | None = None
 
     def write(self, path: Path) -> None:
         """Replaces the file atomically, so that a reader never sees half of it.
@@ -145,9 +165,23 @@ _INTEGERS = frozenset(
         "stage",
         "generation",
         "job_cores",
+        "memory_reclaimable",
+        "broker_requests",
+        "mcp_broker_requests",  # aquarium:block external-access
+        "broker_reserve",
     }
 )
-_OPTIONAL_INTEGERS = frozenset({"threads", "memory_used", "memory_limit"})
+_OPTIONAL_INTEGERS = frozenset(
+    {
+        "threads",
+        "memory_used",
+        "memory_limit",
+        "caches_used",
+        "caches_budget",
+        "shared_most",
+        "cache_tmpfs",
+    }
+)
 
 
 def _fits(name: str, value: object) -> bool:

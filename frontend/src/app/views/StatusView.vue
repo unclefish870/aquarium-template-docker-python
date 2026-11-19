@@ -109,6 +109,80 @@ const connection = (key: string) => connections.value.find((item) => item.key ==
 
 // The external programs: a job that needs one starts only while the tool is ready.
 const tools = computed(() => report.data.value?.tools ?? []);
+
+// How the program runs (CTR-15, CTR-16, DAT-18): the caps and their source, the regulators, the brokers, the shared
+// memory and cache, the planner and the watcher; a value nobody measured yet stays out.
+const operation = computed(() => {
+  const found = server.value;
+  if (found === undefined) {
+    return [];
+  }
+  const items: { key: string; label: string; value: string }[] = [];
+  const add = (key: string, value: string | null) => {
+    if (value !== null) {
+      items.push({ key, label: t(`vue.status.${key}`), value });
+    }
+  };
+  const or = <T,>(value: T | null, text: (value: T) => string) => (value === null ? null : text(value));
+  add(
+    "op_workers",
+    or(found.workers_most, (most) =>
+      t("vue.status.op_workers_value", {
+        most,
+        source: t(`status.workers_source.${found.workers_ceiling === null ? "cores" : "environment"}`),
+      }),
+    ),
+  );
+  add(
+    "op_regulator",
+    or(found.regulator, (state) =>
+      found.draining > 0
+        ? t("vue.status.op_draining", { state: t(`status.regulator_state.${state}`), draining: found.draining })
+        : t(`status.regulator_state.${state}`),
+    ),
+  );
+  add(
+    "op_jobs",
+    or(found.jobs_most, (most) =>
+      t("vue.status.op_jobs_value", {
+        most,
+        source: t(`status.jobs_source.${found.jobs_ceiling === null ? "program" : "environment"}`),
+      }),
+    ),
+  );
+  add("op_web_broker", or(found.broker_requests, (requests) => t("vue.status.op_broker_value", { requests })));
+  add("op_mcp_broker", or(found.mcp_broker_requests, (requests) => t("vue.status.op_broker_value", { requests })));
+  add(
+    "op_caches",
+    or(found.caches_used, (used) =>
+      t("vue.status.op_caches_value", { used: size(used), budget: size(found.caches_budget) }),
+    ),
+  );
+  add(
+    "op_shared_cache",
+    or(found.cache_shared, (used) =>
+      t("vue.status.op_shared_cache_value", {
+        used: size(used),
+        entries: found.cache_entries === null ? "?" : format(found.cache_entries),
+        most: size(found.shared_most),
+      }),
+    ),
+  );
+  add("op_shm", or(found.shm_used, (used) => t("vue.status.op_shm_value", { used: size(used), size: size(found.shm_size) })));
+  add(
+    "op_planner",
+    or(found.planner_queue, (queue) =>
+      t("vue.status.op_planner_value", { queue, failed: found.planner_failed ?? 0 }),
+    ),
+  );
+  add(
+    "op_watcher",
+    or(found.watched, (watched) =>
+      t("vue.status.op_watcher_value", { watched, crashes: found.crashes ?? 0, freezes: found.freezes ?? 0 }),
+    ),
+  );
+  return items;
+});
 </script>
 
 <template>
@@ -278,6 +352,17 @@ const tools = computed(() => report.data.value?.tools ?? []);
               {{ item.value }}
             </template>
           </KeyValueGrid>
+        </div>
+      </section>
+
+      <section v-if="operation.length > 0" aria-labelledby="operation-title" class="card">
+        <div class="card-header">
+          <h2 id="operation-title" class="card-title">
+            {{ t("vue.status.operation") }}
+          </h2>
+        </div>
+        <div class="card-body">
+          <KeyValueGrid :items="operation" />
         </div>
       </section>
 

@@ -8,10 +8,15 @@ cores, the memory and the pressure of CPU and I/O. Everything is read from the c
 cgroup, v2 and the older v1 of some NAS systems, so that the program sees what Docker gave it, not
 the whole machine.
 
-The memory emergency mode (CTR-16) steps down when memory runs short and back up after lasting
-relief: stage 1 starts new jobs one at a time, stage 2 allows one web worker less than run now, and
-one less with each further step (never below 2), stage 3 starts no new jobs. `EmergencyMode`
-decides inside the regulator; `serve` acts.
+The memory used is what the container cannot give back: `anon` and `shmem` of its cgroup, so the
+tmpfs of the shared cache and multiwriter's files in `/dev/shm` count in full, the page cache of
+files does not. The limit is the container's; a container without one has what it uses and what
+the host has available (`MemAvailable`), at most the host's memory, so that the other services of
+the host, such as those of a NAS, come first. The memory emergency mode (CTR-16) steps down when
+memory runs short and the caches have nothing left to give (platform/memory_regulator.py), and back
+up after lasting relief: stage 1 starts new jobs one at a time, stage 2 allows one web worker less
+than run now, and one less with each further step (never below 2), stage 3 starts no new jobs.
+`EmergencyMode` decides inside the regulator; `serve` acts.
 """
 
 import math
@@ -64,6 +69,23 @@ def usable_cores(affinity: int, cpu_max: str | None) -> int:
 def most_workers(cores: int) -> int:
     """The most web workers: one per usable core, and never fewer than the least, 2."""
     return max(MIN_WORKERS, cores)
+
+
+def ceiling(text: str | None, *, least: int, most: int) -> int | None:
+    """An optional cap from the environment (`WEB_WORKERS_MAX`, `JOBS_MAX_PARALLEL`).
+
+    Empty or unset is no cap, `None`: the measurement alone decides. A number below `least` is
+    `least`, one above `most` is `most`, both without a word: a cap only ever lowers the limit
+    the program measured, and never below what it needs.
+
+    Args:
+        text: The variable's value, digits only (its pattern in settings.xml).
+        least: The fewest it allows.
+        most: The most the program would allow without it.
+    """
+    if not text:
+        return None
+    return max(least, min(most, int(text)))
 
 
 def measured_cores(cgroup: Path = CGROUP) -> tuple[int, str | None]:
@@ -150,37 +172,46 @@ class Memory:
 def read_memory(cgroup: Path = CGROUP, meminfo: Path = MEMINFO) -> Memory | None:
     """Reads the container's memory from its cgroup, or the machine's from /proc/meminfo.
 
-    The page cache the kernel can drop at once (`inactive_file`) does not count as used: SQLite
-    and the backups fill it, and it would otherwise look like a shortage.
+    Used is what the kernel cannot give back without the program: `anon` and `shmem` of
+    `memory.stat` (the tmpfs and `/dev/shm` among it). The page cache of files does not count:
+    SQLite and the backups fill it, and the kernel drops it when memory runs short. Without
+    those fields, used is `memory.current` without the page cache the kernel drops at once
+    (`inactive_file`). Without a limit of the container, the limit is what it uses and what the
+    host has available, at most the host's memory (`_host_limit`).
 
     Returns:
         The reading, `None` when neither source can be read.
     """
     try:
-        used = int((cgroup / "memory.current").read_text(encoding="ascii"))
+        current = int((cgroup / "memory.current").read_text(encoding="ascii"))
         raw = (cgroup / "memory.max").read_text(encoding="ascii").strip()
     except OSError, ValueError:
         return _v1_memory(cgroup / "memory", meminfo)
-    if raw == "max":
-        machine = _machine_memory(meminfo)
-        limit = machine.limit if machine else 0
+    stat = cgroup / "memory.stat"
+    anon, shmem = _stat_field(stat, "anon"), _stat_field(stat, "shmem")
+    if anon is not None and shmem is not None:
+        used = anon + shmem
     else:
-        limit = int(raw)
-    used = max(0, used - _inactive_file(cgroup / "memory.stat"))
+        used = max(0, current - _inactive_file(stat))
+    limit = _host_limit(used, meminfo) if raw == "max" else int(raw)
     return Memory(used, limit, _pressure(cgroup / "memory.pressure", "avg60") or 0.0)
 
 
 def _v1_memory(folder: Path, meminfo: Path) -> Memory | None:
     """The memory of a cgroup v1 container; the machine's without a limit or without v1."""
     try:
-        used = int((folder / "memory.usage_in_bytes").read_text(encoding="ascii"))
+        current = int((folder / "memory.usage_in_bytes").read_text(encoding="ascii"))
         limit = int((folder / "memory.limit_in_bytes").read_text(encoding="ascii"))
     except OSError, ValueError:
         return _machine_memory(meminfo)
-    machine = _machine_memory(meminfo)
-    if limit >= _V1_NO_LIMIT and machine is not None:
-        limit = machine.limit
-    used = max(0, used - _inactive_file(folder / "memory.stat", "total_inactive_file"))
+    stat = folder / "memory.stat"
+    rss, shmem = _stat_field(stat, "total_rss"), _stat_field(stat, "total_shmem")
+    if rss is not None and shmem is not None:
+        used = rss + shmem
+    else:
+        used = max(0, current - _inactive_file(stat, "total_inactive_file"))
+    if limit >= _V1_NO_LIMIT:
+        limit = _host_limit(used, meminfo) or limit
     return Memory(used, limit)
 
 
@@ -281,6 +312,46 @@ def _inactive_file(stat: Path, field: str = "inactive_file") -> int:
     return 0
 
 
+def memory_size(cgroup: Path = CGROUP, meminfo: Path = MEMINFO) -> int | None:
+    """The memory the container has for good: its limit, or the host's memory without one.
+
+    Unlike the limit of `read_memory`, it does not move with what the host has available; the
+    system profile records it.
+
+    Returns:
+        The bytes, `None` when nothing can be read.
+    """
+    try:
+        raw = (cgroup / "memory.max").read_text(encoding="ascii").strip()
+    except OSError:
+        raw = None
+    if raw is None:
+        try:
+            limit = int((cgroup / "memory" / "memory.limit_in_bytes").read_text(encoding="ascii"))
+        except OSError, ValueError:
+            limit = _V1_NO_LIMIT
+        raw = str(limit) if limit < _V1_NO_LIMIT else "max"
+    if raw != "max":
+        try:
+            return int(raw)
+        except ValueError:
+            pass
+    machine = _machine_memory(meminfo)
+    return None if machine is None else machine.limit
+
+
+def _host_limit(used: int, meminfo: Path) -> int:
+    """The limit of a container without one: what it uses and what the host has available.
+
+    At most the host's memory; 0 when the host's memory cannot be read.
+    """
+    machine = _machine_memory(meminfo)
+    if machine is None:
+        return 0
+    available = machine.limit - machine.used
+    return min(machine.limit, used + available)
+
+
 def _machine_memory(meminfo: Path) -> Memory | None:
     try:
         fields = dict(
@@ -335,19 +406,24 @@ class EmergencyMode:
     relief_since: float | None = None
     changed_at: float = -math.inf
 
-    def observe(self, memory: Memory, now: float, workers: int) -> tuple[EmergencyMode, Decision]:
+    def observe(
+        self, memory: Memory, now: float, workers: int, *, caches_exhausted: bool = True
+    ) -> tuple[EmergencyMode, Decision]:
         """Takes one reading and returns the new state and what to do.
 
         A stage changes only after memory has been short for HOLD_SECONDS (or plentiful for
         RELIEF_SECONDS), one stage at a time, and at most once every CHANGE_SECONDS. Never fewer
-        than MIN_WORKERS.
+        than MIN_WORKERS. Memory counts as short only while the caches have nothing left to give
+        (platform/memory_regulator.py): they shrink first.
 
         Args:
             memory: The reading.
             now: Monotonic seconds.
             workers: The web workers that run now; stage 2 allows one less.
+            caches_exhausted: Every cache holds its least and memory stays short.
         """
-        short = memory.share >= HIGH_SHARE or memory.pressure >= PRESSURE_HIGH
+        high = memory.share >= HIGH_SHARE or memory.pressure >= PRESSURE_HIGH
+        short = high and caches_exhausted
         plenty = memory.share < LOW_SHARE and memory.pressure < PRESSURE_HIGH
         state = replace(
             self,

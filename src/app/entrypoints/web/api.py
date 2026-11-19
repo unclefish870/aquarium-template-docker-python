@@ -15,7 +15,6 @@ from http import HTTPStatus
 
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.models import AbstractUser
-from django.core.cache import caches
 from django.http import (
     Http404,
     HttpRequest,
@@ -71,7 +70,7 @@ from app.platform.event_table import StoredEvent
 from app.platform.files import parse_json, parse_received_json
 from app.platform.meter import labels
 from app.platform.system import read_banner
-from app.platform.versions import LOCAL
+from app.platform.versions import local
 
 logger = logging.getLogger(__name__)
 
@@ -464,7 +463,7 @@ def document(request: HttpRequest) -> HttpResponseBase:
         return JsonResponse(body, json_dumps_params=COMPACT).content
 
     key = f"openapi:{translator.language}:{base}"
-    content = caches[LOCAL].get_or_set(key, build, None)
+    content = local().get_or_compute(key, build, None)
     return _conditional(request, HttpResponse(content, content_type="application/json"))
 
 

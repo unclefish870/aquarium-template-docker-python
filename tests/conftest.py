@@ -20,7 +20,7 @@ from app.kernel.events import Event
 from app.kernel.json_value import JsonValue
 from app.kernel.paths import AppPaths
 from app.kernel.settings import Language, LogSettings, Settings
-from app.platform import multiwriter
+from app.platform import database_owner, multiwriter
 from app.platform.config import AppConfig, load_app_config
 from app.platform.log import context_fields
 from app.platform.settings_definition import Definition, load_definition, load_schema
@@ -117,6 +117,15 @@ def _every_request_ends() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _documents_closed() -> Iterator[None]:
+    """Closes the files of documents a test read (DAT-07): each reader keeps its file open."""
+    yield
+    from app.platform.documents import Documents  # noqa: PLC0415 - not every test loads the program
+
+    Documents.forget_all()
+
+
+@pytest.fixture(autouse=True)
 def _root_handlers() -> Iterator[None]:
     """Takes back the root handlers a test added, so none of them outlives its test (LOG-12).
 
@@ -141,6 +150,30 @@ def _databases_allowed() -> Iterator[None]:
     """
     yield
     multiwriter.allow_again()
+
+
+@pytest.fixture(autouse=True)
+def _cache_shards_closed() -> Iterator[None]:
+    """Closes the connections to the shared cache's shards a test opened (DAT-18).
+
+    Django keeps each test's cache in the test's context, and with it the open shards of its
+    folder: three files each, some sixty per started program, until the worker runs out of them.
+    """
+    yield
+    from app.platform import cache_shards  # noqa: PLC0415 - diskcache loads Django
+
+    cache_shards.close_all()
+
+
+@pytest.fixture(autouse=True)
+def _databases_released() -> Iterator[None]:
+    """Gives up the claims a started program made on its config volume (DAT-11).
+
+    A process holds its claim on the databases of a volume until it ends; in a test it is the
+    test's own process, which would otherwise keep one lock file open for every test's volume.
+    """
+    yield
+    database_owner.release_all()
 
 
 @pytest.fixture

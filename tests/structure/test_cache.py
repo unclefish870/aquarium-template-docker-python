@@ -1,9 +1,11 @@
-"""The shared cache is diskcache without pickle, and never drops a write (SEC-04, DAT-18).
+"""No cache pickles: diskcache with `SafeJSONDisk`, the process's own with JSON (SEC-04, DAT-18).
 
 diskcache unpickles in four methods of its `Disk`; the program's `SafeJSONDisk` replaces all four
 without calling them. These tests read the installed diskcache, so that an update that unpickles
 somewhere else stops the gates, and they keep every other `Disk` and every write that could give
-up on a lock out of the program.
+up on a lock out of the program. The process's own cache is cachetools with JSON values
+(platform/cache_local.py): Django's LocMemCache, which pickles, never comes back, and a value is
+built through `get_or_compute`, never `get_or_set`, which builds it in every thread at once.
 """
 
 import ast
@@ -118,3 +120,34 @@ def test_every_cache_operation_waits_on_a_lock() -> None:
         and not _waits(node)
     ]
     assert missing == []
+
+
+_PICKLERS = {"pickle", "pickletools", "copyreg", "marshal", "shelve", "dill", "cloudpickle"}
+
+
+def test_the_process_s_cache_is_cachetools_with_json_and_never_pickles() -> None:
+    files = sorted((ROOT / "src").rglob("*.py"))
+    sources = {path: path.read_text(encoding="utf-8") for path in files}
+    locmem = [str(p.relative_to(ROOT)) for p, text in sources.items() if "backends.locmem" in text]
+    assert locmem == []
+    cachetools = []
+    for path, text in sources.items():
+        for node in ast.walk(ast.parse(text)):
+            if any(m.split(".")[0] == "cachetools" for m in _imported(node)):
+                cachetools.append(path.name)
+            if any(m.startswith("diskcache.recipes") for m in _imported(node)):
+                cachetools.append(f"{path.name}: diskcache.recipes")
+    assert sorted(set(cachetools)) == ["cache_local.py"]
+    local = _tree(_PLATFORM / "cache_local.py")
+    imported = {m.split(".")[0] for node in ast.walk(local) for m in _imported(node)}
+    assert not imported & _PICKLERS
+
+
+def test_values_are_built_once_through_get_or_compute_never_get_or_set() -> None:
+    found = [
+        f"{path.relative_to(ROOT)}:{node.lineno}"
+        for path in sorted((ROOT / "src").rglob("*.py"))
+        for node in ast.walk(_tree(path))
+        if isinstance(node, ast.Attribute) and node.attr in {"get_or_set", "aget_or_set"}
+    ]
+    assert found == []

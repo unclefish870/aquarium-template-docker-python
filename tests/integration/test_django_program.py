@@ -38,6 +38,7 @@ from app.modules.jobs import JobList
 from app.modules.system import StatusReport
 from app.platform import cache_store, django_setup, versions
 from app.platform.cache_backend import SharedCache
+from app.platform.cache_local import copy, model_from_row, model_row
 from conftest import Run, logged, program_with
 from databases import live
 from web_client import CODE, PASSWORD, Web, WebFactory, account_model, client, web_factory
@@ -271,6 +272,26 @@ def test_caches_that_are_emptied_are_never_an_error(web: WebFactory) -> None:
     assert shared.has_key(
         f"session:{versions.current(versions.SESSIONS)}:{ben.client.session.session_key}"
     )
+
+
+def test_the_process_s_cache_keeps_an_account_as_a_row_and_gives_the_same_one_back(
+    web: WebFactory,
+) -> None:
+    """DAT-18, SEC-04: the process's own cache keeps JSON; an account comes back as if read."""
+    browser = web(accounts=("ben",))
+    ben = browser.browser()
+    ben.sign_in("ben")  # sets `last_login`, a datetime
+    model = account_model()
+    stored = model.objects.get(username="ben")
+    assert stored.last_login is not None
+    again = model_from_row(model, copy(model_row(stored)))
+    assert again is not None
+    for column in model._meta.concrete_fields:
+        assert getattr(again, column.attname) == getattr(stored, column.attname), column.name
+    assert (again._state.adding, again._state.db) == (False, stored._state.db)
+    assert again.check_password(PASSWORD)
+    assert model_from_row(model, copy(model_row(None))) is None
+    assert ben.client.get("/api/v1/session").status_code == 200  # the account from the cache
 
 
 def test_a_failing_shared_cache_fails_the_request_instead_of_working_without_it(

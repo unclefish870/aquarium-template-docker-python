@@ -360,6 +360,8 @@ WEB_PARTS = {
     "store_events",
     "transfer",
     "connections",
+    # What `serve`, the watcher and the planner measured, for `/metrics`, as `queue_figures`.
+    "server",
     "accounts_exist",
     "tidy_exports",
     # The sign-in's role of an account (UI-04), for the requester of every request, and the own

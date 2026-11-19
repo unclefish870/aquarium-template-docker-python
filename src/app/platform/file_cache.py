@@ -8,6 +8,10 @@ The cache holds only what the program can compute again from its own data, such 
 check of each backup archive; never the users' data and never a copy of the databases. It is not
 backed up, a restore leaves it alone (BAK-02), and the clean-up keeps it below
 `cache.files_max_mb`, removing the entries written longest ago first.
+
+It counts against the disk, not the memory (platform/memory_regulator.py): it gives way to the rest
+of `/config` and keeps `FREE_SHARE` of its file system free. A value is not written while less is
+free, and the clean-up lowers its limit to what leaves that much free.
 """
 
 import contextlib
@@ -21,6 +25,8 @@ from app.platform.files import parse_json
 
 _SUFFIX = ".json"
 _MEGABYTE = 1024 * 1024
+# The share of the file system of `/config` the file cache leaves free for the rest.
+FREE_SHARE = 0.10
 
 
 class FileCache:
@@ -49,6 +55,9 @@ class FileCache:
     def set(self, key: str, value: object) -> None:
         """Stores a value JSON can hold; when it cannot be written, nothing happens."""
         content = json.dumps({"key": key, "value": value}, ensure_ascii=False, sort_keys=True)
+        disk = _disk(self.folder)
+        if disk is not None and disk[1] - len(content) < FREE_SHARE * disk[0]:
+            return  # the disk is nearly full: the rest of /config comes first
         with contextlib.suppress(OSError):
             self._files.write(self._name(key), content.encode("utf-8"))
 
@@ -58,6 +67,8 @@ class FileCache:
 
     def prune(self) -> int:
         """Removes the entries written longest ago until the folder is below its limit.
+
+        The limit is `cache.files_max_mb`, lowered so that `FREE_SHARE` of the disk stays free.
 
         Returns:
             How many entries were removed.
@@ -70,9 +81,14 @@ class FileCache:
                     info = path.stat()
                     entries.append((info.st_mtime, info.st_size, path))
         total = sum(size for _, size, _ in entries)
+        limit = self._max_bytes
+        disk = _disk(self.folder)
+        if disk is not None:
+            disk_size, free = disk
+            limit = max(0, min(limit, int(total + free - FREE_SHARE * disk_size)))
         removed = 0
         for _, size, path in sorted(entries):
-            if total <= self._max_bytes:
+            if total <= limit:
                 break
             with contextlib.suppress(OSError):
                 self._files.remove(self._files.relative(path), missing_ok=False)
@@ -87,3 +103,12 @@ class FileCache:
     def _name(key: str) -> PurePosixPath:
         digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
         return PurePosixPath(digest[:2]) / f"{digest}{_SUFFIX}"
+
+
+def _disk(folder: Path) -> tuple[int, int] | None:
+    """The size of the folder's file system and what is free there; `None` when unknown."""
+    try:
+        space = os.statvfs(folder)
+    except OSError:
+        return None
+    return space.f_blocks * space.f_frsize, space.f_bavail * space.f_frsize

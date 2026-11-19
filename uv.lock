@@ -94,6 +94,7 @@ dependencies = [
     { name = "apprise" },
     { name = "boltons" },
     { name = "brotli" },
+    { name = "cachetools" },
     { name = "croniter" },
     { name = "cryptography" },
     { name = "defusedxml" },
@@ -104,6 +105,7 @@ dependencies = [
     { name = "granian" },
     { name = "httpx2" },
     { name = "mcp" },
+    { name = "orjson" },
     { name = "pathvalidate" },
     { name = "prompt-toolkit" },
     { name = "psutil" },
@@ -111,10 +113,12 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rich" },
     { name = "segno" },
+    { name = "sortedcontainers" },
     { name = "sqlalchemy" },
     { name = "stamina" },
     { name = "starlette" },
     { name = "tinydb" },
+    { name = "tinydb-smartcache" },
     { name = "tzdata" },
     { name = "whitenoise" },
     { name = "xmlschema" },
@@ -156,6 +160,7 @@ requires-dist = [
     { name = "apprise", specifier = "==2.0.1" },
     { name = "boltons", specifier = "==26.2.0" },
     { name = "brotli", specifier = "==1.2.1" },
+    { name = "cachetools", specifier = "==8.0.0" },
     { name = "croniter", specifier = "==6.2.4" },
     { name = "cryptography", specifier = "==50.0.2" },
     { name = "defusedxml", specifier = "==0.7.1" },
@@ -166,6 +171,7 @@ requires-dist = [
     { name = "granian", specifier = "==2.8.5" },
     { name = "httpx2", specifier = "==2.14.0" },
     { name = "mcp", specifier = "==2.3.0" },
+    { name = "orjson", specifier = "==3.13.0" },
     { name = "pathvalidate", specifier = "==3.3.1" },
     { name = "prompt-toolkit", specifier = "==3.0.53" },
     { name = "psutil", specifier = "==7.2.2" },
@@ -173,10 +179,12 @@ requires-dist = [
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "rich", specifier = "==15.0.0" },
     { name = "segno", specifier = "==1.6.6" },
+    { name = "sortedcontainers", specifier = "==2.4.0" },
     { name = "sqlalchemy", specifier = "==2.1.8" },
     { name = "stamina", specifier = "==26.1.0" },
     { name = "starlette", specifier = "==1.9.0" },
     { name = "tinydb", specifier = "==4.9.0" },
+    { name = "tinydb-smartcache", specifier = "==2.0.0" },
     { name = "tzdata", specifier = "==2026.5" },
     { name = "whitenoise", specifier = "==6.12.0" },
     { name = "xmlschema", specifier = "==4.3.2" },
@@ -296,6 +304,15 @@ wheels = [
 [package.optional-dependencies]
 filecache = [
     { name = "filelock" },
+]
+
+[[package]]
+name = "cachetools"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e6/60/ac2d44dbfcca28a35151af27ad9c6236d913a67768b5bb88af90a8c02943/cachetools-8.0.0.tar.gz", hash = "sha256:5ed01bd676800d51f0025605e4fd8ad0891550513e7b0a4c3da478463764e5c3", size = 51146, upload-time = "2026-11-07T07:30:32.369Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a6/bc/2e35dcb4bfb37a5dd98b8b323158d3103cf263f87164ed03702f6fc5483f/cachetools-8.0.0-py3-none-any.whl", hash = "sha256:5af562e5078f0086771a1e3832a9c3dbf5d336b6e2794a2c12a64680a4c9087d", size = 18610, upload-time = "2026-11-07T07:30:30.831Z" },
 ]
 
 [[package]]
@@ -1122,6 +1139,18 @@ wheels = [
 ]
 
 [[package]]
+name = "orjson"
+version = "3.13.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f2/72/380b97dc45bd162d23afe5194721ef678d9eac7cfaa549fe2873f7f0a518/orjson-3.13.0.tar.gz", hash = "sha256:d1de5eb04485110c5da4c657e49168995d55e076b1ce60f1a042e254f4186c4f", size = 2732604, upload-time = "2026-10-07T14:09:25.719Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/04/0f/36fdfb32ad1852997bac00e3ce52c7888d8a1094ba9dcdcbb22fcc6b953a/orjson-3.13.0-cp314-cp314-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:c749ab3ac30b5ab1ffb7677f8b92eacfdfdc5260210baa398f845bc3714c05d8", size = 128971, upload-time = "2026-10-07T14:08:58.843Z" },
+    { url = "https://files.pythonhosted.org/packages/25/de/a82acf93bdcca0c79ccff25ef0c6868d24ccbc2e72f21fae39c8cabce4f1/orjson-3.13.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:58a9619d88f8818d9ab6b39d70d203789457ba13c1ed5d274f33ce9ae7e81a36", size = 130359, upload-time = "2026-10-07T14:09:00.412Z" },
+    { url = "https://files.pythonhosted.org/packages/71/ca/2bc4f7697cb9f6897bf61aca11803df096a5d971bf69ef5538b243bb1fa8/orjson-3.13.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:2715c4808d1571029ed18fd07a82140bf3ba7def0dc89f8d015c416e3649bf87", size = 134583, upload-time = "2026-10-07T14:09:02.047Z" },
+    { url = "https://files.pythonhosted.org/packages/23/b3/12b1af9b87ff9fa0aaf4e5724c87672b30bb5de76f275f7fac64e8219c1b/orjson-3.13.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:08bf722f923d2100bc5e5a5dcf72c656db557049c1bea26582fdd5dd9d5395a1", size = 126500, upload-time = "2026-10-07T14:09:03.863Z" },
+]
+
+[[package]]
 name = "packageurl-python"
 version = "0.17.6"
 source = { registry = "https://pypi.org/simple" }
@@ -1834,6 +1863,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/01/e9/d30dd8b1b88a75ec3e464eb81feee514ccf97f50bd306d198959e6733210/tinydb-4.9.0.tar.gz", hash = "sha256:6928b1fa785186bda7952a0ba05aaeedc883ede565ca9c7d608de44e5e75de70", size = 31987, upload-time = "2026-08-06T15:03:44.78Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/ef/321cb77b49bc26f36ed1c85d55cd8e80f8f81e5e183b769abf67386c257a/tinydb-4.9.0-py3-none-any.whl", hash = "sha256:111f1f680978a1b7c534d698dd1d76739ff31c74c27fd26a111140b51d8b35d6", size = 25731, upload-time = "2026-08-06T15:03:43.582Z" },
+]
+
+[[package]]
+name = "tinydb-smartcache"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tinydb" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c3/6d/5fd031f52892f834856a1f019d7c15a5981b82385427a5e164da3711b946/tinydb-smartcache-2.0.0.tar.gz", hash = "sha256:a1f6034d8fe28a72810fdbef46a0547949cbf7e9b43a69343dc0e1adfb47f04a", size = 4746, upload-time = "2020-08-25T18:31:08.422Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/08/c4/2190b0c9a5ed5f9791df94ccc4596982bad46842356af67144597d65db06/tinydb_smartcache-2.0.0-py3-none-any.whl", hash = "sha256:c162fe6c558bb73ff1e6b33b168807ea87063e47e2b85cb9e84c12d4354aa7c8", size = 4730, upload-time = "2020-08-25T18:31:09.795Z" },
 ]
 
 [[package]]

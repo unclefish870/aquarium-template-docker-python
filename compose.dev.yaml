@@ -22,6 +22,8 @@ services:
     # The agent's secrets stay out of reach of development packages (SEC-06, CTR-11); scripts/dev creates the folder.
     tmpfs:
       - /app/.secrets:mode=0700
+    # The shared memory the database engine of the tests maps its files into, as compose.yaml gives the program.
+    shm_size: 1g
     working_dir: /app
     init: true
     command: [sleep, infinity]

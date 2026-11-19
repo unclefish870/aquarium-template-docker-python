@@ -56,6 +56,8 @@ def test_the_shipped_configuration_loads(shipped: AppConfig) -> None:
         "web.trusted_proxies": "WEB_TRUSTED_PROXIES",
         "web.base_path": "WEB_BASE_PATH",
         "jobs.executor": "JOBS_EXECUTOR",
+        "jobs.max_parallel": "JOBS_MAX_PARALLEL",
+        "web.workers_max": "WEB_WORKERS_MAX",
         "external_db.host": "DB_HOST",  # aquarium:block external-db
         "external_db.port": "DB_PORT",  # aquarium:block external-db
         "external_db.name": "DB_NAME",  # aquarium:block external-db
@@ -87,6 +89,7 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "jobs.keep_days",
         "jobs.output_keep_days",
         "jobs.executor",
+        "jobs.max_parallel",
         "cache.files_max_mb",
         "transfer.max_upload_gb",
         "transfer.chunk_mb",
@@ -111,6 +114,7 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "web.base_path",
         "web.max_request_bytes",
         "web.backup_key",
+        "web.workers_max",
         "web.two_factor_admins",  # aquarium:block two-factor
         # aquarium:begin block external-access
         "mcp.schedule_changes",

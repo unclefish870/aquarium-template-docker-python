@@ -110,7 +110,12 @@ def test_a_killed_process_is_a_hard_end_and_the_database_is_probed(
     assert isinstance(fields, dict)
     assert (fields["pid"], fields["net"]) == (child.pid, "pidfd")
     assert not watched.registration_path(paths.registered, child.pid).exists()
+    # The event is logged at once, the state written at the loop's next turn.
+    deadline = time.monotonic() + 10
     state = read_watcher_state(state_file(paths.watcher))
+    while (state is None or state.counts.hard_ends == 0) and time.monotonic() < deadline:
+        time.sleep(0.05)
+        state = read_watcher_state(state_file(paths.watcher))
     assert state is not None
     assert state.counts.hard_ends == 1
     assert state.counts.freezes == 0  # the probe answered: nothing froze

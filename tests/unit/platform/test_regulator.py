@@ -140,6 +140,33 @@ def test_a_further_worker_must_leave_the_memory_below_seventy_percent() -> None:
     assert steps[-1].status == MEMORY_SHORT
 
 
+def test_what_the_caches_could_give_back_is_room_for_a_worker() -> None:
+    """CTR-16: caches above their least make room; the memory regulator takes it from them."""
+    worker = 160 << 20
+    above = Memory(int(0.70 * (8 << 30)) - worker + (64 << 20), 8 << 30)
+    _, steps = _run(
+        Regulator(most=8, cores=8),
+        Serve(),
+        20,
+        queue_seconds=9.0,
+        memory=above,
+        caches_reclaimable=128 << 20,
+    )
+    assert _changes(steps)[0][0] == "up"
+
+
+def test_the_emergency_mode_waits_while_the_caches_still_give() -> None:
+    """CTR-16: the caches shrink first; only once they are exhausted does a stage change."""
+    serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 5)})
+    regulator = Regulator(most=8, cores=8, target=4)
+    seconds = int(HOLD_SECONDS) + 5
+    regulator, steps = _run(regulator, serve, seconds, memory=SHORT, caches_exhausted=False)
+    assert all(s.emergency is None for s in steps)
+    assert regulator.emergency.stage == 0
+    regulator, steps = _run(regulator, serve, seconds, memory=SHORT, caches_exhausted=True)
+    assert [s.emergency.stage for s in steps if s.emergency is not None] == [1]
+
+
 def test_one_worker_per_core_is_the_most() -> None:
     serve = Serve()
     _, steps = _run(Regulator(most=3, cores=3), serve, 60, queue_seconds=9.0)
