@@ -14,7 +14,11 @@ from functools import wraps
 from http import HTTPStatus
 from urllib.parse import unquote, urlsplit
 
-from django.contrib.auth import authenticate
+from django.conf import settings  # aquarium:block two-factor
+from django.contrib.auth import (
+    authenticate,
+    load_backend,  # aquarium:block two-factor
+)
 from django.contrib.auth import login as sign_in
 from django.contrib.auth import logout as sign_out
 from django.contrib.auth.models import AbstractUser
@@ -210,7 +214,10 @@ def _second_step(
 
 def _remember(request: HttpRequest, account: AbstractUser, target: str, *, enroll: bool) -> None:
     request.session[_PENDING] = {
-        "user": account.username,
+        # The way back to the account, as Django keeps it for a session: by its key, through the
+        # backend that knew the password, so the next step reads it from the process's cache.
+        "user": account.pk,
+        "backend": getattr(account, "backend", ""),
         "at": time.time(),
         "next": target,
         "enroll": enroll,
@@ -224,8 +231,21 @@ def _pending(request: HttpRequest, *, enroll: bool) -> tuple[AbstractUser, str] 
         return None
     if not recent(pending.get("at"), PENDING_SECONDS):
         return None
-    account = account_model().objects.filter(username=pending.get("user"), is_active=True).first()
+    account = _account_of(pending)
     return None if account is None else (account, next_page(pending.get("next")))
+
+
+def _account_of(pending: Mapping[str, object]) -> AbstractUser | None:
+    """The account between the two steps, as every signed-in request gets its own (DAT-18).
+
+    Through the backend's `get_user`, as Django's `get_user` does for a session: from the
+    process's cache per version of the accounts, `None` once the account is gone or off.
+    """
+    path, key = pending.get("backend"), pending.get("user")
+    if path not in settings.AUTHENTICATION_BACKENDS or not isinstance(key, int):
+        return None
+    account = load_backend(str(path)).get_user(key)
+    return account if isinstance(account, AbstractUser) else None
 
 
 def _expired(request: HttpRequest, web: Site) -> JsonResponse:
@@ -363,6 +383,8 @@ def setup(request: HttpRequest) -> HttpResponseBase:
         return _account_refused(web, error)
     web.setup_code = None
     forget_setup_code(web.app)
+    # From the database, not the process's cache: a request reads the versions once, at its first
+    # look, which may come before it created the account, so the cache could still miss it (DAT-18).
     sign_in(request, account_model().objects.get(username=report.name))
     return _step(request, "done", APP)
 

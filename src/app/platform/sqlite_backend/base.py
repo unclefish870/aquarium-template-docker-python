@@ -175,7 +175,7 @@ class SqliteShare(memory_share.Participant):
                 _cache.generation += 1
 
     def shrink(self) -> None:
-        """Nothing now: each connection shrinks at its next use, the soft limit meanwhile."""
+        """Nothing now: each connection shrinks at its next use, in its own thread."""
 
 
 def _open_wrappers() -> list[DatabaseWrapper]:

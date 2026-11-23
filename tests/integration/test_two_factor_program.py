@@ -14,11 +14,12 @@ from app.entrypoints.web.throttle_store import DatabaseThrottleStore
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.kernel.requester import Requester
+from app.kernel.requester import TERMINAL, Requester
+from app.modules.accounts import AccountReport
 from app.modules.accounts.domain import two_factor as totp
 from app.modules.accounts.two_factor import TwoFactorReport, TwoFactorSetup
 from conftest import Run, logged
-from web_client import Web, WebFactory
+from web_client import Web, WebFactory, account_model
 
 type Cli = Callable[..., Run]
 ANNA = Requester("anna", "operate", frozenset())
@@ -161,6 +162,37 @@ def test_the_second_step_outlasts_a_small_step_of_the_clock_back(web: WebFactory
         session["aquarium_sign_in"] = {**pending, "at": pending["at"] + step}
         session.save()
         assert browser.call(CODE_STEP, {"code": _code(secret, later=1)}).status_code == status
+
+
+def test_the_second_step_takes_the_account_as_every_request_does(web: WebFactory) -> None:
+    """DAT-18: from the process's cache per version of the accounts, never past it."""
+    browser = web(accounts=("anna", "ben"))
+    secret, codes = _enable(browser)
+    other = browser.browser()
+    other.sign_in()
+    assert other.call(CODE_STEP, {"code": codes[0]}).json()["step"] == "done"
+    assert other.client.get("/app/").status_code == 200  # the cache holds anna's account now
+    browser.sign_in()
+    account_model().objects.filter(username="anna").update(is_active=False)
+    browser.site.call(
+        AccountReport, "edit_user", "ben", role="read", requester=TERMINAL, confirmed=True
+    )  # any change of an account raises the version the cache follows
+    off = browser.call(CODE_STEP, {"code": _code(secret, later=1)})
+    assert (off.status_code, off.json()["error"]["argument"]) == (401, None)
+    assert browser.client.get("/app/").status_code == 302
+
+
+def test_the_second_step_takes_only_the_backend_of_the_program(web: WebFactory) -> None:
+    browser = web()
+    secret, _ = _enable(browser)
+    browser.sign_in()
+    session = browser.client.session
+    pending = session["aquarium_sign_in"]
+    backend = "django.contrib.auth.backends.ModelBackend"
+    session["aquarium_sign_in"] = {**pending, "backend": backend}
+    session.save()
+    assert browser.call(CODE_STEP, {"code": _code(secret, later=1)}).status_code == 401
+    assert browser.client.get("/app/").status_code == 302
 
 
 def test_an_administrator_sets_it_up_at_the_sign_in_when_it_is_required(
