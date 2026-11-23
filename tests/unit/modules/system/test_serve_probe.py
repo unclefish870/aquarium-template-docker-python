@@ -27,7 +27,10 @@ from app.modules.system.adapters.machine import (
     ServerFiles,
     ServeStateServer,
     WebProbe,
+    kept_entries,
 )
+from app.platform import cache_store, versions
+from app.platform.cache_local import LocalCache
 from app.platform.capacity import Memory
 from app.platform.host import SharedMemory
 from app.platform.planner import PlannerCounts
@@ -163,10 +166,13 @@ def test_the_status_shows_what_serve_measured(tmp_path: Path) -> None:
         memory_limit=1000,
         memory_pressure=12.0,
         regulator="steady",
+        regulator_change="down",
+        regulator_why="low_load",
     ).write(path)
     server = ServeStateServer(path, shared_memory=_shm).server()
     assert server == ServerStatus(
         True, 3, "300000 100000", 2, 2, 3, 32, 40, 2, 900, 1000, 12.0, "steady",
+        regulator_change="down", regulator_why="low_load",
         workers_most=3, shm_size=1024, shm_used=16,
     )  # fmt: skip
 
@@ -221,3 +227,21 @@ def test_each_data_folder_has_its_own_state_file(tmp_path: Path) -> None:
     assert first != second
     assert first.parent == tmp_path
     assert first == state_path(Path("/config"), tmp_path)
+
+
+def test_the_count_of_the_shared_cache_s_entries_is_kept_a_moment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DAT-18: counting opens every shard; a busy status page counts once in two seconds."""
+    kept = LocalCache(f"test-entries-{tmp_path.name}", {"TIMEOUT": None})
+    monkeypatch.setattr(versions, "local", lambda: kept)
+    counted: list[Path] = []
+
+    def entries(folder: Path) -> int:
+        counted.append(folder)
+        return 12
+
+    monkeypatch.setattr(cache_store, "entries", entries)
+    assert [kept_entries(tmp_path), kept_entries(tmp_path)] == [12, 12]
+    assert kept_entries(tmp_path / "other") == 12
+    assert counted == [tmp_path, tmp_path / "other"]

@@ -6,7 +6,7 @@ import pytest
 
 from app.kernel.errors import ChangedMeanwhileError, NotFoundError, SettingsError
 from app.kernel.settings import Source
-from app.modules.system import SettingEntry, SettingsRepository
+from app.modules.system import SettingEntry, SettingsRepository, StoredValue
 from app.modules.system.adapters.django_settings import (
     DjangoSettingsRepository,
     peek_system_values,
@@ -160,8 +160,8 @@ def test_every_change_raises_the_version(repository: SettingsRepository) -> None
     assert repository.version() == start + 2
 
 
-def test_a_change_with_an_old_version_is_refused(repository: SettingsRepository) -> None:
-    read = repository.version()
+def test_a_change_with_an_old_token_is_refused(repository: SettingsRepository) -> None:
+    read = repository.token()
     repository.store("ui.language", "de", version=read)
     with pytest.raises(ChangedMeanwhileError):
         repository.store("log.files", "true", version=read)
@@ -169,6 +169,20 @@ def test_a_change_with_an_old_version_is_refused(repository: SettingsRepository)
         repository.remove("ui.language", version=read)
     assert repository.describe("log.files").value == "false"
     assert repository.describe("ui.language").value == "de"
+
+
+def test_each_subject_has_a_token_of_its_own(repository: SettingsRepository) -> None:
+    """UI-18: two accounts change their own values at once; neither refuses the other."""
+    anna, admin = repository.token("user", "anna"), repository.token("user", "admin")
+    system, role = repository.token(), repository.token("role", "operate")
+    repository.store("ui.theme", "dark", scope="user", subject="admin", version=admin)
+    repository.store("ui.theme", "light", scope="user", subject="anna", version=anna)
+    repository.store("ui.language", "de", version=system)
+    repository.store("ui.theme", "dark", scope="role", subject="operate", version=role)
+    assert repository.token("user", "anna") == anna + 1
+    with pytest.raises(ChangedMeanwhileError):
+        repository.remove("ui.theme", scope="user", subject="anna", version=anna)
+    assert repository.describe("ui.theme", "user", "anna").value == "light"
 
 
 def test_an_account_inherits_from_the_program_and_its_role(repository: SettingsRepository) -> None:
@@ -226,6 +240,24 @@ def test_the_default_of_the_program_is_stored_as_no_value(tmp_path: Path) -> Non
     repository.store("ui.language", "en")
     assert database.count("setting") == 0
     assert repository.version() == 2
+
+
+def test_a_subject_s_token_goes_with_its_values(tmp_path: Path) -> None:
+    """A deleted account starts afresh; a renamed role's values change under its new name."""
+    repository, _ = _real(tmp_path)
+    repository.store("ui.theme", "dark", scope="user", subject="anna")
+    repository.store("ui.theme", "dark", scope="role", subject="helpers")
+    repository.forget("anna")
+    assert repository.token("user", "anna") == 0
+    renamed = repository.token("role", "crew")
+    repository.rename_role("helpers", "crew")
+    assert (repository.token("role", "helpers"), repository.token("role", "crew")) == (
+        0,
+        renamed + 1,
+    )
+    loaded = repository.token("user", "admin")
+    repository.load((StoredValue("user", "admin", "ui.theme", "light"),))
+    assert repository.token("user", "admin") == loaded + 1
 
 
 def test_the_start_reads_the_values_without_changing_anything(tmp_path: Path) -> None:

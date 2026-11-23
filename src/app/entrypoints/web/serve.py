@@ -211,7 +211,11 @@ class WebServer:
         cache_store.empty(paths.shared_cache)  # every start begins with an empty one
         environ = children_environ(paths)
         environ[BROKER_VARIABLE] = json.dumps(
-            {"threads": capacity.THREADS, "log": asdict(app.settings.log)}
+            {
+                "threads": capacity.THREADS,
+                "short": capacity.SHORT_REQUESTS,
+                "log": asdict(app.settings.log),
+            }
         )
         # The command line's broker: the worker process announces its jobs and schedules there,
         # as does a command line in the container (entrypoints/cli/broker.py).
@@ -532,7 +536,9 @@ def granian_command(socket: Path) -> list[str]:
     """Granian with Django: one worker on its socket, dynamic threads, no version in any header.
 
     One Granian per worker, so that the broker chooses the worker and knows which one runs which
-    request (entrypoints/web/broker.py). The broker sends at most `THREADS` requests at once.
+    request (entrypoints/web/broker.py). The broker sends at most `THREADS - 1` requests at once,
+    `SHORT_REQUESTS` of them short, and keeps at most `THREADS - 1` connections idle:
+    `--backpressure` counts idle connections too, and the watcher's `/health` needs a place.
     """
     return [
         sys.executable,

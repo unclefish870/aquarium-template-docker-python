@@ -64,6 +64,8 @@ WRITE_LIMIT_SECONDS = 10.0
 COUNTS_SECONDS = 1.0
 # The socket belongs to the program's group, as the brokers' sockets.
 SOCKET_MODE = 0o660
+# The kernel's most connections waiting to be accepted, per network namespace: the container's.
+SOMAXCONN = Path("/proc/sys/net/core/somaxconn")
 _RETRY_SECONDS = 0.05
 _LOOK_SECONDS = 0.2
 _ANSWER_MOST = 64 * 1024
@@ -404,6 +406,19 @@ class Planner:
             logger.debug("planner counts not written", exc_info=True)
 
 
+def listen_backlog(somaxconn: Path = SOMAXCONN) -> int:
+    """The most senders that may wait to be accepted: as many as the kernel allows.
+
+    Python listens with 5; many senders at once then find the queue full and must try again
+    (`EAGAIN`), and which one gets in is chance. The kernel caps a larger number to its own
+    limit anyway; the sender's retry stays for what lies beyond it.
+    """
+    try:
+        return max(1, int(somaxconn.read_text(encoding="ascii")))
+    except OSError, ValueError:
+        return socket.SOMAXCONN
+
+
 class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     """The planner's socket: a thread per sender, which queues its changeset and waits."""
 
@@ -412,6 +427,7 @@ class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
     def __init__(self, address: str, planner: Planner) -> None:
         self.planner = planner
+        self.request_queue_size = listen_backlog()  # read by `server_activate`'s `listen`
         super().__init__(address, _Sender)
 
 

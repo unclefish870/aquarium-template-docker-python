@@ -73,6 +73,14 @@ class SettingsRepository(Protocol):
         """Returns the version of the stored settings; every change raises it."""
         ...
 
+    def token(self, scope: Scope = "system", subject: str = "") -> int:
+        """Returns the token of one subject's own values; every change of them raises it.
+
+        A change names it (`version`), so that it fails only when the same subject changed
+        meanwhile, never for a change of another.
+        """
+        ...
+
     def store(
         self,
         key: str,
@@ -89,10 +97,11 @@ class SettingsRepository(Protocol):
             value: The value, in canonical text form.
             scope: The scope it applies in.
             subject: Who it applies to in that scope.
-            version: The version the caller read; `None` stores whatever came before.
+            version: The subject's token the caller read (`token`); `None` stores whatever came
+                before.
 
         Raises:
-            ChangedMeanwhileError: The settings are no longer at `version`.
+            ChangedMeanwhileError: The subject's values are no longer at the token `version`.
         """
         ...
 
@@ -107,6 +116,6 @@ class SettingsRepository(Protocol):
         """Removes a stored value; the next lower one applies again.
 
         Raises:
-            ChangedMeanwhileError: The settings are no longer at `version`.
+            ChangedMeanwhileError: The subject's values are no longer at the token `version`.
         """
         ...

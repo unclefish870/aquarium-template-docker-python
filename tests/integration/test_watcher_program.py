@@ -40,7 +40,7 @@ def _environ(paths: AppPaths) -> dict[str, str]:
     return {
         **os.environ,
         PATHS_VARIABLE: paths_variable(paths),
-        BROKER_VARIABLE: json.dumps({"threads": 32, "log": log}),
+        BROKER_VARIABLE: json.dumps({"threads": 32, "short": 4, "log": log}),
     }
 
 

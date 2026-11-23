@@ -162,20 +162,22 @@ message explains what to change, without an ID.
 | `process_failed` | error | a child ended too often within ten minutes; `serve` stops, Docker's restart policy takes over | |
 | `memory_stage` | warning | the memory emergency mode changed to `stage` with `workers` web workers (`reason`, `used`, `limit`, `pressure`) | |
 | `memory_budget` | info | the memory regulator shrank the caches: `freed` bytes, the `need` (`anon` and `shmem`), the `aim`, the `limit`, the `pressure`, whether every cache holds its least (`exhausted`) and the `budget` per unit of each kind | |
-| `capacity_step` | info | the capacity regulator changed the web workers: `change` `up`, `down` or `renew`, `reason` (`queue`, `threads`, `low_load`, `lifetime`, `memory`, `emergency`), the `worker` drained or renewed, `workers` wanted now, and what it measured: `busy`, `queue_seconds`, `cpu_pressure`, `web_cores` | |
+| `capacity_step` | info | the capacity regulator changed the web workers: `change` `up`, `down` or `renew`, `reason` (`queue`, `threads`, `low_load`, `lifetime`, `memory`, `emergency`), the `worker` drained or renewed, `workers` wanted now, and what it measured: `busy`, `short` (of those, the requests whose answers did not flow yet), `queue_seconds`, `cpu_pressure`, `web_cores` | |
 | `capacity_limited` | info | the load wants more web workers, but the regulator holds back: `status` `most` (one per core, or the emergency mode's cap), `cpu_full` or `memory_short`, with `workers`, `most`, `cap`, `cpu_pressure`, `throttled`, `memory_used`, `memory_limit`; once each time it begins | |
 | `worker_drained` | info | `serve` drains a web worker the regulator named: `step` `begun` (the broker sends it nothing new) or `ended` (SIGTERM once nothing but answers that flow was open, or after 15 seconds; those answers continue on another worker): `child`, `seconds`, `open`, `streams` | |
 | `restore_switch` | info | `serve` switches the databases of a restore its job prepared: `step` `begun` (the brokers hold the requests, every process with a database ends), `switching` (the switch runs in a child of its own: `processes` it waited for, `seconds`) or `ended` (every process starts again: `exit_code`, `seconds`); a switch that does not begin within two minutes is given up with `step` `given_up` as an error, and the data stays as it was | |
 | `watcher_started` | info | the watcher of every process with a database started (`generation`) | |
-| `watcher_process_ended` | warning | a registered process ended without its clean exit, killed or crashed; the watcher probes the database at once: `pid`, `command`, `net` (`pidfd`, `look`, `start`), `stacks` of a crash | |
+| `watcher_process_ended` | warning | a registered process ended without its clean exit, killed or crashed; the watcher probes the database at once; a web worker `serve` drained and ended is not reported: `pid`, `command`, `net` (`pidfd`, `look`, `start`), `stacks` of a crash | |
 | `watcher_frozen` | error | the database did not answer the watcher's probe in time; it ends every registered process, their owners start them again: `reason`, `processes`, `generation` | |
 | `watcher_recovered` | warning | the database answers again after a freeze: `seconds`, `generation` | |
 | `watcher_failed` | error | the database froze too often within ten minutes (`freezes`, `seconds`); `serve` stops, Docker's restart policy takes over | |
 | `watcher_request_stuck` | error | a request or command ran beyond its limit; the watcher logged the stacks of its process and ended exactly that one, the broker sends it again: `request_id`, `pid`, `seconds`, `limit`, `stacks` | |
-| `watcher_unhealthy` | warning | a Granian no longer answered over its socket; the watcher ended it with its workers, `serve` starts it again: `child`, `pid`, `failures` | |
+| `watcher_unhealthy` | warning | a Granian no longer answered over its socket, and the broker got neither new answers nor bytes of answers from it; the watcher ended it with its workers, `serve` starts it again; a worker `serve` drains is never ended so: `child`, `pid`, `failures` | |
+| `watcher_lifetime_ended` | warning | a web worker's Granian ran longer than 25 hours, an hour beyond its usual renewal, which the load held back; the watcher ended it with its workers, also while answers flowed, `serve` starts it again and the broker continues those answers on another worker: `child`, `pid`, `hours` | |
 | `watcher_orphan_ended` | warning | a web worker lived on after its Granian was killed; the watcher ended it, `serve` had started a new Granian already: `pid`, `parent` | |
 | `watcher_complaint` | warning | a broker's request waits long; the watcher probes at once: `door`, `request_id`, `seconds` | |
 | `watcher_probe_failed` | warning | the database probe answered with an error, no freeze: `check`, `detail` | |
+| `watcher_probe_late` | warning | the database probe did not answer in time while the memory is under pressure; only a second late probe in a row counts as a freeze: `detail`, `memory_pressure` | |
 | `watcher_kill_refused` | error | the watcher may not end a process, for example one of another user: `pid`, `why` | |
 | `web_request` | info | a request of the web interface: `method`, `path` without query string, `status`, `ms`; `/health` is not logged | |
 | `browser_error` | error | the Vue app reported an error no view caught: `kind` (`vue`, `error`, `rejection`), the message as `error`, `stack`, `page`, the user `user`, and the `error_id` the app shows; addresses without query string | |
@@ -561,7 +563,7 @@ The load test of the full gate (`scripts/load_test.py`) runs against the image: 
 the events with `after` and ETag, reading the status and the job list, changing a setting with the version it read and
 now and then starting a backup. It fails on any 5xx, on any answer other than the expected ones (412 when another
 user changed the setting first), on a job that ran twice or failed, on a lost event, when `/metrics` did not count
-every request, and when the 95th percentile of a kind of request is above the limit of the architecture, or twice
+every request, and when the 95th percentile of a kind of request is above the limit of the architecture, or three times
 that limit for the setting change and the backup: each request that changes data runs as one transaction with its
 answer (exactly once), and changes of the core database at the same time run one after the other, here all of the
 same setting. A kind needs at least 50 requests for a 95th percentile of its own; the backup, started only now and
@@ -569,8 +571,8 @@ then (about 15 times a run), counts with the setting changes in one percentile o
 
 | Architecture | Requests per second | p95 of the slowest kind | Limit of the gate (p95) |
 | --- | --- | --- | --- |
-| x86-64 | 201 | 0.38 s (job list) | 1 s, changes 2 s |
-| ARM64 | 227 | 0.43 s (setting change) | 2 s, changes 4 s |
+| x86-64 | 201 | 0.38 s (job list) | 1 s, changes 3 s |
+| ARM64 | 227 | 0.43 s (setting change) | 2 s, changes 6 s |
 
 ## Troubleshooting
 

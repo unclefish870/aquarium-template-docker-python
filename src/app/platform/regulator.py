@@ -6,15 +6,32 @@ and the job slots read the cores it leaves them (CTR-16, UI-02). It is pure: no 
 processes, so that its rules are tested with readings alone.
 
 - Between `MIN_WORKERS` (2) and one web worker per usable core, each with `THREADS` (32) threads.
-- **Up**, one worker at a time: requests have waited for a free worker longer than
-  `QUEUE_SECONDS`, or more than `BUSY_HIGH` of the threads are busy, **and** the CPU has room (no
-  pressure, the quota does not throttle) **and** the memory stays below `WEB_MEMORY_SHARE` (70 %)
-  with one more worker, the mark of the job slots too, so that the jobs and the caches keep room;
-  there is no fixed number beyond one per core. Then it
-  waits until the new worker answers and `UP_PAUSE_SECONDS` more. A full CPU does not get more
-  workers: they would only wait for it as well (`cpu_full`).
-- **Down**, one worker at a time: after `LOW_SECONDS` of low load, `DOWN_PAUSE_SECONDS` between
-  two steps, and only when the load fits into the others at `BUSY_LOW` of their threads. The oldest
+- **Up**, one worker at a time, for one of two reasons. First, the places: requests have waited
+  for a free worker longer than `QUEUE_SECONDS`, or more than `BUSY_HIGH` of the places are busy,
+  by either of two measures. The short places are `SHORT_REQUESTS` (4) per worker, the requests
+  whose answers do not flow yet and that do not wait outside the program for another service
+  (platform/waiting_board.py): the broker sends a worker no more, as a worker runs Python one
+  thread at a time. All places are its threads less one, for the answers that flow too, long
+  downloads and streams of events, which take the places the short ones leave. Either way at most
+  as many as the broker holds at once (`broker_requests`), whose further requests wait in the
+  kernel where no count sees them. Second,
+  the CPU, slow to rise: the web workers used `CPU_HIGH` cores each for `CPU_HIGH_SECONDS` without
+  a pause; then the next step for the CPU waits `CPU_UP_PAUSE_SECONDS`. A worker runs Python one
+  thread at a time, so it is full long before its threads are. Either way only while the CPU has
+  room **and** the memory stays below `WEB_MEMORY_SHARE` (70 %) with one more worker, the mark of
+  the job slots too, so that the jobs and the caches keep room; there is no fixed number beyond
+  one per core. Then it waits until the new worker answers and `UP_PAUSE_SECONDS` more.
+- **A full CPU** gets no further worker; it would only wait for the CPU as well (`cpu_full`): less
+  than `FREE_CORES_LOW` core is free for `FULL_SECONDS` without a pause (the usable cores less
+  those the container used), or the quota throttles, or as an emergency brake the pressure on
+  the CPU is above `CPU_PRESSURE_HIGH`. It lets go as soon as a core is free and the pressure is
+  below that again.
+- **Down**, one worker at a time and quickly: the load fits into one worker fewer by every
+  measure, its short and all its open requests at `BUSY_LOW` of the others' places of each kind
+  with none waiting, and the cores
+  of the web below `CPU_LOW` per worker on one fewer, for `LOW_SECONDS` without a pause, and
+  `DOWN_PAUSE_SECONDS` after the last step. The CPU thus never takes a worker the places still
+  need. The gap between `CPU_HIGH` and `CPU_LOW` keeps it from swinging. The oldest
   worker is drained: the broker sends it nothing new, `serve` ends it once its requests are done,
   and the answers that flow continue on another worker (entrypoints/web/broker_streams.py).
 - **Renewal:** a worker that ran `LIFETIME_SECONDS`, or whose memory grew beyond `RENEW_BYTES`, is
@@ -36,6 +53,7 @@ from dataclasses import dataclass, field, replace
 from app.platform.capacity import (
     MIN_WORKERS,
     PRESSURE_HIGH,
+    SHORT_REQUESTS,
     THREADS,
     Decision,
     EmergencyMode,
@@ -44,19 +62,29 @@ from app.platform.capacity import (
 
 # Requests that waited for a free worker this long, without a pause, ask for one more.
 QUEUE_SECONDS = 2.0
-# More than this share of the threads busy asks for one more.
+# More than this share of the places busy asks for one more.
 BUSY_HIGH = 0.80
-# One less only when the load fits into the others at this share of their threads.
+# One less only when the load fits into the others at this share of their places.
 BUSY_LOW = 0.50
-# How long the load must stay low before one worker ends, and the time between two such steps.
-LOW_SECONDS = 60.0
-DOWN_PAUSE_SECONDS = 30.0
+# The cores each web worker uses on average that ask for one more, for this long without a pause,
+# and the pause after such a step before the next one for the CPU.
+CPU_HIGH = 0.9
+CPU_HIGH_SECONDS = 30.0
+CPU_UP_PAUSE_SECONDS = 60.0
+# One less only when the cores of the web stay below this per worker on one fewer.
+CPU_LOW = 0.6
+# How long the load must fit into one fewer before one worker ends, and the time between two steps.
+LOW_SECONDS = 15.0
+DOWN_PAUSE_SECONDS = 15.0
 # The pause after a new worker answers, before the next one may start.
 UP_PAUSE_SECONDS = 10.0
-# The CPU has no room above this pressure (PSI "some", percent over 10 s), as for the job slots,
-# or while the quota throttles more than this share of its periods.
-CPU_PRESSURE_HIGH = 25.0
+# The CPU has no room while less than this is free (cores) for this long without a pause, while the
+# quota throttles more than this share of its periods, or above this pressure (PSI "some", percent
+# over 10 s), the emergency brake; the job slots keep their own, lower mark (platform/parallel.py).
+FREE_CORES_LOW = 1.0
+FULL_SECONDS = 15.0
 THROTTLED_HIGH = 0.10
+CPU_PRESSURE_HIGH = 60.0
 # A worker is renewed after this long, or when its memory grew beyond this (below Granian's own
 # limit, which replaces it without draining), and never sooner than this after the last renewal.
 LIFETIME_SECONDS = 24 * 3600.0
@@ -84,8 +112,11 @@ DOWN = "down"
 RENEW = "renew"
 QUEUE = "queue"
 THREADS_BUSY = "threads"
+CPU = "cpu"
 LOW_LOAD = "low_load"
 LIFETIME = "lifetime"
+# What asks for one more worker: the places, or the CPU (`CPU`).
+_PLACES = "places"
 MEMORY = "memory"
 EMERGENCY = "emergency"
 
@@ -116,10 +147,13 @@ class Reading:
         workers: The web workers that take requests.
         draining: The web workers `serve` drains now.
         busy: The most requests open at the broker at once in the last second.
+        short: Of those, the most short requests, whose answers did not flow yet.
+        broker_requests: The most requests the broker holds at once; 0 when unknown.
         queue_seconds: How long requests have waited for a free worker without a pause; 0 now
             while none waits.
         cpu_pressure: PSI "some" of the CPU, percent over 10 seconds.
         throttled: The share of the quota's periods the container was held back in.
+        cpu_cores: The cores the whole container used in the last second; `None` when unknown.
         memory: The memory, `None` when it cannot be read.
         web_cores: The cores the web workers used in the last second.
         caches_reclaimable: What the caches hold above their least: room they give back.
@@ -131,9 +165,12 @@ class Reading:
     workers: tuple[WebWorker, ...]
     draining: tuple[str, ...] = ()
     busy: int = 0
+    short: int = 0
+    broker_requests: int = 0
     queue_seconds: float = 0.0
     cpu_pressure: float = 0.0
     throttled: float = 0.0
+    cpu_cores: float | None = None
     memory: Memory | None = None
     web_cores: float = 0.0
     caches_reclaimable: int = 0
@@ -150,7 +187,8 @@ class Step:
         status: What it does now: `steady`, `starting`, `draining`, `pausing`, `most`,
             `cpu_full` or `memory_short`.
         change: `up`, `down`, `renew`, or empty without a step.
-        reason: Why: `queue`, `threads`, `low_load`, `lifetime`, `memory` or `emergency`.
+        reason: Why: `queue`, `threads`, `cpu`, `low_load`, `lifetime`, `memory` or
+            `emergency`.
         worker: The worker a step drains or renews.
         emergency: The emergency mode's decision when its stage changed, else `None`.
         stage: The emergency mode's stage.
@@ -183,7 +221,10 @@ class Regulator:
         renewing: The worker a new one replaces once that one answers; empty while none.
         settled_at: Since when every wanted worker runs and answered; `None` while not.
         stepped_at: When it last stepped up or down.
-        low_since: Since when the load has been low; `None` while it is not.
+        low_since: Since when the load fits into one worker fewer; `None` while it does not.
+        hot_since: Since when the web workers have used `CPU_HIGH` cores each; `None` while not.
+        cpu_up_at: When it last stepped up for the CPU.
+        full_since: Since when less than `FREE_CORES_LOW` core has been free; `None` while not.
         renewed_at: When it last renewed a worker.
         emergency: The memory emergency mode.
     """
@@ -196,6 +237,9 @@ class Regulator:
     settled_at: float | None = None
     stepped_at: float = -math.inf
     low_since: float | None = None
+    hot_since: float | None = None
+    cpu_up_at: float = -math.inf
+    full_since: float | None = None
     renewed_at: float = -math.inf
     emergency: EmergencyMode = field(default_factory=EmergencyMode)
 
@@ -211,12 +255,11 @@ class Regulator:
             if settled
             else None,
         )
-        wants_more = _wants_more(reading)
-        cpu_room = reading.cpu_pressure < CPU_PRESSURE_HIGH and reading.throttled < THROTTLED_HIGH
-        web_first = wants_more and len(active) < state._limit() and not cpu_room
-        state, step = state._step(
-            reading, settled=settled, wants_more=wants_more, cpu_room=cpu_room
-        )
+        state = state._track(reading)
+        cpu_room = state._cpu_room(reading)
+        wants = _PLACES if _wants_more(reading) else CPU if state._cpu_wants(now) else ""
+        web_first = bool(wants) and len(active) < state._limit() and not cpu_room
+        state, step = state._step(reading, settled=settled, wants=wants, cpu_room=cpu_room)
         return state, replace(
             step,
             emergency=decision if decision is not None and decision.reason else None,
@@ -244,13 +287,45 @@ class Regulator:
         )
         return replace(self, drain=kept)
 
+    def _track(self, reading: Reading) -> Regulator:
+        """Since when the load fits into one fewer, the CPU is hot, and the CPU is full."""
+        now = reading.now
+
+        def since(start: float | None, *, holds: bool) -> float | None:
+            return (start if start is not None else now) if holds else None
+
+        free = None if reading.cpu_cores is None else self.cores - reading.cpu_cores
+        return replace(
+            self,
+            low_since=since(self.low_since, holds=_fits_one_fewer(reading)),
+            hot_since=since(self.hot_since, holds=_hot(reading)),
+            full_since=since(self.full_since, holds=free is not None and free < FREE_CORES_LOW),
+        )
+
+    def _cpu_room(self, reading: Reading) -> bool:
+        """The CPU has room: a core free for a while, the quota does not throttle, no emergency."""
+        full = self.full_since is not None and reading.now - self.full_since >= FULL_SECONDS
+        return (
+            not full
+            and reading.throttled < THROTTLED_HIGH
+            and reading.cpu_pressure < CPU_PRESSURE_HIGH
+        )
+
+    def _cpu_wants(self, now: float) -> bool:
+        """The web workers were hot long enough, and the pause after the last such step is over."""
+        return (
+            self.hot_since is not None
+            and now - self.hot_since >= CPU_HIGH_SECONDS
+            and now - self.cpu_up_at >= CPU_UP_PAUSE_SECONDS
+        )
+
     def _limit(self) -> int:
         """The most workers now: one per core, fewer while the emergency mode caps them."""
         cap = self.emergency.cap
         return min(self.most, cap) if cap else self.most
 
     def _step(
-        self, reading: Reading, *, settled: bool, wants_more: bool, cpu_room: bool
+        self, reading: Reading, *, settled: bool, wants: str, cpu_room: bool
     ) -> tuple[Regulator, Step]:
         active = reading.workers
         if self.drain:
@@ -261,29 +336,25 @@ class Regulator:
             return self._drained(reading, self.renewing, RENEW, self._renew_reason(reading))
         if len(active) > self._limit():  # the emergency mode lowered the cap
             return self._drained(reading, _oldest(active).name, DOWN, EMERGENCY)
-        if wants_more:
-            return self._up(reading, cpu_room=cpu_room)
+        if wants:
+            return self._up(reading, wants, cpu_room=cpu_room)
         return self._down(reading)
 
     def _down(self, reading: Reading) -> tuple[Regulator, Step]:
-        """One worker fewer after a long low load, else perhaps a renewal."""
-        now, active = reading.now, reading.workers
-        low = (
-            reading.queue_seconds == 0
-            and len(active) > MIN_WORKERS
-            and reading.busy <= BUSY_LOW * (len(active) - 1) * THREADS
-        )
-        if not low:
-            return replace(self, low_since=None)._renew(reading)
-        low_since = self.low_since if self.low_since is not None else now
-        state = replace(self, low_since=low_since)
-        if now - low_since >= LOW_SECONDS and now - self.stepped_at >= DOWN_PAUSE_SECONDS:
-            return state._drained(reading, _oldest(active).name, DOWN, LOW_LOAD)
-        return state._renew(reading)
+        """One worker fewer once the load fit into one fewer long enough, else perhaps a renewal."""
+        now, low_since = reading.now, self.low_since
+        if (
+            low_since is not None
+            and now - low_since >= LOW_SECONDS
+            and now - self.stepped_at >= DOWN_PAUSE_SECONDS
+        ):
+            return self._drained(reading, _oldest(reading.workers).name, DOWN, LOW_LOAD)
+        return self._renew(reading)
 
-    def _up(self, reading: Reading, *, cpu_room: bool) -> tuple[Regulator, Step]:
+    def _up(self, reading: Reading, wants: str, *, cpu_room: bool) -> tuple[Regulator, Step]:
+        """One worker more, for the places or for the CPU (`wants`), while there is room."""
         now, active = reading.now, reading.workers
-        state = replace(self, low_since=None)
+        state = self
         if len(active) >= self._limit():
             return state, state._plain(MOST)
         if not cpu_room:
@@ -293,7 +364,11 @@ class Regulator:
         settled_at = self.settled_at if self.settled_at is not None else now
         if now - settled_at < UP_PAUSE_SECONDS or now - self.stepped_at < UP_PAUSE_SECONDS:
             return state, state._plain(PAUSING)
-        why = QUEUE if reading.queue_seconds > QUEUE_SECONDS else THREADS_BUSY
+        if wants == CPU:
+            why = CPU
+            state = replace(state, cpu_up_at=now, hot_since=None)
+        else:
+            why = QUEUE if reading.queue_seconds > QUEUE_SECONDS else THREADS_BUSY
         state = replace(state, target=len(active) + 1, stepped_at=now, settled_at=None)
         return state, Step(state.target, state._draining(), STARTING, UP, why)
 
@@ -356,10 +431,43 @@ class Regulator:
         return Step(self.target, self._draining(), status)
 
 
+def _places(reading: Reading, workers: int, each: int = THREADS - 1) -> int:
+    """The requests so many workers take at once, `each` per worker, at most what the broker holds.
+
+    All requests: their threads less the one left for the watcher's `/health`; short requests:
+    `SHORT_REQUESTS` each.
+    """
+    places = workers * each
+    return min(places, reading.broker_requests) if reading.broker_requests > 0 else places
+
+
 def _wants_more(reading: Reading) -> bool:
-    """Requests wait for a free worker, or most threads are busy."""
-    threads = len(reading.workers) * THREADS
-    return reading.queue_seconds > QUEUE_SECONDS or reading.busy > BUSY_HIGH * threads
+    """Requests wait for a free worker, or most short places or most of all places are busy."""
+    workers = len(reading.workers)
+    return (
+        reading.queue_seconds > QUEUE_SECONDS
+        or reading.short > BUSY_HIGH * _places(reading, workers, SHORT_REQUESTS)
+        or reading.busy > BUSY_HIGH * _places(reading, workers)
+    )
+
+
+def _hot(reading: Reading) -> bool:
+    """The web workers use `CPU_HIGH` cores each on average."""
+    workers = len(reading.workers)
+    return workers > 0 and reading.web_cores >= CPU_HIGH * workers
+
+
+def _fits_one_fewer(reading: Reading) -> bool:
+    """The load fits into one worker fewer by the places and by the CPU, and none is too many."""
+    fewer = len(reading.workers) - 1
+    if fewer < MIN_WORKERS:
+        return False
+    return (
+        reading.queue_seconds == 0
+        and reading.short <= BUSY_LOW * _places(reading, fewer, SHORT_REQUESTS)
+        and reading.busy <= BUSY_LOW * _places(reading, fewer)
+        and reading.web_cores < CPU_LOW * fewer
+    )
 
 
 def _renew_reason(worker: WebWorker) -> str:

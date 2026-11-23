@@ -73,6 +73,8 @@ class ServeState:
         threads: The threads of all web workers now, `None` until measured.
         regulator: What the capacity regulator does now (platform/regulator.py), empty until it
             decided.
+        regulator_change: Its last step (`up`, `down`, `renew`), empty before the first.
+        regulator_why: Why it took that step (`queue`, `threads`, `cpu`, `low_load`, ...).
         stage: The stage of the memory emergency mode, 0 for normal.
         job_cores: The cores the jobs may use now, 0 until the regulator decided.
         web_first: The web wants more workers and the CPU is full: no job starts beside others.
@@ -108,6 +110,8 @@ class ServeState:
     threads_limit: int = 0
     threads: int | None = None
     regulator: str = ""
+    regulator_change: str = ""
+    regulator_why: str = ""
     stage: int = 0
     job_cores: int = 0
     web_first: bool = False
@@ -196,6 +200,6 @@ def _fits(name: str, value: object) -> bool:
         return isinstance(value, list) and all(isinstance(child, str) for child in value)
     if name in {"failed", "stopping", "recovering", "update_failed", "web_first"}:
         return isinstance(value, bool)
-    if name in {"quota", "regulator", "restoring"}:
+    if name in {"quota", "regulator", "regulator_change", "regulator_why", "restoring"}:
         return isinstance(value, str) or (value is None and name == "quota")
     return value is None or isinstance(value, int | float)  # memory_pressure

@@ -20,7 +20,7 @@ def test_a_rare_changing_kind_counts_only_with_all_changes() -> None:
     groups = load_test.checked(times)
     assert set(groups) == {"status", "change setting", "changes"}
     assert sorted(groups["changes"]) == [1.0] * 60 + [2.5] * 3
-    assert load_test._limit_of("changes", 1.0) == 2.0
+    assert load_test._limit_of("changes", 1.0) == 3.0
 
 
 def test_a_frequent_changing_kind_is_checked_alone_as_well() -> None:

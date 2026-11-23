@@ -73,7 +73,8 @@ class Counts:
         requests: The requests it took.
         resent: The requests it had to send more than once.
         lost: The tries that brought no answer, by why: `ended` (the worker ended), `recovered`
-            (the watcher ended the worker after a freeze, or because it answered no more),
+            (the watcher ended the worker after a freeze, because it answered no more, or after
+            its longest life),
             `undelivered` (never begun), `refused` (no connection), `unmarked` (not the program's
             answer), `unavailable` (503 of a worker).
         held: The requests that waited for a worker.
@@ -87,9 +88,14 @@ class Counts:
         workers: The workers it sends to now.
         open: The requests open at each worker now, by name, without the answers that flow.
         streams: The answers that flow from each worker now, by name; they continue elsewhere.
+        outside: The threads of each worker that wait outside the program now, by name, for
+            another service through a gateway (platform/waiting_board.py).
         answers: The answers each worker began since the broker has it, by name.
+        delivered: The bytes of answers each worker delivered since the broker has it, by name.
         draining: The workers it sends nothing new to, as `serve` drains them.
         busy: The most requests open at once since the counts were written before.
+        short_busy: Of those, the most short requests: their answers did not flow yet, and they
+            did not wait outside the program.
         queue_seconds: How long requests have waited for a free worker without a pause; 0 while
             none waits.
     """
@@ -109,9 +115,12 @@ class Counts:
     workers: int = 0
     open: dict[str, int] = field(default_factory=dict)
     streams: dict[str, int] = field(default_factory=dict)
+    outside: dict[str, int] = field(default_factory=dict)
     answers: dict[str, int] = field(default_factory=dict)
+    delivered: dict[str, int] = field(default_factory=dict)
     draining: list[str] = field(default_factory=list)
     busy: int = 0
+    short_busy: int = 0
     queue_seconds: float = 0.0
 
     def lose(self, why: str) -> None:

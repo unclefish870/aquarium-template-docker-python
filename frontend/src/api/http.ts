@@ -55,9 +55,25 @@ const PROBLEM = "application/problem+json";
 const SIGNED_OUT_HEADER = "X-Aquarium-Signed-Out";
 const EXPIRED = "expired";
 
+// Once this tab signs out itself, a `401` of a call still on its way is that sign-out and no ended session: the
+// sign-out's own page follows and says so (UI-03), and no page of an expired session may come before it.
+let leaving = false;
+
 /** What happens when the server answers `401`: the session ended (UI-05), with the reason. Every call still fails. */
 export function onSignedOut(handler: (reason: string) => void): void {
   signedOut = handler;
+  leaving = false;
+}
+
+/** This tab signs out itself (UI-05): from now on, a `401` leaves the way to the sign-out's page. */
+export function signingOut(): void {
+  leaving = true;
+}
+
+function ended(reason: string): void {
+  if (!leaving) {
+    signedOut(reason);
+  }
 }
 
 /** What happens after every call: how it ended, with the request ID the broker gave it. */
@@ -170,7 +186,7 @@ export function client(csrfCookie: string) {
     const requestId = response.headers.get("X-Request-Id");
     if (redirected(response)) {
       reached("reached", requestId);
-      signedOut(EXPIRED);
+      ended(EXPIRED);
       throw new ApiError(401, null);
     }
     reached(reach(response), requestId);
@@ -179,7 +195,7 @@ export function client(csrfCookie: string) {
     }
     if (!response.ok) {
       if (response.status === 401) {
-        signedOut(response.headers.get(SIGNED_OUT_HEADER) ?? EXPIRED);
+        ended(response.headers.get(SIGNED_OUT_HEADER) ?? EXPIRED);
       }
       throw new ApiError(response.status, await errorReport(response), retryAfter(response));
     }

@@ -248,6 +248,14 @@ def _broker(prefix: str, places: tuple[Places, ...]) -> Iterator[str]:
     busy = f"{prefix}_broker_busy"
     yield from _header(busy, "gauge", "The most requests open at once in the last second.")
     yield from (f"{busy}{{{labels(door=p.role)}}} {c.busy}" for p, c in counted)
+    short = f"{prefix}_broker_short_busy"
+    yield from _header(short, "gauge", "Of those, the most whose answers did not flow yet.")
+    yield from (f"{short}{{{labels(door=p.role)}}} {c.short_busy}" for p, c in counted)
+    outside = f"{prefix}_broker_outside"
+    yield from _header(
+        outside, "gauge", "Threads of the workers that wait outside the program now."
+    )
+    yield from (f"{outside}{{{labels(door=p.role)}}} {sum(c.outside.values())}" for p, c in counted)
 
 
 def _watcher(prefix: str, state: WatcherState | None) -> Iterator[str]:
@@ -295,6 +303,11 @@ def _watcher(prefix: str, state: WatcherState | None) -> Iterator[str]:
             "watcher_orphans_total",
             "Web workers ended because their Granian was gone.",
             counts.orphans,
+        ),
+        (
+            "watcher_expired_total",
+            "Web workers ended after their longest life.",
+            counts.expired,
         ),
         (
             "watcher_complaints_total",
@@ -405,6 +418,14 @@ def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
             capacity.web_cores,
         ),
     ]
+    if capacity.cpu_cores is not None:
+        gauges.append(
+            (
+                "cpu_cores_used",
+                "The cores the whole container used in the last second.",
+                capacity.cpu_cores,
+            )
+        )
     for name, description, value in gauges:
         yield from _header(f"{prefix}_{name}", "gauge", description)
         yield f"{prefix}_{name} {_number(value)}"
@@ -422,6 +443,12 @@ def _regulator(prefix: str, capacity: CapacityState) -> Iterator[str]:
     yield from (
         f"{renewals}{{{labels(why=why)}}} {capacity.renewals.get(why, 0)}"
         for why in ("lifetime", "memory")
+    )
+    ups = f"{prefix}_regulator_ups_total"
+    yield from _header(ups, "counter", "Web workers added, by why: queue, threads, cpu.")
+    yield from (
+        f"{ups}{{{labels(why=why)}}} {capacity.ups.get(why, 0)}"
+        for why in ("queue", "threads", "cpu")
     )
 
 

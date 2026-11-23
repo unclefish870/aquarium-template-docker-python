@@ -50,8 +50,10 @@ def test_the_regulator_shows_its_target_status_steps_and_the_cpu() -> None:
             cpu_pressure=42.5,
             throttled=0.25,
             web_cores=2.5,
+            cpu_cores=3.25,
             steps={"up": 4, "down": 1},
             renewals={"lifetime": 1},
+            ups={"threads": 1, "cpu": 3},
         ),
     )
     samples = dict(
@@ -65,6 +67,9 @@ def test_the_regulator_shows_its_target_status_steps_and_the_cpu() -> None:
     assert samples['myprog_regulator_steps_total{change="renew"}'] == "0"
     assert samples['myprog_regulator_renewals_total{why="lifetime"}'] == "1"
     assert samples['myprog_regulator_renewals_total{why="memory"}'] == "0"
+    assert samples["myprog_cpu_cores_used"] == "3.250"
+    assert samples['myprog_regulator_ups_total{why="cpu"}'] == "3"
+    assert samples['myprog_regulator_ups_total{why="queue"}'] == "0"
 
 
 def test_before_the_regulator_decided_there_is_nothing_of_it() -> None:

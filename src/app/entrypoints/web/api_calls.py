@@ -13,6 +13,7 @@ endpoint below `/api/v1/`, named by its verb and object:
 - an error is an `ErrorReport` with the status its exit code or its kind gives.
 """
 
+import hashlib
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -64,7 +65,8 @@ _EXIT = {
     HTTPStatus.SERVICE_UNAVAILABLE: ExitCode.BLOCKED,
     HTTPStatus.INTERNAL_SERVER_ERROR: ExitCode.UNEXPECTED,
 }
-_VERSION = re.compile(r'"(\d{1,18})"')
+# `If-Match`: the version alone, or the whole `ETag` with the mark of the content behind it.
+_VERSION = re.compile(r'"(\d{1,18})(?:\.[0-9a-f]{16})?"')
 
 
 class RequestError(Exception):
@@ -242,9 +244,14 @@ def version_of(header: str | None, command: Command, call: Call, used: str) -> i
     return int(match.group(1))
 
 
-def etag(version: int) -> str:
-    """The `ETag` of a record with a version."""
-    return f'"{version}"'
+def etag(version: int, content: bytes) -> str:
+    """The `ETag` of a record with a version: the version, then a mark of the answer's content.
+
+    The version says whether the record itself changed; the answer may show more than it, such
+    as the values an account inherits from its role, so that `If-None-Match` must see the
+    content too and never answers `304` for a change of those. `If-Match` reads the version.
+    """
+    return f'"{version}.{hashlib.sha256(content).hexdigest()[:16]}"'
 
 
 def status_of(error: AppError) -> HTTPStatus:

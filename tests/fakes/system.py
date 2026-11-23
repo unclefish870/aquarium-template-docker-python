@@ -95,6 +95,7 @@ class FakeSettingsRepository:
         self._refused = dict(refused or {})
         self.values: dict[tuple[Scope, str], dict[str, str]] = {}
         self.revision = 0
+        self.tokens: dict[tuple[Scope, str], int] = {}
 
     @property
     def stored(self) -> dict[str, str]:
@@ -144,6 +145,9 @@ class FakeSettingsRepository:
     def version(self) -> int:
         return self.revision
 
+    def token(self, scope: Scope = "system", subject: str = "") -> int:
+        return self.tokens.get((scope, subject), 0)
+
     def store(
         self,
         key: str,
@@ -153,7 +157,7 @@ class FakeSettingsRepository:
         subject: str = "",
         version: int | None = None,
     ) -> None:
-        self._change(version)
+        self._change(version, scope, subject)
         self.values.setdefault((scope, subject), {})[key] = value
 
     def remove(
@@ -164,12 +168,14 @@ class FakeSettingsRepository:
         subject: str = "",
         version: int | None = None,
     ) -> None:
-        self._change(version)
+        self._change(version, scope, subject)
         self.values.setdefault((scope, subject), {}).pop(key, None)
 
-    def _change(self, version: int | None) -> None:
-        if version is not None and version != self.revision:
-            raise ChangedMeanwhileError("changed_meanwhile", version=version, current=self.revision)
+    def _change(self, version: int | None, scope: Scope, subject: str) -> None:
+        now = self.token(scope, subject)
+        if version is not None and version != now:
+            raise ChangedMeanwhileError("changed_meanwhile", version=version, current=now)
+        self.tokens[scope, subject] = now + 1
         self.revision += 1
 
     def _check_key(self, key: str, scope: Scope) -> None:

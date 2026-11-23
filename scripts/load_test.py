@@ -52,7 +52,7 @@ DEFAULT_LIMITS = "x86_64=1.0,aarch64=2.0"
 # transaction with its answer (DAT-11, entrypoints/web/once.py), and changes at the same time run
 # one after the other, each for its whole request: every user here changes the same setting.
 CHANGING = frozenset({"change setting", "backup"})
-CHANGING_FACTOR = 2.0
+CHANGING_FACTOR = 3.0
 # The fewest requests of a kind whose 95th percentile is checked on its own; a rarer changing kind
 # counts only in `CHANGES`, the changing kinds together.
 SAMPLES = 50

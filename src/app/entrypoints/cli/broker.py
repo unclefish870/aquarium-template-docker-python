@@ -43,6 +43,7 @@ from app.entrypoints.cli.calls import KINDS
 from app.entrypoints.web.broker_state import Counts, Places
 from app.kernel.events import Event
 from app.platform import request_ids
+from app.platform.event_loop import quiet_cancelled_wakeups
 from app.platform.files import parse_json
 from app.platform.serve_state import read_state
 from app.platform.watcher_state import read_watcher_state
@@ -124,6 +125,7 @@ class CallBroker:
         while True:
             message = await receive()
             if message["type"] == "lifespan.startup":
+                quiet_cancelled_wakeups()  # anyio's race (platform/event_loop.py)
                 self._background.append(asyncio.get_running_loop().create_task(self._loop()))
                 await send({"type": "lifespan.startup.complete"})
             elif message["type"] == "lifespan.shutdown":

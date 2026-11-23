@@ -26,8 +26,14 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 MIN_WORKERS = 2
+# The threads of a web worker: the most requests it holds, long downloads and streams of events
+# among them; the broker sends it one fewer, so that the watcher's `/health` always gets through.
 THREADS = 32
 THREADS_IDLE_SECONDS = 30
+# The most short requests, whose answers do not flow yet, the broker sends one web worker at once:
+# a worker runs Python one thread at a time, and more such requests only fight for it; the
+# regulator adds a worker instead (platform/regulator.py).
+SHORT_REQUESTS = 4
 # The memory emergency mode, backed by the load test (QUA-14).
 HIGH_SHARE = 0.85
 LOW_SHARE = 0.70
@@ -236,21 +242,38 @@ class Cpu:
         periods: The quota's periods since the container started (`nr_periods`), 0 without one.
         throttled: In how many of them the quota held the container back (`nr_throttled`); it
             grows while the quota is used up.
+        used: The CPU time of the whole container since it started, in seconds; `None` without
+            a cgroup that counts it.
     """
 
     pressure: float
     periods: int = 0
     throttled: int = 0
+    used: float | None = None
 
 
 def read_cpu(cgroup: Path = CGROUP, machine: Path = PRESSURE) -> Cpu:
-    """The pressure on the CPU and how often the quota throttled, from cgroup v2 or v1."""
+    """The pressure on the CPU, the quota's throttling and the CPU time used, cgroup v2 or v1."""
     pressure = read_pressure("cpu", cgroup, machine)
+    used = _cpu_used(cgroup)
     for stat in (cgroup / "cpu.stat", *(cgroup / f / "cpu.stat" for f in _V1_CPU_FOLDERS)):
         throttled = _stat_field(stat, "nr_throttled")
         if throttled is not None:
-            return Cpu(pressure, _stat_field(stat, "nr_periods") or 0, throttled)
-    return Cpu(pressure)
+            return Cpu(pressure, _stat_field(stat, "nr_periods") or 0, throttled, used)
+    return Cpu(pressure, used=used)
+
+
+def _cpu_used(cgroup: Path) -> float | None:
+    """The container's CPU time in seconds: `usage_usec` of cgroup v2, `cpuacct.usage` of v1."""
+    micro = _stat_field(cgroup / "cpu.stat", "usage_usec")
+    if micro is not None:
+        return micro / 1_000_000
+    for folder in (*_V1_CPU_FOLDERS, "cpuacct"):
+        try:
+            return int((cgroup / folder / "cpuacct.usage").read_text(encoding="ascii")) / 1e9
+        except OSError, ValueError:
+            continue
+    return None
 
 
 def _stat_field(stat: Path, field: str) -> int | None:

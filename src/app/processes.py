@@ -55,7 +55,7 @@ from app.kernel.background import Periodic
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.threads import ProgramThread, unit
-from app.platform import watched
+from app.platform import waiting_board, watched
 from app.platform.event_table import EventSpool, take_spool
 from app.platform.notify import NotificationHandler
 from app.platform.planner import PLANNER_VARIABLE
@@ -137,6 +137,7 @@ def web() -> WSGIApplication:
     """Granian's factory: one web worker's application."""
     app = _program(web=True)
     watched.follow_parent()  # never an orphan of a killed Granian (CTR-15)
+    waiting_board.open_board(app.paths.sockets)  # its waits outside, for the broker
     serve = _serve(app)
     site = serve.site(app, read_setup_code(app))
     application = serve.interface.application(site)

@@ -84,6 +84,9 @@ class ServerStatus:
         regulator: What the capacity regulator does now (`steady`, `starting`, `draining`,
             `pausing`, `most`, `cpu_full`, `memory_short`), `None` without `serve` or before it
             decided.
+        regulator_change: Its last step (`up`, `down`, `renew`), `None` before the first.
+        regulator_why: Why it took that step (`queue`, `threads`, `cpu`, `low_load`, `lifetime`,
+            `memory`, `emergency`), `None` before the first.
         caches_used: What the caches hold together, `None` before the memory regulator decided.
         caches_budget: What the memory regulator allows them together.
         shared_most: The most the shared cache may hold: half its tmpfs.
@@ -120,6 +123,8 @@ class ServerStatus:
     memory_limit: int | None
     memory_pressure: float | None
     regulator: str | None = None
+    regulator_change: str | None = None
+    regulator_why: str | None = None
     caches_used: int | None = None
     caches_budget: int | None = None
     shared_most: int | None = None

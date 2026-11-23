@@ -10,8 +10,8 @@ database itself and loads no Django. Every process with a database registers its
 3. a heartbeat every `HEARTBEAT_SECONDS`: a probe process reads the databases through multiwriter
    within `DATABASE_SECONDS`, and every web worker's Granian (and MCP's) answers `/health` over its
    own socket within `HTTP_SECONDS`; a web worker the broker got answers from since the last
-   heartbeat counts as answering too, as its `/health` may wait behind a worker the broker keeps
-   full;
+   heartbeat, or whose answers delivered bytes since then (a long download begins no new one),
+   counts as answering too, as its `/health` may wait behind a worker the broker keeps full;
 4. the request watch: every request a worker runs has its mark (entrypoints/web/brokered.py), every
    call of the command line its own (entrypoints/cli/broker.py); a request that runs longer than
    `REQUEST_SECONDS`, or a call longer than its limit, has its stacks written to the log, and
@@ -22,7 +22,11 @@ stacks a crash left are logged, and the database is probed at once. A probe that
 time means a frozen database: the watcher ends every registered process (multiwriter finishes the
 commits of dead processes itself), and their owners start them again: `serve` its children,
 Granian its worker, the command line's parent its child. It ends a web worker's Granian that
-answers no more, but never one that has not answered once since its start. A complaint of a broker
+answers no more, but never one that has not answered once since its start, nor one `serve`
+drains: it ends that one itself, and its end is no fault. As a last net, it ends a web worker's
+Granian that runs longer than `LIFETIME_MOST_SECONDS`, also while its answers flow: the regulator
+renews a worker after a day, but only while the load lets it, and a fault that streams without end
+would otherwise keep a worker for ever. A complaint of a broker
 (a request waits long) has it probe at once. Too many freezes within `FREEZE_WINDOW_SECONDS` end
 `serve` (`failed`), so that Docker's restart policy takes over.
 
@@ -89,9 +93,11 @@ from app.platform.memory_regulator import (
 )
 from app.platform.regulator import (
     CPU_FULL,
+    LIFETIME_SECONDS,
     MEMORY_SHORT,
     MOST,
     RENEW,
+    UP,
     Reading,
     Regulator,
     Step,
@@ -100,6 +106,7 @@ from app.platform.regulator import (
 from app.platform.serve_state import RESTORE_STOPPING, ServeState, read_state
 from app.platform.watcher_state import (
     FROZEN,
+    LIFETIME,
     ORPHANED,
     RESTORING,
     STUCK,
@@ -115,6 +122,9 @@ LOOK_SECONDS = 0.1
 HEARTBEAT_SECONDS = 2.0
 # How long the database probe may take before the database counts as frozen.
 DATABASE_SECONDS = 1.0
+# Above this pressure on the memory (PSI "some", percent over 10 s) a late probe may be the memory's
+# fault, not the database's: only the second late one in a row counts as a freeze.
+MEMORY_PRESSURE_LATE = 10.0
 # How long a Granian may take to answer `/health` over its socket.
 HTTP_SECONDS = 2.0
 # How often in a row a Granian may not answer before it is ended.
@@ -134,6 +144,12 @@ MAX_FREEZES = 5
 FREEZE_WINDOW_SECONDS = 600.0
 # How long a process the watcher ended stays in its state file, for its owner and the brokers.
 KILLED_KEEP_SECONDS = 120.0
+# How long the watcher remembers a web worker `serve` drained, so that its end is no fault also
+# when `serve` forgot it first.
+DRAINED_KEEP_SECONDS = 120.0
+# The longest a web worker's Granian runs, also while its answers flow: an hour beyond the renewal
+# of the regulator, which renews the workers five minutes apart and so stays the usual way.
+LIFETIME_MOST_SECONDS = LIFETIME_SECONDS + 3600.0
 # How often the state file is written when nothing changed.
 WRITE_SECONDS = 1.0
 # How long the probe process may take to start.
@@ -216,6 +232,10 @@ class Gauges:
     def cpu(self) -> Cpu:
         """The pressure on the CPU and the throttling of the quota."""
         return capacity.read_cpu()
+
+    def memory_pressure(self) -> float:
+        """The pressure on the memory: PSI "some", percent over 10 seconds."""
+        return capacity.read_pressure("memory")
 
     def folder_bytes(self, folder: Path) -> int:
         """What the shards of the shared cache's entries take on its tmpfs."""
@@ -318,6 +338,23 @@ class _Instance:
 
 
 @dataclass(slots=True)
+class _WebSeen:
+    """What the watcher saw of the web workers, to compare and to remember.
+
+    Attributes:
+        answers: The answers the broker got from each worker, by name, at the last heartbeat.
+        delivered: The bytes of answers it got from each, by name, at the last heartbeat.
+        born: When it first saw each web worker's Granian, by its pid.
+        drained: When it last saw each Granian of a worker `serve` drains, by its pid.
+    """
+
+    answers: dict[str, int] = field(default_factory=dict)
+    delivered: dict[str, int] = field(default_factory=dict)
+    born: dict[int, float] = field(default_factory=dict)
+    drained: dict[int, float] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
 class _Beat:
     """What one heartbeat found."""
 
@@ -374,6 +411,7 @@ class Watcher:
         self._complained: dict[Path, str] = {}
         self._freezes: deque[float] = deque()
         self._frozen_at: float | None = None
+        self._late = False  # the last probe came too late under pressure on the memory
         self._serve: ServeState | None = None
         self._written = -WRITE_SECONDS
         self._dirty = True
@@ -389,8 +427,8 @@ class Watcher:
         self._born: dict[str, tuple[int, float]] = {}  # web worker -> its pid, when first seen
         # When the CPU times of the web workers were read last, by the pid of each Granian.
         self._cpu_seconds: tuple[float, dict[int, float]] | None = None
-        self._cpu: Cpu | None = None  # the last reading, to compare the throttling
-        self._broker_answers: dict[str, int] = {}  # the broker's answers by worker, last heartbeat
+        self._cpu: tuple[float, Cpu] | None = None  # the last reading, when, to compare
+        self._web = _WebSeen()
         self._restore_seen: float | None = None  # when the switch of a restore was first seen
         self._limited = ""
         # The memory regulator, and the hits and misses of each process's caches it saw last.
@@ -432,6 +470,7 @@ class Watcher:
             self._restore_seen = None
             self._end_orphans()
             self._watch_requests()
+            self._end_oldest()
             self._regulate()
         self._read_complaints()
         while True:
@@ -489,6 +528,7 @@ class Watcher:
             self._poll.unregister(item.pidfd)
             os.close(item.pidfd)
         self._dirty = True
+        self._forget_marks(pid)
         path = watched.registration_path(self.places.registered, pid)
         stacks_file = watched.stacks_path(self.places.registered, pid)
         watched.memory_path(self.places.registered, pid).unlink(missing_ok=True)
@@ -502,6 +542,9 @@ class Watcher:
         why = self.state.why_ended(pid)
         if why is not None:
             return  # the watcher ended it itself and logged why
+        if item is not None and self._of_drained(pid, item.registration):
+            self._beat_now.set()  # no fault, but the database is probed all the same
+            return  # `serve` ended it after its drain, also with answers that flowed
         counts = self.state.counts
         counts.hard_ends += 1
         counts.crashes += bool(stacks)
@@ -511,6 +554,16 @@ class Watcher:
             extra={"pid": pid, "command": command, "net": net, "stacks": stacks or None},
         )
         self._beat_now.set()  # did it leave the database frozen?
+
+    def _forget_marks(self, pid: int) -> None:
+        """Removes the marks of a process that ended: no request of it runs any more.
+
+        A process that ends cleanly removes its own; one that ended hard (the watcher, the
+        kernel's OOM killer, a crash) leaves them, and they would look like requests that hang.
+        """
+        with contextlib.suppress(OSError):
+            for mark in self.places.in_flight.glob(f"{pid}-*"):
+                mark.unlink(missing_ok=True)
 
     def _end_orphans(self) -> None:
         """Ends a web worker that lives on without its Granian, which was killed."""
@@ -558,11 +611,27 @@ class Watcher:
         self._on_answers(beat.answers)
 
     def _on_database(self, verdict: Verdict, detail: str) -> bool:
-        """Acts on the database probe; `False` when the database froze."""
+        """Acts on the database probe; `False` when the database froze.
+
+        Under pressure on the memory every process waits for pages, the probe too: one late
+        probe then waits for the next heartbeat, and only a second late one in a row is a freeze,
+        so that a short squeeze does not end every process.
+        """
         if verdict is Verdict.FROZEN:
             self._count_failure("database")
+            if not self._late and not self.state.recovering:
+                pressure = self._gauges.memory_pressure()
+                if pressure > MEMORY_PRESSURE_LATE:
+                    self._late = True
+                    logger.warning(
+                        Event.WATCHER_PROBE_LATE,
+                        extra={"detail": detail, "memory_pressure": pressure},
+                    )
+                    return True
+            self._late = False
             self._recover(detail or "the probe did not answer in time")
             return False
+        self._late = False
         if verdict is Verdict.FAILED:
             self._count_failure("database")
             logger.warning(
@@ -579,6 +648,9 @@ class Watcher:
             instance = self._instances.get(name)
             if instance is None or instance.pid != pid:
                 continue  # started anew meanwhile
+            if pid in self._web.drained:  # `serve` ends it: its `/health` may wait behind downloads
+                instance.failures = 0
+                continue
             if answered or name in through_broker:
                 instance.answered, instance.failures = True, 0
                 continue
@@ -590,12 +662,52 @@ class Watcher:
                 self._end_instance(name, instance)
 
     def _broker_answered(self) -> set[str]:
-        """The web workers the broker got answers from since the last heartbeat."""
+        """The web workers the broker got answers or bytes of answers from since the last heartbeat.
+
+        A worker full of long downloads begins no new answer, but its answers flow: that it
+        delivers bytes shows it alive as well. One whose answers stall delivers none.
+        """
         counts = None if self.places.counts is None else read_counts(self.places.counts)
         if counts is None:
             return set()
-        seen, self._broker_answers = self._broker_answers, dict(counts.answers)
-        return {name for name, n in counts.answers.items() if n and n != seen.get(name)}
+        web = self._web
+        seen, web.answers = web.answers, dict(counts.answers)
+        got, web.delivered = web.delivered, dict(counts.delivered)
+        began = {name for name, n in counts.answers.items() if n and n != seen.get(name)}
+        flowed = {name for name, n in counts.delivered.items() if n and n != got.get(name)}
+        return began | flowed
+
+    def _of_drained(self, pid: int, registration: watched.Registration) -> bool:
+        """Whether a process is a drained web worker's Granian, or one of its workers."""
+        parent = registration.parent
+        return pid in self._web.drained or (parent is not None and parent[0] in self._web.drained)
+
+    def _end_oldest(self) -> None:
+        """Ends a web worker's Granian that ran `LIFETIME_MOST_SECONDS`, also while it answers.
+
+        The regulator renews a worker after `LIFETIME_SECONDS`, gently, but only while the load
+        wants no more workers; this is the net for a worker that a fault keeps busy for ever.
+        `serve` starts it again; the broker continues its answers that flow on another worker.
+        """
+        if self.state.recovering:
+            return
+        now = self._clock()
+        for name, instance in list(self._instances.items()):
+            born = self._web.born.get(instance.pid)
+            if born is None or instance.pid in self._web.drained:
+                continue
+            if now - born < LIFETIME_MOST_SECONDS:
+                continue
+            self.state.counts.expired += 1
+            logger.warning(
+                Event.WATCHER_LIFETIME_ENDED,
+                extra={"child": name, "pid": instance.pid, "hours": round((now - born) / 3600, 1)},
+            )
+            pids = [instance.pid, *self._system.descendants(instance.pid)]
+            self._end(pids, LIFETIME)
+            del self._instances[name]
+            del self._web.born[instance.pid]
+        self._asking = tuple((n, i.pid) for n, i in self._instances.items())
 
     def _count_failure(self, check: str) -> None:
         failures = self.state.counts.probe_failures
@@ -679,9 +791,15 @@ class Watcher:
             if pid in self._spared or self.state.why_ended(pid) is not None:
                 continue
             overdue = _overdue(mark, call=parts[1] == "0", now=now)
-            if overdue is not None:
-                self._stuck.add(mark.name)
-                self._on_stuck(pid, parts[2], *overdue)
+            if overdue is None:
+                continue
+            if pid not in self._watched:
+                # No process the watcher knows runs it: left behind by one that ended while the
+                # watcher did not run. Its number may belong to another process by now.
+                mark.unlink(missing_ok=True)
+                continue
+            self._stuck.add(mark.name)
+            self._on_stuck(pid, parts[2], *overdue)
         names = {mark.name for mark in marks}
         self._stuck &= names
 
@@ -774,12 +892,29 @@ class Watcher:
         )
         counts = None if self.places.counts is None else read_counts(self.places.counts)
         if counts is not None:
-            reading = replace(reading, busy=counts.busy, queue_seconds=counts.queue_seconds)
+            reading = replace(
+                reading,
+                busy=counts.busy,
+                short=counts.short_busy,
+                queue_seconds=counts.queue_seconds,
+            )
         cpu = self._gauges.cpu()
-        before, self._cpu = self._cpu, cpu
-        periods = cpu.periods - before.periods if before is not None else 0
-        throttled = (cpu.throttled - before.throttled) / periods if before and periods > 0 else 0.0
-        return replace(reading, cpu_pressure=cpu.pressure, throttled=max(0.0, throttled))
+        last, self._cpu = self._cpu, (now, cpu)
+        throttled, cores = 0.0, None
+        if last is not None:
+            at, before = last
+            periods = cpu.periods - before.periods
+            if periods > 0:
+                throttled = max(0.0, (cpu.throttled - before.throttled) / periods)
+            if cpu.used is not None and before.used is not None and now > at:
+                cores = max(0.0, (cpu.used - before.used) / (now - at))
+        return replace(
+            reading,
+            cpu_pressure=cpu.pressure,
+            throttled=throttled,
+            cpu_cores=cores,
+            broker_requests=serve.broker_requests,
+        )
 
     def _memory_reading(self, serve: ServeState, memory: Memory, now: float) -> MemoryReading:
         """The memory with what the caches of every registered process hold."""
@@ -914,9 +1049,11 @@ class Watcher:
         state.job_cores = step.job_cores
         state.web_first = step.web_first
         state.busy = reading.busy
+        state.short = reading.short
         state.queue_seconds = reading.queue_seconds
         state.cpu_pressure = reading.cpu_pressure
         state.throttled = reading.throttled
+        state.cpu_cores = reading.cpu_cores
         state.web_cores = reading.web_cores
         state.memory_used = None if memory is None else memory.used
         state.memory_limit = None if memory is None else memory.limit
@@ -948,6 +1085,7 @@ class Watcher:
                     "cap": state.cap or None,
                     "cpu_pressure": reading.cpu_pressure,
                     "throttled": round(reading.throttled, 3),
+                    "cpu_cores": None if reading.cpu_cores is None else round(reading.cpu_cores, 2),
                     "memory_used": state.memory_used,
                     "memory_limit": state.memory_limit,
                 },
@@ -959,6 +1097,8 @@ class Watcher:
         state.steps[step.change] = state.steps.get(step.change, 0) + 1
         if step.change == RENEW:
             state.renewals[step.reason] = state.renewals.get(step.reason, 0) + 1
+        if step.change == UP:
+            state.ups[step.reason] = state.ups.get(step.reason, 0) + 1
         state.last = {"change": step.change, "reason": step.reason, "worker": step.worker}
         self._dirty = True
         logger.info(
@@ -969,9 +1109,11 @@ class Watcher:
                 "worker": step.worker or None,
                 "workers": step.target,
                 "busy": reading.busy,
+                "short": reading.short,
                 "queue_seconds": round(reading.queue_seconds, 3),
                 "cpu_pressure": reading.cpu_pressure,
                 "web_cores": round(reading.web_cores, 2),
+                "cpu_cores": None if reading.cpu_cores is None else round(reading.cpu_cores, 2),
             },
         )
 
@@ -1007,7 +1149,7 @@ class Watcher:
     def _end(self, pids: Sequence[int], why: str) -> None:
         """Writes why first, so that the owners and the brokers read it, then ends each hard."""
         now = self._clock()
-        ending = [pid for pid in pids if pid not in self._spared]
+        ending = [pid for pid in pids if pid not in self._spared and not self._gone(pid)]
         for pid in ending:
             self.state.killed[str(pid)] = why
             self._killed_at[pid] = now
@@ -1016,6 +1158,11 @@ class Watcher:
         for pid in ending:
             if not self._system.kill(pid):
                 logger.error(Event.WATCHER_KILL_REFUSED, extra={"pid": pid, "why": why})
+
+    def _gone(self, pid: int) -> bool:
+        """A registered process that no longer runs: its number may belong to another one now."""
+        item = self._watched.get(pid)
+        return item is not None and self._system.start_time(pid) != item.registration.started
 
     def _forget_old_kills(self) -> None:
         now = self._clock()
@@ -1037,6 +1184,7 @@ class Watcher:
         wanted: dict[str, int] = {}
         if state is not None:
             wanted = targets(WEB, state)
+            self._note_web(state, wanted)
             wanted |= targets(MCP, state)  # aquarium:block external-access
         for name in list(self._instances):
             if self._instances[name].pid != wanted.get(name):
@@ -1044,6 +1192,21 @@ class Watcher:
         for name, pid in wanted.items():
             self._instances.setdefault(name, _Instance(pid))
         self._asking = tuple((name, i.pid) for name, i in self._instances.items())
+
+    def _note_web(self, state: ServeState, web: Mapping[str, int]) -> None:
+        """Notes when it first saw each web worker's Granian, and which ones `serve` drains."""
+        now = self._clock()
+        for pid in web.values():
+            self._web.born.setdefault(pid, now)
+        for pid in [p for p in self._web.born if p not in web.values()]:
+            del self._web.born[pid]
+        for name in state.draining:
+            granian = state.pids.get(name)
+            if granian is not None:
+                self._web.drained[granian] = now
+        for granian, at in list(self._web.drained.items()):
+            if now - at > DRAINED_KEEP_SECONDS:
+                del self._web.drained[granian]
 
     def _stopping(self) -> bool:
         return self._serve is not None and self._serve.stopping

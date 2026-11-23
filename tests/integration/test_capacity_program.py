@@ -104,8 +104,9 @@ def _answers(serving: Serving) -> bool:
 class Load:
     """Callers that ask the program again and again until stopped; every answer is counted."""
 
-    def __init__(self, browser: Browser, callers: int) -> None:
+    def __init__(self, browser: Browser, callers: int, pause: float = 0.0) -> None:
         self._browser = browser
+        self._pause = pause
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.statuses: dict[int, int] = {}
@@ -117,6 +118,7 @@ class Load:
             status = self._browser.request("GET", "/api/v1/status").status
             with self._lock:
                 self.statuses[status] = self.statuses.get(status, 0) + 1
+            self._stop.wait(self._pause)
 
     def stop(self) -> dict[int, int]:
         self._stop.set()
@@ -149,10 +151,11 @@ def test_load_adds_a_web_worker_and_a_low_load_drains_one_without_losing_a_reque
     watcher = read_watcher_state(state_file(serving.paths.watcher))
     assert watcher is not None
     assert watcher.capacity.steps.get("up", 0) >= 1
-    assert watcher.capacity.last["reason"] in {"queue", "threads"}
+    assert watcher.capacity.last["reason"] in {"queue", "threads", "cpu"}
     names = {name for name in grown.pids if name.startswith("web-")}
-    # A light load goes on while the regulator takes a worker away again.
-    light = Load(admin, 2)
+    # A light load goes on while the regulator takes a worker away again: light for the places and
+    # for the CPU alike, a caller that pauses (two without a pause keep two cores busy).
+    light = Load(admin, 2, pause=0.2)
     try:
         _until(DOWN_SECONDS, lambda: serving.state().workers < grown.workers)
         _until(30.0, lambda: not serving.state().draining)

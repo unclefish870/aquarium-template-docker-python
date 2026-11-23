@@ -129,7 +129,7 @@ class AppPaths:
 
     @property
     def sockets(self) -> Path:
-        """The Unix sockets of the web workers, one Granian each (entrypoints/web/broker.py)."""
+        """The Unix sockets of the web workers, one Granian each, and their waiting boards."""
         return self.run / "web"
 
     @property

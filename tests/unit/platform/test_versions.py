@@ -101,6 +101,21 @@ def test_a_restore_makes_every_version_jump() -> None:
         assert versions.current(kind) >= before[kind] + 2**32
 
 
+def test_a_record_s_token_counts_from_zero_jumps_with_a_restore_and_goes_with_its_record() -> None:
+    """UI-18: a token per record beside the counters; a restore makes it jump as well."""
+    name = f"{versions.TOKENS}user/anna"
+    assert versions.token(name) == 0
+    assert [versions.raise_token(name), versions.raise_token(name)] == [1, 2]
+    settings = versions.current(versions.SETTINGS)
+    versions.jump()
+    assert versions.token(name) >= 2 + 2**32
+    assert versions.current(versions.SETTINGS) >= settings + 2**32
+    versions.drop_token(name)
+    assert versions.token(name) == 0
+    with pytest.raises(ValueError, match="no token"):
+        versions.raise_token("accounts")  # a counter of the caches is no token
+
+
 def test_another_program_forgets_a_request_that_never_ended(tmp_path: Path) -> None:
     """A request whose response nobody closed keeps the counters of its database in the thread;
     the next program in the process counts from its own, and its values never meet them."""

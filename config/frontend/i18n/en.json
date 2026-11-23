@@ -771,6 +771,7 @@
     "stage_normal": "Memory emergency mode: off",
     "stage": "Memory emergency mode: stage {stage}",
     "regulator": "Capacity regulator: {state}",
+    "regulator_last": "Last step of the capacity regulator: {change} ({why})",
     "caches": "Caches: {used} of {budget} the memory regulator allows",
     "cache_ceiling": "Cache ceiling: {tmpfs} (tmpfs), shared cache at most {most}",
     "workers_most": "Web workers: at most {most} ({source})",
@@ -797,6 +798,20 @@
       "most": "the most web workers run",
       "cpu_full": "CPU full, no further web worker helps",
       "memory_short": "memory short for a further web worker"
+    },
+    "regulator_change": {
+      "up": "one more web worker",
+      "down": "one web worker fewer",
+      "renew": "a web worker renewed"
+    },
+    "regulator_why": {
+      "queue": "requests waited for a free web worker",
+      "threads": "most places busy",
+      "cpu": "the web workers kept the CPU busy",
+      "low_load": "the load fits into fewer",
+      "lifetime": "its lifetime ran out",
+      "memory": "its memory grew too large",
+      "emergency": "the memory emergency mode"
     },
     "last_day": "Last 24 hours: {minutes} minutes measured, memory at most {memory}, emergency mode at most stage {stage}, at most {jobs} jobs at once, {requests} requests",
     "last_day_none": "Last 24 hours: nothing measured; serve measures once a minute while it runs",
@@ -1710,6 +1725,8 @@
       "op_workers_value": "at most {most} ({source})",
       "op_draining": "{state}, {draining} being drained",
       "op_regulator": "Capacity regulator",
+      "op_regulator_last": "Last step of the regulator",
+      "op_regulator_last_value": "{change} ({why})",
       "op_jobs": "Jobs",
       "op_jobs_value": "at most {most} at a time ({source})",
       "op_web_broker": "Web broker",

@@ -21,7 +21,9 @@ from app.platform.planner import (
     DocumentFiles,
     Planner,
     PlannerClient,
+    _Server,
     _Wish,
+    listen_backlog,
     read_planner_counts,
     writer_of,
 )
@@ -229,6 +231,35 @@ def test_many_senders_at_once_lose_nothing_and_are_bundled(
     assert planner.counts.changes == 160
     assert planner.counts.bundles <= 160
     assert planner.counts.largest_bundle <= BUNDLE_MOST
+
+
+def test_the_socket_lets_as_many_senders_wait_as_the_kernel_allows(
+    files: DocumentFiles, tmp_path: Path
+) -> None:
+    """64 senders at once, none accepted yet: each gets in, none is turned away (`EAGAIN`)."""
+    path = tmp_path / "planner.sock"
+    server = _Server(str(path), Planner(files, in_flight=tmp_path / "run"))
+    senders: list[socket.socket] = []
+    try:
+        for _ in range(min(64, listen_backlog())):
+            sender = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            senders.append(sender)
+            sender.setblocking(False)
+            sender.connect(str(path))  # raises BlockingIOError once the queue is full
+    finally:
+        for sender in senders:
+            sender.close()
+        server.server_close()
+    assert len(senders) == min(64, listen_backlog())
+
+
+def test_the_backlog_is_the_kernels_or_pythons_most(tmp_path: Path) -> None:
+    limit = tmp_path / "somaxconn"
+    limit.write_text("4096\n")
+    assert listen_backlog(limit) == 4096
+    limit.write_text("garbage")
+    assert listen_backlog(limit) == socket.SOMAXCONN
+    assert listen_backlog(tmp_path / "none") == socket.SOMAXCONN
 
 
 def test_a_sender_gets_the_planners_error(served: tuple[Planner, Path], folder: Path) -> None:

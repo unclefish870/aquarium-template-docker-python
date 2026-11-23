@@ -57,7 +57,9 @@ def _broker(role: str) -> object:
     for name in ("httpx2", "httpcore2"):  # a line per request would drown the program's own
         logging.getLogger(name).setLevel(logging.WARNING)
     texts = load_texts(paths.shipped_config / "frontend" / "i18n")
-    return Broker(places, int(given["threads"]), Translator(texts, ENGLISH))
+    # Only the web's workers have a limit for short requests: the regulator adds workers for them.
+    short = int(given["short"]) if role == WEB else None
+    return Broker(places, int(given["threads"]), Translator(texts, ENGLISH), short=short)
 
 
 def broker_cli() -> object:

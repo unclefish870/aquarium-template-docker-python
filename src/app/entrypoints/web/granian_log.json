@@ -2,8 +2,8 @@
   "version": 1,
   "disable_existing_loggers": false,
   "filters": {
-    "respawn_warning": {
-      "()": "app.entrypoints.web.granian_log.LeaveOutRespawnWarning"
+    "known_warnings": {
+      "()": "app.entrypoints.web.granian_log.LeaveOutKnownWarnings"
     }
   },
   "handlers": {
@@ -11,7 +11,7 @@
       "formatter": "generic",
       "class": "logging.StreamHandler",
       "stream": "ext://sys.stdout",
-      "filters": ["respawn_warning"]
+      "filters": ["known_warnings"]
     },
     "access": {
       "formatter": "access",

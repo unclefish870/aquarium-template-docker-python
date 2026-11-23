@@ -21,6 +21,7 @@ from app.kernel.paths import AppPaths  # aquarium:block external-access
 from app.platform import request_ids
 from app.platform.i18n import Translator
 from app.platform.serve_state import ServeState
+from app.platform.waiting_board import board_path
 from app.platform.watcher_state import FROZEN, STUCK, WatcherState
 
 TEXTS = {
@@ -492,6 +493,70 @@ def test_the_queue_and_the_busiest_moment_are_written_for_the_regulator(places: 
     assert counts is not None
     assert counts.queue_seconds == 0.0  # none waits now
     assert counts.busy >= 1
+    assert counts.short_busy >= 1  # none of them flowed
+
+
+def test_a_worker_gets_its_short_requests_and_answers_that_flow_take_the_other_places(
+    places: Places,
+) -> None:
+    """Long downloads never shut short requests out; one place stays for the watcher's `/health`."""
+    _run_workers(places, {"web-1": 101, "web-2": 102})
+    workers = broker_module.Workers(places, 8, Workers(lambda _n, _r: _answer(200)).connect, 2)
+    workers.refresh(0.0)
+    one, two = sorted(workers.all(), key=lambda w: w.name)
+    one.open = 2  # its two short requests
+    assert workers.pick(0.0) is two
+    two.open = 2
+    assert workers.pick(0.0) is None  # each has its short requests: the next one waits
+    one.streams = 2  # web-1's two answers flow now: downloads
+    assert workers.pick(0.0) is one
+    one.open, one.streams = 7, 6  # six downloads and one short request: 7 of 8 threads
+    assert workers.pick(0.0) is None  # the last thread stays for `/health`
+
+
+def test_requests_that_wait_outside_the_program_are_no_short_ones(places: Places) -> None:
+    """A worker whose requests wait for another service takes further ones (waiting board)."""
+    _run_workers(places, {"web-1": 101, "web-2": 102})
+    board = board_path(places.sockets, 101)
+    board.write_bytes(b"\x00")
+    workers = broker_module.Workers(places, 8, Workers(lambda _n, _r: _answer(200)).connect, 2)
+    workers.refresh(0.0)
+    one, two = sorted(workers.all(), key=lambda w: w.name)
+    one.open, two.open = 3, 1
+    assert workers.pick(0.0) is two  # web-1 has three short requests, web-2 one
+    board.write_bytes(b"\x03")  # all three of web-1 wait for another service
+    assert workers.pick(0.0) is one
+    one.open = 7
+    board.write_bytes(b"\x07")  # seven wait outside: no short one, but 7 of 8 threads
+    assert workers.pick(0.0) is two  # the last thread stays for `/health`
+    assert one.board is not None
+    one.board.close()
+
+
+class _Slow(httpx2.AsyncByteStream):
+    """A body that flows for a while, as a long download does."""
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for _ in range(4):
+            await asyncio.sleep(0.05)
+            yield b"x" * 10
+
+
+def test_an_answer_that_flows_long_is_no_request_that_waits(places: Places) -> None:
+    """Only a request without the beginning of its answer waits; a download that flows does not."""
+    _run_workers(places, {"web-1": 101})
+    broker = _broker(
+        places, Workers(lambda _n, _r: httpx2.Response(200, headers=MARKED, stream=_Slow()))
+    )
+
+    async def flowing() -> None:
+        call = asyncio.ensure_future(_call(broker, method="GET", body=b""))
+        await asyncio.sleep(0.15)  # beyond the complaint's 0.1 s, while the answer flows
+        broker.write()
+        assert not places.complaint.exists()
+        assert (await call).body == b"x" * 40
+
+    asyncio.run(flowing())
 
 
 def test_the_counts_and_the_complaint_are_written_for_serve(places: Places) -> None:
@@ -602,6 +667,9 @@ def test_a_download_whose_worker_ended_is_continued_with_range_and_if_match(
     broker.write()
     counts = read_counts(places.counts)
     assert counts is not None and counts.resumed == 1
+    # The bytes the workers delivered, both parts: the watcher takes a worker whose answers flow
+    # for alive.
+    assert sum(counts.delivered.values()) == len(FILE)
 
 
 def test_a_continued_range_keeps_the_end_the_caller_asked_for(places: Places) -> None:
@@ -684,6 +752,58 @@ def test_a_stream_of_events_is_continued_with_last_event_id_and_none_comes_twice
     assert sent.status == 200
     assert sent.body == b"".join(f"id: {n}\ndata: {n}\n\n".encode() for n in range(1, 6))
     assert tries[1].headers["last-event-id"] == "3"
+
+
+def test_a_worker_without_requests_keeps_a_place_for_the_watchers_health(tmp_path: Path) -> None:
+    """After a peak of `threads` requests at once the broker keeps at most `threads - 1` idle.
+
+    Granian takes at most `threads` connections, idle ones too: the watcher's `/health` needs one.
+    """
+    threads = 4
+    path = tmp_path / "1.sock"
+    seen = {"open": 0, "most": 0, "running": 0}
+
+    async def peak() -> int:
+        all_in = asyncio.Event()
+
+        async def worker(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            seen["open"] += 1
+            seen["most"] = max(seen["most"], seen["open"])
+            try:
+                while True:
+                    await reader.readuntil(b"\r\n\r\n")
+                    seen["running"] += 1
+                    if seen["running"] == threads:
+                        all_in.set()
+                    await all_in.wait()  # every request at once, each on a connection of its own
+                    writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    await writer.drain()
+            except asyncio.IncompleteReadError, ConnectionError:
+                pass
+            finally:
+                seen["open"] -= 1
+                writer.close()
+
+        server = await asyncio.start_unix_server(worker, path=str(path))
+        transport = broker_module._transport(path, threads)
+
+        async def ask() -> None:
+            request = httpx2.Request("GET", "http://worker/health")
+            answer = await transport.handle_async_request(request)
+            await answer.aread()
+            await answer.aclose()
+
+        await asyncio.gather(*(ask() for _ in range(threads)))
+        await asyncio.sleep(0.1)  # the connections the broker let go reach the worker
+        idle = seen["open"]
+        await transport.aclose()
+        server.close()
+        await server.wait_closed()
+        return idle
+
+    idle = asyncio.run(peak())
+    assert seen["most"] == threads
+    assert idle == threads - 1
 
 
 # aquarium:begin block external-access

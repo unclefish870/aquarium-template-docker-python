@@ -273,10 +273,13 @@ five minutes in the session: `POST /api/v1/confirmation` with `{"password": "...
 
 ## Versions and `If-Match`
 
-A record that several people may change carries a version: the result names it as `version`, and the answer sends it
-as `ETag` (`"7"`). A call that changes it sends the version it read as `If-Match: "7"`. If the record changed in the
-meantime, the call answers `412` and changes nothing; read it again. Without `If-Match` it answers `428`. In this
-program the settings (`set`) and the schedules (`edit schedule`, `del schedule`) carry a version.
+A record that several people may change carries a version: the result names it as `version`, and the answer's `ETag`
+begins with it (`"7.3f2a91bc0d4e5a67"`: the version, then a mark of the answer's content, so that `If-None-Match` sees
+a change of what the answer shows beside the record). A call that changes it sends that `ETag`, or the version alone
+(`"7"`), as `If-Match`. If the record changed in the meantime, the call answers `412` and changes nothing; read it
+again. Without `If-Match` it answers `428`. In this program the settings (`set`) and the schedules (`edit schedule`,
+`del schedule`) carry a version. The settings carry one per subject: the program's, each role's and each account's
+own values; two accounts changing their own theme at once never refuse each other.
 
 ## Pages
 

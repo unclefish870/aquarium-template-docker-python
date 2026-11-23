@@ -175,20 +175,24 @@ def test_the_pressure_comes_from_the_container_else_from_the_machine(tmp_path: P
     assert read_pressure("io", tmp_path, machine) == 7.5
 
 
-def test_the_cpu_brings_its_pressure_and_the_throttling_of_its_quota(tmp_path: Path) -> None:
+def test_the_cpu_brings_its_pressure_the_throttling_of_its_quota_and_its_time(
+    tmp_path: Path,
+) -> None:
     machine = tmp_path / "proc"
     machine.mkdir()
     (tmp_path / "cpu.pressure").write_text("some avg10=12.50 avg60=2.00 avg300=0.00 total=9\n")
     (tmp_path / "cpu.stat").write_text(
-        "usage_usec 99\nnr_periods 400\nnr_throttled 30\nthrottled_usec 7\n"
+        "usage_usec 2500000\nnr_periods 400\nnr_throttled 30\nthrottled_usec 7\n"
     )
-    assert read_cpu(tmp_path, machine) == Cpu(12.5, 400, 30)
-    (tmp_path / "cpu.stat").write_text("usage_usec 99\n")  # no quota: no throttling
-    assert read_cpu(tmp_path, machine) == Cpu(12.5)
+    assert read_cpu(tmp_path, machine) == Cpu(12.5, 400, 30, 2.5)
+    (tmp_path / "cpu.stat").write_text("usage_usec 2500000\n")  # no quota: no throttling
+    assert read_cpu(tmp_path, machine) == Cpu(12.5, used=2.5)
     older = tmp_path / "v1"
     (older / "cpu,cpuacct").mkdir(parents=True)
     (older / "cpu,cpuacct" / "cpu.stat").write_text("nr_periods 10\nnr_throttled 2\n")
-    assert read_cpu(older, machine) == Cpu(0.0, 10, 2)
+    (older / "cpu,cpuacct" / "cpuacct.usage").write_text("3000000000\n")
+    assert read_cpu(older, machine) == Cpu(0.0, 10, 2, 3.0)
+    assert read_cpu(tmp_path / "none", machine) == Cpu(0.0)  # nothing counts the time
 
 
 def test_the_usage_of_processes_adds_their_memory_and_their_cpu_time(tmp_path: Path) -> None:

@@ -1,5 +1,6 @@
 """The database arm's connection (DAT-13): silent without a host, pool, retries, sessions."""
 
+import os
 import socket
 import traceback
 from collections.abc import Iterator
@@ -8,12 +9,13 @@ from pathlib import Path
 
 import pytest
 import stamina
-from sqlalchemy import Engine, StaticPool, create_engine, text
+from sqlalchemy import Engine, StaticPool, create_engine, event, text
 from sqlalchemy.exc import DBAPIError, OperationalError
 
 from app.kernel.errors import AdapterError, ConfigError, RefusedError
 from app.kernel.settings import ExternalDbSettings
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
+from app.platform import waiting_board
 from app.platform.config_files import ConfigFiles
 from app.platform.external_db.connection import (
     ATTEMPTS,
@@ -25,6 +27,7 @@ from app.platform.external_db.connection import (
 from app.platform.external_db.health import ExternalDatabaseProbe
 from app.platform.external_db.migration import ExternalMigrations
 from app.platform.external_db.model import Base
+from app.platform.waiting_board import BoardView, board_path
 
 NONE = ExternalDbSettings(
     host="",
@@ -95,6 +98,31 @@ def test_a_connection_that_broke_off_is_unavailable(memory: ExternalDatabase) ->
         raise broken
     assert raised.value.__cause__ is broken
     assert raised.value.exit_code == 4
+
+
+def test_a_statement_waits_outside_on_the_web_workers_board(
+    memory: ExternalDatabase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The broker does not count a request whose thread waits for the database as a short one."""
+    monkeypatch.setattr(waiting_board, "_board", None)  # the test's board alone, gone after it
+    waiting_board.open_board(tmp_path)
+    view = BoardView(board_path(tmp_path, os.getppid()))
+    view.look()
+    seen: list[int] = []
+    try:
+        event.listen(memory.engine(), "after_cursor_execute", lambda *_a: seen.append(-1))
+        event.listen(
+            memory.engine(), "before_cursor_execute", lambda *_a: seen.append(view.waiting())
+        )
+        with memory.transaction() as session:
+            session.execute(text("INSERT INTO runs (folder) VALUES ('photos')"))
+            assert view.waiting() == 0  # between statements it works, inside
+        with pytest.raises(AdapterError), memory.transaction() as session:
+            session.execute(text("SELECT * FROM missing"))
+        assert view.waiting() == 0  # a refused statement leaves the board too
+    finally:
+        view.close()
+    assert 1 in seen
 
 
 def test_a_refused_statement_names_only_its_kind(memory: ExternalDatabase) -> None:

@@ -9,9 +9,14 @@ database. For every request it:
 - takes the whole body first, at most `BODY_LIMIT` in memory; a larger one gets 413 at once and
   never half (an upload comes in pieces, module `transfer`);
 - gives it a new request ID (`X-Request-Id`, platform/request_ids.py) and the caller's address;
-- sends it to the worker with the fewest open requests, never more than its threads, and holds it
-  while no worker is ready, for example while one restarts; a worker `serve` drains gets nothing
-  new, but finishes what it has (platform/regulator.py);
+- sends it to the worker with the fewest short requests open, and holds it while no worker has a
+  place, for example while one restarts: a worker gets at most `short` requests whose answers do
+  not flow yet (`SHORT_REQUESTS` for the web), and at most one fewer than its threads in all, so
+  that the watcher's `/health` always gets through; answers that flow, long downloads and
+  streams of events, take the other places, and short requests never wait behind them. A request
+  whose thread waits outside the program, for another service through a gateway, is no short one
+  either: the worker's waiting board says how many do (platform/waiting_board.py). A worker
+  `serve` drains gets nothing new, but finishes what it has (platform/regulator.py);
 - passes on only an answer the program marked as its own (entrypoints/web/brokered.py) that is not
   503; any other end, a worker that ended, a 503 of a worker (a commit that lost against another
   writer, a restore), is sent again with the same ID, so that the program changes nothing twice
@@ -23,8 +28,9 @@ database. For every request it:
   it no more; a worker the watcher ended after a freeze, or because it answered no more, does not
   count (entrypoints/watcher.py), one it ended because the request ran too long does.
 
-The caller only waits longer. Whatever waits longer than `COMPLAIN_SECONDS` is written to the
-complaint file, which `serve` reads. The counts go to a file of their own for `/metrics`, the
+The caller only waits longer. Whatever waits longer than `COMPLAIN_SECONDS` for the beginning of
+its answer is written to the complaint file, which `serve` reads; an answer that flows, a long
+download, waits no more. The counts go to a file of their own for `/metrics`, the
 watcher's capacity regulator (how long requests wait for a free worker, how many are open) and
 `serve`, which ends a drained worker once nothing but answers that flow are open at it; the
 warnings and errors go to a spool that `serve` adds to the event table (LOG-09): the broker writes
@@ -45,6 +51,7 @@ import random
 import time
 from collections.abc import Awaitable, Callable, Iterator, MutableMapping
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -56,8 +63,10 @@ from app.entrypoints.web.broker_streams import Stream, stream_of
 from app.kernel.events import Event
 from app.kernel.settings import BROKER_BODY_MB
 from app.platform import request_ids
+from app.platform.event_loop import quiet_cancelled_wakeups
 from app.platform.i18n import Translator
 from app.platform.serve_state import read_state
+from app.platform.waiting_board import BoardView, board_path
 from app.platform.watcher_state import read_watcher_state
 
 logger = logging.getLogger(__name__)
@@ -84,6 +93,10 @@ LOOK_SECONDS = 0.05
 STATE_SECONDS = 0.1
 # How often the counts and the complaint are written.
 WRITE_SECONDS = 1.0
+# The connections to one worker at most (httpx2's own default; the broker sends a worker at most its
+# threads anyway), and how long an idle one is kept for the next request.
+CONNECTIONS_MOST = 100
+IDLE_SECONDS = 5.0
 # The header a web worker marks its answers with, and the caller's address it reads.
 MARK = "x-aquarium-answer"
 MARK_VALUE = "program"
@@ -127,8 +140,12 @@ class Worker:
         streams: Of those, the answers that flow and continue on another worker when it ends.
         answers: The answers it began since it runs: the watcher takes a worker that answers for
             alive, also when its own `/health` waits behind a full worker.
+        delivered: The bytes of answers it delivered since it runs: a worker full of answers that
+            flow, long downloads, begins no new one, and the watcher takes it for alive while
+            these bytes grow.
         shunned_until: Until when new requests go elsewhere first: a try on it just failed.
         draining: `serve` drains it: it gets nothing new.
+        board: Its waiting board, where it has a limit of short requests; `None` else.
     """
 
     name: str
@@ -137,8 +154,18 @@ class Worker:
     open: int = 0
     streams: int = 0
     answers: int = 0
+    delivered: int = 0
     shunned_until: float = 0.0
     draining: bool = False
+    board: BoardView | None = None
+
+    def waiting(self) -> int:
+        """Its threads that wait outside the program now."""
+        return 0 if self.board is None else self.board.waiting()
+
+    def short(self) -> int:
+        """Its short requests: open, without the answers that flow and the waits outside."""
+        return max(0, self.open - self.streams - self.waiting())
 
 
 class Workers:
@@ -146,8 +173,11 @@ class Workers:
 
     Args:
         places: Where the sockets and the state file are.
-        threads: The most requests one worker runs at once.
+        threads: The threads of one worker: it gets one request fewer at once, so that a place is
+            left for the watcher's `/health`.
         connect: Makes the transport of a socket; tests pass their own.
+        short: The most short requests, whose answers do not flow yet, one worker gets at once;
+            `None` for no limit beside the threads.
     """
 
     def __init__(
@@ -155,10 +185,14 @@ class Workers:
         places: Places,
         threads: int,
         connect: Callable[[Path], httpx2.AsyncBaseTransport] | None = None,
+        short: int | None = None,
     ) -> None:
         self._places = places
         self._threads = threads
-        self._connect = connect or _transport
+        self._most = max(threads - 1, 1)
+        self._short = self._most if short is None else max(1, min(short, self._most))
+        self._boards = short is not None  # only a limit of short requests needs the boards
+        self._connect = connect or partial(_transport, threads=threads)
         self._workers: dict[str, Worker] = {}
         self._read = -STATE_SECONDS
         # The tasks that close a dropped worker's connections; kept, or the loop could forget them.
@@ -180,23 +214,35 @@ class Workers:
                 self._drop(name)
         for name, pid in wanted.items():
             if name not in self._workers and self.socket(name).exists():
-                self._workers[name] = Worker(name, pid, self._connect(self.socket(name)))
+                board = BoardView(board_path(self._places.sockets, pid)) if self._boards else None
+                self._workers[name] = Worker(
+                    name, pid, self._connect(self.socket(name)), board=board
+                )
         for worker in self._workers.values():
             worker.draining = worker.name in draining
+            if worker.board is not None:
+                worker.board.look()
 
     def socket(self, name: str) -> Path:
         """The socket of a worker."""
         return socket_path(self._places.sockets, name)
 
     def pick(self, now: float) -> Worker | None:
-        """The worker with the fewest open requests that has a free thread; `None` if none.
+        """The worker with the fewest short requests that has a place; `None` if none.
 
-        A worker a try just failed on comes last for `SHUN_SECONDS`: a frozen one would cost every
-        request sent to it the delivery wait, until the watcher starts it anew. A worker being
-        drained gets nothing.
+        A place: fewer than `short` short requests open at it, and fewer than its threads less
+        one in all. A worker a try just failed on comes last for `SHUN_SECONDS`: a frozen one would
+        cost every request sent to it the delivery wait, until the watcher starts it anew. A worker
+        being drained gets nothing.
         """
-        free = [w for w in self._workers.values() if w.open < self._threads and not w.draining]
-        return min(free, key=lambda w: (w.shunned_until > now, w.open, w.name)) if free else None
+        free = [
+            w
+            for w in self._workers.values()
+            if w.open < self._most and w.short() < self._short and not w.draining
+        ]
+        if not free:
+            return None
+        return min(free, key=lambda w: (w.shunned_until > now, w.short(), w.open, w.name))
 
     def current(self, worker: Worker) -> bool:
         """Whether the worker still runs as it did when the request went to it."""
@@ -212,6 +258,8 @@ class Workers:
 
     def _drop(self, name: str) -> None:
         worker = self._workers.pop(name)
+        if worker.board is not None:
+            worker.board.close()
         task = asyncio.get_running_loop().create_task(worker.transport.aclose())
         self._closing.add(task)
         task.add_done_callback(self._closing.discard)
@@ -220,12 +268,25 @@ class Workers:
         """Closes every connection, at the end."""
         for worker in list(self._workers.values()):
             await worker.transport.aclose()
+            if worker.board is not None:
+                worker.board.close()
         self._workers.clear()
 
 
-def _transport(socket: Path) -> httpx2.AsyncBaseTransport:
-    """The connections to a worker's socket; no timeout, the broker watches the time itself."""
-    return httpx2.AsyncHTTPTransport(uds=str(socket), retries=0, trust_env=False)
+def _transport(socket: Path, threads: int) -> httpx2.AsyncBaseTransport:
+    """The connections to a worker's socket; no timeout, the broker watches the time itself.
+
+    A worker's Granian takes at most `threads` connections at once (`--backpressure`), idle ones
+    too, and keeps an idle one open. The broker keeps at most `threads - 1` idle: a worker with
+    nothing to do always has a place for the watcher's `/health` (entrypoints/watcher.py), which
+    would otherwise not get through after a peak of load and the worker would be ended as unhealthy.
+    """
+    limits = httpx2.Limits(
+        max_connections=CONNECTIONS_MOST,
+        max_keepalive_connections=max(threads - 1, 0),
+        keepalive_expiry=IDLE_SECONDS,
+    )
+    return httpx2.AsyncHTTPTransport(uds=str(socket), retries=0, trust_env=False, limits=limits)
 
 
 class InFlight:
@@ -354,8 +415,9 @@ class Broker:
 
     Args:
         places: Where it finds the workers and leaves what `serve` reads.
-        threads: The most requests one worker runs at once.
+        threads: The threads of one worker; it runs one request fewer at once.
         translator: The texts of its own pages, in every language of the program.
+        short: The most short requests one worker gets at once, `None` for no such limit.
         connect: Makes the transport of a socket; tests pass their own.
         clock: Monotonic seconds; tests pass their own.
         in_flight: The marks of the running requests; tests pass their own.
@@ -367,12 +429,13 @@ class Broker:
         threads: int,
         translator: Translator,
         *,
+        short: int | None = None,
         connect: Callable[[Path], httpx2.AsyncBaseTransport] | None = None,
         clock: Callable[[], float] = time.monotonic,
         in_flight: InFlight | None = None,
     ) -> None:
         self.places = places
-        self.workers = Workers(places, threads, connect)
+        self.workers = Workers(places, threads, connect, short)
         self.counts = Counts()
         self._translator = translator
         self._clock = clock
@@ -380,6 +443,7 @@ class Broker:
         self._waiting: dict[int, float] = {}  # request ID -> when it came
         self._queue = _Queue()
         self._busy = 0  # the most requests open at once since the counts were written
+        self._short_busy = 0  # of those, the most whose answers did not flow yet
         self._complained = False
         self._background: list[asyncio.Task[None]] = []
 
@@ -402,7 +466,8 @@ class Broker:
                 return
 
     def start(self) -> None:
-        """Starts writing the counts and the complaint."""
+        """Starts writing the counts and the complaint; quiets anyio's race (event_loop.py)."""
+        quiet_cancelled_wakeups()
         self._background.append(asyncio.get_running_loop().create_task(self._write_loop()))
 
     async def stop(self) -> None:
@@ -434,6 +499,8 @@ class Broker:
 
     async def _deliver(self, call: Call, came: float, send: Send) -> None:
         got = await self._answer(call, came)
+        # Its answer begins: it waits no more, however long the answer flows (a download).
+        self._waiting.pop(call.key, None)
         if isinstance(got, HTTPStatus):
             await self._own(send, got, call, page=call.page)
             return
@@ -530,7 +597,9 @@ class Broker:
     async def _try(self, worker: Worker, call: Call) -> httpx2.Response:
         """Sends the request once; the answer, or `_LostError` why there is none."""
         worker.open += 1
-        self._busy = max(self._busy, sum(w.open for w in self.workers.all()))
+        workers = self.workers.all()
+        self._busy = max(self._busy, sum(w.open for w in workers))
+        self._short_busy = max(self._short_busy, sum(w.short() for w in workers))
         try:
             return await self._sent(worker, call)
         except BaseException:
@@ -619,6 +688,7 @@ class Broker:
         """
         try:
             async for chunk in response.aiter_raw():
+                worker.delivered += len(chunk)
                 out = chunk if stream is None else stream.passed(chunk)
                 if out:
                     await send({"type": "http.response.body", "body": out, "more_body": True})
@@ -729,11 +799,15 @@ class Broker:
         counts.workers = len(workers)
         counts.open = {w.name: w.open - w.streams for w in workers}
         counts.streams = {w.name: w.streams for w in workers if w.streams}
+        counts.outside = {w.name: w.waiting() for w in workers if w.waiting()}
         counts.answers = {w.name: w.answers for w in workers}
+        counts.delivered = {w.name: w.delivered for w in workers}
         counts.draining = sorted(w.name for w in workers if w.draining)
         counts.busy = self._busy
+        counts.short_busy = self._short_busy
         counts.queue_seconds = self._queue.seconds(now)
         self._busy = sum(w.open for w in workers)
+        self._short_busy = sum(w.short() for w in workers)
         _replace(self.places.counts, json.dumps(asdict(counts), sort_keys=True))
         oldest = min(self._waiting.items(), key=lambda item: item[1], default=None)
         if oldest is not None and now - oldest[1] >= COMPLAIN_SECONDS:

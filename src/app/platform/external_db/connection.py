@@ -17,6 +17,9 @@ connects, and SQLAlchemy is never imported.
   writes to both writes its business data first, then the core.
 - Tables of this version: before the first unit of work of a process, `ready` checks that the
   database holds every migration of this version and none it does not know (migration.py).
+- Waiting: while a statement runs or a connection is made, a web worker's thread stands on its
+  waiting board, so that the broker does not count its request as one that uses the CPU
+  (platform/waiting_board.py).
 - A refused statement: its SQLSTATE tells whether a later attempt may pass (a lost connection,
   a serialization failure or deadlock, a lock, a statement timeout, the server short of
   resources or shutting down); every other refusal is a `RefusedError`, and a job is not tried
@@ -35,7 +38,7 @@ from typing import TYPE_CHECKING
 from app.kernel.errors import AdapterError, AppError, ConfigError, RefusedError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import ExternalDbSettings
-from app.platform import retries
+from app.platform import retries, waiting_board
 
 if TYPE_CHECKING:
     from sqlalchemy import URL, Connection, Engine
@@ -165,6 +168,7 @@ class ExternalDatabase:
                 if not self.configured:
                     raise ExternalDatabaseMissingError("external_db_missing")
                 self._engine = self._make()
+                _wait_outside(self._engine)
                 _drop_after_fork(self)
             return self._engine
 
@@ -257,7 +261,8 @@ class ExternalDatabase:
             attempt
         )
         try:
-            return connect()
+            with waiting_board.outside():  # connecting, the check of the pool and the tries
+                return connect()
         except _ConnectFailed as failed:
             raise self.unavailable() from failed
 
@@ -306,6 +311,15 @@ class ExternalDatabase:
             port=settings.port,
             database=settings.name,
         )
+
+
+def _wait_outside(engine: Engine) -> None:
+    """Every statement of the engine waits outside the program, on the waiting board."""
+    from sqlalchemy import event  # noqa: PLC0415 - only with a database
+
+    event.listen(engine, "before_cursor_execute", lambda *_args: waiting_board.entered())
+    event.listen(engine, "after_cursor_execute", lambda *_args: waiting_board.left())
+    event.listen(engine, "handle_error", lambda *_args: waiting_board.left())
 
 
 def _drop_after_fork(database: ExternalDatabase) -> None:

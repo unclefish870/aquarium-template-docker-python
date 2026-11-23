@@ -42,7 +42,7 @@ def planner(paths: AppPaths) -> Iterator[Start]:
     environ = {
         **os.environ,
         PATHS_VARIABLE: paths_variable(paths),
-        BROKER_VARIABLE: json.dumps({"threads": 32, "log": log}),
+        BROKER_VARIABLE: json.dumps({"threads": 32, "short": 4, "log": log}),
         PLANNER_VARIABLE: str(planner_socket(paths)),
     }
     started: list[subprocess.Popen[bytes]] = []

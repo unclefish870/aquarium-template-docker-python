@@ -24117,6 +24117,26 @@
                   }
                 ]
               },
+              "regulator_change": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "regulator_why": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "caches_used": {
                 "anyOf": [
                   {
@@ -24325,6 +24345,8 @@
               "memory_limit",
               "memory_pressure",
               "regulator",
+              "regulator_change",
+              "regulator_why",
               "caches_used",
               "caches_budget",
               "shared_most",

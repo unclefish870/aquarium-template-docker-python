@@ -1,13 +1,16 @@
 """The one way to services outside the program (UI-20): every protection, never the network."""
 
 import logging
+import os
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import httpx2
 import pytest
 import stamina
 
 from app.kernel.events import Event
+from app.platform import waiting_board
 from app.platform.log import context_fields
 from app.platform.outgoing import (
     Answer,
@@ -19,6 +22,7 @@ from app.platform.outgoing import (
     refused_address,
     without_tls,
 )
+from app.platform.waiting_board import BoardView, board_path
 
 HOME = "192.168.1.20"
 type Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -167,6 +171,32 @@ def test_a_safe_call_is_tried_again_and_a_command_is_not() -> None:
         caller.call("POST", "x", json_body={"turn": "on"})
     assert busy.value.message_key == "outgoing_busy"
     assert len(seen) == 1
+
+
+def test_a_call_waits_outside_on_the_web_workers_board_with_its_tries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The broker does not count a request whose thread waits for the service as a short one."""
+    monkeypatch.setattr(waiting_board, "_board", None)  # the test's board alone, gone after it
+    waiting_board.open_board(tmp_path)
+    view = BoardView(board_path(tmp_path, os.getppid()))
+    view.look()
+    seen: list[int] = []
+
+    def answer(_request: httpx2.Request) -> httpx2.Response:
+        seen.append(view.waiting())
+        return httpx2.Response(503 if len(seen) == 1 else 200)
+
+    try:
+        caller, _ = _caller(answer)
+        assert caller.call("GET", "x").status == 200
+        assert view.waiting() == 0
+        with pytest.raises(OutgoingError):
+            _caller(lambda _r: httpx2.Response(503))[0].call("POST", "x")
+        assert view.waiting() == 0  # an error leaves the board too
+    finally:
+        view.close()
+    assert seen == [1, 1]
 
 
 def test_a_command_with_an_idempotency_key_is_tried_again() -> None:

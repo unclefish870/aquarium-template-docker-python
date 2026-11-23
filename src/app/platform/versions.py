@@ -16,6 +16,12 @@ reads may still be rolled back.
 A restore puts an older database in place, whose counters may meet numbers that stood for other
 data in this process; `jump` raises them by a random amount, so that a number never comes back.
 
+Beside the counters of the kinds, the table holds the tokens of single records that callers change
+with `If-Match` (UI-02): `settings/<scope>/<subject>`, one per subject of the stored settings, so
+that two accounts changing their own preferences at once never refuse each other. A token only
+says whether its record changed since a caller read it; no cache depends on it. A record without
+a row has token 0.
+
 Django is imported inside the functions: the models import `KINDS` from here.
 """
 
@@ -32,6 +38,8 @@ KINDS = ("settings", "accounts", "sessions")
 """What the counters stand for: the stored settings (FMT-07), the accounts and their sessions
 (UI-04)."""
 SETTINGS, ACCOUNTS, SESSIONS = KINDS
+# The names of the tokens begin with this: the stored settings of one subject.
+TOKENS = f"{SETTINGS}/"
 # Django's cache alias of the process's own cache.
 LOCAL = "local"
 # The least and the most a restore adds to a counter.
@@ -158,8 +166,58 @@ def raise_version(kind: str) -> int:
     return -1 if row is None else int(row[0])
 
 
+def token(name: str) -> int:
+    """The token of one record (`TOKENS`), always read from the database; 0 without a row.
+
+    Raises:
+        DatabaseError: The database cannot be read.
+    """
+    from app.platform.models import Version  # noqa: PLC0415 - Django is set up
+    from app.platform.orm import translated  # noqa: PLC0415
+
+    with translated():
+        found = Version.objects.filter(name=_token_name(name)).values_list("value", flat=True)
+        return int(found.first() or 0)
+
+
+def raise_token(name: str) -> int:
+    """Raises the token of one record, as part of the change that called it.
+
+    Returns:
+        The new value.
+    """
+    from django.db import connection  # noqa: PLC0415 - Django is set up
+
+    from app.platform.orm import translated  # noqa: PLC0415
+
+    with translated(), connection.cursor() as cursor:
+        # Spezial-SQL: the ORM has no upsert that returns the new value.
+        cursor.execute(
+            "INSERT INTO version (name, value) VALUES (%s, 1) "
+            "ON CONFLICT (name) DO UPDATE SET value = value + 1 RETURNING value",
+            [_token_name(name)],
+        )
+        row = cursor.fetchone()
+    return -1 if row is None else int(row[0])
+
+
+def drop_token(name: str) -> None:
+    """Removes the token of a record that is gone, as part of the change that removed it."""
+    from app.platform.models import Version  # noqa: PLC0415 - Django is set up
+    from app.platform.orm import translated  # noqa: PLC0415
+
+    with translated():
+        Version.objects.filter(name=_token_name(name)).delete()
+
+
+def _token_name(name: str) -> str:
+    if not name.startswith(TOKENS):
+        raise ValueError(f"no token: {name}")
+    return name
+
+
 def jump() -> None:
-    """Raises every counter by a random amount, after a restore (BAK-04)."""
+    """Raises every counter and every token by a random amount, after a restore (BAK-04)."""
     from django.db import connection  # noqa: PLC0415 - Django is set up
 
     from app.platform.orm import retrying, translated  # noqa: PLC0415
@@ -173,6 +231,11 @@ def jump() -> None:
                 cursor.execute(
                     "UPDATE version SET value = value + %s WHERE name = %s", [step, kind]
                 )
+            step = low + secrets.randbelow(high - low)
+            cursor.execute(
+                "UPDATE version SET value = value + %s WHERE name LIKE %s",
+                [step, f"{TOKENS}%"],
+            )
 
 
 def _read() -> dict[str, int]:
@@ -180,5 +243,5 @@ def _read() -> dict[str, int]:
     from app.platform.orm import translated  # noqa: PLC0415
 
     with translated():
-        found = dict(Version.objects.values_list("name", "value"))
+        found = dict(Version.objects.filter(name__in=KINDS).values_list("name", "value"))
     return {kind: int(found.get(kind, -1)) for kind in KINDS}

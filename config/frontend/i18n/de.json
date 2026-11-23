@@ -771,6 +771,7 @@
     "stage_normal": "Notbetrieb bei Speicherknappheit: aus",
     "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}",
     "regulator": "Kapazitätsregler: {state}",
+    "regulator_last": "Letzter Schritt des Kapazitätsreglers: {change} ({why})",
     "caches": "Caches: {used} von {budget}, die der Speicherregler zulässt",
     "cache_ceiling": "Cache-Decke: {tmpfs} (tmpfs), gemeinsamer Cache höchstens {most}",
     "workers_most": "Web-Worker: höchstens {most} ({source})",
@@ -797,6 +798,20 @@
       "most": "die meisten Web-Worker laufen",
       "cpu_full": "CPU voll, ein weiterer Web-Worker hilft nicht",
       "memory_short": "zu wenig Speicher für einen weiteren Web-Worker"
+    },
+    "regulator_change": {
+      "up": "ein Web-Worker mehr",
+      "down": "ein Web-Worker weniger",
+      "renew": "ein Web-Worker erneuert"
+    },
+    "regulator_why": {
+      "queue": "Anfragen warteten auf einen freien Web-Worker",
+      "threads": "die meisten Plätze belegt",
+      "cpu": "die Web-Worker lasteten die CPU aus",
+      "low_load": "die Last passt in weniger",
+      "lifetime": "seine Lebensdauer lief ab",
+      "memory": "sein Speicher wuchs zu stark",
+      "emergency": "der Notbetrieb bei Speicherknappheit"
     },
     "last_day": "Letzte 24 Stunden: {minutes} Minuten gemessen, Speicher höchstens {memory}, Notbetrieb höchstens Stufe {stage}, höchstens {jobs} Jobs gleichzeitig, {requests} Anfragen",
     "last_day_none": "Letzte 24 Stunden: nichts gemessen; serve misst einmal pro Minute, solange es läuft",
@@ -1710,6 +1725,8 @@
       "op_workers_value": "höchstens {most} ({source})",
       "op_draining": "{state}, {draining} wird geleert",
       "op_regulator": "Kapazitätsregler",
+      "op_regulator_last": "Letzter Schritt des Reglers",
+      "op_regulator_last_value": "{change} ({why})",
       "op_jobs": "Jobs",
       "op_jobs_value": "höchstens {most} gleichzeitig ({source})",
       "op_web_broker": "Web-Vermittler",

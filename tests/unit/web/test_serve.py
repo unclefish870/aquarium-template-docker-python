@@ -243,9 +243,9 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     assert mcp_broker[-1] == "app.brokers:broker_mcp"
     assert mcp_broker[mcp_broker.index("--backpressure") + 1] == "12"  # 2.5 % of 4 GiB
     # aquarium:end block external-access
-    # The broker's settings: the threads of a worker and the log, as `serve` read them.
+    # The broker's settings: the threads of a worker, its short requests and the log.
     settings = json.loads(supervisor.environ[BROKER_VARIABLE])
-    assert settings["threads"] == 32
+    assert (settings["threads"], settings["short"]) == (32, 4)
     assert settings["log"]["level"] in {"debug", "info", "warning", "error", "critical"}
     # The folders of the sockets, the running requests and the broker, the program's alone.
     for folder in (paths.sockets, paths.in_flight, paths.broker):
@@ -602,7 +602,7 @@ def test_web_started_tells_whether_the_kernel_hands_over_waiting_connections(
     assert serve.connections_handed_over(setting) is on
 
 
-def test_granian_leaves_out_only_its_warning_about_tcp_migrate_req() -> None:
+def test_granian_leaves_out_only_its_warnings_about_tcp_migrate_req_and_the_threads() -> None:
     """Granian's logging with granian_log.json, in a process of its own (dictConfig is global)."""
     script = (
         "import json, logging, sys\n"
@@ -611,17 +611,33 @@ def test_granian_leaves_out_only_its_warning_about_tcp_migrate_req() -> None:
         "configure_logging(LogLevels.warning, config)\n"
         "logger = logging.getLogger('_granian')\n"
         "logger.warning(sys.argv[2] + ' is not enabled: queued connections may be reset.')\n"
+        "logger.warning(sys.argv[3] + ' 32 Python threads, ' + sys.argv[4] + '. Consider it.')\n"
+        "logger.warning(sys.argv[3] + ' 32 Python threads.')\n"
         "logger.warning('Configured number of workers appears to be higher')\n"
     )
-    command = [sys.executable, "-c", script, str(granian_log.CONFIG), granian_log.RESPAWN_WARNING]
+    command = [
+        sys.executable,
+        "-c",
+        script,
+        str(granian_log.CONFIG),
+        granian_log.RESPAWN_WARNING,
+        granian_log.THREADS_WARNING,
+        granian_log.THREADS_WARNING_REASON,
+    ]
     shown = subprocess.run(command, capture_output=True, text=True, check=True).stdout  # noqa: S603
-    assert shown == "[WARNING] Configured number of workers appears to be higher\n"
+    assert shown == (
+        f"[WARNING] {granian_log.THREADS_WARNING} 32 Python threads.\n"
+        "[WARNING] Configured number of workers appears to be higher\n"
+    )
 
 
-def test_the_left_out_warning_is_still_the_one_granian_writes() -> None:
-    """After an update of Granian, the filter must still match its text."""
-    source = Path(granian.__file__).parent / "server" / "common.py"
-    assert granian_log.RESPAWN_WARNING in source.read_text(encoding="utf-8")
+def test_the_left_out_warnings_are_still_the_ones_granian_writes() -> None:
+    """After an update of Granian, the filter must still match its texts."""
+    server = Path(granian.__file__).parent / "server"
+    assert granian_log.RESPAWN_WARNING in (server / "common.py").read_text(encoding="utf-8")
+    threads = (server / "mp.py").read_text(encoding="utf-8")
+    assert f"'{granian_log.THREADS_WARNING} {{self.blocking_threads}} Python threads, '" in threads
+    assert granian_log.THREADS_WARNING_REASON in threads
 
 
 def test_the_children_find_the_paths_in_their_environment(paths: AppPaths) -> None:

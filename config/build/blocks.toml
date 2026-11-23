@@ -39,6 +39,8 @@ files = [
     "src/app/platform/system.py", "src/app/platform/settings_definition.py",
     "src/app/platform/live_settings.py", "src/app/platform/capacity.py",
     "src/app/platform/regulator.py", "src/app/platform/memory_regulator.py",
+    "src/app/platform/event_loop.py", "tests/unit/platform/test_event_loop.py",
+    "src/app/platform/waiting_board.py", "tests/unit/platform/test_waiting_board.py",
     "src/app/platform/memory_share.py", "src/app/platform/host.py", "src/app/platform/database_owner.py",
     "src/app/platform/volumes.py", "src/app/platform/config_files.py", "src/app/platform/signing.py",
     "src/app/platform/safe_walk.py", "src/app/platform/file_arm/**", "tests/unit/platform/test_file_arm.py",

@@ -7,6 +7,7 @@ import {
   onReached,
   onSignedOut,
   type Reach,
+  signingOut,
   withQuery,
 } from "../../src/api/http";
 
@@ -137,6 +138,25 @@ describe("answers", () => {
     answer(401, body);
     await expect(status()).rejects.toBeInstanceOf(ApiError);
     expect(signedOut).toHaveBeenLastCalledWith("expired");
+  });
+
+  it("401 while this tab signs out itself leaves the way to the sign-out's page; the call still fails", async () => {
+    const signedOut = vi.fn();
+    onSignedOut(signedOut);
+    signingOut();
+    const body = {
+      schema_version: 1,
+      error: { message: "no", exit_code: 2, error_id: null, argument: null },
+    };
+    answer(401, body);
+    await expect(status()).rejects.toBeInstanceOf(ApiError);
+    answer(302, undefined, { Location: "https://proxy.example/sign-in" });
+    await expect(status()).rejects.toBeInstanceOf(ApiError);
+    expect(signedOut).not.toHaveBeenCalled();
+    onSignedOut(signedOut);
+    answer(401, body);
+    await expect(status()).rejects.toBeInstanceOf(ApiError);
+    expect(signedOut).toHaveBeenCalledExactlyOnceWith("expired");
   });
 
   it("a redirect from a proxy in front goes to the sign-in; the program was reached", async () => {

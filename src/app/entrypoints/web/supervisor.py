@@ -51,6 +51,7 @@ from app.platform.serve_state import (
     WATCHER,
     ServeState,
 )
+from app.platform.waiting_board import board_path
 from app.platform.watcher_state import WatcherState, read_watcher_state
 
 logger = logging.getLogger(__name__)
@@ -394,6 +395,7 @@ class Supervisor:
         pid = child.process.pid if child.process else 0
         code = child.process.returncode if child.process else None
         child.process = None
+        _forget_board(child, pid)
         if child.draining is not None:  # drained: it ended as it should, for good
             self.children.remove(child)
             return
@@ -452,6 +454,8 @@ class Supervisor:
             state = replace(
                 state,
                 regulator=decided.status,
+                regulator_change=str(decided.last.get("change") or ""),
+                regulator_why=str(decided.last.get("reason") or ""),
                 stage=decided.stage,
                 job_cores=decided.job_cores,
                 web_first=decided.web_first,
@@ -508,6 +512,7 @@ class Supervisor:
                 process.kill()
                 process.wait()
             child.process = None
+            _forget_board(child, process.pid)
 
     def _on_signals(self) -> dict[int, object]:
         if threading.current_thread() is not threading.main_thread():
@@ -524,3 +529,9 @@ class Supervisor:
     def _restore(previous: dict[int, object]) -> None:
         for number, handler in previous.items():
             signal.signal(number, handler)  # type: ignore[arg-type]
+
+
+def _forget_board(child: Child, pid: int) -> None:
+    """Removes the waiting board of a web worker whose Granian ended (platform/waiting_board.py)."""
+    if child.web and child.socket is not None:
+        board_path(child.socket.parent, pid).unlink(missing_ok=True)  # not /config: in /run

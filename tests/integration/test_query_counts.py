@@ -33,8 +33,9 @@ def test_the_busiest_calls_read_a_known_number_of_times(web: WebFactory) -> None
     assert _queries(browser, "/app/jobs") == SIGNED_IN  # a page of the app: nothing more
     assert _queries(browser, "/api/v1/dir/job") == SIGNED_IN + 1
     assert _queries(browser, "/api/v1/events?after=0") == SIGNED_IN + 1
-    # a setting from the process's cache; reading it writes no audit entry (LOG-14)
-    assert _queries(browser, "/api/v1/set?key=log.level") == SIGNED_IN
+    # a setting from the process's cache and the version of its subject, which a change names
+    # (If-Match, UI-18); reading it writes no audit entry (LOG-14)
+    assert _queries(browser, "/api/v1/set?key=log.level") == SIGNED_IN + 1
     # the jobs per hour, the activity
     assert _queries(browser, "/api/v1/status") == SIGNED_IN + 2
 

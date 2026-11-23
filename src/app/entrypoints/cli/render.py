@@ -375,6 +375,10 @@ def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
     if server.regulator:
         state = t.text(f"status.regulator_state.{server.regulator}")
         lines.append(t.text("status.regulator", state=state))
+        if server.regulator_change and server.regulator_why:
+            change = t.text(f"status.regulator_change.{server.regulator_change}")
+            why = t.text(f"status.regulator_why.{server.regulator_why}")
+            lines.append(t.text("status.regulator_last", change=change, why=why))
     if server.caches_used is not None and server.caches_budget:
         lines.append(
             t.text(

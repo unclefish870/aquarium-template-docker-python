@@ -20,6 +20,24 @@ from app.platform.planner import read_planner_counts
 from app.platform.serve_state import BROKER, read_state
 from app.platform.watcher_state import read_watcher_state
 
+# How long the process keeps the count of the shared cache's entries: counting opens every shard,
+# and `status` is asked often (DAT-18).
+ENTRIES_SECONDS = 2.0
+
+
+def kept_entries(folder: Path) -> int | None:
+    """`cache_store.entries`, kept in the process's own cache for `ENTRIES_SECONDS` (DAT-18).
+
+    Every count opens each shard of the shared cache; a busy status page would count it many
+    times a second, each time in every web worker.
+    """
+    from app.platform.versions import local  # noqa: PLC0415 - Django is set up by then
+
+    found: int | None = local().get_or_compute(
+        f"cache_entries:{folder}", lambda: cache_store.entries(folder), ENTRIES_SECONDS
+    )
+    return found
+
 
 class LocalVolumes:
     """Volume facts from the local file system."""
@@ -81,6 +99,7 @@ class ServeStateServer:
         files: Where the watcher, the planner and the shared cache leave what they counted.
         ceilings: The caps of the environment.
         shared_memory: Measures `/dev/shm`.
+        entries: Counts the entries of the shared cache.
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace
@@ -92,7 +111,9 @@ class ServeStateServer:
         files: ServerFiles | None = None,
         ceilings: Ceilings | None = None,
         shared_memory: Callable[[], host.SharedMemory] = host.shared_memory,
+        entries: Callable[[Path], int | None] = cache_store.entries,
     ) -> None:
+        self._entries = entries
         self._state_file = state_file
         self._cores = cores
         self._memory = memory
@@ -121,6 +142,8 @@ class ServeStateServer:
                 memory_limit=state.memory_limit,
                 memory_pressure=state.memory_pressure,
                 regulator=state.regulator or None,
+                regulator_change=state.regulator_change or None,
+                regulator_why=state.regulator_why or None,
                 caches_used=state.caches_used,
                 caches_budget=state.caches_budget,
                 shared_most=state.shared_most,
@@ -166,7 +189,7 @@ class ServeStateServer:
             None if files.planner_counts is None else read_planner_counts(files.planner_counts)
         )
         shared = None if watcher is None else watcher.memory.caches.get(SHARED, {}).get("used")
-        entries = None if files.shared_cache is None else cache_store.entries(files.shared_cache)
+        entries = None if files.shared_cache is None else self._entries(files.shared_cache)
         return replace(
             found,
             workers_most=most,

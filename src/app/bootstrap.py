@@ -265,6 +265,7 @@ from app.modules.system.adapters.machine import (
     SettingsProbe,
     WebProbe,
     WritableFolderProbe,
+    kept_entries,
 )
 from app.modules.system.adapters.measured_tool_directory import MeasuredToolDirectory
 from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
@@ -1248,7 +1249,9 @@ def _server(paths: AppPaths, settings: Settings) -> ServeStateServer:
         jobs=most_jobs(settings.jobs.max_parallel),
         jobs_capped=bool(settings.jobs.max_parallel),
     )
-    return ServeStateServer(state_path(paths.config), files=files, ceilings=ceilings)
+    return ServeStateServer(
+        state_path(paths.config), files=files, ceilings=ceilings, entries=kept_entries
+    )
 
 
 def most_jobs(max_parallel: str) -> int:

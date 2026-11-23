@@ -178,11 +178,15 @@ def test_a_change_of_a_versioned_record_needs_if_match() -> None:
     with pytest.raises(RequestError) as missing:
         version_of(None, SET, change, "POST")
     assert missing.value.status == HTTPStatus.PRECONDITION_REQUIRED
-    for header in ('W/"7"', "7", '"x"', "*"):
+    for header in ('W/"7"', "7", '"x"', "*", '"7.abc"', '"7.0123456789ABCDEF"'):
         with pytest.raises(RequestError) as invalid:
             version_of(header, SET, change, "POST")
         assert invalid.value.status == HTTPStatus.PRECONDITION_FAILED
-    assert etag(7) == '"7"'
+    tag = etag(7, b'{"version": 7}')
+    assert tag.startswith('"7.') and len(tag) == len('"7.0123456789abcdef"')
+    assert version_of(tag, SET, change, "POST") == 7  # the whole ETag, or the version alone
+    # The same version with other content, such as a value inherited from the role: another tag.
+    assert etag(7, b'{"version": 7, "x": 1}') != tag
 
 
 @pytest.mark.parametrize(

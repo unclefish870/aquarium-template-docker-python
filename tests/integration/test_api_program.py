@@ -215,11 +215,11 @@ def test_a_setting_changes_only_with_the_version_it_was_read_at(web: WebFactory)
     browser.sign_in()
     read = _get(browser, "/api/v1/set", key="log.level")
     version = read.headers["ETag"]
-    assert read.json()["version"] == int(version.strip('"'))
+    assert version.startswith(f'"{read.json()["version"]}.')  # the version, then the content's
     change = {"key": "log.level", "value": "debug"}
     missing = _post(browser, "/api/v1/set", change)
     assert missing.status_code == 428
-    stale = _post(browser, "/api/v1/set", change, if_match=f'"{int(version.strip(chr(34))) + 5}"')
+    stale = _post(browser, "/api/v1/set", change, if_match=f'"{read.json()["version"] + 5}"')
     assert (stale.status_code, _error(stale)["exit_code"]) == (412, 5)
     dry = _post(browser, "/api/v1/set", change | {"dry_run": True})
     assert (dry.status_code, dry.json()["changed"]) == (200, False)  # a dry run needs no version
@@ -229,6 +229,40 @@ def test_a_setting_changes_only_with_the_version_it_was_read_at(web: WebFactory)
     again = _post(browser, "/api/v1/set", change, if_match=version)
     assert again.status_code == 412  # another change came first
     assert _audit()[-1][:3] == ("anna", "api", "set")
+
+
+def test_two_accounts_change_their_own_preferences_at_once_and_both_succeed(
+    web: WebFactory,
+) -> None:
+    """UI-18: the version is the subject's own; only a change of the same subject refuses."""
+    anna = web(accounts=("anna", "ben"))
+    ben = anna.browser()
+    anna.sign_in("anna")
+    ben.sign_in("ben")
+    own_anna, own_ben = {"key": "ui.theme", "user": "anna"}, {"key": "ui.theme", "user": "ben"}
+    read_anna = _get(anna, "/api/v1/set", **own_anna).headers["ETag"]
+    read_ben = _get(ben, "/api/v1/set", **own_ben).headers["ETag"]
+    first = _post(ben, "/api/v1/set", own_ben | {"value": "dark"}, if_match=read_ben)
+    second = _post(anna, "/api/v1/set", own_anna | {"value": "light"}, if_match=read_anna)
+    assert (first.status_code, second.status_code) == (200, 200)
+    # The same subject: anna's second change with the version she read before her first.
+    again = _post(anna, "/api/v1/set", own_anna | {"value": "dark"}, if_match=read_anna)
+    assert again.status_code == 412
+
+
+def test_a_change_below_the_subject_is_never_hidden_behind_a_304(web: WebFactory) -> None:
+    """The role's value shows in the account's settings; its version stays, its ETag does not."""
+    browser = web(accounts=("anna", "ben"))
+    browser.sign_in()
+    own = {"key": "ui.theme", "user": "ben"}
+    read = _get(browser, "/api/v1/set", **own)
+    role = {"key": "ui.theme", "role": "operate"}
+    tag = _get(browser, "/api/v1/set", **role).headers["ETag"]
+    assert _post(browser, "/api/v1/set", role | {"value": "dark"}, if_match=tag).status_code == 200
+    again = browser.client.get("/api/v1/set", own, HTTP_IF_NONE_MATCH=read.headers["ETag"])
+    assert again.status_code == 200
+    assert again.json()["version"] == read.json()["version"]
+    assert again.json()["entries"][0]["value"] == "dark"
 
 
 def test_the_reading_form_of_set_takes_no_value(web: WebFactory) -> None:

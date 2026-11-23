@@ -6,7 +6,9 @@ the others stay stored, ignored, until the start check reports them (`reconcile`
 
 Every request reads the settings of its account. The stored values are read once per version of
 the settings and kept in the process's cache (DAT-18, platform/versions.py); every change raises
-the version in the same transaction.
+the version in the same transaction. Beside it each subject (the program, a role, an account) has
+a token of its own values, which a change names (`If-Match`, UI-18): one account changing its own
+preferences never refuses another's change, while two changes of the same subject still do.
 """
 
 import logging
@@ -34,7 +36,16 @@ from app.platform.config import (
 from app.platform.database import reading
 from app.platform.orm import retried, translated
 from app.platform.settings_definition import SettingDefinition
-from app.platform.versions import SETTINGS, cached, current, raise_version
+from app.platform.versions import (
+    SETTINGS,
+    TOKENS,
+    cached,
+    current,
+    drop_token,
+    raise_token,
+    raise_version,
+    token,
+)
 
 # Django is imported inside the methods, once it is set up: `peek_system_values` runs before.
 # ruff: noqa: PLC0415
@@ -52,7 +63,7 @@ _SOURCE: Mapping[Scope, Source] = {
 
 
 class DjangoSettingsRepository:
-    """The settings users change, in the table `setting`; their version in `version` (DAT-18).
+    """The settings users change, in the table `setting`; their versions in `version` (DAT-18).
 
     Args:
         config: The validated configuration with the settings definition.
@@ -160,6 +171,10 @@ class DjangoSettingsRepository:
         """Returns the version of the stored settings, which every change raises."""
         return current(SETTINGS)
 
+    def token(self, scope: Scope = "system", subject: str = "") -> int:
+        """Returns the token of one subject's own values, which every change of them raises."""
+        return token(_token(scope, subject))
+
     def store(
         self,
         key: str,
@@ -172,16 +187,17 @@ class DjangoSettingsRepository:
         """Stores a validated value; in scope `system` the default is stored as no value.
 
         Raises:
-            ChangedMeanwhileError: The settings are no longer at `version`.
+            ChangedMeanwhileError: The subject's values are no longer at the token `version`.
         """
         if scope == "system" and value == self._definition.get(key).default:
             self.remove(key, scope=scope, subject=subject, version=version)
             return
         self._change(
-            version,
             lambda rows: rows.update_or_create(
                 scope=scope, subject=subject, key=key, defaults={"value": value}
             ),
+            (scope, subject),
+            version,
         )
 
     def remove(
@@ -195,25 +211,41 @@ class DjangoSettingsRepository:
         """Removes a stored value; the next lower one applies again.
 
         Raises:
-            ChangedMeanwhileError: The settings are no longer at `version`.
+            ChangedMeanwhileError: The subject's values are no longer at the token `version`.
         """
         self._change(
-            version, lambda rows: rows.filter(scope=scope, subject=subject, key=key).delete()
+            lambda rows: rows.filter(scope=scope, subject=subject, key=key).delete(),
+            (scope, subject),
+            version,
         )
 
     def forget(self, account: str) -> None:
         """Removes the values of an account that was deleted, so that a new one starts afresh."""
-        self._change(None, lambda rows: rows.filter(scope="user", subject=account).delete())
+
+        def forget(rows: Any) -> None:  # Any (QUA-02): Django's manager
+            rows.filter(scope="user", subject=account).delete()
+            drop_token(_token("user", account))
+
+        self._change(forget)
 
     def forget_role(self, role: str) -> None:
         """Removes the values of an own role that was deleted, so that a new one starts afresh."""
-        self._change(None, lambda rows: rows.filter(scope="role", subject=role).delete())
+
+        def forget(rows: Any) -> None:  # Any (QUA-02): Django's manager
+            rows.filter(scope="role", subject=role).delete()
+            drop_token(_token("role", role))
+
+        self._change(forget)
 
     def rename_role(self, role: str, name: str) -> None:
         """Moves the values of an own role to its new name."""
-        self._change(
-            None, lambda rows: rows.filter(scope="role", subject=role).update(subject=name)
-        )
+
+        def rename(rows: Any) -> None:  # Any (QUA-02): Django's manager
+            rows.filter(scope="role", subject=role).update(subject=name)
+            drop_token(_token("role", role))
+            raise_token(_token("role", name))
+
+        self._change(rename)
 
     def scopes(self) -> tuple[Scope, ...]:
         """The scopes the program knows."""
@@ -307,9 +339,11 @@ class DjangoSettingsRepository:
                 if (scope, subject, key) in after:
                     text = after[scope, subject, key]
                     rows.create(scope=scope, subject=subject, key=key, value=text)
+            for scope, subject in sorted({(scope, subject) for scope, subject, _ in changed}):
+                raise_token(_token(scope, subject))
             return len(changed)
 
-        return self._change(None, load)
+        return self._change(load)
 
     def _planned(
         self, values: Sequence[StoredValue], rows: Sequence[tuple[str, str, str, str]]
@@ -354,15 +388,19 @@ class DjangoSettingsRepository:
         if any(key in renamed or key in removed for _, _, key, _ in rows):
 
             def migrate(stored: Any) -> None:  # Any (QUA-02): Django's manager
+                old_keys = stored.filter(key__in=(*renamed, *removed))
+                touched = set(old_keys.values_list("scope", "subject"))  # read before the change
                 with connection.cursor() as cursor:
                     for old, new in renamed.items():
                         # Spezial-SQL: a value the new key has already stays; the ORM cannot.
                         cursor.execute(
                             "UPDATE OR IGNORE setting SET key = %s WHERE key = %s", [new, old]
                         )
+                for scope, subject in sorted(touched):
+                    raise_token(_token(scope, subject))
                 stored.filter(key__in=(*renamed, *removed)).delete()
 
-            self._change(None, migrate)
+            self._change(migrate)
             for old, new in renamed.items():
                 logger.info(Event.SETTINGS_MIGRATED, extra={"key": old, "renamed_to": new})
             rows = _all()
@@ -439,14 +477,21 @@ class DjangoSettingsRepository:
         return None
 
     @staticmethod
-    def _change[T](version: int | None, change: Callable[[Any], T]) -> T:
+    def _change[T](
+        change: Callable[[Any], T],
+        subject: tuple[Scope, str] | None = None,
+        version: int | None = None,
+    ) -> T:
         """One transaction that changes the stored settings and raises their version.
 
-        Run again whole after a conflict (DAT-11).
+        Run again whole after a conflict (DAT-11): a change of another subject meanwhile only
+        raised the version of the caches, so that it is no conflict with this one.
 
         Args:
-            version: The version the settings must still have; `None` checks nothing.
             change: Changes the stored values, given Django's manager of them (Any, QUA-02).
+            subject: The scope and subject whose values change, whose token is raised; a change
+                of several subjects raises theirs itself.
+            version: The token the subject's values must still have; `None` checks nothing.
 
         Returns:
             What `change` returns.
@@ -454,14 +499,22 @@ class DjangoSettingsRepository:
         from app.modules.system.adapters.models import Setting
 
         def changed() -> T:
-            now = current(SETTINGS)
-            if version is not None and version != now:
-                raise ChangedMeanwhileError("changed_meanwhile", version=version, current=now)
+            if subject is not None:
+                name = _token(*subject)
+                now = token(name)
+                if version is not None and version != now:
+                    raise ChangedMeanwhileError("changed_meanwhile", version=version, current=now)
+                raise_token(name)
             raise_version(SETTINGS)
             return change(Setting.objects)
 
         with translated():
             return retried(changed)
+
+
+def _token(scope: str, subject: str) -> str:
+    """The name of a subject's token in the table `version`."""
+    return f"{TOKENS}{scope}/{subject}"
 
 
 def _stored(scope: Scope, subject: str) -> dict[str, str]:

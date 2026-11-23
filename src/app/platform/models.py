@@ -13,7 +13,7 @@ from datetime import datetime
 from django.db import models
 
 from app.platform.constraints import COMMAND_LEVELS, LEVELS, WAYS, between, one_of
-from app.platform.versions import KINDS
+from app.platform.versions import KINDS, TOKENS
 
 
 class Event(models.Model):
@@ -214,19 +214,27 @@ class SignInThrottle(models.Model):
 
 
 class Version(models.Model):
-    """The counter of one kind of what the processes keep in memory (DAT-18, platform/versions.py).
+    """A counter of what the processes keep in memory, or the token of a record (DAT-18, UI-18).
 
-    Every change of the kind raises it in the same transaction; a restore makes it jump.
+    A counter stands for one kind of what the processes keep in memory (platform/versions.py), a
+    token for one record people change with `If-Match`. Every change of the kind or the record
+    raises it in the same transaction; a restore makes it jump.
     """
 
-    name: models.TextField[str, str] = models.TextField(primary_key=True)  # one of `KINDS`
+    name: models.TextField[str, str] = models.TextField(primary_key=True)  # a kind, or a token
     value: models.BigIntegerField[int, int] = models.BigIntegerField()
 
     class Meta:
         """The table and its limits."""
 
         db_table = "version"
-        constraints = (one_of("version", "name", KINDS), between("version", "value", 0, None))
+        constraints = (
+            models.CheckConstraint(
+                condition=models.Q(name__in=KINDS) | models.Q(name__startswith=TOKENS),
+                name="version_name",
+            ),
+            between("version", "value", 0, None),
+        )
 
 
 class AnswerRow(models.Model):

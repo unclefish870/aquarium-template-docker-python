@@ -121,7 +121,7 @@ def command(request: HttpRequest, key: str) -> HttpResponseBase:
     response = JsonResponse(to_json(outcome, entry.schema_version), json_dumps_params=COMPACT)
     version_now = getattr(outcome, "version", None)
     if entry.versioned and isinstance(version_now, int):
-        response["ETag"] = etag(version_now)
+        response["ETag"] = etag(version_now, response.content)
     return _conditional(request, response) if reading(form) else response
 
 

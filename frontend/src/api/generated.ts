@@ -854,6 +854,8 @@ export type StatusReport = {
     memory_limit: number | null;
     memory_pressure: number | null;
     regulator: string | null;
+    regulator_change: string | null;
+    regulator_why: string | null;
     caches_used: number | null;
     caches_budget: number | null;
     shared_most: number | null;

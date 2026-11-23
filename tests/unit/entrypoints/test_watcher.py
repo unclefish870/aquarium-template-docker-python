@@ -29,10 +29,12 @@ from app.entrypoints.web.broker_state import Counts
 from app.kernel.events import Event
 from app.platform import watched
 from app.platform.capacity import Cpu, Memory, Usage
+from app.platform.log import context_fields
 from app.platform.memory_regulator import KINDS, LOCAL, SHARED
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import (
     FROZEN,
+    LIFETIME,
     RESTORING,
     STUCK,
     UNHEALTHY,
@@ -99,6 +101,7 @@ class Meter(Gauges):
     def __init__(self) -> None:
         self.reading = Memory(1 << 30, 8 << 30)  # 1 GiB of 8 in use
         self.pressure = Cpu(0.0)
+        self.memory_psi = 0.0
         self.used: dict[int, Usage] = {}
 
     def memory(self) -> Memory | None:
@@ -106,6 +109,9 @@ class Meter(Gauges):
 
     def cpu(self) -> Cpu:
         return self.pressure
+
+    def memory_pressure(self) -> float:
+        return self.memory_psi
 
     def usage(self, pids: Sequence[int]) -> Usage:
         found = [self.used[pid] for pid in pids if pid in self.used]
@@ -275,6 +281,37 @@ def test_a_frozen_database_ends_every_registered_process_but_its_parent(
     assert state.excused(201)
 
 
+def test_under_pressure_on_the_memory_only_a_second_late_probe_in_a_row_is_a_freeze(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, events: pytest.LogCaptureFixture
+) -> None:
+    _register(places, kernel, 201)
+    watcher.round(0)
+    _meter(watcher).memory_psi = 35.0
+    _beat(watcher, (Verdict.FROZEN, "no answer within 1 s"))
+    assert kernel.killed == []
+    assert logged(events, Event.WATCHER_PROBE_LATE) == {
+        "detail": "no answer within 1 s",
+        "memory_pressure": 35.0,
+    }
+    _beat(watcher)  # the next one answered: nothing froze
+    _beat(watcher, (Verdict.FROZEN, "no answer within 1 s"))
+    assert kernel.killed == []
+    _beat(watcher, (Verdict.FROZEN, "no answer within 1 s"))  # the second in a row
+    assert kernel.killed == [201]
+    assert watcher.state.counts.freezes == 1
+    assert watcher.state.counts.probe_failures == {"database": 3}
+
+
+def test_without_pressure_on_the_memory_one_late_probe_is_a_freeze(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+) -> None:
+    _register(places, kernel, 201)
+    watcher.round(0)
+    _meter(watcher).memory_psi = watching.MEMORY_PRESSURE_LATE
+    _beat(watcher, (Verdict.FROZEN, "no answer within 1 s"))
+    assert kernel.killed == [201]
+
+
 def test_too_many_freezes_make_the_watcher_give_up(
     watcher: Watcher, events: pytest.LogCaptureFixture, clock: Clock
 ) -> None:
@@ -409,6 +446,77 @@ def test_a_command_beyond_its_own_limit_is_ended_and_one_waiting_for_its_person_
     assert logged(events, Event.WATCHER_REQUEST_STUCK)["limit"] == 600
 
 
+def test_the_marks_of_a_worker_that_ended_hard_are_forgotten_and_never_reported(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    events: pytest.LogCaptureFixture,
+    clock: Clock,
+) -> None:
+    """The OOM killer ends a worker amid its requests: no hanging request, no kill, ever after."""
+    clock.now = time.time()
+    _register(places, kernel, 301)
+    watcher.round(0)
+    first = _mark(places, "301-17-r1", age=0)
+    second = _mark(places, "301-18-r2", age=0)
+    del kernel.started[301]  # ended hard: its registration and its marks stay behind
+    watcher.round(0)
+    assert logged(events, Event.WATCHER_PROCESS_ENDED)["pid"] == 301
+    assert not first.exists() and not second.exists()
+    clock.advance(watching.KILLED_KEEP_SECONDS + 10)
+    watcher.round(0)
+    assert kernel.killed == []
+    assert not [r for r in events.records if r.msg is Event.WATCHER_REQUEST_STUCK]
+
+
+def test_after_its_kill_is_forgotten_a_stuck_worker_is_neither_reported_nor_ended_again(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    events: pytest.LogCaptureFixture,
+    clock: Clock,
+) -> None:
+    clock.now = time.time()
+    _register(places, kernel, 301)
+    watcher.round(0)
+    _mark(places, "301-17-r1", age=watching.REQUEST_SECONDS + 1)
+    _mark(places, "301-18-r2", age=0)  # another request of it, still within its limit
+    watcher.round(0)
+    assert kernel.killed == [301]
+    watcher.round(0)  # it ended
+    clock.advance(watching.KILLED_KEEP_SECONDS + 10)
+    kernel.started[301] = 5  # the number belongs to another process by now
+    watcher.round(0)
+    watcher.round(0)
+    assert kernel.killed == [301]
+    assert len([r for r in events.records if r.msg is Event.WATCHER_REQUEST_STUCK]) == 1
+    assert not list(places.in_flight.iterdir())
+
+
+def test_a_mark_no_watched_process_runs_is_removed_without_a_kill(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    """Left by a process that ended while the watcher did not run; its number is taken now."""
+    clock.now = time.time()
+    kernel.started[777] = 1
+    old = _mark(places, "777-3-r5", age=watching.REQUEST_SECONDS + 1)
+    young = _mark(places, "778-3-r6", age=0)  # perhaps a process that registers right now
+    watcher.round(0)
+    assert kernel.killed == []
+    assert not old.exists() and young.exists()
+
+
+def test_a_registered_process_that_ended_meanwhile_is_not_sent_a_kill(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+) -> None:
+    _register(places, kernel, 401)
+    _register(places, kernel, 402)
+    watcher.round(0)
+    kernel.started[402] = 1  # ended, and its number belongs to another process
+    watcher._end([401, 402], STUCK)
+    assert kernel.killed == [401]
+
+
 def test_a_granian_that_answered_once_and_then_twice_not_is_ended_with_its_workers(
     watcher: Watcher, places: WatchPlaces, kernel: Kernel, events: pytest.LogCaptureFixture
 ) -> None:
@@ -445,6 +553,106 @@ def test_a_granian_the_broker_gets_answers_from_is_alive_though_its_health_waits
     for _ in range(2):
         _beat(watcher, answers={("web-1", 501): False})
     assert kernel.killed == [501]
+
+
+def test_a_granian_full_of_downloads_that_flow_is_alive_though_its_health_waits(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+) -> None:
+    """Long downloads keep every thread: no answer begins, but their bytes flow."""
+    ServeState(pids={"web-1": 501}, workers=1).write(places.serve_state)
+    watcher.round(0)
+    _beat(watcher, answers={("web-1", 501): True})
+    for delivered in (1 << 20, 5 << 20, 9 << 20):
+        _broker_counted(places, answers={"web-1": 8}, delivered={"web-1": delivered})
+        _beat(watcher, answers={("web-1", 501): False})
+    assert kernel.killed == []
+    assert watcher.state.counts.probe_failures == {}
+    # The downloads stall: no bytes, no new answer, no `/health`: it answers no more.
+    for _ in range(2):
+        _beat(watcher, answers={("web-1", 501): False})
+    assert kernel.killed == [501]
+    assert watcher.state.why_ended(501) == UNHEALTHY
+
+
+def test_a_worker_serve_drains_and_ends_is_neither_unhealthy_nor_a_hard_end(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, events: pytest.LogCaptureFixture
+) -> None:
+    """`serve` ends a drained worker while downloads flow; they continue on another one."""
+    kernel.started[501] = 1  # the Granian of web-1
+    worker = _register(places, kernel, 511)
+    content = json.loads(worker.read_text())
+    worker.write_text(json.dumps({**content, "parent": [501, 1]}))
+    ServeState(pids={"web-1": 501, "web-2": 502}, workers=2).write(places.serve_state)
+    watcher.round(0)
+    _beat(watcher, answers={("web-1", 501): True, ("web-2", 502): True})
+    ServeState(pids={"web-1": 501, "web-2": 502}, draining=["web-1"], workers=1).write(
+        places.serve_state
+    )
+    # Its downloads fill it: `/health` waits, the bytes stall as it ends.
+    for _ in range(3):
+        _beat(watcher, answers={("web-1", 501): False, ("web-2", 502): True})
+    assert kernel.killed == []
+    # `serve` forgot it first, then its worker ended without its clean exit.
+    ServeState(pids={"web-2": 502}, workers=1).write(places.serve_state)
+    watcher.round(0)
+    del kernel.started[511]
+    watcher.round(0)
+    assert not [r for r in events.records if r.msg is Event.WATCHER_PROCESS_ENDED]
+    assert not [r for r in events.records if r.msg is Event.WATCHER_UNHEALTHY]
+    assert (watcher.state.counts.hard_ends, watcher.state.counts.unhealthy) == (0, 0)
+    assert not worker.exists()
+    assert watcher._beat_now.is_set()  # the database is probed all the same
+
+
+def test_a_web_worker_beyond_its_longest_life_is_ended_also_while_its_answers_flow(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    clock: Clock,
+    events: pytest.LogCaptureFixture,
+) -> None:
+    """The last net: a fault that streams without end keeps a worker busy for ever."""
+    ServeState(pids={"web-1": 501, "web-2": 502}, workers=2).write(places.serve_state)
+    kernel.children[501] = [511]
+    watcher.round(0)
+    clock.advance(3600.0)
+    ServeState(pids={"web-1": 501, "web-2": 502, "web-3": 503}, workers=3).write(places.serve_state)
+    watcher.round(0)  # web-3 starts an hour later
+    clock.advance(watching.LIFETIME_MOST_SECONDS - 3600.0 - 1.0)
+    for delivered in (1, 2):
+        _broker_counted(places, delivered={"web-1": delivered, "web-2": delivered})
+        _beat(watcher, answers={("web-1", 501): False, ("web-2", 502): False})
+    assert kernel.killed == []
+    clock.advance(1.0)
+    _broker_counted(places, delivered={"web-1": 3, "web-2": 3})
+    _beat(watcher, answers={("web-1", 501): False, ("web-2", 502): False})
+    assert sorted(kernel.killed) == [501, 502, 511]  # web-3 is an hour younger
+    fields = [context_fields(r) for r in events.records if r.msg is Event.WATCHER_LIFETIME_ENDED]
+    assert sorted((f["child"], f["pid"], f["hours"]) for f in fields) == [
+        ("web-1", 501, 25.0),
+        ("web-2", 502, 25.0),
+    ]
+    assert watcher.state.why_ended(511) == LIFETIME
+    assert watcher.state.excused(511)  # no fault of the request it ran
+    assert watcher.state.counts.expired == 2
+    # `serve` starts them again: the new ones live their own life.
+    ServeState(pids={"web-1": 601, "web-2": 602, "web-3": 503}, workers=3).write(places.serve_state)
+    watcher.round(0)
+    assert sorted(watcher._asking) == [("web-1", 601), ("web-2", 602), ("web-3", 503)]
+    clock.advance(3600.0)
+    watcher.round(0)
+    assert sorted(kernel.killed) == [501, 502, 503, 511]
+    assert watcher.state.counts.expired == 3
+
+
+def test_a_drained_worker_is_left_to_serve_also_beyond_its_longest_life(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    ServeState(pids={"web-1": 501}, draining=["web-1"], workers=0).write(places.serve_state)
+    watcher.round(0)
+    clock.advance(watching.LIFETIME_MOST_SECONDS + 1.0)
+    watcher.round(0)
+    assert kernel.killed == []
 
 
 def test_a_web_worker_whose_granian_was_killed_is_ended_as_an_orphan(
@@ -603,7 +811,9 @@ def _meter(watcher: Watcher) -> Meter:
     return meter
 
 
-def _serving(places: WatchPlaces, *workers: int, draining: tuple[str, ...] = ()) -> None:
+def _serving(
+    places: WatchPlaces, *workers: int, draining: tuple[str, ...] = (), broker: int = 0
+) -> None:
     pids = {f"web-{n}": 500 + n for n in workers}
     ServeState(
         pids=pids,
@@ -611,6 +821,7 @@ def _serving(places: WatchPlaces, *workers: int, draining: tuple[str, ...] = ())
         workers=len(workers) - len(draining),
         cores=4,
         workers_by_cores=4,
+        broker_requests=broker,
     ).write(places.serve_state)
 
 
@@ -710,6 +921,26 @@ def test_the_throttling_of_the_quota_counts_as_a_full_cpu(
     watcher.round(0)
     assert watcher.state.capacity.throttled == 0.5
     assert watcher.state.capacity.status == "cpu_full"
+
+
+def test_the_regulator_reads_the_cores_of_the_container_and_the_places_of_the_broker(
+    watcher: Watcher, places: WatchPlaces, clock: Clock, events: pytest.LogCaptureFixture
+) -> None:
+    """CTR-16: the free cores from the cgroup's CPU time; the broker's places as the threads'."""
+    events.set_level("INFO")
+    meter = _meter(watcher)
+    meter.pressure = Cpu(0.0, used=100.0)
+    _serving(places, 1, 2, broker=32)
+    _answered(watcher, clock, 1, 2)
+    clock.advance(15.0)
+    meter.pressure = Cpu(0.0, used=101.5)
+    # 30 of the broker's 32 places: more than 80 %, though two workers have 64 threads.
+    _broker_counted(places, busy=30)
+    watcher.round(0)
+    decided = watcher.state.capacity
+    assert decided.cpu_cores == pytest.approx(1.5 / 15.0)
+    assert (decided.target, decided.ups) == (3, {"threads": 1})
+    assert logged(events, Event.CAPACITY_STEP)["reason"] == "threads"
 
 
 def test_the_jobs_get_the_cores_the_web_does_not_use(

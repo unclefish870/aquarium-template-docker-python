@@ -26,7 +26,9 @@ keeps it so), and it holds what makes a call safe, so that no adapter has to rem
   switched off. The environment is not read (`trust_env=False`): no proxy, no `.netrc`.
 
 A call runs in the process that makes it, synchronously, like the rest of the program; one that
-may take longer than a request belongs in a job (DAT-10). Tests replace the network with
+may take longer than a request belongs in a job (DAT-10). While it waits, with its tries, a web
+worker's thread stands on its waiting board, so that the broker does not count its request as one
+that uses the CPU (platform/waiting_board.py). Tests replace the network with
 `httpx2.MockTransport` and the name resolution with a function of their own.
 """
 
@@ -47,7 +49,7 @@ import httpx2
 from app.kernel.errors import AdapterError, RefusedError
 from app.kernel.events import Event
 from app.kernel.json_value import JsonValue
-from app.platform import retries
+from app.platform import retries, waiting_board
 from app.platform.files import parse_received_json
 
 logger = logging.getLogger(__name__)
@@ -272,7 +274,8 @@ class Outgoing:
         started = time.monotonic()
         tries = [0]
         try:
-            answer = self._tried(request, tries, again=again)
+            with waiting_board.outside():  # it waits for the service, and between the tries
+                answer = self._tried(request, tries, again=again)
         except _BusyError as busy:
             self._log(request, busy.answer.status, started, tries[0])
             raise OutgoingError(

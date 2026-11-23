@@ -644,9 +644,11 @@ field; below `/api/` also a missing login (401), a changing call without the CSR
 (404) and an unexpected error (500) answer that way, never with a page or a redirect.
 
 Lists are paged with a cursor (`after`, `limit` with a default of 100 and a maximum of 1000, `next` in the result;
-CLI-06). A record that several people may change carries a **version** stored with it; the result names it, the
-answer sends it as `ETag`, a change needs it as `If-Match` (428 without, 412 when the record moved on), and the
-adapter compares and writes in one step. Reading answers carry an `ETag` and answer `304` to `If-None-Match`.
+CLI-06). A record that several people may change carries a **version** stored with it, for the smallest unit people
+change together (the stored settings: one per subject, so that one account's change never refuses another's); the
+result names it, the answer's `ETag` is the version and a mark of the content, a change needs the `ETag` or the
+version as `If-Match` (428 without, 412 when the record moved on), and the adapter compares and writes in one step.
+Reading answers carry an `ETag` and answer `304` to `If-None-Match`.
 Expensive commands have a per-account limit (`calls_per_minute` in the catalog, counted in the container's shared
 cache and written to the core database every few seconds, DAT-18; `429` with `Retry-After`). Long-running commands are jobs (DAT-10): the API answers `202` with the job and its address
 (`Location: /api/v1/jobs/<id>`), which tells the job's state and, once it ended, the command's result or error; a dry

@@ -50,8 +50,9 @@ class ManageSettings:
             role: Show or change the values of every account of this role.
             requester: Who asks; an account that is no administrator only its own preferences.
             dry_run: Show the result without storing anything.
-            version: The version of the settings the caller read; a change is refused if they
-                changed since. `None` in the terminal, which changes them as they are.
+            version: The token of the subject's values the caller read; a change is refused if
+                they changed since, never for a change of another subject. `None` in the
+                terminal, which changes them as they are.
 
         Returns:
             The affected settings as they are afterwards.
@@ -64,7 +65,7 @@ class ManageSettings:
             NotAllowedError: An account that is no administrator names another subject than
                 itself or a setting that is no preference, or an AI agent changes a setting kept
                 for people (`change="person"`, MCP-02).
-            ChangedMeanwhileError: The settings are no longer at `version`.
+            ChangedMeanwhileError: The subject's values are no longer at the token `version`.
         """
         scope, subject = _scope(user, role)
         own = None if requester.admin else self._own(requester, scope, subject)
@@ -73,7 +74,9 @@ class ManageSettings:
                 raise SettingsError("setting_key_missing")
             entries = self._repository.entries(scope, subject)
             return self._view(
-                tuple(e for e in entries if own is None or e.key in own), changed=False
+                tuple(e for e in entries if own is None or e.key in own),
+                (scope, subject),
+                changed=False,
             )
         if own is not None and key not in own:
             raise NotAllowedError("not_allowed")
@@ -81,7 +84,7 @@ class ManageSettings:
         entry = self._repository.describe(key, scope, subject)
         if value is None:
             if not reset:
-                return self._view((entry,), changed=False)
+                return self._view((entry,), (scope, subject), changed=False)
             stored = None
         elif reset:
             raise SettingsError("setting_value_and_reset", key=key)
@@ -90,7 +93,7 @@ class ManageSettings:
         self._repository.check_change(key, stored, scope, subject)
         if dry_run:
             preview = self._repository.preview(key, stored, scope, subject)
-            return self._view((preview,), changed=False)
+            return self._view((preview,), (scope, subject), changed=False)
         if stored is None:
             self._repository.remove(key, scope=scope, subject=subject, version=version)
         else:
@@ -100,7 +103,7 @@ class ManageSettings:
             extra={"key": key, "value": stored, "reset": reset, "scope": scope, "subject": subject},
         )
         after = self._repository.describe(key, scope, subject)
-        return self._view((after,), changed=True, before=(entry,))
+        return self._view((after,), (scope, subject), changed=True, before=(entry,))
 
     def _for_people(self, requester: Requester, key: str, *, changes: bool) -> None:
         """Refuses an AI agent's change of a setting kept for people (`change="person"`, MCP-02).
@@ -124,11 +127,13 @@ class ManageSettings:
     def _view(
         self,
         entries: tuple[SettingEntry, ...],
+        subject: tuple[Scope, str],
         *,
         changed: bool,
         before: tuple[SettingEntry, ...] = (),
     ) -> SettingsView:
-        version = self._repository.version()
+        """The entries with the token of the subject's values, which a change names next."""
+        version = self._repository.token(*subject)
         return SettingsView(entries, changed=changed, version=version, before=before)
 
 

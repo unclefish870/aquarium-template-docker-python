@@ -23,8 +23,9 @@ UNHEALTHY = "unhealthy"  # a web worker's Granian no longer answered over its so
 STUCK = "stuck"  # a request ran beyond its limit: the request's own fault
 ORPHANED = "orphaned"  # a web worker whose Granian was killed lived on without it
 RESTORING = "restoring"  # a restore switches the databases: every registered process ends
+LIFETIME = "lifetime"  # a web worker's Granian ran longer than the longest life, the last net
 # The ends that are no fault of the request the process ran.
-EXCUSED = frozenset({FROZEN, UNHEALTHY, ORPHANED, RESTORING})
+EXCUSED = frozenset({FROZEN, UNHEALTHY, ORPHANED, RESTORING, LIFETIME})
 STATE_FILE = "state.json"
 
 
@@ -41,6 +42,8 @@ class WatcherCounts:
         stuck: Requests that ran beyond their limit; their process was ended.
         unhealthy: Granian instances ended because they no longer answered.
         orphans: Web workers ended because their Granian was gone.
+        expired: Granian instances of web workers ended because they ran longer than their
+            longest life, also while their answers flowed.
         probe_failures: Heartbeats that failed, by check: `database` or `http`.
         complaints: Complaints of the brokers about requests that wait long.
     """
@@ -53,6 +56,7 @@ class WatcherCounts:
     stuck: int = 0
     unhealthy: int = 0
     orphans: int = 0
+    expired: int = 0
     probe_failures: dict[str, int] = field(default_factory=dict)
     complaints: int = 0
 
@@ -74,9 +78,11 @@ class CapacityState:
         job_cores: The cores the jobs may use now.
         web_first: The web wants more workers and the CPU is full: no job starts beside others.
         busy: The most requests open at the broker at once in the last second.
+        short: Of those, the most short requests, whose answers did not flow yet.
         queue_seconds: How long requests have waited for a free worker without a pause.
         cpu_pressure: PSI "some" of the CPU, percent over 10 seconds.
         throttled: The share of the quota's periods the container was held back in.
+        cpu_cores: The cores the whole container used in the last second; `None` when unknown.
         web_cores: The cores the web workers used in the last second.
         memory_used: Bytes in use, `None` when they cannot be read.
         memory_limit: The limit of the container or the machine.
@@ -85,6 +91,7 @@ class CapacityState:
             web worker or a job (platform/memory_regulator.py).
         steps: The steps since the start, by `up`, `down` and `renew`.
         renewals: The renewals since the start, by why: `lifetime` or `memory`.
+        ups: The steps up since the start, by why: `queue`, `threads` or `cpu`.
         last: The last step: `change`, `reason` and `worker`.
     """
 
@@ -99,9 +106,11 @@ class CapacityState:
     job_cores: int = 0
     web_first: bool = False
     busy: int = 0
+    short: int = 0
     queue_seconds: float = 0.0
     cpu_pressure: float = 0.0
     throttled: float = 0.0
+    cpu_cores: float | None = None
     web_cores: float = 0.0
     memory_used: int | None = None
     memory_limit: int | None = None
@@ -109,6 +118,7 @@ class CapacityState:
     caches_reclaimable: int = 0
     steps: dict[str, int] = field(default_factory=dict)
     renewals: dict[str, int] = field(default_factory=dict)
+    ups: dict[str, int] = field(default_factory=dict)
     last: dict[str, str] = field(default_factory=dict)
 
 

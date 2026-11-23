@@ -142,6 +142,15 @@ const operation = computed(() => {
     ),
   );
   add(
+    "op_regulator_last",
+    found.regulator === null || found.regulator_change === null || found.regulator_why === null
+      ? null
+      : t("vue.status.op_regulator_last_value", {
+          change: t(`status.regulator_change.${found.regulator_change}`),
+          why: t(`status.regulator_why.${found.regulator_why}`),
+        }),
+  );
+  add(
     "op_jobs",
     or(found.jobs_most, (most) =>
       t("vue.status.op_jobs_value", {

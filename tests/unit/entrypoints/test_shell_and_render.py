@@ -224,6 +224,8 @@ SERVING = ServerStatus(
     memory_limit=1_000_000_000,
     memory_pressure=12.5,
     regulator="cpu_full",
+    regulator_change="up",
+    regulator_why="cpu",
     caches_used=40_000_000,
     caches_budget=60_000_000,
     shared_most=2_500_000_000,
@@ -280,6 +282,8 @@ def test_status_lists_the_volumes() -> None:
         "Memory: 900.0 MB of 1.0 GB in use, pressure 12.5 %",
         "Memory emergency mode: stage 2",
         "Capacity regulator: CPU full, no further web worker helps",
+        "Last step of the capacity regulator: one more web worker (the web workers kept the CPU "
+        "busy)",
         "Caches: 40.0 MB of 60.0 MB the memory regulator allows",
         "Cache ceiling: 5.0 GB (tmpfs), shared cache at most 2.5 GB",
         "Last 24 hours: 812 minutes measured, memory at most 63.2 %, emergency mode at most "

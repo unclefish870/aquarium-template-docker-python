@@ -88,6 +88,9 @@ def _run(command: list[str], cwd: Path, **env: str) -> str:
 
 
 @pytest.mark.heavy  # a copy of the repository with its own run of the unit and structural tests
+# Beyond the copy's own limit of a test (300 s), so that a test of the copy that hangs is reported
+# by name, and room for the copy's run on a machine busy with the other heavy tests.
+@pytest.mark.timeout(900)
 @pytest.mark.skipif(PRUNED, reason="runs in the template, not in its own copy")
 @pytest.mark.skipif(
     not (ROOT / "frontend" / "node_modules").is_dir(), reason="needs the dev container"

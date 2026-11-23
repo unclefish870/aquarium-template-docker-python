@@ -10,14 +10,19 @@ from app.platform.capacity import (
     CHANGE_SECONDS,
     HOLD_SECONDS,
     MIN_WORKERS,
+    SHORT_REQUESTS,
     THREADS,
     EmergencyMode,
     Memory,
 )
 from app.platform.regulator import (
     CPU_FULL,
+    CPU_HIGH_SECONDS,
+    CPU_PRESSURE_HIGH,
+    CPU_UP_PAUSE_SECONDS,
     DOWN_PAUSE_SECONDS,
     DRAINING,
+    FULL_SECONDS,
     LIFETIME_SECONDS,
     LOW_SECONDS,
     MEMORY_SHORT,
@@ -105,14 +110,28 @@ def test_a_queue_adds_one_worker_waits_until_it_answers_and_pauses_before_the_ne
 
 def test_busy_threads_add_a_worker_as_well() -> None:
     serve = Serve()
-    busy = int(0.85 * 2 * THREADS)
+    busy = int(0.85 * 2 * (THREADS - 1))
     _, steps = _run(Regulator(most=8, cores=8), serve, 15, busy=busy)
     assert _changes(steps)[0][:2] == ("up", "threads")
 
 
+def test_busy_short_places_add_a_worker_though_the_threads_have_room() -> None:
+    """Two workers take 8 short requests at once: 7 of them busy are more than 80 %."""
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=7, short=6)
+    assert not _changes(steps)
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=7, short=7)
+    assert _changes(steps)[0][:2] == ("up", "threads")
+
+
+def test_answers_that_flow_need_no_worker_while_the_threads_have_room() -> None:
+    """Twenty downloads and two short requests: short places and threads both have room."""
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 30, busy=22, short=2)
+    assert not _changes(steps)
+
+
 def test_a_full_cpu_gets_no_worker_and_puts_the_web_first() -> None:
     serve = Serve()
-    _, steps = _run(Regulator(most=8, cores=8), serve, 20, queue_seconds=9.0, cpu_pressure=60.0)
+    _, steps = _run(Regulator(most=8, cores=8), serve, 20, queue_seconds=9.0, cpu_pressure=70.0)
     assert not _changes(steps)
     assert steps[-1].status == CPU_FULL
     assert steps[-1].web_first
@@ -179,7 +198,7 @@ def test_a_long_low_load_drains_one_worker_at_a_time_and_never_below_two() -> No
     regulator = Regulator(most=8, cores=8, target=5)
     regulator, steps = _run(regulator, serve, 200, busy=10)
     downs = [index for index, s in enumerate(steps) if s.change == "down"]
-    assert downs[0] >= LOW_SECONDS + 2  # ready after two seconds, then a minute of low load
+    assert downs[0] >= LOW_SECONDS  # the load fit into one fewer that long
     assert all(b - a >= DOWN_PAUSE_SECONDS for a, b in itertools.pairwise(downs))
     assert len(downs) == 3
     assert len(serve.started) == MIN_WORKERS
@@ -188,10 +207,20 @@ def test_a_long_low_load_drains_one_worker_at_a_time_and_never_below_two() -> No
 
 def test_a_worker_ends_only_when_the_others_take_the_load_at_half_their_threads() -> None:
     serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 4)})
-    # 33 requests open: two workers would be busier than half of their 64 threads.
-    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 120, busy=33)
-    assert not _changes(steps)
+    # 32 requests open: two workers would be busier than half of their 62 places.
     _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 120, busy=32)
+    assert not _changes(steps)
+    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 120, busy=31)
+    assert _changes(steps)[0][:2] == ("down", "low_load")
+
+
+def test_a_worker_ends_only_when_the_others_take_the_short_requests_at_half_their_places() -> None:
+    """The same measure down as up, so that the regulator does not swing."""
+    serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 4)})
+    half = SHORT_REQUESTS * (3 - 1) // 2
+    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 120, busy=half + 1, short=half + 1)
+    assert not _changes(steps)
+    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 120, busy=half, short=half)
     assert _changes(steps)[0][:2] == ("down", "low_load")
 
 
@@ -231,7 +260,8 @@ def test_stage_two_of_the_emergency_mode_drains_a_worker_at_once() -> None:
         target=4,
         emergency=EmergencyMode(stage=1, short_since=0.0, changed_at=-CHANGE_SECONDS),
     )
-    regulator, steps = _run(regulator, serve, int(HOLD_SECONDS) + 5, memory=SHORT)
+    # 49 requests open do not fit into three workers: only the emergency mode drains one.
+    regulator, steps = _run(regulator, serve, int(HOLD_SECONDS) + 5, memory=SHORT, busy=49)
     staged = [s for s in steps if s.emergency is not None]
     assert [(s.emergency.stage, s.emergency.cap) for s in staged if s.emergency] == [(2, 3)]
     assert ("down", "emergency") in [c[:2] for c in _changes(steps)]
@@ -286,7 +316,7 @@ def test_the_regulator_keeps_its_bounds_whatever_the_load(
             assert len(step.drain) <= 1
             assert 1 <= step.job_cores <= cores
             if step.change == "up":
-                assert pressure < 25.0 and memory is ROOM
+                assert pressure < CPU_PRESSURE_HIGH and memory is ROOM
             serve.follow(step)
             serve.now += 1.0
         assert len(serve.started) >= MIN_WORKERS
@@ -298,3 +328,114 @@ def test_a_steady_load_is_steady() -> None:
     assert steps[-1].status == STEADY
     assert not _changes(steps)
     assert replace(steps[-1], job_cores=0).target == MIN_WORKERS
+
+
+def _run_hot(
+    regulator: Regulator, serve: Serve, seconds: int, cores: float, **load: object
+) -> tuple[Regulator, list[Step]]:
+    """Like `_run`, with the web's cores a fixed total however many workers share it."""
+    steps = []
+    for _ in range(seconds):
+        regulator, step = regulator.observe(serve.reading(web_cores=cores, **load))
+        serve.follow(step)
+        steps.append(step)
+        serve.now += 1.0
+    return regulator, steps
+
+
+def test_hot_workers_get_one_more_slowly_and_the_next_only_after_a_pause() -> None:
+    """CTR-16: 0.9 cores per worker for 30 s; then 60 s before the next step for the CPU."""
+    serve = Serve()
+    steps: list[Step] = []
+    regulator = Regulator(most=8, cores=8)
+    for _ in range(200):  # every worker stays hot: the load grows with them
+        regulator, step = regulator.observe(serve.reading(web_cores=0.95 * len(serve.started)))
+        serve.follow(step)
+        steps.append(step)
+        serve.now += 1.0
+    ups = [index for index, s in enumerate(steps) if s.change == "up"]
+    assert [steps[i].reason for i in ups] == ["cpu"] * len(ups)
+    assert ups[0] >= CPU_HIGH_SECONDS
+    assert all(b - a >= CPU_UP_PAUSE_SECONDS for a, b in itertools.pairwise(ups))
+    assert len(ups) >= 2
+
+
+def test_a_steady_cpu_load_settles_between_the_two_marks() -> None:
+    """Three cores of load: hot on two and on three workers, settled on four, never swinging."""
+    regulator, steps = _run_hot(Regulator(most=8, cores=8), Serve(), 400, 3.0)
+    assert [c[:2] for c in _changes(steps)] == [("up", "cpu"), ("up", "cpu")]
+    assert regulator.target == 4
+
+
+def test_a_cpu_that_cooled_off_drains_quickly_one_at_a_time() -> None:
+    serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 6)})
+    _, steps = _run_hot(Regulator(most=8, cores=8, target=5), serve, 120, 1.0, busy=4)
+    downs = [index for index, s in enumerate(steps) if s.change == "down"]
+    assert [steps[i].reason for i in downs] == ["low_load"] * 3
+    assert downs[0] >= LOW_SECONDS  # the load fit into one fewer that long
+    assert all(b - a >= DOWN_PAUSE_SECONDS for a, b in itertools.pairwise(downs))
+    assert len(serve.started) == MIN_WORKERS
+
+
+def test_the_cpu_never_takes_a_worker_the_places_still_need() -> None:
+    """Prio 1 first: an idle CPU but 49 requests open, more than half of three workers' places."""
+    serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 5)})
+    _, steps = _run_hot(Regulator(most=8, cores=8, target=4), serve, 120, 0.1, busy=49)
+    assert not _changes(steps)
+
+
+def test_no_worker_ends_while_the_others_could_not_take_its_cpu() -> None:
+    """Two cores on four workers: not hot (0.5 each), yet 0.67 each on three is too much."""
+    serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 5)})
+    _, steps = _run_hot(Regulator(most=8, cores=8, target=4), serve, 120, 2.0, busy=4)
+    assert not _changes(steps)
+    assert steps[-1].status == STEADY
+
+
+def test_the_places_are_at_most_what_the_broker_holds() -> None:
+    """CTR-16: 30 of the broker's 32 open are more than 80 %, though two workers have 64 threads."""
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=30, broker_requests=32)
+    assert _changes(steps)[0][:2] == ("up", "threads")
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=30)
+    assert not _changes(steps)
+
+
+def test_one_fewer_counts_the_places_the_broker_holds_as_well() -> None:
+    serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 4)})
+    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 60, busy=17, broker_requests=32)
+    assert not _changes(steps)
+    serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 4)})
+    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 60, busy=16, broker_requests=32)
+    assert _changes(steps)[0][:2] == ("down", "low_load")
+
+
+def test_the_cpu_is_full_only_after_a_while_without_a_free_core() -> None:
+    """Less than one core free brakes after 15 s without a pause, and lets go at once."""
+    regulator, serve = Regulator(most=8, cores=8), Serve()
+    regulator, _ = _run(regulator, serve, int(FULL_SECONDS) - 1, cpu_cores=7.5)
+    _, steps = _run(regulator, serve, 1, queue_seconds=9.0, cpu_cores=7.5)
+    assert steps[-1].change == "up"  # 14 s without a free core: still room
+    regulator, serve = Regulator(most=8, cores=8), Serve()
+    regulator, _ = _run(regulator, serve, int(FULL_SECONDS), cpu_cores=7.5)
+    regulator, steps = _run(regulator, serve, 1, queue_seconds=9.0, cpu_cores=7.5)
+    assert steps[-1].status == CPU_FULL
+    assert steps[-1].web_first
+    _, steps = _run(regulator, serve, 1, queue_seconds=9.0, cpu_cores=6.5)
+    assert steps[-1].change == "up"  # a core is free again
+
+
+def test_some_pressure_on_the_cpu_is_no_brake_but_much_is() -> None:
+    """The pressure is the emergency brake only: 30 % lets a worker start, 61 % does not."""
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 20, queue_seconds=9.0, cpu_pressure=30.0)
+    assert _changes(steps)[0][0] == "up"
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 20, queue_seconds=9.0, cpu_pressure=61.0)
+    assert steps[-1].status == CPU_FULL
+
+
+def test_hot_workers_on_a_full_cpu_get_none_and_put_the_web_first() -> None:
+    _, steps = _run_hot(
+        Regulator(most=8, cores=8), Serve(), int(CPU_HIGH_SECONDS) + 20, 1.9, throttled=0.3
+    )
+    assert not _changes(steps)
+    assert steps[-1].status == CPU_FULL
+    assert steps[-1].web_first

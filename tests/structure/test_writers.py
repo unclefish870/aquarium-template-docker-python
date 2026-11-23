@@ -29,6 +29,7 @@ OWN_WRITERS = {
     "src/app/entrypoints/cli/parent.py": "the folders, lock and process ID of the core in /run",
     "src/app/platform/watched.py": "the registration of a process for the watcher in /run (CTR-15)",
     "src/app/platform/watcher_state.py": "the watcher's state file in /run (CTR-15)",
+    "src/app/platform/waiting_board.py": "a web worker's waiting board beside its socket in /run",
     "src/app/platform/memory_share.py": "a process's report of its caches in /run (CTR-16)",
     "src/app/entrypoints/watcher.py": "the registrations of ended processes and its state in /run",
     "src/app/watching.py": "the watcher's folder in /run (CTR-15)",

@@ -7,7 +7,7 @@ import { Info, LogOut, Menu, Search, UserRound } from "@lucide/vue";
 import { BDropdownItem, BDropdownText, BNavItemDropdown } from "bootstrap-vue-next";
 import { address, PAGES } from "../../api/base";
 import { CSRF_COOKIE } from "../../api/generated";
-import { csrfToken } from "../../api/http";
+import { csrfToken, signingOut } from "../../api/http";
 import InitialsAvatar from "../../components/InitialsAvatar.vue";
 import { useTexts } from "../session";
 import { tellTabs } from "../tabs";
@@ -20,10 +20,12 @@ const emit = defineEmits<{ menu: []; palette: []; choose: [theme: Theme] }>();
 const { t } = useTexts();
 const logout = address(PAGES.logout);
 
-// Signing in again in another tab gives a new token. The other tabs sign out with this one (tabs.ts).
+// Signing in again in another tab gives a new token. The other tabs sign out with this one (tabs.ts); a poll of this
+// tab that the sign-out overtakes leaves the way to the form's page (http.ts).
 function signOut(event: Event): void {
   const form = event.target as HTMLFormElement;
   (form.elements.namedItem("csrfmiddlewaretoken") as HTMLInputElement).value = csrfToken(CSRF_COOKIE);
+  signingOut();
   tellTabs({ kind: "signed-out" });
 }
 </script>

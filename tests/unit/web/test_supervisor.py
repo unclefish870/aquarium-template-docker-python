@@ -184,8 +184,9 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
 ) -> None:
     watching = tmp_path / "watcher" / "state.json"
     capacity = CapacityState(
-        decided=True, target=4, status="starting", stage=1, job_cores=3, caches_reclaimable=7
-    )
+        decided=True, target=4, status="starting", stage=1, job_cores=3, caches_reclaimable=7,
+        last={"change": "up", "reason": "cpu", "worker": ""},
+    )  # fmt: skip
     caches = {"local": {"used": 10, "budget": 30}, "shared": {"used": 5, "budget": 8}}
     memory = MemoryState(generation=2, caches=caches, tmpfs=900, shared_most=450)
     _watcher_wrote(watching, capacity=capacity, memory=memory)
@@ -203,6 +204,7 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
     assert last["workers"] == 4
     # What the regulator decided goes on to the job slots, `status` and `/metrics`.
     assert (last["regulator"], last["stage"], last["job_cores"]) == ("starting", 1, 3)
+    assert (last["regulator_change"], last["regulator_why"]) == ("up", "cpu")
     # And the memory regulator's: what the caches give back for a job, what they hold.
     assert (last["memory_reclaimable"], last["caches_used"], last["caches_budget"]) == (7, 15, 38)
     assert (last["cache_tmpfs"], last["shared_most"]) == (900, 450)
@@ -414,6 +416,24 @@ def test_a_socket_a_killed_child_left_behind_is_removed_before_it_starts_again(
     )
     assert supervisor.run()
     assert seen == [False]
+
+
+def test_the_waiting_board_of_a_web_worker_that_ended_is_removed(tmp_path: Path) -> None:
+    """One board per Granian ever started would pile up in memory (platform/waiting_board.py)."""
+    socket = tmp_path / "4.sock"
+    leaves_its_board = (
+        "import os, pathlib; "
+        f"pathlib.Path({str(tmp_path)!r}, f'{{os.getpid()}}.board').write_bytes(bytes(1)); "
+        "raise SystemExit(3)"
+    )
+    supervisor = _supervisor(
+        tmp_path,
+        [Child("web-4", lambda: [sys.executable, "-c", leaves_its_board], web=1, socket=socket)],
+        rounds=12,
+        clock=Clock(step=0.5),
+    )
+    supervisor.run()
+    assert list(tmp_path.glob("*.board")) == []
 
 
 class Switch:

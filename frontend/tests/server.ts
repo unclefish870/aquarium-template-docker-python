@@ -162,6 +162,8 @@ export const STATUS: StatusReport = {
     memory_limit: 2_000_000_000,
     memory_pressure: 0.5,
     regulator: "steady",
+    regulator_change: "up",
+    regulator_why: "cpu",
     caches_used: 64_000_000,
     caches_budget: 128_000_000,
     shared_most: 512_000_000,
