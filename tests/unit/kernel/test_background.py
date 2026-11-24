@@ -81,6 +81,36 @@ def test_nothing_is_written_during_a_restore() -> None:
     batches.stop()
 
 
+def test_a_paused_writer_with_a_limit_keeps_the_first_items_and_counts_the_rest() -> None:
+    """DAT-17: a long restore with a flood of items does not fill the memory."""
+    store = Store()
+    restoring = threading.Event()
+    restoring.set()
+    batches = Batches(
+        "test", store.write, seconds=0.02, size=100, paused=restoring.is_set, most=5
+    ).start()
+    batches.add(1, 2, 3)
+    batches.add(4, 5, 6, 7)  # two find room, two do not
+    batches.add(8)
+    assert list(batches.waiting()) == [1, 2, 3, 4, 5]
+    assert batches.take_dropped() == 3
+    assert batches.take_dropped() == 0
+    restoring.clear()
+    batches.flush(5)
+    assert store.items() == [1, 2, 3, 4, 5]
+    batches.add(9)  # room again once they are written
+    batches.stop()
+    assert store.items() == [1, 2, 3, 4, 5, 9]
+
+
+def test_a_writer_without_a_limit_loses_nothing() -> None:
+    store = Store()
+    batches = Batches("test", store.write, seconds=60, size=1000, paused=lambda: True)
+    batches.add(*range(500))
+    assert len(batches.waiting()) == 500
+    assert batches.take_dropped() == 0
+
+
 def test_at_once_writes_right_after_each_add_never_in_the_adding_thread() -> None:
     store = Store()
     batches = Batches("events", store.write, seconds=60, size=2, at_once=True).start()

@@ -21,10 +21,21 @@ from app.kernel.events import Event
 from app.platform.database import Database
 from app.platform.files import parse_json
 from app.platform.log import context_fields, event_name
-from app.platform.orm import json_value, older, retried, retrying, stored_datetime, translated
+from app.platform.orm import (
+    beyond,
+    json_value,
+    older,
+    retried,
+    retrying,
+    stored_datetime,
+    translated,
+)
 
 # Most entries one write takes, so that a flood never holds the writer for long.
 _BATCH = 200
+# How many entries wait for the writer at most, during a restore for instance: a flood of
+# warnings meanwhile loses its newest (each entry may hold a traceback of `TRACEBACK_MAX`).
+WAITING_MOST = 2_000
 # How long a flush or the end of the process waits for the writer.
 _WAIT_SECONDS = 30
 _ERRORS = ("error", "critical")
@@ -160,6 +171,18 @@ class EventTable:
             removed, _ = retried(lambda: older(Row.objects, before).delete())
         return int(removed)
 
+    def cap(self, most: int) -> int:
+        """Removes the oldest entries beyond the newest `most` (`log.events_keep_max`).
+
+        Returns:
+            How many were removed.
+        """
+        from app.platform.models import Event as Row  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            removed, _ = retried(lambda: beyond(Row.objects, most).delete())
+        return int(removed)
+
 
 class EventWriter:
     """Adds entries to the table `event` without Django, for `serve` (PID 1) alone (LOG-09).
@@ -250,6 +273,13 @@ KEPT_EVENTS = (
 LEFT_OUT_EVENTS = (Event.WEB_SETUP_CODE,)
 
 
+# The most bytes one spool holds. A spool lies in memory (`/run/aquarium`, tmpfs) and `serve`'s
+# worker takes it every second; it fills only while nobody takes it, as during a restore that lasts
+# or a database that stays locked. Normal entries are a few hundred bytes, a traceback at most
+# `TRACEBACK_MAX` characters: this holds some thousands of events, for each of the six spools.
+SPOOL_MOST_BYTES = 2 * 1024 * 1024
+
+
 class EventSpool:
     """The events of a process that writes no database, for `serve` to store (LOG-09).
 
@@ -257,16 +287,59 @@ class EventSpool:
     as one JSON line to this file, and `serve` takes them into the event table every round
     (`take_spool`).
 
+    The file holds at most `most` bytes, so that a spool nobody takes never fills the memory. A
+    full spool keeps what it holds, which shows how it began, and drops the newer entries. The
+    first drop is reported once on stderr (never through logging, which would write here again);
+    the next entry that finds room is preceded by one entry `event_spool_dropped` with the number
+    dropped meanwhile, which `serve` stores like any other.
+
     Args:
         path: The spool file.
+        most: The most bytes the file may hold.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, most: int = SPOOL_MOST_BYTES) -> None:
         self._path = path
+        self._most = most
+        self._dropped = 0
 
     def add(self, entries: Sequence[StoredEvent]) -> None:
-        """Appends entries; the handler reports a failure on stderr."""
-        lines = "".join(
+        """Appends entries that fit; the handler reports a failure on stderr."""
+        try:
+            size = self._path.stat().st_size
+        except FileNotFoundError:
+            size = 0
+        lines: list[str] = []
+        for entry in entries:
+            line = self._line(entry)
+            size += len(line.encode("utf-8"))
+            if size > self._most:
+                self._drop()
+                continue
+            lines.append(line)
+        if lines and self._dropped:  # room again: the number first, so that it is said in order
+            lines.insert(0, self._line(self._announcement()))
+            self._dropped = 0
+        if lines:
+            with self._path.open("a", encoding="utf-8") as file:
+                file.write("".join(lines))
+
+    def _drop(self) -> None:
+        if not self._dropped:
+            sys.stderr.write(
+                f"level=warning event=event_spool_full spool={self._path.name} limit={self._most}\n"
+            )
+        self._dropped += 1
+
+    def _announcement(self) -> StoredEvent:
+        fields = {"spool": self._path.name, "dropped": self._dropped}
+        return StoredEvent(
+            0, datetime.now(UTC), "warning", Event.EVENT_SPOOL_DROPPED.value, None, fields, None
+        )
+
+    @staticmethod
+    def _line(entry: StoredEvent) -> str:
+        return (
             json.dumps(
                 {
                     "at": entry.at.isoformat(),
@@ -279,10 +352,7 @@ class EventSpool:
                 default=str,
             )
             + "\n"
-            for entry in entries
         )
-        with self._path.open("a", encoding="utf-8") as file:
-            file.write(lines)
 
 
 def take_spool(path: Path) -> list[StoredEvent]:
@@ -332,7 +402,10 @@ class EventTableHandler(logging.Handler):
         left_out: Events never stored, whatever their level, for example one that carries a
             one-time code meant for the container log only.
         paused: Tells whether a restore runs; meanwhile the records wait in the queue, and are
-            stored in the restored database afterwards (BAK-04).
+            stored in the restored database afterwards (BAK-04). The queue holds `most` of them;
+            newer ones are dropped, and the entry `event_spool_dropped` (`spool` is `queue`)
+            tells how many.
+        most: How many records wait at most.
     """
 
     def __init__(
@@ -341,12 +414,14 @@ class EventTableHandler(logging.Handler):
         events: Iterable[Event] = (),
         left_out: Iterable[Event] = (),
         paused: Callable[[], bool] = lambda: False,
+        most: int = WAITING_MOST,
     ) -> None:
         super().__init__()
         self._table = table
         self._events = frozenset(events)
         self._left_out = frozenset(left_out)
         self._paused = paused
+        self._most = most
         self._start()
 
     def _start(self) -> None:
@@ -358,6 +433,7 @@ class EventTableHandler(logging.Handler):
             size=_BATCH,
             paused=self._paused,
             at_once=True,
+            most=self._most,
         ).start()
 
     def emit(self, record: logging.LogRecord) -> None:
@@ -403,6 +479,14 @@ class EventTableHandler(logging.Handler):
 
     def _store(self, batch: list[StoredEvent]) -> None:
         """A batch that cannot be stored is lost; the error goes to stderr, never to logging."""
+        dropped = self._batches.take_dropped()
+        if dropped:
+            fields = {"spool": "queue", "dropped": dropped}
+            now = datetime.now(UTC)
+            batch = [
+                StoredEvent(0, now, "warning", Event.EVENT_SPOOL_DROPPED.value, None, fields),
+                *batch,
+            ]
         try:
             self._table.add(batch)
         except Exception as error:

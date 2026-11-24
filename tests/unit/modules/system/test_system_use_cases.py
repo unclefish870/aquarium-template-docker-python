@@ -74,7 +74,7 @@ SERVER = FakeServer()
 
 def test_show_status_collects_program_settings_and_volumes() -> None:
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "de")
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "de")
     volumes = FakeVolumes({Path("/config"): 1234}, writable={Path("/config")})
     report = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
@@ -112,7 +112,7 @@ def test_show_status_lists_the_external_paths_after_the_volumes() -> None:
         "archive": ExternalPath(Path("/mnt/archive"), read_only=True, purpose="old scans"),
     }
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"), external)
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "en")
     volumes = FakeVolumes(
         {Path("/mnt/photos"): 500, Path("/mnt/archive"): 700},
         writable={Path("/mnt/photos"), Path("/mnt/archive")},
@@ -129,7 +129,7 @@ def test_show_status_lists_the_external_paths_after_the_volumes() -> None:
 def test_show_status_shows_the_tool_directory_the_start_recorded() -> None:
     """DAT-07: the record is read at each call; one that cannot be read leaves the rest."""
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "en")
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
     volumes = FakeVolumes({}, writable=set())
     system = SystemProfile("aarch64", 4, None, None, "3.14.8", "6.0", "2.5", "")
@@ -165,7 +165,7 @@ class _Connection:
 
 def test_show_status_probes_each_connection_once() -> None:
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "en")
     mail = _Connection(ConnectionStatus("mail", "smtp:25", True, reachable=True, seconds=0.01))
     queue = _Connection(ConnectionStatus("queue", None, False, reachable=None, seconds=None))
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
@@ -216,7 +216,7 @@ def test_the_status_sums_up_the_last_day() -> None:
         return (JobHour(eleven, finished=4, failed=1),)
 
     paths = AppPaths(Path("/app"), Path("/config"), Path("/data"), Path("/run/secrets"))
-    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365), "en")
+    settings = settings_with(LogSettings("info", True, 1, 1, 30, 365, 100_000, 1_000_000), "en")
     day = ShowStatus(
         ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64"),
         lambda: settings,

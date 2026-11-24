@@ -7,6 +7,8 @@ output and the item results of a job, the activity of each minute.
 - `Batches` collects items any thread adds. Its thread writes what has gathered every `seconds`,
   or at once after each add (`at_once`); the rest when it stops. A full batch (`size`) is written
   in the thread that adds, so that a flood waits for the database instead of filling the memory.
+  While a restore pauses it nothing is written, so a writer of items it may lose (`most`) keeps
+  the first `most` and counts the rest (`take_dropped`) instead of filling the memory then.
 - `Periodic` does one step every `seconds`, or when `due` says, and once more when it stops.
 
 Both write nothing while `paused` says so, during a restore (BAK-04): the items wait and are
@@ -53,6 +55,8 @@ class Batches[T]:
         paused: Tells whether a restore runs; meanwhile nothing is written.
         at_once: Writes right after each add, never in the adding thread: for a log handler,
             which may be called inside a transaction of its own thread.
+        most: The most items that wait at once; an item that finds no room is dropped and
+            counted, the older ones stay. `None` for a writer that must lose nothing.
     """
 
     def __init__(  # noqa: PLR0913 - the parts of a writer
@@ -64,6 +68,7 @@ class Batches[T]:
         size: int,
         paused: Callable[[], bool] = lambda: False,
         at_once: bool = False,
+        most: int | None = None,
     ) -> None:
         self._name = name
         self._write = write
@@ -71,6 +76,8 @@ class Batches[T]:
         self._size = size
         self._paused = paused
         self._at_once = at_once
+        self._most = most
+        self._dropped = 0
         self._items: list[T] = []
         self._lock = threading.Lock()  # the items
         self._writing = threading.Lock()  # one write at a time, in order
@@ -96,6 +103,10 @@ class Batches[T]:
     def add(self, *items: T) -> None:
         """Adds items; a full batch is written now, in this thread, unless `at_once`."""
         with self._lock:
+            if self._most is not None and len(self._items) + len(items) > self._most:
+                room = max(0, self._most - len(self._items))
+                self._dropped += len(items) - room
+                items = items[:room]
             self._items.extend(items)
             self._added += len(items)
             full = len(self._items) >= self._size
@@ -140,6 +151,12 @@ class Batches[T]:
             self._wake.notify()
         if self._thread is not None:
             self._thread.join(timeout)
+
+    def take_dropped(self) -> int:
+        """How many items found no room since the last call (`most`)."""
+        with self._lock:
+            dropped, self._dropped = self._dropped, 0
+        return dropped
 
     def waiting(self) -> Sequence[T]:
         """The items not written yet."""

@@ -33,6 +33,9 @@ USED_EVERY = timedelta(minutes=5)
 NEVER = datetime(9999, 12, 31, tzinfo=UTC)
 # Bytes of randomness of a personal access token.
 TOKEN_BYTES = 32
+# How long a rotated refresh token stays: a client that sends it again within this time loses
+# every token of its sign-in (the toolkit's reuse protection), later it is only unknown.
+ROTATED_KEPT = timedelta(days=7)
 
 
 def checksum(token: str) -> str:
@@ -235,6 +238,45 @@ class DjangoAccessStore:
             _all, by_model = unused.delete()
         return int(by_model.get(model._meta.label, 0))
 
+    def forget_tokens(self, now: datetime) -> int:
+        """Removes the toolkit's rows that ended, so that its tables stay small (DAT-17).
+
+        Each token fetch adds a row, a service with client credentials one per call: expired
+        access tokens, ID tokens, codes and device codes go, and refresh tokens rotated more than
+        `ROTATED_KEPT` ago, with those whose access token is gone. Two kinds of expired access
+        token stay: a personal token, whose access shows it as expired until its user deletes it,
+        and the one a refresh token still points at, one per sign-in of an MCP client, which the
+        next refresh replaces. The toolkit's own `cleartokens` keeps rotated refresh tokens for
+        ever while reuse protection is on and no refresh token expires.
+
+        Returns:
+            How many rows it removed.
+        """
+        from django.db.models import Q
+        from oauth2_provider.models import (
+            get_access_token_model,
+            get_device_grant_model,
+            get_grant_model,
+            get_id_token_model,
+            get_refresh_token_model,
+        )
+
+        self._ready()
+        refresh, access = get_refresh_token_model(), get_access_token_model()
+        ended = (
+            (refresh, Q(revoked__lt=now - ROTATED_KEPT)),
+            (refresh, Q(revoked__isnull=True, access_token__isnull=True)),
+            (
+                access,
+                Q(expires__lt=now, refresh_token__isnull=True, aquarium_access__isnull=True),
+            ),
+            (get_id_token_model(), Q(expires__lt=now, access_token__isnull=True)),
+            (get_grant_model(), Q(expires__lt=now)),
+            (get_device_grant_model(), Q(expires__lt=now)),
+        )
+        with translated():
+            return sum(_delete(model, rows) for model, rows in ended)
+
     def holding(self, role: str) -> int:
         """How many accesses have an own role (`del role` refuses while any do)."""
         self._ready()
@@ -352,6 +394,12 @@ def _of_token(token: Any) -> Any:  # Any (QUA-02): the toolkit's token, a row of
         kind=AccessKind.CONNECTION.value,
         user_id=token.user_id,
     ).first()
+
+
+def _delete(model: Any, rows: Any) -> int:  # Any (QUA-02): a toolkit model and its filter
+    """Deletes the rows of a model that match, in one transaction; how many of the model's."""
+    _all, by_model = retried(lambda: model.objects.filter(rows).delete())
+    return int(by_model.get(model._meta.label, 0))
 
 
 def _forget_tokens(user: object, client: object) -> None:

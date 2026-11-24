@@ -156,6 +156,8 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `log.file_count` | whole number | `5` | rotated files kept per log file | |
 | `log.events_keep_days` | whole number, at least 1 | `90` | days the event table keeps an entry, for the status page, `dir event` and `type error` | |
 | `log.audit_keep_days` | whole number, at least 1 | `365` | days the audit log keeps who changed what, through which way | |
+| `log.events_keep_max` | whole number, at least 1 | `100000` | entries the event table keeps at most; a flood inside `log.events_keep_days` loses its oldest entries, with the warning `data_capped` | |
+| `log.audit_keep_max` | whole number, at least 1 | `1000000` | entries the audit log keeps at most; the oldest go first, with the warning `data_capped`, so that no entry of the security trail goes unnoticed | |
 | `external_paths` | folders by name | none | folders of processed data outside the program | |
 | `data.folders` | folders by name with their purpose | `files`, `exports`, `originals` | the folders of `/data` besides `backups/`, created at the first start with a marker file `.aquarium` | |
 | `backup.keep` | whole number, at least 2 | `5` | the newest backups the clean-up keeps after each backup | |
@@ -164,6 +166,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `backup.encrypt` | `true`, `false` | `false` | encrypt backups with the Docker secret `backup_password` | <!-- aquarium:block backup-encryption --> |
 | `jobs.shutdown_grace` | whole number, at least 1, below 50 | `45` | seconds a job may take to end after a stop or at the shutdown; then it is killed | |
 | `jobs.keep_days` | whole number, at least 1 | `90` | days an ended job stays in the job list, and an interrupted one after its last change, with its items, attempts, output and lock file; its copies of the originals for `undo job` go with it | |
+| `jobs.keep_max` | whole number, at least 1 | `10000` | ended jobs the job list keeps at most; the oldest go first, with the warning `data_capped`; waiting and running jobs never count | |
 | `jobs.output_keep_days` | whole number, at least 1 | `14` | days an ended job keeps the output of its process; then the job page says it is gone; it goes with the job at the latest | |
 | `config.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/config`, so that the databases never run out of space; a write that would eat into them stops with a message | |
 | `data.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/data` and on each external folder the program writes to; a write that would eat into them stops with a message | |

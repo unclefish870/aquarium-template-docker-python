@@ -108,6 +108,14 @@ def test_a_queue_adds_one_worker_waits_until_it_answers_and_pauses_before_the_ne
     assert regulator.target == len(serve.started) <= 8
 
 
+def test_the_first_worker_after_the_start_comes_without_the_pause() -> None:
+    """The pause lets a new worker take its share first; at the start no worker is new."""
+    serve = Serve()
+    _, steps = _run(Regulator(most=8, cores=8), serve, 15, queue_seconds=3.0)
+    first = next(index for index, step in enumerate(steps) if step.change == "up")
+    assert first == int(serve.ready_after)  # the moment both started workers answered
+
+
 def test_busy_threads_add_a_worker_as_well() -> None:
     serve = Serve()
     busy = int(0.85 * 2 * (THREADS - 1))

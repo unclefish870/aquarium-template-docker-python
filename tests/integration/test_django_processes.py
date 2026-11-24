@@ -1,20 +1,27 @@
 """Django in every process with the core database, and in no other (DAT-03, CTR-15)."""
 
+import contextlib
 import json
 import os
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
 from app import processes
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
+from app.entrypoints.web.broker_state import watcher_spool
+from app.entrypoints.web.serve import prepare_run_folders
 from app.kernel.errors import ConfigError
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import django_setup
+from app.platform.event_table import EventSpool, StoredEvent
 from conftest import ROOT
+from databases import live
 
 # Starts the program as `serve` (PID 1), `--help`, `--version` and `health` do, then tells which
 # modules of Django were loaded; a process of its own, as the tests' process has Django already.
@@ -91,3 +98,53 @@ def test_every_process_checks_the_config_volume_also_the_children_of_serve(
     finally:
         paths.config.chmod(0o700)
     assert refused.value.message_key == "config_volume_not_writable"
+
+
+def _stored(event: str) -> StoredEvent:
+    at = datetime.now(UTC)
+    return StoredEvent(0, at, "warning", event, None, {"child": "worker"}, None)
+
+
+def test_the_worker_stores_the_events_the_processes_without_a_database_spooled(
+    paths: AppPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LOG-09: what the watcher and the brokers wrote into their spools reaches the table."""
+    monkeypatch.setenv(PATHS_VARIABLE, paths_variable(paths))
+    monkeypatch.setattr(os, "umask", lambda _mask: 0)
+    app = processes._program(preparing=True)
+    prepare_run_folders(paths)
+    EventSpool(watcher_spool(paths)).add([_stored("watcher_frozen"), _stored("watcher_recovered")])
+    processes.store_spools(app)()
+    with contextlib.closing(live(paths.core_db)) as core:
+        stored = [row[0] for row in core.execute("SELECT event FROM event ORDER BY id")]
+    assert stored[-2:] == ["watcher_frozen", "watcher_recovered"]
+    assert not watcher_spool(paths).exists()
+
+
+def test_events_the_table_cannot_take_go_back_into_a_spool_that_stays_within_its_limit(
+    paths: AppPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LOG-09: a locked database must neither lose the events nor fill the memory with them."""
+    monkeypatch.setenv(PATHS_VARIABLE, paths_variable(paths))
+    monkeypatch.setattr(os, "umask", lambda _mask: 0)
+    app = processes._program(preparing=True)
+    prepare_run_folders(paths)
+    spool = watcher_spool(paths)
+    EventSpool(spool).add([_stored("watcher_frozen")])
+
+    def locked(_entries: object) -> None:
+        raise OSError("database is locked")
+
+    locked_table = SimpleNamespace(maintenance=lambda: False, store_events=locked)
+    monkeypatch.setattr(processes, "_serve", lambda _app: SimpleNamespace(parts=locked_table))
+    store = processes.store_spools(app)
+    store()
+    assert [json.loads(line)["event"] for line in spool.read_text().splitlines()] == [
+        "watcher_frozen"
+    ]
+    # the process that writes the spool goes on while the table stays locked, up to the limit
+    writer = EventSpool(spool, most=3_000)
+    for _ in range(100):
+        writer.add([_stored("watcher_probe_failed")])
+        store()
+    assert spool.stat().st_size <= 3_000 + 400  # the limit of the writer, and its one notice

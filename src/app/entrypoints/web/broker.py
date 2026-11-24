@@ -12,8 +12,10 @@ database. For every request it:
 - sends it to the worker with the fewest short requests open, and holds it while no worker has a
   place, for example while one restarts: a worker gets at most `short` requests whose answers do
   not flow yet (`SHORT_REQUESTS` for the web), and at most one fewer than its threads in all, so
-  that the watcher's `/health` always gets through; answers that flow, long downloads and
-  streams of events, take the other places, and short requests never wait behind them. A request
+  that the watcher's `/health` always gets through; a place that frees goes to the request that
+  waited longest, never to one that came later, and the first ones in line are woken at once;
+  answers that flow, long downloads and streams of events, take the other places, and short
+  requests never wait behind them. A request
   whose thread waits outside the program, for another service through a gateway, is no short one
   either: the worker's waiting board says how many do (platform/waiting_board.py). A worker
   `serve` drains gets nothing new, but finishes what it has (platform/regulator.py);
@@ -49,6 +51,7 @@ import logging
 import os
 import random
 import time
+from bisect import bisect_left, insort
 from collections.abc import Awaitable, Callable, Iterator, MutableMapping
 from dataclasses import asdict, dataclass, replace
 from functools import partial
@@ -244,6 +247,14 @@ class Workers:
             return None
         return min(free, key=lambda w: (w.shunned_until > now, w.short(), w.open, w.name))
 
+    def free(self) -> int:
+        """How many requests the workers take now: the places `pick` could give out."""
+        return sum(
+            max(0, min(self._most - w.open, self._short - w.short()))
+            for w in self._workers.values()
+            if not w.draining
+        )
+
     def current(self, worker: Worker) -> bool:
         """Whether the worker still runs as it did when the request went to it."""
         return self._workers.get(worker.name) is worker
@@ -359,42 +370,80 @@ UNAVAILABLE = "unavailable"
 
 
 class _Queue:
-    """The requests that wait for a free worker now, and since when without a pause.
+    """The requests that wait for a free worker now, in the order they came.
 
-    The capacity regulator reads how long (platform/regulator.py).
+    The capacity regulator reads how long requests have waited without a pause
+    (platform/regulator.py). A place that frees goes to the one that came first: a request that
+    comes later takes none before it, however often it looks, and the first ones are woken when a
+    place frees, so that none stays unused until one looks again.
     """
 
     def __init__(self) -> None:
-        self.waiting = 0
+        self.line: list[tuple[float, int]] = []  # (when it came, request ID), oldest first
         self.since: float | None = None
+        self._asleep: dict[int, asyncio.Event] = {}
+
+    @property
+    def waiting(self) -> int:
+        """How many requests wait."""
+        return len(self.line)
 
     def seconds(self, now: float) -> float:
         """How long requests have waited without a pause; 0 while none waits."""
         return 0.0 if self.since is None else now - self.since
 
+    def join(self, order: tuple[float, int], woken: asyncio.Event, now: float) -> None:
+        """Puts a request in the line at its place by the time it came."""
+        insort(self.line, order)
+        self._asleep[order[1]] = woken
+        if self.since is None:
+            self.since = now
+
+    def leave(self, order: tuple[float, int]) -> None:
+        """Takes a request out of the line."""
+        self.line.pop(bisect_left(self.line, order))
+        del self._asleep[order[1]]
+        if not self.line:
+            self.since = None
+
+    def wake(self, free: int) -> None:
+        """Wakes the first `free` requests of the line: places are free for them."""
+        for _, key in self.line[:free]:
+            event = self._asleep.get(key)
+            if event is not None:
+                event.set()
+
 
 class _Place:
     """One request's place in the queue: taken while it waits, left once it is sent."""
 
-    def __init__(self, queue: _Queue) -> None:
+    def __init__(self, queue: _Queue, came: float, key: int) -> None:
         self._queue = queue
+        self._order = (came, key)
         self._in = False
+        self._woken = asyncio.Event()
+
+    def ahead(self) -> int:
+        """How many requests wait that came before this one."""
+        return bisect_left(self._queue.line, self._order)
 
     def wait(self, now: float) -> None:
         """The request waits for a free worker."""
         if not self._in:
             self._in = True
-            self._queue.waiting += 1
-            if self._queue.since is None:
-                self._queue.since = now
+            self._queue.join(self._order, self._woken, now)
+
+    async def pause(self) -> None:
+        """Waits until a place is free for it, or `LOOK_SECONDS`: the state may have changed."""
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._woken.wait(), LOOK_SECONDS)
+        self._woken.clear()
 
     def leave(self) -> None:
         """The request no longer waits: sent, answered or given up."""
         if self._in:
             self._in = False
-            self._queue.waiting -= 1
-            if not self._queue.waiting:
-                self._queue.since = None
+            self._queue.leave(self._order)
 
 
 class _GoneError(Exception):
@@ -510,6 +559,7 @@ class Broker:
         while True:
             if stream is not None:
                 worker.streams += 1
+                self._freed()  # its short place is free: the answer flows
             try:
                 await self._body(response, stream, send, worker)
             except httpx2.TransportError:
@@ -526,6 +576,7 @@ class Broker:
                 response, worker = got
                 if not stream.fits(response.status_code, list(response.headers.multi_items())):
                     worker.open -= 1
+                    self._freed()
                     await response.aclose()
                     logger.warning(Event.BROKER_ANSWER_BROKEN, extra=_fields(call))
                     raise
@@ -535,7 +586,7 @@ class Broker:
 
     async def _answer(self, call: Call, came: float) -> tuple[httpx2.Response, Worker] | HTTPStatus:
         """Sends the request until a worker answers; the status of the broker's own answer else."""
-        place = _Place(self._queue)
+        place = _Place(self._queue, came, call.key)
         try:
             return await self._tries(call, came, place)
         finally:
@@ -554,10 +605,12 @@ class Broker:
                 return HTTPStatus.SERVICE_UNAVAILABLE
             self.workers.refresh(now)
             worker = self.workers.pick(now)
+            if worker is not None and place.ahead() >= self.workers.free():
+                worker = None  # the requests that came before take the free places first
             if worker is None:
                 held = held or self._held()
                 place.wait(now)
-                await asyncio.sleep(LOOK_SECONDS)
+                await place.pause()
                 continue
             place.leave()
             tries += 1
@@ -594,6 +647,11 @@ class Broker:
         self.counts.held += 1
         return True
 
+    def _freed(self) -> None:
+        """A place may be free: the first requests that wait look at once, not at their turn."""
+        if self._queue.line:
+            self._queue.wake(self.workers.free())
+
     async def _try(self, worker: Worker, call: Call) -> httpx2.Response:
         """Sends the request once; the answer, or `_LostError` why there is none."""
         worker.open += 1
@@ -604,6 +662,7 @@ class Broker:
             return await self._sent(worker, call)
         except BaseException:
             worker.open -= 1
+            self._freed()
             raise
 
     async def _sent(self, worker: Worker, call: Call) -> httpx2.Response:
@@ -675,6 +734,7 @@ class Broker:
             )
         except BaseException:
             worker.open -= 1
+            self._freed()
             await response.aclose()
             raise
 
@@ -697,6 +757,7 @@ class Broker:
             worker.open -= 1
             if stream is not None:
                 worker.streams -= 1
+            self._freed()
             await response.aclose()
 
     async def _taken(self, scope: Message, receive: Receive) -> Call | None:

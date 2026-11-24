@@ -208,7 +208,7 @@ class DjangoWebhookStore:
         old = _model("Delivery").objects.filter(
             state__in=("delivered", "failed"), created__lt=before
         )
-        deleted, _ = old.delete()
+        deleted, _ = retried(old.delete)
         return int(deleted)
 
 

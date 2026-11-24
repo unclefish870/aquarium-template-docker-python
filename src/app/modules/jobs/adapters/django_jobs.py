@@ -473,6 +473,43 @@ class DjangoJobStore:
         except BlockedError:
             return 0
 
+    def cap(
+        self, most: int, removing: Callable[[tuple[int, ...]], object] = lambda _jobs: None
+    ) -> int:
+        """Removes the oldest ended jobs beyond the newest `most` (`jobs.keep_max`).
+
+        The other bound next to `prune`: a flood of jobs inside `jobs.keep_days` must not fill the
+        disk. Only jobs that ended count and go; waiting and running ones stay, and the newest job
+        of all, and every job whose lock is held, as with `prune`.
+
+        Args:
+            most: How many ended jobs stay.
+            removing: As in `prune`.
+
+        Returns:
+            How many jobs were removed; none while a restore runs.
+        """
+        from django.db.models import Max
+
+        try:
+            with self.share_data():  # no restore meanwhile (BAK-04)
+                with translated():
+                    newest = _jobs().aggregate(newest=Max("id"))["newest"] or 0
+                    ended = _jobs().filter(status__in=_ENDED)
+                    excess = ended.count() - most
+                    oldest = (
+                        list(
+                            ended.filter(id__lt=newest)
+                            .order_by("id")
+                            .values_list("id", flat=True)[:excess]
+                        )
+                        if excess > 0
+                        else []
+                    )
+                return self._remove(tuple(oldest), removing)
+        except BlockedError:
+            return 0
+
     def _prune(self, before: datetime, removing: Callable[[tuple[int, ...]], object]) -> int:
         from django.db.models import Max, Q
         from django.db.models.functions import Coalesce
@@ -490,6 +527,10 @@ class DjangoJobStore:
                 .order_by("id")
                 .values_list("id", flat=True)
             )
+        return self._remove(tuple(ended), removing)
+
+    def _remove(self, ended: tuple[int, ...], removing: Callable[[tuple[int, ...]], object]) -> int:
+        """Removes these jobs, those whose lock is held excepted, and the lock files that remain."""
         # A job whose lock is held stays: it runs, or `undo job` works on it right now.
         jobs = tuple(number for number in ended if not locks.is_held(self._lock(number)))
         if jobs:

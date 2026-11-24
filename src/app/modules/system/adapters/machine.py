@@ -312,7 +312,9 @@ class ServeProbe:
     """Healthy while `serve` runs every child, or when `serve` does not run (CTR-10, CTR-15).
 
     The state file names the children `serve` supervises: the web workers, the worker process,
-    with access from outside MCP over the network (MCP-05), and the broker.
+    with access from outside MCP over the network (MCP-05), and the broker. A web worker that is
+    drained, as the regulator renews one after its lifetime, is no longer a wanted child; it runs
+    until its last answer is sent and may end any moment, so it counts neither way.
 
     Args:
         state_file: Where `serve` writes the process IDs of its children.
@@ -333,9 +335,10 @@ class ServeProbe:
             return True
         if state.failed or state.update_failed or not state.children:
             return False
-        if set(state.pids) != set(state.children):
+        running = {name: pid for name, pid in state.pids.items() if name not in state.draining}
+        if set(running) != set(state.children):
             return False
-        return all(_alive(pid) for pid in state.pids.values())
+        return all(_alive(pid) for pid in running.values())
 
 
 class WebProbe:

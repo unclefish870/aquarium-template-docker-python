@@ -497,3 +497,52 @@ def test_jobs_interrupted_long_ago_go_like_ended_ones(tmp_path: Path) -> None:
     assert store.summary(running) is not None
     assert store.summary(recent) is not None  # interrupted, but not long enough
     assert store.summary(newest) is not None
+
+
+def _store_with_ended_jobs(tmp_path: Path, number: int) -> tuple[DjangoJobStore, list[int]]:
+    """A job store with a waiting job first and then `number` ended ones, the last the newest."""
+    now = datetime(2026, 10, 29, tzinfo=UTC)
+    database = core_database(tmp_path / "core.sqlite", tmp_path)
+    store = DjangoJobStore(ConfigFiles(tmp_path).below("locks"), lambda: now)
+    waiting, *ended = (_new(store, None) for _ in range(number + 1))
+    with written(database) as connection:
+        connection.execute(
+            "UPDATE job SET status = 'finished', ended = ? WHERE id != ?",
+            (stored_datetime(now), waiting),
+        )
+    return store, [waiting, *ended]
+
+
+def test_the_oldest_ended_jobs_beyond_the_number_go_and_waiting_ones_stay(tmp_path: Path) -> None:
+    """DAT-17: `jobs.keep_max` bounds a flood of jobs inside the days the list keeps them."""
+    store, (waiting, *ended) = _store_with_ended_jobs(tmp_path, 5)
+    assert store.cap(10) == 0
+    assert store.cap(5) == 0
+    assert store.cap(3) == 2
+    assert [store.summary(job) is not None for job in (waiting, *ended)] == [
+        True,
+        False,
+        False,
+        True,
+        True,
+        True,
+    ]
+    assert store.cap(3) == 0  # nothing more beyond the number
+    assert store.cap(1) == 2
+    assert store.summary(ended[-1]) is not None  # the newest job always stays
+    assert store.summary(waiting) is not None
+
+
+def test_a_job_whose_lock_is_held_stays_beyond_the_number(tmp_path: Path) -> None:
+    store, (_waiting, first, second, *_rest) = _store_with_ended_jobs(tmp_path, 4)
+    (tmp_path / "locks").mkdir(exist_ok=True)
+    held = locks.take(tmp_path / "locks" / f"job-{first}.lock")
+    assert held is not None
+    removed: list[tuple[int, ...]] = []
+    try:
+        assert store.cap(2, removed.append) == 1  # of the two beyond, one is still held
+    finally:
+        os.close(held)
+    assert removed == [(second,)]  # `removing` hears of the jobs that go, before they go
+    assert store.summary(first) is not None
+    assert store.summary(second) is None

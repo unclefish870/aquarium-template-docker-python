@@ -68,6 +68,8 @@ class LogSettings:
     Attributes:
         events_keep_days: How long the event table keeps an entry.
         audit_keep_days: How long the audit log keeps an entry.
+        events_keep_max: How many entries the event table keeps at most; the oldest go first.
+        audit_keep_max: How many entries the audit log keeps at most; the oldest go first.
     """
 
     level: LogLevel
@@ -76,6 +78,8 @@ class LogSettings:
     file_count: Count
     events_keep_days: Positive
     audit_keep_days: Positive
+    events_keep_max: Positive
+    audit_keep_max: Positive
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +146,7 @@ class JobSettings:
 
     shutdown_grace: Positive
     keep_days: Positive
+    keep_max: Positive
     output_keep_days: Positive
     executor: Literal["thread", "process"]
     max_parallel: str

@@ -103,10 +103,15 @@ for n in range(8):
   return "$code"
 }
 
+log_has() {  # container pattern: the container's log has a line that matches. Not `docker logs | grep -q`: grep ends at the
+  # first match and, with pipefail, the SIGPIPE of `docker logs` that still writes would count as "no match".
+  grep -qE "$2" < <(docker logs "$1" 2>&1)
+}
+
 logged_within() {  # container seconds pattern: waits until the container's log has a line that matches
   local _
   for _ in $(seq $(($2 * 2))); do
-    docker logs "$1" 2>&1 | grep -qE "$3" && return 0
+    log_has "$1" "$3" && return 0
     sleep 0.5
   done
   echo "not logged within $2 s: $3"
@@ -189,7 +194,7 @@ download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of
   code=$(docker wait "$client")
   docker logs "$client" 2>&1 | tail -3
   docker exec "$container" rm -f "/data/backups/$name"
-  docker logs "$container" 2>&1 | grep -q "event=broker_answer_resumed" || { echo "no broker_answer_resumed"; return 1; }
+  log_has "$container" "event=broker_answer_resumed" || { echo "no broker_answer_resumed"; return 1; }
   [[ $code -eq 0 ]]
 }
 
@@ -548,24 +553,26 @@ check "below a base path the OAuth metadata at the root name it, MCP answers the
   oauth_below_the_base_path
 # aquarium:end block external-access
 
-memory_short() {  # CTR-16: above 80 % of the limit the caches give first, then a minute later stage 1
-  local container=$1 limit used
+memory_short() {  # CTR-16: above 85 % of the limit the caches give first, then a minute later stage 1
+  local container=$1 limit program parts
   limit=$(docker exec "$container" cat /sys/fs/cgroup/memory.max)
-  # What the kernel counts against the limit: the ballast takes it to 93 %, so that the program, which counts only anon
-  # and shmem (CTR-16), sees well above 85 %, and the kernel's own memory and the page cache still leave room: the
-  # kernel would end the largest process, the ballast, at the limit.
-  used=$(docker exec "$container" cat /sys/fs/cgroup/memory.current)
+  # The program counts what the container cannot give back, `anon` and `shmem` (CTR-16), not the page cache and not
+  # what the kernel holds. The ballast takes exactly that share to 90 %, well above the 85 % of the stage whatever the
+  # page cache holds at that moment (it differs from run to run); the kernel gives the page cache back before it
+  # ends a process, and its own memory of a few percent still leaves room below the limit.
+  mapfile -t parts < <(docker exec "$container" sed -n 's/^\(anon\|shmem\) //p' /sys/fs/cgroup/memory.stat)
+  program=$((parts[0] + parts[1]))
   # Touched pages count; the allocation keeps memory there until the container ends.
   docker exec -d "$container" python3 -c \
-    "import time; b = bytearray(b'x') * ($limit * 93 // 100 - $used); time.sleep(600)"
+    "import time; b = bytearray(b'x') * ($limit * 90 // 100 - $program); time.sleep(600)"
   # The memory regulator shrinks the caches at once, before any stage of the emergency mode.
   logged_within "$container" 15 'event=memory_budget.*change=shrink' || return 1
-  if docker logs "$container" 2>&1 | grep -q 'event=memory_stage'; then
+  if log_has "$container" 'event=memory_stage'; then
     echo "a stage before the caches gave"
     return 1
   fi
   for _ in $(seq 120); do
-    if docker logs "$container" 2>&1 | grep -q 'event=memory_stage.*stage=1'; then
+    if log_has "$container" 'event=memory_stage.*stage=1'; then
       # The ballast ends first: each command in the container is a parent and a child of its own, room that 1 GiB
       # at 93 % lacks; the stage stays (back up only after ten minutes of relief).
       end_ballast "$container"

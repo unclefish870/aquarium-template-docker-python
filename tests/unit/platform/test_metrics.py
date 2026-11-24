@@ -58,6 +58,20 @@ def test_threads_never_lose_a_count() -> None:
     assert meter.take()[("request", "a")].count == 8000
 
 
+def test_taking_the_counts_leaves_the_meter_empty() -> None:
+    """DAT-17: the meter holds one tally per series since the last flush, never more."""
+    meter = Meter()
+    meter.add("request", "a", 1.0)
+    meter.add("request", "a", 3.0)
+    meter.add("request", "b", 2.0)
+    taken = meter.take()
+    assert {series: tally.count for series, tally in taken.items()} == {
+        ("request", "a"): 2,
+        ("request", "b"): 1,
+    }
+    assert meter.take() == {}
+
+
 @pytest.mark.usefixtures("database")
 def test_the_store_adds_the_counts_of_every_process() -> None:
     store = MetricStore()

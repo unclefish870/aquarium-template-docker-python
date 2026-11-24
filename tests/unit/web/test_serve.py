@@ -631,6 +631,79 @@ def test_granian_leaves_out_only_its_warnings_about_tcp_migrate_req_and_the_thre
     )
 
 
+def test_granian_reports_a_worker_that_refuses_to_end_only_while_it_runs() -> None:
+    """Granian's logging in a process of its own: shown with a live child, left out without."""
+    script = (
+        "import json, logging, subprocess, sys\n"
+        "from granian.log import LogLevels, configure_logging\n"
+        "config = json.loads(open(sys.argv[1], encoding='utf-8').read())\n"
+        "configure_logging(LogLevels.warning, config)\n"
+        "logger = logging.getLogger('_granian')\n"
+        "logger.warning('Killing worker-1 ' + sys.argv[2])\n"  # no child: it ended on its own
+        "logger.warning('Killing old worker-2 ' + sys.argv[2])\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "logger.warning('Killing worker-3 ' + sys.argv[2])\n"  # a child that still runs
+        "child.kill()\n"
+        "child.wait()\n"
+        "logger.warning('Killing worker-4 ' + sys.argv[2])\n"  # gone again
+        "logger.warning('Killing worker-5 for some other reason')\n"
+    )
+    command = [
+        sys.executable,
+        "-c",
+        script,
+        str(granian_log.CONFIG),
+        granian_log.KILL_WARNING_REASON,
+    ]
+    shown = subprocess.run(command, capture_output=True, text=True, check=True).stdout  # noqa: S603
+    assert shown == (
+        f"[WARNING] Killing worker-3 {granian_log.KILL_WARNING_REASON}\n"
+        "[WARNING] Killing worker-5 for some other reason\n"
+    )
+
+
+def _process(proc: Path, pid: int, *, state: str, parent: int, command: str) -> None:
+    """One process of a fake `/proc`: its `stat` (name with spaces and a bracket) and `cmdline`."""
+    folder = proc / str(pid)
+    folder.mkdir()
+    (folder / "stat").write_text(f"{pid} (py thon) ) {state} {parent} 1 1 0\n", encoding="ascii")
+    (folder / "cmdline").write_bytes(command.replace(" ", "\0").encode())
+
+
+def test_a_worker_runs_when_a_child_of_granian_besides_the_resource_tracker_is_alive(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "self").mkdir()  # not a process number
+    _process(tmp_path, 10, state="S", parent=1, command="python -m granian")
+    _process(
+        tmp_path,
+        11,
+        state="S",
+        parent=10,
+        command="python -c from multiprocessing.resource_tracker import main",
+    )
+    assert granian_log.worker_running(10, tmp_path) is False  # only the tracker is left
+    _process(tmp_path, 12, state="Z", parent=10, command="")
+    assert (
+        granian_log.worker_running(10, tmp_path) is False
+    )  # the ended worker waits to be collected
+    _process(tmp_path, 13, state="S", parent=99, command="python -c other")
+    assert granian_log.worker_running(10, tmp_path) is False  # a child of another process
+    _process(
+        tmp_path,
+        14,
+        state="S",
+        parent=10,
+        command="python -c from multiprocessing.spawn import spawn_main",
+    )
+    assert granian_log.worker_running(10, tmp_path) is True
+
+
+def test_a_worker_runs_when_the_processes_cannot_be_read(tmp_path: Path) -> None:
+    """Without a way to tell, the warning stays."""
+    assert granian_log.worker_running(10, tmp_path / "missing") is True
+
+
 def test_the_left_out_warnings_are_still_the_ones_granian_writes() -> None:
     """After an update of Granian, the filter must still match its texts."""
     server = Path(granian.__file__).parent / "server"
@@ -638,6 +711,12 @@ def test_the_left_out_warnings_are_still_the_ones_granian_writes() -> None:
     threads = (server / "mp.py").read_text(encoding="utf-8")
     assert f"'{granian_log.THREADS_WARNING} {{self.blocking_threads}} Python threads, '" in threads
     assert granian_log.THREADS_WARNING_REASON in threads
+    lines = (server / "common.py").read_text(encoding="utf-8").splitlines()
+    kills = [line for line in lines if granian_log.KILL_WARNING_REASON in line]
+    assert [("Killing worker-" in line, "Killing old worker-" in line) for line in kills] == [
+        (False, True),
+        (True, False),
+    ]
 
 
 def test_the_children_find_the_paths_in_their_environment(paths: AppPaths) -> None:

@@ -270,6 +270,7 @@ def store_spools(app: Application) -> Callable[[], None]:
     """
     serve = _serve(app)
     spools = every_spool(app.paths)
+    giving_back = {path: EventSpool(path) for path, _ in spools}  # each counts what it dropped
     notifier = next(
         (h for h in logging.getLogger().handlers if isinstance(h, NotificationHandler)), None
     )
@@ -285,7 +286,7 @@ def store_spools(app: Application) -> Callable[[], None]:
                 serve.parts.store_events(entries)
             except Exception:  # the database too: back into the spool, the next round tries again
                 logger.debug("spooled events not stored", exc_info=True)
-                EventSpool(path).add(entries)
+                giving_back[path].add(entries)
                 continue
             if notifies and notifier is not None:
                 for entry in entries:

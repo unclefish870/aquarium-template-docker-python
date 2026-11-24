@@ -102,6 +102,17 @@ def older(rows: Any, before: datetime) -> Any:  # Any (QUA-02): Django's manager
     return rows.none() if newest is None else rows.filter(at__lt=before).exclude(pk=newest)
 
 
+def beyond(rows: Any, most: int) -> Any:  # Any (QUA-02): Django's manager and QuerySet
+    """The oldest rows beyond the newest `most`, by their running ID; the newest row stays.
+
+    The other bound of a table next to `older`: a flood inside the days a table keeps its rows
+    must not fill the disk. A table of at most `most` rows has none beyond it.
+    """
+    # The ID of the `most`-th newest row: every row below it is one too many.
+    edge = list(rows.order_by("-pk").values_list("pk", flat=True)[most - 1 : most])
+    return rows.none() if not edge else rows.filter(pk__lt=edge[0])
+
+
 def json_value(value: object) -> object:
     """A value as JSON keeps it: keys sorted, anything else as its text (FMT-08)."""
     return parse_json(json.dumps(value, ensure_ascii=False, sort_keys=True, default=str))

@@ -12,7 +12,7 @@ from enum import StrEnum
 from typing import cast
 
 from app.kernel.changes import Change
-from app.platform.orm import json_value, older, retried, retrying, translated
+from app.platform.orm import beyond, json_value, older, retried, retrying, translated
 
 
 class Way(StrEnum):
@@ -153,6 +153,18 @@ class AuditLog:
 
         with translated():
             removed, _ = retried(lambda: older(Audit.objects, before).delete())
+        return int(removed)
+
+    def cap(self, most: int) -> int:
+        """Removes the oldest entries beyond the newest `most` (`log.audit_keep_max`).
+
+        Returns:
+            How many were removed.
+        """
+        from app.platform.models import Audit  # noqa: PLC0415 - Django is set up
+
+        with translated():
+            removed, _ = retried(lambda: beyond(Audit.objects, most).delete())
         return int(removed)
 
 

@@ -369,6 +369,89 @@ def test_the_requests_wait_for_a_worker_that_comes(places: Places) -> None:
     assert broker.counts.held == 1
 
 
+def test_requests_that_wait_for_a_place_are_served_in_the_order_they_came(places: Places) -> None:
+    """A request that comes while others wait never takes a place before them (no starving)."""
+    _run_workers(places, {"web-1": 101})  # two threads: one place
+
+    async def handler(_name: str, _request: httpx2.Request) -> httpx2.Response:
+        await asyncio.sleep(0.01)  # the place is taken longer than a request comes
+        return _answer(200)
+
+    workers = Workers(handler)
+    broker = _broker(places, workers)
+    count = 16
+
+    async def arriving() -> list[Sent]:
+        calls = []
+        for number in range(count):
+            calls.append(asyncio.ensure_future(_call(broker, headers=(("x-test", str(number)),))))
+            await asyncio.sleep(0.002)  # faster than a place frees, and than a waiter looks
+        return list(await asyncio.gather(*calls))
+
+    assert {sent.status for sent in asyncio.run(arriving())} == {200}
+    served = [int(request.headers["x-test"]) for _, request in workers.seen]
+    assert served == list(range(count))
+
+
+def test_a_place_that_frees_goes_to_the_first_waiting_at_once(
+    places: Places, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The waiting are woken when a place frees; they do not wait for their next look."""
+    monkeypatch.setattr(broker_module, "LOOK_SECONDS", 0.4)  # far longer than the test's wait
+    _run_workers(places, {"web-1": 101})
+    holding = asyncio.Event()
+
+    async def handler(_name: str, request: httpx2.Request) -> httpx2.Response:
+        if request.headers["x-test"] == "first":
+            await holding.wait()
+        return _answer(200)
+
+    broker = _broker(places, Workers(handler))
+
+    async def run() -> float:
+        first = asyncio.ensure_future(_call(broker, headers=(("x-test", "first"),)))
+        await asyncio.sleep(0.02)
+        second = asyncio.ensure_future(_call(broker, headers=(("x-test", "second"),)))
+        await asyncio.sleep(0.05)  # it waits for the place
+        assert not second.done()
+        freed = asyncio.get_running_loop().time()
+        holding.set()
+        await asyncio.gather(first, second)
+        return asyncio.get_running_loop().time() - freed
+
+    assert asyncio.run(run()) < 0.2
+
+
+def test_a_request_that_gives_up_leaves_the_line_and_the_next_one_goes(places: Places) -> None:
+    _run_workers(places, {"web-1": 101})
+    holding = asyncio.Event()
+
+    async def handler(_name: str, request: httpx2.Request) -> httpx2.Response:
+        if request.headers["x-test"] == "first":
+            await holding.wait()
+        return _answer(200)
+
+    broker = _broker(places, Workers(handler))
+
+    async def run() -> int:
+        first = asyncio.ensure_future(_call(broker, headers=(("x-test", "first"),)))
+        await asyncio.sleep(0.01)
+        gone = asyncio.ensure_future(_call(broker, headers=(("x-test", "gone"),)))
+        await asyncio.sleep(0.01)
+        last = asyncio.ensure_future(_call(broker, headers=(("x-test", "last"),)))
+        await asyncio.sleep(0.02)
+        assert broker._queue.waiting == 2
+        gone.cancel()
+        await asyncio.sleep(0.02)
+        assert broker._queue.waiting == 1
+        holding.set()
+        assert (await asyncio.gather(first, last))[1].status == 200
+        return broker._queue.waiting
+
+    assert asyncio.run(run()) == 0
+    assert broker._queue.seconds(0.0) == 0.0
+
+
 @pytest.mark.parametrize("pieces", [1, 4])
 def test_a_body_over_8_mib_is_refused_with_413_and_never_sent(places: Places, pieces: int) -> None:
     _run_workers(places, {"web-1": 101})

@@ -69,7 +69,7 @@ files = [
     "src/app/modules/system/application/use_cases/show_status.py", "src/app/modules/system/adapters/machine.py",
     "src/app/modules/system/domain/activity.py", "src/app/modules/system/application/ports/activity.py",
     "src/app/modules/system/application/use_cases/activity.py", "src/app/modules/system/adapters/django_activity.py",
-    "tests/contract/test_activity_store_contract.py",
+    "tests/contract/test_activity_store_contract.py", "tests/contract/test_throttle_store_contract.py",
     "src/app/modules/system/adapters/django_settings.py", "src/app/modules/system/domain/audit.py",
     "src/app/modules/system/application/ports/audit_trail.py",
     "src/app/modules/system/application/use_cases/show_audit.py", "src/app/modules/system/adapters/django_audit.py",

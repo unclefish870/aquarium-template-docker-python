@@ -30,6 +30,8 @@ SECURITY_HEADERS: dict[str, object] = {
     },
 }
 _PACKAGE = __package__ or "app.entrypoints.web"
+# How long a session lasts; the clean-up removes it afterwards (DAT-17).
+SESSION_AGE_SECONDS = 24 * 60 * 60
 
 
 def web_settings(app: Application, secret_key: str) -> dict[str, object]:
@@ -92,7 +94,7 @@ def web_settings(app: Application, secret_key: str) -> dict[str, object]:
         "SESSION_COOKIE_NAME": f"{name}_session",
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": "Lax",
-        "SESSION_COOKIE_AGE": 24 * 60 * 60,
+        "SESSION_COOKIE_AGE": SESSION_AGE_SECONDS,
         "CSRF_COOKIE_NAME": f"{name}_csrf",
         "CSRF_FAILURE_VIEW": f"{_PACKAGE}.views.csrf_failure",
         **SECURITY_HEADERS,

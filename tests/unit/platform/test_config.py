@@ -75,6 +75,8 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "log.file_count",
         "log.events_keep_days",
         "log.audit_keep_days",
+        "log.events_keep_max",
+        "log.audit_keep_max",
         "ui.language",
         "ui.theme",
         "ui.dashboard",  # aquarium:block dashboard
@@ -87,6 +89,7 @@ def test_every_key_of_a_single_value_or_a_list_is_known() -> None:
         "backup.encrypt",  # aquarium:block backup-encryption
         "jobs.shutdown_grace",
         "jobs.keep_days",
+        "jobs.keep_max",
         "jobs.output_keep_days",
         "jobs.executor",
         "jobs.max_parallel",

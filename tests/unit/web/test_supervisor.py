@@ -20,6 +20,7 @@ from app.entrypoints.web import supervisor as supervision
 from app.entrypoints.web.broker_state import Counts
 from app.entrypoints.web.supervisor import Child, RestoreStep, Supervisor
 from app.kernel.events import Event
+from app.modules.system.adapters.machine import ServeProbe
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import FROZEN, CapacityState, MemoryState, WatcherState
 from conftest import logged
@@ -232,6 +233,7 @@ def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_
     states = _states(supervisor, tmp_path)
     original = supervisor._round
     terms: list[int] = []
+    healthy: list[bool] = []
     seen_open = 0
 
     def round_() -> None:
@@ -246,6 +248,8 @@ def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_
             json.dumps({"open": {"web-1": 5, "web-2": open_now}, "draining": ["web-2"]})
         )
         original()
+        # `health` reads what this round wrote, as the container's health check does (CTR-10).
+        healthy.append(ServeProbe(tmp_path / "serve.json").healthy())
 
     supervisor._round = round_  # type: ignore[method-assign]
     events.set_level(logging.INFO)
@@ -262,6 +266,8 @@ def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_
     assert "web-2" not in states[0]["children"]
     assert states[0]["workers"] == 1
     assert "web-2" not in states[-1]["pids"]
+    assert any("web-2" in state["pids"] for state in states[:4])  # it ran while it drained
+    assert healthy and all(healthy), healthy  # the renewal of a worker is never a fault
 
 
 def test_a_drain_ends_the_worker_after_its_time_even_with_requests_open(

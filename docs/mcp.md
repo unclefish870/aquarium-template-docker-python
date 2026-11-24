@@ -72,8 +72,10 @@ A client may only sign in as far as an administrator allows it, with two setting
 
 Both are off at first, and an agent never changes them. Which way a client uses, its own documentation says; when in
 doubt, turn on `mcp.open_registration` for the sign-in and off again afterwards. A client that came by itself and that
-nobody allowed within a week goes with the clean-up (`data_pruned`, `mcp_clients`). A client sends you back only to an
-`https` address or to your own computer (`http://localhost` or `127.0.0.1`, any port).
+nobody allowed within a week goes with the clean-up (`data_pruned`, `mcp_clients`), and so do expired tokens and codes
+and refresh tokens rotated more than 7 days ago (`oauth_rows`); until then, a rotated refresh token that comes again
+ends every token of its sign-in. A client sends you back only to an `https` address or to your own computer
+(`http://localhost` or `127.0.0.1`, any port).
 
 Without a token the server answers `401` and names `/.well-known/oauth-protected-resource/mcp`, where a client reads
 how to sign in; wrong tokens wait like wrong passwords (`access_refused`), and the calls count per user and per access.

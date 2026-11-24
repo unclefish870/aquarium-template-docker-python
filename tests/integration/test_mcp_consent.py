@@ -626,6 +626,45 @@ def test_the_clean_up_removes_clients_nobody_allowed_within_a_week(web: WebFacto
     assert _connection(browser, "ben", used) is not None
 
 
+def test_the_clean_up_removes_ended_tokens_and_codes_and_the_sign_in_goes_on(
+    web: WebFactory,
+) -> None:
+    """DAT-17: rotated refresh tokens go a week after, a replay within it still ends the sign-in."""
+    browser = web(accounts=("anna", "ben"))
+    from oauth2_provider.models import (  # noqa: PLC0415 - after setup
+        get_access_token_model,
+        get_grant_model,
+        get_refresh_token_model,
+    )
+
+    client_id = _registered(browser)
+    first = _connect(browser, client_id)
+    second = _refresh(browser.client, client_id, first["refresh_token"]).json()
+    third = _refresh(browser.client, client_id, second["refresh_token"]).json()
+    _verifier, challenge = _pkce()  # anna allows the client, hers never trades the code
+    start = _start(_authorize(_signed_in(browser.browser(), "anna"), client_id, challenge))
+    _back(_answer(_signed_in(browser.browser(), "anna"), start))
+    now = datetime.now(UTC)
+    refresh = get_refresh_token_model().objects
+    old, recent = refresh.filter(revoked__isnull=False).order_by("revoked")
+    current = refresh.get(revoked__isnull=True)
+    refresh.filter(pk=old.pk).update(revoked=now - timedelta(days=8))
+    refresh.filter(pk=recent.pk).update(revoked=now - timedelta(days=6))
+    ben = get_access_token_model().objects.filter(user__username="ben")
+    ben.update(expires=now - timedelta(minutes=1))
+    get_grant_model().objects.update(expires=now - timedelta(minutes=1))
+    assert access_store(browser).forget_tokens(now) == 2  # the old refresh token, anna's code
+    assert set(refresh.values_list("pk", flat=True)) == {recent.pk, current.pk}
+    assert ben.count() == 1  # expired, but its refresh token still needs it
+    assert not get_grant_model().objects.exists()
+    # the current refresh token works on, and a replay within the week still ends the sign-in
+    fourth = _refresh(browser.client, client_id, third["refresh_token"])
+    assert fourth.status_code == 200, fourth.content
+    assert _refresh(browser.client, client_id, first["refresh_token"]).status_code == 400
+    assert _refresh(browser.client, client_id, second["refresh_token"]).status_code == 400
+    assert _refresh(browser.client, client_id, fourth.json()["refresh_token"]).status_code == 400
+
+
 def test_an_mcp_client_without_a_token_learns_the_way_to_sign_in(web: WebFactory) -> None:
     """MCP-05: the 401 names the resource's metadata, which names this program's sign-in."""
     browser = web(accounts=("anna",))

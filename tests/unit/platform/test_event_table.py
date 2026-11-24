@@ -15,11 +15,13 @@ from app.platform.database import Database
 from app.platform.event_table import (
     TRACEBACK_MAX,
     EventSink,
+    EventSpool,
     EventTable,
     EventTableHandler,
     EventWriter,
     StoredEvent,
     shortened,
+    take_spool,
 )
 from app.platform.log import MASK, ErrorIdFilter, SecretFilter
 from app.platform.secrets import SecretRegistry
@@ -46,6 +48,67 @@ def _handled(table: EventSink, *records: logging.LogRecord, **options: object) -
     for record in records:
         handler.handle(record)
     handler.close()
+
+
+def _stored(number: int, text: str = "") -> StoredEvent:
+    fields = {"n": number, "text": text}
+    return StoredEvent(0, NOW, "warning", "process_failed", None, fields, None)
+
+
+def test_a_spool_gives_back_what_was_added_and_is_empty_after(tmp_path: Path) -> None:
+    spool = EventSpool(tmp_path / "events.jsonl")
+    spool.add([_stored(1), _stored(2)])
+    spool.add([_stored(3)])
+    assert [entry.fields["n"] for entry in take_spool(tmp_path / "events.jsonl")] == [1, 2, 3]
+    assert take_spool(tmp_path / "events.jsonl") == []
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_spool_nobody_takes_stops_growing_and_says_so_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """LOG-09: the spool lies in memory (tmpfs); a restore or a locked database must not fill it."""
+    path = tmp_path / "events.jsonl"
+    spool = EventSpool(path, most=2_000)
+    for number in range(100):
+        spool.add([_stored(number, "x" * 100)])
+    assert path.stat().st_size <= 2_000  # the newest are dropped, the first show how it began
+    kept = [entry.fields["n"] for entry in take_spool(path)]
+    assert kept == list(range(len(kept))) and 0 < len(kept) < 100
+    err = capsys.readouterr().err
+    assert err.count("event=event_spool_full") == 1  # once, not once per entry
+    assert f"spool={path.name}" in err
+    assert "dropped" not in err  # the number comes with the entry, when it can be stored
+
+
+def test_the_entries_a_full_spool_dropped_are_counted_in_an_entry_of_their_own(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "events.jsonl"
+    spool = EventSpool(path, most=2_000)
+    for number in range(100):
+        spool.add([_stored(number, "x" * 100)])
+    kept = len(take_spool(path))
+    spool.add([_stored(1000)])  # room again: the count goes first, then the entry
+    marker, entry = take_spool(path)
+    assert (marker.event, marker.level) == ("event_spool_dropped", "warning")
+    assert marker.fields == {"spool": path.name, "dropped": 100 - kept}
+    assert entry.fields["n"] == 1000
+    spool.add([_stored(1001)])  # said once: nothing more is announced
+    assert [e.event for e in take_spool(path)] == ["process_failed"]
+
+
+def test_a_spool_with_room_never_drops_and_never_announces(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "events.jsonl"
+    spool = EventSpool(path, most=100_000)
+    for number in range(50):
+        spool.add([_stored(number)])
+        if number % 10 == 0:
+            take_spool(path)
+    assert capsys.readouterr().err == ""
+    assert all(entry.event == "process_failed" for entry in take_spool(path))
 
 
 @pytest.mark.usefixtures("database")
@@ -88,6 +151,21 @@ def test_every_process_sees_the_same_events_and_ids_are_never_reused() -> None:
     second.add([StoredEvent(0, NOW, "error", "later", "E-0002", {})])
     assert [e.event for e in second.after(0, 10)] == ["new", "later"]
     assert second.latest(1)[0].id > newest  # the newest row stays: an ID is never given twice
+
+
+@pytest.mark.usefixtures("database")
+def test_the_oldest_events_beyond_the_number_go_and_the_newest_stay() -> None:
+    """LOG-09: `log.events_keep_max` bounds a flood inside the days the table keeps its entries."""
+    table = EventTable()
+    table.add([_stored(number) for number in range(5)])
+    assert (table.cap(10), table.cap(5)) == (0, 0)
+    assert table.cap(2) == 3
+    assert [entry.fields["n"] for entry in table.latest(10)] == [4, 3]
+    assert table.cap(2) == 0
+    assert table.cap(1) == 1
+    assert [entry.fields["n"] for entry in table.latest(10)] == [4]  # the newest always stays
+    table.add([_stored(5)])
+    assert table.latest(1)[0].id > 5  # an ID is never given twice
 
 
 @pytest.mark.usefixtures("database")
@@ -219,6 +297,17 @@ def test_the_audit_log_keeps_who_changed_what(database: Database) -> None:
     assert [entry.id for entry in audit.latest(10)] == [newest.id]
 
 
+def test_the_oldest_audit_entries_beyond_the_number_go(database: Database) -> None:
+    """LOG-14: `log.audit_keep_max` bounds the audit log; the newest entries stay."""
+    mirror_catalog(database.migration_lock, _rows("set"), NOW)
+    audit = AuditLog(lambda: NOW)
+    for number in range(4):
+        audit.record(actor="anna", way=Way.WEB, command="set", arguments={"n": number}, exit_code=0)
+    assert audit.cap(4) == 0
+    assert audit.cap(2) == 2
+    assert [entry.arguments for entry in audit.latest(10)] == [{"n": 3}, {"n": 2}]
+
+
 @pytest.mark.usefixtures("database")
 def test_the_audit_log_refers_only_to_known_commands() -> None:
     audit = AuditLog(lambda: NOW)
@@ -240,6 +329,27 @@ def test_during_a_restore_the_records_wait_and_are_stored_afterwards() -> None:
     handler.flush()
     handler.close()
     assert [entry.event for entry in table.after(0, 10)] == ["settings_key_ignored"]
+
+
+@pytest.mark.usefixtures("database")
+def test_a_flood_during_a_restore_keeps_the_first_entries_and_says_how_many_were_dropped() -> None:
+    """DAT-17: the queue of a restore that lasts is bounded; the table tells what it lost."""
+    restoring = threading.Event()
+    restoring.set()
+    table = EventTable()
+    handler = EventTableHandler(table, paused=restoring.is_set, most=3)
+    for number in range(8):
+        handler.handle(_record(Event.SETTINGS_KEY_IGNORED, logging.WARNING, key=str(number)))
+    restoring.clear()
+    handler.flush()
+    handler.close()
+    stored = table.after(0, 20)
+    assert [(e.event, e.fields) for e in stored] == [
+        ("event_spool_dropped", {"spool": "queue", "dropped": 5}),
+        ("settings_key_ignored", {"key": "0"}),
+        ("settings_key_ignored", {"key": "1"}),
+        ("settings_key_ignored", {"key": "2"}),
+    ]
 
 
 def test_the_writer_of_serve_stores_entries_as_the_orm_reads_them(database: Database) -> None:

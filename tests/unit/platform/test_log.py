@@ -152,7 +152,7 @@ def _configure(tmp_path: Path, *, files: bool, stream: io.StringIO) -> None:
     log.configure(
         config,
         console_level=logging.WARNING,
-        settings=LogSettings("info", files, 10_000, 2, 30, 365),
+        settings=LogSettings("info", files, 10_000, 2, 30, 365, 100_000, 1_000_000),
         folder=tmp_path / "logs",
         registry=SecretRegistry(),
     )
@@ -232,7 +232,7 @@ def test_a_logging_file_without_its_parts_is_a_config_error(tmp_path: Path, miss
         log.configure(
             config,
             console_level=logging.WARNING,
-            settings=LogSettings("info", False, 1, 1, 30, 365),
+            settings=LogSettings("info", False, 1, 1, 30, 365, 100_000, 1_000_000),
             folder=tmp_path,
             registry=SecretRegistry(),
         )
@@ -245,7 +245,7 @@ def test_a_logging_file_dictconfig_rejects_is_a_config_error(tmp_path: Path) -> 
         log.configure(
             config,
             console_level=logging.WARNING,
-            settings=LogSettings("info", False, 1, 1, 30, 365),
+            settings=LogSettings("info", False, 1, 1, 30, 365, 100_000, 1_000_000),
             folder=tmp_path,
             registry=SecretRegistry(),
         )

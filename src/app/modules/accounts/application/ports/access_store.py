@@ -69,6 +69,14 @@ class AccessStore(Protocol):
         """
         ...
 
+    def forget_tokens(self, now: datetime) -> int:
+        """Removes the tokens and codes that ended: expired, or rotated a while ago.
+
+        Returns:
+            How many it removed.
+        """
+        ...
+
     def used(self, access: Access, at: datetime) -> bool:
         """Notes that the access was used at `at`; written every few minutes at most.
 

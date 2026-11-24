@@ -12,12 +12,14 @@ import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from urllib.parse import quote
 
 import pytest
 from django.template.loader import render_to_string
+from django.utils import timezone
 
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import StartOptions
@@ -1076,6 +1078,40 @@ def test_a_made_up_method_counts_as_other_in_the_metrics(web: WebFactory) -> Non
     requests = [labels for name, labels in taken if name == "request"]
     methods = {re.findall(r'method="([^"]*)"', labels)[0] for labels in requests}
     assert methods == {"other", "GET"}
+
+
+def test_unknown_addresses_count_as_one_series_in_the_metrics(web: WebFactory) -> None:
+    """DAT-17: a client asking for made-up addresses must not add a row to `metric` for each."""
+    browser = web()
+    browser.site.parts.metrics.meter.take()
+    for number in range(20):
+        browser.client.get(f"/no/such/page/{number}")
+        browser.client.get(f"/api/v1/no-such-{number}")
+    taken = browser.site.parts.metrics.meter.take()
+    requests = {labels for name, labels in taken if name == "request"}
+    assert len(requests) <= 2  # one per answer: the pattern of the app's pages, or `unmatched`
+    assert not any("no-such" in labels or "/page/" in labels for labels in requests)
+
+
+def test_the_clean_up_removes_only_the_sessions_that_ended(web: WebFactory) -> None:
+    """DAT-17: a session lives for its cookie's age; then the clean-up removes its row."""
+    from django.contrib.sessions.models import Session  # noqa: PLC0415 - Django is set up
+
+    browser = web(accounts=("anna", "ben"))
+    signed_in, ended = browser.browser(), browser.browser()
+    signed_in.sign_in("ben")
+    ended.sign_in("ben")
+    key = ended.client.session.session_key
+    assert Session.objects.count() == 2
+    Session.objects.filter(session_key=key).update(
+        expire_date=timezone.now() - timedelta(seconds=1)
+    )
+    assert DjangoInterface().forget_sessions(browser.site.app) == 1
+    assert set(Session.objects.values_list("session_key", flat=True)) == {
+        signed_in.client.session.session_key
+    }
+    assert DjangoInterface().forget_sessions(browser.site.app) == 0
+    assert signed_in.client.get("/api/v1/session").status_code == 200  # the live one goes on
 
 
 def test_the_migrations_hold_every_change_of_the_models(paths: AppPaths) -> None:

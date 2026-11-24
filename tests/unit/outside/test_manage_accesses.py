@@ -92,6 +92,9 @@ class Accesses:
     def forget_clients(self, before: datetime) -> int:
         raise NotImplementedError(before)  # the clean-up's, not managing's
 
+    def forget_tokens(self, now: datetime) -> int:
+        raise NotImplementedError(now)  # the clean-up's, not managing's
+
     def create(  # noqa: PLR0913 - as the port
         self,
         *,

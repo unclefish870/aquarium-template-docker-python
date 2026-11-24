@@ -907,7 +907,10 @@ class Bootstrap:
             figures=jobs.figures,
             clean=_clean_up(
                 parts,
-                lambda before: jobs.prune(before, with_jobs),
+                (
+                    lambda before: jobs.prune(before, with_jobs),
+                    lambda most: jobs.cap(most, with_jobs),
+                ),
                 output.prune,
                 lambda: (
                     *DeliverBackups(archives, settings.backup.keep, _now)(),
@@ -1612,7 +1615,7 @@ def _upkeep(parts: _Parts) -> Callable[[], None]:
 
 def _clean_up(
     parts: _Parts,
-    jobs: Callable[[datetime], int],
+    jobs: tuple[Callable[[datetime], int], Callable[[int], int]],
     output: Callable[[datetime], int],
     deliver: Callable[[], tuple[str, ...]],
     *,
@@ -1624,25 +1627,39 @@ def _clean_up(
     their items, attempts, output, lock files and copies of `undo job`) and before them the output
     of ended jobs, temporary files a killed process left in /config, and the oldest entries of the
     file cache beyond `cache.files_max_mb` (DAT-18), and uploads that got no piece for
-    `transfer.unfinished_hours`. Before that, the backups and exports that wait on /config for the
+    `transfer.unfinished_hours`. `jobs` is the pair of how ended jobs go, by their age and by
+    their number. Before that, the backups and exports that wait on /config for the
     data volume are delivered (the outbox). From the working data it removes one thing only, once
     a day: the file arm's own part files that killed writes left behind a day ago.
+
+    Events, audit entries and ended jobs have a second bound beside their age, their number
+    (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`): beyond it the oldest go, and
+    the event `data_capped` warns that it happened, with the audit log's entries too, which are
+    the security trail and never go unnoticed.
     """
     log, kept = parts.settings.log, parts.settings.jobs.keep_days
+    jobs_by_age, jobs_by_number = jobs
+    most_jobs = parts.settings.jobs.keep_max
     output_kept = parts.settings.jobs.output_keep_days
     part_files = StaleParts(parts.areas)
+
+    def capped(table: str, removed: int, most: int) -> None:
+        if removed:
+            logger.warning(
+                Event.DATA_CAPPED, extra={"table": table, "removed": removed, "most": most}
+            )
 
     def clean() -> dict[str, int]:
         now = _now()
         events = now - timedelta(days=log.events_keep_days)
         audit = now - timedelta(days=log.audit_keep_days)
-        return {
+        removed = {
             "delivered": len(deliver()),
             "events": EventTable().prune(events),
             "audit": AuditLog(_now).prune(audit),
             "request_answers": request_ids.forget(now - request_ids.KEEP),
             "job_output": output(now - timedelta(days=output_kept)),
-            "jobs": jobs(now - timedelta(days=kept)),
+            "jobs": jobs_by_age(now - timedelta(days=kept)),
             "leftovers": remove_leftovers(parts.files),
             "part_files": part_files(),
             "uploads": uploads(),
@@ -1651,6 +1668,10 @@ def _clean_up(
                 parts.settings.cache.files_max_mb,
             ).prune(),
         }
+        capped("event", EventTable().cap(log.events_keep_max), log.events_keep_max)
+        capped("audit", AuditLog(_now).cap(log.audit_keep_max), log.audit_keep_max)
+        capped("job", jobs_by_number(most_jobs), most_jobs)
+        return removed
 
     return clean
 
@@ -1855,14 +1876,23 @@ def _rights_of(wired: _Wired, role: str) -> tuple[str, ...]:
     )
 
 
-def _with_unused_clients(
+def _with_ended_accesses(
     clean: Callable[[], dict[str, int]], accesses: DjangoAccessStore
 ) -> Callable[[], dict[str, int]]:
-    """The clean-up with the MCP clients no user connected within a week of coming (MCP-05)."""
+    """The clean-up with what ended of the accesses from outside (MCP-05, DAT-17).
+
+    The MCP clients no user connected within a week of coming, and the tokens and codes that
+    expired or were rotated a while ago.
+    """
 
     def cleaned() -> dict[str, int]:
-        before = _now() - timedelta(days=UNUSED_CLIENT_DAYS)
-        return {**clean(), "mcp_clients": accesses.forget_clients(before)}
+        now = _now()
+        before = now - timedelta(days=UNUSED_CLIENT_DAYS)
+        return {
+            **clean(),
+            "mcp_clients": accesses.forget_clients(before),
+            "oauth_rows": accesses.forget_tokens(now),  # not `tokens`: the log masks that name
+        }
 
     return cleaned
 
@@ -2176,7 +2206,7 @@ def _wire_web(  # noqa: PLR0913 - what the web part needs of the wiring
     holders = NO_HOLDERS  # what holds a role besides the accounts
     # aquarium:begin block external-access
     accesses = holders = DjangoAccessStore(ready)
-    clean = _with_unused_clients(clean, accesses)
+    clean = _with_ended_accesses(clean, accesses)
 
     def offer(user: str | None) -> tuple[AccessRole, ...]:
         return _access_offer(parts.wired, user)

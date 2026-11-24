@@ -4,25 +4,29 @@ The catalog and the texts mirrored at start, the audit log of every changing com
 the worker process, and the line between program data in /config and working data in /data.
 """
 
+import io
 import logging
 import os
 from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import cast
 
 import pytest
 
 import data_map
 from app.bootstrap import Bootstrap
-from app.entrypoints.application import Application, StartOptions
+from app.entrypoints.application import Application, StartOptions, Terminal
+from app.entrypoints.cli.run import main
 from app.entrypoints.web.serve import WebServer
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
+from app.platform import log as log_module
 from app.platform.orm import stored_datetime
 from blocks import ROOT
-from conftest import Run, logged
+from conftest import Run, logged, program_with
 from databases import live
 
 type Cli = Callable[..., Run]
@@ -35,6 +39,11 @@ def _start(paths: AppPaths) -> Application:
 def _rows(paths: AppPaths, query: str) -> list[tuple[object, ...]]:
     with closing(live(paths.core_db)) as connection:
         return connection.execute(query).fetchall()
+
+
+def _count(paths: AppPaths, query: str) -> int:
+    ((count,),) = _rows(paths, query)
+    return int(str(count))
 
 
 def test_the_catalog_and_the_texts_are_loaded_once(
@@ -172,6 +181,58 @@ def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
     assert [file.exists() for file in (part, foreign, work)] == [False, True, True]
     assert logged(events, Event.DATA_PRUNED)["jobs"] == len(jobs) - 2
     assert logged(events, Event.DATA_PRUNED)["part_files"] == 1
+    # The log masks a field whose name holds a word like "token" (LOG-11): a count must not hide.
+    counts = logged(events, Event.DATA_PRUNED)
+    assert "oauth_rows" in counts
+    assert not [key for key in counts if any(word in key for word in log_module._SENSITIVE)]
+
+
+def test_the_clean_up_bounds_events_audit_and_jobs_by_number_and_warns(
+    tmp_path: Path, events: pytest.LogCaptureFixture
+) -> None:
+    """LOG-09, LOG-14, DAT-17: a flood inside the days the tables keep their rows loses its oldest
+    ones, with a warning for each table; the audit log's too, as the security trail."""
+    paths = program_with(tmp_path, "events_keep_max: 100000", "events_keep_max: 3")
+    config = paths.program / "config" / "backend" / "app_config.yaml"
+    text = config.read_text(encoding="utf-8")
+    for old, new in (
+        ("audit_keep_max: 1000000", "audit_keep_max: 2"),
+        ("keep_max: 10000 ", "keep_max: 2 "),
+    ):
+        assert old in text
+        text = text.replace(old, new)
+    config.write_text(text, encoding="utf-8")
+    app = _start(paths)
+    now = stored_datetime(datetime.now(UTC))
+    with closing(live(paths.core_db)) as connection, connection:
+        for number in range(6):
+            connection.execute(
+                "INSERT INTO event (at, level, event, fields) VALUES (?, 'warning', 'flood', ?)",
+                (now, f'{{"n": {number}}}'),
+            )
+            connection.execute(
+                "INSERT INTO audit (at, way, command, arguments, exit_code) VALUES "
+                "(?, 'cli', 'set', ?, 0)",
+                (now, f'{{"n": {number}}}'),
+            )
+        connection.execute("UPDATE job SET status = 'finished', ended = ?", (now,))
+    for _ in range(4):  # the jobs the program queued itself count as well
+        terminal = Terminal(io.StringIO(), io.StringIO(), io.StringIO())
+        code = main(["export", "job", "--json"], Bootstrap(paths, {}), terminal)
+        assert code == ExitCode.SUCCESS
+    parts = cast("WebServer", app.sessions["serve"]).parts
+    events.clear()
+    parts.housekeeping()
+    capped = {r.__dict__["table"]: r.__dict__ for r in events.records if r.msg is Event.DATA_CAPPED}
+    assert set(capped) == {"event", "audit", "job"}
+    assert capped["audit"]["most"] == 2
+    assert capped["audit"]["removed"] >= 4
+    assert _count(paths, "SELECT count(*) FROM audit") == 2
+    assert _count(paths, "SELECT count(*) FROM event WHERE event = 'flood'") <= 3
+    assert _count(paths, "SELECT count(*) FROM job WHERE status = 'finished'") == 2
+    events.clear()
+    parts.housekeeping()
+    assert Event.DATA_CAPPED not in [r.msg for r in events.records]  # nothing beyond it: no warning
 
 
 def test_warnings_of_any_process_reach_the_event_table(paths: AppPaths) -> None:

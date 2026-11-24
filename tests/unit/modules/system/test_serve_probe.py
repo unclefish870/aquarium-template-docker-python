@@ -98,6 +98,27 @@ def test_every_child_serve_supervises_must_run(tmp_path: Path) -> None:
     assert not _state(path, children=three, pids={"web": pid, "worker": pid}).healthy()
 
 
+def test_a_web_worker_that_is_drained_is_no_missing_child(tmp_path: Path) -> None:
+    """CTR-10: the renewal of a worker is no fault, while it ends and the new one already runs."""
+    pid = os.getpid()
+    ended = subprocess.Popen([sys.executable, "-c", "pass"])
+    ended.wait()
+    path = tmp_path / "s.json"
+    wanted = ["web-2", "web-3", "worker"]  # web-1 is drained: no longer wanted, still running
+    running = {"web-1": pid, "web-2": pid, "web-3": pid, "worker": pid}
+    drained = {"children": wanted, "draining": ["web-1"]}
+    assert _state(path, pids=running, **drained).healthy()
+    # it may end at any moment, which is what draining is for
+    assert _state(path, pids={**running, "web-1": ended.pid}, **drained).healthy()
+    assert _state(path, pids={"web-2": pid, "web-3": pid, "worker": pid}, **drained).healthy()
+    # a child that is wanted must still run, and the drained one does not stand in for it
+    short = {"web-1": pid, "web-2": pid, "worker": pid}
+    assert not _state(path, pids=short, **drained).healthy()
+    assert not _state(path, pids={**running, "web-3": ended.pid}, **drained).healthy()
+    # nothing is drained, so a child that is in no list of the children is still a fault
+    assert not _state(path, children=wanted, pids=running).healthy()
+
+
 class _Health(BaseHTTPRequestHandler):
     """A web that answers `/health` with the status the test sets."""
 

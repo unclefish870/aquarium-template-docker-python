@@ -156,7 +156,7 @@ def _app(
     return Application(
         program=ProgramInfo("myprog", "1.2.3", "3.14.8", "x86_64"),
         paths=AppPaths.container(),
-        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365), "en"),
+        settings=settings_with(LogSettings("info", False, 1, 1, 30, 365, 100_000, 1_000_000), "en"),
         translator=Translator(TEXTS, language),
         commands=(*CORE, DIR_NOTE, TYPE_NOTE, DEL_NOTE),
         actions={

@@ -123,7 +123,7 @@ for pending migrations.
 
 | Table | Database | Content | Kept |
 | --- | --- | --- | --- |
-| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way (and the access from outside that queued it) and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change; waiting, running and the newest always | |
+| `job` | core | a job, one per long-running call or Django task: the queue (DAT-10), its command, task, arguments, user, way (and the access from outside that queued it) and status, priority, attempt and due time, the time limit, its process and the process that started it, what its process used (CPU time, peak memory, wall time), and the result or error once it ended | ended jobs `jobs.keep_days` (90) days, interrupted ones as long after their last change, and at most `jobs.keep_max` (10 000) ended ones; waiting, running and the newest always | |
 | `job_attempt` | core | an attempt of a job that failed with exit code 4 and was tried again, with its error and error ID | with its job | |
 | `job_item` | core | an item of a job with its state and, if it failed, its error | with its job | |
 | `job_output` | core | what a job's process wrote to stdout and stderr, line by line with its stream; a job keeps its newest 10 000 lines and counts the older ones in `job.output_dropped` | `jobs.output_keep_days` (14) days after the job ended, then `job.output_removed` says so; with its job at the latest | |
@@ -132,8 +132,8 @@ for pending migrations.
 | `command` | core | the command catalog, mirrored from the code at start; commands that left it stay marked | one row per command the program ever had | |
 | `command_argument` | core | the arguments of each command: name and kind | with its command | |
 | `text` | core | the texts of every language, mirrored from `config/frontend/i18n/` at start | one row per text and language | |
-| `event` | core | warnings, errors and job events of every process, each error with its error ID and its masked traceback, for the status page, `dir event` and `type error` (LOG-09) | `log.events_keep_days` (90) days | |
-| `audit` | core | who changed what, when, through which way and, for an access from outside (UI-18), which access, and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days | |
+| `event` | core | warnings, errors and job events of every process, each error with its error ID and its masked traceback, for the status page, `dir event` and `type error` (LOG-09) | `log.events_keep_days` (90) days, at most `log.events_keep_max` (100 000) entries | |
+| `audit` | core | who changed what, when, through which way and, for an access from outside (UI-18), which access, and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days, at most `log.audit_keep_max` (1 000 000) entries | |
 | `api_call` | core | how often each user called an expensive API command in the current minute | the current minute | |
 | `request_answer` | core | the answer of each request that changed the core database, with its headers and cookies, by its random request ID, stored in the transaction of the change: a request the broker sends again with the same ID gets it and changes nothing twice | one hour | |
 | `program_answer` | program | the same for each request that changed the program database: the answer lies in the database of the change, whose commit it shares | one hour | |

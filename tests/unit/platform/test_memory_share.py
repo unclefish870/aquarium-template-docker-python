@@ -157,9 +157,10 @@ def test_a_process_looks_on_its_own_while_no_cache_is_used(tmp_path: Path) -> No
     state = tmp_path / "state.json"
     _state(state, 11, 1, {LOCAL: 6 << 20})
     memory_share.setup(tmp_path / "7.memory", state)
+    report = tmp_path / "7.memory"
     for _ in range(int(3 * LOOK_SECONDS * 10)):
-        if cache.limits:
+        if cache.limits and report.is_file():  # the look sets the limits first, then reports
             break
         time.sleep(0.1)
     assert cache.limits == [6 << 20]
-    assert (tmp_path / "7.memory").is_file()
+    assert report.is_file()

@@ -92,8 +92,10 @@ message explains what to change, without an ID.
 | `mcp_stopped` | info | the client of `mcp` went away: `profile` | <!-- aquarium:block external-access --> |
 | `mcp_client_registered` | info | an MCP client registered itself over the network while `mcp.open_registration` is on (RFC 7591): `client` (the address), `client_name` (its own claim) | <!-- aquarium:block external-access --> |
 | `shipped_loaded` | info | the catalog or the texts changed and were loaded into the core database: `loaded` | |
-| `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `job_output`, `jobs`, `leftovers` (temporary files of killed processes on `/config`), `part_files` (part files of interrupted writes on `/data` and in the external folders, a day old), `uploads` (unfinished uploads), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions`, and of the waiting backups and exports it `delivered` | |
+| `data_pruned` | info | the clean-up removed what the program keeps only for a while (DAT-17): counts of `events`, `audit`, `request_answers` (stored answers of requests by their ID), `job_output`, `jobs`, `leftovers` (temporary files of killed processes on `/config`), `part_files` (part files of interrupted writes on `/data` and in the external folders, a day old), `uploads` (unfinished uploads), `file_cache` (its oldest entries beyond `cache.files_max_mb`) and `sessions`, `mcp_clients` (clients nobody allowed within a week), `oauth_rows` (expired OAuth tokens, codes and rotated refresh tokens; the name avoids "token", which the log masks), and of the waiting backups and exports it `delivered` | |
+| `data_capped` | warning | the clean-up removed the oldest rows of a table beyond its number bound (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`), before their days were over, because a flood filled it: `table` (`event`, `audit` or `job`), `removed` and `most`; for `audit` it is the notice that entries of the security trail went | |
 | `audit_failed` | warning | a command ran, but its audit entry could not be written: `command`, `detail` | |
+| `event_spool_dropped` | warning | a process that writes no database (`serve`, the watcher, the planner, a broker) kept its events in a spool file in memory, and nobody took them for a long time (a restore that lasts, a database that stays locked): the file is full at 2 MiB, the newer events were dropped, `dropped` says how many and `spool` which file; the process also wrote `event_spool_full` on its error output when it began; the same event with `spool` `queue` comes from a process with a database that held more than 2 000 events in memory during a restore and dropped the newer ones | |
 | `followup_failed` | warning | a write that follows the commit of a request (such as the audit entry of a change of the program database, or when an access was last used) failed; the change itself stands: `detail` | |
 | `request_repeated` | info | the broker sent a request again that had already committed; it got its stored answer and changed nothing twice: `request_id` | |
 | `request_conflict` | info | the commit of a request or an MCP tool call lost against another writer; it was rolled back and answered 503, the broker sends it again with the same request ID: `call` (such as `POST /api/v1/…` or `mcp <tool>`), `tables` (what it wrote, `database.table`) | |
@@ -501,10 +503,10 @@ through the API, as far as the program keeps it:
 | --- | --- | --- | --- |
 | `status` | version, free space, web server, memory, external programs | `read` | now |
 | `health` | the checks of the Docker health check | `read` | now |
-| `dir event` | warnings, errors and job events, newest first | `operate` | `log.events_keep_days` (90 days) |
+| `dir event` | warnings, errors and job events, newest first | `operate` | `log.events_keep_days` (90 days), at most `log.events_keep_max` (100 000) |
 | `type error <ID>` | one error with its fields and its masked traceback | `operate` | as `dir event` |
-| `dir job`, `type job <n>` | jobs, their failed items, error and output | `read` | `jobs.keep_days` (90 days), output `jobs.output_keep_days` (14 days) |
-| `dir audit` | who changed what, before and after | `admin` | `log.audit_keep_days` (365 days) |
+| `dir job`, `type job <n>` | jobs, their failed items, error and output | `read` | `jobs.keep_days` (90 days), at most `jobs.keep_max` (10 000 ended), output `jobs.output_keep_days` (14 days) |
+| `dir audit` | who changed what, before and after | `admin` | `log.audit_keep_days` (365 days), at most `log.audit_keep_max` (1 000 000) |
 | `dir metric` | requests, lock waits and web vitals, summed | `admin` | counts only grow |
 
 `dir event` filters with `--level` (that level and above), `--event`, `--error-id`, and `--since` and `--until`, which

@@ -20,7 +20,8 @@ processes, so that its rules are tested with readings alone.
   thread at a time, so it is full long before its threads are. Either way only while the CPU has
   room **and** the memory stays below `WEB_MEMORY_SHARE` (70 %) with one more worker, the mark of
   the job slots too, so that the jobs and the caches keep room; there is no fixed number beyond
-  one per core. Then it waits until the new worker answers and `UP_PAUSE_SECONDS` more.
+  one per core. Then it waits until the new worker answers and `UP_PAUSE_SECONDS` more; only the
+  first step after the start needs no such pause, since no worker is new then.
 - **A full CPU** gets no further worker; it would only wait for the CPU as well (`cpu_full`): less
   than `FREE_CORES_LOW` core is free for `FULL_SECONDS` without a pause (the usable cores less
   those the container used), or the quota throttles, or as an emergency brake the pressure on
@@ -362,7 +363,12 @@ class Regulator:
         if not self._memory_room(reading):
             return state, state._plain(MEMORY_SHORT)
         settled_at = self.settled_at if self.settled_at is not None else now
-        if now - settled_at < UP_PAUSE_SECONDS or now - self.stepped_at < UP_PAUSE_SECONDS:
+        # The pause lets a new worker take its share before the next step; the workers a start
+        # brings are no new ones, and no step came before, so the first one needs no pause.
+        stepped = self.stepped_at > -math.inf or self.renewed_at > -math.inf
+        if stepped and (
+            now - settled_at < UP_PAUSE_SECONDS or now - self.stepped_at < UP_PAUSE_SECONDS
+        ):
             return state, state._plain(PAUSING)
         if wants == CPU:
             why = CPU

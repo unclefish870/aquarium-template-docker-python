@@ -9,6 +9,8 @@ log:
   file_count: 5            # rotated files kept per log file
   events_keep_days: 90     # how long the event table keeps an entry, for the status page and dir event (LOG-09)
   audit_keep_days: 365     # how long the audit log keeps who changed what (LOG-14)
+  events_keep_max: 100000  # how many entries the event table keeps at most; the oldest go first, with a warning (LOG-09)
+  audit_keep_max: 1000000  # how many entries the audit log keeps at most; the oldest go first, with a warning (LOG-14)
 
 # Folders of processed data outside the program, mounted by the user (DAT-01, CTR-13), for example:
 #   photos: {path: /media/photos, read_only: true, purpose: "photos to import"}
@@ -36,6 +38,7 @@ backup:
 jobs:
   shutdown_grace: 45       # seconds a job may take to end at a stop or shutdown before it is killed (CTR-15)
   keep_days: 90            # how long an ended job stays in the job list, with its items and attempts (DAT-17)
+  keep_max: 10000          # how many ended jobs stay at most; the oldest go first, with a warning (DAT-17)
   output_keep_days: 14     # how long an ended job keeps what its process wrote; at most as long as the job (DAT-17)
 
 cache:

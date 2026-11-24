@@ -293,6 +293,30 @@ def test_an_oauth_client_gets_a_token_of_its_user_with_the_access_role(web: WebF
     assert (wider.status_code, wider.json()["error"]) == (400, "invalid_scope")
 
 
+def test_the_clean_up_removes_a_client_s_expired_tokens_and_keeps_personal_ones(
+    web: WebFactory,
+) -> None:
+    """DAT-17: each fetch of client credentials adds a row; the expired ones go, nothing else."""
+    browser = web(accounts=("anna", "ben"))
+    from oauth2_provider.models import get_access_token_model  # noqa: PLC0415 - after setup
+
+    created = _create(browser, "ben", "read", name="n8n", kind=AccessKind.CLIENT)
+    assert created.client_id is not None and created.secret is not None
+    for _ in range(3):
+        assert _client_token(browser, created.client_id, created.secret).status_code == 200
+    _create(browser, "ben", "read", name="script")
+    tokens = get_access_token_model().objects
+    now = datetime.now(UTC)
+    tokens.update(expires=now - timedelta(minutes=1))
+    store = _store(browser)
+    assert store.forget_tokens(now) == 3
+    # an expired personal token stays with its access, which shows it until its user deletes it
+    assert list(tokens.values_list("aquarium_access__name", flat=True)) == ["script"]
+    assert store.by_client(created.client_id) is not None
+    assert _client_token(browser, created.client_id, created.secret).status_code == 200
+    assert store.forget_tokens(now) == 0
+
+
 def test_a_wrong_client_secret_counts_in_the_sign_in_throttle(
     web: WebFactory, events: pytest.LogCaptureFixture
 ) -> None:
