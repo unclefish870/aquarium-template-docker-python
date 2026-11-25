@@ -6,6 +6,11 @@ running requests real files.
 
 import asyncio
 import json
+import os
+import subprocess
+import sys
+import threading
+import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,12 +22,14 @@ from app.entrypoints.web import broker as broker_module
 from app.entrypoints.web import broker_state  # aquarium:block external-access
 from app.entrypoints.web.broker import BODY_LIMIT, Broker, InFlight, Message
 from app.entrypoints.web.broker_state import Places, read_counts, waiting_seconds
+from app.kernel.events import Event
 from app.kernel.paths import AppPaths  # aquarium:block external-access
 from app.platform import request_ids
 from app.platform.i18n import Translator
 from app.platform.serve_state import ServeState
 from app.platform.waiting_board import board_path
-from app.platform.watcher_state import FROZEN, STUCK, WatcherState
+from app.platform.watcher_state import FROZEN, HARD, MEMORY, STUCK, WatcherState
+from conftest import logged
 
 TEXTS = {
     "en": {
@@ -312,6 +319,146 @@ def test_a_worker_the_watcher_ended_for_a_stuck_request_counts_for_poison(places
     sent = asyncio.run(_call(broker))
     assert sent.status == 500
     assert broker.counts.poison == 1
+
+
+def _ended_by_memory(
+    places: Places, tries: int
+) -> Callable[[str, httpx2.Request], httpx2.Response]:
+    """Workers the kernel's OOM killer ends under the first `tries` tries, then one answers."""
+    places.watcher.parent.mkdir(parents=True, exist_ok=True)
+    seen: list[int] = []
+
+    def handler(_name: str, request: httpx2.Request) -> httpx2.Response:
+        seen.append(1)
+        if len(seen) <= tries:
+            pid = 900 + len(seen)
+            ended = {str(900 + n): MEMORY for n in range(1, len(seen) + 1)}
+            WatcherState(pid=5, ended=ended).write(places.watcher)
+            (places.in_flight / f"{pid}-7-{request.headers['x-request-id']}").touch()
+            raise httpx2.RemoteProtocolError("the worker ended", request=request)
+        return _answer(200, body={})
+
+    return handler
+
+
+def test_a_worker_the_oom_killer_ended_counts_for_no_poison(places: Places) -> None:
+    _run_workers(places, {"web-1": 101})
+    broker = _broker(places, Workers(_ended_by_memory(places, 2)), alive=lambda pid: pid < 900)
+    sent = asyncio.run(_call(broker))
+    assert sent.status == 200
+    assert broker.counts.poison == 0
+    assert broker.counts.lost == {"memory": 2}
+
+
+def test_a_request_whose_worker_the_oom_killer_ended_three_times_is_answered_503(
+    places: Places, events: pytest.LogCaptureFixture
+) -> None:
+    _run_workers(places, {"web-1": 101})
+    workers = Workers(_ended_by_memory(places, 5))
+    broker = _broker(places, workers, alive=lambda pid: pid < 900)
+    sent = asyncio.run(_call(broker))
+    assert sent.status == 503
+    assert sent.headers["retry-after"]
+    assert len(workers.seen) == 3
+    assert (broker.counts.poison, broker.counts.gave_up) == (0, 1)
+    assert logged(events, Event.BROKER_GAVE_UP)["why"] == "memory"
+
+
+def test_the_broker_waits_for_the_watcher_to_tell_how_a_worker_ended(places: Places) -> None:
+    _run_workers(places, {"web-1": 101})
+    places.watcher.parent.mkdir(parents=True, exist_ok=True)
+    WatcherState(pid=5).write(places.watcher)  # the watcher runs, and has not heard of it yet
+    tries: list[int] = []
+
+    def handler(_name: str, request: httpx2.Request) -> httpx2.Response:
+        tries.append(1)
+        if len(tries) == 1:
+            (places.in_flight / f"901-7-{request.headers['x-request-id']}").touch()
+            later = WatcherState(pid=5, ended={"901": MEMORY})
+            threading.Timer(0.3, later.write, args=(places.watcher,)).start()
+            raise httpx2.RemoteProtocolError("the worker ended", request=request)
+        return _answer(200, body={})
+
+    broker = _broker(places, Workers(handler), alive=lambda pid: pid < 900)
+    sent = asyncio.run(_call(broker))
+    assert sent.status == 200
+    assert broker.counts.lost == {"memory": 1}
+
+
+def test_a_worker_that_ends_just_after_its_connection_broke_is_seen_ended_by_memory(
+    places: Places,
+) -> None:
+    # A process closes its connections a moment before it has ended: the broker hears of the break
+    # while the worker still seems to run, and must not take its end for a refused connection.
+    _run_workers(places, {"web-1": 101})
+    places.watcher.parent.mkdir(parents=True, exist_ok=True)
+    WatcherState(pid=5, ended={"901": MEMORY}).write(places.watcher)
+    broke: list[float] = []
+
+    def handler(_name: str, request: httpx2.Request) -> httpx2.Response:
+        if not broke:
+            (places.in_flight / f"901-7-{request.headers['x-request-id']}").touch()
+            broke.append(time.monotonic())
+            raise httpx2.RemoteProtocolError("the worker ended", request=request)
+        return _answer(200, body={})
+
+    def alive(pid: int) -> bool:  # 901 ends 0.3 s after its connection broke
+        return pid < 900 or (pid == 901 and time.monotonic() - broke[0] < 0.3)
+
+    broker = _broker(places, Workers(handler), alive=alive)
+    sent = asyncio.run(_call(broker))
+    assert sent.status == 200
+    assert broker.counts.lost == {"memory": 1}
+
+
+def test_a_broken_connection_of_a_worker_that_runs_on_is_refused_after_a_moment(
+    places: Places, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(broker_module, "ENDING_SECONDS", 0.3)
+    _run_workers(places, {"web-1": 101})
+    tries: list[float] = []
+
+    def handler(_name: str, request: httpx2.Request) -> httpx2.Response:
+        tries.append(time.monotonic())
+        if len(tries) == 1:
+            (places.in_flight / f"101-7-{request.headers['x-request-id']}").touch()
+            raise httpx2.RemoteProtocolError("the connection broke", request=request)
+        return _answer(200, body={})
+
+    broker = _broker(places, Workers(handler))  # every worker runs on
+    sent = asyncio.run(_call(broker))
+    assert sent.status == 200
+    assert broker.counts.lost == {"refused": 1}
+    assert tries[1] - tries[0] >= 0.3
+
+
+def test_a_zombie_is_no_running_worker() -> None:
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    try:
+        deadline = time.monotonic() + 10
+        while broker_module._alive(child.pid) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        stat = Path(f"/proc/{child.pid}/stat").read_text(encoding="ascii")
+        assert stat.rpartition(")")[2].split()[0] == "Z"  # ended, not yet collected
+        assert not broker_module._alive(child.pid)
+    finally:
+        child.wait()
+    assert broker_module._alive(os.getpid())
+
+
+def test_a_crash_the_watcher_saw_counts_for_poison(places: Places) -> None:
+    _run_workers(places, {"web-1": 101})
+    places.watcher.parent.mkdir(parents=True, exist_ok=True)
+
+    def handler(_name: str, request: httpx2.Request) -> httpx2.Response:
+        WatcherState(pid=5, ended={"999": HARD}).write(places.watcher)
+        (places.in_flight / f"999-7-{request.headers['x-request-id']}").touch()
+        raise httpx2.RemoteProtocolError("the worker ended", request=request)
+
+    broker = _broker(places, Workers(handler), alive=lambda pid: pid != 999)
+    sent = asyncio.run(_call(broker))
+    assert sent.status == 500
+    assert broker.counts.lost == {"ended": 2}
 
 
 def test_a_lost_connection_without_a_mark_is_tried_again_and_no_poison(places: Places) -> None:

@@ -26,6 +26,7 @@ from app.platform.database import (
     reading,
     run_again,
     shared_file,
+    uri,
 )
 from app.platform.files import read_csv, write_csv
 from databases import written
@@ -69,6 +70,44 @@ def test_a_transaction_that_lost_is_run_again_whole(database: Database) -> None:
                 raise _busy()
     assert tries == 2
     assert [row[1] for row in list(database.rows("note"))[1:]] == ["try 2"]
+
+
+def _raise_elsewhere(path: Path) -> None:
+    """Another writer through multiwriter raises the counter of note 1 and commits."""
+    with closing(sqlite3.connect(uri(path, created=True), uri=True, autocommit=True)) as other:
+        other.execute("UPDATE note SET text = CAST(text AS INTEGER) + 1 WHERE id = 1")
+
+
+def test_a_real_conflict_with_another_connection_is_run_again_and_counts_once(
+    database: Database,
+) -> None:
+    """DAT-11: multiwriter itself refuses the commit (`SQLITE_BUSY_SNAPSHOT`), no stand-in.
+
+    The first try reads a counter; another connection, through multiwriter as well, raises it and
+    commits before the try writes the same row. The try's commit loses, the second try reads the
+    new value: both raises count, each once.
+    """
+    with written(database) as connection:
+        connection.execute("INSERT INTO note (id, text) VALUES (1, '0')")
+    tries = 0
+    conflicts: list[BaseException] = []
+    for attempt in database.transactions():
+        with attempt as connection:
+            tries += 1
+            (value,) = connection.execute("SELECT text FROM note WHERE id = 1").fetchone()
+            if tries == 1:
+                _raise_elsewhere(database.path)
+            connection.execute("UPDATE note SET text = ? WHERE id = 1", (str(int(value) + 1),))
+        if attempt.conflict is not None:
+            conflicts.append(attempt.conflict)
+    assert tries == 2
+    (conflict,) = conflicts
+    assert isinstance(conflict, DatabaseError)  # the program's error, SQLite's as its cause
+    cause = conflict.__cause__
+    assert isinstance(cause, sqlite3.Error)
+    assert cause.sqlite_errorcode == 517  # SQLITE_BUSY_SNAPSHOT, from multiwriter itself
+    with database.connect() as connection:
+        assert connection.execute("SELECT text FROM note WHERE id = 1").fetchone() == ("2",)
 
 
 def test_a_transaction_gives_up_after_the_limit(tmp_path: Path) -> None:

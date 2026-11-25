@@ -13,7 +13,8 @@ config=$run_id-config
 data=$run_id-data
 fresh=$run_id-fresh
 failures=0
-trap 'docker volume rm --force "$config" "$data" "$fresh" >/dev/null' EXIT
+logs=$(mktemp -d)  # the whole logs of the containers a check ran in the background, shown when it fails
+trap 'docker volume rm --force "$config" "$data" "$fresh" >/dev/null; rm -rf "$logs"' EXIT
 
 app() {  # [docker run options --] command…
   local options=()
@@ -37,15 +38,25 @@ logs_after_start() {  # log files are opened when the program starts
   app status >/dev/null && exists /config/logs/app.log
 }
 
+kept_log() {  # container: keeps its whole log before it is removed, for the report of a check that fails
+  docker logs "$1" >"$logs/$1.log" 2>&1 || true
+}
+
 check() {  # name expected-exit-code expected-output-pattern command…
-  local name=$1 expected=$2 pattern=$3 output code=0
+  local name=$1 expected=$2 pattern=$3 output code=0 log
   shift 3
+  rm -f "$logs"/*.log
   output=$("$@" 2>&1) || code=$?
   if [[ $code -eq $expected && $output =~ $pattern ]]; then
     echo "ok    $name"
   else
     echo "FAIL  $name: exit $code (expected $expected), output:" >&2
     echo "$output" | sed 's/^/      /' >&2
+    for log in "$logs"/*.log; do
+      [[ -e $log ]] || continue
+      echo "      -- the whole log of $(basename "$log" .log):" >&2
+      sed 's/^/      /' "$log" >&2
+    done
     failures=$((failures + 1))
   fi
 }
@@ -257,6 +268,7 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   done
   docker stop --timeout 30 "$container" >/dev/null
   code=$(docker wait "$container")
+  kept_log "$container"
   docker rm "$container" >/dev/null
   [[ $code -eq 130 ]] || { echo "exit $code after docker stop"; return 1; }
   job=$(app dir job --status stopped --json | grep -o '"id": [0-9]*' | head -1 | cut -d' ' -f2)
@@ -287,7 +299,8 @@ restarted_after_kill() {  # DAT-11: without serve, a command whose process is ki
     sleep 0.1
   done
   code=$(docker wait "$container")
-  docker logs "$container" 2>&1 | grep -E "starts again|finished" | head -3
+  kept_log "$container"
+  grep -E "starts again|finished" "$logs/$container.log" | head -3
   docker rm "$container" >/dev/null
   after=$(app dir job --json | grep -c '"command": "run_checksum"' || true)
   echo "new jobs: $((after - before))"

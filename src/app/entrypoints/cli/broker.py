@@ -46,13 +46,16 @@ from app.platform import request_ids
 from app.platform.event_loop import quiet_cancelled_wakeups
 from app.platform.files import parse_json
 from app.platform.serve_state import read_state
-from app.platform.watcher_state import read_watcher_state
+from app.platform.watcher_state import judged, read_watcher_state
 
 logger = logging.getLogger(__name__)
 
 # A call that ended its process this many times is not started again: a poison call, as a request
 # that ended a web worker as often (entrypoints/web/broker.py).
 WORKER_ENDS = 2
+# A call whose process the kernel's OOM killer ended this many times is not started again: memory
+# runs short, which is no fault of the call, but it is not started again and again into it either.
+MEMORY_ENDS = 3
 # A call whose process ended without reporting it is given up after this long.
 LOST_SECONDS = 2.0
 # How often the broker looks for such calls and writes its counts.
@@ -62,6 +65,7 @@ BODY_LIMIT = 64 * 1024
 # Why a call ended in the middle, as `/metrics` counts it (as the web's broker: `ended`).
 ENDED = "ended"
 RECOVERED = "recovered"
+MEMORY = "memory"
 
 type Message = MutableMapping[str, Any]  # Any (QUA-02): an ASGI message
 type Receive = Callable[[], Awaitable[Message]]
@@ -77,6 +81,7 @@ class _Running:
     restartable: bool
     pid: int | None = None
     ends: int = 0
+    memory_ends: int = 0
     gone_since: float | None = None
 
 
@@ -146,6 +151,7 @@ class CallBroker:
         method, path = scope["method"], scope["path"]
         try:
             body = await _body(receive)
+            await self._judged(path, body)
             status, answer = self.answer(method, path, body)
         except _RefusedError as refused:
             status, answer = refused.status, {"error": refused.status.phrase}
@@ -231,20 +237,25 @@ class CallBroker:
         if signal is None:
             del self.calls[key]
             return False
-        # The watcher ended it after a freeze: no fault of the call, and no step towards poison.
-        excused = pid is not None and self._excused(pid)
-        call.ends += not excused
-        self.counts.lose(RECOVERED if excused else ENDED)
+        # The watcher ended it after a freeze, or the kernel's OOM killer did: no fault of the
+        # call, and no step towards poison.
+        why = ENDED if pid is None else self._why_ended(pid)
+        call.ends += why == ENDED
+        call.memory_ends += why == MEMORY
+        self.counts.lose(why)
         fields = {
             "request_id": request_ids.text(key),
             "call": call.what,
             "kind": call.kind,
             "signal": signal,
             "tries": call.ends,
+            "why": why,
         }
         if call.ends >= WORKER_ENDS:
             self.counts.poison += 1
             logger.error(Event.BROKER_CALL_POISON, extra=fields)
+        elif call.memory_ends >= MEMORY_ENDS:
+            logger.warning(Event.BROKER_CALL_NOT_RESTARTED, extra=fields)
         elif call.restartable:
             self.counts.resent += 1
             logger.warning(Event.BROKER_CALL_RESTARTED, extra=fields)
@@ -267,9 +278,27 @@ class CallBroker:
         if state is not None and state.restoring:
             raise _RefusedError(HTTPStatus.SERVICE_UNAVAILABLE)
 
-    def _excused(self, pid: int) -> bool:
+    async def _judged(self, path: str, body: dict[str, object]) -> None:
+        """Before a call's process that ended by a signal is judged: waits for the watcher.
+
+        The kernel's OOM killer ends a process before the watcher hears of it; the broker waits a
+        moment, so that it does not take memory running short for the call's fault.
+        """
+        parts = path.strip("/").split("/")
+        if len(parts) != 3 or parts[2] != "ended" or not _whole(body.get("signal")):  # noqa: PLR2004
+            return
+        key = request_ids.key_of(parts[1])
+        call = self.calls.get(key) if key is not None else None
+        if call is not None and call.pid is not None:
+            await judged(self.places.watcher, [call.pid])
+
+    def _why_ended(self, pid: int) -> str:
         state = read_watcher_state(self.places.watcher)
-        return state is not None and state.excused(pid)
+        if state is not None and state.excused(pid):
+            return RECOVERED
+        if state is not None and state.out_of_memory(pid):
+            return MEMORY
+        return ENDED
 
     def sweep(self) -> None:
         """Gives up the calls whose process ended without a word `LOST_SECONDS` ago."""

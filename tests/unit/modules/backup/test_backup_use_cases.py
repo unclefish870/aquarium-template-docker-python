@@ -49,6 +49,7 @@ from app.modules.backup.adapters.switching import RestoreSwitching
 from app.modules.backup.adapters.tar_archives import TarArchiveStore
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
+from app.platform.database import uri
 from app.platform.file_arm import LocalArea
 from app.platform.file_cache import FileCache
 from app.platform.outbox import Outbox
@@ -633,10 +634,12 @@ def test_an_encrypted_backup_is_named_so(volumes: Volumes) -> None:
 def test_the_snapshot_is_consistent_while_another_connection_writes(volumes: Volumes) -> None:
     ready, done = threading.Event(), threading.Event()
 
-    def writer() -> None:
-        connection = sqlite3.connect(volumes.database, isolation_level=None)
+    def writer() -> None:  # through multiwriter, as every writer of the program (DAT-11)
+        connection = sqlite3.connect(
+            uri(volumes.database, created=True), uri=True, isolation_level=None
+        )
         try:
-            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("BEGIN")
             connection.execute("INSERT INTO note VALUES ('uncommitted')")
             ready.set()
             done.wait(5)
@@ -724,6 +727,30 @@ def test_a_full_disk_while_extracting_leaves_the_data(
     assert raised.value.message_key == "restore_failed"
     assert volumes.notes() == ["kept"]
     assert not [p for p in volumes.config.iterdir() if p.name.startswith(".restore-")]
+
+
+def test_the_switch_holds_the_writers_locks_only_while_the_databases_are_closed(
+    tmp_path: Path,
+) -> None:
+    """BAK-04: the writers of the documents hold `held` shared while they write; the switch takes
+    it once the databases are closed, so that no write lands between its moves."""
+    lock = tmp_path / "locks" / "documents.lock"
+    lock.parent.mkdir()
+    switching = RestoreSwitching(
+        tmp_path,
+        tmp_path / "run",
+        lock.parent / ".instance.lock",
+        (tmp_path / "core.sqlite",),
+        close=lambda: None,
+        encode=lambda _report: (0, "{}"),
+        held=(lock,),
+    )
+    assert not locks.is_held(lock)
+    with switching.closed():
+        assert locks.is_held(lock)
+        with locks.held(lock, wait=False, shared=True) as taken:
+            assert not taken  # a writer waits
+    assert not locks.is_held(lock)
 
 
 def test_a_switch_a_killed_process_left_is_rolled_back(volumes: Volumes) -> None:

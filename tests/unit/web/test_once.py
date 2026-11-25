@@ -3,6 +3,7 @@
 import logging
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from app.entrypoints.web.once import OnceMiddleware
 from app.entrypoints.web.wsgi import SITE
 from app.kernel.events import Event
 from app.platform import once, request_ids
+from app.platform.database import uri
 from app.platform.once_run import TwoDatabasesError
 from app.platform.routers import CORE, PROGRAM
 from databases import core_database
@@ -170,6 +172,44 @@ def test_a_commit_that_lost_rolls_back_and_answers_503_for_the_broker_to_send_ag
     assert runs == [b'{"a": 1}']
     assert (_changes(), noted) == (set(), [])  # rolled back, nothing logged or followed
     assert request_ids.answered(key) is None
+
+
+def test_a_real_conflict_with_another_writer_answers_503_and_the_request_sent_again_runs_once(
+    tmp_path: Path,
+) -> None:
+    """multiwriter itself refuses the commit (`SQLITE_BUSY_SNAPSHOT`), no stand-in (DAT-11).
+
+    The request reads a count; another connection through multiwriter, as another worker's,
+    raises it and commits before the request writes the same row. The request's commit loses:
+    503, nothing of it stays. The broker sends it again with the same ID; it runs once more,
+    reads the new count, commits, and a third time gets its stored answer.
+    """
+    _row(1)  # the count, in `status`
+    other_raised: list[bool] = []
+
+    def view(_request: HttpRequest) -> HttpResponse:
+        row = _model(CORE).objects.get(key=1)
+        if not other_raised:
+            other_raised.append(True)
+            path = tmp_path / "core.sqlite"
+            with closing(sqlite3.connect(uri(path, created=True), uri=True)) as other:
+                other.execute("UPDATE request_answer SET status = status + 1 WHERE key = 1")
+                other.commit()
+        row.status += 1
+        row.save(update_fields=["status"])
+        return HttpResponse(str(row.status).encode(), content_type="application/json")
+
+    key = request_ids.new_key()
+    lost = OnceMiddleware(view)(_request(key))
+    assert (lost.status_code, lost["Retry-After"]) == (503, "0")
+    assert request_ids.answered(key) is None
+    assert _model(CORE).objects.get(key=1).status == 201  # only the other writer's raise
+    again = OnceMiddleware(view)(_request(key))
+    stored = OnceMiddleware(view)(_request(key))
+    assert isinstance(again, HttpResponse) and isinstance(stored, HttpResponse)
+    assert (again.status_code, again.content) == (200, b"202")
+    assert (stored.status_code, stored.content) == (200, b"202")
+    assert _model(CORE).objects.get(key=1).status == 202  # each raise once
 
 
 def test_the_log_line_waits_for_the_answer_and_a_503_logs_nothing() -> None:

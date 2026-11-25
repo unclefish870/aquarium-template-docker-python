@@ -145,6 +145,78 @@ def test_a_job_that_ended_keeps_its_result_or_error(store: Store) -> None:
     assert store.summary(bad).exit_code == 4  # type: ignore[union-attr]
 
 
+def test_a_job_finished_while_it_is_read_is_never_seen_interrupted_without_its_result(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its process stores its end, then lets go of the lock: between the row and the lock.
+
+    A caller that waits for the job (`run` after its restart, DAT-11) would take it for ended
+    without its result, exit 1.
+    """
+    if isinstance(store, InMemoryJobStore):
+        pytest.skip("the fake reads the row and the lock in one step")
+    job = _new(store, None)
+    taken = _taken(store, job)
+    held = locks.is_held
+
+    def ends_meanwhile(path: Path) -> bool:
+        monkeypatch.setattr(locks, "is_held", held)
+        store.complete(job, status="finished", exit_code=0, result='{"name":"x"}')
+        _release(store, taken)
+        return held(path)
+
+    monkeypatch.setattr(locks, "is_held", ends_meanwhile)
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.exit_code, found.result) == (JobState.FINISHED, 0, '{"name":"x"}')
+
+
+def test_an_item_job_marked_finished_runs_until_its_process_stored_its_end(store: Store) -> None:
+    """The runner marks it after its last item; the result and the exit code come after that."""
+    job = _new(store)
+    taken = _taken(store, job)
+    store.set_status(job, "finished")
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.ended) == (JobState.RUNNING, False)
+    store.complete(job, status="finished", exit_code=0, result='{"name":"x"}')
+    _release(store, taken)
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.exit_code, found.result) == (JobState.FINISHED, 0, '{"name":"x"}')
+
+
+def test_an_item_job_whose_process_stores_its_end_while_it_is_read_brings_its_result(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if isinstance(store, InMemoryJobStore):
+        pytest.skip("the fake reads the row and the lock in one step")
+    job = _new(store)
+    taken = _taken(store, job)
+    store.set_status(job, "finished")
+    held = locks.is_held
+
+    def ends_meanwhile(path: Path) -> bool:
+        monkeypatch.setattr(locks, "is_held", held)
+        store.complete(job, status="finished", exit_code=0, result='{"name":"x"}')
+        _release(store, taken)
+        return held(path)
+
+    monkeypatch.setattr(locks, "is_held", ends_meanwhile)
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.exit_code, found.result) == (JobState.FINISHED, 0, '{"name":"x"}')
+
+
+def test_a_job_whose_process_ended_without_its_end_stays_interrupted(store: Store) -> None:
+    job = _new(store, None)
+    _release(store, _taken(store, job))
+    found = store.get(job)
+    assert found is not None
+    assert (found.state, found.result) == (JobState.INTERRUPTED, None)
+    assert store.summary(job).state is JobState.INTERRUPTED  # type: ignore[union-attr]
+
+
 def test_a_job_that_ended_is_queued_again_without_its_result(store: Store) -> None:
     job = _new(store)
     store.add_items(job, ["a", "b"], batch=10)

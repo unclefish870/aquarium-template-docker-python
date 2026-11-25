@@ -55,8 +55,16 @@ ready() {  # container: waits until both children run and `health` (with its req
     fi
     sleep 0.5
   done
-  docker logs "$1" 2>&1 | tail -20 >&2
+  echo "not ready within 60 s"
   return 1
+}
+
+whole_logs() {  # the whole log of every container of the run, for the report of a check that fails
+  local container
+  for container in $(docker ps -a --filter "name=^$run_id-" --format '{{.Names}}' | sort); do
+    echo "      -- the whole log of $container:"
+    docker logs "$container" 2>&1 | sed 's/^/      /'
+  done
 }
 
 check() {  # name expected-exit-code expected-output-pattern command…
@@ -68,6 +76,7 @@ check() {  # name expected-exit-code expected-output-pattern command…
   else
     echo "FAIL  $name: exit $code (expected $expected), output:" >&2
     echo "$output" | sed 's/^/      /' >&2
+    whole_logs >&2
     failures=$((failures + 1))
   fi
 }
@@ -189,7 +198,7 @@ download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of
     [[ -n $mark ]] && sleep 1 && docker exec "$container" test -e "/run/aquarium/requests/$mark" && break
     mark=""
   done
-  [[ -n $mark ]] || { echo "no running download found"; docker logs "$client" 2>&1 | tail -5; return 1; }
+  [[ -n $mark ]] || { echo "no running download found"; return 1; }
   docker exec "$container" sh -c "kill -9 ${mark%%-*}"  # the shell's own: the image has no kill program
   code=$(docker wait "$client")
   docker logs "$client" 2>&1 | tail -3
@@ -233,6 +242,48 @@ sys.exit(f"wrong Cache-Control: {wrong}" if wrong else 0)
 }
 
 # aquarium:begin block example
+planner_killed() {  # DAT-07: kill -9 of the planner under serve; serve starts it again, no document is lost
+  # Four senders set 60 documents each through the planner's socket, one changeset each; the planner is killed while
+  # they send. A sender whose changeset got no answer sends it again once the new planner answers.
+  docker exec "$1" python3 -c '
+import multiprocessing, os, signal, time
+from app.bootstrap import paths_from
+from app.entrypoints.web.broker_state import planner_socket
+from app.platform.document_record import transaction
+from app.platform.documents import Documents, group_file
+from app.platform.planner import PlannerClient
+from app.platform.serve_state import PLANNER, read_state, state_path
+
+paths = paths_from(os.environ)
+group = group_file(paths.documents, "e2e")
+
+def send(first):
+    client = PlannerClient(planner_socket(paths))
+    for n in range(first, first + 60):
+        with transaction(lambda changes: client.write("e2e", changes)) as change:
+            change.put("items", n, {"n": n, "by": first})
+
+def planner():
+    return read_state(state_path(paths.config)).pids.get(PLANNER)
+
+senders = [multiprocessing.get_context("fork").Process(target=send, args=(n * 1000,)) for n in range(1, 5)]
+for sender in senders:
+    sender.start()
+for _ in range(300):  # until the first changeset is written, at most 3 seconds
+    if group.exists():
+        break
+    time.sleep(0.01)
+killed = planner()
+os.kill(killed, signal.SIGKILL)
+for sender in senders:
+    sender.join(120)
+items = Documents.of(group).all("items")
+print("planner", killed, "then", planner(), "senders", [s.exitcode for s in senders], "documents", len(items))
+assert planner() not in {None, killed}
+assert [s.exitcode for s in senders] == [0] * 4 and len(items) == 240
+'
+}
+
 cli_announced() {  # DAT-11: `docker exec` runs the command through its parent, which announces it to serve's broker
   local container=$1
   in_container "$container" status >/dev/null || return 1
@@ -409,7 +460,7 @@ if status != 200 or "; Secure" not in session:
 print(own_address())
 ') || { echo "$address"; return 1; }
   docker logs "$proxied" 2>&1 | grep "event=login_succeeded" | grep "client=$address" ||
-    { echo "login_succeeded does not name the client $address"; docker logs "$proxied" 2>&1 | tail -5; return 1; }
+    { echo "login_succeeded does not name the client $address"; return 1; }
 }
 
 direct_with_a_forged_address() {  # another machine of the network names a client: the program keeps its address
@@ -525,6 +576,8 @@ check "the load test: correct under load, times within the limits" 0 "Load test 
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
 check "a download goes on when its web worker is killed in the middle" 0 "SHA-256 matches" \
   download_survives_its_worker "$web"
+check "the planner killed under serve: serve starts it again, no document is lost (DAT-07)" 0 "documents 240" \
+  planner_killed "$web"
 check "pages and the API are never kept, the build's hashed files for good" 0 "immutable" cache_headers "$web"
 # aquarium:begin block external-access
 check "MCP over the network on 8081, signed in with an access's token" 0 "mcp over the network" \
@@ -581,7 +634,7 @@ memory_short() {  # CTR-16: above 85 % of the limit the caches give first, then 
     fi
     sleep 1
   done
-  docker logs "$container" 2>&1 | tail -5
+  echo "no stage 1 within 120 s"
   return 1
 }
 
@@ -604,6 +657,62 @@ never_killed() {  # container: the kernel never ended a process of it for its me
   docker exec "$container" sed -n 's/^oom_kill //p' /sys/fs/cgroup/memory.events
 }
 
+worker_out_of_memory() {  # DAT-11: a web worker the kernel's OOM killer ends under load costs no caller an error
+  local container=$1 limit program parts statuses
+  # Sixteen callers keep the workers busy for twelve seconds; what they got is written at the end.
+  docker exec -d "$container" python3 -c '
+import http.client, threading, time
+statuses, end = [], time.monotonic() + 12
+def caller():
+    while time.monotonic() < end:
+        connection = http.client.HTTPConnection("127.0.0.1", 8080, timeout=90)
+        connection.request("GET", "/llms.txt", headers={"Host": "localhost"})
+        statuses.append(connection.getresponse().status)
+        connection.close()
+threads = [threading.Thread(target=caller) for _ in range(16)]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+open("/tmp/oom-statuses", "w").write(" ".join(map(str, statuses)))
+'
+  sleep 2
+  # The workers of web-1 hold still with what they run, and are the kernel's first choice: an OOM score of 1000.
+  # They are held still at a moment one of them runs a request whose answer has not begun (its mark is empty): a
+  # request the broker sent that no worker began yet comes again as never delivered, which tells nothing of memory.
+  docker exec "$container" sh -c 'pid=$(sed -n "s/.*\"web-1\": \([0-9]*\).*/\1/p" /tmp/aquarium-serve-*.json)
+    children=$(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status | cut -d/ -f3)
+    for child in $children; do echo 1000 > "/proc/$child/oom_score_adj"; done
+    for _ in $(seq 50); do
+      kill -STOP $children
+      for child in $children; do
+        [ -n "$(find /run/aquarium/requests -name "$child-*" -empty)" ] && exit 0
+      done
+      kill -CONT $children
+      sleep 0.05
+    done
+    echo "no worker of web-1 ran a request in 50 tries"
+    exit 1' || return 1
+  # Allocation beyond the limit: the kernel ends a worker of web-1, then the allocation goes through and ends.
+  limit=$(docker exec "$container" cat /sys/fs/cgroup/memory.max)
+  mapfile -t parts < <(docker exec "$container" sed -n 's/^\(anon\|shmem\) //p' /sys/fs/cgroup/memory.stat)
+  program=$((parts[0] + parts[1]))
+  docker exec "$container" python3 -c "b = bytearray(b'x') * ($limit - $program + 32 * 1024 * 1024)" || true
+  signal_web "$container" CONT web-1  # one the kernel left
+  for _ in $(seq 60); do  # at most 30 seconds
+    statuses=$(docker exec "$container" cat /tmp/oom-statuses 2>/dev/null) && break
+    sleep 0.5
+  done
+  echo "statuses: $(tr ' ' '\n' <<<"$statuses" | sort | uniq -c | tr -s ' \n' ' ')"
+  [[ $statuses =~ ^(200 )*200$ ]] || { echo "a caller got another answer than 200"; return 1; }
+  logged_within "$container" 10 'event=watcher_process_ended.*memory=[Tt]rue' || return 1
+  if log_has "$container" 'event=broker_poison_request'; then
+    echo "an end for want of memory counted as a poison request"
+    return 1
+  fi
+  docker exec "$container" cat /run/aquarium/broker/web-counts.json
+}
+
 serve memory --memory 1g --memory-swap 1g
 short=$run_id-memory
 check "serve starts with a memory limit" 0 "" ready "$short"
@@ -616,6 +725,8 @@ check "no process of the container was killed for its memory" 0 $'oom=false runn
 check "the watcher's state names the steps down and the budget of every cache" 0 \
   '"budget": \{"documents": [0-9]+, "local": [0-9]+, "shared": [0-9]+, "sqlite": [0-9]+\}.*"shrink": [1-9]' \
   docker exec "$short" cat /run/aquarium/watcher/state.json
+check "a web worker the kernel's OOM killer ends under load costs no caller an error and is no poison request" 0 \
+  'statuses: +[0-9]+ 200 .*"lost": \{[^}]*"memory": [1-9]' worker_out_of_memory "$short"
 
 if ((failures > 0)); then
   echo "e2e serve: $failures failed" >&2

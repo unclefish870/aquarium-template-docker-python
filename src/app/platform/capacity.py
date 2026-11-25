@@ -221,6 +221,21 @@ def _v1_memory(folder: Path, meminfo: Path) -> Memory | None:
     return Memory(used, limit)
 
 
+def read_oom_kills(cgroup: Path = CGROUP) -> int | None:
+    """How many processes of the container the kernel's OOM killer ended since it started.
+
+    `oom_kill` of `memory.events` (v2) or of `memory.oom_control` (v1) counts every process of
+    the cgroup the kernel ended for want of memory, at the container's limit or the host's.
+
+    Returns:
+        The count, `None` when the kernel tells it nowhere.
+    """
+    count = _stat_field(cgroup / "memory.events", "oom_kill")
+    if count is None:
+        count = _stat_field(cgroup / "memory" / "memory.oom_control", "oom_kill")
+    return count
+
+
 def read_pressure(resource: str, cgroup: Path = CGROUP, machine: Path = PRESSURE) -> float:
     """Percent of the last 10 seconds in which tasks waited for `cpu`, `io` or `memory`.
 

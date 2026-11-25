@@ -28,7 +28,8 @@ database. For every request it:
 - gives up after `DEADLINE_SECONDS` with 503, `Retry-After` and the request ID, and on a request
   that ended a worker `WORKER_ENDS` times (a poison request) with 500 and the request ID, sending
   it no more; a worker the watcher ended after a freeze, or because it answered no more, does not
-  count (entrypoints/watcher.py), one it ended because the request ran too long does.
+  count (entrypoints/watcher.py), one it ended because the request ran too long does, unless its
+  process froze meanwhile (`halted`).
 
 The caller only waits longer. Whatever waits longer than `COMPLAIN_SECONDS` for the beginning of
 its answer is written to the complaint file, which `serve` reads; an answer that flows, a long
@@ -70,7 +71,7 @@ from app.platform.event_loop import quiet_cancelled_wakeups
 from app.platform.i18n import Translator
 from app.platform.serve_state import read_state
 from app.platform.waiting_board import BoardView, board_path
-from app.platform.watcher_state import read_watcher_state
+from app.platform.watcher_state import judged
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +90,13 @@ SHUN_SECONDS = 5.0
 CONFLICT_STEP_SECONDS = 0.001
 # A request that ended a worker this many times is not sent again.
 WORKER_ENDS = 2
+# A request whose worker the kernel's OOM killer ended this many times is answered 503: memory runs
+# short, which is no fault of the request, but it is not sent again and again into it either.
+MEMORY_ENDS = 3
+# A process that ends closes its connections a moment before it has ended, and it is not gone
+# either until its parent collected it: when the connection of a request breaks while the worker
+# that runs it still seems to run, the broker looks again for this long whether it ends.
+ENDING_SECONDS = 1.0
 # What the broker's own 503 tells the caller.
 RETRY_AFTER_SECONDS = 5
 # How often a waiting request looks again, and how often the broker reads the state of `serve`.
@@ -104,6 +112,8 @@ IDLE_SECONDS = 5.0
 MARK = "x-aquarium-answer"
 MARK_VALUE = "program"
 CLIENT = "x-aquarium-client"
+# Where the kernel tells the state of each process.
+PROC = Path("/proc")
 # The type of the broker's own errors (RFC 9457), which the Vue app recognizes.
 PROBLEM = "application/problem+json"
 PROBLEM_TYPES = {
@@ -337,14 +347,20 @@ class InFlight:
                 yield mark, int(pid)
 
 
-def _alive(pid: int) -> bool:
+def _alive(pid: int, proc: Path = PROC) -> bool:
+    """Whether a process runs; a zombie does not: it ended and only waits for its parent."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:  # pragma: no cover - another user's process: it runs
         return True
-    return True
+    try:
+        stat = (proc / str(pid) / "stat").read_text(encoding="ascii", errors="replace")
+    except OSError:  # it ended meanwhile
+        return False
+    # The name may hold spaces and brackets, so the fields start after the last bracket.
+    return stat.rpartition(")")[2].split()[:1] not in (["Z"], ["X"])
 
 
 @dataclass(frozen=True, slots=True)
@@ -363,6 +379,7 @@ class Call:
 # Why a try brought no answer, as `/metrics` counts it.
 ENDED = "ended"
 RECOVERED = "recovered"
+MEMORY = "memory"
 UNDELIVERED = "undelivered"
 REFUSED = "refused"
 UNMARKED = "unmarked"
@@ -595,13 +612,13 @@ class Broker:
     async def _tries(
         self, call: Call, came: float, place: _Place
     ) -> tuple[httpx2.Response, Worker] | HTTPStatus:
-        tries = ends = 0
+        tries = ends = memory = 0
         held = False
         while True:
             now = self._clock()
             if now - came >= DEADLINE_SECONDS:
                 self.counts.gave_up += 1
-                logger.error(Event.BROKER_GAVE_UP, extra=_fields(call, tries=tries))
+                logger.error(Event.BROKER_GAVE_UP, extra=_fields(call, tries=tries, why="deadline"))
                 return HTTPStatus.SERVICE_UNAVAILABLE
             self.workers.refresh(now)
             worker = self.workers.pick(now)
@@ -622,10 +639,15 @@ class Broker:
                 if lost.why != UNAVAILABLE:  # a 503 is a conflict or a restore, not the worker's
                     worker.shunned_until = self._clock() + SHUN_SECONDS
                 ends += lost.why == ENDED
+                memory += lost.why == MEMORY
                 if ends >= WORKER_ENDS:  # a poison request: never sent again
                     self.counts.poison += 1
                     logger.error(Event.BROKER_POISON_REQUEST, extra=_fields(call, tries=tries))
                     return HTTPStatus.INTERNAL_SERVER_ERROR
+                if memory >= MEMORY_ENDS:  # memory runs short: the caller comes again later
+                    self.counts.gave_up += 1
+                    logger.error(Event.BROKER_GAVE_UP, extra=_fields(call, tries=tries, why=MEMORY))
+                    return HTTPStatus.SERVICE_UNAVAILABLE
                 # A conflict comes again at once, after a short random wait that grows with the
                 # tries, so that two requests that conflicted do not meet again (DAT-11).
                 wait = lost.wait + random.random() * min(tries, 8) * CONFLICT_STEP_SECONDS  # noqa: S311
@@ -680,7 +702,7 @@ class Broker:
                 if sending.done():
                     break
                 if not self.workers.current(worker):
-                    raise _LostError(self._why_ended(call))
+                    raise _LostError(await self._why_ended(call))
                 if self._clock() - began >= DELIVERY_SECONDS and not self._in_flight.begun(
                     call.key
                 ):
@@ -694,7 +716,7 @@ class Broker:
         except httpx2.ConnectError as error:
             raise _LostError(REFUSED, LOOK_SECONDS) from error
         except httpx2.TransportError as error:
-            raise _LostError(self._why_ended(call), LOOK_SECONDS) from error
+            raise _LostError(await self._why_ended(call), LOOK_SECONDS) from error
         if response.headers.get(MARK) != MARK_VALUE:
             await response.aclose()
             raise _LostError(UNMARKED, LOOK_SECONDS)
@@ -704,18 +726,30 @@ class Broker:
             raise _LostError(UNAVAILABLE, wait)
         return response
 
-    def _why_ended(self, call: Call) -> str:
+    async def _why_ended(self, call: Call) -> str:
         """Why a try ended without an answer: its worker ended, or it never got the request.
 
         A worker the watcher ended after a freeze, or because it answered no more, ended for no
         fault of the request: it does not count towards a poison request (entrypoints/watcher.py).
+        Nor does one the kernel's OOM killer ended: memory ran short in the whole container. The
+        broker waits a moment for the watcher to tell which it was. A worker that ran the request
+        and seems to run still may be ending just now: the broker looks again for up to
+        `ENDING_SECONDS`, or it would take the end for a connection that was refused.
         """
         pids = self._in_flight.ended_with(call.key)
+        until = self._clock() + ENDING_SECONDS
+        while not pids and self._in_flight.begun(call.key) and self._clock() < until:
+            await asyncio.sleep(LOOK_SECONDS)
+            pids = self._in_flight.ended_with(call.key)
         if not pids:
             return REFUSED
-        state = read_watcher_state(self.places.watcher)
-        if state is not None and all(state.excused(pid) for pid in pids):
+        state = await judged(self.places.watcher, pids)
+        if state is None:
+            return ENDED
+        if all(state.excused(pid) for pid in pids):
             return RECOVERED
+        if all(state.excused(pid) or state.out_of_memory(pid) for pid in pids):
+            return MEMORY
         return ENDED
 
     async def _start(

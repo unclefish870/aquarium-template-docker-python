@@ -16,6 +16,11 @@ database itself and loads no Django. Every process with a database registers its
    call of the command line its own (entrypoints/cli/broker.py); a request that runs longer than
    `REQUEST_SECONDS`, or a call longer than its limit, has its stacks written to the log, and
    exactly its process is ended hard. The broker sends the request again with the same request ID.
+   A process that froze, stopped by a signal or writing no stacks when asked, ran nothing of the
+   request meanwhile: its end is no fault of the request (`halted`), as a freeze is none. Once a
+   process ended as frozen (`halted`, `unhealthy`, `frozen`), the other overdue requests get
+   `FROZEN_GRACE_SECONDS` more: they may wait behind the write lock it held, which multiwriter
+   takes back from the dead process. Only one still overdue after that is `stuck`.
 
 A registered process that ended without its clean exit (a signal, a crash) is a hard end: the
 stacks a crash left are logged, and the database is probed at once. A probe that gets no answer in
@@ -23,7 +28,8 @@ time means a frozen database: the watcher ends every registered process (multiwr
 commits of dead processes itself), and their owners start them again: `serve` its children,
 Granian its worker, the command line's parent its child. It ends a web worker's Granian that
 answers no more, but never one that has not answered once since its start, nor one `serve`
-drains: it ends that one itself, and its end is no fault. As a last net, it ends a web worker's
+drains: it ends that one itself, and its end is no fault. A Granian whose worker process the
+watcher ended starts it again and counts as starting anew. As a last net, it ends a web worker's
 Granian that runs longer than `LIFETIME_MOST_SECONDS`, also while its answers flow: the regulator
 renews a worker after a day, but only while the load lets it, and a fault that streams without end
 would otherwise keep a worker for ever. A complaint of a broker
@@ -105,8 +111,12 @@ from app.platform.regulator import (
 )
 from app.platform.serve_state import RESTORE_STOPPING, ServeState, read_state
 from app.platform.watcher_state import (
+    DRAINED,
     FROZEN,
+    HALTED,
+    HARD,
     LIFETIME,
+    MEMORY,
     ORPHANED,
     RESTORING,
     STUCK,
@@ -135,6 +145,12 @@ RESTORE_GRACE_SECONDS = 5.0
 # How long a request of the web may run (long work runs as a job); a command line's call brings
 # its own limit (`Command.long`).
 REQUEST_SECONDS = 10.0
+# How long the other overdue requests wait after a process ended as frozen, and the most any one
+# waits so: a process that waits behind the write lock a frozen one held gets through once
+# multiwriter took the lock back from the dead process.
+FROZEN_GRACE_SECONDS = 5.0
+# The ends of a process that froze: what waited behind it is no fault of its request.
+_FROZEN_ENDS = frozenset({HALTED, UNHEALTHY, FROZEN})
 # How long the watcher waits for a process to write its stacks before it ends it.
 STACKS_SECONDS = 0.5
 # The longest stacks the log gets.
@@ -144,6 +160,14 @@ MAX_FREEZES = 5
 FREEZE_WINDOW_SECONDS = 600.0
 # How long a process the watcher ended stays in its state file, for its owner and the brokers.
 KILLED_KEEP_SECONDS = 120.0
+# How long a kill of the kernel's OOM killer waits for the hard end it explains: the counter rises
+# when the kernel kills, the end comes a moment later; a kill of a process the watcher does not
+# watch is forgotten then, so that it never explains a later crash. At most this many wait.
+OOM_KEEP_SECONDS = 2.0
+OOM_KEPT_MOST = 64
+# How long the marks of a process that ended stay: a broker hears of the end when its connection
+# breaks, a moment after the watcher, and reads in the marks which of its requests the process ran.
+MARKS_KEEP_SECONDS = 30.0
 # How long the watcher remembers a web worker `serve` drained, so that its end is no fault also
 # when `serve` forgot it first.
 DRAINED_KEEP_SECONDS = 120.0
@@ -154,6 +178,8 @@ LIFETIME_MOST_SECONDS = LIFETIME_SECONDS + 3600.0
 WRITE_SECONDS = 1.0
 # How long the probe process may take to start.
 PROBE_START_SECONDS = 30.0
+# How long the end of a killed probe process is waited for at once.
+_END_SECONDS = 5.0
 # The answers of the probe process.
 READY = "ready"
 OK = "ok"
@@ -268,6 +294,10 @@ class System:
         except OSError:
             return None
 
+    def oom_kills(self) -> int | None:
+        """How many processes of the container the kernel's OOM killer ended; `None` unknown."""
+        return capacity.read_oom_kills()
+
     def kill(self, pid: int) -> bool:
         """Ends a process hard; `False` when it may not, as one of another user."""
         try:
@@ -293,6 +323,15 @@ class System:
                     found.append(child)
                     waiting.append(child)
         return found
+
+    def stopped(self, pid: int) -> bool:
+        """Whether a process is stopped by a signal (`SIGSTOP`) or a debugger: it runs no code."""
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        except OSError:
+            return False
+        state = stat.rsplit(")", 1)[-1].split()
+        return bool(state) and state[0] in {"T", "t"}
 
     def waits_in(self, pid: int) -> str:
         """Where each thread of a process waits in the kernel (`wchan`), one line each."""
@@ -354,6 +393,17 @@ class _WebSeen:
     drained: dict[int, float] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class _Overdue:
+    """A request or call that runs beyond its limit, by its mark."""
+
+    name: str
+    pid: int
+    request_id: str
+    seconds: float
+    limit: float
+
+
 @dataclass(slots=True)
 class _Beat:
     """What one heartbeat found."""
@@ -378,7 +428,7 @@ class Watcher:
         workers_max: The cap of `WEB_WORKERS_MAX` on the web workers, `None` for none.
     """
 
-    def __init__(  # noqa: PLR0913 - the parts tests replace
+    def __init__(  # noqa: PLR0913, PLR0915 - the parts tests replace, a line per part of its state
         self,
         places: WatchPlaces,
         probe: Probe,
@@ -407,7 +457,13 @@ class Watcher:
         self._by_fd: dict[int, int] = {}
         self._instances: dict[str, _Instance] = {}
         self._killed_at: dict[int, float] = {}
+        # The marks of processes that ended, kept for the brokers: by pid, when, which ones.
+        self._ended_marks: dict[int, tuple[float, list[Path]]] = {}
+        self._oom = _OomKills(self._system, clock)
         self._stuck: set[str] = set()
+        # When a process last ended as frozen, and when each overdue request began its grace.
+        self._frozen_end: float | None = None
+        self._graced: dict[str, float] = {}
         self._complained: dict[Path, str] = {}
         self._freezes: deque[float] = deque()
         self._frozen_at: float | None = None
@@ -464,6 +520,7 @@ class Watcher:
         self._discover()
         for pid, net in self._ended(wait):
             self._on_end(pid, net)
+        self._oom.read()
         if self._restoring():
             self._end_for_restore()
         elif not self._stopping():
@@ -480,6 +537,7 @@ class Watcher:
                 break
             self._on_beat(beat)
         self._forget_old_kills()
+        self._forget_marks()
         self._write()
 
     # -- nets 1 and 2 -------------------------------------------------------------------------
@@ -528,7 +586,7 @@ class Watcher:
             self._poll.unregister(item.pidfd)
             os.close(item.pidfd)
         self._dirty = True
-        self._forget_marks(pid)
+        self._keep_marks(pid)
         path = watched.registration_path(self.places.registered, pid)
         stacks_file = watched.stacks_path(self.places.registered, pid)
         watched.memory_path(self.places.registered, pid).unlink(missing_ok=True)
@@ -542,28 +600,57 @@ class Watcher:
         why = self.state.why_ended(pid)
         if why is not None:
             return  # the watcher ended it itself and logged why
+        # The brokers wait for this, to tell a request's fault from one of the memory.
+        self._killed_at[pid] = self._clock()
         if item is not None and self._of_drained(pid, item.registration):
+            self.state.ended[str(pid)] = DRAINED
             self._beat_now.set()  # no fault, but the database is probed all the same
             return  # `serve` ended it after its drain, also with answers that flowed
+        memory = self._oom.take()
+        self.state.ended[str(pid)] = MEMORY if memory else HARD
         counts = self.state.counts
         counts.hard_ends += 1
         counts.crashes += bool(stacks)
         command = item.registration.command if item is not None else ""
         logger.warning(
             Event.WATCHER_PROCESS_ENDED,
-            extra={"pid": pid, "command": command, "net": net, "stacks": stacks or None},
+            extra={
+                "pid": pid,
+                "command": command,
+                "net": net,
+                "memory": memory,
+                "stacks": stacks or None,
+            },
         )
         self._beat_now.set()  # did it leave the database frozen?
 
-    def _forget_marks(self, pid: int) -> None:
-        """Removes the marks of a process that ended: no request of it runs any more.
+    def _keep_marks(self, pid: int) -> None:
+        """Notes the marks a process left when it ended; `_forget_marks` removes them later.
 
         A process that ends cleanly removes its own; one that ended hard (the watcher, the
         kernel's OOM killer, a crash) leaves them, and they would look like requests that hang.
+        Until then the brokers read them, to tell which request the process ran.
         """
-        with contextlib.suppress(OSError):
-            for mark in self.places.in_flight.glob(f"{pid}-*"):
-                mark.unlink(missing_ok=True)
+        try:
+            marks = list(self.places.in_flight.glob(f"{pid}-*"))
+        except OSError:
+            marks = []
+        self._ended_marks[pid] = (self._clock(), marks)
+
+    def _forget_marks(self) -> None:
+        """Removes the marks of the processes that ended `MARKS_KEEP_SECONDS` ago.
+
+        Only those noted at the end: a mark written later belongs to a new process with the same
+        number.
+        """
+        now = self._clock()
+        for pid, (ended, marks) in list(self._ended_marks.items()):
+            if now - ended <= MARKS_KEEP_SECONDS:
+                continue
+            del self._ended_marks[pid]
+            for mark in marks:
+                with contextlib.suppress(OSError):
+                    mark.unlink(missing_ok=True)
 
     def _end_orphans(self) -> None:
         """Ends a web worker that lives on without its Granian, which was killed."""
@@ -777,18 +864,23 @@ class Watcher:
     # -- net 4: the request watch -------------------------------------------------------------
 
     def _watch_requests(self) -> None:
-        """Ends the process of a request or call that runs beyond its limit."""
+        """Ends the process of a request or call that runs beyond its limit.
+
+        A stopped process comes first, then the longest overdue request: the ones behind a frozen
+        process's lock came later, and get their grace once it ended (`FROZEN_GRACE_SECONDS`).
+        """
         try:
             marks = list(self.places.in_flight.iterdir())
         except OSError:
             return
         now = self._wall()
+        found: list[_Overdue] = []
         for mark in marks:
             parts = mark.name.split("-", 2)
             if len(parts) != 3 or not parts[0].isdigit() or mark.name in self._stuck:  # noqa: PLR2004 - pid, thread, ID
                 continue
             pid = int(parts[0])
-            if pid in self._spared or self.state.why_ended(pid) is not None:
+            if pid in self._spared or pid in self._ended_marks or self.state.why_ended(pid):
                 continue
             overdue = _overdue(mark, call=parts[1] == "0", now=now)
             if overdue is None:
@@ -798,31 +890,64 @@ class Watcher:
                 # watcher did not run. Its number may belong to another process by now.
                 mark.unlink(missing_ok=True)
                 continue
-            self._stuck.add(mark.name)
-            self._on_stuck(pid, parts[2], *overdue)
+            found.append(_Overdue(mark.name, pid, parts[2], *overdue))
+        found.sort(key=lambda o: (not self._system.stopped(o.pid), -o.seconds))
+        for item in found:
+            if self.state.why_ended(item.pid) or self._in_grace(item.name):
+                continue  # ended for another request meanwhile, or looked at again next round
+            self._stuck.add(item.name)
+            self._on_stuck(item, graced=item.name in self._graced)
         names = {mark.name for mark in marks}
         self._stuck &= names
+        for name in [n for n in self._graced if n not in names]:
+            del self._graced[name]
 
-    def _on_stuck(self, pid: int, request_id: str, seconds: float, limit: float) -> None:
-        stacks = self._stacks_of(pid)
+    def _in_grace(self, name: str) -> bool:
+        """Whether an overdue request waits out the grace after a process ended as frozen.
+
+        The grace runs `FROZEN_GRACE_SECONDS` from each such end, but no request waits longer than
+        that in all: ends that follow each other never keep a hanging request alive.
+        """
+        now = self._clock()
+        if self._frozen_end is None or now - self._frozen_end >= FROZEN_GRACE_SECONDS:
+            return False
+        return now - self._graced.setdefault(name, now) < FROZEN_GRACE_SECONDS
+
+    def _on_stuck(self, overdue: _Overdue, *, graced: bool) -> None:
+        """Ends the process of a request beyond its limit.
+
+        A process that froze, stopped by a signal or so still that it writes no stacks when asked,
+        ran no code of the request meanwhile: its end is no fault of the request (`HALTED`), and the
+        broker does not count it towards a poison request. Otherwise it is `STUCK`, which counts.
+        """
+        pid = overdue.pid
+        stopped = self._system.stopped(pid)
+        stacks, answered = self._stacks_of(pid)
+        halted = stopped or not answered
         self.state.counts.stuck += 1
         logger.error(
             Event.WATCHER_REQUEST_STUCK,
             extra={
-                "request_id": request_id,
+                "request_id": overdue.request_id,
                 "pid": pid,
-                "seconds": round(seconds, 1),
-                "limit": limit,
+                "seconds": round(overdue.seconds, 1),
+                "limit": overdue.limit,
+                "halted": halted,
+                "graced": graced,
                 "stacks": stacks,
             },
         )
-        self._end([pid], STUCK)
+        self._end([pid], HALTED if halted else STUCK)
 
-    def _stacks_of(self, pid: int) -> str:
-        """The stacks of a registered process's threads, and where each waits in the kernel."""
+    def _stacks_of(self, pid: int) -> tuple[str, bool]:
+        """The stacks of a registered process's threads, and where each waits in the kernel.
+
+        Returns:
+            The text, and whether the process wrote its stacks when asked.
+        """
         waits = self._system.waits_in(pid)
         if pid not in self._watched:
-            return waits[:STACKS_CHARS]
+            return waits[:STACKS_CHARS], False
         path = watched.stacks_path(self.places.registered, pid)
         before = _size(path)
         self._system.signal_stacks(pid)
@@ -835,7 +960,7 @@ class Watcher:
                 break  # written and no longer growing
             size = now
         text = _read_text(path)[before:] if size > before else ""
-        return f"{text}\n{waits}".strip()[:STACKS_CHARS]
+        return f"{text}\n{waits}".strip()[:STACKS_CHARS], size > before
 
     # -- the capacity regulator ----------------------------------------------------------------
 
@@ -1153,11 +1278,29 @@ class Watcher:
         for pid in ending:
             self.state.killed[str(pid)] = why
             self._killed_at[pid] = now
+        if why in _FROZEN_ENDS:
+            self._frozen_end = now  # what waited behind it gets its grace
+        self._restarting(ending)
         self._dirty = True
         self._write(force=True)
         for pid in ending:
             if not self._system.kill(pid):
                 logger.error(Event.WATCHER_KILL_REFUSED, extra={"pid": pid, "why": why})
+
+    def _restarting(self, pids: Sequence[int]) -> None:
+        """A Granian whose worker process it ends starts it again: it counts as starting anew.
+
+        A `/health` its frozen worker left unanswered and one while the new worker builds Django
+        would otherwise end the whole web worker as unhealthy.
+        """
+        for pid in pids:
+            item = self._watched.get(pid)
+            parent = None if item is None else item.registration.parent
+            if parent is None:
+                continue
+            for instance in self._instances.values():
+                if instance.pid == parent[0]:
+                    instance.answered, instance.failures = False, 0
 
     def _gone(self, pid: int) -> bool:
         """A registered process that no longer runs: its number may belong to another one now."""
@@ -1170,6 +1313,7 @@ class Watcher:
             if now - at > KILLED_KEEP_SECONDS:
                 del self._killed_at[pid]
                 self.state.killed.pop(str(pid), None)
+                self.state.ended.pop(str(pid), None)
                 self._dirty = True
 
     # -- serve's state and the own state file -------------------------------------------------
@@ -1359,6 +1503,40 @@ def answers_over(path: Path, timeout: float) -> bool:
     return response.getheader("X-Aquarium-Answer") == "program"
 
 
+class _OomKills:
+    """The kills of the kernel's OOM killer that no hard end took yet, by when they were seen.
+
+    The kernel counts a kill when it ends a process, the watcher hears of the end a moment later:
+    a hard end that comes while a kill waits is the memory's. A kill no end comes for, as of a
+    process the watcher does not watch, is forgotten after `OOM_KEEP_SECONDS`.
+    """
+
+    def __init__(self, system: System, clock: Callable[[], float]) -> None:
+        self._system = system
+        self._clock = clock
+        self._seen = system.oom_kills()
+        self._waiting: deque[float] = deque(maxlen=OOM_KEPT_MOST)
+
+    def read(self) -> None:
+        """Notes the new kills; forgets those no end came for."""
+        now = self._clock()
+        count = self._system.oom_kills()
+        if count is not None:
+            if self._seen is not None and count > self._seen:
+                self._waiting.extend([now] * min(count - self._seen, OOM_KEPT_MOST))
+            self._seen = count
+        while self._waiting and now - self._waiting[0] > OOM_KEEP_SECONDS:
+            self._waiting.popleft()
+
+    def take(self) -> bool:
+        """Whether a kill explains a hard end now; it explains no other one."""
+        self.read()
+        if not self._waiting:
+            return False
+        self._waiting.popleft()
+        return True
+
+
 class ProbeProcess:
     """The database probe in a process of its own (`python -m app.watching probe`).
 
@@ -1382,6 +1560,9 @@ class ProbeProcess:
         self._environ = dict(environ)
         self._start = start or subprocess.Popen
         self._process: subprocess.Popen[bytes] | None = None
+        # Killed ones that had not ended yet: kept until their end is read, so that none stays a
+        # zombie of the watcher, which runs as long as the container.
+        self._ending: list[subprocess.Popen[bytes]] = []
 
     def check(self, timeout: float) -> tuple[Verdict, str]:
         """Probes once: `ok`, frozen when no answer comes in time, failed on an error."""
@@ -1410,7 +1591,8 @@ class ProbeProcess:
     def _running(self) -> subprocess.Popen[bytes] | None:
         if self._process is not None and self._process.poll() is None:
             return self._process
-        self._process = None
+        self.restart()  # one that ended by itself: its pipes are closed too
+        self._ending = [process for process in self._ending if process.poll() is None]
         # A fixed command line of the program itself; no shell.
         process = self._start(
             self._command,
@@ -1419,7 +1601,7 @@ class ProbeProcess:
             stdout=subprocess.PIPE,
         )
         if process.stdout is None or _line(process.stdout, PROBE_START_SECONDS) != READY:
-            _end(process)
+            self._end(process)
             return None
         self._process = process
         return process
@@ -1428,11 +1610,28 @@ class ProbeProcess:
         """Ends the probe process; the next check starts a new one."""
         process, self._process = self._process, None
         if process is not None:
-            _end(process)
+            self._end(process)
 
     def close(self) -> None:
-        """Ends the probe process for good."""
+        """Ends the probe process for good, and reads the end of every one killed before."""
         self.restart()
+        for process in self._ending:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(_END_SECONDS)
+        self._ending = []
+
+    def _end(self, process: subprocess.Popen[bytes]) -> None:
+        """Kills a probe process and closes its pipes; keeps it while it has not ended yet."""
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        try:
+            process.wait(_END_SECONDS)
+        except subprocess.TimeoutExpired:
+            self._ending.append(process)
+        for stream in (process.stdin, process.stdout):
+            if stream is not None:
+                with contextlib.suppress(OSError):
+                    stream.close()
 
 
 def _line(stream: IO[bytes], timeout: float) -> str | None:
@@ -1441,14 +1640,3 @@ def _line(stream: IO[bytes], timeout: float) -> str | None:
     if not ready:
         return None
     return stream.readline().decode("utf-8", errors="replace").strip()
-
-
-def _end(process: subprocess.Popen[bytes]) -> None:
-    with contextlib.suppress(ProcessLookupError):
-        process.kill()
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        process.wait(5)
-    for stream in (process.stdin, process.stdout):
-        if stream is not None:
-            with contextlib.suppress(OSError):
-                stream.close()

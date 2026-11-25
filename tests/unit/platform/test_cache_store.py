@@ -171,25 +171,42 @@ def test_a_connection_closes_when_its_thread_ends_or_its_shards_go(
             closed.execute("SELECT 1")
 
 
+# A process of its own forks, so that no thread of another test in the same pytest worker is alive
+# while it does: Python warns of a fork beside other threads, and the warning is an error here.
+_FORK = """
+import gc, os, sys
+from app.platform.cache_backend import SharedCache
+cache = SharedCache(sys.argv[1], {"TIMEOUT": None})
+cache.set("text", "a")
+shard = cache._current().of(cache.make_key("text"), count=False)
+inherited = shard._con
+child = os.fork()
+if child == 0:
+    try:
+        cache.set("text", "child")
+        del cache, shard
+        gc.collect()
+        os._exit(0)
+    except BaseException:
+        os._exit(1)
+_, status = os.waitpid(child, 0)
+assert os.waitstatus_to_exitcode(status) == 0, "the child failed"
+assert inherited.execute("SELECT 1").fetchone() == (1,), "closed in the parent"
+assert cache.get("text") == "child"
+"""
+
+
 def test_a_forked_child_never_closes_what_it_inherited(tmp_path: Path) -> None:
-    folder = tmp_path / "cache"
-    cache = SharedCache(str(folder), {"TIMEOUT": None})
-    cache.set("text", "a")
-    shard = cache._current().of(cache.make_key("text"), count=False)
-    inherited = shard._con
-    child = os.fork()
-    if child == 0:  # pragma: no cover - the child reports through its exit code
-        try:
-            cache.set("text", "child")
-            del cache, shard
-            gc.collect()
-            os._exit(0)
-        except BaseException:
-            os._exit(1)
-    _, status = os.waitpid(child, 0)
-    assert os.waitstatus_to_exitcode(status) == 0
-    assert inherited.execute("SELECT 1").fetchone() == (1,)  # still open in the parent
-    assert cache.get("text") == "child"
+    command = [
+        sys.executable,
+        "-W",
+        "error::DeprecationWarning",
+        "-c",
+        _FORK,
+        str(tmp_path / "cache"),
+    ]
+    run = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603 - this test's own code
+    assert run.returncode == 0, run.stderr
 
 
 # One process that counts: each adds the key if it is missing, then counts it up.

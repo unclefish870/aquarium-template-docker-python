@@ -37,6 +37,8 @@ class RestoreSwitching:
         encode: The job's exit code and result as JSON text, from the report.
         job: The job this process runs, `None` outside a job.
         sleep: Waits while `serve` is to end this process.
+        held: Lock files the switch holds exclusively once the databases are closed: the writers
+            of the documents hold theirs shared while they write (platform/planner.py).
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace
@@ -50,6 +52,7 @@ class RestoreSwitching:
         encode: Callable[[RestoreReport], tuple[int, str]],
         job: int | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        held: Sequence[Path] = (),
     ) -> None:
         self._config = config
         self._run = run
@@ -59,6 +62,7 @@ class RestoreSwitching:
         self._encode = encode
         self._job = job
         self._sleep = sleep
+        self._held = tuple(held)
 
     def hand_over(self, pending: PendingRestore, report: RestoreReport) -> bool:
         """Writes the handover for `serve` or the job's caller; outside a job, switches here.
@@ -113,10 +117,19 @@ class RestoreSwitching:
 
     @contextlib.contextmanager
     def closed(self) -> Iterator[None]:
-        """No process has a database open while the block runs: this one's are closed first."""
+        """No process has a database open while the block runs: this one's are closed first.
+
+        The locks of `held` follow the databases, never come before them: a process that waits for
+        one of them while it has a database open would keep the switch from closing it.
+        """
         self._close()
         background.nudge()  # this process's writers, paused now, close theirs
-        with multiwriter.exclusive(self._databases, wait=CLOSE_SECONDS, again=self._close):
+        with (
+            multiwriter.exclusive(self._databases, wait=CLOSE_SECONDS, again=self._close),
+            contextlib.ExitStack() as held,
+        ):
+            for lock in self._held:
+                held.enter_context(locks.held(lock))
             yield
 
     def done(self) -> None:

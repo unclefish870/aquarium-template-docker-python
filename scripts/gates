@@ -81,7 +81,7 @@ BUNDLES='frontend/package.json frontend/package-lock.json frontend/vite.config.t
 PRUNE='config/build/* pyproject.toml uv.lock frontend/package.json frontend/package-lock.json tests/blocks.py tests/template/*'
 # aquarium:end block external-access
 # serve and its worker processes.
-WORKERS='src/app/entrypoints/web/* src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py'
+WORKERS='src/app/entrypoints/web/* src/app/entrypoints/watcher.py src/app/platform/* src/app/processes.py tests/integration/test_web_workers.py tests/integration/test_capacity_program.py tests/integration/test_crashes_program.py tests/integration/test_steady_program.py tests/steady/* tests/serving.py'
 # Inputs of the image and its end-to-end tests.
 IMAGE='Dockerfile .dockerignore compose.yaml compose.dev.yaml pyproject.toml uv.lock frontend/package.json frontend/package-lock.json config/build/* src/app/entrypoints/* src/app/bootstrap.py src/app/processes.py src/app/__main__.py tests/e2e/* tests/https_proxy.py scripts/gates'
 
@@ -127,8 +127,8 @@ check_code() {  # $1 = changed paths
   if touches "$changed" "$PYTHON"; then
     echo "== integration tests, in parallel, in a random order (QUA-09)"
     pytest -q -n auto -m "not serial and not heavy" tests/integration
-    echo "== the integration tests with a program of their own, $HEAVY_WORKERS at a time"
-    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/integration
+    echo "== the unit and integration tests with processes or a program of their own, $HEAVY_WORKERS at a time"
+    pytest -q -n "$HEAVY_WORKERS" -m "heavy and not serial" tests/unit tests/integration
   fi
   if touches "$changed" "$FRONTEND"; then
     files=$(matching "$changed" 'frontend/src/* frontend/tests/*' | sed 's|^frontend/||')
@@ -167,7 +167,10 @@ check_code() {  # $1 = changed paths
   local serial=()
   if touches "$changed" "$WEB"; then serial+=(tests/browser); fi
   if touches "$changed" "$BUNDLES"; then serial+=(tests/integration/test_vue_bundles.py); fi
-  if touches "$changed" "$WORKERS"; then serial+=(tests/integration/test_web_workers.py); fi
+  if touches "$changed" "$WORKERS"; then
+    serial+=(tests/integration/test_web_workers.py tests/integration/test_capacity_program.py)
+    serial+=(tests/integration/test_crashes_program.py tests/integration/test_steady_program.py)
+  fi
   if ((${#serial[@]})); then
     echo "== the tests that need the machine or a shared file for themselves: ${serial[*]}"
     pytest -q -m serial "${serial[@]}"

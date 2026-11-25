@@ -14,7 +14,10 @@ Date.now = () => Math.floor(origin + performance.now());
 // A call a test started belongs to that test, also one that comes after its last line: a click whose answer reads
 // the lists again, for one. Before the handlers go back, the calls are waited for until none is under way and two
 // looks a poll apart saw no new one, so that none meets the handlers of the next test. A test that holds an answer
-// back gives it before it ends; one that does not fails here, and its calls are forgotten for the next test.
+// back gives it before it ends; one that does not fails here, and its calls are forgotten for the next test. Under
+// load (the gates build and test several copies at once) one call can take longer than a second: the wait is
+// `QUIET_MS`, which only a test whose call hangs ever waits out.
+const QUIET_MS = 5_000;
 const underway = new Set<string>();
 let started = 0;
 server.events.on("request:start", ({ requestId }) => {
@@ -34,7 +37,7 @@ async function quiet(): Promise<void> {
         seen = now;
         throw new Error(`calls of the test are still under way: ${underway.size}`);
       }
-    });
+    }, QUIET_MS);
   } finally {
     underway.clear();
   }

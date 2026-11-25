@@ -24,6 +24,7 @@ from app.platform.capacity import (
     process_usage,
     read_cpu,
     read_memory,
+    read_oom_kills,
     read_pressure,
     usable_cores,
     web_threads,
@@ -193,6 +194,20 @@ def test_the_cpu_brings_its_pressure_the_throttling_of_its_quota_and_its_time(
     (older / "cpu,cpuacct" / "cpuacct.usage").write_text("3000000000\n")
     assert read_cpu(older, machine) == Cpu(0.0, 10, 2, 3.0)
     assert read_cpu(tmp_path / "none", machine) == Cpu(0.0)  # nothing counts the time
+
+
+def test_the_kills_of_the_oom_killer_come_from_cgroup_v2_or_v1(tmp_path: Path) -> None:
+    v2 = tmp_path / "v2"
+    v2.mkdir()
+    (v2 / "memory.events").write_text("low 0\nhigh 0\nmax 5\noom 2\noom_kill 2\noom_group_kill 0\n")
+    assert read_oom_kills(v2) == 2
+    v1 = tmp_path / "v1"
+    (v1 / "memory").mkdir(parents=True)
+    (v1 / "memory" / "memory.oom_control").write_text(
+        "oom_kill_disable 0\nunder_oom 0\noom_kill 3\n"
+    )
+    assert read_oom_kills(v1) == 3
+    assert read_oom_kills(tmp_path / "none") is None
 
 
 def test_the_usage_of_processes_adds_their_memory_and_their_cpu_time(tmp_path: Path) -> None:

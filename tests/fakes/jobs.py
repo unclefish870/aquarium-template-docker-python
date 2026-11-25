@@ -360,9 +360,13 @@ class InMemoryJobStore:
         summary = self.summary(job)
         if found is None or summary is None:
             return None
+        # Marked finished or stopped by the runner, its end not stored yet: it still runs.
+        finishing = found.status in {"finished", "stopped"} and found.exit_code is None
+        alive = job in self._held or job in self.alive
+        state = JobState.RUNNING if finishing and alive else summary.state
         return QueuedJob(
             found.id, found.command, found.task, dict(found.arguments), found.actor, found.way,
-            summary.state, found.time_limit, found.exit_code, found.result, found.error,
+            state, found.time_limit, found.exit_code, found.result, found.error,
             found.priority, found.attempt, found.created, found.started, access=found.access,
         )  # fmt: skip
 

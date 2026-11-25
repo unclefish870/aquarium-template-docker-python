@@ -18,6 +18,12 @@ preparing child of `serve` (it runs while the planner does not, also for a resto
 command line that runs without announcement (app/entrypoints/cli/parent.py), and the tests. Which
 way a process writes, its parent says with `PLANNER_VARIABLE`.
 
+Every write also holds `WRITERS_LOCK` shared, and a restore's switch holds it exclusively while it
+moves `documents/` (BAK-04): with `serve` stopped a restore runs beside the core of another
+command, whose planner keeps running. A write between the two moves would make a new
+`documents/` that stops the restored one from moving in, and one read before the switch and
+written after it would put the documents of before into the restored folder.
+
 The planner is registered for the watcher (platform/watched.py): while it writes, a mark in the
 folder of the running requests says since when, and a write beyond `WRITE_LIMIT_SECONDS` has the
 watcher log its stacks and end it, as a hanging request. It opens no database. Its counts (the
@@ -70,6 +76,8 @@ _RETRY_SECONDS = 0.05
 _LOOK_SECONDS = 0.2
 _ANSWER_MOST = 64 * 1024
 _MARK = "documents"
+# The lock in the lock folder that every write holds shared and a restore's switch exclusively.
+WRITERS_LOCK = "documents.lock"
 
 type Write = Callable[[str, Changeset], None]
 """Writes the changeset of one group of documents."""
@@ -98,7 +106,10 @@ class DocumentFiles:
             AdapterError: `config_volume_full` and other errors of the writer of /config.
         """
         path = group_file(self._folder, group)
-        with locks.held(self._locks / f"{path.name}.lock"):
+        with (
+            locks.held(writers_lock(self._locks), shared=True),
+            locks.held(self._locks / f"{path.name}.lock"),
+        ):
             tables, _ = read_file(path)
             for changes in changesets:
                 changes.execute(tables)
@@ -111,6 +122,11 @@ class DocumentFiles:
     def write_one(self, group: str, changes: Changeset) -> None:
         """Applies one changeset, for a process that writes itself (`Write`)."""
         self.write(group, [changes])
+
+
+def writers_lock(locks: Path) -> Path:
+    """The lock every writer of the documents holds shared while it writes (`WRITERS_LOCK`)."""
+    return locks / WRITERS_LOCK
 
 
 def writer_of(environ: Mapping[str, str], files: DocumentFiles) -> Write:

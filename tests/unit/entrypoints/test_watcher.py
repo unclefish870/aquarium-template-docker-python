@@ -6,6 +6,8 @@ stand-in's. tests/integration/test_watcher_program.py runs the real watcher with
 
 import json
 import os
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -34,7 +36,10 @@ from app.platform.memory_regulator import KINDS, LOCAL, SHARED
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import (
     FROZEN,
+    HALTED,
+    HARD,
     LIFETIME,
+    MEMORY,
     RESTORING,
     STUCK,
     UNHEALTHY,
@@ -54,9 +59,14 @@ class Kernel(System):
         self.asked_stacks: list[int] = []
         self.children: dict[int, list[int]] = {}
         self.refused: set[int] = set()
+        self.oom: int | None = 0  # the processes the kernel's OOM killer ended
+        self.halted: set[int] = set()  # stopped by a signal
 
     def start_time(self, pid: int) -> int | None:
         return self.started.get(pid)
+
+    def oom_kills(self) -> int | None:
+        return self.oom
 
     def pidfd(self, pid: int) -> int | None:  # noqa: ARG002 - the second net alone
         return None
@@ -73,6 +83,9 @@ class Kernel(System):
 
     def descendants(self, pid: int) -> list[int]:
         return self.children.get(pid, [])
+
+    def stopped(self, pid: int) -> bool:
+        return pid in self.halted
 
     def waits_in(self, pid: int) -> str:
         return f"thread {pid}: S futex_wait"
@@ -227,6 +240,73 @@ def test_a_registered_process_that_ended_without_its_clean_exit_is_a_hard_end(
     assert not path.exists() and not watched.stacks_path(places.registered, 101).exists()
     assert (watcher.state.counts.hard_ends, watcher.state.counts.crashes) == (1, 1)
     assert watcher._beat_now.is_set()  # the database is probed at once
+    assert fields["memory"] is False
+    assert watcher.state.ended == {"101": HARD}  # the brokers read it: the request's fault
+
+
+def test_a_hard_end_the_oom_killer_explains_is_one_of_the_memory(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, events: pytest.LogCaptureFixture
+) -> None:
+    _register(places, kernel, 104)
+    watcher.round(0)
+    kernel.oom = 1  # the kernel counts its kill, then the process ends
+    del kernel.started[104]
+    watcher.round(0)
+    assert logged(events, Event.WATCHER_PROCESS_ENDED)["memory"] is True
+    state = read_watcher_state(places.state)
+    assert state is not None
+    assert state.out_of_memory(104) and state.judged(104) and not state.excused(104)
+    assert watcher.state.counts.hard_ends == 1
+
+
+def test_one_kill_of_the_oom_killer_explains_one_hard_end_only(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+) -> None:
+    for pid in (105, 106):
+        _register(places, kernel, pid)
+    watcher.round(0)
+    kernel.oom = 1
+    del kernel.started[105], kernel.started[106]
+    watcher.round(0)
+    assert sorted(watcher.state.ended.values()) == [HARD, MEMORY]
+
+
+def test_a_kill_of_a_process_the_watcher_does_not_watch_never_explains_a_later_crash(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    _register(places, kernel, 107)
+    watcher.round(0)
+    kernel.oom = 1  # another process of the container, not registered
+    watcher.round(0)
+    clock.now += watching.OOM_KEEP_SECONDS + 0.1
+    watcher.round(0)
+    del kernel.started[107]
+    watcher.round(0)
+    assert watcher.state.ended == {"107": HARD}
+
+
+def test_without_the_count_of_the_kernel_a_hard_end_is_the_request_s_fault(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel
+) -> None:
+    kernel.oom = None  # neither cgroup v2 nor v1 tells it
+    _register(places, kernel, 108)
+    watcher.round(0)
+    del kernel.started[108]
+    watcher.round(0)
+    assert watcher.state.ended == {"108": HARD}
+
+
+def test_how_a_process_ended_is_forgotten_with_the_kills(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    _register(places, kernel, 109)
+    watcher.round(0)
+    del kernel.started[109]
+    watcher.round(0)
+    assert watcher.state.judged(109)
+    clock.now += watching.KILLED_KEEP_SECONDS + 1
+    watcher.round(0)
+    assert watcher.state.ended == {}
 
 
 def test_a_clean_end_removed_its_registration_and_is_no_event(
@@ -410,6 +490,215 @@ def test_a_web_request_beyond_its_limit_has_its_stacks_logged_and_its_worker_end
     assert kernel.killed == [301]
 
 
+def _stacks_written(places: WatchPlaces, kernel: Kernel, process: int) -> None:
+    """The process writes its stacks when asked, as a running one does."""
+    stacks = watched.stacks_path(places.registered, process)
+
+    def signal_stacks(pid: int) -> None:
+        kernel.asked_stacks.append(pid)
+        with stacks.open("a") as file:
+            file.write('Thread 0x7f (most recent call first):\n  File "orm.py", line 3 in commit\n')
+
+    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]
+
+
+def test_a_stopped_process_beyond_the_limit_is_halted_and_no_fault_of_its_request(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    events: pytest.LogCaptureFixture,
+    clock: Clock,
+) -> None:
+    """A worker stopped by a signal ran nothing of its request: excused, not towards poison."""
+    clock.now = time.time()
+    _register(places, kernel, 302)
+    watcher.round(0)
+    _stacks_written(places, kernel, 302)  # its stacks would come: the stop decides
+    kernel.halted.add(302)
+    _mark(places, "302-17-r1", age=watching.REQUEST_SECONDS + 1)
+    watcher.round(0)
+    assert kernel.killed == [302]
+    assert logged(events, Event.WATCHER_REQUEST_STUCK)["halted"] is True
+    assert watcher.state.why_ended(302) == HALTED
+    assert watcher.state.excused(302)
+
+
+def test_a_process_that_writes_no_stacks_when_asked_is_halted_too(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    events: pytest.LogCaptureFixture,
+    clock: Clock,
+) -> None:
+    """It runs no code at all, as in an uninterruptible wait of the kernel: frozen, excused."""
+    clock.now = time.time()
+    _register(places, kernel, 303)
+    watcher.round(0)
+    _mark(places, "303-17-r1", age=watching.REQUEST_SECONDS + 1)
+    watcher.round(0)  # the kernel fake writes no stacks
+    assert kernel.killed == [303]
+    assert kernel.asked_stacks == [303]
+    assert logged(events, Event.WATCHER_REQUEST_STUCK)["halted"] is True
+    assert watcher.state.why_ended(303) == HALTED
+    assert watcher.state.excused(303)
+
+
+def test_a_running_process_that_wrote_its_stacks_is_stuck_and_counts(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    events: pytest.LogCaptureFixture,
+    clock: Clock,
+) -> None:
+    """Waiting behind another process's lock still runs: the request's own end, as before."""
+    clock.now = time.time()
+    _register(places, kernel, 304)
+    watcher.round(0)
+    _stacks_written(places, kernel, 304)
+    _mark(places, "304-17-r1", age=watching.REQUEST_SECONDS + 1)
+    watcher.round(0)
+    assert logged(events, Event.WATCHER_REQUEST_STUCK)["halted"] is False
+    assert watcher.state.why_ended(304) == STUCK
+    assert not watcher.state.excused(304)
+
+
+def _running(places: WatchPlaces, kernel: Kernel, *processes: int) -> None:
+    """These processes run and write their stacks when asked; the others write none."""
+
+    def signal_stacks(pid: int) -> None:
+        kernel.asked_stacks.append(pid)
+        if pid in processes:
+            with watched.stacks_path(places.registered, pid).open("a") as file:
+                file.write('Thread 0x7f (most recent call first):\n  File "orm.py" in commit\n')
+
+    kernel.signal_stacks = signal_stacks  # type: ignore[method-assign]
+
+
+def _behind_a_frozen_one(watcher: Watcher, places: WatchPlaces, kernel: Kernel) -> Path:
+    """Worker 311 froze with the write lock; 312's request waits behind it, overdue longer.
+
+    Returns:
+        The mark of the waiting request.
+    """
+    _register(places, kernel, 311)
+    _register(places, kernel, 312)
+    watcher.round(0)
+    _running(places, kernel, 312)
+    kernel.halted.add(311)
+    _mark(places, "311-17-r1", age=watching.REQUEST_SECONDS + 1)
+    return _mark(places, "312-17-r2", age=watching.REQUEST_SECONDS + 2)
+
+
+def test_a_request_behind_a_frozen_process_gets_its_grace_and_is_never_stuck(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    events: pytest.LogCaptureFixture,
+    clock: Clock,
+) -> None:
+    """The frozen one is ended first, also when the one behind it is overdue longer (CTR-15)."""
+    clock.now = time.time()
+    waiting = _behind_a_frozen_one(watcher, places, kernel)
+    watcher.round(0)
+    assert kernel.killed == [311]
+    assert watcher.state.why_ended(311) == HALTED
+    clock.advance(watching.FROZEN_GRACE_SECONDS - 1)
+    watcher.round(0)
+    assert kernel.killed == [311]  # within its grace
+    waiting.unlink()  # multiwriter took the lock back: its commit got through
+    clock.advance(watching.FROZEN_GRACE_SECONDS)
+    watcher.round(0)
+    assert kernel.killed == [311]
+    assert watcher.state.why_ended(312) is None
+    assert len([r for r in events.records if r.msg is Event.WATCHER_REQUEST_STUCK]) == 1
+
+
+def test_a_request_still_overdue_after_its_grace_is_stuck_as_before(
+    watcher: Watcher,
+    places: WatchPlaces,
+    kernel: Kernel,
+    events: pytest.LogCaptureFixture,
+    clock: Clock,
+) -> None:
+    clock.now = time.time()
+    _behind_a_frozen_one(watcher, places, kernel)
+    watcher.round(0)
+    events.clear()
+    clock.advance(watching.FROZEN_GRACE_SECONDS + 0.1)
+    watcher.round(0)
+    assert kernel.killed == [311, 312]
+    fields = logged(events, Event.WATCHER_REQUEST_STUCK)
+    assert (fields["pid"], fields["halted"], fields["graced"]) == (312, False, True)
+    assert watcher.state.why_ended(312) == STUCK
+
+
+def test_a_granian_ended_as_unhealthy_gives_the_overdue_requests_their_grace(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    clock.now = time.time()
+    ServeState(pids={"web-1": 501}, workers=1).write(places.serve_state)
+    _register(places, kernel, 312)
+    watcher.round(0)
+    _running(places, kernel, 312)
+    _beat(watcher, answers={("web-1", 501): True})
+    _beat(watcher, answers={("web-1", 501): False})
+    _beat(watcher, answers={("web-1", 501): False})
+    assert kernel.killed == [501]
+    _mark(places, "312-17-r2", age=watching.REQUEST_SECONDS + 1)
+    watcher.round(0)
+    assert kernel.killed == [501]
+    clock.advance(watching.FROZEN_GRACE_SECONDS)
+    watcher.round(0)
+    assert kernel.killed == [501, 312]
+
+
+def test_a_granian_whose_frozen_worker_was_ended_counts_as_starting_anew(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    """A failure left from the freeze and one while its new worker starts end no web worker."""
+    clock.now = time.time()
+    ServeState(pids={"web-1": 501}, workers=1).write(places.serve_state)
+    kernel.started[501] = 55  # its Granian
+    path = _register(places, kernel, 511)
+    content = json.loads(path.read_text())
+    path.write_text(json.dumps({**content, "parent": [501, 55]}))
+    watcher.round(0)
+    _beat(watcher, answers={("web-1", 501): True})
+    _beat(watcher, answers={("web-1", 501): False})  # its worker froze
+    kernel.halted.add(511)
+    _mark(places, "511-17-r1", age=watching.REQUEST_SECONDS + 1)
+    watcher.round(0)
+    assert kernel.killed == [511]
+    for _ in range(3):  # Granian starts its worker again
+        _beat(watcher, answers={("web-1", 501): False})
+    assert kernel.killed == [511]
+    _beat(watcher, answers={("web-1", 501): True})
+    for _ in range(2):  # once it answered, it is watched as before
+        _beat(watcher, answers={("web-1", 501): False})
+    assert kernel.killed == [511, 501]
+    assert watcher.state.why_ended(501) == UNHEALTHY
+
+
+def test_frozen_ends_one_after_another_keep_no_request_beyond_one_grace(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    """A request that hangs itself is ended at most `FROZEN_GRACE_SECONDS` late."""
+    clock.now = time.time()
+    _register(places, kernel, 312)
+    watcher.round(0)
+    _running(places, kernel, 312)
+    _mark(places, "312-17-r2", age=watching.REQUEST_SECONDS + 1)
+    watcher._end([], HALTED)  # another process froze just now
+    watcher.round(0)
+    clock.advance(watching.FROZEN_GRACE_SECONDS - 1)
+    watcher._end([], UNHEALTHY)  # and another one
+    watcher.round(0)
+    assert kernel.killed == []
+    clock.advance(1.1)  # its own grace is over, the last end's is not
+    watcher.round(0)
+    assert kernel.killed == [312]
+
+
 def test_a_command_beyond_its_own_limit_is_ended_and_one_waiting_for_its_person_never(
     watcher: Watcher,
     places: WatchPlaces,
@@ -462,6 +751,9 @@ def test_the_marks_of_a_worker_that_ended_hard_are_forgotten_and_never_reported(
     del kernel.started[301]  # ended hard: its registration and its marks stay behind
     watcher.round(0)
     assert logged(events, Event.WATCHER_PROCESS_ENDED)["pid"] == 301
+    assert first.exists() and second.exists()  # for the brokers, a while
+    clock.advance(watching.MARKS_KEEP_SECONDS + 1)
+    watcher.round(0)
     assert not first.exists() and not second.exists()
     clock.advance(watching.KILLED_KEEP_SECONDS + 10)
     watcher.round(0)
@@ -491,6 +783,22 @@ def test_after_its_kill_is_forgotten_a_stuck_worker_is_neither_reported_nor_ende
     assert kernel.killed == [301]
     assert len([r for r in events.records if r.msg is Event.WATCHER_REQUEST_STUCK]) == 1
     assert not list(places.in_flight.iterdir())
+
+
+def test_the_marks_of_a_process_that_ended_hard_stay_for_the_brokers_then_go(
+    watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
+) -> None:
+    _register(places, kernel, 302)
+    watcher.round(0)
+    left = _mark(places, "302-17-r1", age=0)
+    del kernel.started[302]  # the kernel's OOM killer, a crash
+    watcher.round(0)
+    assert left.exists()  # a broker reads in it which request the process ran
+    later = _mark(places, "302-21-r2", age=0)  # a new process with the same number
+    clock.advance(watching.MARKS_KEEP_SECONDS + 1)
+    watcher.round(0)
+    assert not left.exists()
+    assert later.exists()
 
 
 def test_a_mark_no_watched_process_runs_is_removed_without_a_kill(
@@ -790,6 +1098,59 @@ def test_a_probe_that_does_not_start_is_a_failure(monkeypatch: pytest.MonkeyPatc
     assert broken.check(1) == (Verdict.FAILED, "the probe process did not start")
 
 
+ONCE = """
+import sys
+print("ready", flush=True)
+sys.stdin.readline()
+print("ok", flush=True)
+"""
+
+
+def test_a_probe_that_ended_by_itself_has_its_pipes_closed_before_the_next_starts(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "once.py"
+    script.write_text(ONCE)
+    probe = ProbeProcess([sys.executable, str(script)], dict(os.environ))
+    try:
+        assert probe.check(5) == (Verdict.OK, "")
+        first = probe._process
+        assert first is not None
+        first.wait(5)  # it answered once and ended
+        assert probe.check(5) == (Verdict.OK, "")  # a new one answers
+        assert probe._process is not first
+        assert first.stdin is not None and first.stdin.closed
+        assert first.stdout is not None and first.stdout.closed
+    finally:
+        probe.close()
+
+
+class _SlowToEnd(subprocess.Popen[bytes]):
+    """A process the kernel takes longer to end than the watcher waits for it at once."""
+
+    waited = False
+
+    def wait(self, timeout: float | None = None) -> int:
+        if not self.waited:
+            self.waited = True
+            raise subprocess.TimeoutExpired(self.args, timeout or 0.0)
+        return super().wait(timeout)
+
+
+def test_a_killed_probe_that_has_not_ended_is_kept_until_its_end_is_read(tmp_path: Path) -> None:
+    script = tmp_path / "probe.py"
+    script.write_text(PROBE.format(answer="ok", hang="yes"))
+    probe = ProbeProcess([sys.executable, str(script)], dict(os.environ), start=_SlowToEnd)
+    verdict, _ = probe.check(0.3)
+    assert verdict is Verdict.FROZEN
+    [killed] = probe._ending  # no zombie: the watcher still holds it
+    assert killed.stdin is not None and killed.stdin.closed
+    assert killed.returncode is None
+    probe.close()
+    assert killed.poll() is not None  # its end was read
+    assert probe._ending == []
+
+
 def test_the_heartbeat_asks_each_granian_over_its_socket(tmp_path: Path) -> None:
     assert not watching.answers_over(tmp_path / "missing.sock", 0.2)
 
@@ -800,6 +1161,26 @@ def test_the_real_kernel_side_knows_running_processes() -> None:
     assert system.start_time(2**22 + 1) is None
     assert os.getpid() not in system.descendants(os.getpid())
     assert "thread" in system.waits_in(os.getpid())
+    assert not system.stopped(os.getpid())
+
+
+def test_the_real_kernel_side_sees_a_process_stopped_by_a_signal() -> None:
+    system = System()
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        os.kill(child.pid, signal.SIGSTOP)
+        deadline = time.monotonic() + 5
+        while not system.stopped(child.pid):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        os.kill(child.pid, signal.SIGCONT)
+        while system.stopped(child.pid):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+    finally:
+        child.kill()
+        child.wait(10)
+    assert not system.stopped(child.pid)  # gone: nothing stopped
 
 
 # -- the capacity regulator ---------------------------------------------------------------------

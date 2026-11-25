@@ -47,6 +47,8 @@ from app.platform.orm import json_value, retried, retrying, stored_datetime, tra
 
 # Jobs whose items one query counts, and jobs one statement removes.
 _COUNTED = 500
+# How often a job that looks interrupted is read: once more confirms it (`_consistent`).
+_CONSISTENT_READS = 2
 # The share a row counts against (domain.job.share_of), as SQL.
 _SHARE = (
     "CASE WHEN way = 'schedule' THEN 'schedule' WHEN actor IS NULL THEN 'terminal' "
@@ -200,8 +202,26 @@ class DjangoJobStore:
 
     def summary(self, job: int) -> JobSummary | None:
         """Returns the job, `None` if it does not exist."""
-        summaries = list(self._summaries(_jobs().filter(id=job)))
-        return summaries[0] if summaries else None
+        found = self._consistent(job)
+        return None if found is None else found[1]
+
+    def _consistent(self, job: int) -> tuple[Any, JobSummary] | None:  # Any (QUA-02): its row
+        """The job's row and its summary, from one moment of the job.
+
+        A job's process stores how it ended before it lets go of the job's lock: a row read
+        `running` before that, with the lock seen free after it, looks interrupted though the job
+        finished. Its row is read once more then; still `running`, its process ended without
+        storing an end, and the job was interrupted indeed.
+        """
+        for _ in range(_CONSISTENT_READS):
+            with translated():
+                row = _jobs().filter(id=job).first()
+            if row is None:
+                return None
+            (summary,) = self._summaries([row])
+            if summary.state is not JobState.INTERRUPTED:
+                break
+        return row, summary
 
     def arguments(self, job: int) -> Mapping[str, ArgumentValue]:
         """Returns the arguments the job was started with."""
@@ -635,13 +655,23 @@ class DjangoJobStore:
             )
 
     def get(self, job: int) -> QueuedJob | None:
-        """Returns the job, `None` if it does not exist."""
-        with translated():
-            row = _jobs().filter(id=job).first()
-        if row is None:
-            return None
-        summary = self.summary(job)
-        return _queued(row, summary.state if summary else JobState.INTERRUPTED)
+        """Returns the job, `None` if it does not exist; its state and its row of one moment.
+
+        An item job's runner marks it finished or stopped after its last item, and reads that
+        back for its report (`summary`); its process stores the result and the exit code after
+        that, then lets go of the lock. Until then the job still runs for whoever waits for it;
+        once the lock is free, its row is read again, with what the process stored.
+        """
+        for _ in range(_CONSISTENT_READS):
+            found = self._consistent(job)
+            if found is None:
+                return None
+            row, summary = found
+            if not (row.status in _ENDED and row.exit_code is None):
+                break
+            if locks.is_held(self._lock(job)):
+                return _queued(row, JobState.RUNNING)
+        return _queued(row, summary.state)
 
     def requeue(self, job: int, *, retry: bool) -> int:
         """Puts a job that ended back into the queue; checked again in the same transaction."""

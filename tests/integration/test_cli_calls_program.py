@@ -8,10 +8,11 @@ as a process killed after its commit and before its answer reached anybody.
 
 import io
 import json
+import multiprocessing
 import os
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from pathlib import Path
 
@@ -20,6 +21,7 @@ import pytest
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Terminal
 from app.entrypoints.cli.calls import Call
+from app.entrypoints.cli.parent import Core
 from app.entrypoints.cli.run import main
 from app.entrypoints.web.broker_state import (
     CLI,
@@ -32,10 +34,13 @@ from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.modules.system.adapters.tinydb_tool_directory import GROUP
 from app.platform import request_ids
-from app.platform.documents import group_file
-from app.platform.planner import read_planner_counts
+from app.platform.config_files import ConfigFiles
+from app.platform.document_record import Changeset, Put
+from app.platform.documents import Documents, group_file
+from app.platform.planner import DocumentFiles, read_planner_counts
 from conftest import Run
 from databases import live
+from fakes.documents import send_until
 
 # The program's command line with its call, as `python -m app` runs the child; `TEST_DIE_TIMES`
 # makes it kill itself after the command in its first tries.
@@ -66,6 +71,10 @@ sys.exit(parent.run(sys.argv[1:]))
 """
 
 type Parented = Callable[..., Run]
+
+# A group of documents of the tests' own, and how its writers start.
+_LOAD = "load"
+_CONTEXT = multiprocessing.get_context("forkserver")
 
 
 @pytest.fixture
@@ -185,3 +194,51 @@ def test_a_command_started_again_before_its_change_runs_and_asks_again(
     code = main(argv, Bootstrap(paths, {}), Terminal(io.StringIO(""), io.StringIO(), again), call)
     assert code == ExitCode.SUCCESS, again.getvalue()
     assert _roles(paths, "viewer") == 1
+
+
+def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_others_write_them(
+    paths: AppPaths, cli: Callable[..., Run], tmp_path: Path
+) -> None:
+    """BAK-04, DAT-07: the switch moves `documents/` aside while the core's planner writes.
+
+    With `serve` stopped a restore runs at once, without the core; another command holds the core
+    meanwhile, and nothing ends its planner for the switch. A write it read before the switch and
+    wrote after it would put the documents of before into the restored folder; one between the two
+    moves would find no folder. Writers send to the core's planner the whole time; afterwards the
+    group holds the backup's document, not the later one, and no writer heard an error.
+    """
+    files = DocumentFiles(paths.documents, ConfigFiles(paths.config), paths.locks)
+    files.write_one(_LOAD, Changeset([Put("items", 1, {"v": "backup"})]))
+    made = cli("backup", "--json")
+    assert made.code == ExitCode.SUCCESS, made.stderr
+    name = json.loads(made.stdout)["name"]
+    later = Changeset([Put("items", 1, {"v": "later"}), Put("items", 2, {"v": "later"})])
+    files.write_one(_LOAD, later)
+    stop = tmp_path / "stop"
+    core = Core(paths, os.environ, _popen)
+    with core.shared():  # as another command holds it
+        socket = str(planner_socket(paths))
+        writers = [
+            _CONTEXT.Process(target=send_until, args=(socket, _LOAD, n * 1000, str(stop)))
+            for n in range(1, 7)
+        ]
+        for writer in writers:
+            writer.start()
+        try:
+            # As the parent runs it at once with `serve` stopped: no announcement, no core.
+            done = cli("restore", name, "--yes", "--json")
+        finally:
+            stop.touch()
+            for writer in writers:
+                writer.join(60)
+    assert done.code == ExitCode.SUCCESS, done.stderr
+    assert [writer.exitcode for writer in writers] == [0] * 6  # no writer heard an error
+    Documents.forget_all()
+    group = Documents.of(group_file(paths.documents, _LOAD))
+    items = {d.doc_id: dict(d) for d in group.all("items")}
+    assert items[1] == {"v": "backup"}  # never the document of before the restore
+    assert 2 not in items
+
+
+def _popen(command: Sequence[str], environ: Mapping[str, str]) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(list(command), env=dict(environ))  # noqa: S603 - the program's own

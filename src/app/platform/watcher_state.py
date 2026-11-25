@@ -10,7 +10,10 @@ a worker ended, so that a request a freeze interrupted never counts as a poison 
 and `/metrics` read the counts. It is gone while no watcher runs.
 """
 
+import asyncio
 import json
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,12 +24,24 @@ from app.platform.files import parse_json
 FROZEN = "frozen"  # the database froze: every registered process ends
 UNHEALTHY = "unhealthy"  # a web worker's Granian no longer answered over its socket
 STUCK = "stuck"  # a request ran beyond its limit: the request's own fault
+# A request ran beyond its limit, but its process froze: stopped by a signal, or it wrote no stacks
+# when asked (it runs no code at all, as in an uninterruptible wait of the kernel). No fault of the
+# request.
+HALTED = "halted"
 ORPHANED = "orphaned"  # a web worker whose Granian was killed lived on without it
 RESTORING = "restoring"  # a restore switches the databases: every registered process ends
 LIFETIME = "lifetime"  # a web worker's Granian ran longer than the longest life, the last net
 # The ends that are no fault of the request the process ran.
-EXCUSED = frozenset({FROZEN, UNHEALTHY, ORPHANED, RESTORING, LIFETIME})
+EXCUSED = frozenset({FROZEN, UNHEALTHY, ORPHANED, RESTORING, LIFETIME, HALTED})
+# Why a registered process ended hard without the watcher.
+MEMORY = "memory"  # the kernel's OOM killer ended it: memory ran short, no fault of one request
+HARD = "hard"  # killed or crashed otherwise
+DRAINED = "drained"  # `serve` ended a web worker after its drain
 STATE_FILE = "state.json"
+# How long a broker waits for the watcher to tell how a process ended, and how often it looks: the
+# watcher hears of the end through the process's pidfd and writes it within its next round.
+JUDGE_SECONDS = 1.0
+JUDGE_LOOK_SECONDS = 0.05
 
 
 @dataclass(slots=True)
@@ -171,6 +186,9 @@ class WatcherState:
             policy takes over.
         watched: How many processes are registered now.
         killed: The processes the watcher ended lately, by process ID (as text), with why.
+        ended: The registered processes that ended hard lately without the watcher, by process
+            ID (as text): `memory` when the kernel's OOM killer ended it, `drained` when `serve`
+            ended it after its drain, else `hard`.
         counts: What it counted since it started.
         capacity: What the capacity regulator decided last.
         memory: What the memory regulator decided last.
@@ -182,6 +200,7 @@ class WatcherState:
     failed: bool = False
     watched: int = 0
     killed: dict[str, str] = field(default_factory=dict)
+    ended: dict[str, str] = field(default_factory=dict)
     counts: WatcherCounts = field(default_factory=WatcherCounts)
     capacity: CapacityState = field(default_factory=CapacityState)
     memory: MemoryState = field(default_factory=MemoryState)
@@ -193,6 +212,14 @@ class WatcherState:
     def excused(self, pid: int) -> bool:
         """Whether the watcher ended the process for no fault of the request it ran."""
         return self.why_ended(pid) in EXCUSED
+
+    def out_of_memory(self, pid: int) -> bool:
+        """Whether the kernel's OOM killer ended the process: memory ran short."""
+        return self.ended.get(str(pid)) == MEMORY
+
+    def judged(self, pid: int) -> bool:
+        """Whether the watcher knows how the process ended: it ended it, or saw its hard end."""
+        return str(pid) in self.killed or str(pid) in self.ended
 
     def write(self, path: Path) -> None:
         """Replaces the file atomically, so that a reader never sees half of it.
@@ -231,6 +258,7 @@ def read_watcher_state(path: Path) -> WatcherState | None:
     # JSON could bring any type; the readers rely on these.
     fits = (
         isinstance(raw.get("killed", {}), dict)
+        and isinstance(raw.get("ended", {}), dict)
         and isinstance(raw.get("generation", 1), int)
         and isinstance(raw.get("pid", 0), int)
         and _fits(capacity)
@@ -270,3 +298,25 @@ def _fits_memory(memory: MemoryState) -> bool:
             for kind, n in memory.budget.items()
         )
     )
+
+
+async def judged(
+    path: Path,
+    pids: Iterable[int],
+    *,
+    wait: float = JUDGE_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+) -> WatcherState | None:
+    """The watcher's state once it tells how each of the processes ended.
+
+    A process the kernel's OOM killer ended ends before the watcher hears of it; a broker that
+    read at once would take it for the request's fault. Without a watcher it does not wait; after
+    `wait` it takes what the watcher wrote last.
+    """
+    wanted = list(pids)
+    deadline = clock() + wait
+    while True:
+        state = read_watcher_state(path)
+        if state is None or all(state.judged(pid) for pid in wanted) or clock() >= deadline:
+            return state
+        await asyncio.sleep(JUDGE_LOOK_SECONDS)

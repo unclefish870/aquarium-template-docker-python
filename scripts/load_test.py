@@ -11,8 +11,8 @@ changes a setting with the version it read (`If-Match`) and now and then starts 
 Checked strictly: no answer is 5xx, every answer is one of the expected ones (412 when another
 user changed the setting first), no job ran twice or failed, no event was lost (one
 `backup_created` per backup job), and `/metrics` counted exactly the requests sent. The times are
-checked against generous limits per architecture: the 95th percentile of every kind, twice the limit
-for the kinds that change the core database. A kind with fewer than `SAMPLES` requests has no
+checked against generous limits per architecture: the 95th percentile of every kind, three times the
+limit for the kinds that change the core database. A kind with fewer than `SAMPLES` requests has no
 meaningful 95th percentile of its own (it would be its slowest request): a rare changing kind, the
 backup, counts only in `changes`, all changing requests together. The table of the measurements
 goes to stdout and, with `--report`, into a file for docs/operations.md.

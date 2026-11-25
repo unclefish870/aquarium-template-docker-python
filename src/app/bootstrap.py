@@ -355,7 +355,7 @@ from app.platform.metrics import Flusher, MetricStore
 from app.platform.notify import NotificationHandler, apprise_sender, notification_urls
 from app.platform.outbox import OUTBOX, Outbox
 from app.platform.parallel import PoolWorkers
-from app.platform.planner import DocumentFiles, writer_of
+from app.platform.planner import DocumentFiles, writer_of, writers_lock
 from app.platform.qr import path as qr_path  # aquarium:block two-factor
 from app.platform.restore_handover import CALLER
 from app.platform.secrets import SecretRegistry, SecretsReader
@@ -800,6 +800,7 @@ class Bootstrap:
             close=django_setup.close_connections,
             encode=_restore_result,
             job=parts.options.job,
+            held=(writers_lock(paths.locks),),  # no document is written meanwhile
         )
         data = local_data.LocalData(
             config_files,

@@ -26,6 +26,7 @@ from app.platform.planner import (
     listen_backlog,
     read_planner_counts,
     writer_of,
+    writers_lock,
 )
 
 
@@ -97,6 +98,25 @@ def test_a_write_waits_for_the_files_lock(files: DocumentFiles, tmp_path: Path) 
     writer.join(5)
     holder.join()
     assert not writer.is_alive()
+
+
+def test_a_write_waits_while_a_restore_switches_the_documents(
+    files: DocumentFiles, tmp_path: Path
+) -> None:
+    """BAK-04: the switch holds the writers' lock exclusively; every write holds it shared."""
+    locks_folder = tmp_path / "locks"
+    locks_folder.mkdir()
+    with locks.held(writers_lock(locks_folder)):
+        writer = threading.Thread(
+            target=files.write_one, args=("system", Changeset([Put("a", 1, {})]))
+        )
+        writer.start()
+        writer.join(0.3)
+        assert writer.is_alive()  # waits for the switch
+    writer.join(5)
+    assert not writer.is_alive()
+    with locks.held(writers_lock(locks_folder), shared=True):  # writers never wait for writers
+        files.write_one("system", Changeset([Put("a", 2, {})]))
 
 
 def test_a_damaged_file_is_never_overwritten(files: DocumentFiles, folder: Path) -> None:

@@ -35,7 +35,7 @@ from app.entrypoints.web.broker_state import Places, read_counts
 from app.kernel.events import Event
 from app.platform import request_ids
 from app.platform.serve_state import ServeState
-from app.platform.watcher_state import FROZEN, WatcherState
+from app.platform.watcher_state import FROZEN, MEMORY, WatcherState
 
 
 @pytest.fixture
@@ -127,6 +127,40 @@ def test_a_call_the_watcher_ended_after_a_freeze_starts_again_and_is_no_poison(
     assert [r.msg for r in caplog.records] == [Event.BROKER_CALL_RESTARTED] * 3
     assert (broker.counts.poison, broker.counts.lost) == (0, {"recovered": 3})
     assert broker.calls[key].ends == 0
+
+
+def test_a_call_the_oom_killer_ended_starts_again_and_the_third_time_not_but_is_no_poison(
+    places: Places, caplog: pytest.LogCaptureFixture
+) -> None:
+    broker = CallBroker(places)
+    key = broker.begin({"kind": COMMAND, "what": "new user", "restartable": True})
+    places.watcher.parent.mkdir()
+    for pid, again in ((10, True), (11, True), (12, False)):
+        broker.running(key, pid)
+        WatcherState(pid=5, ended={str(pid): MEMORY}).write(places.watcher)
+        with caplog.at_level(logging.WARNING):
+            assert broker.ended(key, signal=9) is again
+    assert [r.msg for r in caplog.records] == [Event.BROKER_CALL_RESTARTED] * 2 + [
+        Event.BROKER_CALL_NOT_RESTARTED
+    ]
+    assert caplog.records[-1].__dict__["why"] == MEMORY
+    assert (broker.counts.poison, broker.counts.lost) == (0, {"memory": 3})
+
+
+def test_the_broker_waits_for_the_watcher_to_tell_how_a_call_s_process_ended(
+    places: Places,
+) -> None:
+    broker = CallBroker(places)
+    key = broker.begin({"kind": COMMAND, "what": "new user", "restartable": True})
+    broker.running(key, 10)
+    places.watcher.parent.mkdir()
+    WatcherState(pid=5).write(places.watcher)  # the watcher runs, and has not heard of it yet
+    later = WatcherState(pid=5, ended={"10": MEMORY})
+    threading.Timer(0.3, later.write, args=(places.watcher,)).start()
+    path = f"/calls/{request_ids.text(key)}/ended"
+    status, body = asyncio.run(_asgi(broker, "POST", path, b'{"signal": 9}'))
+    assert (status, json.loads(body)) == (200, {"again": True})
+    assert broker.counts.lost == {"memory": 1}
 
 
 def test_a_call_that_read_the_standard_input_is_not_started_again(

@@ -375,7 +375,7 @@ def test_tokens_and_secrets_are_stored_only_as_their_hash_in_the_core_database(
         assert secret not in dump
     assert {"access", "oauth2_provider_accesstoken", "oauth2_provider_application"} <= tables
     program = browser.site.app.paths.program_db
-    with contextlib.closing(sqlite3.connect(program)) as other:
+    with contextlib.closing(live(program)) as other:
         names = {row[0] for row in other.execute("SELECT name FROM sqlite_master")}
     assert not {name for name in names if name.startswith("oauth2_provider") or name == "access"}
 
