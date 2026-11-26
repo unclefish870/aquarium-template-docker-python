@@ -8,7 +8,7 @@
 #                                  gates, all tests with coverage and Hypothesis at full strength, Vitest with coverage,
 #                                  the security gate (SEC-13), the image build, the ldd gate (CTR-10), the end-to-end
 #                                  tests of the image and the load test against it
-#                                  and of the database arm against a PostgreSQL server  # aquarium:block external-db
+#                                  and of the relational database gateway against PostgreSQL  # aquarium:block external-db
 #   scripts/gates mutation [--all] milestone end: mutation testing (QUA-11) of the files changed since the last green
 #                                  mutation run; --all mutates everything (before a release, in the closing milestone,
 #                                  in the CI)
@@ -308,7 +308,7 @@ image_gates() {
   echo "== end-to-end tests of serve: health over HTTP, load test, memory emergency mode"
   tests/e2e/serve "$image"
   # aquarium:begin block external-db
-  echo "== end-to-end tests of the database arm against PostgreSQL"
+  echo "== end-to-end tests of the relational database gateway against PostgreSQL"
   tests/e2e/database "$image"
   # aquarium:end block external-db
 }

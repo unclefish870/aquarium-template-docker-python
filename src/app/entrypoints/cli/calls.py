@@ -1,14 +1,14 @@
-"""The calls of the command line, the jobs and the schedules at their broker (DAT-11, CTR-15).
+"""The calls of the command line, the jobs and the schedules at their steward (DAT-11, CTR-15).
 
 Every command line, every line of the shell, every job and every run of a schedule is announced
-to the command line's broker, a Granian on a Unix socket (entrypoints/cli/broker.py), as every
-request of the web is to the web's: it gets a request ID there, the broker marks which process
+to the command line's steward, a Granian on a Unix socket (entrypoints/cli/steward.py), as every
+request of the web is to the web's: it gets a request ID there, the steward marks which process
 runs it, and it reports how it ended. A command line whose process ended in the middle starts
-again with the same ID when the broker says so (entrypoints/cli/parent.py); the command finds the
+again with the same ID when the steward says so (entrypoints/cli/parent.py); the command finds the
 answer of a change it made already and shows that (entrypoints/cli/run.py).
 
 This module is the client, with nothing but the standard library: the command line's parent
-loads no Django. It speaks HTTP over the socket with `http.client`; while the broker is not there,
+loads no Django. It speaks HTTP over the socket with `http.client`; while the steward is not there,
 for example while it starts or restarts, each call waits for it up to `HOLD_SECONDS`.
 """
 
@@ -28,10 +28,10 @@ from app.entrypoints.web import granian_log
 from app.platform import request_ids
 from app.platform.files import parse_json
 
-# Where a command line's child finds its call: the broker's socket, the request ID and the try.
+# Where a command line's child finds its call: the steward's socket, the request ID and the try.
 CALL_VARIABLE = "AQUARIUM_CALL"
 # Where the processes that announce their own calls (the shell, the jobs, the worker process with
-# the schedules) find the broker's socket.
+# the schedules) find the steward's socket.
 CALLS_VARIABLE = "AQUARIUM_CALLS"
 # The kinds of calls.
 COMMAND = "command"
@@ -46,9 +46,9 @@ KINDS = frozenset({COMMAND, SESSION, LINE, JOB, SCHEDULE})
 # a session none either.
 CALL_SECONDS = 10.0
 LONG_SECONDS = 600.0
-# The longest a call waits for the broker, as a request of the web waits for a worker.
+# The longest a call waits for the steward, as a request of the web waits for a worker.
 HOLD_SECONDS = 60.0
-# How long one exchange with the broker may take; it answers at once.
+# How long one exchange with the steward may take; it answers at once.
 EXCHANGE_SECONDS = 10.0
 _LOOK_SECONDS = 0.05
 # How often a call asks again while a restore switches the databases.
@@ -56,7 +56,7 @@ _RESTORE_LOOK_SECONDS = 0.5
 
 
 class CallsError(Exception):
-    """The broker did not answer within `HOLD_SECONDS`, or refused the call."""
+    """The steward did not answer within `HOLD_SECONDS`, or refused the call."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +66,7 @@ class Call:
     Attributes:
         key: The request ID.
         attempt: 1 for the first start, more for one after its process ended in the middle.
-        socket: The broker's socket.
+        socket: The steward's socket.
         ended: Set when the child only reports that the call ended for good: `poison` (it ended
             its process twice) or `not_restarted` (it reads the standard input or is a session).
         signal: The signal that ended its process last, with `ended`.
@@ -117,7 +117,7 @@ def call_of(environ: Mapping[str, str]) -> Call | None:
 
 
 def calls_of(environ: Mapping[str, str]) -> Calls | None:
-    """The client of the broker a parent named in `CALLS_VARIABLE`; `None` without one.
+    """The client of the steward a parent named in `CALLS_VARIABLE`; `None` without one.
 
     `serve` names it for its children, the command line's parent for its child; the tests, which
     run the program in their own process, name none, and their calls run without request ID.
@@ -130,7 +130,7 @@ class _UnixConnection(http.client.HTTPConnection):
     """HTTP over a Unix socket."""
 
     def __init__(self, path: Path, timeout: float) -> None:
-        super().__init__("broker", timeout=timeout)
+        super().__init__("steward", timeout=timeout)
         self._path = path
 
     def connect(self) -> None:
@@ -146,11 +146,11 @@ class _UnixConnection(http.client.HTTPConnection):
 
 
 class Calls:
-    """The client of the command line's broker.
+    """The client of the command line's steward.
 
     Args:
-        socket: The broker's socket.
-        hold: How long a call waits for the broker.
+        socket: The steward's socket.
+        hold: How long a call waits for the steward.
         clock: Monotonic seconds; tests pass their own.
         sleep: Waits between two tries; tests pass their own.
     """
@@ -186,14 +186,14 @@ class Calls:
                 middle: a command that reads neither the standard input nor a secret from a pipe.
 
         Raises:
-            CallsError: The broker did not answer in time or refused the call.
+            CallsError: The steward did not answer in time or refused the call.
         """
         answer = self._exchange(
             "/calls", {"kind": kind, "what": what, "pid": pid, "restartable": restartable}
         )
         key = request_ids.key_of(str(answer.get("id")))
         if key is None:
-            raise CallsError(f"the broker at {self.socket} answered without a request ID")
+            raise CallsError(f"the steward at {self.socket} answered without a request ID")
         return key
 
     def running(self, key: int, pid: int) -> None:
@@ -219,7 +219,7 @@ class Calls:
         return answer.get("again") is True
 
     def ready(self) -> bool:
-        """Whether the broker answers now; one try, no waiting."""
+        """Whether the steward answers now; one try, no waiting."""
         try:
             status, _ = self._once("GET", "/ready", None)
         except OSError, http.client.HTTPException:
@@ -227,10 +227,10 @@ class Calls:
         return status == HTTPStatus.NO_CONTENT
 
     def _exchange(self, path: str, body: dict[str, object]) -> dict[str, object]:
-        """Posts to the broker, waiting for it up to `hold`; its answer as an object.
+        """Posts to the steward, waiting for it up to `hold`; its answer as an object.
 
         A 503 means a restore switches the databases: the call waits until it is over, however
-        long; the broker answers meanwhile, so `hold` begins again.
+        long; the steward answers meanwhile, so `hold` begins again.
         """
         began = self._clock()
         while True:
@@ -238,7 +238,7 @@ class Calls:
                 status, answer = self._once("POST", path, json.dumps(body).encode())
             except (OSError, http.client.HTTPException) as error:
                 if self._clock() - began >= self._hold:
-                    raise CallsError(f"no broker at {self.socket}: {error}") from error
+                    raise CallsError(f"no steward at {self.socket}: {error}") from error
                 self._sleep(_LOOK_SECONDS)
                 continue
             if status == HTTPStatus.SERVICE_UNAVAILABLE:
@@ -246,7 +246,7 @@ class Calls:
                 self._sleep(_RESTORE_LOOK_SECONDS)
                 continue
             if status not in {HTTPStatus.OK, HTTPStatus.NO_CONTENT}:
-                raise CallsError(f"the broker refused {path} with {status}")
+                raise CallsError(f"the steward refused {path} with {status}")
             return answer
 
     def _once(self, method: str, path: str, body: bytes | None) -> tuple[int, dict[str, object]]:
@@ -284,11 +284,11 @@ def announced(calls: Calls | None, kind: str, what: str) -> Iterator[int | None]
     calls.ended(key, code=0)
 
 
-def broker_command(socket: Path, *, respawn: bool = True) -> list[str]:
-    """The command line's broker: ASGI in one Granian worker on its socket (DAT-11).
+def steward_command(socket: Path, *, respawn: bool = True) -> list[str]:
+    """The command line's steward: ASGI in one Granian worker on its socket (DAT-11).
 
     `serve` runs it as its child; while `serve` does not run, the command line's parent runs it
-    for the length of its command (entrypoints/cli/parent.py), without `respawn`: a broker that
+    for the length of its command (entrypoints/cli/parent.py), without `respawn`: a steward that
     cannot start ends, and the command reports why, instead of waiting for it.
     """
     return [
@@ -307,5 +307,5 @@ def broker_command(socket: Path, *, respawn: bool = True) -> list[str]:
         "--no-access-log",
         "--log-level", "warning",
         "--log-config", str(granian_log.CONFIG),
-        "app.brokers:broker_cli",
+        "app.stewards:steward_cli",
     ]  # fmt: skip

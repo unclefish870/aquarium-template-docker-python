@@ -1,4 +1,4 @@
-"""The waiting board of a web worker: its threads that wait outside, as the broker sees them."""
+"""The waiting board of a web worker: its threads that wait outside, as the steward sees them."""
 
 import os
 import threading
@@ -19,7 +19,7 @@ def no_board(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def view(tmp_path: Path) -> Iterator[BoardView]:
-    """The board of this process, as a web worker opens it, and the broker's view of it."""
+    """The board of this process, as a web worker opens it, and the steward's view of it."""
     waiting_board.open_board(tmp_path)
     found = BoardView(board_path(tmp_path, os.getppid()))
     found.look()
@@ -67,7 +67,7 @@ def test_each_waiting_thread_counts(view: BoardView) -> None:
     assert view.waiting() == 0
 
 
-def test_a_worker_started_again_sets_its_board_back_and_the_broker_sees_it(
+def test_a_worker_started_again_sets_its_board_back_and_the_steward_sees_it(
     tmp_path: Path, view: BoardView
 ) -> None:
     """Granian starts a killed worker again: the new one opens the same board, back at 0."""
@@ -77,7 +77,7 @@ def test_a_worker_started_again_sets_its_board_back_and_the_broker_sees_it(
     assert view.waiting() == 0
 
 
-def test_the_broker_sees_a_board_once_the_worker_made_it(tmp_path: Path) -> None:
+def test_the_steward_sees_a_board_once_the_worker_made_it(tmp_path: Path) -> None:
     found = BoardView(board_path(tmp_path, os.getppid()))
     found.look()
     assert found.waiting() == 0  # no board yet: nothing waits

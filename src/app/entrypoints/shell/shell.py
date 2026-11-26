@@ -1,6 +1,6 @@
 """The interactive shell (CLI-09): the commands of single calls, plus `cls` and `exit`.
 
-The shell is announced to the command line's broker as a session, each of its lines once more as
+The shell is announced to the command line's steward as a session, each of its lines once more as
 a call of its own (DAT-11).
 """
 
@@ -62,7 +62,7 @@ def run_shell(
 
 
 def _line(app: Application, words: Sequence[str], what: str, terminal: Terminal) -> None:
-    """Runs one line; announced to the command line's broker on its own (DAT-11).
+    """Runs one line; announced to the command line's steward on its own (DAT-11).
 
     A line is never started again: the shell read it from the standard input.
     """

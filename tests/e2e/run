@@ -253,7 +253,7 @@ check "a new installation restores from the data volume" 0 "Sprache: de" restore
 check "a start without /data is refused" 3 "no volume of its own" without_data_volume
 # aquarium:begin block example
 
-stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finishes the job
+stopped_and_continued() {  # DAT-10: docker stop saves the state, cont job finishes the job
   local container=$run_id-job code job
   docker run --rm --network none -v "$data:/data" --entrypoint sh "$image" -c \
     'mkdir -p /data/many && cd /data/many && for i in $(seq 3000); do echo "$i" > "f$i"; done'
@@ -273,7 +273,7 @@ stopped_and_resumed() {  # DAT-10: docker stop saves the state, resume job finis
   [[ $code -eq 130 ]] || { echo "exit $code after docker stop"; return 1; }
   job=$(app dir job --status stopped --json | grep -o '"id": [0-9]*' | head -1 | cut -d' ' -f2)
   [[ -n $job ]] || { echo "no stopped job"; return 1; }
-  app resume job "$job" --lang en
+  app cont job "$job" --lang en
 }
 
 checksum_in_data_volume() {  # DAT-01: working data and what the program makes of it live in /data
@@ -311,7 +311,7 @@ check "a job writes its checksum files to /data" 0 "finished" checksum_in_data_v
 check "a command killed in the middle starts again with its request ID, its job runs once" 0 \
   "starts again.*finished.*new jobs: 1" restarted_after_kill
 check "working data is never written below /config" 5 "not allowed" app run checksum /config --yes --lang en
-check "docker stop saves a job and resume job finishes it" 0 "finished" stopped_and_resumed
+check "docker stop saves a job and cont job finishes it" 0 "finished" stopped_and_continued
 # aquarium:end block example
 
 

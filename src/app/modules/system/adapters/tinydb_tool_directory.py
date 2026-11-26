@@ -2,7 +2,7 @@
 
 The reference for a program's own documents in TinyDB (ARC-08): its group of documents in a file of
 its own, read in every process through the one open instance of the file, written through the
-planner (platform/planner.py) as one document set under its ID, so that a reader sees the old or the
+scribe (platform/scribe.py) as one document set under its ID, so that a reader sees the old or the
 new record, never a part, and a change sent again changes nothing more (BAK-02).
 """
 
@@ -18,7 +18,7 @@ from app.modules.system.domain.tool_directory import (
 )
 from app.platform.document_record import transaction
 from app.platform.documents import Documents, group_file
-from app.platform.planner import Write
+from app.platform.scribe import Write
 
 GROUP = "system"
 TABLE = "tool_directory"
@@ -30,7 +30,7 @@ class TinyDbToolDirectory:
 
     Args:
         folder: The documents' folder, `AppPaths.documents`.
-        write: How this process writes documents (platform/planner.py).
+        write: How this process writes documents (platform/scribe.py).
     """
 
     def __init__(self, folder: Path, write: Write) -> None:

@@ -14,7 +14,7 @@ from blocks import ROOT
 OWN_WRITERS = {
     "src/app/platform/config_files.py": "the writer of /config",
     "src/app/platform/safe_walk.py": "the folders on the way of the writers of /config and /data",
-    "src/app/platform/file_arm/area.py": "the file arm: /data and the external paths",
+    "src/app/platform/gateways/file_gateway/area.py": "the file gateway: /data, the external paths",
     "src/app/platform/locks.py": "lock files: a lock needs the open file itself, and it is empty",
     "src/app/platform/log.py": "the log files (LOG-08)",
     "src/app/platform/database.py": "SQLite: the database files and their folder",
@@ -22,10 +22,10 @@ OWN_WRITERS = {
     "src/app/platform/django_setup.py": "SQLite: the folder of the migration lock",
     "src/app/platform/shipped.py": "the folder of the lock of the shipped catalog",
     "src/app/platform/serve_state.py": "the state file of `serve` in /tmp",
-    "src/app/entrypoints/web/serve.py": "the folders of sockets, marks and broker in /run (CTR-15)",
-    "src/app/entrypoints/web/broker.py": "the broker's counts and complaint in /run (DAT-11)",
-    "src/app/entrypoints/web/brokered.py": "the marks of running requests in /run (DAT-11)",
-    "src/app/entrypoints/cli/broker.py": "the marks and counts of the command line (DAT-11)",
+    "src/app/entrypoints/web/serve.py": "the folders of sockets, marks, steward in /run (CTR-15)",
+    "src/app/entrypoints/web/steward.py": "the steward's counts and complaint in /run (DAT-11)",
+    "src/app/entrypoints/web/stewarded.py": "the marks of running requests in /run (DAT-11)",
+    "src/app/entrypoints/cli/steward.py": "the marks and counts of the command line (DAT-11)",
     "src/app/entrypoints/cli/parent.py": "the folders, lock and process ID of the core in /run",
     "src/app/platform/watched.py": "the registration of a process for the watcher in /run (CTR-15)",
     "src/app/platform/watcher_state.py": "the watcher's state file in /run (CTR-15)",
@@ -33,8 +33,8 @@ OWN_WRITERS = {
     "src/app/platform/memory_share.py": "a process's report of its caches in /run (CTR-16)",
     "src/app/entrypoints/watcher.py": "the registrations of ended processes and its state in /run",
     "src/app/watching.py": "the watcher's folder in /run (CTR-15)",
-    "src/app/platform/planner.py": "the planner's socket, mark and counts in /run (DAT-07)",
-    "src/app/platform/event_table.py": "the spool of the broker's events in /run (LOG-09)",
+    "src/app/platform/scribe.py": "the scribe's socket, mark and counts in /run (DAT-07)",
+    "src/app/platform/event_table.py": "the spool of the steward's events in /run (LOG-09)",
     "src/app/platform/cache_store.py": "the shared cache's folder on its tmpfs (DAT-18)",
     "src/app/platform/group_folder.py": "the folders of the shared cache and multiwriter (CTR-13)",
     "src/app/platform/cache_shards.py": "the shared cache's shards, folders and files (DAT-18)",
@@ -48,7 +48,7 @@ OWN_WRITERS = {
     "src/app/platform/restore_handover.py": "the handover of a restore in /run (BAK-04)",
     # aquarium:begin block external-db
     "src/app/modules/backup/adapters/external_data.py": "the export's folder, in /config/outbox",
-    "src/app/platform/external_db/backup.py": "the files of an export, in its folder",
+    "src/app/platform/gateways/relational_gateway/backup.py": "an export's files, in its folder",
     # aquarium:end block external-db
 }
 MARK = "# not /config:"
@@ -163,9 +163,13 @@ def test_a_marked_line_is_allowed_and_an_unmarked_one_found() -> None:
     assert found == [2]
 
 
-# The file arm's packages, and the safe walk of the two writers, stay where they belong (DAT-01).
-_FILE_ARM = "src/app/platform/file_arm/"
-_SAFE_WALK_USERS = {"src/app/platform/config_files.py", "src/app/platform/file_arm/area.py"}
+# The safe walk of the two writers stays where it belongs (DAT-01); the file gateway's packages
+# are checked with every data world's tool in test_data_worlds.py.
+_FILE_GATEWAY = "src/app/platform/gateways/file_gateway/"
+_SAFE_WALK_USERS = {
+    "src/app/platform/config_files.py",
+    "src/app/platform/gateways/file_gateway/area.py",
+}
 
 
 def _imported(source: str) -> set[str]:
@@ -183,19 +187,6 @@ def _uses(names: set[str], package: str) -> bool:
     return any(name == package or name.startswith(f"{package}.") for name in names)
 
 
-def test_the_file_arm_packages_only_in_the_file_arm() -> None:
-    found = []
-    for path in sorted((ROOT / "src").rglob("*.py")):
-        name = path.relative_to(ROOT).as_posix()
-        imported = _imported(path.read_text(encoding="utf-8"))
-        found += [
-            f"{name}: {package}"
-            for package in ("fsspec", "boltons", "pathvalidate")
-            if _uses(imported, package) and not name.startswith(_FILE_ARM)
-        ]
-    assert found == []
-
-
 def test_only_the_two_writers_walk_safely() -> None:
     found = [
         path.relative_to(ROOT).as_posix()
@@ -207,8 +198,8 @@ def test_only_the_two_writers_walk_safely() -> None:
 
 
 def test_the_import_check_finds_each_form() -> None:
-    names = _imported("import fsspec.implementations\nfrom boltons import fileutils\nimport json")
-    assert _uses(names, "fsspec")
-    assert _uses(names, "boltons")
-    assert not _uses(names, "pathvalidate")
-    assert not _uses({"fsspecial"}, "fsspec")
+    names = _imported("import app.platform.safe_walk\nfrom app.platform import files\nimport json")
+    assert _uses(names, "app.platform.safe_walk")
+    assert _uses(_imported("from app.platform.safe_walk import walk"), "app.platform.safe_walk")
+    assert not _uses(names, "app.platform.files.x")
+    assert not _uses({"app.platform.safe_walker"}, "app.platform.safe_walk")

@@ -3,21 +3,21 @@
 import http.client
 import os
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import dataclass, replace
 from http import HTTPStatus
 from pathlib import Path
 
-from app.kernel.files import FileArea
+from app.kernel.files import FileArea, StorageCapabilities
 from app.modules.system.adapters.django_settings import peek_system_values
 from app.modules.system.domain.status import ServerStatus
 from app.platform import cache_store, capacity, host, system
 from app.platform.data_volume import is_in_place
 from app.platform.database import reading
 from app.platform.memory_regulator import SHARED
-from app.platform.planner import read_planner_counts
-from app.platform.serve_state import BROKER, read_state
+from app.platform.scribe import read_scribe_counts
+from app.platform.serve_state import STEWARD, read_state
 from app.platform.watcher_state import read_watcher_state
 
 # How long the process keeps the count of the shared cache's entries: counting opens every shard,
@@ -40,7 +40,14 @@ def kept_entries(folder: Path) -> int | None:
 
 
 class LocalVolumes:
-    """Volume facts from the local file system."""
+    """Volume facts from the local file system, and what the file gateway's areas can do.
+
+    Args:
+        areas: The areas of the file gateway by their folders (DAT-01).
+    """
+
+    def __init__(self, areas: Mapping[Path, FileArea]) -> None:
+        self._areas = areas
 
     def free_bytes(self, folder: Path) -> int | None:
         """Returns the free space, or `None` if the folder is missing."""
@@ -58,6 +65,11 @@ class LocalVolumes:
         """Measures the top-level entries of the folder."""
         return system.part_sizes(folder)
 
+    def capabilities(self, folder: Path) -> StorageCapabilities | None:
+        """What the area in the folder can do; `None` where there is no area."""
+        area = self._areas.get(folder)
+        return None if area is None else area.capabilities
+
 
 @dataclass(frozen=True, slots=True)
 class ServerFiles:
@@ -65,12 +77,12 @@ class ServerFiles:
 
     Attributes:
         watcher_state: The watcher's state file.
-        planner_counts: The planner's counts.
+        scribe_counts: The scribe's counts.
         shared_cache: The folder of the shared cache on its tmpfs.
     """
 
     watcher_state: Path | None = None
-    planner_counts: Path | None = None
+    scribe_counts: Path | None = None
     shared_cache: Path | None = None
 
 
@@ -96,7 +108,7 @@ class ServeStateServer:
         state_file: Where `serve` writes its state.
         cores: Measures the usable cores and the quota, for when `serve` does not run.
         memory: Reads the memory, for when `serve` does not run.
-        files: Where the watcher, the planner and the shared cache leave what they counted.
+        files: Where the watcher, the scribe and the shared cache leave what they counted.
         ceilings: The caps of the environment.
         shared_memory: Measures `/dev/shm`.
         entries: Counts the entries of the shared cache.
@@ -149,9 +161,9 @@ class ServeStateServer:
                 shared_most=state.shared_most,
                 cache_tmpfs=state.cache_tmpfs,
                 draining=len(state.draining),
-                broker_requests=state.broker_requests or None,
+                steward_requests=state.steward_requests or None,
                 # aquarium:begin block external-access
-                mcp_broker_requests=state.mcp_broker_requests or None,
+                mcp_steward_requests=state.mcp_steward_requests or None,
                 # aquarium:end block external-access
             )
         else:
@@ -174,7 +186,7 @@ class ServeStateServer:
         return self._operation(found)
 
     def _operation(self, found: ServerStatus) -> ServerStatus:
-        """Adds the caps, `/dev/shm`, the shared cache, the planner and the watcher."""
+        """Adds the caps, `/dev/shm`, the shared cache, the scribe and the watcher."""
         ceilings = self._ceilings
         most = found.workers_by_cores
         if ceilings.workers is not None:
@@ -185,9 +197,7 @@ class ServeStateServer:
             shm = None
         files = self._files
         watcher = None if files.watcher_state is None else read_watcher_state(files.watcher_state)
-        planner = (
-            None if files.planner_counts is None else read_planner_counts(files.planner_counts)
-        )
+        scribe = None if files.scribe_counts is None else read_scribe_counts(files.scribe_counts)
         shared = None if watcher is None else watcher.memory.caches.get(SHARED, {}).get("used")
         entries = None if files.shared_cache is None else self._entries(files.shared_cache)
         return replace(
@@ -200,8 +210,8 @@ class ServeStateServer:
             shm_used=None if shm is None else shm.ours,
             cache_shared=shared,
             cache_entries=entries,
-            planner_queue=None if planner is None else planner.queue,
-            planner_failed=None if planner is None else planner.failed,
+            scribe_queue=None if scribe is None else scribe.queue,
+            scribe_failed=None if scribe is None else scribe.failed,
             watched=None if watcher is None else watcher.watched,
             crashes=None if watcher is None else watcher.counts.hard_ends,
             freezes=None if watcher is None else watcher.counts.freezes,
@@ -209,7 +219,7 @@ class ServeStateServer:
 
 
 class AreaProbe:
-    """Healthy while an area of the file arm can be reached; reads only (DAT-01).
+    """Healthy while an area of the file gateway can be reached; reads only (DAT-01).
 
     For the external paths: shown by `health` and `/health`, but optional, so that a share that is
     away does not make the program sick (CheckHealth's `optional`).
@@ -312,7 +322,7 @@ class ServeProbe:
     """Healthy while `serve` runs every child, or when `serve` does not run (CTR-10, CTR-15).
 
     The state file names the children `serve` supervises: the web workers, the worker process,
-    with access from outside MCP over the network (MCP-05), and the broker. A web worker that is
+    with access from outside MCP over the network (MCP-05), and the steward. A web worker that is
     drained, as the regulator renews one after its lifetime, is no longer a wanted child; it runs
     until its last answer is sent and may end any moment, so it counts neither way.
 
@@ -367,7 +377,7 @@ class WebProbe:
             return False
         if state is None:
             return True
-        if not state.port or BROKER not in state.pids:  # the one listener on the port
+        if not state.port or STEWARD not in state.pids:  # the one listener on the port
             return False
         connection = http.client.HTTPConnection("127.0.0.1", state.port, timeout=self._timeout)
         try:

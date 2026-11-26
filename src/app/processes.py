@@ -8,22 +8,22 @@ environment (`AQUARIUM_PATHS`, read only here), so that they belong to the compo
   up to date and makes the one-time setup code, then it ends, so that `serve` itself never loads
   Django. `serve` runs it again for the switch of a restore, once every other process with a
   database ended (platform/restore_handover.py): then it switches first. It writes the program's
-  documents itself, as it runs while the planner does not (platform/planner.py).
+  documents itself, as it runs while the scribe does not (platform/scribe.py).
 - `web()`: Granian calls it once per web worker; it returns Django's WSGI application behind the
   limit of the request body (SEC-08), below the base path of a reverse proxy (SEC-07), marked for
-  the broker (entrypoints/web/brokered.py).
+  the steward (entrypoints/web/stewarded.py).
 - `mcp()`: Granian's factory of MCP over the network (MCP-05).  # aquarium:block external-access
 - `python -m app.processes`: the worker process; it runs the job executor, the clock loop of the
   schedules (DAT-16), at intervals the upkeep of the databases (DAT-14), and every second it adds
-  the events of the processes that write no database (`serve` itself, the watcher, the brokers)
+  the events of the processes that write no database (`serve` itself, the watcher, the stewards)
   to the event table (LOG-09).
 - `python -m app.processes job <id> [--console-level <n>]`: the process of one job; the executor
   starts it with the job's lock. It runs with a lower priority (`nice`), so that the web workers
-  stay quick while jobs keep the cores busy, and announces itself to the command line's broker.
-- `python -m app.processes spool`: stores the events the command line's core (its broker and
+  stay quick while jobs keep the cores busy, and announces itself to the command line's steward.
+- `python -m app.processes spool`: stores the events the command line's deputy (its steward and
   its watcher) left while `serve` did not run (entrypoints/cli/parent.py).
 
-The brokers have their factories in app/brokers.py, the watcher its process in app/watching.py:
+The stewards have their factories in app/stewards.py, the watcher its process in app/watching.py:
 both stay small without the program's wiring.
 """
 
@@ -46,11 +46,11 @@ from app.entrypoints.cli.output import Output
 from app.entrypoints.cli.run import report_failure
 from app.entrypoints.jobs import finish_restore, run_job
 from app.entrypoints.web.base_path import wsgi_under_base_path
-from app.entrypoints.web.broker_state import every_spool
-from app.entrypoints.web.brokered import Brokered
 from app.entrypoints.web.limits import BodyLimit
 from app.entrypoints.web.proxies import wsgi_behind_proxies
 from app.entrypoints.web.serve import WebServer, read_setup_code
+from app.entrypoints.web.steward_state import every_spool
+from app.entrypoints.web.stewarded import Stewarded
 from app.kernel.background import Periodic
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
@@ -58,8 +58,8 @@ from app.kernel.threads import ProgramThread, unit
 from app.platform import waiting_board, watched
 from app.platform.event_table import EventSpool, take_spool
 from app.platform.notify import NotificationHandler
-from app.platform.planner import PLANNER_VARIABLE
 from app.platform.restore_handover import SERVE
+from app.platform.scribe import SCRIBE_VARIABLE
 
 logger = logging.getLogger(__name__)
 
@@ -110,9 +110,9 @@ def prepare() -> int:
     An error is reported here, as a command reports it, and ends `serve` with its exit code.
     """
     signal.signal(signal.SIGTERM, _interrupted)  # a migration rolls back, the backup cleans up
-    # It runs while the planner does not (at the start, and for a restore's switch, which ends
-    # the planner too): it writes the documents itself, under the files' locks (DAT-07).
-    os.environ.pop(PLANNER_VARIABLE, None)
+    # It runs while the scribe does not (at the start, and for a restore's switch, which ends
+    # the scribe too): it writes the documents itself, under the files' locks (DAT-07).
+    os.environ.pop(SCRIBE_VARIABLE, None)
     try:
         app = _program(preparing=True)
         try:
@@ -137,7 +137,7 @@ def web() -> WSGIApplication:
     """Granian's factory: one web worker's application."""
     app = _program(web=True)
     watched.follow_parent()  # never an orphan of a killed Granian (CTR-15)
-    waiting_board.open_board(app.paths.sockets)  # its waits outside, for the broker
+    waiting_board.open_board(app.paths.sockets)  # its waits outside, for the steward
     serve = _serve(app)
     site = serve.site(app, read_setup_code(app))
     application = serve.interface.application(site)
@@ -151,18 +151,18 @@ def web() -> WSGIApplication:
     under = wsgi_under_base_path(limited, site.base_path)
     # Outside the limit, so that a refused body is logged with the client's address too.
     behind = wsgi_behind_proxies(under, site.proxies)
-    # Outermost: the caller's address from the broker before the proxies read it (DAT-11).
-    return Brokered(behind, app.paths.in_flight)
+    # Outermost: the caller's address from the steward before the proxies read it (DAT-11).
+    return Stewarded(behind, app.paths.in_flight)
 
 
 # aquarium:begin block external-access
 def mcp() -> object:
     """Granian's factory of MCP over the network (MCP-05): the door and the SDK's ASGI app.
 
-    Behind MCP's broker, marked for it as a web worker is (entrypoints/web/brokered.py).
+    Behind MCP's steward, marked for it as a web worker is (entrypoints/web/stewarded.py).
     """
     from app.entrypoints.mcp.http import http_app  # noqa: PLC0415 - the SDK only in this process
-    from app.entrypoints.web.brokered import BrokeredAsgi  # noqa: PLC0415 - in the block alone
+    from app.entrypoints.web.stewarded import StewardedAsgi  # noqa: PLC0415 - in the block alone
 
     app = _program(web=True)
     watched.follow_parent()  # never an orphan of a killed Granian (CTR-15)
@@ -171,7 +171,7 @@ def mcp() -> object:
     serve.interface.application(site)  # Django with the web's settings, as a web worker has it
     serve.parts.call_limit.start()
     atexit.register(serve.parts.call_limit.flush)  # the counts are shared with the API (UI-18)
-    return BrokeredAsgi(http_app(site), app.paths.in_flight)
+    return StewardedAsgi(http_app(site), app.paths.in_flight)
 
 
 # aquarium:end block external-access
@@ -247,7 +247,7 @@ def job(arguments: Sequence[str]) -> int:
     os.nice(JOB_NICENESS)
     app = _program(level, number)
     calls = app.calls
-    # Announced like every call (DAT-11); its executor keeps its time limit, the broker none.
+    # Announced like every call (DAT-11); its executor keeps its time limit, the steward none.
     key = None if calls is None else calls.begin(JOB, f"job {number}", pid=os.getpid())
     code: int = ExitCode.UNEXPECTED
     try:
@@ -264,8 +264,8 @@ def job(arguments: Sequence[str]) -> int:
 def store_spools(app: Application) -> Callable[[], None]:
     """Adds the events of the processes that write no database to the event table (LOG-09).
 
-    `serve` itself (PID 1), the watcher and the brokers write theirs into spools
-    (entrypoints/web/broker_state.py). The events of the watcher and the brokers also notify,
+    `serve` itself (PID 1), the watcher and the stewards write theirs into spools
+    (entrypoints/web/steward_state.py). The events of the watcher and the stewards also notify,
     as the program's own do (UI-16); `serve` sends its own notifications itself.
     """
     serve = _serve(app)
@@ -296,9 +296,9 @@ def store_spools(app: Application) -> Callable[[], None]:
 
 
 def spool() -> int:
-    """Stores the events the command line's core left while `serve` did not run (LOG-09).
+    """Stores the events the command line's deputy left while `serve` did not run (LOG-09).
 
-    Its parent runs this once it stopped the core (entrypoints/cli/parent.py); while `serve`
+    Its parent runs this once it stopped the deputy (entrypoints/cli/parent.py); while `serve`
     runs, its worker process stores them.
     """
     store_spools(_program())()

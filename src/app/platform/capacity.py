@@ -27,10 +27,10 @@ from pathlib import Path
 
 MIN_WORKERS = 2
 # The threads of a web worker: the most requests it holds, long downloads and streams of events
-# among them; the broker sends it one fewer, so that the watcher's `/health` always gets through.
+# among them; the steward sends it one fewer, so that the watcher's `/health` always gets through.
 THREADS = 32
 THREADS_IDLE_SECONDS = 30
-# The most short requests, whose answers do not flow yet, the broker sends one web worker at once:
+# The most short requests, whose answers do not flow yet, the steward sends one web worker at once:
 # a worker runs Python one thread at a time, and more such requests only fight for it; the
 # regulator adds a worker instead (platform/regulator.py).
 SHORT_REQUESTS = 4

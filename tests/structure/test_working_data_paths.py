@@ -1,10 +1,10 @@
-"""Working data only through the file arm, also for reading (DAT-01).
+"""Working data only through the file gateway, also for reading (DAT-01).
 
 Reading is legitimate almost everywhere (configuration, /app/reference, /proc), so the check
 starts at the source of the paths instead of at every `open()`: the folders of working data,
 `AppPaths.data`, `.backups` and `.external`, and `settings.external_paths`, are read only where
-the program is wired and in the file arm, and no other code names a path below `/data`. Whatever
-else needs working data gets it from a port whose adapter goes through the arm.
+the program is wired and in the file gateway, and no other code names a path below `/data`. Whatever
+else needs working data gets it from a port whose adapter goes through the gateway.
 """
 
 import ast
@@ -13,8 +13,8 @@ from blocks import ROOT
 
 # Where the folders of working data may be read, and why.
 ALLOWED = {
-    "src/app/bootstrap.py": "the wiring: hands the folders to the file arm and its users",
-    "src/app/platform/file_arm/__init__.py": "the file arm: its areas",
+    "src/app/bootstrap.py": "the wiring: hands the folders to the file gateway and its users",
+    "src/app/platform/gateways/file_gateway/__init__.py": "the file gateway: its areas",
     "src/app/kernel/paths.py": "the definition of the paths",
     # Only the volume's free space and whether it can be written, through VolumeProbe; no file.
     "src/app/modules/system/application/use_cases/show_status.py": "the volume figures of status",
@@ -76,11 +76,11 @@ def uses(source: str) -> list[tuple[int, str | None, str]]:
     return sorted(found, key=lambda use: use[0])
 
 
-def test_working_data_is_reached_only_through_the_file_arm() -> None:
+def test_working_data_is_reached_only_through_the_file_gateway() -> None:
     found = []
     for path in sorted((ROOT / "src").rglob("*.py")):
         name = path.relative_to(ROOT).as_posix()
-        if name in ALLOWED or name.startswith("src/app/platform/file_arm/"):
+        if name in ALLOWED or name.startswith("src/app/platform/gateways/file_gateway/"):
             continue
         found += [
             f"{name}:{line}: {what}"

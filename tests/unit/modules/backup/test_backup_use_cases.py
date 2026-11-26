@@ -50,8 +50,8 @@ from app.modules.backup.adapters.tar_archives import TarArchiveStore
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.database import uri
-from app.platform.file_arm import LocalArea
 from app.platform.file_cache import FileCache
+from app.platform.gateways.file_gateway import LocalArea
 from app.platform.outbox import Outbox
 from app.platform.signing import KEY_FILE, SigningKey
 from conftest import logged
@@ -1477,7 +1477,7 @@ def test_a_backup_with_the_external_database_needs_one_to_restore_it(
     assert raised.value.message_key == "backup_external_missing"
     assert raised.value.params == {"name": name}
     assert len(list(volumes.backups.iterdir())) == 1  # no safety backup either
-    volumes.external = None  # a program without the database arm
+    volumes.external = None  # a program without the relational database gateway
     with pytest.raises(ConfigError):
         volumes.restore()(name)
     assert volumes.restore()(name, internal_only=True).restored
@@ -1499,7 +1499,7 @@ def test_the_preview_says_that_only_config_comes_back_where_no_database_is_set_u
     assert (report.restored, report.external, report.external_missing) == (True, True, False)
     assert volumes.notes() == ["kept"]
     assert external.restores == []
-    volumes.external = None  # a program without the database arm
+    volumes.external = None  # a program without the relational database gateway
     assert volumes.restore()(name, dry_run=True).external_missing
 
 

@@ -7,7 +7,7 @@ restore extracts and checks the backup and makes the safety backup while everyth
 writes this handover and leaves the switch to one that can make sure no process has the databases
 open:
 
-- `serve`, when it runs: it holds the brokers' requests, ends every process with a database,
+- `serve`, when it runs: it holds the stewards' requests, ends every process with a database,
   runs the switch in a child of its own and starts the processes again
   (entrypoints/web/supervisor.py);
 - without `serve`, the process that started the job and waits for it, the command line's

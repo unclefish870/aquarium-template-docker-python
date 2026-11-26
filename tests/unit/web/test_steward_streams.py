@@ -1,8 +1,8 @@
-"""Which answers the broker can continue, and how (DAT-11, entrypoints/web/broker_streams.py)."""
+"""Which answers the steward can continue, and how (DAT-11, entrypoints/web/steward_streams.py)."""
 
 import pytest
 
-from app.entrypoints.web.broker_streams import Download, Events, stream_of
+from app.entrypoints.web.steward_streams import Download, Events, stream_of
 
 RANGED = (("Accept-Ranges", "bytes"), ("ETag", '"10-1"'), ("Content-Length", "10"))
 

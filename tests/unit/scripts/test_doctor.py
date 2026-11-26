@@ -1,0 +1,388 @@
+"""scripts/doctor checks every supported host through its Docker engine and names fixes (CTR-01)."""
+
+import re
+import shutil
+import subprocess
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from conftest import ROOT
+
+NOW = 1_795_000_000
+GIB_KIB = 1_048_576
+UBUNTU = 'PRETTY_NAME="Ubuntu 24.04.3 LTS"\nID=ubuntu\nID_LIKE=debian\n'
+FEDORA = 'PRETTY_NAME="Fedora Linux 43 (Workstation Edition)"\nID=fedora\n'
+ARCH = 'PRETTY_NAME="Arch Linux"\nID=arch\n'
+MINT = 'PRETTY_NAME="Linux Mint 22"\nID=linuxmint\nID_LIKE="ubuntu debian"\n'
+# The real tools the script uses besides the stubs; the PATH holds nothing else, so no Docker of the
+# test machine.
+TOOLS = ("awk", "cat", "dirname", "mktemp", "rm", "tr")
+
+STUBS = {
+    "uname": (
+        'case "$1" in -s) echo "$UNAME_S" ;; -r) echo "$UNAME_R" ;; -m) echo "$UNAME_M" ;; esac\n'
+    ),
+    "sw_vers": "echo 15.1\n",
+    "date": 'echo "$NOW"\n',
+    "git": "echo 'git version 2.47.0'\n",
+    "powershell.exe": '[ -n "$WINDOWS_NOW" ] || exit 1\nprintf "%s\\r\\n" "$WINDOWS_NOW"\n',
+    "df": (
+        'if [ "$2" = "$ENGINE_ROOT" ]; then line="$ENGINE_DEVICE 1 1 $ENGINE_KIB 1% /e"\n'
+        'else line="/dev/disk 1 1 $PROJECT_KIB 1% /p"; fi\n'
+        'printf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n%s\\n" "$line"\n'
+    ),
+    "docker": (
+        'case "$1" in\n'
+        '  --version) echo "$DOCKER_CLIENT" ;;\n'
+        '  info) if [ -n "$INFO_ERROR" ]; then echo "$INFO_ERROR" >&2; exit 1; fi\n'
+        '        printf "%s\\n" "$ENGINE_VERSION" "$ENGINE_KERNEL" "$ENGINE_ARCH" \\\n'
+        '          "$ENGINE_MEMORY" "$ENGINE_TIME" "$ENGINE_SYSTEM" "$ENGINE_ROOT" \\\n'
+        '          "$ENGINE_SECURITY" ;;\n'
+        '  compose) [ -z "$NO_COMPOSE" ] || exit 1; echo v2.40.3 ;;\n'
+        '  buildx) [ -z "$NO_BUILDX" ] || exit 1\n'
+        '          echo "github.com/docker/buildx v0.29.1 a1b2c3" ;;\n'
+        "esac\n"
+    ),
+}
+
+
+def rfc3339(epoch: int, hours: int = 1, minutes: int = 0) -> str:
+    """The time as Docker writes it: nanoseconds and the engine's offset."""
+    offset = timedelta(hours=hours, minutes=minutes)
+    stamp = datetime.fromtimestamp(epoch, tz=timezone(offset)).strftime("%Y-%m-%dT%H:%M:%S")
+    sign = "-" if offset < timedelta(0) else "+"
+    total = abs(int(offset.total_seconds())) // 60
+    return f"{stamp}.123456789{sign}{total // 60:02d}:{total % 60:02d}"
+
+
+def wsl(tmp_path: Path) -> dict[str, str]:
+    """A healthy Windows computer with WSL2 and the Docker Engine inside it."""
+    return {
+        "UNAME_S": "Linux",
+        "UNAME_R": "6.6.87.2-microsoft-standard-WSL2",
+        "UNAME_M": "x86_64",
+        "NOW": str(NOW),
+        "WINDOWS_NOW": str(NOW),
+        "PROJECT_KIB": str(200 * GIB_KIB),
+        "ENGINE_KIB": str(200 * GIB_KIB),
+        "ENGINE_DEVICE": "/dev/disk",
+        "DOCKER_CLIENT": "Docker version 29.1.0, build 1a2b3c4",
+        "ENGINE_VERSION": "29.1.0",
+        "ENGINE_KERNEL": "6.6.87.2-microsoft-standard-WSL2",
+        "ENGINE_ARCH": "x86_64",
+        "ENGINE_MEMORY": str(16 * 1024**3),
+        "ENGINE_TIME": rfc3339(NOW),
+        "ENGINE_SYSTEM": "Ubuntu 24.04.3 LTS",
+        "ENGINE_ROOT": str(tmp_path / "engine"),
+        "ENGINE_SECURITY": "name=seccomp,profile=builtin name=cgroupns",
+    }
+
+
+def mac(tmp_path: Path) -> dict[str, str]:
+    """A Mac with Apple Silicon and Colima."""
+    return wsl(tmp_path) | {
+        "UNAME_S": "Darwin",
+        "UNAME_R": "24.1.0",
+        "UNAME_M": "arm64",
+        "ENGINE_KERNEL": "6.8.0-50-generic",
+        "ENGINE_ARCH": "aarch64",
+        "ENGINE_MEMORY": str(2 * 1024**3 - 50_000_000),
+        "ENGINE_ROOT": "/var/lib/docker",
+    }
+
+
+def linux(tmp_path: Path) -> dict[str, str]:
+    """A Linux computer with the Docker Engine."""
+    return wsl(tmp_path) | {
+        "UNAME_R": "6.12.9-arch1-1",
+        "ENGINE_KERNEL": "6.12.9-arch1-1",
+        "WINDOWS_NOW": "",
+    }
+
+
+def doctor(
+    tmp_path: Path, env: dict[str, str], os_release: str = UBUNTU, *, drop: tuple[str, ...] = ()
+) -> str:
+    """Run a copy of scripts/doctor against stubs: its output, the exit status as the last line."""
+    project, tools = tmp_path / "project", tmp_path / "bin"
+    (project / "scripts").mkdir(parents=True)
+    tools.mkdir()
+    (tmp_path / "engine").mkdir()
+    shutil.copy(ROOT / "scripts" / "doctor", project / "scripts" / "doctor")
+    for name, body in STUBS.items():
+        if name not in drop:
+            (tools / name).write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+            (tools / name).chmod(0o755)
+    for name in TOOLS:
+        (tools / name).symlink_to(shutil.which(name) or name)
+    release = tmp_path / "os-release"
+    release.write_text(os_release, encoding="utf-8")
+    bash = shutil.which("bash") or "bash"
+    done = subprocess.run(  # noqa: S603 - the copied script, a list without shell
+        [
+            bash,
+            "-c",
+            'source "$1" && os_release=$2 && main',
+            "-",
+            project / "scripts" / "doctor",
+            release,
+        ],
+        env=env | {"PATH": str(tools), "TMPDIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return f"{done.stdout}{done.stderr}exit {done.returncode}"
+
+
+def test_a_healthy_wsl_computer_is_ready(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path))
+    assert "ok       Windows with WSL2 (Ubuntu 24.04.3 LTS), x86-64" in out
+    assert "ok       clock, the same as Windows" in out
+    assert "ok       200 GiB free for the project and the Docker engine" in out
+    assert out.endswith("doctor: ready\nexit 0"), out
+
+
+def test_a_mac_with_colima_checks_the_vm_not_the_host(tmp_path: Path) -> None:
+    out = doctor(tmp_path, mac(tmp_path))
+    assert "ok       macOS 15.1, ARM64" in out
+    assert "ok       kernel 6.8.0-50-generic" in out
+    assert "ok       architecture ARM64" in out
+    assert "ok       memory 1.9 GiB" in out
+    assert "the disk of the Docker VM is not visible from here" in out
+    assert out.endswith("exit 0")
+
+
+@pytest.mark.parametrize(
+    ("system", "license_note"),
+    [
+        ("Docker Desktop", "Docker Desktop: free only for personal use"),
+        ("OrbStack", "OrbStack: free only for personal"),
+    ],
+)
+def test_the_license_of_a_proprietary_docker_tool_is_named(
+    tmp_path: Path, system: str, license_note: str
+) -> None:
+    out = doctor(tmp_path, mac(tmp_path) | {"ENGINE_SYSTEM": system})
+    assert f"note     {license_note}" in out
+    assert out.endswith("exit 0")
+
+
+@pytest.mark.parametrize(
+    ("kernel", "message"),
+    [("MINGW64_NT-10.0-26100", "Windows without WSL"), ("CYGWIN_NT-10.0", "Windows without WSL")],
+)
+def test_windows_without_wsl_stops_at_once(tmp_path: Path, kernel: str, message: str) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"UNAME_S": kernel})
+    assert f"failed   {message}" in out
+    assert "wsl --install" in out
+    assert "Git" not in out
+    assert out.endswith("exit 1")
+
+
+def test_wsl1_needs_wsl2(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"UNAME_R": "4.4.0-19041-Microsoft"})
+    assert "failed   Windows with WSL1: Docker needs WSL2" in out
+    assert "wsl --set-version" in out
+    assert out.endswith("exit 1")
+
+
+@pytest.mark.parametrize(
+    ("os_release", "fix"),
+    [
+        (UBUNTU, "https://docs.docker.com/engine/install/ubuntu/"),
+        (MINT, "https://docs.docker.com/engine/install/ubuntu/"),
+        (
+            'ID=debian\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n',
+            "https://docs.docker.com/engine/install/debian/",
+        ),
+        (FEDORA, "https://docs.docker.com/engine/install/fedora/"),
+        (ARCH, "sudo pacman -S docker docker-buildx docker-compose"),
+        ("ID=gentoo\n", "https://docs.docker.com/engine/install/"),
+    ],
+)
+def test_a_missing_docker_names_the_way_of_the_distribution(
+    tmp_path: Path, os_release: str, fix: str
+) -> None:
+    out = doctor(tmp_path, linux(tmp_path), os_release, drop=("docker",))
+    assert "failed   Docker is missing" in out
+    assert fix in out
+    assert "note     the other checks need the Docker engine" in out
+    assert out.endswith("exit 1")
+
+
+def test_a_mac_without_docker_gets_the_vm_choices(tmp_path: Path) -> None:
+    out = doctor(tmp_path, mac(tmp_path), drop=("docker",))
+    assert "Colima, Docker Desktop, OrbStack or Rancher Desktop" in out
+    assert out.endswith("exit 1")
+
+
+def test_podman_in_place_of_docker_is_refused(tmp_path: Path) -> None:
+    out = doctor(tmp_path, linux(tmp_path) | {"DOCKER_CLIENT": "podman version 5.6.2"}, FEDORA)
+    assert "failed   docker is Podman here; Aquarium needs the Docker Engine" in out
+    assert out.endswith("exit 1")
+
+
+def test_a_user_outside_the_docker_group_gets_the_command(tmp_path: Path) -> None:
+    error = "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock"
+    out = doctor(tmp_path, linux(tmp_path) | {"INFO_ERROR": error})
+    assert "failed   Docker runs, but this user may not use it" in out
+    assert 'sudo usermod -aG docker "$USER"' in out
+    assert out.endswith("exit 1")
+
+
+@pytest.mark.parametrize(
+    ("host", "fix"), [(mac, "colima start"), (linux, "sudo systemctl enable --now docker")]
+)
+def test_an_engine_that_does_not_answer_is_started(
+    tmp_path: Path, host: Callable[[Path], dict[str, str]], fix: str
+) -> None:
+    error = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is it running?"
+    out = doctor(tmp_path, host(tmp_path) | {"INFO_ERROR": error})
+    assert "failed   the Docker engine does not answer" in out
+    assert fix in out
+    assert "Docker said: Cannot connect" in out
+    assert out.endswith("exit 1")
+
+
+@pytest.mark.parametrize(
+    ("os_release", "missing", "fix"),
+    [
+        (UBUNTU, "buildx", "sudo apt install docker-buildx-plugin"),
+        (FEDORA, "compose", "sudo dnf install docker-compose-plugin"),
+        (ARCH, "buildx", "sudo pacman -S docker-buildx"),
+    ],
+)
+def test_a_missing_plugin_names_its_package(
+    tmp_path: Path, os_release: str, missing: str, fix: str
+) -> None:
+    out = doctor(tmp_path, linux(tmp_path) | {f"NO_{missing.upper()}": "1"}, os_release)
+    assert fix in out
+    assert out.endswith("exit 1")
+
+
+def test_an_old_kernel_fails(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"ENGINE_KERNEL": "5.2.21-microsoft-standard"})
+    assert (
+        "failed   kernel 5.2.21-microsoft-standard: the containers need Linux 5.3 or newer" in out
+    )
+    assert "wsl --update" in out
+    assert out.endswith("exit 1")
+
+
+def test_less_than_one_gib_of_memory_fails(tmp_path: Path) -> None:
+    out = doctor(tmp_path, mac(tmp_path) | {"ENGINE_MEMORY": str(1000 * 1024**2)})
+    assert "failed   memory 0.9 GiB: below 1 GiB it does not run stably" in out
+    assert "colima start --memory 4" in out
+    assert out.endswith("exit 1")
+
+
+def test_an_engine_of_another_architecture_warns(tmp_path: Path) -> None:
+    out = doctor(tmp_path, mac(tmp_path) | {"UNAME_M": "x86_64"})
+    assert "warning  the Docker engine runs on ARM64, this computer on x86-64" in out
+    assert "not under Rosetta" in out
+    assert out.endswith("ready, with 1 warning(s)\nexit 0")
+
+
+def test_a_vm_clock_that_is_off_warns(tmp_path: Path) -> None:
+    out = doctor(tmp_path, mac(tmp_path) | {"ENGINE_TIME": rfc3339(NOW - 90)})
+    assert "warning  the Docker engine's clock is 90 s off this computer's" in out
+    assert "colima restart" in out
+
+
+def test_a_wsl_clock_behind_windows_warns(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"WINDOWS_NOW": str(NOW + 300)})
+    assert "warning  the clock of WSL is 300 s off Windows" in out
+    assert "wsl --shutdown" in out
+
+
+def test_without_windows_interop_the_wsl_clock_gets_a_note(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path), drop=("powershell.exe",))
+    assert "note     the clock of WSL can fall behind Windows after sleep" in out
+    assert out.endswith("doctor: ready\nexit 0")
+
+
+def test_little_space_warns_for_project_and_engine_apart(tmp_path: Path) -> None:
+    env = linux(tmp_path) | {
+        "PROJECT_KIB": str(4 * GIB_KIB),
+        "ENGINE_KIB": str(12 * GIB_KIB),
+        "ENGINE_DEVICE": "/e",
+    }
+    out = doctor(tmp_path, env)
+    assert "warning  4 GiB free for the project; it needs about 10 GiB" in out
+    assert (
+        f"warning  12 GiB free for the Docker engine ({tmp_path / 'engine'}); it needs about 30 GiB"
+        in out
+    )
+    assert "docker builder prune" in out
+    assert out.endswith("ready, with 2 warning(s)\nexit 0")
+
+
+def test_rootless_docker_and_selinux_warn(tmp_path: Path) -> None:
+    security = "name=seccomp,profile=builtin name=rootless name=selinux name=cgroupns"
+    out = doctor(tmp_path, linux(tmp_path) | {"ENGINE_SECURITY": security}, FEDORA)
+    assert "warning  rootless Docker" in out
+    assert "warning  SELinux is on in Docker" in out
+    assert "chcon -Rt container_file_t" in out
+
+
+def test_a_project_on_a_windows_drive_warns() -> None:
+    script = ROOT / "scripts" / "doctor"
+    bash = shutil.which("bash") or "bash"
+    done = subprocess.run(  # noqa: S603 - the script's own function, a list without shell
+        [
+            bash,
+            "-c",
+            'source "$1" && host=wsl2 && check_project_path /mnt/c/Users/me/app',
+            "-",
+            script,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "warning  the project lies on a Windows drive (/mnt/c/Users/me/app)" in done.stdout
+
+
+def test_it_does_not_run_in_the_dev_container(tmp_path: Path) -> None:
+    out = doctor(tmp_path, wsl(tmp_path) | {"AQUARIUM_DEV_CONTAINER": "1"})
+    assert "doctor: run it on the host, not in the dev container" in out
+    assert out.endswith("exit 1")
+
+
+@pytest.mark.parametrize(
+    ("epoch", "hours", "minutes"),
+    [
+        (NOW, 1, 0),
+        (NOW, 0, 0),
+        (NOW, -5, -30),
+        (951_825_600, 2, 0),
+        (1_709_208_000, 0, 0),
+        (0, 0, 0),
+    ],
+)
+def test_the_engine_time_is_read_in_every_offset(epoch: int, hours: int, minutes: int) -> None:
+    stamp = rfc3339(epoch, hours, minutes)
+    if (hours, minutes) == (0, 0):
+        stamp = stamp.replace("+00:00", "Z")
+    bash = shutil.which("bash") or "bash"
+    done = subprocess.run(  # noqa: S603 - the script's own function, a list without shell
+        [bash, "-c", 'source "$1" && epoch_of "$2"', "-", ROOT / "scripts" / "doctor", stamp],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert int(done.stdout) == epoch
+
+
+def test_it_uses_nothing_newer_than_the_bash_of_macos() -> None:
+    """macOS ships bash 3.2: no bash 4 builtins, case conversions, fall-throughs or redirections."""
+    text = (ROOT / "scripts" / "doctor").read_text(encoding="utf-8")
+    bash4 = (
+        r"mapfile|readarray|declare -[AnlU]|local -[An]|\$\{[^}]*(,,|\^\^)\}"
+        r"|;;&|;&|\|&|&>>|coproc|\[-1\]"
+    )
+    assert not re.findall(bash4, text)

@@ -52,7 +52,7 @@ class RunJob:
 
 
 class RunItems:
-    """Processes the items of a job in its job process: a new run, `resume job`, `retry job`.
+    """Processes the items of a job in its job process: a new run, `cont job`, `retry job`.
 
     Args:
         tasks: Every task of the program, by name.
@@ -139,5 +139,5 @@ class RunItems:
 
 
 def interrupted(store: JobStore, task: str) -> tuple[int, ...]:
-    """The interrupted jobs of a task, to continue with `resume job`."""
+    """The interrupted jobs of a task, to continue with `cont job`."""
     return tuple(job.id for job in store.jobs(JobState.INTERRUPTED, None) if job.task == task)

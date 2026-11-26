@@ -63,6 +63,12 @@ describe("the status page", () => {
     expect(text).toContain("/data/backups");
     expect(text).toContain("sound"); // its last check, from the file cache
     expect(text).toContain("3f2a 91bc 0d4e 77a1"); // the signing key's fingerprint, to note down
+    // How the file gateway reaches /data and what it can do there; /config is no area of it.
+    expect(text).toContain(
+      "9,000 MB free, writable · mounted share: folders, atomic rename, range reads",
+    );
+    expect(text).toContain("5,000 MB free, writable");
+    expect(text).not.toContain("5,000 MB free, writable ·");
   });
 
   it("warns when the backups share the disk of /config, and names the stage of the emergency mode", async () => {
@@ -76,7 +82,7 @@ describe("the status page", () => {
     expect(wrapper.find(".badge.bg-warning-lt").text()).toBe("stage 2");
   });
 
-  it("shows how the program runs: the caps with their source, the brokers, shared memory, planner and watcher", async () => {
+  it("shows how the program runs: the caps with their source, the stewards, shared memory, scribe and watcher", async () => {
     const { wrapper } = await mountApp("/");
     const card = wrapper.find("#operation-title").element.closest(".card");
     const text = card?.textContent ?? "";
@@ -99,7 +105,7 @@ describe("the status page", () => {
           workers_ceiling: null,
           workers_most: 4,
           watched: null,
-          planner_queue: null,
+          scribe_queue: null,
         },
       }),
     );
@@ -107,7 +113,7 @@ describe("the status page", () => {
     const text = wrapper.find("#operation-title").element.closest(".card")?.textContent ?? "";
     expect(text).toContain("at most 4 (one per core)");
     expect(text).not.toContain("Watcher");
-    expect(text).not.toContain("Planner");
+    expect(text).not.toContain("Scribe");
   });
 
   it("shows the connections to services outside the program only when there are any", async () => {
@@ -157,6 +163,13 @@ describe("the status page", () => {
             reachable: true,
             seconds: 0.0042,
             migrations: "current",
+            capabilities: {
+              dialect: "postgresql",
+              transactional_ddl: true,
+              migration_lock: true,
+              backup: true,
+              alter_in_place: true,
+            },
           },
         ],
       }),
@@ -166,6 +179,9 @@ describe("the status page", () => {
     expect(card?.textContent).toContain("External database");
     expect(card?.textContent).toContain("aquarium on db:5432");
     expect(card?.querySelector(".badge.bg-success-lt")?.textContent).toContain("reachable, 4 ms");
+    expect(card?.textContent).toContain(
+      "postgresql: transactional DDL, migration lock, backup, columns altered in place",
+    );
   });
 
   it("marks a connection that does not answer", async () => {
@@ -180,6 +196,7 @@ describe("the status page", () => {
             reachable: false,
             seconds: null,
             migrations: null,
+            capabilities: null,
           },
         ],
       }),
@@ -201,6 +218,7 @@ describe("the status page", () => {
             reachable: true,
             seconds: 0.003,
             migrations: "outdated",
+            capabilities: null,
           },
         ],
       }),
@@ -225,6 +243,7 @@ describe("the status page", () => {
             reachable: null,
             seconds: null,
             migrations: null,
+            capabilities: null,
           },
         ],
       }),
@@ -415,20 +434,27 @@ describe("the schedules", () => {
     ]);
   });
 
-  it("are switched off, and the message offers to switch back at the version the change left", async () => {
+  it("are held, and the message offers to let them run again at the version the change left", async () => {
     const switched = {
       ...SCHEDULES.schedules[0],
-      enabled: false,
+      held: true,
       version: 3,
     } as ScheduleReport["schedule"];
-    const calls = recorded("post", "/api/v1/edit/schedule", report({ schedule: switched }));
+    const held = recorded("post", "/api/v1/hold/schedule", report({ schedule: switched }));
+    const unheld = recorded(
+      "post",
+      "/api/v1/unhold/schedule",
+      report({ schedule: { ...switched, held: false } }),
+    );
     const { wrapper } = await mountApp("/schedules");
     await wrapper.get("input[type=checkbox]").setValue(false);
-    (await undoButton()).click();
-    await vi.waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls.map((call) => [call.body, call.ifMatch])).toEqual([
-      [{ name: "backup", enabled: "no" }, '"2"'],
-      [{ name: "backup", enabled: "yes" }, '"3"'],
+    const undo = await undoButton();
+    expect(document.body.textContent).toContain("The schedule backup is held.");
+    undo.click();
+    await vi.waitFor(() => expect(unheld).toHaveLength(1));
+    expect([...held, ...unheld].map((call) => [call.body, call.ifMatch])).toEqual([
+      [{ name: "backup" }, '"2"'],
+      [{ name: "backup" }, '"3"'],
     ]);
   });
 

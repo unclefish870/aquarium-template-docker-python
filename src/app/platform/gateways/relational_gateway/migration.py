@@ -27,10 +27,11 @@ from typing import TYPE_CHECKING, Literal
 from app.kernel.errors import AppError, UnsupportedVersionError
 from app.kernel.events import Event
 from app.platform.config_files import ConfigFiles
-from app.platform.external_db.connection import (
+from app.platform.gateways.relational_gateway.connection import (
     ExternalDatabase,
     ExternalDatabaseOutdatedError,
     ExternalDatabaseUnavailableError,
+    capabilities_of,
 )
 
 if TYPE_CHECKING:
@@ -180,9 +181,10 @@ class ExternalMigrations:
 
     @property
     def automatic(self) -> bool:
-        """Whether the start migrates: only PostgreSQL rolls back a failed migration's DDL."""
-        settings = self._database.settings
-        return settings.migrate == "start" and settings.dialect.startswith("postgresql")
+        """Whether the start migrates: only where a failed migration's DDL is rolled back."""
+        if self._database.settings.migrate != "start":
+            return False
+        return self._database.capabilities.transactional_ddl
 
     def schema(self, *, retry: bool = True) -> Schema:
         """Reads the revisions of the database.
@@ -278,7 +280,7 @@ class ExternalMigrations:
         is held.
         """
         with self._database.connection() as connection, connection.begin():
-            if connection.dialect.name == "postgresql":  # held until the transaction ends
+            if capabilities_of(connection.dialect.name).migration_lock:  # until the end
                 connection.exec_driver_sql("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
             schema = read_schema(connection, self._versions)
             self._refuse_newer(schema)
@@ -329,7 +331,7 @@ def model_modules(names: Sequence[str]) -> MetaData:
     """Imports the modules' model files and returns the tables they declare, for autogenerate."""
     import importlib  # noqa: PLC0415 - only for a new revision
 
-    from app.platform.external_db.model import Base  # noqa: PLC0415 - loads SQLAlchemy
+    from app.platform.gateways.relational_gateway.model import Base  # noqa: PLC0415 - SQLAlchemy
 
     for name in names:
         importlib.import_module(name)

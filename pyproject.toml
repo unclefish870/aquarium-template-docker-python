@@ -246,14 +246,14 @@ ignore_names = [
     # a protocol's call signature
     "__call__",
     # Granian's factories, named in the command lines of `serve`; Django's middleware and model options
-    "broker_web", "broker_cli", "OnceMiddleware", "abstract",
+    "steward_web", "steward_cli", "OnceMiddleware", "abstract",
     # http.client reads the socket a connection over a Unix socket sets; the tests take back `forbid` and the claims
     # of the databases
     "sock", "allow_again", "release_all",
-    # socketserver reads the planner's options by name; the tests close the files of documents and the shared cache's
+    # socketserver reads the scribe's options by name; the tests close the files of documents and the shared cache's
     # shards; tinyrecord's `abort`
     "daemon_threads", "block_on_close", "request_queue_size", "forget_all", "close_all", "abort",
-    "broker_mcp",  # aquarium:block external-access
+    "steward_mcp",  # aquarium:block external-access
     # fields that leave through the serializers of the API, the settings and the CLI, and columns only SQL reads
     "background", "copyright", "cpu_quota", "extension", "foreground", "joined", "license", "media_type",
     "open_world", "output_dropped", "output_removed", "reported_job", "stylesheet", "upcoming",

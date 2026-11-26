@@ -14,8 +14,8 @@ import pytest
 from app import processes
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Application, StartOptions
-from app.entrypoints.web.broker_state import watcher_spool
 from app.entrypoints.web.serve import prepare_run_folders
+from app.entrypoints.web.steward_state import watcher_spool
 from app.kernel.errors import ConfigError
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import django_setup
@@ -108,7 +108,7 @@ def _stored(event: str) -> StoredEvent:
 def test_the_worker_stores_the_events_the_processes_without_a_database_spooled(
     paths: AppPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """LOG-09: what the watcher and the brokers wrote into their spools reaches the table."""
+    """LOG-09: what the watcher and the stewards wrote into their spools reaches the table."""
     monkeypatch.setenv(PATHS_VARIABLE, paths_variable(paths))
     monkeypatch.setattr(os, "umask", lambda _mask: 0)
     app = processes._program(preparing=True)

@@ -1,9 +1,9 @@
 """One call that may change data, run once with its answer in its commit (DAT-11).
 
 The web's requests (entrypoints/web/once.py) and the tool calls of MCP over the network
-(entrypoints/mcp/once.py) come from the broker with a request ID, and the broker sends a call again
-with the same ID when it brought no answer. Each such call runs here as one transaction over both
-databases (DAT-03), on the thread's connections for changes (platform/change_connections.py):
+(entrypoints/mcp/once.py) come from the steward with a request ID, and the steward sends a call
+again with the same ID when it brought no answer. Each such call runs here as one transaction over
+both databases (DAT-03), on the thread's connections for changes (platform/change_connections.py):
 
 - An answer stored under its ID: the call ran and committed before; it gets that answer and runs
   no more.
@@ -14,7 +14,7 @@ databases (DAT-03), on the thread's connections for changes (platform/change_con
 - A failed answer (`Shape.failed`) rolls everything back and stores nothing: the call may come
   again.
 - A commit that lost against another writer rolls everything back too and raises `LostCommit`;
-  the caller answers so that the broker sends the call again.
+  the caller answers so that the steward sends the call again.
 
 Writing both databases in one call is an error of the program: the second commit could fail after
 the first. From a Git checkout (the dev container and the tests) it raises `TwoDatabasesError`, in
@@ -71,7 +71,7 @@ class Shape[R]:
         replayed: The call's result from a stored answer.
         failed: An answer that rolls everything back and stores nothing, such as a 500.
         goes_out: Whether the answer reaches the caller, so that what waits for it runs
-            (`once.when_answered`); not a 503, which the broker sends again.
+            (`once.when_answered`); not a 503, which the steward sends again.
         what: The call for the log, such as `POST /api/v1/…`.
     """
 

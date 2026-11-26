@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from app.entrypoints.web import supervisor as supervision
-from app.entrypoints.web.broker_state import Counts
+from app.entrypoints.web.steward_state import Counts
 from app.entrypoints.web.supervisor import Child, RestoreStep, Supervisor
 from app.kernel.events import Event
 from app.modules.system.adapters.machine import ServeProbe
@@ -48,7 +48,7 @@ def _supervisor(  # noqa: PLR0913 - every part a test may set
     clock: Clock,
     watcher_state: Path | None = None,
     web: Callable[[int], Child] | None = None,
-    broker_counts: Path | None = None,
+    steward_counts: Path | None = None,
     restore: RestoreStep | None = None,
 ) -> Supervisor:
     supervisor: Supervisor
@@ -67,7 +67,7 @@ def _supervisor(  # noqa: PLR0913 - every part a test may set
         state_file=tmp_path / "serve.json",
         facts=ServeState(port=8080, cores=4, workers_by_cores=4, threads_limit=32),
         web=web,
-        broker_counts=broker_counts,
+        steward_counts=steward_counts,
         threads=lambda _pid: 7,
         watcher_state=watcher_state,
         restore=restore,
@@ -82,11 +82,11 @@ def test_the_children_run_until_stopped_and_end_with_it(tmp_path: Path) -> None:
     clock = Clock()
     children = [
         Child("watcher", lambda: SLEEPER),
-        Child("broker-cli", lambda: SLEEPER),
+        Child("steward-cli", lambda: SLEEPER),
         Child("web-1", lambda: SLEEPER, web=1),
         Child("web-2", lambda: SLEEPER, web=2),
         Child("worker", lambda: SLEEPER),
-        Child("broker", lambda: SLEEPER),
+        Child("steward", lambda: SLEEPER),
     ]
     supervisor = _supervisor(tmp_path, children, rounds=3, clock=clock)
     states: list[dict[str, Any]] = []
@@ -106,7 +106,7 @@ def test_the_children_run_until_stopped_and_end_with_it(tmp_path: Path) -> None:
 
     supervisor._terminate = terminating  # type: ignore[method-assign]
     assert supervisor.run()
-    names = ["watcher", "broker-cli", "web-1", "web-2", "worker", "broker"]
+    names = ["watcher", "steward-cli", "web-1", "web-2", "worker", "steward"]
     assert set(states[-1]["pids"]) == set(names)
     assert states[-1]["children"] == names
     # Written once more as the stop begins: the watcher ends nothing from then on.
@@ -120,8 +120,8 @@ def test_the_children_run_until_stopped_and_end_with_it(tmp_path: Path) -> None:
         "threads": 14,  # 7 of each web worker
         "stage": 0,
     }
-    # The broker first, the workers next, the watcher and the command line's broker last.
-    assert ended == [["broker"], ["web-1", "web-2", "worker"], ["watcher", "broker-cli"]]
+    # The steward first, the workers next, the watcher and the command line's steward last.
+    assert ended == [["steward"], ["web-1", "web-2", "worker"], ["watcher", "steward-cli"]]
     assert all(child.process is None for child in supervisor.children)
     assert not (tmp_path / "serve.json").exists()
 
@@ -211,7 +211,7 @@ def test_the_regulator_s_number_starts_new_web_workers_under_the_lowest_free_num
     assert (last["cache_tmpfs"], last["shared_most"]) == (900, 450)
 
 
-def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_again(
+def test_a_drained_worker_ends_once_the_steward_has_nothing_open_at_it_and_never_again(
     tmp_path: Path, events: pytest.LogCaptureFixture
 ) -> None:
     watching = tmp_path / "watcher" / "state.json"
@@ -228,7 +228,7 @@ def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_
         clock=Clock(step=0.5),
         watcher_state=watching,
         web=make,
-        broker_counts=counts,
+        steward_counts=counts,
     )
     states = _states(supervisor, tmp_path)
     original = supervisor._round
@@ -239,7 +239,7 @@ def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_
     def round_() -> None:
         nonlocal seen_open
         drained = next((c for c in supervisor.children if c.name == "web-2"), None)
-        # The broker drains it: two requests open first, the counts echo the drain, then none.
+        # The steward drains it: two requests open first, the counts echo the drain, then none.
         open_now = 2 if seen_open < 4 else 0
         seen_open += 1
         if drained is not None:
@@ -261,7 +261,7 @@ def test_a_drained_worker_ends_once_the_broker_has_nothing_open_at_it_and_never_
     ended = [r.__dict__ for r in events.records if r.msg is Event.WORKER_DRAINED]
     assert [(e["child"], e["step"]) for e in ended] == [("web-2", "begun"), ("web-2", "ended")]
     assert ended[1]["open"] == 0
-    # The broker sends it nothing new from the first round on; health does not want it.
+    # The steward sends it nothing new from the first round on; health does not want it.
     assert states[0]["draining"] == ["web-2"]
     assert "web-2" not in states[0]["children"]
     assert states[0]["workers"] == 1
@@ -286,7 +286,7 @@ def test_a_drain_ends_the_worker_after_its_time_even_with_requests_open(
         clock=Clock(step=1.0),
         watcher_state=watching,
         web=make,
-        broker_counts=counts,
+        steward_counts=counts,
     )
     assert supervisor.run()
     assert [c.name for c in supervisor.children] == ["web-1"]
@@ -471,7 +471,7 @@ def _restore_children() -> list[Child]:
         Child("watcher", lambda: SLEEPER),
         Child("web-1", lambda: SLEEPER, web=1, database=True),
         Child("worker", lambda: SLEEPER, database=True),
-        Child("broker", lambda: SLEEPER),
+        Child("steward", lambda: SLEEPER),
     ]
 
 
@@ -493,8 +493,8 @@ def test_a_restore_ends_every_child_with_a_database_switches_and_starts_them_aga
         if len(seen) == 3:
             switch.pending = True  # the job wrote its handover
         if state["restoring"] == "switching":
-            assert set(state["pids"]) == {"watcher", "broker"}  # the brokers send nothing
-            assert state["children"] == ["watcher", "broker"]  # `health` wants no other
+            assert set(state["pids"]) == {"watcher", "steward"}  # the stewards send nothing
+            assert state["children"] == ["watcher", "steward"]  # `health` wants no other
 
     supervisor._write_state = write_state  # type: ignore[method-assign]
     supervisor.run()

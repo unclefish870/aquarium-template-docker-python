@@ -24,7 +24,7 @@ aquarium [options] <verb> [<object>] [<arguments>] [--options]
 
 ## Verbs
 
-Every verb has one fixed meaning (CLI-04); new verbs are added here.
+Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) name the verbs they differ from.
 
 | Verb | Meaning |
 | --- | --- |
@@ -41,7 +41,7 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `restore` | restore a backup |
 | `migrate` | bring a database to the revisions of this version |
 | `stop` | cancel a running job |
-| `resume` | continue a job |
+| `cont` | continue a job |
 | `retry` | retry the failed items of a job |
 | `undo` | reverse the changes of a job |
 | `run` | start a defined task as a job |
@@ -49,6 +49,8 @@ Every verb has one fixed meaning (CLI-04); new verbs are added here.
 | `del` | delete an object |
 | `edit` | change fields of an object |
 | `ren` | rename an object |
+| `hold` | hold back a schedule |
+| `unhold` | let a held schedule run again |
 | `serve` | start the web server |
 | `mcp` | start the MCP server |
 | `manage` | Django administration |
@@ -635,7 +637,7 @@ Output with `--json`: schema version 1; `aquarium migrate external --help --json
 
 List the jobs.
 
-Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; resume job continues it.
+Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; cont job continues it.
 
 ```text
 aquarium dir job [--status queued|running|interrupted|stopped|failed|finished] [--schedule <text>] [--reverse] [--limit <integer>] [--after <text>] [--ended-after <text>] [--ended-before <text>]
@@ -729,7 +731,7 @@ Output with `--json`: schema version 1; `aquarium type job --help --json` shows 
 
 Stop a running job.
 
-Asks a running job to stop. The job finishes the items it is working on and saves its state; resume job continues it later. An interrupted job is marked as stopped.
+Asks a running job to stop. The job finishes the items it is working on and saves its state; cont job continues it later. An interrupted job is marked as stopped.
 
 ```text
 aquarium stop job <job>
@@ -751,14 +753,14 @@ Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium stop job --help --json` shows the schema.
 
-### `resume job`
+### `cont job`
 
 Continue a job.
 
 Continues a stopped or interrupted job with its pending items. Items that are done stay done.
 
 ```text
-aquarium resume job <job>
+aquarium cont job <job>
 ```
 
 | Argument | Meaning |
@@ -768,14 +770,14 @@ aquarium resume job <job>
 Examples:
 
 ```text
-aquarium resume job 3
+aquarium cont job 3
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `130`. Permission level: `operate`.
 
 Changes data; `--dry-run` only shows the effect.
 
-Output with `--json`: schema version 1; `aquarium resume job --help --json` shows the schema.
+Output with `--json`: schema version 1; `aquarium cont job --help --json` shows the schema.
 
 ### `retry job`
 
@@ -917,7 +919,7 @@ Output with `--json`: schema version 1; `aquarium type file --help --json` shows
 
 Write a checksum file for every file in a folder.
 
-Writes \<file\>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and resume job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.
+Writes \<file\>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and cont job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.
 
 ```text
 aquarium run checksum <folder>
@@ -1995,10 +1997,10 @@ Output with `--json`: schema version 1; `aquarium export schedule --help --json`
 
 Run a command at set times.
 
-Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.
+Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. It runs from its next time on; hold schedule holds it back. A schedule never overlaps itself; times missed while the program was down run once.
 
 ```text
-aquarium new schedule <name> <when> --command <text> [--disabled]
+aquarium new schedule <name> <when> --command <text>
 ```
 
 | Argument | Meaning |
@@ -2006,14 +2008,12 @@ aquarium new schedule <name> <when> --command <text> [--disabled]
 | `<name>` | the schedule's name: lower-case letters, digits, - and _ |
 | `<when>` | when it runs: a cron string such as "30 2 \* \* \*", or @daily, every 15m and the like |
 | `--command` | the command line it runs, for example "run checksum /data/photos" |
-| `--disabled` | make it switched off |
 
 Examples:
 
 ```text
 aquarium new schedule nightly @daily --command backup
 aquarium new schedule photos "30 2 * * *" --command "run checksum /data/photos"
-aquarium new schedule often "every 15m" --command backup --disabled
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
@@ -2026,10 +2026,10 @@ Output with `--json`: schema version 1; `aquarium new schedule --help --json` sh
 
 Change a schedule.
 
-Changes the time, the command line or whether a schedule runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.
+Changes the time or the command line of a schedule; hold schedule and unhold schedule decide whether it runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.
 
 ```text
-aquarium edit schedule <name> [--when <text>] [--command <text>] [--enabled yes|no]
+aquarium edit schedule <name> [--when <text>] [--command <text>]
 ```
 
 | Argument | Meaning |
@@ -2037,13 +2037,12 @@ aquarium edit schedule <name> [--when <text>] [--command <text>] [--enabled yes|
 | `<name>` | the schedule |
 | `--when` | the new time |
 | `--command` | the new command line |
-| `--enabled` | yes switches it on, no off |
 
 Examples:
 
 ```text
-aquarium edit schedule backup --enabled yes
 aquarium edit schedule backup --when "0 4 * * *"
+aquarium edit schedule nightly --command "backup"
 ```
 
 Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
@@ -2051,6 +2050,58 @@ Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
 Changes data; `--dry-run` only shows the effect.
 
 Output with `--json`: schema version 1; `aquarium edit schedule --help --json` shows the schema.
+
+### `hold schedule`
+
+Hold a schedule back.
+
+Holds a schedule back: it keeps its time and command line, but runs at none of its times until unhold schedule lets it run again; run schedule still runs it once. A user holds their own schedules, an administrator every one. Through the API it needs the version read, as If-Match.
+
+```text
+aquarium hold schedule <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the schedule |
+
+Examples:
+
+```text
+aquarium hold schedule nightly
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium hold schedule --help --json` shows the schema.
+
+### `unhold schedule`
+
+Let a held schedule run again.
+
+Lets a held schedule run again, from its next time after now on; the times it missed while held are not made up. A user unholds their own schedules, an administrator every one. Through the API it needs the version read, as If-Match.
+
+```text
+aquarium unhold schedule <name>
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<name>` | the schedule |
+
+Examples:
+
+```text
+aquarium unhold schedule backup
+```
+
+Exit codes: `0`, `1`, `2`, `3`, `5`, `6`. Permission level: `operate`.
+
+Changes data; `--dry-run` only shows the effect.
+
+Output with `--json`: schema version 1; `aquarium unhold schedule --help --json` shows the schema.
 
 ### `del schedule`
 

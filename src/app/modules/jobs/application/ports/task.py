@@ -42,7 +42,7 @@ class JobStart(Protocol):
     bootstrap.py hands it to `SubmitJob` and `RunItems` by the task's name: the task itself never
     knows what stands behind its ports (SEC-02). It runs when the job is queued, so that no job
     waits for a start that cannot work, and again in the job process before the first item, also
-    for `resume job`, `retry job` and a run of a schedule.
+    for `cont job`, `retry job` and a run of a schedule.
     """
 
     def __call__(self) -> None:
@@ -59,7 +59,7 @@ class JobEnding(Protocol):
 
     A business module provides it beside its task; bootstrap.py hands it to `RunItems` by the
     task's name. It runs in the job process after the job finished, also with failed items, and
-    not for a stopped or interrupted job, whose `resume job` calls it at its end. It is not
+    not for a stopped or interrupted job, whose `cont job` calls it at its end. It is not
     picklable work: it never goes to the workers. When it fails, the job stays finished and the
     log says `job_end_not_recorded`.
     """

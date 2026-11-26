@@ -1,13 +1,13 @@
 """The watcher's process and its database probe (CTR-15, entrypoints/watcher.py).
 
 - `python -m app.watching`: the watcher. `serve` starts it as its first child, before the
-  migrations; the command line's core starts it beside its broker while `serve` does not run. It
+  migrations; the command line's deputy starts it beside its steward while `serve` does not run. It
   runs until SIGTERM or SIGINT, never loads Django and never opens a database.
 - `python -m app.watching probe`: the watcher's probe, its own child. It reads both databases
   through multiwriter each time the watcher asks; when no answer comes in time, the database counts
   as frozen. It opens fresh connections for each probe and holds none in between.
 
-Like the brokers, they find the program's paths in `AQUARIUM_PATHS` (app/brokers.py).
+Like the stewards, they find the program's paths in `AQUARIUM_PATHS` (app/stewards.py).
 """
 
 import contextlib
@@ -22,10 +22,9 @@ from contextlib import closing
 from pathlib import Path
 from types import FrameType
 
-from app.brokers import children_paths, log_settings, log_to_spool
 from app.entrypoints.watcher import OK, READY, ProbeProcess, Watcher, WatchPlaces
-from app.entrypoints.web.broker_state import (
-    BROKER_VARIABLE,
+from app.entrypoints.web.steward_state import (
+    STEWARD_VARIABLE,
     WEB,
     every_place,
     places_of,
@@ -39,6 +38,7 @@ from app.platform.database import reading
 from app.platform.serve_state import state_path
 from app.platform.settings_definition import load_definition
 from app.platform.watcher_state import state_file
+from app.stewards import children_paths, log_settings, log_to_spool
 
 # The folder of the watcher belongs to the program alone, as the other run folders.
 FOLDER_MODE = 0o770
@@ -55,8 +55,8 @@ def watch() -> int:
     paths.watcher.mkdir(parents=True, exist_ok=True)
     with contextlib.suppress(PermissionError):
         paths.watcher.chmod(FOLDER_MODE)
-    # Without `serve`, the core of a command line: its stderr is the user's terminal.
-    terminal = None if BROKER_VARIABLE in os.environ else logging.WARNING
+    # Without `serve`, the deputy of a command line: its stderr is the user's terminal.
+    terminal = None if STEWARD_VARIABLE in os.environ else logging.WARNING
     log_to_spool(paths, log_settings(paths), watcher_spool(paths), console_level=terminal)
     stop = threading.Event()
 

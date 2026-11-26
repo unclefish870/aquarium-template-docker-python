@@ -11,7 +11,7 @@ never backs it up. Its connection is an `ExternalDatabase` of its own, with sett
 from typing import TYPE_CHECKING
 
 from app.modules.example.domain.catalog_entry import CatalogEntry, ForeignTableInvalidError
-from app.platform.external_db.connection import ExternalDatabase
+from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 
 if TYPE_CHECKING:
     from sqlalchemy import Connection, Table

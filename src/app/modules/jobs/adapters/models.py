@@ -104,7 +104,7 @@ class Job(models.Model):
 
 
 class JobAttempt(models.Model):
-    """One ended attempt of a job; counts from 1 again after `resume job` or `retry job`."""
+    """One ended attempt of a job; counts from 1 again after `cont job` or `retry job`."""
 
     id: models.AutoField[int, int] = models.AutoField(primary_key=True)
     job: models.ForeignKey[Job, Job] = models.ForeignKey(

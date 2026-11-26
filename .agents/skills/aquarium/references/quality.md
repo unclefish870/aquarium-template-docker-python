@@ -273,8 +273,8 @@ stored layout.
   except caches with a reason recorded in the test (ARC-01),
 - **data:** every place the program keeps something is in the data map, and after writing example data `/config`
   holds nothing the map does not name (DAT-01); files are written, moved and removed only by the writer of `/config`
-  and the file arm, working data are read only through the file arm, and each tool of the arms stays in its arm
-  (ARC-14); a module's settings live in its own section with its own dataclass, never in the kernel's `Settings`
+  and the file gateway, working data are read only through the file gateway, and each tool of the gateways stays in its
+  gateway (ARC-14); a module's settings live in its own section with its own dataclass, never in the kernel's `Settings`
   (FMT-07); every Debian package the image adds to the base image belongs to the group `runtime` or its dependencies
   (CTR-05),
 - **entry points:** no route besides the template's and the catalog's, from the modules only what a use case returns,

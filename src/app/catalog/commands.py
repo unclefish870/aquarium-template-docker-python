@@ -7,6 +7,7 @@ command follows CLI-10; its texts go to config/frontend/i18n/ under `command.<ke
 import typing
 
 from app.catalog.model import Argument, Command, Grant, Kind, Level
+from app.catalog.verbs import refused
 from app.kernel.exit_codes import ExitCode
 from app.modules.accounts import AccountList, AccountReport, RoleList, RoleReport
 
@@ -487,11 +488,11 @@ STOP_JOB = Command(
     requester=True,
 )
 
-RESUME_JOB = Command(
-    verb="resume",
+CONT_JOB = Command(
+    verb="cont",
     object="job",
     arguments=(_JOB,),
-    examples=("resume job 3",),
+    examples=("cont job 3",),
     result=JobReport,
     exit_codes=_JOB_RUN_CODES,
     level=Level.OPERATE,
@@ -1122,14 +1123,12 @@ NEW_SCHEDULE = Command(
         _SCHEDULE,
         Argument("when", Kind.TEXT, positional=True, required=True),
         Argument("command", Kind.TEXT, required=True),
-        Argument("disabled", Kind.FLAG),
     ),
     examples=(
         "new schedule nightly @daily --command backup",
         # aquarium:begin block example
         'new schedule photos "30 2 * * *" --command "run checksum /data/photos"',
         # aquarium:end block example
-        'new schedule often "every 15m" --command backup --disabled',
     ),
     result=ScheduleReport,
     exit_codes=_SCHEDULE_CODES,
@@ -1146,11 +1145,10 @@ EDIT_SCHEDULE = Command(
         _SCHEDULE,
         Argument("when", Kind.TEXT),
         Argument("command", Kind.TEXT),
-        Argument("enabled", Kind.CHOICE, choices=("yes", "no")),
     ),
     examples=(
-        "edit schedule backup --enabled yes",
         'edit schedule backup --when "0 4 * * *"',
+        'edit schedule nightly --command "backup"',
     ),
     result=ScheduleReport,
     exit_codes=_SCHEDULE_CODES,
@@ -1160,6 +1158,35 @@ EDIT_SCHEDULE = Command(
     requester=True,
     versioned=True,
     confirm_target="command",
+)
+
+# A held schedule keeps its time and command line; the clock leaves it alone until `unhold`.
+HOLD_SCHEDULE = Command(
+    verb="hold",
+    object="schedule",
+    arguments=(_SCHEDULE,),
+    examples=("hold schedule nightly",),
+    result=ScheduleReport,
+    exit_codes=_SCHEDULE_CODES,
+    level=Level.OPERATE,
+    changes_data=True,
+    idempotent=True,
+    requester=True,
+    versioned=True,
+)
+
+UNHOLD_SCHEDULE = Command(
+    verb="unhold",
+    object="schedule",
+    arguments=(_SCHEDULE,),
+    examples=("unhold schedule backup",),
+    result=ScheduleReport,
+    exit_codes=_SCHEDULE_CODES,
+    level=Level.OPERATE,
+    changes_data=True,
+    idempotent=True,
+    requester=True,
+    versioned=True,
 )
 
 DEL_SCHEDULE = Command(
@@ -1274,7 +1301,7 @@ COMMANDS: tuple[Command, ...] = (
     EXPORT_JOB,
     TYPE_JOB,
     STOP_JOB,
-    RESUME_JOB,
+    CONT_JOB,
     RETRY_JOB,
     UNDO_JOB,
     DIR_FILE,  # aquarium:block example
@@ -1323,9 +1350,16 @@ COMMANDS: tuple[Command, ...] = (
     EXPORT_SCHEDULE,
     NEW_SCHEDULE,
     EDIT_SCHEDULE,
+    HOLD_SCHEDULE,
+    UNHOLD_SCHEDULE,
     DEL_SCHEDULE,
     RUN_SCHEDULE,
     SERVE,
     MCP,  # aquarium:block external-access
     MANAGE,
 )
+
+# Every verb is one of CLI-04 or of the program's own, never a forbidden word (CLI-10).
+_REFUSED = refused(command.verb for command in COMMANDS)
+if _REFUSED:
+    raise ValueError(f"verbs outside CLI-04 and app/catalog/verbs.py: {', '.join(_REFUSED)}")

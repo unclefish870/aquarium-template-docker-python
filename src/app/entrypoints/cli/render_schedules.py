@@ -22,12 +22,12 @@ def render_schedule_list(schedules: ScheduleList, t: Translator) -> list[str]:
 
 
 def render_schedule(report: ScheduleReport, t: Translator, action: str) -> list[str]:
-    """`new`, `edit`, `del` and `run schedule`: what was done, or would be, and the preview.
+    """`new`, `edit`, `hold`, `unhold`, `del` and `run schedule`: what was done, or would be.
 
     Args:
         report: The result.
         t: The texts.
-        action: `created`, `changed`, `deleted` or `queued`.
+        action: `created`, `changed`, `held`, `unheld`, `deleted` or `queued`.
 
     Returns:
         The lines for stdout.
@@ -65,11 +65,11 @@ def timing_text(schedule: ScheduleSummary, t: Translator) -> str:
 
 
 def _line(schedule: ScheduleSummary, t: Translator) -> str:
-    """The time, the command, the next time and the last run of a schedule."""
+    """The time, the command, the next time or `held`, and the last run of a schedule."""
     parts = [timing_text(schedule, t), schedule.line]
-    if schedule.next_run is None:
-        parts.append(t.text("schedules.off"))
-    else:
+    if schedule.held:
+        parts.append(t.text("schedules.state_held"))
+    elif schedule.next_run is not None:
         parts.append(t.text("schedules.next", time=time_text(schedule.next_run)))
     last = schedule.last_run
     if last is not None:

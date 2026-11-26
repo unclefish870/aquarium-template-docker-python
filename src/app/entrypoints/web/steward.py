@@ -1,9 +1,9 @@
-"""A broker: the one listener on a port, in front of its workers (CTR-15, DAT-11).
+"""A steward: the one listener on a port, in front of its workers (CTR-15, DAT-11).
 
-`serve` starts one Granian per web worker, each on a Unix socket of its own, and one broker per
+`serve` starts one Granian per web worker, each on a Unix socket of its own, and one steward per
 way in, each an ASGI application in a Granian of its own with this code: the web's on the
 published port, sending to the web workers, and with access from outside MCP's on its port,
-sending to MCP's Granian on its socket (entrypoints/web/broker_state.py). It never opens a
+sending to MCP's Granian on its socket (entrypoints/web/steward_state.py). It never opens a
 database. For every request it:
 
 - takes the whole body first, at most `BODY_LIMIT` in memory; a larger one gets 413 at once and
@@ -19,7 +19,7 @@ database. For every request it:
   whose thread waits outside the program, for another service through a gateway, is no short one
   either: the worker's waiting board says how many do (platform/waiting_board.py). A worker
   `serve` drains gets nothing new, but finishes what it has (platform/regulator.py);
-- passes on only an answer the program marked as its own (entrypoints/web/brokered.py) that is not
+- passes on only an answer the program marked as its own (entrypoints/web/stewarded.py) that is not
   503; any other end, a worker that ended, a 503 of a worker (a commit that lost against another
   writer, a restore), is sent again with the same ID, so that the program changes nothing twice
   (entrypoints/web/once.py): a worker never runs a request twice itself;
@@ -36,12 +36,12 @@ its answer is written to the complaint file, which `serve` reads; an answer that
 download, waits no more. The counts go to a file of their own for `/metrics`, the
 watcher's capacity regulator (how long requests wait for a free worker, how many are open) and
 `serve`, which ends a drained worker once nothing but answers that flow are open at it; the
-warnings and errors go to a spool that `serve` adds to the event table (LOG-09): the broker writes
+warnings and errors go to a spool that `serve` adds to the event table (LOG-09): the steward writes
 no database.
 
 An answer that has begun streams to the caller as it comes. If the worker ends in the middle of
-it, the broker continues a download with `Range` and a stream of events with `Last-Event-ID` on
-another worker (entrypoints/web/broker_streams.py); any other answer ends the caller's connection.
+it, the steward continues a download with `Range` and a stream of events with `Last-Event-ID` on
+another worker (entrypoints/web/steward_streams.py); any other answer ends the caller's connection.
 """
 
 import asyncio
@@ -62,10 +62,10 @@ from typing import Any
 
 import httpx2
 
-from app.entrypoints.web.broker_state import Counts, Places, socket_path, targets
-from app.entrypoints.web.broker_streams import Stream, stream_of
+from app.entrypoints.web.steward_state import Counts, Places, socket_path, targets
+from app.entrypoints.web.steward_streams import Stream, stream_of
 from app.kernel.events import Event
-from app.kernel.settings import BROKER_BODY_MB
+from app.kernel.settings import STEWARD_BODY_MB
 from app.platform import request_ids
 from app.platform.event_loop import quiet_cancelled_wakeups
 from app.platform.i18n import Translator
@@ -75,12 +75,12 @@ from app.platform.watcher_state import judged
 
 logger = logging.getLogger(__name__)
 
-# The largest body the broker takes into memory; larger ones come in pieces, which the settings
+# The largest body the steward takes into memory; larger ones come in pieces, which the settings
 # keep at most this large (`transfer.chunk_mb`, `web.max_request_bytes`).
-BODY_LIMIT = BROKER_BODY_MB * 1024 * 1024
+BODY_LIMIT = STEWARD_BODY_MB * 1024 * 1024
 # A request the program has not begun after this long never arrived: it is sent again at once.
 DELIVERY_SECONDS = 2.0
-# The longest a caller waits for an answer before the broker gives up.
+# The longest a caller waits for an answer before the steward gives up.
 DEADLINE_SECONDS = 60.0
 # A request that waits this long is written to the complaint file for `serve`.
 COMPLAIN_SECONDS = 5.0
@@ -95,17 +95,17 @@ WORKER_ENDS = 2
 MEMORY_ENDS = 3
 # A process that ends closes its connections a moment before it has ended, and it is not gone
 # either until its parent collected it: when the connection of a request breaks while the worker
-# that runs it still seems to run, the broker looks again for this long whether it ends.
+# that runs it still seems to run, the steward looks again for this long whether it ends.
 ENDING_SECONDS = 1.0
-# What the broker's own 503 tells the caller.
+# What the steward's own 503 tells the caller.
 RETRY_AFTER_SECONDS = 5
-# How often a waiting request looks again, and how often the broker reads the state of `serve`.
+# How often a waiting request looks again, and how often the steward reads the state of `serve`.
 LOOK_SECONDS = 0.05
 STATE_SECONDS = 0.1
 # How often the counts and the complaint are written.
 WRITE_SECONDS = 1.0
-# The connections to one worker at most (httpx2's own default; the broker sends a worker at most its
-# threads anyway), and how long an idle one is kept for the next request.
+# The connections to one worker at most (httpx2's own default; the steward sends a worker at most
+# its threads anyway), and how long an idle one is kept for the next request.
 CONNECTIONS_MOST = 100
 IDLE_SECONDS = 5.0
 # The header a web worker marks its answers with, and the caller's address it reads.
@@ -114,7 +114,7 @@ MARK_VALUE = "program"
 CLIENT = "x-aquarium-client"
 # Where the kernel tells the state of each process.
 PROC = Path("/proc")
-# The type of the broker's own errors (RFC 9457), which the Vue app recognizes.
+# The type of the steward's own errors (RFC 9457), which the Vue app recognizes.
 PROBLEM = "application/problem+json"
 PROBLEM_TYPES = {
     HTTPStatus.SERVICE_UNAVAILABLE: "urn:aquarium:recovering",
@@ -182,7 +182,7 @@ class Worker:
 
 
 class Workers:
-    """The workers of one broker `serve` runs now, as its state file says.
+    """The workers of one steward `serve` runs now, as its state file says.
 
     Args:
         places: Where the sockets and the state file are.
@@ -270,7 +270,7 @@ class Workers:
         return self._workers.get(worker.name) is worker
 
     def __len__(self) -> int:
-        """How many workers the broker sends to now."""
+        """How many workers the steward sends to now."""
         return len(self._workers)
 
     def all(self) -> list[Worker]:
@@ -295,10 +295,10 @@ class Workers:
 
 
 def _transport(socket: Path, threads: int) -> httpx2.AsyncBaseTransport:
-    """The connections to a worker's socket; no timeout, the broker watches the time itself.
+    """The connections to a worker's socket; no timeout, the steward watches the time itself.
 
     A worker's Granian takes at most `threads` connections at once (`--backpressure`), idle ones
-    too, and keeps an idle one open. The broker keeps at most `threads - 1` idle: a worker with
+    too, and keeps an idle one open. The steward keeps at most `threads - 1` idle: a worker with
     nothing to do always has a place for the watcher's `/health` (entrypoints/watcher.py), which
     would otherwise not get through after a peak of load and the worker would be ended as unhealthy.
     """
@@ -365,7 +365,7 @@ def _alive(pid: int, proc: Path = PROC) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Call:
-    """A request as the broker took it: everything it needs to send it again."""
+    """A request as the steward took it: everything it needs to send it again."""
 
     method: str
     target: str
@@ -476,8 +476,8 @@ class _LostError(Exception):
         self.wait = wait
 
 
-class Broker:
-    """The ASGI application of the broker.
+class Steward:
+    """The ASGI application of the steward.
 
     Args:
         places: Where it finds the workers and leaves what `serve` reads.
@@ -582,27 +582,27 @@ class Broker:
             except httpx2.TransportError:
                 follow = None if stream is None else stream.continuation(call.headers)
                 if stream is None or follow is None:
-                    logger.warning(Event.BROKER_ANSWER_BROKEN, extra=_fields(call))
+                    logger.warning(Event.STEWARD_ANSWER_BROKEN, extra=_fields(call))
                     raise
                 call = replace(call, headers=follow)
-                logger.info(Event.BROKER_ANSWER_RESUMED, extra=_fields(call))
+                logger.info(Event.STEWARD_ANSWER_RESUMED, extra=_fields(call))
                 got = await self._answer(call, self._clock())
                 if isinstance(got, HTTPStatus):
-                    logger.warning(Event.BROKER_ANSWER_BROKEN, extra=_fields(call))
+                    logger.warning(Event.STEWARD_ANSWER_BROKEN, extra=_fields(call))
                     raise
                 response, worker = got
                 if not stream.fits(response.status_code, list(response.headers.multi_items())):
                     worker.open -= 1
                     self._freed()
                     await response.aclose()
-                    logger.warning(Event.BROKER_ANSWER_BROKEN, extra=_fields(call))
+                    logger.warning(Event.STEWARD_ANSWER_BROKEN, extra=_fields(call))
                     raise
                 self.counts.resumed += 1
                 continue
             return
 
     async def _answer(self, call: Call, came: float) -> tuple[httpx2.Response, Worker] | HTTPStatus:
-        """Sends the request until a worker answers; the status of the broker's own answer else."""
+        """Sends the request until a worker answers; the status of the steward's own answer else."""
         place = _Place(self._queue, came, call.key)
         try:
             return await self._tries(call, came, place)
@@ -618,7 +618,9 @@ class Broker:
             now = self._clock()
             if now - came >= DEADLINE_SECONDS:
                 self.counts.gave_up += 1
-                logger.error(Event.BROKER_GAVE_UP, extra=_fields(call, tries=tries, why="deadline"))
+                logger.error(
+                    Event.STEWARD_GAVE_UP, extra=_fields(call, tries=tries, why="deadline")
+                )
                 return HTTPStatus.SERVICE_UNAVAILABLE
             self.workers.refresh(now)
             worker = self.workers.pick(now)
@@ -642,11 +644,13 @@ class Broker:
                 memory += lost.why == MEMORY
                 if ends >= WORKER_ENDS:  # a poison request: never sent again
                     self.counts.poison += 1
-                    logger.error(Event.BROKER_POISON_REQUEST, extra=_fields(call, tries=tries))
+                    logger.error(Event.STEWARD_POISON_REQUEST, extra=_fields(call, tries=tries))
                     return HTTPStatus.INTERNAL_SERVER_ERROR
                 if memory >= MEMORY_ENDS:  # memory runs short: the caller comes again later
                     self.counts.gave_up += 1
-                    logger.error(Event.BROKER_GAVE_UP, extra=_fields(call, tries=tries, why=MEMORY))
+                    logger.error(
+                        Event.STEWARD_GAVE_UP, extra=_fields(call, tries=tries, why=MEMORY)
+                    )
                     return HTTPStatus.SERVICE_UNAVAILABLE
                 # A conflict comes again at once, after a short random wait that grows with the
                 # tries, so that two requests that conflicted do not meet again (DAT-11).
@@ -732,8 +736,8 @@ class Broker:
         A worker the watcher ended after a freeze, or because it answered no more, ended for no
         fault of the request: it does not count towards a poison request (entrypoints/watcher.py).
         Nor does one the kernel's OOM killer ended: memory ran short in the whole container. The
-        broker waits a moment for the watcher to tell which it was. A worker that ran the request
-        and seems to run still may be ending just now: the broker looks again for up to
+        steward waits a moment for the watcher to tell which it was. A worker that ran the request
+        and seems to run still may be ending just now: the steward looks again for up to
         `ENDING_SECONDS`, or it would take the end for a connection that was refused.
         """
         pids = self._in_flight.ended_with(call.key)
@@ -839,7 +843,7 @@ class Broker:
         return "en"
 
     async def _own(self, send: Send, status: HTTPStatus, call: Call | None, page: bool) -> None:
-        """The broker's own answer: a page for a browser's page, problem JSON (RFC 9457) else."""
+        """The steward's own answer: a page for a browser's page, problem JSON (RFC 9457) else."""
         language = call.language if call is not None else "en"
         request_id = request_ids.text(call.key) if call is not None else ""
         text = self._text(status, language, request_id)
@@ -885,7 +889,7 @@ class Broker:
         """Writes the counts, and the complaint while a request waits too long.
 
         It reads the state of `serve` first, also without requests: a worker `serve` drains is
-        reported as drained only once the broker knows it, and `serve` waits for that.
+        reported as drained only once the steward knows it, and `serve` waits for that.
         """
         now = self._clock()
         self.workers.refresh(now)
@@ -910,7 +914,7 @@ class Broker:
             _replace(self.places.complaint, json.dumps(complaint))
             if not self._complained:
                 self._complained = True
-                logger.warning(Event.BROKER_COMPLAINED, extra=complaint)
+                logger.warning(Event.STEWARD_COMPLAINED, extra=complaint)
         elif self._complained:
             self._complained = False
             self.places.complaint.unlink(missing_ok=True)
@@ -962,10 +966,10 @@ def _page(text: str, language: str, status: HTTPStatus) -> bytes:
 
 
 def _replace(path: Path, text: str) -> None:
-    """Replaces a file atomically; a failure is only logged, the broker goes on."""
+    """Replaces a file atomically; a failure is only logged, the steward goes on."""
     try:
         temporary = path.with_name(path.name + ".tmp")
         temporary.write_text(text, encoding="utf-8")
         temporary.replace(path)
     except OSError:
-        logger.debug("broker file not written", exc_info=True)
+        logger.debug("steward file not written", exc_info=True)

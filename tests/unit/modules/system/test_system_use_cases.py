@@ -42,6 +42,7 @@ from app.modules.system import (
 )
 from conftest import settings_with
 from fakes.system import (
+    LOCAL_FOLDER,
     FakeProbe,
     FakeServer,
     FakeSettingsRepository,
@@ -93,8 +94,8 @@ def test_show_status_collects_program_settings_and_volumes() -> None:
     assert report.language == "de"
     assert report.log_files is True
     assert report.volumes == (
-        VolumeStatus("config", Path("/config"), 1234, writable=True),
-        VolumeStatus("data", Path("/data"), None, writable=False),
+        VolumeStatus("config", Path("/config"), 1234, writable=True),  # no area of the gateway
+        VolumeStatus("data", Path("/data"), None, writable=False, files=LOCAL_FOLDER),
     )
     assert report.same_device is False
     assert report.server == SERVER.server()
@@ -120,9 +121,9 @@ def test_show_status_lists_the_external_paths_after_the_volumes() -> None:
     program = ProgramInfo("myprog", "1.2.3", "3.14.8", "aarch64")
     report = ShowStatus(program, lambda: settings, paths, volumes, SERVER, **_history())()
     assert report.volumes[2:] == (
-        VolumeStatus("photos", Path("/mnt/photos"), 500, writable=True),
+        VolumeStatus("photos", Path("/mnt/photos"), 500, writable=True, files=LOCAL_FOLDER),
         # The mount allows writing, but the setting forbids it.
-        VolumeStatus("archive", Path("/mnt/archive"), 700, writable=False),
+        VolumeStatus("archive", Path("/mnt/archive"), 700, writable=False, files=LOCAL_FOLDER),
     )
 
 

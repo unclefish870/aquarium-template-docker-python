@@ -66,6 +66,18 @@ def is_fuse(kind: str | None) -> bool:
     return kind is not None and (kind == "fuse" or kind.startswith("fuse."))
 
 
+# FUSE file systems that pool the disks of this machine: local, not a share.
+LOCAL_FUSE = frozenset({"fuse.shfs", "fuse.mergerfs"})
+
+
+def is_share(kind: str | None) -> bool:
+    """Tells whether a file system type is a mounted share.
+
+    A share is a network or FUSE file system that does not pool the disks of this machine.
+    """
+    return is_network(kind) and kind not in LOCAL_FUSE
+
+
 def check_config_volume(folder: Path, mounts: Path = MOUNTS) -> None:
     """Refuses a config volume that is not local, not writable, or fails the self-test.
 

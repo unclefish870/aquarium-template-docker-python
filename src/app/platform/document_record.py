@@ -2,17 +2,17 @@
 
 Taken from tinyrecord 0.2.0 (https://github.com/eugene-eeo/tinyrecord), which is published as a
 source package only: the build installs no package from source (`no-build`), so its code lives
-here, adapted for the planner (platform/planner.py):
+here, adapted for the scribe (platform/scribe.py):
 
 - the operations set a document under its ID, whole, or delete it; tinyrecord's `InsertMultiple`
   and `Update` are gone, because an insert counts the ID up and an update with a function changes
   what is there: sent twice, both would change twice. `Put` and `Delete` sent again change
-  nothing more (idempotent), so that a change the planner may have written before it ended is
+  nothing more (idempotent), so that a change the scribe may have written before it ended is
   sent again without harm;
 - a changeset holds the changes of all tables of one file, and is applied to the file's tables
   as read, for one write; tinyrecord applied one table through TinyDB's `_update_table`;
-- `transaction` hands the changeset to whoever writes it (the planner's client, or the planner's
-  code in the process itself) instead of taking a thread lock: the planner writes one file at a
+- `transaction` hands the changeset to whoever writes it (the scribe's client, or the scribe's
+  code in the process itself) instead of taking a thread lock: the scribe writes one file at a
   time, under the file's lock;
 - a changeset travels as JSON (`wire`, `from_wire`), checked on both ends.
 
@@ -62,7 +62,7 @@ class Operation:
         raise NotImplementedError
 
     def wire(self) -> dict[str, Any]:
-        """The change as JSON for the planner."""
+        """The change as JSON for the scribe."""
         raise NotImplementedError
 
 
@@ -85,7 +85,7 @@ class Put(Operation):
         tables.setdefault(self.table, {})[str(self.doc_id)] = dict(self.document)
 
     def wire(self) -> dict[str, Any]:
-        """The change as JSON for the planner."""
+        """The change as JSON for the scribe."""
         return {"op": PUT, "table": self.table, "id": self.doc_id, "document": self.document}
 
 
@@ -110,7 +110,7 @@ class Delete(Operation):
                 del tables[self.table]
 
     def wire(self) -> dict[str, Any]:
-        """The change as JSON for the planner."""
+        """The change as JSON for the scribe."""
         return {"op": DELETE, "table": self.table, "id": self.doc_id}
 
 
@@ -137,15 +137,15 @@ class Changeset:
             change.perform(tables)
 
     def wire(self) -> list[dict[str, Any]]:
-        """The changes as JSON for the planner."""
+        """The changes as JSON for the scribe."""
         return [change.wire() for change in self.record]
 
 
 def from_wire(given: object) -> Changeset:
-    """The changeset a process sent to the planner.
+    """The changeset a process sent to the scribe.
 
     Raises:
-        DocumentsError: `documents_change_refused`, not a list of changes the planner knows, or
+        DocumentsError: `documents_change_refused`, not a list of changes the scribe knows, or
             `documents_not_json`, a document JSON cannot hold.
     """
     if not isinstance(given, list):
@@ -185,7 +185,7 @@ class transaction:  # noqa: N801 - tinyrecord's name, used as `with transaction(
     """Records changes and hands them over in one piece when the block ends without an error.
 
     Args:
-        write: Writes the changeset: the planner's client, or the planner's code itself.
+        write: Writes the changeset: the scribe's client, or the scribe's code itself.
 
     Raises:
         DocumentsError: `documents_not_json` at once, for a document JSON cannot hold; from
@@ -200,7 +200,7 @@ class transaction:  # noqa: N801 - tinyrecord's name, used as `with transaction(
         """Sets a document under its ID, whole."""
         if isinstance(doc_id, bool) or doc_id < 1:
             raise ValueError(doc_id)
-        encode(document)  # refused here, where the caller is, not in the planner
+        encode(document)  # refused here, where the caller is, not in the scribe
         self.record.append(Put(table, doc_id, dict(document)))
 
     def delete(self, table: str, doc_id: int) -> None:

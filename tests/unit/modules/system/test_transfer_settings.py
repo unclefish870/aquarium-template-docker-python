@@ -36,7 +36,7 @@ from app.modules.system.domain.settings_document import MAX_BYTES, decode, encod
 from app.modules.transfer.adapters.config_exports import FOLDER, ConfigExports
 from app.platform.config import AppConfig, load_app_config
 from app.platform.config_files import ConfigFiles
-from app.platform.file_arm import LocalArea
+from app.platform.gateways.file_gateway import LocalArea
 from app.platform.i18n import Translator, load_texts
 from app.platform.outbox import Outbox
 from app.platform.settings_definition import SettingDefinition

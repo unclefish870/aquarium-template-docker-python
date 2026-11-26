@@ -48,7 +48,7 @@ class ScheduleClock:
         paused: Tells whether a restore runs; meanwhile the loop leaves the database alone
             (BAK-04).
         announce: Announces the queuing of a run for the length of a block, as every call of
-            the program is announced to its broker (DAT-11).
+            the program is announced to its steward (DAT-11).
     """
 
     def __init__(  # noqa: PLR0913 - the ports it needs

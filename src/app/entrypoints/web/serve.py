@@ -4,13 +4,13 @@
 the core database up to date and makes the one-time setup code, so that PID 1 itself never
 loads Django. Then it measures the usable cores and supervises its child processes: one Granian
 with Django per web worker, each with one worker on a Unix socket of its own (`--interface wsgi`),
-the planner, the one writer of the program's documents (platform/planner.py), the worker process
+the scribe, the one writer of the program's documents (platform/scribe.py), the worker process
 (the clock loop and the job runner), with the block `external-access` a Granian with MCP over the
-network on a Unix socket of its own (`--interface asgi`, MCP-05), and one broker
+network on a Unix socket of its own (`--interface asgi`, MCP-05), and one steward
 per way in, a Granian on its port that sends every request to its workers and sends it again until
-an answer comes (entrypoints/web/broker.py, DAT-11): the web's on the published port, MCP's on the
-port of MCP; and the command line's broker on a Unix socket, which the command lines, the jobs and
-the schedules announce their calls to (entrypoints/cli/broker.py). Each Granian names its
+an answer comes (entrypoints/web/steward.py, DAT-11): the web's on the published port, MCP's on the
+port of MCP; and the command line's steward on a Unix socket, which the command lines, the jobs and
+the schedules announce their calls to (entrypoints/cli/steward.py). Each Granian names its
 interface; Granian's own default would be neither. The web workers build their `Site` through
 the factory in app/processes.py; the framework, Django, comes as an `Interface`. It starts with
 two web workers; the capacity regulator in the watcher adds more by the load, up to one per usable
@@ -36,35 +36,35 @@ from wsgiref.types import WSGIApplication
 
 from app.entrypoints.application import Application, Terminal, call_command
 from app.entrypoints.cli.calls import CALLS_VARIABLE
-from app.entrypoints.cli.calls import broker_command as broker_cli_command
+from app.entrypoints.cli.calls import steward_command as steward_cli_command
 from app.entrypoints.web import granian_log
-from app.entrypoints.web.broker_state import (
-    BROKER_VARIABLE,
+from app.entrypoints.web.protection import new_setup_code, secret_key
+from app.entrypoints.web.site import Site, WebParts
+from app.entrypoints.web.steward_state import (
+    STEWARD_VARIABLE,
     WEB,
     cli_socket,
     places_of,
-    planner_socket,
+    scribe_socket,
     socket_path,
 )
-from app.entrypoints.web.protection import new_setup_code, secret_key
-from app.entrypoints.web.site import Site, WebParts
 from app.entrypoints.web.supervisor import Child, RestoreStep, Supervisor
 from app.entrypoints.web.update_failed import serve_update_failed
 from app.kernel.errors import AppError, BlockedError
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
-from app.kernel.settings import BROKER_BODY_MB
+from app.kernel.settings import STEWARD_BODY_MB
 from app.modules.backup import BackupList
 from app.platform import cache_store, capacity, locks, multiwriter, restore_handover, watched
 from app.platform.audit import Way
 from app.platform.memory_regulator import shared_most
-from app.platform.planner import PLANNER_VARIABLE
+from app.platform.scribe import SCRIBE_VARIABLE
 from app.platform.serve_state import (
-    BROKER,
-    CLI_BROKER,
-    MCP_BROKER,  # aquarium:block external-access
-    PLANNER,
+    CLI_STEWARD,
+    MCP_STEWARD,  # aquarium:block external-access
+    SCRIBE,
+    STEWARD,
     WATCHER,
     WEB_PREFIX,
     ServeState,
@@ -77,37 +77,37 @@ logger = logging.getLogger(__name__)
 
 PORT = 8080  # the container's port (CTR-10); the deployment maps it
 # aquarium:begin block external-access
-# The port of MCP over the network (MCP-05): its broker listens there and sends to MCP's Granian
+# The port of MCP over the network (MCP-05): its steward listens there and sends to MCP's Granian
 # on its socket; the deployment maps it, best through a reverse proxy with HTTPS that sends `/mcp`
 # here.
 MCP_PORT = 8081
-# The most requests MCP's broker holds at once: as many whole bodies as fit into
-# `MCP_BROKER_MEMORY_SHARE` of the container's memory, between the least and the most; the memory
-# regulator keeps that much free beside the web's broker.
-MCP_BROKER_REQUESTS = 64
-MCP_BROKER_REQUESTS_LEAST = 8
-MCP_BROKER_MEMORY_SHARE = 0.025
+# The most requests MCP's steward holds at once: as many whole bodies as fit into
+# `MCP_STEWARD_MEMORY_SHARE` of the container's memory, between the least and the most; the memory
+# regulator keeps that much free beside the web's steward.
+MCP_STEWARD_REQUESTS = 64
+MCP_STEWARD_REQUESTS_LEAST = 8
+MCP_STEWARD_MEMORY_SHARE = 0.025
 # The socket of MCP's Granian, below the sockets of the web workers.
 MCP_SOCKET = "mcp"
 # aquarium:end block external-access
 # How long the children may take to end; compose.yaml gives a stopping container 60 seconds.
 STOP_SECONDS = 50.0
-# The brokers' Granian workers get less, so that Granian ends them itself before `serve` would
+# The stewards' Granian workers get less, so that Granian ends them itself before `serve` would
 # have to kill Granian and leave its workers behind; they hold the callers' connections.
 WORKER_STOP_SECONDS = 40
 # A web worker and MCP's get two seconds once Granian asked them to end: whatever they still run,
-# their broker sends again with the same request ID, and the watcher sees the hard end (DAT-11).
+# their steward sends again with the same request ID, and the watcher sees the hard end (DAT-11).
 WORKER_KILL_SECONDS = 2
 # Granian restarts a web worker whose memory stays above this; the load test backs it.
 WORKER_MAX_RSS_MB = 1024
-# The most requests the web's broker holds at once; more wait in the kernel's queue of the port.
-# Each may have a whole body in memory, so it holds as many as fit into `BROKER_MEMORY_SHARE` of the
-# container's memory, at least `BROKER_REQUESTS_LEAST`; the memory regulator keeps that much free
-# (platform/memory_regulator.py).
-BROKER_REQUESTS = 256
-BROKER_REQUESTS_LEAST = 32
-BROKER_MEMORY_SHARE = 0.10
-BROKER_BODY_BYTES = BROKER_BODY_MB * 1024 * 1024
+# The most requests the web's steward holds at once; more wait in the kernel's queue of the port.
+# Each may have a whole body in memory, so it holds as many as fit into `STEWARD_MEMORY_SHARE` of
+# the container's memory, at least `STEWARD_REQUESTS_LEAST`; the memory regulator keeps that much
+# free (platform/memory_regulator.py).
+STEWARD_REQUESTS = 256
+STEWARD_REQUESTS_LEAST = 32
+STEWARD_MEMORY_SHARE = 0.10
+STEWARD_BODY_BYTES = STEWARD_BODY_MB * 1024 * 1024
 # Whether the kernel hands the connections waiting at a restarting web worker to the others.
 MIGRATE_REQ = Path("/proc/sys/net/ipv4/tcp_migrate_req")
 SETUP_CODE = "setup_code"
@@ -143,7 +143,7 @@ class WebServer:
         interface: Django's interface.
         supervise: Runs the supervisor; tests replace it.
         cores: Measures the usable cores and the cgroup quota.
-        memory: Measures the container's memory, for the web's broker.
+        memory: Measures the container's memory, for the web's steward.
         port: The port of the web; tests choose a free one.
         mcp_port: The port of MCP; tests choose a free one.  # aquarium:block external-access
         run_child: Runs the preparing child; tests run it in their own process.
@@ -210,19 +210,19 @@ class WebServer:
         self.parts.record_events()
         cache_store.empty(paths.shared_cache)  # every start begins with an empty one
         environ = children_environ(paths)
-        environ[BROKER_VARIABLE] = json.dumps(
+        environ[STEWARD_VARIABLE] = json.dumps(
             {
                 "threads": capacity.THREADS,
                 "short": capacity.SHORT_REQUESTS,
                 "log": asdict(app.settings.log),
             }
         )
-        # The command line's broker: the worker process announces its jobs and schedules there,
-        # as does a command line in the container (entrypoints/cli/broker.py).
+        # The command line's steward: the worker process announces its jobs and schedules there,
+        # as does a command line in the container (entrypoints/cli/steward.py).
         calls = cli_socket(paths)
         environ[CALLS_VARIABLE] = str(calls)
-        # The planner: every child writes the program's documents through it (DAT-07).
-        environ[PLANNER_VARIABLE] = str(planner_socket(paths))
+        # The scribe: every child writes the program's documents through it (DAT-07).
+        environ[SCRIBE_VARIABLE] = str(scribe_socket(paths))
         # The watcher first, before the migrations, so that it watches them (CTR-15).
         watching = state_file_of(paths.watcher)
         watcher = Child(WATCHER, watcher_command)
@@ -256,25 +256,23 @@ class WebServer:
         most = capacity.most_workers(cores)
         port = self.port
         calls = cli_socket(paths)
-        children = [watcher, Child(CLI_BROKER, partial(broker_cli_command, calls), socket=calls)]
-        # The planner ends for a restore's switch like the children with a database, so that no
+        children = [watcher, Child(CLI_STEWARD, partial(steward_cli_command, calls), socket=calls)]
+        # The scribe ends for a restore's switch like the children with a database, so that no
         # document is written while the files are switched (BAK-04).
-        children.append(
-            Child(PLANNER, planner_command, socket=planner_socket(paths), database=True)
-        )
+        children.append(Child(SCRIBE, scribe_command, socket=scribe_socket(paths), database=True))
         web = partial(web_child, paths)
         children += [web(n) for n in range(1, capacity.MIN_WORKERS + 1)]
         children.append(Child("worker", worker_command, database=True))
         memory = self._memory()
         limit = None if memory is None else memory.limit
-        requests = broker_requests(limit)
+        requests = steward_requests(limit)
         held = requests
         # aquarium:begin block external-access
-        mcp_requests = broker_requests(
+        mcp_requests = steward_requests(
             limit,
-            share=MCP_BROKER_MEMORY_SHARE,
-            least=MCP_BROKER_REQUESTS_LEAST,
-            most=MCP_BROKER_REQUESTS,
+            share=MCP_STEWARD_MEMORY_SHARE,
+            least=MCP_STEWARD_REQUESTS_LEAST,
+            most=MCP_STEWARD_REQUESTS,
         )
         held += mcp_requests
         mcp_socket = socket_path(paths.sockets, MCP_SOCKET)
@@ -283,12 +281,12 @@ class WebServer:
         )
         children.append(
             Child(
-                MCP_BROKER,
-                partial(broker_command, self.mcp_port, "broker_mcp", mcp_requests),
+                MCP_STEWARD,
+                partial(steward_command, self.mcp_port, "steward_mcp", mcp_requests),
             )
         )
         # aquarium:end block external-access
-        children.append(Child(BROKER, partial(broker_command, port, requests=requests)))
+        children.append(Child(STEWARD, partial(steward_command, port, requests=requests)))
         supervisor = Supervisor(
             children,
             environ=environ,
@@ -300,12 +298,12 @@ class WebServer:
                 quota=quota,
                 workers_by_cores=most,
                 threads_limit=capacity.THREADS,
-                broker_requests=requests,
-                mcp_broker_requests=mcp_requests,  # aquarium:block external-access
-                broker_reserve=held * BROKER_BODY_BYTES,
+                steward_requests=requests,
+                mcp_steward_requests=mcp_requests,  # aquarium:block external-access
+                steward_reserve=held * STEWARD_BODY_BYTES,
             ),
             web=web,
-            broker_counts=places_of(paths, WEB).counts,
+            steward_counts=places_of(paths, WEB).counts,
             restore=restore_step(paths),
             stop_seconds=STOP_SECONDS,
         )
@@ -319,8 +317,8 @@ class WebServer:
                 "workers": capacity.MIN_WORKERS,
                 "most_workers": most,
                 "threads": capacity.THREADS,
-                "broker_requests": requests,
-                "mcp_broker_requests": mcp_requests,  # aquarium:block external-access
+                "steward_requests": requests,
+                "mcp_steward_requests": mcp_requests,  # aquarium:block external-access
                 "cache_tmpfs": cache_store.tmpfs_bytes(paths.shared_cache),
                 "shared_cache_most": shared_most(cache_store.tmpfs_bytes(paths.shared_cache)),
                 "tcp_migrate_req": "on" if self._handover() else "off",
@@ -403,7 +401,7 @@ class WebServer:
 def _backups(app: Application) -> int:
     """How many backups the setup page offers to restore, for example on a new computer.
 
-    `dir backup` reads them through the file arm (DAT-01); none when they cannot be read.
+    `dir backup` reads them through the file gateway (DAT-01); none when they cannot be read.
     """
     try:
         listing = call_command(app, "dir_backup", way=Way.WEB)
@@ -505,7 +503,7 @@ def prepare_run_folders(paths: AppPaths) -> None:
     `serve`'s own from its start among them. The registrations stay too: the watcher takes those of
     ended processes for hard ends (entrypoints/watcher.py).
     """
-    for folder in (paths.sockets, paths.in_flight, paths.broker, paths.watcher, paths.registered):
+    for folder in (paths.sockets, paths.in_flight, paths.steward, paths.watcher, paths.registered):
         folder.mkdir(parents=True, exist_ok=True)
         folder.chmod(RUN_FOLDER_MODE)
         if folder == paths.registered:
@@ -535,8 +533,8 @@ def web_child(paths: AppPaths, number: int) -> Child:
 def granian_command(socket: Path) -> list[str]:
     """Granian with Django: one worker on its socket, dynamic threads, no version in any header.
 
-    One Granian per worker, so that the broker chooses the worker and knows which one runs which
-    request (entrypoints/web/broker.py). The broker sends at most `THREADS - 1` requests at once,
+    One Granian per worker, so that the steward chooses the worker and knows which one runs which
+    request (entrypoints/web/steward.py). The steward sends at most `THREADS - 1` requests at once,
     `SHORT_REQUESTS` of them short, and keeps at most `THREADS - 1` connections idle:
     `--backpressure` counts idle connections too, and the watcher's `/health` needs a place.
     """
@@ -567,7 +565,7 @@ def granian_command(socket: Path) -> list[str]:
 def mcp_command(socket: Path) -> list[str]:
     """Granian with MCP over the network (MCP-05): ASGI, always named, one worker, no uvicorn.
 
-    It listens on its socket; MCP's broker on the port sends every request there.
+    It listens on its socket; MCP's steward on the port sends every request there.
     """
     return [
         sys.executable,
@@ -590,17 +588,17 @@ def mcp_command(socket: Path) -> list[str]:
 
 
 # aquarium:end block external-access
-def broker_requests(
+def steward_requests(
     memory_limit: int | None,
     *,
-    share: float = BROKER_MEMORY_SHARE,
-    least: int = BROKER_REQUESTS_LEAST,
-    most: int = BROKER_REQUESTS,
+    share: float = STEWARD_MEMORY_SHARE,
+    least: int = STEWARD_REQUESTS_LEAST,
+    most: int = STEWARD_REQUESTS,
 ) -> int:
-    """The most requests a broker holds at once, by the container's memory.
+    """The most requests a steward holds at once, by the container's memory.
 
     As many whole bodies as fit into `share` of the limit, between `least` and `most`; the most
-    without a reading. The defaults are the web's broker.
+    without a reading. The defaults are the web's steward.
 
     Args:
         memory_limit: The container's memory limit, `None` or 0 without one.
@@ -610,17 +608,17 @@ def broker_requests(
     """
     if not memory_limit:
         return most
-    fitting = int(memory_limit * share) // BROKER_BODY_BYTES
+    fitting = int(memory_limit * share) // STEWARD_BODY_BYTES
     return max(least, min(most, fitting))
 
 
-def broker_command(
-    port: int = PORT, factory: str = "broker_web", requests: int = BROKER_REQUESTS
+def steward_command(
+    port: int = PORT, factory: str = "steward_web", requests: int = STEWARD_REQUESTS
 ) -> list[str]:
-    """A broker: ASGI in one Granian worker on its port (CTR-10, DAT-11).
+    """A steward: ASGI in one Granian worker on its port (CTR-10, DAT-11).
 
     Its own backpressure is the most requests it holds in memory at once, each with a body of up
-    to 8 MiB (entrypoints/web/broker.py).
+    to 8 MiB (entrypoints/web/steward.py).
 
     Args:
         port: The port: the published one for the web's, MCP's for MCP's.
@@ -643,7 +641,7 @@ def broker_command(
         "--no-access-log",
         "--log-level", "warning",
         "--log-config", str(granian_log.CONFIG),
-        f"app.brokers:{factory}",
+        f"app.stewards:{factory}",
     ]  # fmt: skip
 
 
@@ -652,9 +650,9 @@ def watcher_command() -> list[str]:
     return [sys.executable, "-m", "app.watching"]
 
 
-def planner_command() -> list[str]:
-    """The planner: the one writer of the program's documents (platform/planner.py)."""
-    return [sys.executable, "-m", "app.planning"]
+def scribe_command() -> list[str]:
+    """The scribe: the one writer of the program's documents (platform/scribe.py)."""
+    return [sys.executable, "-m", "app.scribing"]
 
 
 def worker_command() -> list[str]:

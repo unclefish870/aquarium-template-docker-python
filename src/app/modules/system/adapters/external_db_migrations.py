@@ -3,11 +3,11 @@
 from collections.abc import Callable
 
 from app.modules.system.domain.external_db import MigrationStep
-from app.platform.external_db.migration import ExternalMigrations, Revision
+from app.platform.gateways.relational_gateway.migration import ExternalMigrations, Revision
 
 
 class ExternalDatabaseSchema:
-    """`migrate external` on the database arm's migrations.
+    """`migrate external` on the relational database gateway's migrations.
 
     Args:
         migrations: The migrations of the external database.

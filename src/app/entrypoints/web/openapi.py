@@ -1582,7 +1582,7 @@ def _transfer_paths() -> dict[str, dict[str, JsonSchema]]:
                 "backup's name; a normal link of the browser. One `Range` continues a download "
                 "(`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a "
                 "continued download from joining two versions of a file; `If-Match` with it "
-                "refuses another version (`412`), as the broker continues a download whose "
+                "refuses another version (`412`), as the steward continues a download whose "
                 "worker ended.",
                 "tags": ["transfer"],
                 "parameters": [

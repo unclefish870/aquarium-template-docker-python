@@ -1,10 +1,11 @@
-"""Only the planner writes the program's documents, and only by setting or deleting (DAT-07).
+"""Only the scribe writes the program's documents, and only by setting or deleting (DAT-07).
 
 The readers open a file through `Documents` (platform/documents.py), whose storage refuses every
-write. What writes a file is `DocumentFiles` in platform/planner.py: the planner's process uses it,
-and a process without a planner uses it itself; the wiring hands it over. The changes are set or
+write. What writes a file is `DocumentFiles` in platform/scribe.py: the scribe's process uses it,
+and a process without a scribe uses it itself; the wiring hands it over. The changes are set or
 delete a document under its ID (platform/document_record.py), so that a change sent again does no
-harm: no insert, which counts an ID up, no update by a function, no counter.
+harm: no insert, which counts an ID up, no update by a function, no counter. TinyDB itself is
+imported only in platform/documents.py (test_data_worlds.py).
 """
 
 import ast
@@ -12,13 +13,11 @@ import ast
 from blocks import ROOT
 
 SOURCE = ROOT / "src"
-# TinyDB and the documents' own format only in the module of the documents.
-TINYDB_USERS = {"app/platform/documents.py"}
 # The code that writes the documents, and those that may build it.
 WRITER = "DocumentFiles"
-WRITER_USERS = {"app/platform/planner.py", "app/planning.py", "app/bootstrap.py"}
+WRITER_USERS = {"app/platform/scribe.py", "app/scribing.py", "app/bootstrap.py"}
 # Those that may apply a changeset to the tables of a file.
-FORMAT_USERS = {"app/platform/planner.py", "app/platform/document_record.py"}
+FORMAT_USERS = {"app/platform/scribe.py", "app/platform/document_record.py"}
 
 
 def _modules() -> dict[str, ast.Module]:
@@ -39,26 +38,16 @@ def _imports(tree: ast.Module) -> set[str]:
     return names
 
 
-def test_tinydb_only_in_the_module_of_the_documents() -> None:
+def test_only_the_scribe_and_the_wiring_use_the_code_that_writes() -> None:
     found = [
         name
         for name, tree in _modules().items()
-        if any(i == "tinydb" or i.startswith(("tinydb.", "tinydb_")) for i in _imports(tree))
-        and name not in TINYDB_USERS
+        if f"app.platform.scribe.{WRITER}" in _imports(tree) and name not in WRITER_USERS
     ]
     assert found == []
 
 
-def test_only_the_planner_and_the_wiring_use_the_code_that_writes() -> None:
-    found = [
-        name
-        for name, tree in _modules().items()
-        if f"app.platform.planner.{WRITER}" in _imports(tree) and name not in WRITER_USERS
-    ]
-    assert found == []
-
-
-def test_only_the_planner_applies_changes_to_a_file() -> None:
+def test_only_the_scribe_applies_changes_to_a_file() -> None:
     reading = {"app.platform.documents.encode", "app.platform.documents.read_file"}
     found = [
         name
@@ -88,8 +77,3 @@ def test_a_change_only_sets_or_deletes() -> None:
         if isinstance(node, ast.FunctionDef) and not node.name.startswith("_")
     }
     assert methods == {"put", "delete"}
-
-
-def test_the_check_finds_a_reader_that_imports_tinydb() -> None:
-    tree = ast.parse("from tinydb import TinyDB\nimport tinydb_smartcache\n")
-    assert {"tinydb", "tinydb_smartcache"} <= _imports(tree)

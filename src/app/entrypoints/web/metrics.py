@@ -4,10 +4,10 @@ The text format is the one Prometheus reads (`# TYPE` lines, one sample per line
 without a metrics library. The counters of requests, SQLite commits and the shared cache's waits
 come from the core database, summed over every process (platform/metrics.py); the queue from the
 job table; cores, workers, threads and the memory emergency mode from the state file of `serve`
-(CTR-15, CTR-16); what each broker sent again, held and gave up on from its counts, by way in
-(DAT-11, entrypoints/web/broker.py); what the watcher found and ended, and what its capacity and
-memory regulators decided (CTR-15, CTR-16, entrypoints/watcher.py); the planner's queue, bundles
-and writes of the documents (DAT-07, platform/planner.py); what `/config` holds is measured at each
+(CTR-15, CTR-16); what each steward sent again, held and gave up on from its counts, by way in
+(DAT-11, entrypoints/web/steward.py); what the watcher found and ended, and what its capacity and
+memory regulators decided (CTR-15, CTR-16, entrypoints/watcher.py); the scribe's queue, bundles
+and writes of the documents (DAT-07, platform/scribe.py); what `/config` holds is measured at each
 call (DAT-17); the Core Web Vitals come from the browsers through `/api/v1/vitals`. The load test
 (QUA-14) reads it. Names start with the program's name, durations are in seconds. The connections
 to services outside the program, such as the external database, are probed at each call.
@@ -16,23 +16,23 @@ to services outside the program, such as the external database, are probed at ea
 import re
 from collections.abc import Callable, Iterator
 
-from app.entrypoints.web.broker_state import (
+from app.entrypoints.web.site import Site
+from app.entrypoints.web.steward_state import (
     MCP,  # aquarium:block external-access
     WEB,
     Counts,
     Places,
     every_place,
-    planner_counts,
     read_counts,
+    scribe_counts,
     waiting_seconds,
 )
-from app.entrypoints.web.site import Site
 from app.modules.jobs import QueueFigures
 from app.modules.system import ConnectionStatus, ServerStatus
 from app.platform import system
 from app.platform.capacity import MIN_WORKERS
 from app.platform.meter import Tally, labels, parsed_labels
-from app.platform.planner import PlannerCounts, read_planner_counts
+from app.platform.scribe import ScribeCounts, read_scribe_counts
 from app.platform.serve_state import ServeState, read_state, state_path
 from app.platform.watcher_state import (
     CapacityState,
@@ -85,9 +85,9 @@ def metrics_text(web: Site) -> str:
         *_vitals(prefix, rows.get("web_vital", [])),
         *_queue(prefix, web.parts.queue_figures()),
         *([] if state is None else _server(prefix, state)),
-        *_broker(prefix, every_place(web.app.paths)),
+        *_steward(prefix, every_place(web.app.paths)),
         *_watcher(prefix, read_watcher_state(state_file(web.app.paths.watcher))),
-        *_planner(prefix, read_planner_counts(planner_counts(web.app.paths))),
+        *_scribe(prefix, read_scribe_counts(scribe_counts(web.app.paths))),
         *_config(prefix, system.part_sizes(web.app.paths.config)),
         *_operation(prefix, None if web.parts.server is None else web.parts.server()),
         *_connections(prefix, web.parts.connections()),
@@ -181,44 +181,44 @@ def _server(prefix: str, state: ServeState) -> Iterator[str]:
             yield from _header(f"{prefix}_{name}", "gauge", description)
             yield f"{prefix}_{name} {_number(value)}"
     limits = [
-        (WEB, state.broker_requests),
-        (MCP, state.mcp_broker_requests),  # aquarium:block external-access
+        (WEB, state.steward_requests),
+        (MCP, state.mcp_steward_requests),  # aquarium:block external-access
     ]
     limits = [(door, value) for door, value in limits if value]
     if limits:
-        limit = f"{prefix}_broker_requests_limit"
+        limit = f"{prefix}_steward_requests_limit"
         yield from _header(
-            limit, "gauge", "The most requests a broker holds at once, by the memory."
+            limit, "gauge", "The most requests a steward holds at once, by the memory."
         )
         yield from (f"{limit}{{{labels(door=door)}}} {value}" for door, value in limits)
 
 
-def _broker(prefix: str, places: tuple[Places, ...]) -> Iterator[str]:
-    """What each broker counted since it started, by way in (`door`); none that does not run."""
+def _steward(prefix: str, places: tuple[Places, ...]) -> Iterator[str]:
+    """What each steward counted since it started, by way in (`door`); none that does not run."""
     counted = [(place, counts) for place in places if (counts := read_counts(place.counts))]
     if not counted:
         return
     totals: list[tuple[str, str, Callable[[Counts], float]]] = [
-        ("broker_requests_total", "Requests the broker took.", lambda c: c.requests),
-        ("broker_resent_total", "Requests it sent more than once (DAT-11).", lambda c: c.resent),
-        ("broker_held_total", "Requests that waited for a worker.", lambda c: c.held),
-        ("broker_gave_up_total", "Requests answered 503 after a minute.", lambda c: c.gave_up),
-        ("broker_poison_total", "Requests that ended a worker twice.", lambda c: c.poison),
+        ("steward_requests_total", "Requests the steward took.", lambda c: c.requests),
+        ("steward_resent_total", "Requests it sent more than once (DAT-11).", lambda c: c.resent),
+        ("steward_held_total", "Requests that waited for a worker.", lambda c: c.held),
+        ("steward_gave_up_total", "Requests answered 503 after a minute.", lambda c: c.gave_up),
+        ("steward_poison_total", "Requests that ended a worker twice.", lambda c: c.poison),
         (
-            "broker_too_large_total",
+            "steward_too_large_total",
             "Requests refused with 413 (over 8 MiB).",
             lambda c: c.too_large,
         ),
-        ("broker_resumed_total", "Answers it continued on another worker.", lambda c: c.resumed),
+        ("steward_resumed_total", "Answers it continued on another worker.", lambda c: c.resumed),
         (
-            "broker_wait_seconds_total",
-            "Time requests waited in the broker.",
+            "steward_wait_seconds_total",
+            "Time requests waited in the steward.",
             lambda c: c.wait_seconds,
         ),
-        ("broker_waited_total", "Requests that wait time is about.", lambda c: c.waited),
-        ("broker_answered_total", "Answers that began.", lambda c: c.answered),
+        ("steward_waited_total", "Requests that wait time is about.", lambda c: c.waited),
+        ("steward_answered_total", "Answers that began.", lambda c: c.answered),
         (
-            "broker_answer_seconds_total",
+            "steward_answer_seconds_total",
             "Time from taking a request to the start of its answer.",
             lambda c: c.answer_seconds,
         ),
@@ -227,31 +227,31 @@ def _broker(prefix: str, places: tuple[Places, ...]) -> Iterator[str]:
         yield from _header(f"{prefix}_{name}", "counter", description)
         for place, counts in counted:
             yield f"{prefix}_{name}{{{labels(door=place.role)}}} {_number(value_of(counts))}"
-    lost = f"{prefix}_broker_lost_total"
+    lost = f"{prefix}_steward_lost_total"
     yield from _header(lost, "counter", "Tries that brought no answer, by why.")
     for place, counts in counted:
         yield from (
             f"{lost}{{{labels(door=place.role, why=why)}}} {n}"
             for why, n in sorted(counts.lost.items())
         )
-    workers = f"{prefix}_broker_workers"
+    workers = f"{prefix}_steward_workers"
     yield from _header(workers, "gauge", "The workers it sends to now.")
     yield from (f"{workers}{{{labels(door=p.role)}}} {c.workers}" for p, c in counted)
-    waiting = f"{prefix}_broker_waiting_seconds"
+    waiting = f"{prefix}_steward_waiting_seconds"
     yield from _header(waiting, "gauge", "The longest wait now.")
     for place, _counts in counted:
         seconds = waiting_seconds(place.complaint)
         yield f"{waiting}{{{labels(door=place.role)}}} {_number(seconds)}"
-    queue = f"{prefix}_broker_queue_seconds"
+    queue = f"{prefix}_steward_queue_seconds"
     yield from _header(queue, "gauge", "How long requests have waited for a free worker.")
     yield from (f"{queue}{{{labels(door=p.role)}}} {_number(c.queue_seconds)}" for p, c in counted)
-    busy = f"{prefix}_broker_busy"
+    busy = f"{prefix}_steward_busy"
     yield from _header(busy, "gauge", "The most requests open at once in the last second.")
     yield from (f"{busy}{{{labels(door=p.role)}}} {c.busy}" for p, c in counted)
-    short = f"{prefix}_broker_short_busy"
+    short = f"{prefix}_steward_short_busy"
     yield from _header(short, "gauge", "Of those, the most whose answers did not flow yet.")
     yield from (f"{short}{{{labels(door=p.role)}}} {c.short_busy}" for p, c in counted)
-    outside = f"{prefix}_broker_outside"
+    outside = f"{prefix}_steward_outside"
     yield from _header(
         outside, "gauge", "Threads of the workers that wait outside the program now."
     )
@@ -311,7 +311,7 @@ def _watcher(prefix: str, state: WatcherState | None) -> Iterator[str]:
         ),
         (
             "watcher_complaints_total",
-            "Complaints of the brokers about long waits.",
+            "Complaints of the stewards about long waits.",
             counts.complaints,
         ),
     ]
@@ -335,7 +335,7 @@ def _memory(prefix: str, memory: MemoryState) -> Iterator[str]:
     gauges: list[tuple[str, str, float | None]] = [
         ("memory_budget_generation", "Counts up with every new budget.", memory.generation),
         ("memory_aim_bytes", "The need the memory regulator aims at.", memory.aim),
-        ("memory_reserve_bytes", "Kept free for the web's broker.", memory.reserve),
+        ("memory_reserve_bytes", "Kept free for the web's steward.", memory.reserve),
         ("cache_tmpfs_bytes", "The tmpfs of the shared cache: its ceiling.", memory.tmpfs),
         ("cache_shared_most_bytes", "The most the shared cache may hold.", memory.shared_most),
         (
@@ -374,29 +374,29 @@ def _memory(prefix: str, memory: MemoryState) -> Iterator[str]:
     yield f"{freed} {memory.freed}"
 
 
-def _planner(prefix: str, counts: PlannerCounts | None) -> Iterator[str]:
-    """What the planner of the documents counted since it started (DAT-07); nothing without one."""
+def _scribe(prefix: str, counts: ScribeCounts | None) -> Iterator[str]:
+    """What the scribe of the documents counted since it started (DAT-07); nothing without one."""
     if counts is None:
         return
     gauges: list[tuple[str, str, float]] = [
-        ("planner_queue", "Changes of documents waiting for their write.", counts.queue),
-        ("planner_last_bundle", "Changes in the last bundle.", counts.last_bundle),
-        ("planner_largest_bundle", "Changes in the largest bundle.", counts.largest_bundle),
-        ("planner_last_write_seconds", "The last write of a file.", counts.last_write_seconds),
+        ("scribe_queue", "Changes of documents waiting for their write.", counts.queue),
+        ("scribe_last_bundle", "Changes in the last bundle.", counts.last_bundle),
+        ("scribe_largest_bundle", "Changes in the largest bundle.", counts.largest_bundle),
+        ("scribe_last_write_seconds", "The last write of a file.", counts.last_write_seconds),
     ]
     for name, description, value in gauges:
         yield from _header(f"{prefix}_{name}", "gauge", description)
         yield f"{prefix}_{name} {_number(value)}"
     totals: list[tuple[str, str, float]] = [
-        ("planner_changes_total", "Changes of documents taken.", counts.changes),
-        ("planner_bundles_total", "Bundles written.", counts.bundles),
-        ("planner_writes_total", "Files written.", counts.writes),
+        ("scribe_changes_total", "Changes of documents taken.", counts.changes),
+        ("scribe_bundles_total", "Bundles written.", counts.bundles),
+        ("scribe_writes_total", "Files written.", counts.writes),
         (
-            "planner_failed_total",
+            "scribe_failed_total",
             "Changes not written: a file damaged or unwritable.",
             counts.failed,
         ),
-        ("planner_write_seconds_total", "Time spent writing files.", counts.write_seconds),
+        ("scribe_write_seconds_total", "Time spent writing files.", counts.write_seconds),
     ]
     for name, description, value in totals:
         yield from _header(f"{prefix}_{name}", "counter", description)

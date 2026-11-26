@@ -55,7 +55,7 @@ The scope of a token is the role of its access, chosen when the access is create
 | Scope | Calls |
 | --- | --- |
 | `read` | the commands of level `read`: lists, `status`, reading settings |
-| `operate` | also those of level `operate`: run, stop and resume jobs, schedules, the event table |
+| `operate` | also those of level `operate`: run, stop and continue jobs, schedules, the event table |
 | an own role | the commands an administrator gave that role |
 
 `admin` is never a scope. A call runs what the access's role **and** its user's role both grant now: a user who lost
@@ -278,7 +278,7 @@ begins with it (`"7.3f2a91bc0d4e5a67"`: the version, then a mark of the answer's
 a change of what the answer shows beside the record). A call that changes it sends that `ETag`, or the version alone
 (`"7"`), as `If-Match`. If the record changed in the meantime, the call answers `412` and changes nothing; read it
 again. Without `If-Match` it answers `428`. In this program the settings (`set`) and the schedules (`edit schedule`,
-`del schedule`) carry a version. The settings carry one per subject: the program's, each role's and each account's
+`hold schedule`, `unhold schedule`, `del schedule`) carry a version. The settings carry one per subject: the program's, each role's and each account's
 own values; two accounts changing their own theme at once never refuse each other.
 
 ## Pages
@@ -308,7 +308,7 @@ process measured them once a minute: memory, the stage of the emergency mode, jo
 
 ## Long-running commands
 
-`backup`, `verify`, `restore`, `export <object>`, `undo job`, `resume job`, `retry job` and `run <task>` run as jobs
+`backup`, `verify`, `restore`, `export <object>`, `undo job`, `cont job`, `retry job` and `run <task>` run as jobs
 (DAT-10). The call answers `202` with `{"schema_version": 1, "job": 7}` and `Location: /api/v1/jobs/7`. `GET /api/v1/jobs/7` tells
 the job's state (`queued`, `running`, then `finished`, `failed`, `stopped` or `interrupted`) and, once it ended, the
 command's `result` as `--json` writes it, or its `error`; poll it with `If-None-Match`. A dry run answers at once with

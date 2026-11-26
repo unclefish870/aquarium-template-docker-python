@@ -5,7 +5,7 @@ folder. `serve` reads which of its children the watcher ended, to start them aga
 of after a pause, whether the watcher gave up after too many freezes, and what the capacity
 regulator decided: how many web workers, which one to drain, the stage of the memory emergency mode
 and the cores of the jobs (platform/regulator.py); every process with caches reads the memory
-regulator's budget (platform/memory_share.py, platform/memory_regulator.py); the brokers read why
+regulator's budget (platform/memory_share.py, platform/memory_regulator.py); the stewards read why
 a worker ended, so that a request a freeze interrupted never counts as a poison request; `status`
 and `/metrics` read the counts. It is gone while no watcher runs.
 """
@@ -38,7 +38,7 @@ MEMORY = "memory"  # the kernel's OOM killer ended it: memory ran short, no faul
 HARD = "hard"  # killed or crashed otherwise
 DRAINED = "drained"  # `serve` ended a web worker after its drain
 STATE_FILE = "state.json"
-# How long a broker waits for the watcher to tell how a process ended, and how often it looks: the
+# How long a steward waits for the watcher to tell how a process ended, and how often it looks: the
 # watcher hears of the end through the process's pidfd and writes it within its next round.
 JUDGE_SECONDS = 1.0
 JUDGE_LOOK_SECONDS = 0.05
@@ -60,7 +60,7 @@ class WatcherCounts:
         expired: Granian instances of web workers ended because they ran longer than their
             longest life, also while their answers flowed.
         probe_failures: Heartbeats that failed, by check: `database` or `http`.
-        complaints: Complaints of the brokers about requests that wait long.
+        complaints: Complaints of the stewards about requests that wait long.
     """
 
     hard_ends: int = 0
@@ -92,7 +92,7 @@ class CapacityState:
         stage: The stage of the memory emergency mode, 0 for normal.
         job_cores: The cores the jobs may use now.
         web_first: The web wants more workers and the CPU is full: no job starts beside others.
-        busy: The most requests open at the broker at once in the last second.
+        busy: The most requests open at the steward at once in the last second.
         short: Of those, the most short requests, whose answers did not flow yet.
         queue_seconds: How long requests have waited for a free worker without a pause.
         cpu_pressure: PSI "some" of the CPU, percent over 10 seconds.
@@ -146,14 +146,14 @@ class MemoryState:
         budget: The budget per unit of each kind of cache, in bytes.
         need: `anon` and `shmem` of the container, `None` when they cannot be read.
         aim: The need the regulator aims at.
-        reserve: What the brokers may hold at once, kept free (`broker_requests`).
+        reserve: What the stewards may hold at once, kept free (`steward_requests`).
         tmpfs: The size of the shared cache's tmpfs, its ceiling; `None` when unknown.
         shared_most: The most the shared cache may hold: half its tmpfs.
         reclaimable: What the caches hold above their least.
         exhausted: Every cache holds its least and memory stays short.
         caches: By kind: `used`, `budget` (over every unit), `units`, `hits` and `misses` since
             the watcher started.
-        other: The need without what the caches hold: the processes, the tmpfs, the brokers.
+        other: The need without what the caches hold: the processes, the tmpfs, the stewards.
         steps: The changes since the start, by `grow` and `shrink`.
         freed: Bytes the steps down took from the caches since the start.
     """
@@ -309,7 +309,7 @@ async def judged(
 ) -> WatcherState | None:
     """The watcher's state once it tells how each of the processes ended.
 
-    A process the kernel's OOM killer ended ends before the watcher hears of it; a broker that
+    A process the kernel's OOM killer ended ends before the watcher hears of it; a steward that
     read at once would take it for the request's fault. Without a watcher it does not wait; after
     `wait` it takes what the watcher wrote last.
     """

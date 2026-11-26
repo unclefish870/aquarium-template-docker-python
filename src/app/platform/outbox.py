@@ -1,7 +1,7 @@
 """The outbox: files the program hands to the data volume, made whole on `/config` first (DAT-01).
 
 A backup or an export is written whole, checked and signed in `/config/outbox/<kind>/` before it
-touches the data volume, which is often a NAS share. Then the file arm copies it to its folder
+touches the data volume, which is often a NAS share. Then the file gateway copies it to its folder
 there and reads the copy back; only when the checksums agree does it count as delivered. A file
 waits in `outbox/<kind>/` until then: if `/data` cannot be reached, the program says so and the
 worker delivers it later (`deliver_waiting`, from its clean-up round). A delivered file moves to
@@ -24,8 +24,8 @@ from app.kernel.events import Event
 from app.kernel.files import FileArea, FileExistsAlreadyError, FileInfo, FileMissingError
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
-from app.platform.file_arm import copy_between
-from app.platform.file_arm.area import LocalArea
+from app.platform.gateways.file_gateway import copy_between
+from app.platform.gateways.file_gateway.area import LocalArea
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ class Outbox:
     Args:
         files: The writer of the config volume.
         kind: The kind, also the folder below `outbox/`.
-        target: The folder of the file arm the files go to, such as `data.below("backups")`.
+        target: The folder of the file gateway the files go to, such as `data.below("backups")`.
         keep_sent: How many delivered files stay as local copies; 0 removes each once delivered.
     """
 
@@ -54,7 +54,7 @@ class Outbox:
 
     @property
     def target(self) -> FileArea:
-        """The folder of the file arm the files go to."""
+        """The folder of the file gateway the files go to."""
         return self._target
 
     @contextmanager
@@ -141,7 +141,7 @@ class Outbox:
         )
 
     def _area(self) -> LocalArea:
-        """The outbox as an area of the file arm, read-only, for the copy and the checks."""
+        """The outbox as an area of the file gateway, read-only, for the copy and the checks."""
         self._volume.make_folder(self._folder)
         return LocalArea(f"outbox:{self._kind}", self._files.root, own=True, writable=False)
 

@@ -53,7 +53,7 @@ class DjangoScheduleStore:
     def replace(self, schedule: Schedule, *, version: int | None) -> Schedule:
         """Stores a changed schedule, if it is still at `version` (compare and swap).
 
-        The stored next time stays unless the time or the switch changed: the clock may have
+        The stored next time stays unless the time or the state changed: the clock may have
         moved it on since the caller read the schedule.
         """
         from django.db.models import F
@@ -68,7 +68,7 @@ class DjangoScheduleStore:
                         "changed_meanwhile", version=version, current=stored.version
                     )
                 values = _values(schedule)
-                if stored.cron == schedule.when and stored.enabled == schedule.enabled:
+                if stored.cron == schedule.when and stored.held == schedule.held:
                     values["due"] = stored.due
                 _rows().filter(name=schedule.name).update(
                     **values, version=F("version") + 1, updated=_second(self._now())
@@ -91,8 +91,8 @@ class DjangoScheduleStore:
                 _rows().filter(name=name).delete()
 
     def due(self, now: datetime) -> tuple[Schedule, ...]:
-        """The enabled schedules whose time has come, earliest first."""
-        rows = _rows().filter(enabled=True, due__isnull=False, due__lte=now).order_by("due", "name")
+        """The schedules not held whose time has come, earliest first."""
+        rows = _rows().filter(held=False, due__isnull=False, due__lte=now).order_by("due", "name")
         with translated():
             return tuple(map(_schedule, rows))
 
@@ -146,7 +146,7 @@ def _values(schedule: Schedule) -> dict[str, object]:
         "command": schedule.command,
         "arguments": json_value(dict(schedule.arguments)),
         "owner": schedule.owner,
-        "enabled": schedule.enabled,
+        "held": schedule.held,
         "due": None if schedule.due is None else _second(schedule.due),
     }
 
@@ -159,7 +159,7 @@ def _schedule(row: Any) -> Schedule:  # Any (QUA-02): Django's model
         command=row.command,
         arguments=dict(row.arguments),
         owner=row.owner,
-        enabled=row.enabled,
+        held=row.held,
         version=row.version,
         due=row.due,
         last_job=row.last_job,

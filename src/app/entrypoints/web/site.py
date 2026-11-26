@@ -131,8 +131,8 @@ class WebParts:
         role: An account's role and, for an own role, the keys of the commands it grants (UI-04),
             from the process's cache per version of the accounts; `None` for an unknown account.
         own_roles: The names of the own roles, for the values of scope `role` (FMT-07).
-        store_events: Stores entries in the event table; `serve` stores those the broker spooled
-            (LOG-09, entrypoints/web/broker.py).
+        store_events: Stores entries in the event table; `serve` stores those the steward spooled
+            (LOG-09, entrypoints/web/steward.py).
         server: The status of the web server and the container, as `status` shows it, for
             `/metrics`; `None` in tests that need none.
     """

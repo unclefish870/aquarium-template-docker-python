@@ -3,11 +3,11 @@
 import { describe, expect, it } from "vitest";
 import {
   BADGE,
+  continuable,
   type JobState,
   load,
   messageParams,
   progress,
-  resumable,
   retryable,
   STATES,
   stoppable,
@@ -67,7 +67,7 @@ describe("an account", () => {
 
   it("continues an interrupted job: its own, or any as an administrator", () => {
     const allowed = (account: typeof ADMIN, actor: string | null) =>
-      ALL.filter((state) => resumable(job({ state, actor }), account));
+      ALL.filter((state) => continuable(job({ state, actor }), account));
     expect(allowed(BEN, "ben")).toEqual(["interrupted"]);
     expect(allowed(BEN, "ada")).toEqual([]);
     expect(allowed(ADMIN, "ben")).toEqual(["interrupted"]);

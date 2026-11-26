@@ -23,6 +23,7 @@ from app.modules.system import ServerStatus
 from app.modules.system.adapters.machine import (
     Ceilings,
     DatabaseProbe,
+    LocalVolumes,
     ServeProbe,
     ServerFiles,
     ServeStateServer,
@@ -32,8 +33,9 @@ from app.modules.system.adapters.machine import (
 from app.platform import cache_store, versions
 from app.platform.cache_local import LocalCache
 from app.platform.capacity import Memory
+from app.platform.gateways.file_gateway import LocalArea
 from app.platform.host import SharedMemory
-from app.platform.planner import PlannerCounts
+from app.platform.scribe import ScribeCounts
 from app.platform.serve_state import ServeState, state_path
 from app.platform.watcher_state import WatcherState
 
@@ -143,7 +145,7 @@ def web() -> Iterator[ThreadingHTTPServer]:
 
 
 def _web_state(path: Path, port: int) -> Path:
-    pids = {"web-1": 1, "worker": 2, "broker": 3}
+    pids = {"web-1": 1, "worker": 2, "steward": 3}
     path.write_text(json.dumps({"pids": pids, "port": port}), encoding="utf-8")
     return path
 
@@ -168,7 +170,7 @@ def test_without_serve_the_web_is_not_asked(tmp_path: Path) -> None:
     assert WebProbe(tmp_path / "none.json").healthy()
     pids = {"web-1": 1, "worker": 2}
     (tmp_path / "s.json").write_text(json.dumps({"pids": pids}), encoding="utf-8")
-    assert not WebProbe(tmp_path / "s.json").healthy()  # serve runs, but the broker does not
+    assert not WebProbe(tmp_path / "s.json").healthy()  # serve runs, but the steward does not
 
 
 def test_the_status_shows_what_serve_measured(tmp_path: Path) -> None:
@@ -216,25 +218,25 @@ def test_without_serve_the_status_measures_the_container_now(tmp_path: Path) -> 
 
 
 def test_the_status_shows_the_caps_the_helpers_and_what_they_counted(tmp_path: Path) -> None:
-    """`WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, the watcher, the planner, the shared cache."""
+    """`WEB_WORKERS_MAX` and `JOBS_MAX_PARALLEL`, the watcher, the scribe, the shared cache."""
     state = tmp_path / "s.json"
     ServeState(
-        cores=8, workers=2, workers_by_cores=8, broker_requests=51, draining=["web-3"]
+        cores=8, workers=2, workers_by_cores=8, steward_requests=51, draining=["web-3"]
     ).write(state)
     watcher = WatcherState(pid=1, watched=7)
     watcher.counts.hard_ends, watcher.counts.freezes = 2, 1
     watcher.memory.caches = {"shared": {"used": 4096}}
     watcher.write(tmp_path / "watcher.json")
-    counts = tmp_path / "planner.json"
-    counts.write_text(json.dumps(asdict(PlannerCounts(queue=3, failed=1))), encoding="utf-8")
+    counts = tmp_path / "scribe.json"
+    counts.write_text(json.dumps(asdict(ScribeCounts(queue=3, failed=1))), encoding="utf-8")
     files = ServerFiles(tmp_path / "watcher.json", counts, tmp_path / "cache")
     server = ServeStateServer(
         state, files=files, ceilings=Ceilings(6, 3, jobs_capped=True), shared_memory=_shm
     ).server()
     assert (server.workers_most, server.workers_ceiling, server.draining) == (6, 6, 1)
-    assert (server.jobs_most, server.jobs_ceiling, server.broker_requests) == (3, 3, 51)
+    assert (server.jobs_most, server.jobs_ceiling, server.steward_requests) == (3, 3, 51)
     assert (server.watched, server.crashes, server.freezes) == (7, 2, 1)
-    assert (server.planner_queue, server.planner_failed) == (3, 1)
+    assert (server.scribe_queue, server.scribe_failed) == (3, 1)
     assert (server.cache_shared, server.cache_entries) == (4096, None)  # no shard yet
     uncapped = ServeStateServer(state, ceilings=Ceilings(None, 8), shared_memory=_shm).server()
     assert (uncapped.workers_most, uncapped.jobs_most, uncapped.jobs_ceiling) == (8, 8, None)
@@ -266,3 +268,10 @@ def test_the_count_of_the_shared_cache_s_entries_is_kept_a_moment(
     assert [kept_entries(tmp_path), kept_entries(tmp_path)] == [12, 12]
     assert kept_entries(tmp_path / "other") == 12
     assert counted == [tmp_path, tmp_path / "other"]
+
+
+def test_the_volumes_tell_what_the_file_gateways_area_in_a_folder_can_do(tmp_path: Path) -> None:
+    area = LocalArea("data", tmp_path, own=True, writable=True)
+    volumes = LocalVolumes({tmp_path: area})
+    assert volumes.capabilities(tmp_path) == area.capabilities
+    assert volumes.capabilities(tmp_path / "config") is None  # no area: `/config`

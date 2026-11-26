@@ -8,7 +8,7 @@ from app.modules.system import DirectoryStore, SystemProfile, ToolDirectory, Too
 from app.modules.system.adapters.tinydb_tool_directory import TinyDbToolDirectory
 from app.platform.config_files import ConfigFiles
 from app.platform.documents import Documents
-from app.platform.planner import DocumentFiles
+from app.platform.scribe import DocumentFiles
 from fakes.system import InMemoryToolDirectory
 
 SYSTEM = SystemProfile("aarch64", 4, "400000 100000", 2_000_000_000, "3.14.8", "6.0", "2.5", "")

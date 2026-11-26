@@ -22,6 +22,7 @@ from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import TERMINAL, Requester
 from app.modules.jobs import (
+    ContJob,
     EndedRun,
     JobNotFoundError,
     JobNotRunningError,
@@ -31,7 +32,6 @@ from app.modules.jobs import (
     JobState,
     ListJobs,
     ReadOutput,
-    ResumeJob,
     RunItems,
     RunJob,
     ShowJob,
@@ -87,10 +87,10 @@ def _run(
     return _process(store, task, _submit(store, task, **arguments), interruption)
 
 
-def _resume(
+def _cont(
     store: InMemoryJobStore, task: FakeTask, job: int = 1, *, retry: bool = False
 ) -> JobReport:
-    _submit(store, task, "retry_job" if retry else "resume_job", job=job)
+    _submit(store, task, "retry_job" if retry else "cont_job", job=job)
     return _process(store, task, job)
 
 
@@ -184,12 +184,12 @@ def test_a_dry_run_creates_no_job_and_changes_nothing() -> None:
     assert store.jobs(None, None) == ()
 
 
-def test_a_run_and_a_resume_go_through_the_queue_only() -> None:
+def test_a_run_and_a_cont_go_through_the_queue_only() -> None:
     store = InMemoryJobStore()
     with pytest.raises(TypeError, match="queue"):
         RunJob(FakeTask(ITEMS), store, _runner(store))(folder="/data")
     with pytest.raises(TypeError, match="queue"):
-        ResumeJob({}, store)(1)
+        ContJob({}, store)(1)
 
 
 def test_a_signal_stops_the_job_after_the_current_item() -> None:
@@ -202,12 +202,12 @@ def test_a_signal_stops_the_job_after_the_current_item() -> None:
     assert (report.counts.done, report.counts.pending) == (3, 4)
 
 
-def test_resume_continues_with_the_pending_items_only() -> None:
+def test_cont_continues_with_the_pending_items_only() -> None:
     store, interruption = InMemoryJobStore(), FakeInterruption()
     task = FakeTask(ITEMS, during=lambda item: interruption.fire() if item == "/data/b" else None)
     _run(store, task, interruption, folder="/data")
     task.seen.clear()
-    report = _resume(store, FakeTask(ITEMS))
+    report = _cont(store, FakeTask(ITEMS))
     assert report.state is JobState.FINISHED
     assert report.counts.done == len(ITEMS)
     assert task.seen == []
@@ -220,7 +220,7 @@ def _ending(
     interruption: FakeInterruption | None = None,
     job: int | None = None,
 ) -> JobReport:
-    """Processes a job, or resumes one, with an ending for its task."""
+    """Processes a job, or continues one, with an ending for its task."""
     job = job or _submit(store, task, folder="/data")
     assert store.take(job) is not None
     try:
@@ -248,12 +248,12 @@ def test_the_ending_of_a_task_hears_of_every_job_whose_items_are_through() -> No
     assert (run.counts.done, run.counts.skipped, run.counts.failed) == (5, 1, 1)
 
 
-def test_a_stopped_job_ends_only_once_its_resume_is_through() -> None:
+def test_a_stopped_job_ends_only_once_its_cont_is_through() -> None:
     store, interruption, ended = InMemoryJobStore(), FakeInterruption(), list[EndedRun]()
     task = FakeTask(ITEMS, during=lambda item: interruption.fire() if item == "/data/b" else None)
     assert _ending(store, task, ended.append, interruption).state is JobState.STOPPED
     assert ended == []
-    _submit(store, task, "resume_job", job=1)
+    _submit(store, task, "cont_job", job=1)
     assert _ending(store, FakeTask(ITEMS), ended.append, job=1).state is JobState.FINISHED
     assert [(run.job, run.counts.done) for run in ended] == [(1, len(ITEMS))]
 
@@ -285,12 +285,12 @@ def test_a_failing_ending_leaves_the_job_finished_and_is_logged(
     assert vars(record)["error_id"]
 
 
-def test_resume_hands_the_stored_arguments_to_the_task() -> None:
+def test_cont_hands_the_stored_arguments_to_the_task() -> None:
     store, interruption = InMemoryJobStore(), FakeInterruption()
     task = FakeTask(ITEMS, during=lambda item: interruption.fire() if item == "/data/b" else None)
     _run(store, task, interruption, folder="/data")
     again = FakeTask(ITEMS)
-    _resume(store, again)
+    _cont(store, again)
     assert [item for item, _ in again.seen] == ITEMS[2:]
     assert {context.arguments["folder"] for _, context in again.seen} == {"/data"}
 
@@ -301,24 +301,24 @@ def test_retry_repeats_only_the_failed_items() -> None:
     first = _run(store, failing, folder="/data")
     assert first.exit_status() == ExitCode.INPUT
     fixed = FakeTask(ITEMS)
-    report = _resume(store, fixed, retry=True)
+    report = _cont(store, fixed, retry=True)
     assert [item for item, _ in fixed.seen] == ["/data/c"]
     assert (report.state, report.counts.failed) == (JobState.FINISHED, 0)
 
 
-def test_a_running_or_waiting_job_cannot_be_resumed() -> None:
+def test_a_running_or_waiting_job_cannot_be_continued() -> None:
     store, task = InMemoryJobStore(), FakeTask(ITEMS)
     running_job = _submit(store, task, folder="/data")
     assert store.take(running_job) is not None
     with pytest.raises(JobRunningError) as running:
-        _submit(store, task, "resume_job", job=running_job)
+        _submit(store, task, "cont_job", job=running_job)
     assert (running.value.message_key, running.value.params) == ("job_running", {"job": 1})
     waiting = _submit(store, task, folder="/data")
     with pytest.raises(JobRunningError) as queued:
         _submit(store, task, "retry_job", job=waiting)
     assert queued.value.message_key == "job_queued"
     with pytest.raises(JobNotFoundError):
-        _submit(store, task, "resume_job", job=9)
+        _submit(store, task, "cont_job", job=9)
 
 
 @pytest.mark.parametrize("command", sorted(ON_A_JOB))
@@ -353,19 +353,19 @@ def test_an_account_continues_or_undoes_only_its_own_jobs_of_commands_it_may_run
         submit(command, {"job": 1}, actor=None, way="api", time_limit=None)
 
 
-def test_a_job_of_a_removed_task_cannot_be_resumed() -> None:
+def test_a_job_of_a_removed_task_cannot_be_continued() -> None:
     store = InMemoryJobStore()
     _run(store, FakeTask(ITEMS), folder="/data")
     with pytest.raises(DomainError) as raised:
         SubmitJob(store, store, {})(
-            "resume_job", {"job": 1}, actor=None, way="cli", time_limit=None, requester=TERMINAL
+            "cont_job", {"job": 1}, actor=None, way="cli", time_limit=None, requester=TERMINAL
         )
     assert (raised.value.message_key, raised.value.params) == (
         "job_task_unknown",
         {"job": 1, "task": "fake"},
     )
     with pytest.raises(DomainError):
-        ResumeJob({}, store)(1, dry_run=True)
+        ContJob({}, store)(1, dry_run=True)
     with pytest.raises(DomainError):
         RunItems({}, store, _runner(store))(1)
 
@@ -387,7 +387,7 @@ def test_no_job_is_queued_while_what_its_start_needs_does_not_hold() -> None:
 
 
 def test_a_queued_job_checks_again_before_its_first_item() -> None:
-    """Also `resume job`, `retry job` and a schedule's run reach the job process this way."""
+    """Also `cont job`, `retry job` and a schedule's run reach the job process this way."""
     store, task = InMemoryJobStore(), FakeTask(ITEMS)
     job = _submit(store, task, folder="/data")
     assert store.take(job) is not None
@@ -404,11 +404,11 @@ def test_a_queued_job_checks_again_before_its_first_item() -> None:
     assert task.seen == []
 
 
-def test_a_resume_dry_run_processes_nothing() -> None:
+def test_a_cont_dry_run_processes_nothing() -> None:
     store, task = InMemoryJobStore(), FakeTask(ITEMS)
     _run(store, task, folder="/data")
     task.seen.clear()
-    report = ResumeJob({"fake": task}, store)(1, dry_run=True)
+    report = ContJob({"fake": task}, store)(1, dry_run=True)
     assert (report.job, report.state, task.seen) == (1, JobState.FINISHED, [])
 
 
@@ -560,7 +560,7 @@ def test_the_job_events_carry_their_fields(events: pytest.LogCaptureFixture) -> 
     assert [context.dry_run for _, context in task.seen] == [False, False, False]
 
 
-def test_a_resume_is_logged_with_what_it_retried(events: pytest.LogCaptureFixture) -> None:
+def test_a_cont_is_logged_with_what_it_retried(events: pytest.LogCaptureFixture) -> None:
     store = InMemoryJobStore()
     task = FakeTask(ITEMS[:2], fail={"/data/a": DomainError("file_missing", path="/data/a")})
     _run(store, task, folder="/data")
@@ -569,21 +569,21 @@ def test_a_resume_is_logged_with_what_it_retried(events: pytest.LogCaptureFixtur
     assert logged(events, Event.JOB_QUEUED) == {
         "job": 1,
         "command": "run_fake",
-        "resumed": True,
+        "continued": True,
         "retried": 1,
     }
 
 
-def test_a_plain_resume_leaves_failed_items_failed() -> None:
+def test_a_plain_cont_leaves_failed_items_failed() -> None:
     store = InMemoryJobStore()
     task = FakeTask(ITEMS[:2], fail={"/data/a": DomainError("file_missing", path="/data/a")})
     _run(store, task, folder="/data")
     again = FakeTask(ITEMS[:2])
-    report = _resume(store, again)
+    report = _cont(store, again)
     assert (again.seen, report.counts.failed) == ([], 1)
 
 
-def test_a_job_interrupted_while_listing_lists_again_on_resume() -> None:
+def test_a_job_interrupted_while_listing_lists_again_on_cont() -> None:
     store = InMemoryJobStore()
     job = store.new("fake", {"folder": "/data"})
     store.add_items(job, ITEMS[:2], batch=10)  # the process died before all items were listed
@@ -604,7 +604,7 @@ def test_a_stopped_job_is_stored_as_stopped() -> None:
 def test_errors_name_the_job(events: pytest.LogCaptureFixture) -> None:
     store = InMemoryJobStore()
     for call in (
-        lambda: ResumeJob({}, store)(9, dry_run=True),
+        lambda: ContJob({}, store)(9, dry_run=True),
         lambda: StopJob(store, store)(9, requester=TERMINAL),
         lambda: ShowJob(store, store, InMemoryJobOutput(store), json.loads)(9, requester=TERMINAL),
         lambda: RunItems({}, store, _runner(store))(9),
@@ -640,7 +640,7 @@ def test_a_dry_run_counts_and_names_the_failing_items() -> None:
 def test_a_type_job_report_has_the_task_and_counts() -> None:
     store = InMemoryJobStore()
     _run(store, FakeTask(ITEMS[:2]), folder="/data")
-    report = ResumeJob({"fake": FakeTask(ITEMS)}, store)(1, dry_run=True)
+    report = ContJob({"fake": FakeTask(ITEMS)}, store)(1, dry_run=True)
     assert (report.task, report.counts.done) == ("fake", 2)
     details = ShowJob(store, store, InMemoryJobOutput(store), json.loads)(1, requester=TERMINAL)
     assert (details.job.id, details.job.task, details.failures) == (1, "fake", ())

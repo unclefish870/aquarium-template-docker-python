@@ -1,7 +1,7 @@
 """The port to the working files of the program: the data volume and the external paths (DAT-01).
 
-An area is a folder the program reads and writes through the file arm, never directly: `data`, the
-data volume `/data` the program owns (with its markers, set up at the start), and one area for
+An area is a folder the program reads and writes through the file gateway, never directly: `data`,
+the data volume `/data` the program owns (with its markers, set up at the start), and one area for
 each entry of `external_paths`, a folder of the user the program works in (no marker, read-only
 when configured so, never cleaned up). A module receives an area, or the part of one below a
 folder (`below`), and speaks only in paths relative to it: never absolute, never with `..`.
@@ -9,19 +9,51 @@ folder (`below`), and speaks only in paths relative to it: never absolute, never
 What every area guarantees, whatever lies below it: a write is atomic (the old or the new content,
 never a part, also after a power loss), a symbolic link is never followed, new files and folders
 get the permissions of CTR-13, a new name is valid on every common file system, and a large write
-leaves the area's reserve free.
+leaves the area's reserve free. What differs from one storage to another, an area tells in its
+`capabilities`. The contract tests in `tests/contract/test_file_area_contract.py` hold every
+implementation to all of this.
 """
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import BinaryIO, Protocol
 
 from app.kernel.errors import DomainError, NotFoundError
 
 type FilePath = str | PurePosixPath
+
+
+class Reach(StrEnum):
+    """How the program reaches an area's storage."""
+
+    LOCAL = "local"
+    """A file system of this machine."""
+    SHARE = "share"
+    """A share mounted into the container, such as SMB or NFS: slower, its errors may pass."""
+
+
+@dataclass(frozen=True, slots=True)
+class StorageCapabilities:
+    """What an area's storage can do; the guarantees of the port hold wherever the files lie.
+
+    Attributes:
+        reach: How the program reaches the files.
+        folders: Folders exist of their own: an empty one is kept and listed.
+        atomic_rename: `move` replaces a file in one step; nobody sees it missing meanwhile.
+        server_side_copy: `copy` happens where the files lie, without the bytes passing through
+            the program.
+        range_reads: `read` with `start` skips what lies before, without reading it.
+    """
+
+    reach: Reach
+    folders: bool
+    atomic_rename: bool
+    server_side_copy: bool
+    range_reads: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +100,10 @@ class FileArea(Protocol):
     """Files below one area, reached only through relative paths (DAT-01, SEC-03).
 
     Every method raises `PathNotAllowedError` for a path that is absolute, empty or contains `..`,
-    and `AdapterError` when the file system refuses or the area cannot be reached.
+    and `AdapterError` with `file_unreadable` or `file_unwritable` when the file system refuses or
+    the area cannot be reached; its `path` is the entry as the caller named it, or a folder above.
+    Whether an entry exists is told by `info` and its `FileMissingError`; a module that looks for
+    names filters `children` or `files_below`.
     """
 
     @property
@@ -79,6 +114,11 @@ class FileArea(Protocol):
     @property
     def writable(self) -> bool:
         """Whether the program may write here; false for a read-only external path."""
+        ...
+
+    @property
+    def capabilities(self) -> StorageCapabilities:
+        """What the area's storage can do."""
         ...
 
     def below(self, folder: FilePath) -> FileArea:
@@ -104,8 +144,10 @@ class FileArea(Protocol):
         """
         ...
 
-    def files_below(self, folder: FilePath = ".") -> Iterator[FileInfo]:
+    def files_below(self, folder: FilePath = ".") -> Generator[FileInfo]:
         """Every file below a folder, sorted by path and one at a time (DAT-08), links left out.
+
+        A caller that stops before the end closes the generator, so that nothing stays open.
 
         Raises:
             FileMissingError: The folder does not exist or is a file.
@@ -195,5 +237,5 @@ class FileArea(Protocol):
         ...
 
     def healthy(self) -> bool:
-        """Whether the area can be reached now; for the status and `/health`."""
+        """Whether the area can be reached now; for the status and `/health`; never raises."""
         ...

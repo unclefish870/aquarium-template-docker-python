@@ -1,9 +1,9 @@
 """The capacity regulator in the real program (CTR-16, UI-02): more web workers under load.
 
-`serve` runs on temporary volumes (tests/serving.py) with its real watcher, brokers and Granians.
-Many callers at once fill the broker's queue: the watcher's regulator asks for a third worker,
+`serve` runs on temporary volumes (tests/serving.py) with its real watcher, stewards and Granians.
+Many callers at once fill the steward's queue: the watcher's regulator asks for a third worker,
 `serve` starts it. Once the load is low for a minute, the regulator drains the oldest worker: the
-broker sends it nothing new, `serve` ends it once nothing is open at it. A light load runs on
+steward sends it nothing new, `serve` ends it once nothing is open at it. A light load runs on
 meanwhile, and every one of its requests gets an answer of the program.
 """
 
@@ -29,7 +29,7 @@ from app.platform.watcher_state import read_watcher_state, state_file
 from conftest import ROOT
 from load_test import Browser
 
-# Callers at once: more than the 64 threads of two workers, so that requests wait in the broker.
+# Callers at once: more than the 64 threads of two workers, so that requests wait in the steward.
 CALLERS = 160
 # How long the load may take to bring a third worker, and the regulator to take one away after:
 # a minute of low load, its drain and the end of the worker.
@@ -92,7 +92,7 @@ def serving(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Serving]:
 
 
 def _answers(serving: Serving) -> bool:
-    """The broker answers, a web worker behind it, and the setup code is there."""
+    """The steward answers, a web worker behind it, and the setup code is there."""
     if not (serving.config / "web" / "setup_code").exists():
         return False
     try:

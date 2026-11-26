@@ -1,7 +1,7 @@
 """`python -m app`: the program's command line, as the image's entry point runs it.
 
 The first process is the command line's parent, without Django: it announces the command to the
-command line's broker and runs it as its child (entrypoints/cli/parent.py). The child, the same
+command line's steward and runs it as its child (entrypoints/cli/parent.py). The child, the same
 module with its call in the environment, runs the command (entrypoints/cli/run.py).
 """
 

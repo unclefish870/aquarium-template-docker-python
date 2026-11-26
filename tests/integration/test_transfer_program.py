@@ -178,7 +178,7 @@ def test_a_backup_downloads_whole_and_in_parts(web: WebFactory) -> None:
     assert b"".join(rest.streaming_content) == content[100:]  # type: ignore[attr-defined]
     changed = browser.client.get(address, headers={"Range": "bytes=100-", "If-Range": '"0-0"'})
     assert changed.status_code == 200
-    # The broker continues with `If-Match`: the rest of the same file, or nothing.
+    # The steward continues with `If-Match`: the rest of the same file, or nothing.
     same = browser.client.get(address, headers={"Range": "bytes=100-", "If-Match": whole["ETag"]})
     assert same.status_code == 206
     another = browser.client.get(address, headers={"Range": "bytes=100-", "If-Match": '"0-0"'})
@@ -283,7 +283,8 @@ def test_the_example_module_takes_and_gives_files(
     def read_again(path: Path) -> str:
         raise AssertionError(f"read again only for its checksum: {path}")
 
-    # The checksum comes from writing through the file arm; nothing reads the upload again for it.
+    # The checksum comes from writing through the file gateway; nothing reads the upload again for
+    # it.
     monkeypatch.setattr(config_uploads, "_sha256", read_again)
     browser = web()
     browser.sign_in()

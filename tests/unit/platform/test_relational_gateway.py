@@ -1,4 +1,7 @@
-"""The database arm's connection (DAT-13): silent without a host, pool, retries, sessions."""
+"""The relational database gateway (DAT-13): silent without a host, pool, retries, refusals.
+
+What every supported database must do is in `tests/contract/test_relational_gateway_contract.py`.
+"""
 
 import os
 import socket
@@ -17,16 +20,17 @@ from app.kernel.settings import ExternalDbSettings
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform import waiting_board
 from app.platform.config_files import ConfigFiles
-from app.platform.external_db.connection import (
+from app.platform.gateways.relational_gateway.connection import (
     ATTEMPTS,
     ExternalDatabase,
     ExternalDatabaseMissingError,
     ExternalDatabaseUnavailableError,
+    capabilities_of,
     refusal,
 )
-from app.platform.external_db.health import ExternalDatabaseProbe
-from app.platform.external_db.migration import ExternalMigrations
-from app.platform.external_db.model import Base
+from app.platform.gateways.relational_gateway.health import ExternalDatabaseProbe
+from app.platform.gateways.relational_gateway.migration import ExternalMigrations
+from app.platform.gateways.relational_gateway.model import Base
 from app.platform.waiting_board import BoardView, board_path
 
 NONE = ExternalDbSettings(
@@ -64,7 +68,7 @@ def memory() -> Iterator[ExternalDatabase]:
     database.close()
 
 
-def test_without_a_host_the_arm_is_silent() -> None:
+def test_without_a_host_the_gateway_is_silent() -> None:
     database = ExternalDatabase(NONE, lambda: pytest.fail("the secret is read"))
     assert not database.configured
     assert database.check().reachable is False
@@ -72,21 +76,6 @@ def test_without_a_host_the_arm_is_silent() -> None:
         pass
     assert raised.value.message_key == "external_db_missing"
     assert raised.value.exit_code == 3
-
-
-def test_a_unit_of_work_is_committed_at_its_end(memory: ExternalDatabase) -> None:
-    with memory.transaction() as session:
-        session.execute(text("INSERT INTO runs (folder) VALUES ('photos')"))
-    with memory.transaction() as session:
-        assert session.execute(text("SELECT folder FROM runs")).scalars().all() == ["photos"]
-
-
-def test_an_error_rolls_the_unit_of_work_back(memory: ExternalDatabase) -> None:
-    with pytest.raises(ValueError, match="stop"), memory.transaction() as session:
-        session.execute(text("INSERT INTO runs (folder) VALUES ('photos')"))
-        raise ValueError("stop")
-    with memory.transaction() as session:
-        assert session.execute(text("SELECT count(*) FROM runs")).scalar_one() == 0
 
 
 def test_a_connection_that_broke_off_is_unavailable(memory: ExternalDatabase) -> None:
@@ -103,7 +92,7 @@ def test_a_connection_that_broke_off_is_unavailable(memory: ExternalDatabase) ->
 def test_a_statement_waits_outside_on_the_web_workers_board(
     memory: ExternalDatabase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The broker does not count a request whose thread waits for the database as a short one."""
+    """The steward does not count a request whose thread waits for the database as a short one."""
     monkeypatch.setattr(waiting_board, "_board", None)  # the test's board alone, gone after it
     waiting_board.open_board(tmp_path)
     view = BoardView(board_path(tmp_path, os.getppid()))
@@ -247,10 +236,12 @@ def test_the_probe_and_the_status_ask_the_database(memory: ExternalDatabase) -> 
         True,
         True,
     )
+    assert connection.capabilities == capabilities_of("sqlite")
     without = ExternalDatabase(NONE, lambda: None)
     none = ExternalDatabaseConnection(without, migrations).status()
-    assert (none.configured, none.reachable, none.target, none.seconds) == (
+    assert (none.configured, none.reachable, none.target, none.seconds, none.capabilities) == (
         False,
+        None,
         None,
         None,
         None,

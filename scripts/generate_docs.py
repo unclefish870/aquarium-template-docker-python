@@ -24,6 +24,7 @@ import client_code
 import data_map
 from app.catalog.commands import COMMANDS
 from app.catalog.model import Command
+from app.catalog.verbs import OWN
 from app.entrypoints.cli.help import argument_label, usage
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS
 from app.entrypoints.web.openapi import document
@@ -66,7 +67,8 @@ WORDS = {
     "commands": "Commands",
     "verbs": "Verbs",
     "verb": "Verb",
-    "verbs_intro": "Every verb has one fixed meaning (CLI-04); new verbs are added here.",
+    "verbs_intro": "Every verb has one fixed meaning (CLI-04); the program's own verbs (CLI-10) "
+    "name the verbs they differ from.",
     "errors": "Errors with `--json`",
     "errors_intro": "A failed command also writes its error to stdout; `error_id` is `null` "
     "for a rejected input. `--help --json` gives the schema as `error_output_schema`.",
@@ -136,6 +138,16 @@ def render_data() -> str:
         )
         content = _filled(content, f"data {name}", intro + rows)
     return content
+
+
+def _verb_meaning(verb: str, t: Translator) -> str:
+    """The meaning of a verb; for one of the program's own, the verbs it differs from (CLI-10)."""
+    meaning = _plain(t.text(f"verb.{verb}"))
+    own = next((own for own in OWN if own.name == verb), None)
+    if own is None:
+        return meaning
+    unlike = "; ".join(f"not `{name}`: {_plain(text)}" for name, text in own.unlike.items())
+    return f"{meaning} ({unlike})"
 
 
 def _plain(text: str) -> str:
@@ -229,7 +241,7 @@ def _part(program: str, t: Translator) -> str:
     lines += ["", f"## {words['verbs']}", "", words["verbs_intro"], ""]
     lines += [f"| {words['verb']} | {words['meaning']} |", "| --- | --- |"]
     verbs = dict.fromkeys(command.verb for command in COMMANDS)
-    lines += [f"| `{verb}` | {_plain(t.text(f'verb.{verb}'))} |" for verb in verbs]
+    lines += [f"| `{verb}` | {_verb_meaning(verb, t)} |" for verb in verbs]
     lines += ["", f"## {words['commands']}"]
     for command in COMMANDS:
         lines += ["", *_command(program, command, t)]

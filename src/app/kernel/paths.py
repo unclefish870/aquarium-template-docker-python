@@ -1,4 +1,4 @@
-"""All program paths in one object (ARC-12); working data goes through the file arm (DAT-01)."""
+"""All program paths in one object (ARC-12); working data goes through the file gateway (DAT-01)."""
 
 import hashlib
 import json
@@ -138,9 +138,9 @@ class AppPaths:
         return self.run / "requests"
 
     @property
-    def broker(self) -> Path:
-        """What the broker leaves for `serve`: its counts, its complaint, its events."""
-        return self.run / "broker"
+    def steward(self) -> Path:
+        """What the steward leaves for `serve`: its counts, its complaint, its events."""
+        return self.run / "steward"
 
     @property
     def registered(self) -> Path:

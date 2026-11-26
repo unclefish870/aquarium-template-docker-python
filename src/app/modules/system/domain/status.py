@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from app.kernel.databases import DatabaseCapabilities
+from app.kernel.files import StorageCapabilities
 from app.modules.system.domain.activity import LastDay
 from app.modules.system.domain.tool_directory import SystemProfile, ToolEntry
 
@@ -18,12 +20,15 @@ class VolumeStatus:
         free_bytes: Free space, `None` if the folder is missing.
         writable: Whether the program can write there; never for an external path set
             `read_only`.
+        files: What the file gateway's area there can do; `None` for `/config`, which is no
+            area (DAT-01).
     """
 
     name: str
     path: Path
     free_bytes: int | None
     writable: bool
+    files: StorageCapabilities | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +58,8 @@ class ConnectionStatus:
         migrations: For a database the program migrates: whether its tables are `current`, lack
             migrations of this version (`outdated`) or come from a newer one (`too_new`); `None`
             for other connections and while it cannot be read.
+        capabilities: For a database: what it can do, known without connecting; `None` for
+            other connections and without one set up.
     """
 
     name: str
@@ -61,6 +68,7 @@ class ConnectionStatus:
     reachable: bool | None
     seconds: float | None
     migrations: Literal["current", "outdated", "too_new"] | None = None
+    capabilities: DatabaseCapabilities | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,14 +105,14 @@ class ServerStatus:
         draining: The web workers being drained now.
         jobs_most: The most jobs at a time: 8, or fewer with `JOBS_MAX_PARALLEL`.
         jobs_ceiling: The cap of `JOBS_MAX_PARALLEL`, `None` without one.
-        broker_requests: The most requests the web's broker holds at once, by the memory.
-        mcp_broker_requests: The same for MCP's broker, `None` without it.
+        steward_requests: The most requests the web's steward holds at once, by the memory.
+        mcp_steward_requests: The same for MCP's steward, `None` without it.
         shm_size: The size of `/dev/shm`, where the database engine maps its shared files.
         shm_used: What those files take of it now.
         cache_shared: What the shared cache holds now, `None` before the watcher measured it.
         cache_entries: Its entries, `None` when they cannot be counted.
-        planner_queue: The writes of documents waiting for the planner, `None` without it.
-        planner_failed: The planner's writes that failed since it started.
+        scribe_queue: The writes of documents waiting for the scribe, `None` without it.
+        scribe_failed: The scribe's writes that failed since it started.
         watched: The processes the watcher watches now, `None` without its state.
         crashes: Processes that ended without a clean exit since the watcher started.
         freezes: Times the database froze since the watcher started.
@@ -134,14 +142,14 @@ class ServerStatus:
     draining: int = 0
     jobs_most: int | None = None
     jobs_ceiling: int | None = None
-    broker_requests: int | None = None
-    mcp_broker_requests: int | None = None
+    steward_requests: int | None = None
+    mcp_steward_requests: int | None = None
     shm_size: int | None = None
     shm_used: int | None = None
     cache_shared: int | None = None
     cache_entries: int | None = None
-    planner_queue: int | None = None
-    planner_failed: int | None = None
+    scribe_queue: int | None = None
+    scribe_failed: int | None = None
     watched: int | None = None
     crashes: int | None = None
     freezes: int | None = None

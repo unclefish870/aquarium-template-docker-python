@@ -1,15 +1,15 @@
-"""The command line's broker: the calls that run in processes of their own (DAT-11, CTR-15).
+"""The command line's steward: the calls that run in processes of their own (DAT-11, CTR-15).
 
-The web's requests come to the web's broker, which sends each to a worker until an answer comes
-(entrypoints/web/broker.py). A command line, a line of the shell, a job and the run of a schedule
+The web's requests come to the web's steward, which sends each to a worker until an answer comes
+(entrypoints/web/steward.py). A command line, a line of the shell, a job and the run of a schedule
 have no worker to send them to: each runs in a process of its own, beside the person at its
-terminal. So they come to this broker, an ASGI application in a Granian of its own on a Unix socket
+terminal. So they come to this steward, an ASGI application in a Granian of its own on a Unix socket
 (entrypoints/cli/calls.py), only to be announced:
 
 - `POST /calls` gives a call a new request ID and keeps it while it runs;
-- `POST /calls/<id>/running` names the process that runs it, its first or a new one: the broker
+- `POST /calls/<id>/running` names the process that runs it, its first or a new one: the steward
   marks the call with a file `<pid>-0-<id>` in the folder of the running requests, as a web worker
-  marks a request (entrypoints/web/brokered.py);
+  marks a request (entrypoints/web/stewarded.py);
 - `POST /calls/<id>/working` says that its work begins, with the seconds it may take; the mark
   then holds them for the request watch, which leaves a call alone while it waits for the person
   at the terminal;
@@ -23,7 +23,7 @@ a call to start again after its process ended get 503: the command line waits an
 that no process opens a database before the switch is over.
 
 A call whose process ended without a word, for example killed with its parent, is noticed after
-`LOST_SECONDS` and given up. The broker never opens a database: its counts go to a file for
+`LOST_SECONDS` and given up. The steward never opens a database: its counts go to a file for
 `/metrics`, its warnings and errors to a spool that `serve` adds to the event table (LOG-09).
 """
 
@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from app.entrypoints.cli.calls import KINDS
-from app.entrypoints.web.broker_state import Counts, Places
+from app.entrypoints.web.steward_state import Counts, Places
 from app.kernel.events import Event
 from app.platform import request_ids
 from app.platform.event_loop import quiet_cancelled_wakeups
@@ -51,18 +51,18 @@ from app.platform.watcher_state import judged, read_watcher_state
 logger = logging.getLogger(__name__)
 
 # A call that ended its process this many times is not started again: a poison call, as a request
-# that ended a web worker as often (entrypoints/web/broker.py).
+# that ended a web worker as often (entrypoints/web/steward.py).
 WORKER_ENDS = 2
 # A call whose process the kernel's OOM killer ended this many times is not started again: memory
 # runs short, which is no fault of the call, but it is not started again and again into it either.
 MEMORY_ENDS = 3
 # A call whose process ended without reporting it is given up after this long.
 LOST_SECONDS = 2.0
-# How often the broker looks for such calls and writes its counts.
+# How often the steward looks for such calls and writes its counts.
 WRITE_SECONDS = 1.0
 # The largest body of an announcement; it is a few fields.
 BODY_LIMIT = 64 * 1024
-# Why a call ended in the middle, as `/metrics` counts it (as the web's broker: `ended`).
+# Why a call ended in the middle, as `/metrics` counts it (as the web's steward: `ended`).
 ENDED = "ended"
 RECOVERED = "recovered"
 MEMORY = "memory"
@@ -74,7 +74,7 @@ type Send = Callable[[Message], Awaitable[None]]
 
 @dataclass(slots=True)
 class _Running:
-    """One call the broker keeps while it runs."""
+    """One call the steward keeps while it runs."""
 
     kind: str
     what: str
@@ -86,15 +86,15 @@ class _Running:
 
 
 class _RefusedError(Exception):
-    """An announcement that does not fit: 400, or 404 for a call the broker does not keep."""
+    """An announcement that does not fit: 400, or 404 for a call the steward does not keep."""
 
     def __init__(self, status: HTTPStatus) -> None:
         super().__init__(status.phrase)
         self.status = status
 
 
-class CallBroker:
-    """The ASGI application of the command line's broker.
+class CallSteward:
+    """The ASGI application of the command line's steward.
 
     Args:
         places: Where it marks the calls and leaves what `serve` reads.
@@ -168,7 +168,7 @@ class CallBroker:
         """The answer to an announcement, by its method and path.
 
         Raises:
-            _RefusedError: It does not fit, or names a call the broker does not keep.
+            _RefusedError: It does not fit, or names a call the steward does not keep.
         """
         if (method, path) == ("GET", "/ready"):
             return HTTPStatus.NO_CONTENT, {}
@@ -253,15 +253,15 @@ class CallBroker:
         }
         if call.ends >= WORKER_ENDS:
             self.counts.poison += 1
-            logger.error(Event.BROKER_CALL_POISON, extra=fields)
+            logger.error(Event.STEWARD_CALL_POISON, extra=fields)
         elif call.memory_ends >= MEMORY_ENDS:
-            logger.warning(Event.BROKER_CALL_NOT_RESTARTED, extra=fields)
+            logger.warning(Event.STEWARD_CALL_NOT_RESTARTED, extra=fields)
         elif call.restartable:
             self.counts.resent += 1
-            logger.warning(Event.BROKER_CALL_RESTARTED, extra=fields)
+            logger.warning(Event.STEWARD_CALL_RESTARTED, extra=fields)
             return True
         else:
-            logger.warning(Event.BROKER_CALL_NOT_RESTARTED, extra=fields)
+            logger.warning(Event.STEWARD_CALL_NOT_RESTARTED, extra=fields)
         del self.calls[key]
         return False
 
@@ -281,7 +281,7 @@ class CallBroker:
     async def _judged(self, path: str, body: dict[str, object]) -> None:
         """Before a call's process that ended by a signal is judged: waits for the watcher.
 
-        The kernel's OOM killer ends a process before the watcher hears of it; the broker waits a
+        The kernel's OOM killer ends a process before the watcher hears of it; the steward waits a
         moment, so that it does not take memory running short for the call's fault.
         """
         parts = path.strip("/").split("/")
@@ -316,7 +316,7 @@ class CallBroker:
             del self.calls[key]
             self.counts.lose(ENDED)
             fields = {"request_id": request_ids.text(key), "call": call.what, "kind": call.kind}
-            logger.warning(Event.BROKER_CALL_LOST, extra=fields)
+            logger.warning(Event.STEWARD_CALL_LOST, extra=fields)
 
     def write(self) -> None:
         """Writes the counts for `/metrics`; the calls that run now count as its workers."""
@@ -405,10 +405,10 @@ def _alive(pid: int) -> bool:
 
 
 def _replace(path: Path, text: str) -> None:
-    """Replaces a file atomically; a failure is only logged, the broker goes on."""
+    """Replaces a file atomically; a failure is only logged, the steward goes on."""
     try:
         temporary = path.with_name(path.name + ".tmp")
         temporary.write_text(text, encoding="utf-8")
         temporary.replace(path)
     except OSError:
-        logger.debug("broker file not written", exc_info=True)
+        logger.debug("steward file not written", exc_info=True)

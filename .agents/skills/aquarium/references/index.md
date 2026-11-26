@@ -199,7 +199,7 @@ Total: 294 rules in 24 files.
 | ARC-11 | Fixed exit codes |
 | ARC-12 | Repository layout |
 | ARC-13 | Entry points are thin; program functions come through the catalog |
-| ARC-14 | Engine and arms: one writer inside, two arms outside |
+| ARC-14 | Engine and gateways: one writer inside, two gateways outside |
 
 ## Building blocks (BLK) – [blocks.md](blocks.md)
 
@@ -217,7 +217,7 @@ Total: 294 rules in 24 files.
 | --- | --- |
 | CLI-01 | The CLI is mandatory and complete |
 | CLI-02 | One command catalog is the single source |
-| CLI-03 | Command form: Linux structure, DOS verbs |
+| CLI-03 | Command form: Linux structure, fixed verbs |
 | CLI-04 | Fixed verbs and their meaning |
 | CLI-05 | Global options |
 | CLI-06 | Output, `--json` schema, exit codes |
@@ -226,7 +226,7 @@ Total: 294 rules in 24 files.
 | CLI-09 | Interactive shell |
 | CLI-10 | Creating project-specific commands |
 | CLI-11 | Discovery chain for AI agents |
-| CLI-12 | The look: a modern Linux CLI with DOS flavour |
+| CLI-12 | The look: a modern Linux CLI in the Aquarium tone |
 
 ## MCP server (MCP) – [mcp.md](mcp.md)
 
@@ -299,7 +299,7 @@ Total: 294 rules in 24 files.
 | DAT-10 | Jobs: one queue, child processes, resumable |
 | DAT-11 | Parallelism: measure, don't assume |
 | DAT-12 | Protecting user data in mutating operations |
-| DAT-13 | External databases: the database arm with SQLAlchemy |
+| DAT-13 | External databases: the relational database gateway with SQLAlchemy |
 | DAT-14 | SQLite at its best |
 | DAT-15 | Database first for the program's own information |
 | DAT-16 | Schedules |

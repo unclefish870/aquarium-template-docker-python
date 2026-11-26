@@ -76,7 +76,7 @@ logger = logging.getLogger(__name__)
 _WAIT_SECONDS = 0.5
 _WAITING_NOTE_SECONDS = 2.0
 # How long a command's change is run again while its commit loses against other writers, as long
-# as the web's broker sends a request again; and the random wait before the next try grows by up
+# as the web's steward sends a request again; and the random wait before the next try grows by up
 # to this much with each try (DAT-11).
 CONFLICT_SECONDS = 60.0
 CONFLICT_STEP_SECONDS = 0.001
@@ -168,7 +168,7 @@ def _call_ended(
 ) -> ExitCode:
     """Reports why a command ended without its result (entrypoints/cli/parent.py).
 
-    Its process ended twice, or it read the standard input, or its broker did not answer.
+    Its process ended twice, or it read the standard input, or its steward did not answer.
     """
     output = Output(
         terminal.stdout, terminal.stderr, app.translator, no_color=terminal.no_color,
@@ -197,7 +197,7 @@ def execute(
         app: The wired program.
         argv: The command line without the program name.
         terminal: The streams to use.
-        call: Its call at the command line's broker, `None` without one (entrypoints/cli/calls.py).
+        call: Its call at the command line's steward, `None` without one (entrypoints/cli/calls.py).
 
     Returns:
         The exit code of the command (ARC-11).
@@ -246,12 +246,12 @@ def _run(  # noqa: PLR0913 - what the call needs
 ) -> tuple[ExitCode, object]:
     """Runs the command line; returns the exit code and the use case's result, if one ran."""
     if options.version:
-        # The banner and the tone of MS-DOS only for a person at a terminal: never in a log, a pipe
+        # The banner and the Aquarium tone only for a person at a terminal: never in a log, a pipe
         # or JSON (CLI-05, CLI-12).
         shown = terminal.stdout.isatty() and not options.json and not options.quiet
         if shown:
             output.banner(data=True)
-        output.lines([app.program.version_line(dos=shown)])
+        output.lines([app.program.version_line(toned=shown)])
         return ExitCode.SUCCESS, None
     if options.help:
         return _help(app, argv, options, output), None
@@ -294,7 +294,7 @@ def _start_screen(app: Application, output: Output) -> None:
 
 
 def _rejected_words(app: Application, own: Sequence[str], output: Output) -> bool:
-    """Reports a command or an option that does not exist, in the tone of MS-DOS (CLI-12).
+    """Reports a command or an option that does not exist, in the Aquarium tone (CLI-12).
 
     Returns:
         Whether the command line was rejected.
@@ -482,7 +482,7 @@ def _restore_job(app: Application, command: Command, call: Call) -> int | None:
 
 
 def _working(app: Application, key: int | None, limit: float | None) -> None:
-    """Tells the broker that the command's work begins, after its questions (DAT-11)."""
+    """Tells the steward that the command's work begins, after its questions (DAT-11)."""
     if app.calls is not None and key is not None:
         app.calls.working(key, limit)
 
@@ -567,7 +567,7 @@ def _dev(app: Application) -> bool:
 def _until_committed[R](attempt: Callable[[], R]) -> R:
     """Runs a call again while its commit loses against another writer (DAT-11).
 
-    As the web's broker sends a request again; after `CONFLICT_SECONDS` the last loss is the error.
+    As the web's steward sends a request again; after `CONFLICT_SECONDS` the last loss is the error.
     """
     began = time.monotonic()
     tries = 0

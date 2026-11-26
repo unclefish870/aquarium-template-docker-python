@@ -14,7 +14,7 @@ from app.modules.protection import JobStillRunningError, ProtectChange, UndoJob
 from app.modules.protection.adapters.django_undo_log import DjangoUndoLog
 from app.modules.protection.adapters.local_originals import LocalOriginals
 from app.modules.protection.domain.change import Change, undo_order
-from app.platform.file_arm import LocalArea
+from app.platform.gateways.file_gateway import LocalArea
 from conftest import logged
 from databases import core_database, written
 
@@ -52,7 +52,7 @@ def test_undo_brings_back_the_state_before_the_job(
     changed.write_text("old\n", encoding="utf-8")
     os.utime(changed, (1_000_000, 1_000_000))
     guard = ProtectChange(log, originals)
-    for text in ("first\n", "second\n"):  # the item ran twice, for example after a resume
+    for text in ("first\n", "second\n"):  # the item ran twice, for example after a `cont job`
         guard.before_change(changed, job=1)
         changed.write_text(text, encoding="utf-8")
         guard.after_change(changed, job=1)

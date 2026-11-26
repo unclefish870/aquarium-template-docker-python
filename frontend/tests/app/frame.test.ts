@@ -219,11 +219,11 @@ describe("the notices", () => {
     expect(sessions).toBeGreaterThan(before);
   });
 
-  it("says the program recovers with the request ID while the broker gives up, and loads again after", async () => {
+  it("says the program recovers with the request ID while the steward gives up, and loads again after", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { wrapper } = await mountApp("/");
     let up = false;
-    // The broker gives up on every call alike while no worker answers; once one does, the calls
+    // The steward gives up on every call alike while no worker answers; once one does, the calls
     // go on to their usual answers.
     server.use(
       http.all("/api/v1/*", () =>

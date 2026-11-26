@@ -35,18 +35,20 @@ def _schedules(cli: Cli) -> dict[str, dict[str, object]]:
     return {s["name"]: s for s in json.loads(run.stdout)["schedules"]}
 
 
-def test_the_backup_schedule_is_there_and_switched_off(cli: Cli) -> None:
+def test_the_backup_schedule_is_there_and_held_until_it_is_unheld(cli: Cli) -> None:
     preset = _schedules(cli)["backup"]
-    assert (preset["when"], preset["line"], preset["enabled"], preset["next_run"]) == (
+    assert (preset["when"], preset["line"], preset["held"], preset["next_run"]) == (
         "0 3 * * *",
         "backup",
-        False,
+        True,
         None,
     )
-    run = cli("edit", "schedule", "backup", "--enabled", "yes", "--json")
+    listed = cli("dir", "schedule", "--lang", "en")
+    assert "backup" in listed.stdout and "held" in listed.stdout
+    run = cli("unhold", "schedule", "backup", "--json")
     assert run.code == ExitCode.SUCCESS, run.stderr
     changed = json.loads(run.stdout)["schedule"]
-    assert changed["enabled"] is True
+    assert changed["held"] is False
     assert changed["version"] == 2
     assert datetime.fromisoformat(changed["next_run"]) > datetime.now(UTC)
 
@@ -88,7 +90,7 @@ def test_a_schedule_of_a_deleting_command_asks_first_with_its_dry_run(
     assert asked.code == ExitCode.SUCCESS, asked.stderr
     assert "a.jpg" in asked.stderr  # the preview of what the command would change
     assert "sums" in _schedules(cli)
-    quiet = cli("edit", "schedule", "sums", "--enabled", "no")
+    quiet = cli("edit", "schedule", "sums", "--when", "@hourly")
     assert quiet.code == ExitCode.SUCCESS, quiet.stderr  # no new command line, no question
 
 

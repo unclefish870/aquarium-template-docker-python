@@ -196,7 +196,7 @@ class AppendToUpload:
             logger.warning(Event.UPLOAD_FAILED, extra={**fields, "error": error.message_key})
             raise
         self._store.finish(upload.id, result)
-        # A purpose that wrote the file through the file arm names its checksum (no extra read).
+        # A purpose that wrote the file through the file gateway names its checksum (no extra read).
         checksum = {"sha256": result["sha256"]} if "sha256" in result else {}
         logger.info(
             Event.UPLOAD_FINISHED,

@@ -20,7 +20,7 @@ class Migration(migrations.Migration):
                 ("command", models.TextField()),
                 ("arguments", models.JSONField()),
                 ("owner", models.TextField(null=True)),
-                ("enabled", models.BooleanField()),
+                ("held", models.BooleanField()),
                 ("version", models.IntegerField(db_default=1)),
                 ("due", models.DateTimeField(null=True)),
                 ("last_job", models.IntegerField(null=True)),
@@ -32,7 +32,7 @@ class Migration(migrations.Migration):
                 "db_table": "schedule",
                 "indexes": [
                     models.Index(
-                        condition=models.Q(("enabled", True)), fields=["due"], name="schedule_due"
+                        condition=models.Q(("held", False)), fields=["due"], name="schedule_due"
                     )
                 ],
                 "constraints": [
@@ -48,7 +48,7 @@ class Migration(migrations.Migration):
                         name="schedule_name",
                     ),
                     models.CheckConstraint(
-                        condition=models.Q(("enabled__in", [False, True])), name="schedule_enabled"
+                        condition=models.Q(("held__in", [False, True])), name="schedule_held"
                     ),
                     models.CheckConstraint(
                         condition=models.Q(("version__gte", 1)), name="schedule_version"

@@ -67,7 +67,7 @@ def _columns(hint: Any, prefix: str) -> list[str]:  # Any (QUA-02): a type hint 
 def _without_none(hint: Any) -> Any:  # Any (QUA-02): a type hint of any form
     """`X` for `X | None`; any other hint as it is."""
     if typing.get_origin(hint) in {UnionType, typing.Union}:
-        arms = [arm for arm in typing.get_args(hint) if arm is not NoneType]
-        if len(arms) == 1:
-            return arms[0]
+        members = [member for member in typing.get_args(hint) if member is not NoneType]
+        if len(members) == 1:
+            return members[0]
     return hint

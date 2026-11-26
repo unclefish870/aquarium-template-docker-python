@@ -8,7 +8,7 @@ Alembic compares the models (`EXTERNAL_MODELS` in bootstrap.py) with a database 
 revision: by default a SQLite database in memory that the revisions build first, with `--url` a
 real PostgreSQL, whose types it compares more exactly. Everything runs in one transaction that is
 rolled back at the end, so that a real database stays as it was. The revision gets the next number
-(`0001`, `0002`, …) in src/app/platform/external_db/migrations/versions/.
+(`0001`, `0002`, …) in src/app/platform/gateways/relational_gateway/migrations/versions/.
 
 Read and adapt every revision before it is committed: Alembic does not see a rename, and a change
 that removes or narrows comes in a later revision than the one that widens.
@@ -23,7 +23,11 @@ from alembic import command
 from sqlalchemy import MetaData, StaticPool, create_engine
 
 from app.bootstrap import EXTERNAL_MODELS
-from app.platform.external_db.migration import VERSIONS, alembic_config, model_modules
+from app.platform.gateways.relational_gateway.migration import (
+    VERSIONS,
+    alembic_config,
+    model_modules,
+)
 
 NUMBERED = "[0-9][0-9][0-9][0-9]_*.py"
 

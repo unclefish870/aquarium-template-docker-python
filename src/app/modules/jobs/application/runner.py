@@ -1,4 +1,4 @@
-"""Processing the items of a job: batches, stop, failures (DAT-10), shared by run, resume, retry.
+"""Processing the items of a job: batches, stop, failures (DAT-10), shared by run, cont, retry.
 
 Every item is processed by `Attempt`, which turns its outcome or error into data. The results of a
 batch are stored in one transaction; a batch is stored every `BATCH_SECONDS`, also while the next

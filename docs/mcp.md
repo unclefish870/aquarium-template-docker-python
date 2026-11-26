@@ -29,7 +29,7 @@ Use the local way whenever the agent runs on the same computer: it needs no port
 | Profile | Tools |
 | --- | --- |
 | `read` (default) | the commands of level `read`: lists, `status`, `health`, jobs, reading settings |
-| `operate` | also those of level `operate`: run, stop and resume jobs, schedules, `dir_event` and `type_error` |
+| `operate` | also those of level `operate`: run, stop and continue jobs, schedules, `dir_event` and `type_error` |
 | `admin` | every tool: backups, restores, settings, users |
 
 A tool above the profile is not listed and cannot be called. The calls run as the terminal with the profile's role, so

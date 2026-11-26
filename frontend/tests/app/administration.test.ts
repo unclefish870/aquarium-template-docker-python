@@ -351,7 +351,7 @@ describe("the audit log", () => {
         actor: "ada",
         way: "web",
         command: "edit_schedule",
-        arguments: { name: "nightly", when: "@hourly", dry_run: null, enabled: false },
+        arguments: { name: "nightly", when: "@hourly", dry_run: null },
         exit_code: 0,
         error: null,
         access: null,

@@ -18,7 +18,11 @@ from app.bootstrap import (
 )
 from app.kernel.paths import AppPaths
 from app.modules.backup.adapters.local_data import ALWAYS_EXCLUDED
-from app.platform.external_db.migration import model_modules  # aquarium:block external-db
+
+# aquarium:begin block external-db
+from app.platform.gateways.relational_gateway.migration import model_modules
+
+# aquarium:end block external-db
 from blocks import ROOT
 from conftest import shipped_config
 

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Protocol
 
+from app.kernel.files import StorageCapabilities
 from app.modules.system.domain.status import ConnectionStatus, ServerStatus
 
 
@@ -36,6 +37,10 @@ class VolumeProbe(Protocol):
 
     def part_sizes(self, folder: Path) -> dict[str, int]:
         """Returns the bytes of each top-level entry of the folder, largest first."""
+        ...
+
+    def capabilities(self, folder: Path) -> StorageCapabilities | None:
+        """What the file gateway's area in the folder can do; `None` where there is no area."""
         ...
 
 

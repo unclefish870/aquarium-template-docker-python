@@ -246,13 +246,13 @@ def _events(browser: Browser) -> list[dict[str, Any]]:
         after = page["last"]
 
 
-# The program's counter of answered requests, `<prefix>_requests_total`; the brokers count what they
-# took as `<prefix>_broker_requests_total`, which is no answer of the program.
-_REQUESTS = r"^(?!\w*_broker_requests_total)(\w+)_requests_total"
+# The program's counter of answered requests, `<prefix>_requests_total`; the stewards count what
+# they took as `<prefix>_steward_requests_total`, which is no answer of the program.
+_REQUESTS = r"^(?!\w*_steward_requests_total)(\w+)_requests_total"
 
 
 def _counted_requests(text: str) -> int:
-    """The sum of every `<prefix>_requests_total` sample of `/metrics`; not the brokers' own."""
+    """The sum of every `<prefix>_requests_total` sample of `/metrics`; not the stewards' own."""
     return sum(
         int(match.group(2))
         for match in re.finditer(_REQUESTS + r"\{[^}]*\} (\d+)$", text, re.MULTILINE)

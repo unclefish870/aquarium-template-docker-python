@@ -54,7 +54,7 @@ def _no_open_files() -> Iterator[None]:
 
 
 def _write(path: Path, tables: dict[str, object]) -> None:
-    """Replaces a file as the planner does: a new file renamed into place."""
+    """Replaces a file as the scribe does: a new file renamed into place."""
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_bytes(encode(tables))
     temporary.replace(path)

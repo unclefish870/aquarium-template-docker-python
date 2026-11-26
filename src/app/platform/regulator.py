@@ -10,10 +10,10 @@ processes, so that its rules are tested with readings alone.
   for a free worker longer than `QUEUE_SECONDS`, or more than `BUSY_HIGH` of the places are busy,
   by either of two measures. The short places are `SHORT_REQUESTS` (4) per worker, the requests
   whose answers do not flow yet and that do not wait outside the program for another service
-  (platform/waiting_board.py): the broker sends a worker no more, as a worker runs Python one
+  (platform/waiting_board.py): the steward sends a worker no more, as a worker runs Python one
   thread at a time. All places are its threads less one, for the answers that flow too, long
   downloads and streams of events, which take the places the short ones leave. Either way at most
-  as many as the broker holds at once (`broker_requests`), whose further requests wait in the
+  as many as the steward holds at once (`steward_requests`), whose further requests wait in the
   kernel where no count sees them. Second,
   the CPU, slow to rise: the web workers used `CPU_HIGH` cores each for `CPU_HIGH_SECONDS` without
   a pause; then the next step for the CPU waits `CPU_UP_PAUSE_SECONDS`. A worker runs Python one
@@ -33,8 +33,8 @@ processes, so that its rules are tested with readings alone.
   of the web below `CPU_LOW` per worker on one fewer, for `LOW_SECONDS` without a pause, and
   `DOWN_PAUSE_SECONDS` after the last step. The CPU thus never takes a worker the places still
   need. The gap between `CPU_HIGH` and `CPU_LOW` keeps it from swinging. The oldest
-  worker is drained: the broker sends it nothing new, `serve` ends it once its requests are done,
-  and the answers that flow continue on another worker (entrypoints/web/broker_streams.py).
+  worker is drained: the steward sends it nothing new, `serve` ends it once its requests are done,
+  and the answers that flow continue on another worker (entrypoints/web/steward_streams.py).
 - **Renewal:** a worker that ran `LIFETIME_SECONDS`, or whose memory grew beyond `RENEW_BYTES`, is
   replaced: a new one starts first and the old one is drained once the new one answers, one at a
   time and `RENEW_GAP_SECONDS` apart, so that workers started together are renewed one after the
@@ -147,9 +147,9 @@ class Reading:
         now: Monotonic seconds.
         workers: The web workers that take requests.
         draining: The web workers `serve` drains now.
-        busy: The most requests open at the broker at once in the last second.
+        busy: The most requests open at the steward at once in the last second.
         short: Of those, the most short requests, whose answers did not flow yet.
-        broker_requests: The most requests the broker holds at once; 0 when unknown.
+        steward_requests: The most requests the steward holds at once; 0 when unknown.
         queue_seconds: How long requests have waited for a free worker without a pause; 0 now
             while none waits.
         cpu_pressure: PSI "some" of the CPU, percent over 10 seconds.
@@ -167,7 +167,7 @@ class Reading:
     draining: tuple[str, ...] = ()
     busy: int = 0
     short: int = 0
-    broker_requests: int = 0
+    steward_requests: int = 0
     queue_seconds: float = 0.0
     cpu_pressure: float = 0.0
     throttled: float = 0.0
@@ -438,13 +438,13 @@ class Regulator:
 
 
 def _places(reading: Reading, workers: int, each: int = THREADS - 1) -> int:
-    """The requests so many workers take at once, `each` per worker, at most what the broker holds.
+    """The requests so many workers take at once, `each` per worker, at most what the steward holds.
 
     All requests: their threads less the one left for the watcher's `/health`; short requests:
     `SHORT_REQUESTS` each.
     """
     places = workers * each
-    return min(places, reading.broker_requests) if reading.broker_requests > 0 else places
+    return min(places, reading.steward_requests) if reading.steward_requests > 0 else places
 
 
 def _wants_more(reading: Reading) -> bool:

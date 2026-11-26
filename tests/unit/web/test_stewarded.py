@@ -1,4 +1,4 @@
-"""A web worker behind the broker (DAT-11): its answers marked, its running requests marked."""
+"""A web worker behind the steward (DAT-11): its answers marked, its running requests marked."""
 
 import asyncio
 from collections.abc import Callable, Iterable, Iterator
@@ -7,7 +7,7 @@ from wsgiref.types import StartResponse, WSGIEnvironment
 
 import pytest
 
-from app.entrypoints.web.brokered import MARK, Brokered, BrokeredAsgi, request_key, send_again
+from app.entrypoints.web.stewarded import MARK, Stewarded, StewardedAsgi, request_key, send_again
 from app.platform import request_ids
 
 KEY = request_ids.text(0x1234)
@@ -51,7 +51,7 @@ def test_every_answer_is_marked_and_a_mark_of_the_view_is_not_doubled(tmp_path: 
         start("200 OK", [("Content-Type", "text/plain"), ("X-Aquarium-Answer", "fake")])
         return [b"ok"]
 
-    answer = Brokered(application, tmp_path)(_environ(), _start(started))
+    answer = Stewarded(application, tmp_path)(_environ(), _start(started))
     assert list(answer) == [b"ok"]
     assert started == [("200 OK", [("Content-Type", "text/plain"), MARK])]
 
@@ -66,7 +66,7 @@ def test_a_request_with_an_id_is_marked_while_it_runs_until_its_answer_is_closed
         start("200 OK", [])
         return body
 
-    answer = Brokered(application, tmp_path)(_environ(HTTP_X_REQUEST_ID=KEY), _start())
+    answer = Stewarded(application, tmp_path)(_environ(HTTP_X_REQUEST_ID=KEY), _start())
     assert list(answer) == [b"ok"]
     ((mark,),) = seen
     pid, _thread, key = mark.split("-")
@@ -89,7 +89,7 @@ def test_the_mark_is_empty_while_the_request_runs_and_has_a_byte_once_its_answer
         sizes.extend(p.stat().st_size for p in tmp_path.iterdir())
         return [b"a long download"]
 
-    answer = Brokered(application, tmp_path)(_environ(HTTP_X_REQUEST_ID=KEY), _start())
+    answer = Stewarded(application, tmp_path)(_environ(HTTP_X_REQUEST_ID=KEY), _start())
     assert sizes == [0, 1]
     answer.close()  # type: ignore[attr-defined]
 
@@ -101,7 +101,7 @@ def test_a_request_without_an_id_gets_no_mark(tmp_path: Path) -> None:
         start("200 OK", [])
         return _Answer(tmp_path, seen)
 
-    list(Brokered(application, tmp_path)(_environ(), _start()))
+    list(Stewarded(application, tmp_path)(_environ(), _start()))
     assert seen == [[]]
 
 
@@ -110,11 +110,11 @@ def test_a_failing_request_leaves_no_mark(tmp_path: Path) -> None:
         raise RuntimeError("view failed")
 
     with pytest.raises(RuntimeError, match="view failed"):
-        Brokered(application, tmp_path)(_environ(HTTP_X_REQUEST_ID=KEY), _start())
+        Stewarded(application, tmp_path)(_environ(HTTP_X_REQUEST_ID=KEY), _start())
     assert list(tmp_path.iterdir()) == []
 
 
-def test_the_callers_address_comes_from_the_broker(tmp_path: Path) -> None:
+def test_the_callers_address_comes_from_the_steward(tmp_path: Path) -> None:
     seen: list[WSGIEnvironment] = []
 
     def application(environ: WSGIEnvironment, start: StartResponse) -> Iterable[bytes]:
@@ -122,16 +122,16 @@ def test_the_callers_address_comes_from_the_broker(tmp_path: Path) -> None:
         start("204 No Content", [])
         return []
 
-    Brokered(application, tmp_path)(_environ(HTTP_X_AQUARIUM_CLIENT="192.0.2.7"), _start())
+    Stewarded(application, tmp_path)(_environ(HTTP_X_AQUARIUM_CLIENT="192.0.2.7"), _start())
     assert seen[0]["REMOTE_ADDR"] == "192.0.2.7"
     assert "HTTP_X_AQUARIUM_CLIENT" not in seen[0]
 
 
-# An ASGI worker behind the broker: MCP over the network.
+# An ASGI worker behind the steward: MCP over the network.
 type _Message = dict[str, object]
 
 
-def _asgi_call(app: BrokeredAsgi, headers: list[tuple[bytes, bytes]]) -> list[_Message]:
+def _asgi_call(app: StewardedAsgi, headers: list[tuple[bytes, bytes]]) -> list[_Message]:
     sent: list[_Message] = []
 
     async def receive() -> _Message:
@@ -156,12 +156,12 @@ def test_an_asgi_answer_is_marked_and_its_request_marked_while_it_runs(tmp_path:
         await send({"type": "http.response.start", "status": 200, "headers": []})  # type: ignore[operator]
         await send({"type": "http.response.body", "body": b"ok"})  # type: ignore[operator]
 
-    app = BrokeredAsgi(inner, tmp_path)  # type: ignore[arg-type]
+    app = StewardedAsgi(inner, tmp_path)  # type: ignore[arg-type]
     sent = _asgi_call(app, [(b"x-request-id", KEY.encode()), (b"x-aquarium-client", b"192.0.2.9")])
     assert sent[0]["headers"] == [(b"x-aquarium-answer", b"program")]
     assert sent[1]["body"] == b"ok"
     assert seen["client"] == ("192.0.2.9", 0)
-    assert seen["headers"] == [(b"x-request-id", KEY.encode())]  # the broker's header is used up
+    assert seen["headers"] == [(b"x-request-id", KEY.encode())]  # the steward's header is used up
     assert seen["marks"] == [KEY]
     assert seen["key"] == 0x1234
     assert list(tmp_path.iterdir()) == []  # unmarked after the answer
@@ -177,17 +177,17 @@ def test_an_asgi_mark_has_a_byte_once_its_answer_began(tmp_path: Path) -> None:
         sizes.extend(p.stat().st_size for p in tmp_path.iterdir())
         await send({"type": "http.response.body", "body": b"ok"})  # type: ignore[operator]
 
-    _asgi_call(BrokeredAsgi(inner, tmp_path), [(b"x-request-id", KEY.encode())])
+    _asgi_call(StewardedAsgi(inner, tmp_path), [(b"x-request-id", KEY.encode())])
     assert sizes == [0, 1]
 
 
-def test_an_asgi_call_that_lost_its_commit_answers_503_for_the_broker(tmp_path: Path) -> None:
+def test_an_asgi_call_that_lost_its_commit_answers_503_for_the_steward(tmp_path: Path) -> None:
     async def inner(_scope: object, _receive: object, send: object) -> None:
         send_again()  # as a tool call in its thread does
         await send({"type": "http.response.start", "status": 200, "headers": []})  # type: ignore[operator]
         await send({"type": "http.response.body", "body": b'{"result": "lost"}'})  # type: ignore[operator]
 
-    sent = _asgi_call(BrokeredAsgi(inner, tmp_path), [(b"x-request-id", KEY.encode())])
+    sent = _asgi_call(StewardedAsgi(inner, tmp_path), [(b"x-request-id", KEY.encode())])
     assert sent[0]["status"] == 503
     headers = dict(sent[0]["headers"])  # type: ignore[call-overload]
     assert (headers[b"retry-after"], headers[b"x-aquarium-answer"]) == (b"0", b"program")

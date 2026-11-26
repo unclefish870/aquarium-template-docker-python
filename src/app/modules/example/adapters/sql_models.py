@@ -11,7 +11,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.platform.external_db.model import Base
+from app.platform.gateways.relational_gateway.model import Base
 
 ACCOUNT_MOST = 150  # the longest account name
 

@@ -178,8 +178,8 @@ STORES = (
     Store(
         "part files of interrupted writes on /data",
         (),
-        ("constant:app.platform.file_arm.area:PART_SECONDS",),
-        ("app.platform.file_arm:StaleParts.__call__",),
+        ("constant:app.platform.gateways.file_gateway.area:PART_SECONDS",),
+        ("app.platform.gateways.file_gateway:StaleParts.__call__",),
         BOOTSTRAP,
     ),
     Store(

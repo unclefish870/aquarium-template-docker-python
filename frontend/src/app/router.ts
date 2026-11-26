@@ -97,7 +97,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(addres
         component: JobsView,
         meta: {
           title: "vue.jobs.title",
-          commands: ["dirJob", "exportJob", "stopJob", "resumeJob", "retryJob"],
+          commands: ["dirJob", "exportJob", "stopJob", "contJob", "retryJob"],
         },
       },
       {
@@ -117,6 +117,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory(addres
             "exportSchedule",
             "newSchedule",
             "editSchedule",
+            "holdSchedule",
+            "unholdSchedule",
             "delSchedule",
             "runSchedule",
           ],

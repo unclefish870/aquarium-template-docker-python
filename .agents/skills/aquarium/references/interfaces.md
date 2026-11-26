@@ -265,9 +265,9 @@ the app's frame (`frontend/src/app/frame/`) and the components of STK-02, each w
 is `ComboBox`, a thin wrapper of BootstrapVueNext's `BAutocomplete`. Two functions are used for feedback: `notify()`
 shows a toast with an `aria-live` region; `confirm()` shows a dialog that, for a changing or deleting command, first
 shows the result of the dry run (UI-18) and then asks. The toast of a change that can be taken back as it was offers
-"Undo", which sends the old value with the version the change left (a setting, a preference, switching a schedule on
-or off); deleting, and every change `confirm()` asked for, has none, and an error that no view caught shows its error
-ID (LOG-05). No other toast, dialog or component library is used.
+"Undo", which sends the old value with the version the change left (a setting, a preference, holding a schedule or
+letting it run again); deleting, and every change `confirm()` asked for, has none, and an error that no view caught
+shows its error ID (LOG-05). No other toast, dialog or component library is used.
 
 **Why.** BootstrapVueNext implements Bootstrap's components as real Vue components, with focus handling, positioning
 and ARIA done once and tested by many projects. The dry run in `confirm()` shows the user what will happen before it
@@ -754,7 +754,7 @@ A module that takes or gives files registers a **purpose** in `bootstrap.py` and
 | `UploadPurpose` | `name` (in the API), `access` (`Access.ADMIN` or `Access.ACCOUNT`), `take` (gets the complete, checked file and answers what the browser learns), `max_bytes` (below `transfer.max_upload_gb`), `suffixes`, `setup` (also before the first account) |
 | `DownloadPurpose` | `name`, `access`, `open` (finds the file by its key for the caller, as a stream with its size; its `sent` runs once the last byte went out, for a file fetched only once), `command` (for `Access.ADMIN`: the catalog command whose right opens it to another role too, `dir_backup` for the backups) |
 
-`take` is the use case's port: it writes the file through the file arm (ARC-14) and answers its SHA-256 from that
+`take` is the use case's port: it writes the file through the file gateway (ARC-14) and answers its SHA-256 from that
 write, never by reading the file again; the purpose `files` of the example module is the reference (ARC-08), the
 backups the first purpose of the template. Pieces lie in `/config/inbox/` until the upload is complete; the free space
 is checked before an upload starts and for every piece, an upload that got no piece for `transfer.unfinished_hours` is

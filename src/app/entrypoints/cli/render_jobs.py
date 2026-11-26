@@ -115,7 +115,7 @@ def render_stop(job: JobSummary, t: Translator) -> list[str]:
 
 
 def render_job_report(report: JobReport, t: Translator) -> list[str]:
-    """`run`, `resume job`, `retry job`: counts, failed items and how to go on.
+    """`run`, `cont job`, `retry job`: counts, failed items and how to go on.
 
     Args:
         report: The result.
@@ -142,10 +142,10 @@ def render_job_report(report: JobReport, t: Translator) -> list[str]:
 
 
 def _next_steps(report: JobReport, t: Translator) -> list[str]:
-    """After a job that did not go through: `resume`, `retry` and `undo` as hint lines (CLI-12)."""
+    """After a job that did not go through: `cont`, `retry` and `undo` as hint lines (CLI-12)."""
     steps = []
     if report.counts.pending:
-        steps.append("jobs.hint_resume")
+        steps.append("jobs.hint_cont")
     if report.counts.failed:
         steps.append("jobs.hint_retry")
     if steps and report.counts.done:  # something changed already, which can be taken back

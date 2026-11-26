@@ -13,7 +13,7 @@ from app.kernel.files import FileExistsAlreadyError
 from app.kernel.paths import AppPaths
 from app.modules.example import FileEntry, FileMissingError, FileStore
 from app.modules.example.adapters.area_files import AreaFileStore
-from app.platform.file_arm import areas
+from app.platform.gateways.file_gateway import areas
 from fakes.files import InMemoryFileStore
 
 MOMENT = datetime(2026, 10, 22, 9, 30, tzinfo=UTC)

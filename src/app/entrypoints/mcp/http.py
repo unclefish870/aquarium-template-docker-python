@@ -1,9 +1,9 @@
 """MCP over the network (MCP-05): the SDK's Streamable HTTP app behind the program's own door.
 
 `serve` runs it, only with the block `external-access`, in a Granian process of its own with
-`--interface asgi` on a Unix socket (`app.processes:mcp`); Django stays WSGI. A broker of its own
-listens on port 8081 and sends every request there, as the web's broker on 8080 sends to the web
-workers (entrypoints/web/broker.py): a tool call that changes data runs once (once.py). The door in
+`--interface asgi` on a Unix socket (`app.processes:mcp`); Django stays WSGI. A steward of its own
+listens on port 8081 and sends every request there, as the web's steward on 8080 sends to the web
+workers (entrypoints/web/steward.py): a tool call that changes data runs once (once.py). The door in
 front is the program's, not the SDK's, because it needs what only the program knows: the host
 names Django answers to (DNS rebinding, SEC-08), the client's address for the sign-in throttle,
 and the origin of each request for the metadata (RFC 9728). A bearer token passes the same check

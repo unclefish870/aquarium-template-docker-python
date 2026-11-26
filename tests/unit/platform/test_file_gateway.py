@@ -1,24 +1,28 @@
-"""The file arm (DAT-01): atomic, inside its area, never through a link, valid new names."""
+"""The file gateway on the local file system (DAT-01): what only a local folder can show.
+
+What every area must do, whatever its storage, is in `tests/contract/test_file_area_contract.py`;
+here: rights and syncs, links, foreign names, other file systems, the mount table, errors of a
+share, and the clean-up of part files.
+"""
 
 import errno
 import hashlib
+import io
 import os
-import resource
 import stat
-import threading
 from collections.abc import Iterator
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import NoReturn
 
 import pytest
 import stamina
 from boltons.fileutils import atomic_save  # type: ignore[import-untyped]
 
-from app.kernel.errors import AdapterError, PathNotAllowedError
-from app.kernel.files import FileExistsAlreadyError, FileMissingError
-from app.platform import safe_walk
-from app.platform.file_arm import StaleParts, remove_parts
-from app.platform.file_arm.area import PART_SECONDS, LocalArea, is_part, part_name
+from app.kernel.errors import AdapterError
+from app.kernel.files import FileMissingError, Reach, StorageCapabilities
+from app.platform import safe_walk, volumes
+from app.platform.gateways.file_gateway import StaleParts, remove_parts
+from app.platform.gateways.file_gateway.area import PART_SECONDS, LocalArea, is_part, part_name
 
 
 @pytest.fixture
@@ -56,12 +60,6 @@ def test_a_file_is_written_atomically_with_group_rights_and_its_checksum(
     assert _entries(root) == ["files", "files/a.txt"]  # no part file left
 
 
-def test_a_file_written_in_pieces_has_the_checksum_of_the_whole(area: LocalArea) -> None:
-    written = area.write("big.bin", iter([b"ab", b"cd", b"e"]))
-    assert written.size == 5
-    assert written.sha256 == hashlib.sha256(b"abcde").hexdigest()
-
-
 def test_the_file_and_its_folder_are_synced(
     area: LocalArea, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -74,59 +72,7 @@ def test_the_file_and_its_folder_are_synced(
 
     monkeypatch.setattr(os, "fsync", counted)
     area.write("a.txt", b"x")
-    assert len(synced) >= 2  # boltons syncs the file, the arm the folder
-
-
-def test_a_failed_write_leaves_the_old_content_and_no_part_file(
-    area: LocalArea, root: Path
-) -> None:
-    area.write("a.txt", b"old")
-
-    def pieces() -> Iterator[bytes]:
-        yield b"half"
-        raise RuntimeError
-
-    with pytest.raises(RuntimeError):
-        area.write("a.txt", pieces())
-    assert (root / "a.txt").read_bytes() == b"old"
-    assert _entries(root) == ["a.txt"]
-
-
-def test_a_new_only_write_never_replaces_a_file(area: LocalArea, root: Path) -> None:
-    area.write("code", b"first", new_only=True)
-    with pytest.raises(FileExistsAlreadyError):
-        area.write("code", b"second", new_only=True)
-    assert (root / "code").read_bytes() == b"first"
-    assert _entries(root) == ["code"]
-
-
-def test_of_two_new_only_writers_exactly_one_wins(area: LocalArea, root: Path) -> None:
-    results: list[str] = []
-    start = threading.Barrier(8)
-
-    def writer(number: int) -> None:
-        start.wait()
-        try:
-            area.write("one", str(number).encode(), new_only=True)
-            results.append("won")
-        except FileExistsAlreadyError:
-            results.append("lost")
-
-    threads = [threading.Thread(target=writer, args=(n,)) for n in range(8)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    assert sorted(results) == ["lost"] * 7 + ["won"]
-    assert _entries(root) == ["one"]
-
-
-@pytest.mark.parametrize("path", ["/etc/passwd", "../outside", "a/../../outside", ""])
-def test_a_path_that_leaves_the_area_is_refused(area: LocalArea, path: str) -> None:
-    with pytest.raises(PathNotAllowedError):
-        area.write(path, b"x")
-    with pytest.raises(PathNotAllowedError):
-        area.info(path)
+    assert len(synced) >= 2  # boltons syncs the file, the gateway the folder
 
 
 def test_a_folder_link_on_the_way_is_never_followed(
@@ -187,29 +133,6 @@ def test_existing_names_of_a_foreign_folder_are_read_as_they_are(root: Path) -> 
         assert file.read() == b"x"
 
 
-@pytest.mark.parametrize("name", ["a:b.txt", "con", "line\nbreak", "x" * 256, "star*.txt"])
-def test_a_new_name_must_work_on_every_file_system(area: LocalArea, name: str) -> None:
-    with pytest.raises(PathNotAllowedError):
-        area.write(name, b"x")
-    with pytest.raises(PathNotAllowedError):
-        area.make_folder(f"{name}/sub")
-
-
-def test_a_new_name_is_stored_composed(area: LocalArea, root: Path) -> None:
-    area.write("é.txt", b"x")  # decomposed é
-    assert [p.name for p in root.iterdir()] == ["é.txt"]
-
-
-def test_reading_a_range(area: LocalArea) -> None:
-    area.write("a.bin", b"0123456789")
-    with area.read("a.bin", start=2, end=5) as file:
-        assert file.read() == b"234"
-    with area.read("a.bin", start=8, end=100) as file:
-        assert file.read() == b"89"
-    with area.read("a.bin", start=20) as file:
-        assert file.read() == b""
-
-
 def test_a_copy_is_independent_also_across_file_systems(area: LocalArea, root: Path) -> None:
     area.write("a.txt", b"original")
     area.copy("a.txt", "b.txt")
@@ -220,7 +143,7 @@ def test_a_copy_is_independent_also_across_file_systems(area: LocalArea, root: P
     shm = Path("/dev/shm")  # noqa: S108 - another file system than tmp_path, on purpose
     if shm.is_dir():
         target = LocalArea("shm", shm, own=False, writable=True)
-        name = f"file-arm-test-{os.getpid()}"
+        name = f"file-gateway-test-{os.getpid()}"
         try:
             with area.read("b.txt") as source:
                 target.write(name, iter([source.read()]))
@@ -229,78 +152,65 @@ def test_a_copy_is_independent_also_across_file_systems(area: LocalArea, root: P
             (shm / name).unlink(missing_ok=True)
 
 
-def test_move_and_delete(area: LocalArea, root: Path) -> None:
-    area.write("a.txt", b"x")
-    area.move("a.txt", "folder/b.txt")
-    assert _entries(root) == ["folder", "folder/b.txt"]
-    area.delete("folder/b.txt")
-    area.delete("folder/b.txt")  # missing is fine
-    assert _entries(root) == ["folder"]
-    with pytest.raises(FileMissingError):
-        area.move("missing", "x")
-
-
-def test_a_read_only_area_refuses_every_write(root: Path) -> None:
-    (root / "a.txt").write_bytes(b"x")
-    area = LocalArea("external:archive", root, own=False, writable=False)
-    with area.read("a.txt") as file:
-        assert file.read() == b"x"
-    for attempt in (
-        lambda: area.write("b.txt", b"x"),
-        lambda: area.copy("a.txt", "b.txt"),
-        lambda: area.move("a.txt", "b.txt"),
-        lambda: area.delete("a.txt"),
-        lambda: area.make_folder("f"),
-    ):
-        with pytest.raises(PathNotAllowedError):
-            attempt()
-    assert _entries(root) == ["a.txt"]
-
-
-def test_only_the_own_area_is_cleaned_up(root: Path) -> None:
-    (root / "f").mkdir()
-    (root / "f" / "a.txt").write_bytes(b"x")
-    foreign = LocalArea("external:photos", root, own=False, writable=True)
-    with pytest.raises(PathNotAllowedError):
-        foreign.delete_tree("f")
-    LocalArea("data", root, own=True, writable=True).delete_tree("f")
-    assert _entries(root) == []
-
-
-def test_a_part_of_an_area_never_leaves_it(area: LocalArea) -> None:
-    area.write("backups/a.tar", b"x")
-    area.write("files/b.txt", b"y")
-    backups = area.below("backups")
-    assert [str(e.path) for e in backups.children()] == ["a.tar"]
-    with pytest.raises(PathNotAllowedError):
-        backups.info("../files/b.txt")
-    assert backups.info("a.tar").path == PurePosixPath("a.tar")
-
-
-def test_a_large_write_leaves_the_reserve_free(root: Path) -> None:
-    area = LocalArea("data", root, own=True, writable=True, reserve=1 << 62)
-    area.write("small", b"x")  # below the size that is checked
-    with pytest.raises(AdapterError) as raised:
-        area.write("large", b"x" * (1 << 20))
-    assert raised.value.message_key == "data_volume_full"
-    assert str(raised.value.params["needed"]).endswith(" TB")  # sizes for people, never raw bytes
-    assert not (root / "large").exists()
-
-
-def test_a_missing_area_is_unhealthy(tmp_path: Path, area: LocalArea) -> None:
+def test_a_missing_area_is_unhealthy_and_a_part_not_yet_created_is_not(
+    tmp_path: Path, area: LocalArea
+) -> None:
     assert area.healthy()
-    assert not LocalArea("data", tmp_path / "gone", own=True, writable=True).healthy()
+    assert area.below("not/yet").healthy()  # its first write creates it
+    gone = LocalArea("data", tmp_path / "gone", own=True, writable=True)
+    assert not gone.healthy()
+    assert not gone.below("part").healthy()
 
 
-def test_a_large_file_is_streamed_with_flat_memory(area: LocalArea) -> None:
-    piece = b"x" * (1 << 20)
-    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    written = area.write("large.bin", (piece for _ in range(64)), size=64 << 20)
-    with area.read("large.bin") as file:
-        total = sum(len(chunk) for chunk in iter(lambda: file.read(1 << 20), b""))
-    grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
-    assert written.size == total == 64 << 20
-    assert grown < 32 * 1024  # KiB: far less than the 64 MiB written and read
+@pytest.mark.parametrize(
+    ("kind", "reach"),
+    [
+        ("ext4", Reach.LOCAL),
+        ("tmpfs", Reach.LOCAL),
+        ("fuse.shfs", Reach.LOCAL),  # Unraid's pool of the machine's disks
+        ("fuse.mergerfs", Reach.LOCAL),
+        (None, Reach.LOCAL),  # no mount table: nothing says it is a share
+        ("nfs4", Reach.SHARE),
+        ("cifs", Reach.SHARE),
+        ("smb3", Reach.SHARE),
+        ("fuse.sshfs", Reach.SHARE),
+    ],
+)
+def test_the_capabilities_follow_the_file_system_of_the_folder(
+    root: Path, monkeypatch: pytest.MonkeyPatch, kind: str | None, reach: Reach
+) -> None:
+    asked: list[Path] = []
+
+    def file_system(folder: Path, _mounts: Path = volumes.MOUNTS) -> str | None:
+        asked.append(folder)
+        return kind
+
+    monkeypatch.setattr(volumes, "file_system", file_system)
+    area = LocalArea("external:nas", root, own=False, writable=True)
+    expected = StorageCapabilities(
+        reach=reach, folders=True, atomic_rename=True, server_side_copy=False, range_reads=True
+    )
+    assert area.capabilities == expected
+    assert area.below("a/b").capabilities == expected
+    assert asked == [root]  # the mount table is read once
+
+
+def test_an_error_while_a_file_is_read_is_the_ports_and_the_callers_own_stays_its_own(
+    area: LocalArea, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    area.write("a.txt", b"x" * 10)
+    with pytest.raises(OSError, match="the caller's disk") as raised, area.read("a.txt"):
+        raise OSError(errno.ENOSPC, "the caller's disk")
+    assert type(raised.value) is OSError
+
+    class Gone(io.BufferedReader):
+        def readinto(self, _buffer: object) -> int:
+            raise OSError(errno.EIO, "the share went away")
+
+    monkeypatch.setattr(os, "fdopen", lambda fd, _mode: Gone(io.FileIO(fd, "rb")))
+    with pytest.raises(AdapterError) as failed, area.read("a.txt") as file:
+        file.read()
+    assert (failed.value.message_key, failed.value.params["path"]) == ("file_unreadable", "a.txt")
 
 
 def test_a_passing_error_of_a_share_is_tried_again_and_a_final_one_is_not(
@@ -364,12 +274,12 @@ def _aged(path: Path, age: float, content: bytes = b"half") -> Path:
     return path
 
 
-def test_only_the_arms_own_part_names_are_part_files() -> None:
+def test_only_the_gateways_own_part_names_are_part_files() -> None:
     assert is_part(".report.csv.0a1b2c3d.part")
     assert is_part(part_name("report.csv"))
     assert not is_part(".report.csv.part")  # no random digits: another program's download
     assert not is_part(".report.csv.0a1b2c3.part")  # seven digits
-    assert not is_part(".report.csv.0A1B2C3D.part")  # the arm writes lower case
+    assert not is_part(".report.csv.0A1B2C3D.part")  # the gateway writes lower case
     assert not is_part(".report.csv.0a1b2c3g.part")  # no hexadecimal digit
     assert not is_part("report.csv.0a1b2c3d.part")  # not hidden
     assert not is_part(".0a1b2c3d.part")  # no name of a target

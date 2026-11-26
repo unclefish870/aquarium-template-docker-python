@@ -105,7 +105,7 @@ def schema(serving: Serving) -> BaseSchema:
 
     Left out: the operations that reach the external database at once. The code gates have
     none, and a program with the block but without the database set up is set up wrongly
-    (500); the database arm of the full gate has one.
+    (500); the relational database gateway of the full gate has one.
     """
     loaded = schemathesis.openapi.from_path(ROOT / "docs" / "openapi.json", config=_CONFIG)
     loaded.app = serving.application

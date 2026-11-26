@@ -1,0 +1,453 @@
+#!/usr/bin/env bash
+# Checks this computer before the first start (CTR-01): the Linux environment, Git, Docker with Compose and buildx,
+# and what the containers need from the Docker engine. Run it on the host, not in the dev container:
+#
+#   scripts/doctor
+#
+# For Linux (Debian, Ubuntu, Fedora, Arch and their relatives), Windows with WSL2 (x86-64 and ARM64) and macOS with
+# a Linux VM (Apple Silicon and Intel). The kernel, the architecture, the memory and the clock come from the Docker
+# engine, not from the host: on macOS and with Docker Desktop the containers run in a VM, and the VM is what counts.
+# The engine's /dev/shm does not need a check: Compose gives each container its own (shm_size), and it counts
+# towards the engine's memory. Every line says ok, note, warning or failed; a warning or a failed check names the fix
+# below it. Exits with 1 when a check failed; warnings alone do not fail.
+#
+# Written for bash 3.2, the bash of macOS, and for the BSD tools there: no bash 4 features, no GNU-only options.
+
+MIN_KERNEL_MAJOR=5
+MIN_KERNEL_MINOR=3                # the watcher needs pidfd (CTR-10)
+MIN_MEMORY=1073741824             # below 1 GiB the program does not run stably
+PROJECT_GIB=10                    # the source with the toolchain (about 5 GiB) and room to work
+ENGINE_GIB=30                     # the dev and the program image (about 3.5 GiB) and the build cache, which grows
+MAX_CLOCK_SKEW=5                  # seconds; tokens, schedules and logs need the right time
+GIB=1073741824
+
+os_release=/etc/os-release
+failed=0
+warned=0
+
+say() {
+  printf '  %-8s %s\n' "$1" "$2"
+  shift 2
+  more "$@"
+}
+more() {
+  local line
+  for line in "$@"; do
+    printf '  %-8s   %s\n' '' "$line"
+  done
+}
+ok() { say ok "$@"; }
+note() { say note "$@"; }
+warn() {
+  warned=$((warned + 1))
+  say warning "$@"
+}
+fail() {
+  failed=$((failed + 1))
+  say failed "$@"
+}
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# The host: macos, linux, wsl2, wsl1 or windows (Git Bash, MSYS2, Cygwin), and the family of a Linux distribution.
+detect_host() {
+  case $(uname -s) in
+    Darwin) host=macos ;;
+    Linux)
+      case $(uname -r) in
+        *Microsoft*) host=wsl1 ;;
+        *microsoft*) host=wsl2 ;;
+        *) host=linux ;;
+      esac
+      ;;
+    MINGW* | MSYS* | CYGWIN*) host=windows ;;
+    *) host=other ;;
+  esac
+  distribution='' distribution_id='' distribution_like='' family=''
+  if [[ $host == linux || $host == wsl2 || $host == wsl1 ]] && [[ -r $os_release ]]; then
+    local key value
+    while IFS='=' read -r key value; do
+      value=${value#\"}
+      value=${value%\"}
+      case $key in
+        PRETTY_NAME) distribution=$value ;;
+        ID) distribution_id=$(lower "$value") ;;
+        ID_LIKE) distribution_like=$(lower "$value") ;;
+      esac
+    done <"$os_release"
+    case " $distribution_id $distribution_like " in
+      *" ubuntu "* | *" debian "*) family=debian ;;
+      *" fedora "* | *" rhel "*) family=fedora ;;
+      *" arch "*) family=arch ;;
+    esac
+  fi
+}
+
+# x86-64 or ARM64 for an architecture name of uname or Docker; anything else unchanged.
+architecture() {
+  case $1 in
+    x86_64 | amd64) echo x86-64 ;;
+    aarch64 | arm64) echo ARM64 ;;
+    *) echo "$1" ;;
+  esac
+}
+
+check_host() {
+  local arch
+  arch=$(architecture "$(uname -m)")
+  case $host in
+    macos) ok "macOS $(sw_vers -productVersion 2>/dev/null), $arch" ;;
+    linux) ok "Linux${distribution:+ ($distribution)}, $arch" ;;
+    wsl2) ok "Windows with WSL2${distribution:+ ($distribution)}, $arch" ;;
+    wsl1)
+      fail "Windows with WSL1: Docker needs WSL2 (CTR-01)" \
+        "in PowerShell: wsl --set-version <distribution> 2, or install a new distribution with WSL2"
+      ;;
+    windows)
+      fail "Windows without WSL: Aquarium needs a Linux environment, on Windows WSL2 (CTR-01)" \
+        "in PowerShell: wsl --install, then open the project in the WSL distribution and run scripts/doctor there"
+      ;;
+    *) fail "$(uname -s): Aquarium runs on Linux, on Windows with WSL2 and on macOS with a Linux VM (CTR-01)" ;;
+  esac
+}
+
+# The fix for a missing package of the host.
+package_fix() {
+  local package=$1
+  case $host:$family in
+    macos:*) echo "xcode-select --install (or brew install $package)" ;;
+    *:debian) echo "sudo apt install $package" ;;
+    *:fedora) echo "sudo dnf install $package" ;;
+    *:arch) echo "sudo pacman -S $package" ;;
+    *) echo "install $package with your distribution's package manager" ;;
+  esac
+}
+
+# The fix for a missing Docker or Docker plugin: what goes with the Docker of each host.
+docker_fix() {
+  local what=$1
+  case $host:$family:$what in
+    macos:*:docker)
+      echo "a Linux VM with Docker: Colima, Docker Desktop, OrbStack or Rancher Desktop (CTR-01)"
+      ;;
+    macos:*:buildx | macos:*:compose)
+      echo "Docker Desktop and OrbStack bring it; with Colima: brew install docker-$what, then follow brew's note"
+      ;;
+    *:arch:docker) echo "sudo pacman -S docker docker-buildx docker-compose && sudo systemctl enable --now docker" ;;
+    *:arch:buildx) echo "sudo pacman -S docker-buildx" ;;
+    *:arch:compose) echo "sudo pacman -S docker-compose" ;;
+    *:debian:docker | *:fedora:docker)
+      local page=$family
+      case " $distribution_id $distribution_like " in *" ubuntu "*) page=ubuntu ;; esac
+      echo "Docker Engine with its buildx and Compose plugins: https://docs.docker.com/engine/install/$page/"
+      ;;
+    *:debian:*) echo "sudo apt install docker-$what-plugin (from Docker's repository)" ;;
+    *:fedora:*) echo "sudo dnf install docker-$what-plugin (from Docker's repository)" ;;
+    *:docker) echo "Docker Engine: https://docs.docker.com/engine/install/" ;;
+    *) echo "the Docker $what plugin: https://docs.docker.com/engine/install/" ;;
+  esac
+}
+
+check_git() {
+  local version
+  if version=$(git --version 2>/dev/null); then
+    ok "Git ${version##* }"
+  else
+    fail "Git is missing (CTR-01)" "$(package_fix git)"
+  fi
+}
+
+# Docker itself and its engine; 1 when the engine cannot be reached, then the engine checks are skipped.
+check_docker() {
+  local client
+  if ! client=$(docker --version 2>/dev/null); then
+    fail "Docker is missing (CTR-01)" "$(docker_fix docker)"
+    [[ $host != wsl2 ]] || more "or Docker Desktop with the WSL integration for this distribution"
+    return 1
+  fi
+  case $(lower "$client") in
+    *podman*)
+      fail "docker is Podman here; Aquarium needs the Docker Engine (CTR-01)" "$(docker_fix docker)"
+      return 1
+      ;;
+  esac
+  local errors status
+  errors=$(mktemp "${TMPDIR:-/tmp}/doctor.XXXXXX")
+  info=$(docker info --format '{{.ServerVersion}}
+{{.KernelVersion}}
+{{.Architecture}}
+{{.MemTotal}}
+{{.SystemTime}}
+{{.OperatingSystem}}
+{{.DockerRootDir}}
+{{join .SecurityOptions " "}}' 2>"$errors")
+  status=$?
+  local message
+  message=$(cat "$errors")
+  rm -f "$errors"
+  if ((status != 0)) || [[ -z ${info%%$'\n'*} ]]; then
+    case $(lower "$message") in
+      *"permission denied"*)
+        fail "Docker runs, but this user may not use it" \
+          "sudo usermod -aG docker \"\$USER\", then sign out and in again" \
+          "(https://docs.docker.com/engine/install/linux-postinstall/)"
+        ;;
+      *)
+        if [[ $host == macos ]]; then
+          fail "the Docker engine does not answer" \
+            "start the VM: colima start, or open Docker Desktop, OrbStack or Rancher Desktop"
+        else
+          fail "the Docker engine does not answer" \
+            "sudo systemctl enable --now docker (without systemd: sudo service docker start)"
+          [[ $host != wsl2 ]] ||
+            more "with Docker Desktop: start it and turn on the WSL integration for this distribution"
+        fi
+        ;;
+    esac
+    [[ -z $message ]] || more "Docker said: ${message%%$'\n'*}"
+    return 1
+  fi
+  {
+    IFS= read -r engine_version
+    IFS= read -r engine_kernel
+    IFS= read -r engine_arch
+    IFS= read -r engine_memory
+    IFS= read -r engine_time
+    IFS= read -r engine_system
+    IFS= read -r engine_root
+    IFS= read -r engine_security
+  } <<<"$info"
+  ok "Docker engine $engine_version ($engine_system)"
+  return 0
+}
+
+check_plugins() {
+  local version
+  if version=$(docker compose version --short 2>/dev/null); then
+    ok "Docker Compose ${version#v}"
+  else
+    fail "Docker Compose is missing" "$(docker_fix compose)"
+  fi
+  if version=$(docker buildx version 2>/dev/null); then
+    version=${version#* }
+    version=${version%% *}
+    ok "Docker buildx ${version#v}"
+  else
+    fail "Docker buildx is missing" "$(docker_fix buildx)"
+  fi
+}
+
+# The fix for an old kernel or a wrong clock: what restarts or updates the Linux environment of each host.
+environment_fix() {
+  case $host:$1 in
+    macos:kernel) echo "update the Docker VM: update Colima, Docker Desktop, OrbStack or Rancher Desktop" ;;
+    wsl2:kernel) echo "in PowerShell: wsl --update" ;;
+    *:kernel) echo "update the operating system of this computer" ;;
+    macos:clock) echo "restart the Docker VM: colima restart, or restart Docker Desktop, OrbStack or Rancher Desktop" ;;
+    wsl2:clock) echo "in PowerShell: wsl --shutdown, then open the distribution again" ;;
+    *:clock) echo "turn on time synchronisation: sudo timedatectl set-ntp true" ;;
+  esac
+}
+
+check_engine() {
+  local major rest minor
+  major=${engine_kernel%%.*}
+  rest=${engine_kernel#*.}
+  minor=${rest%%[!0-9]*}
+  if [[ $major != *[!0-9]* && -n $major && -n $minor ]] &&
+    ((major > MIN_KERNEL_MAJOR || (major == MIN_KERNEL_MAJOR && minor >= MIN_KERNEL_MINOR))); then
+    ok "kernel $engine_kernel"
+  else
+    fail "kernel $engine_kernel: the containers need Linux $MIN_KERNEL_MAJOR.$MIN_KERNEL_MINOR or newer (CTR-10)" \
+      "$(environment_fix kernel)"
+  fi
+
+  local engine host_arch
+  engine=$(architecture "$engine_arch")
+  host_arch=$(architecture "$(uname -m)")
+  if [[ $engine != x86-64 && $engine != ARM64 ]]; then
+    fail "the Docker engine runs on $engine; Aquarium builds for x86-64 and ARM64 (CTR-01)"
+  elif [[ $engine != "$host_arch" ]]; then
+    warn "the Docker engine runs on $engine, this computer on $host_arch: the images run emulated and slowly" \
+      "run the terminal and the Docker tool natively, not under emulation (on macOS: not under Rosetta)"
+  else
+    ok "architecture $engine"
+  fi
+
+  if [[ $engine_memory == *[!0-9]* || -z $engine_memory ]]; then
+    warn "the Docker engine did not report its memory"
+  else
+    local tenths=$((engine_memory * 10 / GIB))
+    if ((engine_memory < MIN_MEMORY)); then
+      if [[ $host == macos ]]; then
+        fail "memory $((tenths / 10)).$((tenths % 10)) GiB: below 1 GiB it does not run stably" \
+          "give the Docker VM more memory, for example colima start --memory 4"
+      else
+        fail "memory $((tenths / 10)).$((tenths % 10)) GiB: below 1 GiB it does not run stably" \
+          "give the Linux environment more memory"
+      fi
+    else
+      ok "memory $((tenths / 10)).$((tenths % 10)) GiB"
+    fi
+  fi
+}
+
+# Seconds since 1970 for an RFC 3339 time as Docker writes it (2026-11-26T12:29:04.588302886+01:00), in bash
+# arithmetic: BSD date and GNU date parse times differently.
+epoch_of() {
+  local date='([0-9]{4})-([0-9]{2})-([0-9]{2})' time='([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]+)?'
+  local pattern="^${date}T${time}(Z|([+-])([0-9]{2}):([0-9]{2}))\$"
+  [[ $1 =~ $pattern ]] || return 1
+  local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]}))
+  local seconds=$((10#${BASH_REMATCH[4]} * 3600 + 10#${BASH_REMATCH[5]} * 60 + 10#${BASH_REMATCH[6]}))
+  local offset=0
+  if [[ ${BASH_REMATCH[8]} != Z ]]; then
+    offset=$((10#${BASH_REMATCH[10]} * 3600 + 10#${BASH_REMATCH[11]} * 60))
+    [[ ${BASH_REMATCH[9]} == + ]] || offset=$((-offset))
+  fi
+  # Days since 1970-01-01 of a date in the proleptic Gregorian calendar (H. Hinnant's days_from_civil).
+  ((y -= m <= 2))
+  local era=$((y / 400))
+  local yoe=$((y - era * 400))
+  local doy=$(((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1))
+  local doe=$((yoe * 365 + yoe / 4 - yoe / 100 + doy))
+  echo $(((era * 146097 + doe - 719468) * 86400 + seconds - offset))
+}
+
+check_clock() {
+  local engine now skew
+  now=$(date -u +%s)
+  if ! engine=$(epoch_of "$engine_time"); then
+    warn "the Docker engine reported its time as \"$engine_time\"; the clock is not checked"
+    return
+  fi
+  skew=$((engine - now))
+  ((skew >= 0)) || skew=$((-skew))
+  if ((skew > MAX_CLOCK_SKEW)); then
+    warn "the Docker engine's clock is $skew s off this computer's" "$(environment_fix clock)"
+    return
+  fi
+  if [[ $host != wsl2 ]]; then
+    ok "clock"
+    return
+  fi
+  # WSL keeps its own clock, which can fall behind Windows after sleep: compare it with Windows.
+  local before after windows
+  before=$(date -u +%s)
+  windows=$(powershell.exe -NoProfile -NonInteractive -Command '[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()' \
+    2>/dev/null | tr -d '\r')
+  after=$(date -u +%s)
+  if [[ -z $windows || $windows == *[!0-9]* ]]; then
+    note "the clock of WSL can fall behind Windows after sleep; Windows' time could not be read" \
+      "if times look wrong: $(environment_fix clock)"
+  elif ((windows < before - MAX_CLOCK_SKEW || windows > after + MAX_CLOCK_SKEW)); then
+    skew=$((windows < before ? before - windows : windows - after))
+    warn "the clock of WSL is $skew s off Windows" "$(environment_fix clock)"
+  else
+    ok "clock, the same as Windows"
+  fi
+}
+
+# Free KiB and the file system of a path, from POSIX df output.
+free_kib() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $4 }'; }
+file_system() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $1 }'; }
+
+check_space() {
+  local project=$1 free system local_engine=1
+  free=$(free_kib "$project")
+  system=$(file_system "$project")
+  case $host:$engine_system in
+    macos:* | *:*"Docker Desktop"* | *:*OrbStack*) local_engine=0 ;;
+  esac
+  [[ -d $engine_root ]] || local_engine=0
+  if ((local_engine)) && [[ $(file_system "$engine_root") == "$system" ]]; then
+    space "$free" $((PROJECT_GIB + ENGINE_GIB)) "for the project and the Docker engine"
+    return
+  fi
+  space "$free" "$PROJECT_GIB" "for the project"
+  if ((local_engine)); then
+    space "$(free_kib "$engine_root")" "$ENGINE_GIB" "for the Docker engine ($engine_root)"
+  else
+    note "the disk of the Docker VM is not visible from here" \
+      "it needs $ENGINE_GIB GiB free for the images and the build cache"
+  fi
+}
+
+space() {
+  local free=$1 need=$2 purpose=$3
+  if [[ -z $free || $free == *[!0-9]* ]]; then
+    warn "free space $purpose could not be read"
+  elif ((free < need * 1048576)); then
+    warn "$((free / 1048576)) GiB free $purpose; it needs about $need GiB" \
+      "make room; docker builder prune removes the build cache (the next build takes longer)"
+  else
+    ok "$((free / 1048576)) GiB free $purpose"
+  fi
+}
+
+# What is right but worth knowing: licenses of Docker tools, Docker modes and places that cause trouble.
+check_notes() {
+  local project=$1
+  case $engine_system in
+    *"Docker Desktop"*)
+      note "Docker Desktop: free only for personal use, education, non-commercial open source and small businesses"
+      ;;
+    *OrbStack*) note "OrbStack: free only for personal use and non-commercial education" ;;
+  esac
+  case " $engine_security " in
+    *" name=rootless "*)
+      warn "rootless Docker: files the dev container writes into the project get another owner on the host (CTR-11)" \
+        "use the Docker Engine as a system service"
+      ;;
+  esac
+  case " $engine_security " in
+    *" name=selinux "*)
+      warn "SELinux is on in Docker: the containers may be refused the project folder (\"Permission denied\")" \
+        "label the folder for containers: chcon -Rt container_file_t \"$project\""
+      ;;
+  esac
+  check_project_path "$project"
+}
+
+check_project_path() {
+  if [[ $host == wsl2 && $1 == /mnt/[a-z]/* ]]; then
+    warn "the project lies on a Windows drive ($1): slow, and file permissions and file watching do not work" \
+      "move it into WSL, for example to ~/projects"
+  fi
+}
+
+main() {
+  if [[ ${AQUARIUM_DEV_CONTAINER:-} == 1 ]]; then
+    echo "doctor: run it on the host, not in the dev container" >&2
+    exit 1
+  fi
+  cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+  local project
+  project=$(pwd -P)
+  detect_host
+  echo "doctor: checking this computer"
+  check_host
+  if ((failed == 0)); then
+    check_git
+    if check_docker; then
+      check_plugins
+      check_engine
+      check_clock
+      check_space "$project"
+      check_notes "$project"
+    else
+      note "the other checks need the Docker engine"
+    fi
+  fi
+  if ((failed > 0)); then
+    echo "doctor: $failed check(s) failed; fix them and run scripts/doctor again"
+    exit 1
+  fi
+  if ((warned > 0)); then
+    echo "doctor: ready, with $warned warning(s)"
+  else
+    echo "doctor: ready"
+  fi
+}
+
+[[ ${BASH_SOURCE[0]} != "$0" ]] || main "$@"

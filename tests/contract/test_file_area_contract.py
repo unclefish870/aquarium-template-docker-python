@@ -1,0 +1,612 @@
+"""Every implementation of the file gateway's port behaves the same (DAT-01, QUA-09).
+
+The contract of `app.kernel.files.FileArea`: reading and writing, `info`, the listings, copy, move
+and delete, folders, empty and large files, Unicode names, ranges, streams that are always closed,
+the errors when the file system refuses, and capabilities that hold. Each implementation enters
+through the `storage` fixture with the few hooks the contract needs beyond the port: an area on the
+same files read-only or with a reserve, and a way to take the program's rights on an entry away.
+Today these are the three forms of `LocalArea`; a new implementation adds itself there and passes
+every test.
+"""
+
+import hashlib
+import os
+import resource
+import stat
+import threading
+import unicodedata
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+
+import pytest
+
+from app.kernel.errors import AdapterError, PathNotAllowedError
+from app.kernel.files import (
+    FileArea,
+    FileExistsAlreadyError,
+    FileMissingError,
+    Reach,
+    StorageCapabilities,
+)
+from app.platform.gateways.file_gateway import LocalArea
+
+MOMENT = datetime(2026, 11, 26, 9, 30, 15, tzinfo=UTC)
+MEGABYTE = 1 << 20
+
+
+@dataclass(frozen=True)
+class Storage:
+    """One storage behind the port, with the hooks the contract needs beyond the port.
+
+    Attributes:
+        make: An area on these files; `writable` and `reserve` as the configuration gives them.
+        own: Whether the area is the program's own, which it may clean up.
+        reach: How the files are reached, as the capabilities must tell.
+        forbid: Takes the program's rights on an entry away for a block: all of them, or only
+            writing (`writing=True`).
+    """
+
+    make: Callable[..., FileArea]
+    own: bool
+    reach: Reach
+    forbid: Callable[..., AbstractContextManager[None]]
+
+
+def _local(tmp_path: Path, form: str) -> Storage:
+    volume = tmp_path / "volume"
+    prefix = "modules/example" if form == "part" else ""
+    folder = volume / prefix
+    folder.mkdir(parents=True)
+    own = form != "external"
+    name = "external:photos" if form == "external" else "data"
+
+    def make(*, writable: bool = True, reserve: int = 0) -> FileArea:
+        area = LocalArea(name, volume, own=own, writable=writable, reserve=reserve)
+        return area.below(prefix) if prefix else area
+
+    @contextmanager
+    def forbid(path: str, *, writing: bool = False) -> Iterator[None]:
+        target = folder / path
+        mode = stat.S_IMODE(target.stat().st_mode)
+        target.chmod((0o500 if target.is_dir() else 0o400) if writing else 0)
+        try:
+            yield
+        finally:
+            target.chmod(mode)
+
+    return Storage(make, own, Reach.LOCAL, forbid)
+
+
+@pytest.fixture(
+    params=["data", "part", "external"],
+    ids=["local data volume", "local part of an area", "local external path"],
+)
+def storage(request: pytest.FixtureRequest, tmp_path: Path) -> Storage:
+    return _local(tmp_path, request.param)
+
+
+@pytest.fixture
+def area(storage: Storage) -> FileArea:
+    return storage.make()
+
+
+def _read(area: FileArea, path: str, **window: int) -> bytes:
+    with area.read(path, **window) as file:
+        return file.read()
+
+
+def _names(area: FileArea, folder: str = ".") -> list[str]:
+    return sorted(str(entry.path) for entry in area.children(folder))
+
+
+def _walked(area: FileArea, folder: str = ".") -> list[str]:
+    return [str(entry.path) for entry in area.files_below(folder)]
+
+
+def _open_descriptors() -> int:
+    return len(list(Path("/proc/self/fd").iterdir()))
+
+
+# Reading and writing
+
+
+def test_a_written_file_reads_back_with_its_size_and_checksum(area: FileArea) -> None:
+    written = area.write("files/a.txt", b"content")
+    assert (written.size, written.sha256) == (7, hashlib.sha256(b"content").hexdigest())
+    assert _read(area, "files/a.txt") == b"content"
+    assert _names(area) == ["files"]
+    assert _names(area, "files") == ["files/a.txt"]  # nothing left beside it
+
+
+def test_a_file_written_in_pieces_is_the_whole(area: FileArea) -> None:
+    written = area.write("pieces.bin", iter([b"ab", b"cd", b"e"]))
+    assert (written.size, written.sha256) == (5, hashlib.sha256(b"abcde").hexdigest())
+    assert _read(area, "pieces.bin") == b"abcde"
+
+
+def test_a_write_replaces_a_file(area: FileArea) -> None:
+    area.write("a.txt", b"old content")
+    area.write("a.txt", b"new")
+    assert _read(area, "a.txt") == b"new"
+    assert _names(area) == ["a.txt"]
+
+
+def test_a_failed_write_leaves_the_old_content_and_nothing_beside_it(area: FileArea) -> None:
+    area.write("a.txt", b"old")
+
+    def pieces() -> Iterator[bytes]:
+        yield b"half"
+        raise RuntimeError
+
+    with pytest.raises(RuntimeError):
+        area.write("a.txt", pieces())
+    with pytest.raises(RuntimeError):
+        area.write("new.txt", pieces())
+    assert _read(area, "a.txt") == b"old"
+    assert _names(area) == ["a.txt"]
+
+
+def test_a_new_only_write_never_replaces_a_file(area: FileArea) -> None:
+    area.write("code", b"first", new_only=True)
+    with pytest.raises(FileExistsAlreadyError):
+        area.write("code", b"second", new_only=True)
+    assert _read(area, "code") == b"first"
+    assert _names(area) == ["code"]
+
+
+def test_of_eight_new_only_writers_exactly_one_wins(area: FileArea) -> None:
+    results: list[str] = []
+    start = threading.Barrier(8)
+
+    def writer(number: int) -> None:
+        start.wait()
+        try:
+            area.write("one", str(number).encode(), new_only=True)
+            results.append("won")
+        except FileExistsAlreadyError:
+            results.append("lost")
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results) == ["lost"] * 7 + ["won"]
+    assert _names(area) == ["one"]
+
+
+def test_a_write_creates_the_folders_on_its_way(area: FileArea) -> None:
+    area.write("a/b/c.txt", b"x")
+    assert area.info("a").folder
+    assert area.info("a/b").folder
+    assert _walked(area) == ["a/b/c.txt"]
+
+
+def test_a_write_gives_the_file_the_modification_time_asked_for(area: FileArea) -> None:
+    area.write("a.txt", b"x", modified=MOMENT)
+    assert area.info("a.txt").modified == MOMENT
+
+
+# Empty and large files
+
+
+def test_an_empty_file_is_a_file(area: FileArea) -> None:
+    empty = hashlib.sha256(b"").hexdigest()
+    assert area.write("empty", b"") == area.write("none", iter([])) == area.copy("empty", "copy")
+    assert area.write("empty", b"").sha256 == empty
+    for name in ("empty", "none", "copy"):
+        info = area.info(name)
+        assert (info.size, info.folder) == (0, False)
+        assert _read(area, name) == b""
+    assert _walked(area) == ["copy", "empty", "none"]
+
+
+def test_a_large_file_is_streamed_with_flat_memory(area: FileArea) -> None:
+    piece = b"x" * MEGABYTE
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    written = area.write("large.bin", (piece for _ in range(64)), size=64 * MEGABYTE)
+    with area.read("large.bin") as file:
+        total = sum(len(chunk) for chunk in iter(lambda: file.read(MEGABYTE), b""))
+    grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+    assert written.size == total == area.info("large.bin").size == 64 * MEGABYTE
+    assert grown < 32 * 1024  # KiB: far less than the 64 MiB written and read
+
+
+def test_a_large_write_leaves_the_reserve_free(storage: Storage) -> None:
+    area = storage.make(reserve=1 << 62)
+    area.write("small", b"x")  # below the size that is checked
+    with pytest.raises(AdapterError) as raised:
+        area.write("large", b"x" * MEGABYTE)
+    assert raised.value.message_key == "data_volume_full"
+    assert str(raised.value.params["needed"]).endswith(" TB")  # sizes for people, never raw bytes
+    with pytest.raises(AdapterError):
+        area.write("pieces", iter([b"x"]), size=MEGABYTE)
+    assert _names(area) == ["small"]
+
+
+# Names and paths
+
+
+@pytest.mark.parametrize("name", ["Grüße/日本語 ✓.txt", "🐟 fish.txt", "Ελληνικά/ñ.md"])
+def test_a_unicode_name_is_written_listed_and_read(area: FileArea, name: str) -> None:
+    area.write(name, name.encode())
+    assert _read(area, name) == name.encode()
+    assert _walked(area) == [name]
+    assert area.info(name).path == PurePosixPath(name)
+
+
+def test_a_new_name_is_stored_composed(area: FileArea) -> None:
+    decomposed = unicodedata.normalize("NFD", "é.txt")
+    area.write(decomposed, b"x")
+    assert _names(area) == [unicodedata.normalize("NFC", "é.txt")]
+
+
+@pytest.mark.parametrize("name", ["a:b.txt", "con", "line\nbreak", "x" * 256, "star*.txt"])
+def test_a_new_name_must_work_on_every_file_system(area: FileArea, name: str) -> None:
+    with pytest.raises(PathNotAllowedError):
+        area.write(name, b"x")
+    with pytest.raises(PathNotAllowedError):
+        area.make_folder(f"{name}/sub")
+    assert _names(area) == []
+
+
+LEAVING = ["/etc/passwd", "../outside", "a/../../outside"]
+
+
+@pytest.mark.parametrize("path", [*LEAVING, ""])
+def test_a_path_that_leaves_the_area_is_refused_by_every_method(area: FileArea, path: str) -> None:
+    area.write("a.txt", b"x")
+    for call in (
+        lambda: area.info(path),
+        lambda: area.read(path).__enter__(),
+        lambda: area.write(path, b"x"),
+        lambda: area.copy("a.txt", path),
+        lambda: area.copy(path, "b.txt"),
+        lambda: area.move("a.txt", path),
+        lambda: area.move(path, "b.txt"),
+        lambda: area.delete(path),
+        lambda: area.make_folder(path),
+        lambda: area.below(path),
+    ):
+        with pytest.raises(PathNotAllowedError):
+            call()
+    assert _names(area) == ["a.txt"]
+
+
+@pytest.mark.parametrize("path", LEAVING)
+def test_a_listing_that_leaves_the_area_is_refused(area: FileArea, path: str) -> None:
+    with pytest.raises(PathNotAllowedError):
+        area.children(path)
+    with pytest.raises(PathNotAllowedError):
+        next(area.files_below(path))
+
+
+def test_a_part_of_an_area_never_leaves_it(area: FileArea) -> None:
+    area.write("backups/a.tar", b"x")
+    area.write("files/b.txt", b"y")
+    backups = area.below("backups")
+    assert _names(backups) == ["a.tar"]
+    assert backups.info("a.tar").path == PurePosixPath("a.tar")
+    with pytest.raises(PathNotAllowedError):
+        backups.info("../files/b.txt")
+    backups.write("c.tar", b"z")
+    assert _walked(area) == ["backups/a.tar", "backups/c.tar", "files/b.txt"]
+    assert (backups.name, backups.writable) == (area.name, area.writable)
+
+
+# Info and listings
+
+
+def test_info_describes_a_file_a_folder_and_the_area(area: FileArea) -> None:
+    area.write("f/a.txt", b"abc", modified=MOMENT)
+    file, folder, itself = area.info("f/a.txt"), area.info("f"), area.info(".")
+    assert (file.path, file.size, file.folder, file.modified) == (
+        PurePosixPath("f/a.txt"),
+        3,
+        False,
+        MOMENT,
+    )
+    assert (folder.path, folder.size, folder.folder) == (PurePosixPath("f"), 0, True)
+    assert (itself.size, itself.folder) == (0, True)
+    assert file.modified.tzinfo is not None
+    assert folder.modified.tzinfo is not None
+
+
+@pytest.mark.parametrize("path", ["missing.txt", "missing/deeper.txt", "file.txt/inside"])
+def test_info_of_nothing_is_missing(area: FileArea, path: str) -> None:
+    area.write("file.txt", b"x")
+    with pytest.raises(FileMissingError):
+        area.info(path)
+
+
+def test_children_are_the_direct_entries_and_files_below_every_file_sorted(
+    area: FileArea,
+) -> None:
+    for path in ("b/2.txt", "a.txt", "b/c/3.txt", "b/1.txt"):
+        area.write(path, b"x")
+    area.make_folder("empty")
+    children = {str(entry.path): entry.folder for entry in area.children()}
+    assert children == {"a.txt": False, "b": True, "empty": True}
+    assert _names(area, "b") == ["b/1.txt", "b/2.txt", "b/c"]
+    assert _walked(area) == ["a.txt", "b/1.txt", "b/2.txt", "b/c/3.txt"]
+    assert _walked(area, "b") == ["b/1.txt", "b/2.txt", "b/c/3.txt"]
+    assert _names(area, "empty") == []
+    assert _walked(area, "empty") == []
+
+
+def test_listing_a_missing_folder_or_a_file_is_missing(area: FileArea) -> None:
+    area.write("file.txt", b"x")
+    for folder in ("missing", "file.txt"):
+        with pytest.raises(FileMissingError):
+            area.children(folder)
+        with pytest.raises(FileMissingError):
+            next(area.files_below(folder))
+
+
+# Ranges
+
+
+def test_reading_a_range(area: FileArea) -> None:
+    area.write("a.bin", b"0123456789")
+    assert _read(area, "a.bin", start=2, end=5) == b"234"
+    assert _read(area, "a.bin", start=8, end=100) == b"89"
+    assert _read(area, "a.bin", start=7) == b"789"
+    assert _read(area, "a.bin", start=20) == b""
+    assert _read(area, "a.bin", start=4, end=4) == b""
+    assert _read(area, "a.bin", start=5, end=2) == b""
+
+
+def test_reading_a_missing_file_or_a_folder_is_missing(area: FileArea) -> None:
+    area.make_folder("folder")
+    for path in ("missing.txt", "folder"):
+        with pytest.raises(FileMissingError), area.read(path):
+            pass
+
+
+# Copy, move, delete, folders
+
+
+def test_a_copy_is_independent_of_its_source(area: FileArea) -> None:
+    area.write("a.txt", b"original", modified=MOMENT)
+    written = area.copy("a.txt", "copies/b.txt")
+    assert written.sha256 == hashlib.sha256(b"original").hexdigest()
+    assert area.info("copies/b.txt").modified != MOMENT  # a new file, of now
+    area.write("a.txt", b"changed")
+    assert _read(area, "copies/b.txt") == b"original"
+    area.copy("a.txt", "kept.txt", keep_times=True)
+    assert area.info("kept.txt").modified == area.info("a.txt").modified
+
+
+def test_a_copy_replaces_unless_it_must_be_new(area: FileArea) -> None:
+    area.write("a.txt", b"a")
+    area.write("b.txt", b"b")
+    with pytest.raises(FileExistsAlreadyError):
+        area.copy("a.txt", "b.txt", new_only=True)
+    assert _read(area, "b.txt") == b"b"
+    area.copy("a.txt", "b.txt")
+    assert _read(area, "b.txt") == b"a"
+
+
+def test_a_copy_of_a_missing_file_or_a_folder_is_missing(area: FileArea) -> None:
+    area.make_folder("folder")
+    for source in ("missing.txt", "folder"):
+        with pytest.raises(FileMissingError):
+            area.copy(source, "target.txt")
+    assert _names(area) == ["folder"]
+
+
+def test_a_move_renames_files_and_folders_and_replaces_a_file(area: FileArea) -> None:
+    area.write("a.txt", b"a")
+    area.write("old/inner.txt", b"i")
+    area.write("target.txt", b"target")
+    area.move("a.txt", "folder/b.txt")
+    area.move("old", "new")
+    area.move("folder/b.txt", "target.txt")
+    assert _walked(area) == ["new/inner.txt", "target.txt"]
+    assert _read(area, "target.txt") == b"a"
+    with pytest.raises(FileMissingError):
+        area.move("missing", "x")
+
+
+def test_a_delete_removes_a_file_and_a_missing_one_is_fine(area: FileArea) -> None:
+    area.write("folder/a.txt", b"x")
+    area.delete("folder/a.txt")
+    area.delete("folder/a.txt")
+    area.delete("missing/deeper.txt")
+    assert _names(area) == ["folder"]
+    assert _names(area, "folder") == []
+
+
+def test_only_the_own_area_is_cleaned_up_as_a_tree(storage: Storage, area: FileArea) -> None:
+    area.write("f/deep/a.txt", b"x")
+    area.write("keep.txt", b"y")
+    if not storage.own:
+        with pytest.raises(PathNotAllowedError):
+            area.delete_tree("f")
+        assert _walked(area) == ["f/deep/a.txt", "keep.txt"]
+        return
+    area.delete_tree("f")
+    area.delete_tree("f")  # missing is fine
+    assert _names(area) == ["keep.txt"]
+
+
+def test_make_folder_creates_the_folders_above_and_an_existing_one_is_fine(
+    area: FileArea,
+) -> None:
+    area.make_folder("a/b/c")
+    area.make_folder("a/b/c")
+    assert area.info("a/b/c").folder
+    assert _names(area, "a/b") == ["a/b/c"]
+    assert _walked(area) == []  # folders are no files
+
+
+def test_a_read_only_area_reads_and_refuses_every_write(storage: Storage, area: FileArea) -> None:
+    area.write("a.txt", b"x")
+    area.make_folder("f")
+    reading = storage.make(writable=False)
+    assert (area.writable, reading.writable) == (True, False)
+    assert _read(reading, "a.txt") == b"x"
+    for attempt in (
+        lambda: reading.write("b.txt", b"x"),
+        lambda: reading.copy("a.txt", "b.txt"),
+        lambda: reading.move("a.txt", "b.txt"),
+        lambda: reading.delete("a.txt"),
+        lambda: reading.delete_tree("f"),
+        lambda: reading.make_folder("g"),
+    ):
+        with pytest.raises(PathNotAllowedError):
+            attempt()
+    assert _names(area) == ["a.txt", "f"]
+
+
+# Streams
+
+
+def test_a_read_stream_is_closed_after_its_block_also_after_an_error(area: FileArea) -> None:
+    area.write("a.txt", b"x")
+    before = _open_descriptors()
+    with area.read("a.txt") as file:
+        file.read()
+    assert file.closed
+    with pytest.raises(ValueError, match="the caller's own"), area.read("a.txt") as failing:
+        raise ValueError("the caller's own")  # passes unchanged, never as the area's error
+    assert failing.closed
+    assert _open_descriptors() == before
+
+
+def test_a_walk_stopped_early_leaves_nothing_open(area: FileArea) -> None:
+    for path in ("a/1.txt", "a/b/2.txt", "a/b/c/3.txt", "z.txt"):
+        area.write(path, b"x")
+    # The first walk of a process loads its lister, which keeps one descriptor for the life of
+    # the process; only what a walk leaves behind each time counts.
+    list(area.files_below())
+    before = _open_descriptors()
+    walk = area.files_below()  # a generator, closed by a caller that stops early
+    assert str(next(walk).path) == "a/1.txt"
+    assert str(next(walk).path) == "a/b/2.txt"
+    walk.close()
+    assert _open_descriptors() == before
+
+
+def test_the_methods_that_fail_leave_nothing_open(area: FileArea) -> None:
+    area.write("a.txt", b"x")
+    before = _open_descriptors()
+    for call in (
+        lambda: area.info("missing"),
+        lambda: area.read("missing").__enter__(),
+        lambda: area.children("a.txt"),
+        lambda: area.copy("missing", "b.txt"),
+        lambda: area.move("missing", "b.txt"),
+        lambda: area.write("a.txt", b"y", new_only=True),
+    ):
+        with pytest.raises((FileMissingError, FileExistsAlreadyError)):
+            call()
+    assert _open_descriptors() == before
+
+
+# The file system refuses
+
+
+def _named(raised: pytest.ExceptionInfo[AdapterError], key: str, path: str) -> None:
+    """The error has the key and names the entry or a folder above it, as the caller wrote it."""
+    assert raised.value.message_key == key
+    shown = str(raised.value.params["path"])
+    assert shown == path or path.startswith(f"{shown}/"), shown
+
+
+@pytest.fixture
+def refusing(area: FileArea) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root has every right; the file system cannot refuse")
+    area.write("closed/a.txt", b"a")
+    area.write("kept/b.txt", b"b")
+    area.write("sealed.txt", b"s")
+
+
+@pytest.mark.usefixtures("refusing")
+def test_without_the_right_to_read_every_read_is_the_areas_error(
+    storage: Storage, area: FileArea
+) -> None:
+    with storage.forbid("closed"), storage.forbid("sealed.txt"):
+        for call, path in (
+            (lambda: area.info("closed/a.txt"), "closed/a.txt"),
+            (lambda: area.children("closed"), "closed"),
+            (lambda: list(area.files_below()), "."),
+            (lambda: area.read("closed/a.txt").__enter__(), "closed/a.txt"),
+            (lambda: area.read("sealed.txt").__enter__(), "sealed.txt"),
+            (lambda: area.copy("sealed.txt", "copy.txt"), "sealed.txt"),
+        ):
+            with pytest.raises(AdapterError) as raised:
+                call()
+            _named(raised, "file_unreadable", path)
+    assert _names(area) == ["closed", "kept", "sealed.txt"]
+
+
+@pytest.mark.usefixtures("refusing")
+def test_without_the_right_to_write_every_write_is_the_areas_error(
+    storage: Storage, area: FileArea
+) -> None:
+    with storage.forbid("kept", writing=True):
+        for call, path in (
+            (lambda: area.write("kept/new.txt", b"n"), "kept/new.txt"),
+            (lambda: area.copy("sealed.txt", "kept/copy.txt"), "kept/copy.txt"),
+            (lambda: area.make_folder("kept/sub"), "kept/sub"),
+            (lambda: area.delete("kept/b.txt"), "kept/b.txt"),
+            (lambda: area.move("kept/b.txt", "moved.txt"), "kept/b.txt"),
+        ):
+            with pytest.raises(AdapterError) as raised:
+                call()
+            _named(raised, "file_unwritable", path)
+        if storage.own:
+            with pytest.raises(AdapterError) as raised:
+                area.delete_tree("kept/b.txt")
+            _named(raised, "file_unwritable", "kept/b.txt")
+        assert _read(area, "kept/b.txt") == b"b"  # reading stays possible
+    assert _walked(area) == ["closed/a.txt", "kept/b.txt", "sealed.txt"]
+
+
+@pytest.mark.usefixtures("refusing")
+def test_an_area_that_cannot_be_opened_is_unhealthy_and_never_raises_for_it(
+    storage: Storage, area: FileArea
+) -> None:
+    assert area.healthy()
+    with storage.forbid("."):
+        with pytest.raises(AdapterError) as raised:
+            area.children()
+        _named(raised, "file_unreadable", ".")
+        assert area.healthy() is False
+    assert area.healthy()
+
+
+# What the area tells about itself
+
+
+def test_the_area_tells_its_name_space_and_health(area: FileArea) -> None:
+    assert area.name
+    assert area.healthy()
+    assert isinstance(area.free_bytes(), int)
+    assert area.free_bytes() > 0
+
+
+def test_the_capabilities_hold(storage: Storage, area: FileArea) -> None:
+    capabilities = area.capabilities
+    assert isinstance(capabilities, StorageCapabilities)
+    assert capabilities.reach is storage.reach
+    assert area.below("sub").capabilities == capabilities
+    assert storage.make(writable=False).capabilities == capabilities
+    area.write("a.bin", b"0123456789")
+    if capabilities.range_reads:
+        assert _read(area, "a.bin", start=6, end=8) == b"67"
+    if capabilities.folders:
+        area.make_folder("empty")
+        assert area.info("empty").folder
+        assert "empty" in _names(area)
+    if capabilities.atomic_rename:
+        area.write("target.bin", b"old")
+        area.move("a.bin", "target.bin")
+        assert _read(area, "target.bin") == b"0123456789"
+        with pytest.raises(FileMissingError):
+            area.info("a.bin")

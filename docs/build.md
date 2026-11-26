@@ -307,7 +307,7 @@ order:
 | image build and ldd gate | the image builds; every bundled program finds its libraries (CTR-10) |
 | `tests/e2e/run` | the image as it ships: start, volumes, user IDs, read-only, every command |
 | `tests/e2e/serve` | `serve` over HTTP: health, cache headers, a stop during a job, large files, the memory emergency mode and the load test (docs/operations.md) |
-| `tests/e2e/database` | the database arm against a PostgreSQL server | <!-- aquarium:block external-db -->
+| `tests/e2e/database` | the relational database gateway against a PostgreSQL server | <!-- aquarium:block external-db -->
 
 **`scripts/gates mutation`** changes the code line by line and checks that a test notices (QUA-11): mutmut for kernel,
 domain and application, Stryker for the TypeScript modules (`frontend/stryker.config.json`), each with at least 80 %
@@ -340,9 +340,9 @@ every operation of `docs/openapi.json`, valid and invalid, and sends them to the
 administrator. No answer may be a server error, each must match its status code, headers and schema, and invalid
 input and a call without the sign-in or with a wrong one must be refused. Each operation is a test of its own
 (`-k "dir/job"`); a finding names the call as `curl`. Its settings are in `tests/schema_calls.py`: 50 calls per
-operation, 200 at full strength; the operations that need the external database at once are left out (the database
-arm of the full gate has one). "Every call the schema allows succeeds" is off: the catalog checks more than a schema
-can say (a dry run before `confirm`, `If-Match`, the rules of names and paths).
+operation, 200 at full strength; the operations that need the external database at once are left out (the relational
+database gateway part of the full gate has one). "Every call the schema allows succeeds" is off: the catalog checks
+more than a schema can say (a dry run before `confirm`, `If-Match`, the rules of names and paths).
 <!-- aquarium:begin block external-access -->
 
 `tests/integration/test_outside_api_schema.py` calls every operation open from outside the same way, with the token

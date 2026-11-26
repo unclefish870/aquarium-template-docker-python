@@ -28,7 +28,7 @@ class ScheduleStore(Protocol):
     def replace(self, schedule: Schedule, *, version: int | None) -> Schedule:
         """Stores a changed schedule, if it is still at `version`; its version counts up.
 
-        The next time is taken from `schedule` only when the time or the switch changed; else the
+        The next time is taken from `schedule` only when the time or the state changed; else the
         stored one stays, which the clock may have moved on meanwhile.
 
         Raises:
@@ -47,7 +47,7 @@ class ScheduleStore(Protocol):
         ...
 
     def due(self, now: datetime) -> tuple[Schedule, ...]:
-        """The enabled schedules whose time has come, earliest first."""
+        """The schedules not held whose time has come, earliest first."""
         ...
 
     def planned(self, name: str, *, due: datetime | None, last_job: int | None) -> None:

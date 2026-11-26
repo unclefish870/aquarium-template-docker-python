@@ -356,11 +356,11 @@ WEB_PARTS = {
     "preferences",
     "second_factor",
     "record_events",
-    # The events the broker spooled, which `serve` stores (LOG-09).
+    # The events the steward spooled, which `serve` stores (LOG-09).
     "store_events",
     "transfer",
     "connections",
-    # What `serve`, the watcher and the planner measured, for `/metrics`, as `queue_figures`.
+    # What `serve`, the watcher and the scribe measured, for `/metrics`, as `queue_figures`.
     "server",
     "accounts_exist",
     "tidy_exports",

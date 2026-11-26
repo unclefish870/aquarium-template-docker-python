@@ -91,7 +91,7 @@ def test_a_key_comes_back_from_its_text(key: int) -> None:
     "sent",
     [None, "", "0" * 16, "f" * 16, "8000000000000000", "ABCDEF0123456789", "1" * 15, "1" * 17],
 )
-def test_a_key_the_broker_never_makes_is_none(sent: str | None) -> None:
+def test_a_key_the_steward_never_makes_is_none(sent: str | None) -> None:
     assert request_ids.key_of(sent) is None
 
 

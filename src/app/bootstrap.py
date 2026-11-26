@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.brokers import children_paths
 from app.catalog.commands import COMMANDS, DIR_BACKUP, EXPORT_SETTING, RESTORE
 from app.catalog.rights import grantable, granted, requester_for
 from app.catalog.schema import to_json
@@ -28,7 +27,6 @@ from app.entrypoints.mcp import mcp_session  # aquarium:block external-access
 from app.entrypoints.schedules import AccountOwners, CatalogLines, QueueRuns
 from app.entrypoints.shell.shell import run_shell
 from app.entrypoints.web import protection  # aquarium:block external-connections
-from app.entrypoints.web.broker_state import planner_counts, serve_spool
 from app.entrypoints.web.interface import DjangoInterface
 from app.entrypoints.web.protection import secret_key  # aquarium:block two-factor
 from app.entrypoints.web.serve import (
@@ -38,6 +36,7 @@ from app.entrypoints.web.serve import (
     WebServer,
 )
 from app.entrypoints.web.site import Scheduler, SecondFactorCheck, TransferParts, WebParts
+from app.entrypoints.web.steward_state import scribe_counts, serve_spool
 from app.entrypoints.web.update_failed import serve_update_failed
 from app.kernel.errors import (
     AppError,
@@ -176,6 +175,7 @@ from app.modules.example.adapters.django_exclusions import (  # aquarium:block e
 from app.modules.example.adapters.sha256sum import Sha256sumTool  # aquarium:block example
 from app.modules.example.adapters.sql_run_history import SqlRunHistory  # aquarium:block example-db
 from app.modules.jobs import (
+    ContJob,
     Counts,
     JobEnding,
     JobExecutor,
@@ -185,7 +185,6 @@ from app.modules.jobs import (
     Policy,
     QueueFigures,
     ReadOutput,
-    ResumeJob,
     RunItems,
     RunJob,  # aquarium:block example
     ShowJob,
@@ -209,6 +208,7 @@ from app.modules.schedules import (
     ChangeSchedule,
     CreateSchedule,
     DeleteSchedule,
+    HoldSchedule,
     ListSchedules,
     Owners,
     RunSchedule,
@@ -329,21 +329,21 @@ from app.platform.event_table import (
     EventTableHandler,
     EventWriter,
 )
-
-# aquarium:begin block external-db
-from app.platform.external_db.backup import ExternalBackup
-from app.platform.external_db.connection import SECRET as EXTERNAL_DB_SECRET
-from app.platform.external_db.connection import ExternalDatabase
-from app.platform.external_db.health import ExternalDatabaseProbe
-from app.platform.external_db.migration import STAMP as EXTERNAL_DB_STAMP
-from app.platform.external_db.migration import ExternalMigrations
-
-# aquarium:end block external-db
-from app.platform.file_arm import StaleParts
-from app.platform.file_arm import areas as file_areas
-from app.platform.file_arm.area import LocalArea
 from app.platform.file_cache import FileCache
 from app.platform.files import Document, parse_json, read_yaml
+from app.platform.gateways.file_gateway import StaleParts
+from app.platform.gateways.file_gateway import areas as file_areas
+from app.platform.gateways.file_gateway.area import LocalArea
+
+# aquarium:begin block external-db
+from app.platform.gateways.relational_gateway.backup import ExternalBackup
+from app.platform.gateways.relational_gateway.connection import SECRET as EXTERNAL_DB_SECRET
+from app.platform.gateways.relational_gateway.connection import ExternalDatabase
+from app.platform.gateways.relational_gateway.health import ExternalDatabaseProbe
+from app.platform.gateways.relational_gateway.migration import STAMP as EXTERNAL_DB_STAMP
+from app.platform.gateways.relational_gateway.migration import ExternalMigrations
+
+# aquarium:end block external-db
 from app.platform.housekeeping import remove_leftovers
 from app.platform.i18n import ENGLISH, Translator, load_texts
 from app.platform.live_settings import (
@@ -355,9 +355,9 @@ from app.platform.metrics import Flusher, MetricStore
 from app.platform.notify import NotificationHandler, apprise_sender, notification_urls
 from app.platform.outbox import OUTBOX, Outbox
 from app.platform.parallel import PoolWorkers
-from app.platform.planner import DocumentFiles, writer_of, writers_lock
 from app.platform.qr import path as qr_path  # aquarium:block two-factor
 from app.platform.restore_handover import CALLER
+from app.platform.scribe import DocumentFiles, writer_of, writers_lock
 from app.platform.secrets import SecretRegistry, SecretsReader
 from app.platform.serve_state import state_path
 from app.platform.settings_definition import Definition, load_definition
@@ -371,6 +371,7 @@ from app.platform.tools import (
 from app.platform.update import ProgramUpdate
 from app.platform.volumes import check_config_volume
 from app.platform.watcher_state import state_file as watcher_state_file
+from app.stewards import children_paths
 
 logger = logging.getLogger(__name__)
 
@@ -416,13 +417,13 @@ class _Parts:
     live: LiveSettings
     stored_settings: DjangoSettingsRepository
     files: ConfigFiles
-    areas: dict[Path, LocalArea]  # the file arm: /data and the external paths (DAT-01)
+    areas: dict[Path, LocalArea]  # the file gateway: /data and the external paths (DAT-01)
     exports: Outbox  # exported settings on their way to /data/exports
 
 
 @dataclass(frozen=True, slots=True)
 class _Working:
-    """Where working data goes: paths, the writer of /config, the file arm, the exports' outbox."""
+    """Where working data goes: paths, the writer of /config, the file gateway, the outbox."""
 
     paths: AppPaths
     files: ConfigFiles
@@ -505,7 +506,7 @@ class Bootstrap:
             cache_shards.probe(self._paths.shared_cache)
 
     def _register(self) -> None:
-        """Registers a child of `serve` or of the core with the watcher (platform/watched.py).
+        """Registers a child of `serve` or of the deputy with the watcher (platform/watched.py).
 
         Its caches take the memory regulator's budget from then on (platform/memory_share.py).
         """
@@ -533,7 +534,8 @@ class Bootstrap:
         # Logging starts with the defaults, so that reading the stored settings can log already.
         self._configure_logging(logging_config, options, config.defaults.log, registry)
         self._check_before_the_databases(options)
-        # Before the first database opens: a child of `serve` or of the core is watched from now on.
+        # Before the first database opens: a child of `serve` or of the deputy is watched from now
+        # on.
         self._register()
         # Read only and before the migrations, so that the start already works with them (FMT-07).
         known, stored = peek_system_values(self._paths.core_db)
@@ -709,7 +711,7 @@ class Bootstrap:
             parts.program,
             parts.live.current,
             paths,
-            LocalVolumes(),
+            LocalVolumes(parts.areas),
             server,
             backup_key=signing_key.fingerprint,
             activity=activity,
@@ -730,8 +732,8 @@ class Bootstrap:
             "dir_job": ListJobs(jobs),
             "type_job": ShowJob(jobs, jobs, output, parse_json),
             "stop_job": StopJob(jobs, jobs),
-            "resume_job": ResumeJob(tasks, jobs),
-            "retry_job": ResumeJob(tasks, jobs),
+            "cont_job": ContJob(tasks, jobs),
+            "retry_job": ContJob(tasks, jobs),
         }
         undo_log = django_undo_log.DjangoUndoLog(_now)
         originals = local_originals.LocalOriginals(parts.areas, settings.protection.originals)
@@ -1114,7 +1116,7 @@ class Bootstrap:
         )
 
     def _working_data(self, settings: Settings) -> _Working:
-        """The paths with the external ones, the writer of /config, the file arm, the outbox."""
+        """The paths with the external ones, the writer of /config, the file gateway, the outbox."""
         paths = self._paths.with_external(settings.external_paths)
         files = ConfigFiles(paths.config, reserve=settings.config.reserve_mb * MEGABYTE)
         areas = file_areas(paths, reserve_mb=settings.data.reserve_mb)
@@ -1245,7 +1247,7 @@ def _server(paths: AppPaths, settings: Settings) -> ServeStateServer:
     """The status of `serve`, the caps of the environment and what its helpers counted."""
     files = ServerFiles(
         watcher_state=watcher_state_file(paths.watcher),
-        planner_counts=planner_counts(paths),
+        scribe_counts=scribe_counts(paths),
         shared_cache=paths.shared_cache,
     )
     ceilings = Ceilings(
@@ -1631,7 +1633,7 @@ def _clean_up(
     `transfer.unfinished_hours`. `jobs` is the pair of how ended jobs go, by their age and by
     their number. Before that, the backups and exports that wait on /config for the
     data volume are delivered (the outbox). From the working data it removes one thing only, once
-    a day: the file arm's own part files that killed writes left behind a day ago.
+    a day: the file gateway's own part files that killed writes left behind a day ago.
 
     Events, audit entries and ended jobs have a second bound beside their age, their number
     (`log.events_keep_max`, `log.audit_keep_max`, `jobs.keep_max`): beyond it the oldest go, and
@@ -1707,7 +1709,7 @@ def _archive(archive: ArchiveFile) -> Download:
 def _saved(save: SaveFile) -> Callable[[TakenFile], Mapping[str, str]]:
     """The purpose `files` takes an upload: a new file of that name in /data/files.
 
-    The browser learns the file and its SHA-256, which the file arm computed while writing.
+    The browser learns the file and its SHA-256, which the file gateway computed while writing.
     """
 
     def take(taken: TakenFile) -> Mapping[str, str]:
@@ -2113,6 +2115,8 @@ def _wire_schedules(
         "dir_schedule": ListSchedules(store, runs, cron, _now),
         "new_schedule": CreateSchedule(store, cron, lines, runs, _now),
         "edit_schedule": ChangeSchedule(store, cron, lines, runs, _now),
+        "hold_schedule": HoldSchedule(store, cron, runs, _now, held=True),
+        "unhold_schedule": HoldSchedule(store, cron, runs, _now, held=False),
         "del_schedule": DeleteSchedule(store, runs),
         "run_schedule": RunSchedule(store, lines, runs),
     }

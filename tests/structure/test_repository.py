@@ -275,30 +275,29 @@ def test_django_only_in_adapters_the_platform_and_the_entry_points() -> None:
     assert found == []
 
 
-# The database arm's packages stay in the arm and in the adapters `modules/*/adapters/sql_*.py`,
-# which never use Django; the arm itself is wired by bootstrap.py and used by adapters only (DAT-13,
-# ARC-05).
-_DATABASE_PACKAGES = {"sqlalchemy", "alembic", "psycopg"}
-_DATABASE_ARM: tuple[str, ...] = ()
-_DATABASE_ARM = ("platform/external_db/",)  # aquarium:block external-db
-_ARM_MODULE: tuple[str, ...] = ()
-_ARM_MODULE = ("app.platform.external_db",)  # aquarium:block external-db
+# The gateway and the adapters `modules/*/adapters/sql_*.py` never use Django; the gateway itself is
+# wired by bootstrap.py and used by adapters only (DAT-13, ARC-05). Where its packages may be
+# imported checks test_data_worlds.py.
+_GATEWAY_FOLDER: tuple[str, ...] = ()
+_GATEWAY_FOLDER = ("platform/gateways/relational_gateway/",)  # aquarium:block external-db
+_GATEWAY_MODULE: tuple[str, ...] = ()
+_GATEWAY_MODULE = ("app.platform.gateways.relational_gateway",)  # aquarium:block external-db
 
 
-def _database_arm_findings(relative: str, names: set[str]) -> list[str]:
-    """What a file below src/app imports against the boundaries of the database arm."""
+def _relational_gateway_findings(relative: str, names: set[str]) -> list[str]:
+    """What a file below src/app imports against the relational database gateway's bounds."""
     tops = {name.split(".")[0] for name in names}
     adapter = PurePosixPath(relative).full_match("modules/*/adapters/*.py")
     sql_adapter = PurePosixPath(relative).full_match("modules/*/adapters/sql_*.py")
-    in_arm = relative.startswith(_DATABASE_ARM)
+    in_gateway = relative.startswith(_GATEWAY_FOLDER)
     found = []
-    if tops & _DATABASE_PACKAGES and not (sql_adapter or in_arm):
-        found.append(f"{relative}: {sorted(tops & _DATABASE_PACKAGES)}")
-    if (sql_adapter or in_arm) and "django" in tops:
+    if (sql_adapter or in_gateway) and "django" in tops:
         found.append(f"{relative}: django")
-    arm = {name for name in names if name.startswith(_ARM_MODULE)} if _ARM_MODULE else set()
-    if arm and not (adapter or in_arm or relative == "bootstrap.py"):
-        found.append(f"{relative}: {sorted(arm)}")
+    gateway = (
+        {name for name in names if name.startswith(_GATEWAY_MODULE)} if _GATEWAY_MODULE else set()
+    )
+    if gateway and not (adapter or in_gateway or relative == "bootstrap.py"):
+        found.append(f"{relative}: {sorted(gateway)}")
     return found
 
 
@@ -312,31 +311,45 @@ def _absolute_imports(path: Path) -> set[str]:
     return names
 
 
-def test_the_database_arm_stays_in_its_place() -> None:
+def test_the_relational_gateway_stays_in_its_place() -> None:
     found = [
         finding
         for path in sorted((ROOT / "src/app").rglob("*.py"))
-        for finding in _database_arm_findings(
+        for finding in _relational_gateway_findings(
             path.relative_to(ROOT / "src/app").as_posix(), _absolute_imports(path)
         )
     ]
     assert found == []
 
 
-def test_the_database_arm_check_finds_each_breach() -> None:
-    assert _database_arm_findings("modules/example/adapters/sql_runs.py", {"sqlalchemy.orm"}) == []
-    assert _database_arm_findings("modules/example/adapters/django_runs.py", {"sqlalchemy"})
-    assert _database_arm_findings("entrypoints/cli/run.py", {"psycopg"})
-    assert _database_arm_findings("modules/example/domain/run.py", {"alembic.op"})
-    assert _database_arm_findings("modules/example/adapters/sql_runs.py", {"django.db"})
-    assert _database_arm_findings("modules/system/adapters/sqlite_dump.py", {"sqlalchemy"})
-    # aquarium:begin block external-db
-    assert _database_arm_findings("platform/external_db/model.py", {"sqlalchemy"}) == []
-    assert _database_arm_findings("platform/external_db/model.py", {"django"})
-    assert _database_arm_findings("entrypoints/web/views.py", {"app.platform.external_db.health"})
-    assert _database_arm_findings("bootstrap.py", {"app.platform.external_db.health"}) == []
+def test_the_relational_gateway_check_finds_each_breach() -> None:
     assert (
-        _database_arm_findings("modules/system/adapters/x.py", {"app.platform.external_db"}) == []
+        _relational_gateway_findings("modules/example/adapters/sql_runs.py", {"sqlalchemy.orm"})
+        == []
+    )
+    assert _relational_gateway_findings("modules/example/adapters/sql_runs.py", {"django.db"})
+    # aquarium:begin block external-db
+    assert (
+        _relational_gateway_findings(
+            "platform/gateways/relational_gateway/model.py", {"sqlalchemy"}
+        )
+        == []
+    )
+    assert _relational_gateway_findings("platform/gateways/relational_gateway/model.py", {"django"})
+    assert _relational_gateway_findings(
+        "entrypoints/web/views.py", {"app.platform.gateways.relational_gateway.health"}
+    )
+    assert (
+        _relational_gateway_findings(
+            "bootstrap.py", {"app.platform.gateways.relational_gateway.health"}
+        )
+        == []
+    )
+    assert (
+        _relational_gateway_findings(
+            "modules/system/adapters/x.py", {"app.platform.gateways.relational_gateway"}
+        )
+        == []
     )
     # aquarium:end block external-db
 
@@ -605,6 +618,102 @@ def test_the_check_for_the_old_layout_finds_each_kind() -> None:
         f"https://{_OLD}.googleapis.com/x",  # a host, allowed
     ]
     assert _old_layout(lines) == [1, 2, 3, 4, 5, 6, 7]
+
+
+# ARC-08, ARC-14: the ways to the data outside are the gateways, one word in code, tests, rules and
+# docs. A second word for them, in prose or in a name, would split the term in two. The word is put
+# together, so that this file is checked too; ARM64 and arm64 are the architecture, not the word.
+_SECOND = "ar" + "m"
+_SECOND_WORD = re.compile(
+    rf"(?i:(?<![A-Za-z0-9]){_SECOND}s?(?![A-Za-z0-9]))"  # a word or a part of a snake_case name
+    rf"|[a-z0-9]{_SECOND.title()}(?![a-z])|\b{_SECOND.title()}(?=[A-Z])"  # in a CamelCase name
+)
+
+
+def _second_word(lines: list[str]) -> list[int]:
+    return [number for number, line in enumerate(lines, 1) if _SECOND_WORD.search(line)]
+
+
+def test_no_file_names_the_gateways_by_a_second_word() -> None:
+    """ARC-08, ARC-14: the file gateway and the relational database gateway, nothing else."""
+    found = []
+    for name in files():
+        if name.startswith(
+            ("toolchain/", "frontend/package-lock.json", "uv.lock", "docs/reference/")
+        ):
+            continue
+        content = text(name)
+        if content is not None:
+            found += [f"{name}:{number}" for number in _second_word(content.splitlines())]
+    assert found == []
+
+
+def test_the_check_for_a_second_word_finds_each_kind() -> None:
+    lines = [
+        f"through the file {_SECOND}",
+        f"the {_SECOND}s outside",
+        f"platform/file_{_SECOND}/",
+        f"_DATABASE_{_SECOND.upper()} = ()",
+        f"class {_SECOND.title()}:",
+        f"made = Database{_SECOND.title()}(path)",
+        f"{_SECOND.title()}Settings",
+        f"linux/{_SECOND}64 and ARM64",  # the architecture, allowed
+        f"the al{_SECOND} rings, a w{_SECOND} start",  # other words, allowed
+    ]
+    assert _second_word(lines) == [1, 2, 3, 4, 5, 6, 7]
+
+
+# CLI-12: the commands and messages are the Aquarium CLI's own; no text says where a word or a
+# phrase comes from. The names of the systems are put together, so that this file is checked
+# too. Unix and Linux stay: they name the structure of the commands and the sockets.
+_SYSTEMS = [
+    name.replace("·", "")
+    for name in (
+        "D·OS", "Ami·gaDOS", "Ami·ga", "Commo·dore", "C·64", "Apple I·I", "PD·P", "VA·X",
+        "(?:Open)?VM·S", "TOPS-·20", "Digital Equipm·ent", "GW-BAS·IC", "ZX Spec·trum", "dBAS·E",
+        "CP/·M",
+    )
+]  # fmt: skip
+_CASED = [name.replace("·", "") for name in ("BAS·IC", "Clip·per", "JE·S")]
+_ORIGIN = re.compile(
+    rf"(?<![A-Za-z0-9])(?:(?i:{'|'.join(_SYSTEMS)})|{'|'.join(_CASED)})(?![A-Za-z0-9])"
+)
+
+
+def _origins(lines: list[str]) -> list[int]:
+    return [number for number, line in enumerate(lines, 1) if _ORIGIN.search(line)]
+
+
+def test_no_file_names_where_a_word_of_the_cli_comes_from() -> None:
+    """CLI-12: the Aquarium CLI and the Aquarium tone, never the systems behind a word."""
+    found = []
+    for name in files():
+        if name.startswith(
+            ("toolchain/", "frontend/package-lock.json", "uv.lock", "docs/reference/")
+        ):
+            continue
+        content = text(name)
+        if content is not None:
+            found += [f"{name}:{number}" for number in _origins(content.splitlines())]
+    assert found == []
+
+
+def test_the_check_for_where_a_word_comes_from_finds_each_kind() -> None:
+    lines = [
+        line.replace("·", "")
+        for line in (
+            "in the tone of MS-D·OS",
+            "version_line(d·os=shown)",
+            "as Ami·gaD·OS did",
+            "on the C·64 and the PD·P-11",
+            "BAS·IC had it",
+            "OpenVM·S and va·x",
+            "under CP/·M",
+            "a Unix socket on Linux",  # the structure and the sockets, allowed
+            "HTTP Basic auth, clipper paths, pados, sha c64f1e2",  # other words, allowed
+        )
+    ]
+    assert _origins(lines) == [1, 2, 3, 4, 5, 6, 7]
 
 
 def test_no_two_paths_differ_only_in_case() -> None:

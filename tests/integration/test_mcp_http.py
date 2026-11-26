@@ -16,7 +16,7 @@ import pytest
 from mcp import ClientSession, types
 
 from app.entrypoints.mcp.http import METADATA_PATH, http_app
-from app.entrypoints.web.brokered import BrokeredAsgi
+from app.entrypoints.web.stewarded import StewardedAsgi
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.requester import TERMINAL
@@ -281,12 +281,12 @@ def test_a_token_works_only_at_the_door_it_was_issued_for(web: WebFactory) -> No
 def test_a_changing_call_sent_again_with_its_request_id_runs_once(
     web: WebFactory, events: pytest.LogCaptureFixture
 ) -> None:
-    """DAT-11: MCP's broker sends a call again with the same ID; the program changes once."""
+    """DAT-11: MCP's steward sends a call again with the same ID; the program changes once."""
     browser = web(accounts=("anna", "ben"))
     token = access_token(browser, "ben", "read", name="desk")
     folder = browser.site.app.paths.in_flight
     folder.mkdir(parents=True, exist_ok=True)
-    app = BrokeredAsgi(http_app(browser.site), folder)
+    app = StewardedAsgi(http_app(browser.site), folder)
     key = request_ids.text(request_ids.new_key())
     call = {
         "jsonrpc": "2.0",

@@ -1,9 +1,10 @@
 """Adapter: the program's own external database as the second part of a backup (BAK-02).
 
-The database arm exports and restores it (platform/external_db/backup.py). This adapter gives the
-export its staging folder beside the copy of /config, in the outbox, and the manifest the size and
-SHA-256 of every file. A program without an external database has none: `present` is `False`,
-and a backup holds /config only.
+The relational database gateway exports and restores it
+(platform/gateways/relational_gateway/backup.py). This adapter gives the export its staging folder
+beside the copy of /config, in the outbox, and the manifest the size and SHA-256 of every file. A
+program without an external database has none: `present` is `False`, and a backup holds /config
+only.
 """
 
 import hashlib
@@ -17,14 +18,14 @@ from app.kernel.errors import AdapterError
 from app.modules.backup.adapters.local_data import STAGING_PREFIX
 from app.modules.backup.application.ports.backup_ports import ExternalSnapshot
 from app.modules.backup.domain.archive import ExternalPart, ManifestFile
-from app.platform.external_db.backup import ExternalBackup
+from app.platform.gateways.relational_gateway.backup import ExternalBackup
 
 
 class ExternalDatabasePart:
     """The export and restore of the external database for the backup module.
 
     Args:
-        backup: The database arm's export and restore.
+        backup: The relational database gateway's export and restore.
         staging: Where an export is assembled: the outbox on /config, as for the files.
     """
 

@@ -39,7 +39,7 @@ class InMemoryScheduleStore:
 
     def replace(self, schedule: Schedule, *, version: int | None) -> Schedule:
         current = self._current(schedule.name, version)
-        timing = (schedule.when, schedule.enabled) != (current.when, current.enabled)
+        timing = (schedule.when, schedule.held) != (current.when, current.held)
         self._schedules[schedule.name] = replace(
             schedule,
             version=current.version + 1,
@@ -55,7 +55,7 @@ class InMemoryScheduleStore:
 
     def due(self, now: datetime) -> tuple[Schedule, ...]:
         found = [
-            s for s in self._schedules.values() if s.enabled and s.due is not None and s.due <= now
+            s for s in self._schedules.values() if not s.held and s.due is not None and s.due <= now
         ]
         return tuple(sorted(found, key=lambda s: (s.due or now, s.name)))
 

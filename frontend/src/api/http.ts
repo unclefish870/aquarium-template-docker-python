@@ -37,7 +37,7 @@ const remembered = new Map<string, { etag: string; body: unknown }>();
 
 /**
  * How a call ended: it reached the program, the program restores a backup (`503`), the program recovers and the
- * broker in front of it gave up waiting (`503` with its problem JSON, DAT-11), or it never got there.
+ * steward in front of it gave up waiting (`503` with its problem JSON, DAT-11), or it never got there.
  */
 export type Reach = "reached" | "maintenance" | "recovering" | "unreached";
 
@@ -48,7 +48,7 @@ let reached: (how: Reach, requestId: string | null) => void = () => undefined;
 const UNREACHED = new Set([502, 504]);
 // The program's answer to every call while it restores a backup (UI-03); no command answers it.
 const MAINTENANCE = 503;
-// The broker's own answer after waiting a minute for the program (RFC 9457 problem JSON, entrypoints/web/broker.py).
+// The steward's own answer after waiting a minute for the program (RFC 9457 problem JSON, entrypoints/web/steward.py).
 const PROBLEM = "application/problem+json";
 
 // The header of a `401` that tells why the session ended (UI-03); without it, it expired.
@@ -76,7 +76,7 @@ function ended(reason: string): void {
   }
 }
 
-/** What happens after every call: how it ended, with the request ID the broker gave it. */
+/** What happens after every call: how it ended, with the request ID the steward gave it. */
 export function onReached(handler: (how: Reach, requestId: string | null) => void): void {
   reached = handler;
 }

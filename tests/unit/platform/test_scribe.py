@@ -1,4 +1,4 @@
-"""The planner: one writer of the documents, bundled per file, its senders wait (DAT-07)."""
+"""The scribe: one writer of the documents, bundled per file, its senders wait (DAT-07)."""
 
 import json
 import socket
@@ -14,17 +14,17 @@ from app.platform import locks
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, Delete, Put, transaction
 from app.platform.documents import Documents, DocumentsError, encode, group_file
-from app.platform.planner import (
+from app.platform.scribe import (
     BUNDLE_MOST,
-    PLANNER_VARIABLE,
+    SCRIBE_VARIABLE,
     WRITE_LIMIT_SECONDS,
     DocumentFiles,
-    Planner,
-    PlannerClient,
+    Scribe,
+    ScribeClient,
     _Server,
     _Wish,
     listen_backlog,
-    read_planner_counts,
+    read_scribe_counts,
     writer_of,
     writers_lock,
 )
@@ -48,15 +48,15 @@ def _no_open_files() -> Iterator[None]:
 
 
 @pytest.fixture
-def served(files: DocumentFiles, tmp_path: Path) -> Iterator[tuple[Planner, Path]]:
-    """A planner on a socket in a thread, until the test ends."""
-    path = tmp_path / "run" / "planner.sock"
-    planner = Planner(files, in_flight=tmp_path / "run", counts=tmp_path / "run" / "counts.json")
+def served(files: DocumentFiles, tmp_path: Path) -> Iterator[tuple[Scribe, Path]]:
+    """A scribe on a socket in a thread, until the test ends."""
+    path = tmp_path / "run" / "scribe.sock"
+    scribe = Scribe(files, in_flight=tmp_path / "run", counts=tmp_path / "run" / "counts.json")
     stop, ready = threading.Event(), threading.Event()
-    thread = threading.Thread(target=planner.serve, args=(path, stop, ready))
+    thread = threading.Thread(target=scribe.serve, args=(path, stop, ready))
     thread.start()
     assert ready.wait(5)
-    yield planner, path
+    yield scribe, path
     stop.set()
     thread.join(10)
     assert not thread.is_alive()
@@ -139,14 +139,14 @@ def test_an_unwritable_folder_is_reported(files: DocumentFiles, folder: Path) ->
     assert raised.value.message_key == "documents_unwritable"
 
 
-def test_a_process_writes_through_its_planner_or_itself(files: DocumentFiles) -> None:
-    through = writer_of({PLANNER_VARIABLE: "/run/aquarium/web/planner.sock"}, files)
-    assert isinstance(through.__self__, PlannerClient)  # type: ignore[attr-defined]
-    assert through.__self__.socket == Path("/run/aquarium/web/planner.sock")  # type: ignore[attr-defined]
+def test_a_process_writes_through_its_scribe_or_itself(files: DocumentFiles) -> None:
+    through = writer_of({SCRIBE_VARIABLE: "/run/aquarium/web/scribe.sock"}, files)
+    assert isinstance(through.__self__, ScribeClient)  # type: ignore[attr-defined]
+    assert through.__self__.socket == Path("/run/aquarium/web/scribe.sock")  # type: ignore[attr-defined]
     assert writer_of({}, files) == files.write_one
 
 
-# -- the planner -----------------------------------------------------------------------------
+# -- the scribe -----------------------------------------------------------------------------
 
 
 class _Counted(DocumentFiles):
@@ -174,19 +174,19 @@ def test_a_bundle_writes_each_file_once_in_the_order_it_came(
     counted = _Counted(files)
     counted.in_flight = tmp_path / "requests"
     counted.in_flight.mkdir()
-    planner = Planner(counted, in_flight=counted.in_flight, wall=lambda: 1000.0)
+    scribe = Scribe(counted, in_flight=counted.in_flight, wall=lambda: 1000.0)
     wishes = []
     for group, doc_id in [("b", 1), ("a", 1), ("b", 2), ("broken", 1), ("a", 2)]:
         changeset = Changeset([Put("items", doc_id, {"g": group})])
         wishes.append(_wish(group, changeset))
-    planner.write_bundle(wishes)
+    scribe.write_bundle(wishes)
     assert counted.writes == [("b", 2), ("a", 2), ("broken", 1)]
     assert [w.done.is_set() for w in wishes] == [True] * 5
     assert [w.error is not None for w in wishes] == [False, False, False, True, False]
     assert _stored(folder, "b") == {"items": {"1": {"g": "b"}, "2": {"g": "b"}}}
     assert counted.marks[0][0].endswith("-0-documents")
     assert list(counted.in_flight.iterdir()) == []  # removed after each write
-    counts = planner.counts
+    counts = scribe.counts
     assert (counts.bundles, counts.changes, counts.writes, counts.failed) == (1, 5, 3, 1)
     assert (counts.last_bundle, counts.largest_bundle) == (5, 5)
 
@@ -196,13 +196,13 @@ def test_an_unexpected_error_is_never_answered_as_written(tmp_path: Path) -> Non
         def write(self, group: str, changesets: object) -> None:  # noqa: ARG002
             raise RuntimeError(group)
 
-    planner = Planner(Faulty(tmp_path, ConfigFiles(tmp_path), tmp_path))
+    scribe = Scribe(Faulty(tmp_path, ConfigFiles(tmp_path), tmp_path))
     wish = _wish("a", Changeset([Put("t", 1, {})]))
-    planner.write_bundle([wish])
+    scribe.write_bundle([wish])
     assert wish.done.is_set()
     assert wish.error is not None
     assert wish.error.message_key == "documents_unwritable"
-    assert planner.counts.failed == 1
+    assert scribe.counts.failed == 1
 
 
 def test_the_mark_tells_the_watcher_the_limit_and_the_start(tmp_path: Path) -> None:
@@ -214,9 +214,9 @@ def test_the_mark_tells_the_watcher_the_limit_and_the_start(tmp_path: Path) -> N
         def write(self, group: str, changesets: object) -> None:  # noqa: ARG002
             seen.extend(json.loads(p.read_text()) for p in in_flight.iterdir())
 
-    planner = Planner(Looking(tmp_path, ConfigFiles(tmp_path), tmp_path), in_flight=in_flight,
+    scribe = Scribe(Looking(tmp_path, ConfigFiles(tmp_path), tmp_path), in_flight=in_flight,
                       wall=lambda: 1234.5)  # fmt: skip
-    planner.write_bundle([_wish("a", Changeset([Put("t", 1, {})]))])
+    scribe.write_bundle([_wish("a", Changeset([Put("t", 1, {})]))])
     assert seen == [{"limit": WRITE_LIMIT_SECONDS, "since": 1234.5}]
 
 
@@ -224,19 +224,19 @@ def _wish(group: str, changes: Changeset) -> _Wish:
     return _Wish(group, changes)
 
 
-def test_senders_get_their_answer_once_written(served: tuple[Planner, Path], folder: Path) -> None:
+def test_senders_get_their_answer_once_written(served: tuple[Scribe, Path], folder: Path) -> None:
     _, path = served
-    client = PlannerClient(path)
+    client = ScribeClient(path)
     with transaction(lambda changes: client.write("system", changes)) as change:
         change.put("tools", 1, {"name": "exiftool"})
     assert Documents.of(group_file(folder, "system")).get("tools", 1) == {"name": "exiftool"}
 
 
 def test_many_senders_at_once_lose_nothing_and_are_bundled(
-    served: tuple[Planner, Path], folder: Path
+    served: tuple[Scribe, Path], folder: Path
 ) -> None:
-    planner, path = served
-    client = PlannerClient(path)
+    scribe, path = served
+    client = ScribeClient(path)
 
     def send(first: int) -> None:
         for doc_id in range(first, first + 20):
@@ -248,17 +248,17 @@ def test_many_senders_at_once_lose_nothing_and_are_bundled(
     for sender in senders:
         sender.join(30)
     assert len(Documents.of(group_file(folder, "system")).all("items")) == 160
-    assert planner.counts.changes == 160
-    assert planner.counts.bundles <= 160
-    assert planner.counts.largest_bundle <= BUNDLE_MOST
+    assert scribe.counts.changes == 160
+    assert scribe.counts.bundles <= 160
+    assert scribe.counts.largest_bundle <= BUNDLE_MOST
 
 
 def test_the_socket_lets_as_many_senders_wait_as_the_kernel_allows(
     files: DocumentFiles, tmp_path: Path
 ) -> None:
     """64 senders at once, none accepted yet: each gets in, none is turned away (`EAGAIN`)."""
-    path = tmp_path / "planner.sock"
-    server = _Server(str(path), Planner(files, in_flight=tmp_path / "run"))
+    path = tmp_path / "scribe.sock"
+    server = _Server(str(path), Scribe(files, in_flight=tmp_path / "run"))
     senders: list[socket.socket] = []
     try:
         for _ in range(min(64, listen_backlog())):
@@ -282,12 +282,12 @@ def test_the_backlog_is_the_kernels_or_pythons_most(tmp_path: Path) -> None:
     assert listen_backlog(tmp_path / "none") == socket.SOMAXCONN
 
 
-def test_a_sender_gets_the_planners_error(served: tuple[Planner, Path], folder: Path) -> None:
+def test_a_sender_gets_the_scribes_error(served: tuple[Scribe, Path], folder: Path) -> None:
     _, path = served
     folder.mkdir(exist_ok=True)
     group_file(folder, "system").write_bytes(b"{")
     with pytest.raises(DocumentsError) as raised:
-        PlannerClient(path).write("system", Changeset([Put("a", 1, {})]))
+        ScribeClient(path).write("system", Changeset([Put("a", 1, {})]))
     assert raised.value.message_key == "documents_damaged"
     assert str(raised.value.params["file"]).endswith("system.tinydb")
 
@@ -296,8 +296,8 @@ def test_a_sender_gets_the_planners_error(served: tuple[Planner, Path], folder: 
     "line",
     [b"{\n", b"[]\n", b'{"group": "No", "changes": []}\n', b'{"group": "a", "changes": [{}]}\n'],
 )
-def test_a_request_the_planner_does_not_know_is_refused(
-    served: tuple[Planner, Path], line: bytes
+def test_a_request_the_scribe_does_not_know_is_refused(
+    served: tuple[Scribe, Path], line: bytes
 ) -> None:
     _, path = served
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
@@ -307,17 +307,17 @@ def test_a_request_the_planner_does_not_know_is_refused(
     assert answer["error"] == "documents_change_refused"
 
 
-def test_the_counts_are_written_for_metrics(served: tuple[Planner, Path], tmp_path: Path) -> None:
-    planner, path = served
-    PlannerClient(path).write("system", Changeset([Put("a", 1, {})]))
-    planner._write_counts(force=True)
-    counts = read_planner_counts(tmp_path / "run" / "counts.json")
+def test_the_counts_are_written_for_metrics(served: tuple[Scribe, Path], tmp_path: Path) -> None:
+    scribe, path = served
+    ScribeClient(path).write("system", Changeset([Put("a", 1, {})]))
+    scribe._write_counts(force=True)
+    counts = read_scribe_counts(tmp_path / "run" / "counts.json")
     assert counts is not None
     assert (counts.changes, counts.writes, counts.failed) == (1, 1, 0)
-    assert read_planner_counts(tmp_path / "missing.json") is None
+    assert read_scribe_counts(tmp_path / "missing.json") is None
 
 
-def test_a_sender_waits_for_a_planner_that_starts_late(
+def test_a_sender_waits_for_a_scribe_that_starts_late(
     files: DocumentFiles, folder: Path, tmp_path: Path
 ) -> None:
     path = tmp_path / "late.sock"
@@ -325,7 +325,7 @@ def test_a_sender_waits_for_a_planner_that_starts_late(
 
     def send() -> None:
         try:
-            PlannerClient(path).write("system", Changeset([Put("a", 1, {"late": True})]))
+            ScribeClient(path).write("system", Changeset([Put("a", 1, {"late": True})]))
         except BaseException as error:
             errors.append(error)
 
@@ -334,18 +334,18 @@ def test_a_sender_waits_for_a_planner_that_starts_late(
     sender.join(0.3)
     assert sender.is_alive()
     stop, ready = threading.Event(), threading.Event()
-    planner = threading.Thread(target=Planner(files).serve, args=(path, stop, ready))
-    planner.start()
+    scribe = threading.Thread(target=Scribe(files).serve, args=(path, stop, ready))
+    scribe.start()
     sender.join(10)
     stop.set()
-    planner.join(10)
+    scribe.join(10)
     assert errors == []
     assert Documents.of(group_file(folder, "system")).get("a", 1) == {"late": True}
 
 
 def test_a_sender_gives_up_after_its_hold(tmp_path: Path) -> None:
     now = [0.0]
-    client = PlannerClient(
+    client = ScribeClient(
         tmp_path / "nobody.sock",
         hold=1.0,
         clock=lambda: now[0],
@@ -353,30 +353,30 @@ def test_a_sender_gives_up_after_its_hold(tmp_path: Path) -> None:
     )
     with pytest.raises(DocumentsError) as raised:
         client.write("system", Changeset([Put("a", 1, {})]))
-    assert raised.value.message_key == "documents_planner_unreachable"
+    assert raised.value.message_key == "documents_scribe_unreachable"
 
 
-def test_an_ending_planner_writes_what_waits_and_answers_no_new_sender(
+def test_an_ending_scribe_writes_what_waits_and_answers_no_new_sender(
     files: DocumentFiles, folder: Path
 ) -> None:
-    planner = Planner(files)
-    waiting = [threading.Thread(target=planner.take, args=("system", Changeset([Put("a", n, {})])))
+    scribe = Scribe(files)
+    waiting = [threading.Thread(target=scribe.take, args=("system", Changeset([Put("a", n, {})])))
                for n in (1, 2)]  # fmt: skip
     for thread in waiting:
         thread.start()
     stop = threading.Event()
     stop.set()
-    while planner._queue.qsize() < 2:  # both queued before the end
+    while scribe._queue.qsize() < 2:  # both queued before the end
         time.sleep(0.01)
-    planner.run(stop)
+    scribe.run(stop)
     for thread in waiting:
         thread.join(5)
     assert len(Documents.of(group_file(folder, "system")).all("a")) == 2
-    assert planner.take("system", Changeset([Put("a", 3, {})])) is False
+    assert scribe.take("system", Changeset([Put("a", 3, {})])) is False
 
 
 def test_an_answer_that_never_came_is_sent_again(tmp_path: Path) -> None:
-    """The planner ended after it read the change: the sender sends it again, which does no harm."""
+    """The scribe ended after it read the change: the sender sends it again, which does no harm."""
     path = tmp_path / "flaky.sock"
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(str(path))
@@ -394,7 +394,7 @@ def test_an_answer_that_never_came_is_sent_again(tmp_path: Path) -> None:
 
     thread = threading.Thread(target=first_without_answer)
     thread.start()
-    PlannerClient(path).write("system", Changeset([Put("a", 1, {"n": 1})]))
+    ScribeClient(path).write("system", Changeset([Put("a", 1, {"n": 1})]))
     thread.join(5)
     listener.close()
     assert len(lines) == 2

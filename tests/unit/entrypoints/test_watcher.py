@@ -27,7 +27,7 @@ from app.entrypoints.watcher import (
     WatchPlaces,
     _Beat,
 )
-from app.entrypoints.web.broker_state import Counts
+from app.entrypoints.web.steward_state import Counts
 from app.kernel.events import Event
 from app.platform import watched
 from app.platform.capacity import Cpu, Memory, Usage
@@ -161,12 +161,12 @@ def places(tmp_path: Path) -> WatchPlaces:
         serve_state=tmp_path / "serve.json",
         state=tmp_path / "watcher" / "state.json",
         maintenance=tmp_path / "locks" / "maintenance",
-        complaints=(tmp_path / "broker" / "web-complaint.json",),
-        counts=tmp_path / "broker" / "web-counts.json",
+        complaints=(tmp_path / "steward" / "web-complaint.json",),
+        counts=tmp_path / "steward" / "web-counts.json",
     )
     for folder in (found.registered, found.in_flight, found.sockets, found.state.parent):
         folder.mkdir()
-    (tmp_path / "broker").mkdir()
+    (tmp_path / "steward").mkdir()
     return found
 
 
@@ -241,7 +241,7 @@ def test_a_registered_process_that_ended_without_its_clean_exit_is_a_hard_end(
     assert (watcher.state.counts.hard_ends, watcher.state.counts.crashes) == (1, 1)
     assert watcher._beat_now.is_set()  # the database is probed at once
     assert fields["memory"] is False
-    assert watcher.state.ended == {"101": HARD}  # the brokers read it: the request's fault
+    assert watcher.state.ended == {"101": HARD}  # the stewards read it: the request's fault
 
 
 def test_a_hard_end_the_oom_killer_explains_is_one_of_the_memory(
@@ -751,7 +751,7 @@ def test_the_marks_of_a_worker_that_ended_hard_are_forgotten_and_never_reported(
     del kernel.started[301]  # ended hard: its registration and its marks stay behind
     watcher.round(0)
     assert logged(events, Event.WATCHER_PROCESS_ENDED)["pid"] == 301
-    assert first.exists() and second.exists()  # for the brokers, a while
+    assert first.exists() and second.exists()  # for the stewards, a while
     clock.advance(watching.MARKS_KEEP_SECONDS + 1)
     watcher.round(0)
     assert not first.exists() and not second.exists()
@@ -785,7 +785,7 @@ def test_after_its_kill_is_forgotten_a_stuck_worker_is_neither_reported_nor_ende
     assert not list(places.in_flight.iterdir())
 
 
-def test_the_marks_of_a_process_that_ended_hard_stay_for_the_brokers_then_go(
+def test_the_marks_of_a_process_that_ended_hard_stay_for_the_stewards_then_go(
     watcher: Watcher, places: WatchPlaces, kernel: Kernel, clock: Clock
 ) -> None:
     _register(places, kernel, 302)
@@ -793,7 +793,7 @@ def test_the_marks_of_a_process_that_ended_hard_stay_for_the_brokers_then_go(
     left = _mark(places, "302-17-r1", age=0)
     del kernel.started[302]  # the kernel's OOM killer, a crash
     watcher.round(0)
-    assert left.exists()  # a broker reads in it which request the process ran
+    assert left.exists()  # a steward reads in it which request the process ran
     later = _mark(places, "302-21-r2", age=0)  # a new process with the same number
     clock.advance(watching.MARKS_KEEP_SECONDS + 1)
     watcher.round(0)
@@ -845,19 +845,19 @@ def test_a_granian_that_answered_once_and_then_twice_not_is_ended_with_its_worke
     assert watcher.state.counts.probe_failures == {"http": 2}
 
 
-def test_a_granian_the_broker_gets_answers_from_is_alive_though_its_health_waits(
+def test_a_granian_the_steward_gets_answers_from_is_alive_though_its_health_waits(
     watcher: Watcher, places: WatchPlaces, kernel: Kernel
 ) -> None:
-    """Under full load `/health` waits behind the requests the broker keeps the worker busy with."""
+    """Under full load `/health` waits behind the requests the steward fills the worker with."""
     ServeState(pids={"web-1": 501}, workers=1).write(places.serve_state)
     watcher.round(0)
     _beat(watcher, answers={("web-1", 501): True})
     for answered in (10, 25, 40):
-        _broker_counted(places, answers={"web-1": answered})
+        _steward_counted(places, answers={"web-1": answered})
         _beat(watcher, answers={("web-1", 501): False})
     assert kernel.killed == []
     assert watcher.state.counts.probe_failures == {}
-    # Without new answers through the broker either, it answers no more.
+    # Without new answers through the steward either, it answers no more.
     for _ in range(2):
         _beat(watcher, answers={("web-1", 501): False})
     assert kernel.killed == [501]
@@ -871,7 +871,7 @@ def test_a_granian_full_of_downloads_that_flow_is_alive_though_its_health_waits(
     watcher.round(0)
     _beat(watcher, answers={("web-1", 501): True})
     for delivered in (1 << 20, 5 << 20, 9 << 20):
-        _broker_counted(places, answers={"web-1": 8}, delivered={"web-1": delivered})
+        _steward_counted(places, answers={"web-1": 8}, delivered={"web-1": delivered})
         _beat(watcher, answers={("web-1", 501): False})
     assert kernel.killed == []
     assert watcher.state.counts.probe_failures == {}
@@ -928,11 +928,11 @@ def test_a_web_worker_beyond_its_longest_life_is_ended_also_while_its_answers_fl
     watcher.round(0)  # web-3 starts an hour later
     clock.advance(watching.LIFETIME_MOST_SECONDS - 3600.0 - 1.0)
     for delivered in (1, 2):
-        _broker_counted(places, delivered={"web-1": delivered, "web-2": delivered})
+        _steward_counted(places, delivered={"web-1": delivered, "web-2": delivered})
         _beat(watcher, answers={("web-1", 501): False, ("web-2", 502): False})
     assert kernel.killed == []
     clock.advance(1.0)
-    _broker_counted(places, delivered={"web-1": 3, "web-2": 3})
+    _steward_counted(places, delivered={"web-1": 3, "web-2": 3})
     _beat(watcher, answers={("web-1", 501): False, ("web-2", 502): False})
     assert sorted(kernel.killed) == [501, 502, 511]  # web-3 is an hour younger
     fields = [context_fields(r) for r in events.records if r.msg is Event.WATCHER_LIFETIME_ENDED]
@@ -995,7 +995,7 @@ def test_while_serve_stops_the_watcher_ends_nothing(
     assert kernel.killed == []
 
 
-def test_a_complaint_of_a_broker_has_the_watcher_probe_at_once(
+def test_a_complaint_of_a_steward_has_the_watcher_probe_at_once(
     watcher: Watcher, places: WatchPlaces, events: pytest.LogCaptureFixture
 ) -> None:
     complaint = places.complaints[0]
@@ -1193,7 +1193,7 @@ def _meter(watcher: Watcher) -> Meter:
 
 
 def _serving(
-    places: WatchPlaces, *workers: int, draining: tuple[str, ...] = (), broker: int = 0
+    places: WatchPlaces, *workers: int, draining: tuple[str, ...] = (), steward: int = 0
 ) -> None:
     pids = {f"web-{n}": 500 + n for n in workers}
     ServeState(
@@ -1202,11 +1202,11 @@ def _serving(
         workers=len(workers) - len(draining),
         cores=4,
         workers_by_cores=4,
-        broker_requests=broker,
+        steward_requests=steward,
     ).write(places.serve_state)
 
 
-def _broker_counted(places: WatchPlaces, **fields: object) -> None:
+def _steward_counted(places: WatchPlaces, **fields: object) -> None:
     assert places.counts is not None
     places.counts.write_text(json.dumps(asdict(Counts(**fields))))  # type: ignore[arg-type]
 
@@ -1225,7 +1225,7 @@ def test_a_queue_with_room_in_the_cpu_and_the_memory_asks_serve_for_one_more_wor
     _serving(places, 1, 2)
     _answered(watcher, clock, 1, 2)
     clock.advance(15.0)  # beyond the pause after the start
-    _broker_counted(places, busy=64, queue_seconds=3.0)
+    _steward_counted(places, busy=64, queue_seconds=3.0)
     watcher.round(0)
     capacity = read_watcher_state(places.state)
     assert capacity is not None
@@ -1248,14 +1248,14 @@ def test_web_workers_max_caps_the_most_workers_and_the_load_still_decides_below_
         _serving(places, 1, 2)
         _answered(capped, clock, 1, 2)
         clock.advance(15.0)
-        _broker_counted(places, busy=64, queue_seconds=3.0)
+        _steward_counted(places, busy=64, queue_seconds=3.0)
         capped.round(0)
         decided = capped.state.capacity
         assert (decided.target, decided.most, decided.ceiling) == (3, 3, 3)
         _serving(places, 1, 2, 3)
         _answered(capped, clock, 1, 2, 3)
         clock.advance(15.0)
-        _broker_counted(places, busy=96, queue_seconds=3.0)
+        _steward_counted(places, busy=96, queue_seconds=3.0)
         capped.round(0)
         assert (capped.state.capacity.target, capped.state.capacity.status) == (3, "most")
     finally:
@@ -1278,7 +1278,7 @@ def test_a_full_cpu_gets_no_further_worker_and_holds_the_jobs_back(
     _serving(places, 1, 2)
     _answered(watcher, clock, 1, 2)
     clock.advance(15.0)
-    _broker_counted(places, busy=60, queue_seconds=5.0)
+    _steward_counted(places, busy=60, queue_seconds=5.0)
     watcher.round(0)
     decided = watcher.state.capacity
     assert (decided.target, decided.status, decided.web_first) == (2, "cpu_full", True)
@@ -1297,26 +1297,26 @@ def test_the_throttling_of_the_quota_counts_as_a_full_cpu(
     _serving(places, 1, 2)
     _answered(watcher, clock, 1, 2)
     clock.advance(15.0)
-    _broker_counted(places, busy=60, queue_seconds=5.0)
+    _steward_counted(places, busy=60, queue_seconds=5.0)
     meter.pressure = Cpu(0.0, periods=1010, throttled=15)  # half of the periods throttled
     watcher.round(0)
     assert watcher.state.capacity.throttled == 0.5
     assert watcher.state.capacity.status == "cpu_full"
 
 
-def test_the_regulator_reads_the_cores_of_the_container_and_the_places_of_the_broker(
+def test_the_regulator_reads_the_cores_of_the_container_and_the_places_of_the_steward(
     watcher: Watcher, places: WatchPlaces, clock: Clock, events: pytest.LogCaptureFixture
 ) -> None:
-    """CTR-16: the free cores from the cgroup's CPU time; the broker's places as the threads'."""
+    """CTR-16: the free cores from the cgroup's CPU time; the steward's places as the threads'."""
     events.set_level("INFO")
     meter = _meter(watcher)
     meter.pressure = Cpu(0.0, used=100.0)
-    _serving(places, 1, 2, broker=32)
+    _serving(places, 1, 2, steward=32)
     _answered(watcher, clock, 1, 2)
     clock.advance(15.0)
     meter.pressure = Cpu(0.0, used=101.5)
-    # 30 of the broker's 32 places: more than 80 %, though two workers have 64 threads.
-    _broker_counted(places, busy=30)
+    # 30 of the steward's 32 places: more than 80 %, though two workers have 64 threads.
+    _steward_counted(places, busy=30)
     watcher.round(0)
     decided = watcher.state.capacity
     assert decided.cpu_cores == pytest.approx(1.5 / 15.0)
@@ -1344,7 +1344,7 @@ def test_a_long_low_load_drains_a_worker_and_awaits_serve_s_drain(
 ) -> None:
     _serving(places, 1, 2, 3)
     _answered(watcher, clock, 1, 2, 3)
-    _broker_counted(places, busy=1)
+    _steward_counted(places, busy=1)
     for _ in range(70):
         clock.advance(1.0)
         watcher.round(0)

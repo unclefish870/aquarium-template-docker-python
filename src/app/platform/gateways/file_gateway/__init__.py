@@ -1,4 +1,4 @@
-"""The file arm: the only way to the working files on `/data` and in the external paths (DAT-01).
+"""The file gateway: the only way to the working files on `/data` and the external paths (DAT-01).
 
 `areas` builds one area for the data volume and one for each external path of `app_config.yaml`;
 the modules get them through their ports (`app.kernel.files.FileArea`) and never touch these
@@ -14,7 +14,7 @@ from pathlib import Path
 from app.kernel.errors import PathNotAllowedError
 from app.kernel.files import FileArea
 from app.kernel.paths import AppPaths
-from app.platform.file_arm.area import MEGABYTE, PART_SECONDS, LocalArea, copy_between
+from app.platform.gateways.file_gateway.area import MEGABYTE, PART_SECONDS, LocalArea, copy_between
 
 __all__ = ["DATA", "LocalArea", "StaleParts", "areas", "copy_between", "locate", "remove_parts"]
 
@@ -44,8 +44,9 @@ def areas(paths: AppPaths, *, reserve_mb: int) -> dict[Path, LocalArea]:
 def remove_parts(areas: Mapping[Path, LocalArea], now: float) -> int:
     """Removes the part files of killed writes from every writable area, once a day old (DAT-17).
 
-    The only thing the clean-up ever removes from the working data: the file arm's own part files
-    (`.<name>.<8 hexadecimal digits>.part`), never a file of the user or of the program's work.
+    The only thing the clean-up ever removes from the working data: the file gateway's own part
+    files (`.<name>.<8 hexadecimal digits>.part`), never a file of the user or of the program's
+    work.
 
     Args:
         areas: The data volume and the external paths, by their folders.
@@ -97,7 +98,7 @@ class StaleParts:
 def locate[Area: FileArea](areas: Mapping[Path, Area], path: Path) -> tuple[Path, Area, str]:
     """The area an absolute path lies in, its folder and the path relative to it.
 
-    `..` is resolved by the text of the path alone, before the area is chosen; the file arm then
+    `..` is resolved by the text of the path alone, before the area is chosen; the file gateway then
     reaches the entry without following links. The innermost area wins, so that an external path
     mounted below `/data` is its own area.
 

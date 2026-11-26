@@ -81,17 +81,17 @@ check() {  # name expected-exit-code expected-output-pattern command…
   fi
 }
 
-signal_web() {  # container signal child: sends the signal to a Granian of serve (`broker`, `web-1` …) and its workers
+signal_web() {  # container signal child: sends the signal to a Granian of serve (`steward`, `web-1` …) and its workers
   docker exec "$1" sh -c 'pid=$(sed -n "s/.*\"'"$3"'\": \([0-9]*\).*/\1/p" /tmp/aquarium-serve-*.json)
     [ -n "$pid" ] && kill -'"$2"' "$pid" $(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status | cut -d/ -f3)'
 }
 
-web_stopped() {  # health notices a broker that runs but does not answer, and passes again once it answers
+web_stopped() {  # health notices a steward that runs but does not answer, and passes again once it answers
   local container=$1 code=0
-  signal_web "$container" STOP broker
+  signal_web "$container" STOP steward
   in_container "$container" health || code=$?
-  signal_web "$container" CONT broker
-  [[ $code -eq 1 ]] || { echo "health passed with a stopped broker"; return 1; }
+  signal_web "$container" CONT steward
+  [[ $code -eq 1 ]] || { echo "health passed with a stopped steward"; return 1; }
   ready "$container"
 }
 
@@ -176,7 +176,7 @@ large_files() {  # container: 1 GiB up in pieces, 1 GiB down as a stream (module
   [[ $code -eq 0 && $((peak - before)) -lt $((256 * 1048576)) ]]
 }
 
-download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of a download; the broker continues it
+download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of a download; the steward continues it
   local container=$1 program version name size=$((256 * 1024 * 1024)) sha client=$run_id-download code=0 mark=""
   program=$(in_container "$container" status --json | grep -o '"program": "[^"]*"' | cut -d'"' -f4)
   version=$(in_container "$container" status --json | grep -o '"version": "[^"]*"' | head -1 | cut -d'"' -f4)
@@ -203,7 +203,7 @@ download_survives_its_worker() {  # DAT-11: a web worker killed in the middle of
   code=$(docker wait "$client")
   docker logs "$client" 2>&1 | tail -3
   docker exec "$container" rm -f "/data/backups/$name"
-  log_has "$container" "event=broker_answer_resumed" || { echo "no broker_answer_resumed"; return 1; }
+  log_has "$container" "event=steward_answer_resumed" || { echo "no steward_answer_resumed"; return 1; }
   [[ $code -eq 0 ]]
 }
 
@@ -242,29 +242,29 @@ sys.exit(f"wrong Cache-Control: {wrong}" if wrong else 0)
 }
 
 # aquarium:begin block example
-planner_killed() {  # DAT-07: kill -9 of the planner under serve; serve starts it again, no document is lost
-  # Four senders set 60 documents each through the planner's socket, one changeset each; the planner is killed while
-  # they send. A sender whose changeset got no answer sends it again once the new planner answers.
+scribe_killed() {  # DAT-07: kill -9 of the scribe under serve; serve starts it again, no document is lost
+  # Four senders set 60 documents each through the scribe's socket, one changeset each; the scribe is killed while
+  # they send. A sender whose changeset got no answer sends it again once the new scribe answers.
   docker exec "$1" python3 -c '
 import multiprocessing, os, signal, time
 from app.bootstrap import paths_from
-from app.entrypoints.web.broker_state import planner_socket
+from app.entrypoints.web.steward_state import scribe_socket
 from app.platform.document_record import transaction
 from app.platform.documents import Documents, group_file
-from app.platform.planner import PlannerClient
-from app.platform.serve_state import PLANNER, read_state, state_path
+from app.platform.scribe import ScribeClient
+from app.platform.serve_state import SCRIBE, read_state, state_path
 
 paths = paths_from(os.environ)
 group = group_file(paths.documents, "e2e")
 
 def send(first):
-    client = PlannerClient(planner_socket(paths))
+    client = ScribeClient(scribe_socket(paths))
     for n in range(first, first + 60):
         with transaction(lambda changes: client.write("e2e", changes)) as change:
             change.put("items", n, {"n": n, "by": first})
 
-def planner():
-    return read_state(state_path(paths.config)).pids.get(PLANNER)
+def scribe():
+    return read_state(state_path(paths.config)).pids.get(SCRIBE)
 
 senders = [multiprocessing.get_context("fork").Process(target=send, args=(n * 1000,)) for n in range(1, 5)]
 for sender in senders:
@@ -273,22 +273,22 @@ for _ in range(300):  # until the first changeset is written, at most 3 seconds
     if group.exists():
         break
     time.sleep(0.01)
-killed = planner()
+killed = scribe()
 os.kill(killed, signal.SIGKILL)
 for sender in senders:
     sender.join(120)
 items = Documents.of(group).all("items")
-print("planner", killed, "then", planner(), "senders", [s.exitcode for s in senders], "documents", len(items))
-assert planner() not in {None, killed}
+print("scribe", killed, "then", scribe(), "senders", [s.exitcode for s in senders], "documents", len(items))
+assert scribe() not in {None, killed}
 assert [s.exitcode for s in senders] == [0] * 4 and len(items) == 240
 '
 }
 
-cli_announced() {  # DAT-11: `docker exec` runs the command through its parent, which announces it to serve's broker
+cli_announced() {  # DAT-11: `docker exec` runs the command through its parent, which announces it to serve's steward
   local container=$1
   in_container "$container" status >/dev/null || return 1
-  sleep 1.5  # the broker writes its counts for /metrics every second
-  docker exec "$container" cat /run/aquarium/broker/cli-counts.json
+  sleep 1.5  # the steward writes its counts for /metrics every second
+  docker exec "$container" cat /run/aquarium/steward/cli-counts.json
 }
 
 stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a running job; at the next start it goes on
@@ -317,11 +317,11 @@ stopped_job_goes_on() {  # DAT-10, CTR-15: docker stop of serve interrupts a run
 # aquarium:end block example
 
 # aquarium:begin block external-access
-mcp_over_network() {  # MCP-05: MCP's broker on 8081 sends to MCP's Granian; a bearer token of `new access` signs in
+mcp_over_network() {  # MCP-05: MCP's steward on 8081 sends to MCP's Granian; a bearer token of `new access` signs in
   local container=$1 token
   docker exec "$container" sh -c 'grep -q "\"mcp\": [0-9]" /tmp/aquarium-serve-*.json &&
-    grep -q "\"broker-mcp\": [0-9]" /tmp/aquarium-serve-*.json' || {
-    echo "no MCP or no broker of MCP in the state file"
+    grep -q "\"steward-mcp\": [0-9]" /tmp/aquarium-serve-*.json' || {
+    echo "no MCP or no steward of MCP in the state file"
     return 1
   }
   docker exec -i "$container" python3 -m app new user eve --role read <<<'correct horse battery' >/dev/null
@@ -558,7 +558,7 @@ serve web --cpus 2
 web=$run_id-web
 check "serve starts and health asks the web over HTTP" 0 "" ready "$web"
 check "two workers or more, by the cores" 0 '"workers": [2-4],' in_container "$web" status --json
-check "a command line in the container is announced to serve's broker of the command line (DAT-11)" 0 \
+check "a command line in the container is announced to serve's steward of the command line (DAT-11)" 0 \
   '"requests": [1-9]' cli_announced "$web"
 check "a command in a second container on the same volumes is refused (DAT-11)" 7 "another container" \
   second_container "$web"
@@ -576,8 +576,8 @@ check "the load test: correct under load, times within the limits" 0 "Load test 
 check "large files go up in pieces and down as a stream, memory stays flat" 0 "Transfer: upload" large_files "$web"
 check "a download goes on when its web worker is killed in the middle" 0 "SHA-256 matches" \
   download_survives_its_worker "$web"
-check "the planner killed under serve: serve starts it again, no document is lost (DAT-07)" 0 "documents 240" \
-  planner_killed "$web"
+check "the scribe killed under serve: serve starts it again, no document is lost (DAT-07)" 0 "documents 240" \
+  scribe_killed "$web"
 check "pages and the API are never kept, the build's hashed files for good" 0 "immutable" cache_headers "$web"
 # aquarium:begin block external-access
 check "MCP over the network on 8081, signed in with an access's token" 0 "mcp over the network" \
@@ -679,7 +679,7 @@ open("/tmp/oom-statuses", "w").write(" ".join(map(str, statuses)))
   sleep 2
   # The workers of web-1 hold still with what they run, and are the kernel's first choice: an OOM score of 1000.
   # They are held still at a moment one of them runs a request whose answer has not begun (its mark is empty): a
-  # request the broker sent that no worker began yet comes again as never delivered, which tells nothing of memory.
+  # request the steward sent that no worker began yet comes again as never delivered, which tells nothing of memory.
   docker exec "$container" sh -c 'pid=$(sed -n "s/.*\"web-1\": \([0-9]*\).*/\1/p" /tmp/aquarium-serve-*.json)
     children=$(grep -l "^PPid:[[:space:]]*$pid\$" /proc/[0-9]*/status | cut -d/ -f3)
     for child in $children; do echo 1000 > "/proc/$child/oom_score_adj"; done
@@ -706,11 +706,11 @@ open("/tmp/oom-statuses", "w").write(" ".join(map(str, statuses)))
   echo "statuses: $(tr ' ' '\n' <<<"$statuses" | sort | uniq -c | tr -s ' \n' ' ')"
   [[ $statuses =~ ^(200 )*200$ ]] || { echo "a caller got another answer than 200"; return 1; }
   logged_within "$container" 10 'event=watcher_process_ended.*memory=[Tt]rue' || return 1
-  if log_has "$container" 'event=broker_poison_request'; then
+  if log_has "$container" 'event=steward_poison_request'; then
     echo "an end for want of memory counted as a poison request"
     return 1
   fi
-  docker exec "$container" cat /run/aquarium/broker/web-counts.json
+  docker exec "$container" cat /run/aquarium/steward/web-counts.json
 }
 
 serve memory --memory 1g --memory-swap 1g

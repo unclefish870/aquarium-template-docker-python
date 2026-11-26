@@ -10,6 +10,7 @@ import { useQuery } from "@pinia/colada";
 import { BAlert, BButton, BProgress } from "bootstrap-vue-next";
 import { computed, defineAsyncComponent } from "vue";
 import { dirBackup, keys, status } from "../../api/generated";
+import type { StatusReport } from "../../api/generated";
 import EmptyState from "../../components/EmptyState.vue";
 import EventSummary from "../../components/EventSummary.vue";
 import KeyValueGrid from "../../components/KeyValueGrid.vue";
@@ -21,7 +22,7 @@ import TileCard from "../../components/TileCard.vue";
 import type { Tone } from "../../components/tone";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
-import { BADGE, load, progress, resumable, useJobList, what } from "../jobs";
+import { BADGE, load, progress, continuable, useJobList, what } from "../jobs";
 import { usePolling } from "../polling";
 import { proxyNotTrusted } from "../proxy";
 import { sessionQuery, useTexts } from "../session";
@@ -72,6 +73,32 @@ const emergency = computed<{ tone: Tone; label: string } | null>(() => {
     : { tone: "warning", label: t("vue.status.emergency_stage", { stage }) };
 });
 
+// What the external database can do, known without connecting.
+type Database = StatusReport["connections"][number]["capabilities"];
+const DATABASE_CAN = ["transactional_ddl", "migration_lock", "backup", "alter_in_place"] as const;
+const databaseText = (database: Database) =>
+  database === null
+    ? null
+    : t("status.database.can", {
+        dialect: database.dialect,
+        can: DATABASE_CAN.filter((key) => database[key])
+          .map((key) => t(`status.database.${key}`))
+          .join(", "),
+      });
+
+// How the file gateway reaches an area and what it can do there; `/config` is no area.
+type Files = StatusReport["volumes"][number]["files"];
+const CAN = ["folders", "atomic_rename", "server_side_copy", "range_reads"] as const;
+const filesText = (files: Files | null) =>
+  files === null
+    ? ""
+    : ` · ${t("status.files.can", {
+        reach: t(`status.files.${files.reach}`),
+        can: CAN.filter((key) => files[key])
+          .map((key) => t(`status.files.${key}`))
+          .join(", "),
+      })}`;
+
 // The volumes by name; the grid's slot writes the path, which the grid's titles would put in capitals, above the rest.
 const volumes = computed(() =>
   (report.data.value?.volumes ?? []).map((volume) => ({
@@ -79,7 +106,7 @@ const volumes = computed(() =>
     label: volume.name,
     value: `${t("vue.status.free", { free: size(volume.free_bytes) })}, ${
       volume.writable ? t("vue.status.writable") : t("vue.status.not_writable")
-    }`,
+    }${filesText(volume.files)}`,
   })),
 );
 
@@ -101,6 +128,7 @@ const connections = computed(() =>
             ? t(`vue.status.migrations_${connection.migrations}`)
             : t("vue.status.connection_reachable", { ms: format(Math.round((connection.seconds ?? 0) * 1000)) }),
       target: connection.target,
+      can: databaseText(connection.capabilities),
       tone,
     };
   }),
@@ -110,8 +138,8 @@ const connection = (key: string) => connections.value.find((item) => item.key ==
 // The external programs: a job that needs one starts only while the tool is ready.
 const tools = computed(() => report.data.value?.tools ?? []);
 
-// How the program runs (CTR-15, CTR-16, DAT-18): the caps and their source, the regulators, the brokers, the shared
-// memory and cache, the planner and the watcher; a value nobody measured yet stays out.
+// How the program runs (CTR-15, CTR-16, DAT-18): the caps and their source, the regulators, the stewards, the shared
+// memory and cache, the scribe and the watcher; a value nobody measured yet stays out.
 const operation = computed(() => {
   const found = server.value;
   if (found === undefined) {
@@ -159,8 +187,8 @@ const operation = computed(() => {
       }),
     ),
   );
-  add("op_web_broker", or(found.broker_requests, (requests) => t("vue.status.op_broker_value", { requests })));
-  add("op_mcp_broker", or(found.mcp_broker_requests, (requests) => t("vue.status.op_broker_value", { requests })));
+  add("op_web_steward", or(found.steward_requests, (requests) => t("vue.status.op_steward_value", { requests })));
+  add("op_mcp_steward", or(found.mcp_steward_requests, (requests) => t("vue.status.op_steward_value", { requests })));
   add(
     "op_caches",
     or(found.caches_used, (used) =>
@@ -179,9 +207,9 @@ const operation = computed(() => {
   );
   add("op_shm", or(found.shm_used, (used) => t("vue.status.op_shm_value", { used: size(used), size: size(found.shm_size) })));
   add(
-    "op_planner",
-    or(found.planner_queue, (queue) =>
-      t("vue.status.op_planner_value", { queue, failed: found.planner_failed ?? 0 }),
+    "op_scribe",
+    or(found.scribe_queue, (queue) =>
+      t("vue.status.op_scribe_value", { queue, failed: found.scribe_failed ?? 0 }),
     ),
   );
   add(
@@ -332,14 +360,14 @@ const operation = computed(() => {
                 {{ t("vue.jobs.title_of", { job: job.id, what: what(job) }) }}
               </RouterLink>
               <BButton
-                v-if="account && resumable(job, account)"
+                v-if="account && continuable(job, account)"
                 size="sm"
                 variant="outline-primary"
                 class="ms-auto"
                 :disabled="actions.busy.value"
-                @click="actions.resume(job.id)"
+                @click="actions.cont(job.id)"
               >
-                {{ t("vue.jobs.resume") }}
+                {{ t("vue.jobs.cont") }}
               </BButton>
             </li>
           </ul>
@@ -386,6 +414,7 @@ const operation = computed(() => {
             <template #value="{ item }">
               <code v-if="connection(item.key)?.target" class="d-block">{{ connection(item.key)?.target }}</code>
               <StatusBadge :tone="connection(item.key)?.tone ?? 'secondary'" :label="String(item.value)" dot />
+              <span v-if="connection(item.key)?.can" class="d-block text-secondary small">{{ connection(item.key)?.can }}</span>
             </template>
           </KeyValueGrid>
         </div>

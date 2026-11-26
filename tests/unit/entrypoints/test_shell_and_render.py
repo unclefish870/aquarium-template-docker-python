@@ -14,7 +14,9 @@ from app.entrypoints.cli.render_backup import render_restore
 from app.entrypoints.cli.render_records import render_audit_list, render_metric_list
 from app.entrypoints.shell.shell import run_shell
 from app.kernel.changes import Change
+from app.kernel.databases import DatabaseCapabilities  # aquarium:block external-db
 from app.kernel.exit_codes import ExitCode
+from app.kernel.files import Reach, StorageCapabilities
 from app.kernel.paths import AppPaths
 from app.kernel.program import ProgramInfo
 from app.kernel.settings import LogSettings, Source
@@ -245,6 +247,10 @@ BUSY_DAY = LastDay(
 QUIET_DAY = LastDay(0, None, None, 0, 0, ())
 
 
+SHARE = StorageCapabilities(Reach.SHARE, True, True, server_side_copy=False, range_reads=True)
+EVERYTHING = StorageCapabilities(Reach.LOCAL, True, True, server_side_copy=True, range_reads=True)
+
+
 def test_status_lists_the_volumes() -> None:
     report = StatusReport(
         "myprog",
@@ -255,7 +261,8 @@ def test_status_lists_the_volumes() -> None:
         log_files=True,
         volumes=(
             VolumeStatus("config", Path("/config"), 2_500_000, writable=True),
-            VolumeStatus("data", Path("/data"), None, writable=False),
+            VolumeStatus("data", Path("/data"), None, writable=False, files=SHARE),
+            VolumeStatus("photos", Path("/mnt/p"), 1_000_000, writable=True, files=EVERYTHING),
         ),
         same_device=True,
         server=SERVING,
@@ -270,7 +277,10 @@ def test_status_lists_the_volumes() -> None:
         "Log files: on (/config/logs)",
         "\N{HEAVY CHECK MARK} volume config  READY      /config \N{MIDDLE DOT} 2.5 MB free",
         "\N{HEAVY BALLOT X} volume data    NOT READY  /data \N{MIDDLE DOT} ? free "
-        "\N{MIDDLE DOT} NOT writable",
+        "\N{MIDDLE DOT} NOT writable \N{MIDDLE DOT} mounted share: folders, atomic rename, range "
+        "reads",
+        "\N{HEAVY CHECK MARK} volume photos  READY      /mnt/p \N{MIDDLE DOT} 1.0 MB free "
+        "\N{MIDDLE DOT} local folder: folders, atomic rename, copy in place, range reads",
         "\N{HEAVY CHECK MARK} web            ONLINE     "
         "2 workers (2 to 3 by the load), up to 32 threads each, 41 threads now",
         "Warning: /data is on the same disk as /config; a failing disk takes the backups with it.",
@@ -328,10 +338,14 @@ def test_status_names_the_external_database_and_whether_it_answers() -> None:
     report = StatusReport(
         "myprog", "1.2.3", "3.14.8", "aarch64", "en", False, (), False, SERVING, (), QUIET_DAY, None
     )
+    postgresql = DatabaseCapabilities("postgresql", True, True, backup=True, alter_in_place=True)
+    sqlite = DatabaseCapabilities("sqlite", True, False, backup=False, alter_in_place=False)
     connections = (
         ConnectionStatus("external_db", None, configured=False, reachable=None, seconds=None),
         ConnectionStatus("external_db", "app on db:5432", True, reachable=True, seconds=0.0042),
         ConnectionStatus("external_db", "app on db:5432", True, reachable=False, seconds=None),
+        ConnectionStatus("external_db", "app on db:5432", True, True, 0.002, None, postgresql),
+        ConnectionStatus("external_db", "app on db:5432", True, False, None, None, sqlite),
     )
     lines = render.render_status(replace(report, connections=connections), T)
     dot = "\N{MIDDLE DOT}"
@@ -339,6 +353,10 @@ def test_status_names_the_external_database_and_whether_it_answers() -> None:
         f"\N{HEAVY CHECK MARK} External database  ONLINE   app on db:5432 {dot} answered in 4 ms",
         "\N{HEAVY BALLOT X} External database  OFFLINE  "
         f"app on db:5432 {dot} only the commands that need it fail",
+        f"\N{HEAVY CHECK MARK} External database  ONLINE   app on db:5432 {dot} answered in 2 ms "
+        f"{dot} postgresql: transactional DDL, migration lock, backup, columns altered in place",
+        "\N{HEAVY BALLOT X} External database  OFFLINE  "
+        f"app on db:5432 {dot} only the commands that need it fail {dot} sqlite: transactional DDL",
         "External database: none set up",
     ]
 

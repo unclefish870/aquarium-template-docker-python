@@ -194,7 +194,7 @@ def test_version_prints_name_and_version(calls: Calls) -> None:
 def test_version_shows_the_banner_only_to_a_person_at_a_terminal(
     calls: Calls, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """CLI-05, CLI-12: banner and MS-DOS tone at a terminal; not with --json, -q or a pipe."""
+    """CLI-05, CLI-12: banner and Aquarium tone at a terminal; not with --json, -q or a pipe."""
     monkeypatch.setenv("NO_COLOR", "1")
     app = replace(_app(calls), program=replace(_app(calls).program, aquarium=Standards("1.0.0")))
     line = "myprog 1.2.3 (Aquarium 1.0.0, Python 3.14.8)"
@@ -203,8 +203,8 @@ def test_version_shows_the_banner_only_to_a_person_at_a_terminal(
         assert execute(app, argv, Terminal(io.StringIO(), stdout, stderr)) == ExitCode.SUCCESS
         shown = stdout.getvalue()
         if argv == ["--version"]:
-            dos = line.replace("myprog ", "myprog Version ")
-            assert shown == f"{read_banner()}\n\n{dos}\n"
+            toned = line.replace("myprog ", "myprog Version ")
+            assert shown == f"{read_banner()}\n\n{toned}\n"
         else:
             assert shown == f"{line}\n"
     assert _run(app, "--version").out == f"{line}\n"  # a pipe
@@ -317,7 +317,7 @@ def test_without_a_command_a_terminal_gets_the_banner(
         (["status", "--frob=1"], "Invalid switch: --frob", ["Hint: Help for one"]),
     ],
 )
-def test_a_wrong_command_or_switch_answers_in_the_tone_of_ms_dos(
+def test_a_wrong_command_or_switch_answers_in_the_aquarium_tone(
     calls: Calls, argv: list[str], error: str, hints: list[str]
 ) -> None:
     outcome = _run(_app(calls), *argv)

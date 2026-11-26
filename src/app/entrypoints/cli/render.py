@@ -59,6 +59,8 @@ from app.entrypoints.cli.render_two_factor import render_two_factor, render_two_
 
 # aquarium:end block two-factor
 from app.entrypoints.cli.styled import FAIL_MARK, NO_MARK, OK_MARK, Role, Styled
+from app.kernel.databases import DatabaseCapabilities
+from app.kernel.files import Reach, StorageCapabilities
 from app.kernel.settings import Source
 
 # aquarium:begin block example
@@ -274,8 +276,25 @@ def _volume_row(volume: VolumeStatus, t: Translator) -> _Row:
         path=volume.path,
         free=free,
     )
+    if volume.files is not None:
+        detail = f"{detail} · {_files_text(volume.files, t)}"
     state = t.text("status.state.ready" if volume.writable else "status.state.not_ready")
     return _Row(t.text("status.row.volume", name=volume.name), state, detail, volume.writable)
+
+
+_REACH = {Reach.LOCAL: "status.files.local", Reach.SHARE: "status.files.share"}
+
+
+def _files_text(files: StorageCapabilities, t: Translator) -> str:
+    """How the file gateway reaches an area and what it can do there, such as `local folder: …`."""
+    held = (
+        ("status.files.folders", files.folders),
+        ("status.files.atomic_rename", files.atomic_rename),
+        ("status.files.server_side_copy", files.server_side_copy),
+        ("status.files.range_reads", files.range_reads),
+    )
+    can = ", ".join(t.text(key) for key, has in held if has)
+    return t.text("status.files.can", reach=t.text(_REACH[files.reach]), can=can)
 
 
 def _web_row(server: ServerStatus, t: Translator) -> _Row:
@@ -323,14 +342,31 @@ def _system_lines(report: StatusReport, t: Translator) -> list[str]:
 def _connection_row(connection: ConnectionStatus, t: Translator) -> _Row:
     """One connection to a service outside the program that is set up: reachable or not."""
     name = t.text(f"status.connection_name.{connection.name}")
+    can = (
+        ""
+        if connection.capabilities is None
+        else " \N{MIDDLE DOT} " + _database_text(connection.capabilities, t)
+    )
     if not connection.reachable or connection.seconds is None:
         detail = t.text("status.detail.connection_down", target=connection.target)
-        return _Row(name, t.text("status.state.offline"), detail, False)
+        return _Row(name, t.text("status.state.offline"), detail + can, False)
     milliseconds = round(connection.seconds * 1000)
     detail = t.text("status.detail.connection", target=connection.target, ms=milliseconds)
     if connection.migrations not in {None, "current"}:
         detail += " \N{MIDDLE DOT} " + t.text(f"status.migrations.{connection.migrations}")
-    return _Row(name, t.text("status.state.online"), detail, True)
+    return _Row(name, t.text("status.state.online"), detail + can, True)
+
+
+def _database_text(database: DatabaseCapabilities, t: Translator) -> str:
+    """The database and what it can do, such as `postgresql: transactional DDL, …`."""
+    held = (
+        ("status.database.transactional_ddl", database.transactional_ddl),
+        ("status.database.migration_lock", database.migration_lock),
+        ("status.database.backup", database.backup),
+        ("status.database.alter_in_place", database.alter_in_place),
+    )
+    can = ", ".join(t.text(key) for key, has in held if has)
+    return t.text("status.database.can", dialect=database.dialect, can=can)
 
 
 def _last_day_lines(day: LastDay, t: Translator) -> list[str]:
@@ -399,7 +435,7 @@ def _server_lines(server: ServerStatus, t: Translator) -> list[str]:
 
 
 def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
-    """The caps, the brokers, `/dev/shm`, the shared cache, the planner and the watcher."""
+    """The caps, the stewards, `/dev/shm`, the shared cache, the scribe and the watcher."""
     lines = []
     if server.workers_most is not None:
         source = "environment" if server.workers_ceiling is not None else "cores"
@@ -419,10 +455,10 @@ def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
                 source=t.text(f"status.jobs_source.{source}"),
             )
         )
-    if server.broker_requests is not None:
-        lines.append(t.text("status.brokers", web=server.broker_requests))
-    if server.mcp_broker_requests is not None:
-        lines.append(t.text("status.mcp_broker", mcp=server.mcp_broker_requests))
+    if server.steward_requests is not None:
+        lines.append(t.text("status.stewards", web=server.steward_requests))
+    if server.mcp_steward_requests is not None:
+        lines.append(t.text("status.mcp_steward", mcp=server.mcp_steward_requests))
     if server.shm_size is not None and server.shm_used is not None:
         lines.append(
             t.text(
@@ -438,9 +474,9 @@ def _operation_lines(server: ServerStatus, t: Translator) -> list[str]:
                 "status.shared_cache", used=units.size_text(server.cache_shared), entries=entries
             )
         )
-    if server.planner_queue is not None:
+    if server.scribe_queue is not None:
         lines.append(
-            t.text("status.planner", queue=server.planner_queue, failed=server.planner_failed or 0)
+            t.text("status.scribe", queue=server.scribe_queue, failed=server.scribe_failed or 0)
         )
     if server.watched is not None:
         lines.append(
@@ -605,7 +641,7 @@ RENDERERS: dict[str, Renderer] = {
     "dir_job": render_job_list,
     "type_job": render_job,
     "stop_job": render_stop,
-    "resume_job": render_job_report,
+    "cont_job": render_job_report,
     "retry_job": render_job_report,
     "undo_job": render_undo,
     "dir_file": render_file_list,  # aquarium:block example
@@ -649,6 +685,8 @@ RENDERERS: dict[str, Renderer] = {
     "dir_schedule": render_schedule_list,
     "new_schedule": lambda report, t: render_schedule(report, t, "created"),
     "edit_schedule": lambda report, t: render_schedule(report, t, "changed"),
+    "hold_schedule": lambda report, t: render_schedule(report, t, "held"),
+    "unhold_schedule": lambda report, t: render_schedule(report, t, "unheld"),
     "del_schedule": lambda report, t: render_schedule(report, t, "deleted"),
     "run_schedule": lambda report, t: render_schedule(report, t, "queued"),
     # Every `export <object>`, one for each list.
@@ -684,8 +722,8 @@ def _exclusion_line(exclusion: Exclusion, width: int, t: Translator) -> str:
 # aquarium:end block example
 
 
-# The line below a `dir` list on stderr, as MS-DOS ended its listing (CLI-12); a person at a
-# terminal sees it, a pipe and `-q` do not.
+# The line below a `dir` list on stderr, in the Aquarium tone (CLI-12); a person at a terminal
+# sees it, a pipe and `-q` do not.
 FOOTERS: dict[str, Callable[[Any, Translator], str | None]] = {
     "dir_job": _counted("footer.jobs", "jobs"),
     "dir_audit": _counted("footer.audit", "entries"),

@@ -1,4 +1,4 @@
-"""The preset schedule `backup`: every night at three, off until an administrator turns it on (DAT-16)."""
+"""The preset schedule `backup`: every night at three, held until an administrator unholds it (DAT-16)."""
 
 from django.apps.registry import Apps
 from django.db import migrations
@@ -15,7 +15,7 @@ def _preset(apps: Apps, _schema: BaseDatabaseSchemaEditor) -> None:
         command="backup",
         arguments={},
         owner=None,
-        enabled=False,
+        held=True,
         version=1,
         created=now,
         updated=now,

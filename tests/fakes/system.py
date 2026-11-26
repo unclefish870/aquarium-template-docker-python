@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from app.kernel.errors import ChangedMeanwhileError, NotFoundError, SettingsError
+from app.kernel.files import Reach, StorageCapabilities
 from app.kernel.settings import Scope, Source
 from app.modules.system import (
     ActivitySample,
@@ -14,6 +15,10 @@ from app.modules.system import (
     ToolDirectory,
 )
 from app.modules.system.domain.activity import DAY
+
+LOCAL_FOLDER = StorageCapabilities(
+    reach=Reach.LOCAL, folders=True, atomic_rename=True, server_side_copy=False, range_reads=True
+)
 
 
 class FakeProbe:
@@ -55,6 +60,10 @@ class FakeVolumes:
 
     def part_sizes(self, folder: Path) -> dict[str, int]:
         return {"core.sqlite": 3000, "logs": 1000} if folder == Path("/config") else {}
+
+    def capabilities(self, folder: Path) -> StorageCapabilities | None:
+        """A local folder for every area; `/config` is none."""
+        return None if folder == Path("/config") else LOCAL_FOLDER
 
 
 class FakeSettingsRepository:

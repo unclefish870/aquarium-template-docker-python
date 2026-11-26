@@ -1,13 +1,13 @@
-"""Answers that flow, and how the broker continues one on another worker (DAT-11).
+"""Answers that flow, and how the steward continues one on another worker (DAT-11).
 
-A worker may end in the middle of an answer it streams. The broker then continues it from another
-worker, and the caller notices nothing but a pause (entrypoints/web/broker.py):
+A worker may end in the middle of an answer it streams. The steward then continues it from another
+worker, and the caller notices nothing but a pause (entrypoints/web/steward.py):
 
 - A download (`GET`, `200` or `206` with `Accept-Ranges: bytes`, a strong `ETag` and a length):
-  the broker counts the bytes it passed on and asks for the rest with `Range: bytes=<next>-<last>`
+  the steward counts the bytes it passed on and asks for the rest with `Range: bytes=<next>-<last>`
   and `If-Match` with the `ETag`. Only a `206` of exactly that range continues it; a file that
   changed meanwhile answers `412`, and the caller's connection ends as it would have.
-- A stream of events (`GET`, `200`, `text/event-stream`): the broker passes on whole events only,
+- A stream of events (`GET`, `200`, `text/event-stream`): the steward passes on whole events only,
   remembers the number (`id:`) of the last one and asks again with `Last-Event-ID`; the events it
   passed on already, by their number, it leaves out of the new stream.
 
@@ -21,7 +21,7 @@ import re
 from collections.abc import Sequence
 from http import HTTPStatus
 
-# Headers that would ask the worker for another part than the one the broker continues with.
+# Headers that would ask the worker for another part than the one the steward continues with.
 _ASKING = frozenset({"range", "if-range", "if-match", "if-none-match", "last-event-id"})
 _RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
 # The end of an event: an empty line, with any of the three line ends of the format.
@@ -48,7 +48,7 @@ class Stream:
 
 
 def stream_of(method: str, status: int, headers: Headers) -> Stream | None:
-    """The stream an answer is, when the broker can continue it; `None` otherwise."""
+    """The stream an answer is, when the steward can continue it; `None` otherwise."""
     if method != "GET":
         return None
     found = {name.lower(): value for name, value in headers}
@@ -62,7 +62,7 @@ def _is_events(headers: dict[str, str]) -> bool:
 
 
 def _download(status: int, headers: dict[str, str]) -> Download | None:
-    """A download the broker can continue: whole bytes of one version of a file."""
+    """A download the steward can continue: whole bytes of one version of a file."""
     tag = headers.get("etag", "")
     if (
         headers.get("accept-ranges", "").strip().lower() != "bytes"

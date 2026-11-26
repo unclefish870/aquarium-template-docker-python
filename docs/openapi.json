@@ -584,6 +584,232 @@
         }
       }
     },
+    "/api/v1/cont/job": {
+      "post": {
+        "operationId": "cont_job",
+        "summary": "continue a job",
+        "description": "Continues a stopped or interrupted job with its pending items. Items that are done stay done.",
+        "tags": [
+          "job"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "job": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "the job number"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "job"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result of the dry run, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReport"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The command runs as a job (DAT-10); `Location` names it, `GET /api/v1/jobs/{job}` tells its state and, once it ended, its result.",
+            "headers": {
+              "Location": {
+                "description": "The job.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "An external tool or another system boundary failed (exit code 4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "cont job",
+          "level": "operate",
+          "grant": "role",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": false,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": true,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            4,
+            5,
+            7,
+            130
+          ],
+          "schedulable": false,
+          "options": [],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
+          }
+        ]
+      }
+    },
     "/api/v1/del/access": {
       "delete": {
         "operationId": "del_access",
@@ -3837,7 +4063,7 @@
       "get": {
         "operationId": "dir_job",
         "summary": "list the jobs",
-        "description": "Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; resume job continues it.",
+        "description": "Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; cont job continues it.",
         "tags": [
           "job"
         ],
@@ -5002,7 +5228,7 @@
       "get": {
         "operationId": "download",
         "summary": "download a file",
-        "description": "The file a purpose gives for a key, such as `backup` and a backup's name; a normal link of the browser. One `Range` continues a download (`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a continued download from joining two versions of a file; `If-Match` with it refuses another version (`412`), as the broker continues a download whose worker ended.",
+        "description": "The file a purpose gives for a key, such as `backup` and a backup's name; a normal link of the browser. One `Range` continues a download (`206`); several ranges get the whole file. `If-Range` with the `ETag` keeps a continued download from joining two versions of a file; `If-Match` with it refuses another version (`412`), as the steward continues a download whose worker ended.",
         "tags": [
           "transfer"
         ],
@@ -5956,7 +6182,7 @@
       "post": {
         "operationId": "edit_schedule",
         "summary": "change a schedule",
-        "description": "Changes the time, the command line or whether a schedule runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
+        "description": "Changes the time or the command line of a schedule; hold schedule and unhold schedule decide whether it runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
         "tags": [
           "schedule"
         ],
@@ -5978,14 +6204,6 @@
                   "command": {
                     "type": "string",
                     "description": "the new command line"
-                  },
-                  "enabled": {
-                    "type": "string",
-                    "enum": [
-                      "yes",
-                      "no"
-                    ],
-                    "description": "yes switches it on, no off"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -6197,13 +6415,6 @@
             {
               "name": "--command",
               "choices": []
-            },
-            {
-              "name": "--enabled",
-              "choices": [
-                "yes",
-                "no"
-              ]
             }
           ],
           "outside": true
@@ -10365,6 +10576,239 @@
         ]
       }
     },
+    "/api/v1/hold/schedule": {
+      "post": {
+        "operationId": "hold_schedule",
+        "summary": "hold a schedule back",
+        "description": "Holds a schedule back: it keeps its time and command line, but runs at none of its times until unhold schedule lets it run again; run schedule still runs it once. A user holds their own schedules, an administrator every one. Through the API it needs the version read, as If-Match.",
+        "tags": [
+          "schedule"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the schedule"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The version of the record as its `ETag` gave it; needed unless `dry_run`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleReport"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version of the record.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The record changed since it was read: `If-Match` names an older version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` with the version of the record is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "hold schedule",
+          "level": "operate",
+          "grant": "role",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": true,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
+          ],
+          "schedulable": false,
+          "options": [],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
+          }
+        ]
+      }
+    },
     "/api/v1/import/preference": {
       "post": {
         "operationId": "import_preference",
@@ -11825,7 +12269,7 @@
       "post": {
         "operationId": "new_schedule",
         "summary": "run a command at set times",
-        "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.",
+        "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. It runs from its next time on; hold schedule holds it back. A schedule never overlaps itself; times missed while the program was down run once.",
         "tags": [
           "schedule"
         ],
@@ -11847,11 +12291,6 @@
                   "command": {
                     "type": "string",
                     "description": "the command line it runs, for example \"run checksum /data/photos\""
-                  },
-                  "disabled": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "make it switched off"
                   },
                   "dry_run": {
                     "type": "boolean",
@@ -12021,10 +12460,6 @@
           "options": [
             {
               "name": "--command",
-              "choices": []
-            },
-            {
-              "name": "--disabled",
               "choices": []
             }
           ],
@@ -13026,232 +13461,6 @@
         ]
       }
     },
-    "/api/v1/resume/job": {
-      "post": {
-        "operationId": "resume_job",
-        "summary": "continue a job",
-        "description": "Continues a stopped or interrupted job with its pending items. Items that are done stay done.",
-        "tags": [
-          "job"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "job": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "description": "the job number"
-                  },
-                  "dry_run": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Only show what would happen; change nothing."
-                  }
-                },
-                "additionalProperties": false,
-                "required": [
-                  "job"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The result of the dry run, as `--json` writes it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobReport"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "The command runs as a job (DAT-10); `Location` names it, `GET /api/v1/jobs/{job}` tells its state and, once it ended, its result.",
-            "headers": {
-              "Location": {
-                "description": "The job.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobQueued"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            },
-            "headers": {
-              "X-Aquarium-Signed-Out": {
-                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "signed-out",
-                    "expired",
-                    "password",
-                    "removed"
-                  ]
-                }
-              },
-              "WWW-Authenticate": {
-                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The object the call names does not exist.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The input is refused by a rule of the program (exit code 5).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "An unexpected error; `error_id` names it in the log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "An external tool or another system boundary failed (exit code 4).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "A restore runs; `Retry-After` says when to try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The CSRF token of the cookie is missing or wrong.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many calls of this command; `Retry-After` says when to try again.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOutput"
-                }
-              }
-            }
-          }
-        },
-        "x-aquarium": {
-          "command": "resume job",
-          "level": "operate",
-          "grant": "role",
-          "changes_data": true,
-          "deletes_data": false,
-          "confirm": false,
-          "confirm_target": null,
-          "reauthenticate": false,
-          "versioned": false,
-          "paged": false,
-          "calls_per_minute": null,
-          "queued": true,
-          "exit_codes": [
-            0,
-            1,
-            2,
-            3,
-            6,
-            4,
-            5,
-            7,
-            130
-          ],
-          "schedulable": false,
-          "options": [],
-          "outside": true
-        },
-        "security": [
-          {
-            "session": [],
-            "csrf": []
-          },
-          {
-            "bearer": []
-          },
-          {
-            "oauth2": []
-          }
-        ]
-      }
-    },
     "/api/v1/retry/job": {
       "post": {
         "operationId": "retry_job",
@@ -13482,7 +13691,7 @@
       "post": {
         "operationId": "run_checksum",
         "summary": "write a checksum file for every file in a folder",
-        "description": "Writes <file>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and resume job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.",
+        "description": "Writes <file>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and cont job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.",
         "tags": [
           "checksum"
         ],
@@ -16478,7 +16687,7 @@
       "post": {
         "operationId": "stop_job",
         "summary": "stop a running job",
-        "description": "Asks a running job to stop. The job finishes the items it is working on and saves its state; resume job continues it later. An interrupted job is marked as stopped.",
+        "description": "Asks a running job to stop. The job finishes the items it is working on and saves its state; cont job continues it later. An interrupted job is marked as stopped.",
         "tags": [
           "job"
         ],
@@ -18053,6 +18262,239 @@
             4,
             5,
             7
+          ],
+          "schedulable": false,
+          "options": [],
+          "outside": true
+        },
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "bearer": []
+          },
+          {
+            "oauth2": []
+          }
+        ]
+      }
+    },
+    "/api/v1/unhold/schedule": {
+      "post": {
+        "operationId": "unhold_schedule",
+        "summary": "let a held schedule run again",
+        "description": "Lets a held schedule run again, from its next time after now on; the times it missed while held are not made up. A user unholds their own schedules, an administrator every one. Through the API it needs the version read, as If-Match.",
+        "tags": [
+          "schedule"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "the schedule"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only show what would happen; change nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The version of the record as its `ETag` gave it; needed unless `dry_run`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result, as `--json` writes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleReport"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "The version of the record.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The call does not fit the command (exit code 2), or a setting it names is unknown or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the bearer token is missing, wrong, expired or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            },
+            "headers": {
+              "X-Aquarium-Signed-Out": {
+                "description": "Why: `signed-out` (no session), `expired`, `password` (changed elsewhere) or `removed` (the account); the Vue app's page tells it (UI-03).",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "signed-out",
+                    "expired",
+                    "password",
+                    "removed"
+                  ]
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "With a bearer token: `Bearer`, with `resource_metadata`, the address that tells where to get a token (RFC 6750, RFC 9728).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: a command the role does not grant, another account's record, or a fresh password confirmation is needed (`/api/v1/confirmation`). Or: The CSRF token of the cookie is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The object the call names does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The command cannot run now, or the data is from a newer version (exit codes 6, 7, 130).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The record changed since it was read: `If-Match` names an older version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The input is refused by a rule of the program (exit code 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` with the version of the record is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error; `error_id` names it in the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A restore runs; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls of this command; `Retry-After` says when to try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOutput"
+                }
+              }
+            }
+          }
+        },
+        "x-aquarium": {
+          "command": "unhold schedule",
+          "level": "operate",
+          "grant": "role",
+          "changes_data": true,
+          "deletes_data": false,
+          "confirm": false,
+          "confirm_target": null,
+          "reauthenticate": false,
+          "versioned": true,
+          "paged": false,
+          "calls_per_minute": null,
+          "queued": false,
+          "exit_codes": [
+            0,
+            1,
+            2,
+            3,
+            6,
+            5
           ],
           "schedulable": false,
           "options": [],
@@ -22714,7 +23156,7 @@
                     }
                   ]
                 },
-                "enabled": {
+                "held": {
                   "type": "boolean"
                 },
                 "version": {
@@ -22806,7 +23248,7 @@
                 "timing",
                 "line",
                 "owner",
-                "enabled",
+                "held",
                 "version",
                 "next_run",
                 "last_run",
@@ -22935,7 +23377,7 @@
                   }
                 ]
               },
-              "enabled": {
+              "held": {
                 "type": "boolean"
               },
               "version": {
@@ -23027,7 +23469,7 @@
               "timing",
               "line",
               "owner",
-              "enabled",
+              "held",
               "version",
               "next_run",
               "last_run",
@@ -23155,7 +23597,7 @@
                       }
                     ]
                   },
-                  "enabled": {
+                  "held": {
                     "type": "boolean"
                   },
                   "version": {
@@ -23247,7 +23689,7 @@
                   "timing",
                   "line",
                   "owner",
-                  "enabled",
+                  "held",
                   "version",
                   "next_run",
                   "last_run",
@@ -24005,13 +24447,53 @@
                 },
                 "writable": {
                   "type": "boolean"
+                },
+                "files": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "reach": {
+                          "type": "string",
+                          "enum": [
+                            "local",
+                            "share"
+                          ]
+                        },
+                        "folders": {
+                          "type": "boolean"
+                        },
+                        "atomic_rename": {
+                          "type": "boolean"
+                        },
+                        "server_side_copy": {
+                          "type": "boolean"
+                        },
+                        "range_reads": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "reach",
+                        "folders",
+                        "atomic_rename",
+                        "server_side_copy",
+                        "range_reads"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
                 "name",
                 "path",
                 "free_bytes",
-                "writable"
+                "writable",
+                "files"
               ],
               "additionalProperties": false
             }
@@ -24220,7 +24702,7 @@
                   }
                 ]
               },
-              "broker_requests": {
+              "steward_requests": {
                 "anyOf": [
                   {
                     "type": "integer"
@@ -24230,7 +24712,7 @@
                   }
                 ]
               },
-              "mcp_broker_requests": {
+              "mcp_steward_requests": {
                 "anyOf": [
                   {
                     "type": "integer"
@@ -24280,7 +24762,7 @@
                   }
                 ]
               },
-              "planner_queue": {
+              "scribe_queue": {
                 "anyOf": [
                   {
                     "type": "integer"
@@ -24290,7 +24772,7 @@
                   }
                 ]
               },
-              "planner_failed": {
+              "scribe_failed": {
                 "anyOf": [
                   {
                     "type": "integer"
@@ -24356,14 +24838,14 @@
               "draining",
               "jobs_most",
               "jobs_ceiling",
-              "broker_requests",
-              "mcp_broker_requests",
+              "steward_requests",
+              "mcp_steward_requests",
               "shm_size",
               "shm_used",
               "cache_shared",
               "cache_entries",
-              "planner_queue",
-              "planner_failed",
+              "scribe_queue",
+              "scribe_failed",
               "watched",
               "crashes",
               "freezes"
@@ -24527,6 +25009,41 @@
                       "type": "null"
                     }
                   ]
+                },
+                "capabilities": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "dialect": {
+                          "type": "string"
+                        },
+                        "transactional_ddl": {
+                          "type": "boolean"
+                        },
+                        "migration_lock": {
+                          "type": "boolean"
+                        },
+                        "backup": {
+                          "type": "boolean"
+                        },
+                        "alter_in_place": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dialect",
+                        "transactional_ddl",
+                        "migration_lock",
+                        "backup",
+                        "alter_in_place"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -24535,7 +25052,8 @@
                 "configured",
                 "reachable",
                 "seconds",
-                "migrations"
+                "migrations",
+                "capabilities"
               ],
               "additionalProperties": false
             }

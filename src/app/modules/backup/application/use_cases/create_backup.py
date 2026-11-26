@@ -50,7 +50,8 @@ class CreateBackup:
         keep: How many of the newest backups the clean-up keeps (`backup.keep`).
         now: The current time, in UTC.
         encrypted: Whether the archives are encrypted (BAK-07).
-        external: The program's own external database; `None` without the database arm.
+        external: The program's own external database; `None` without the relational database
+        gateway.
     """
 
     def __init__(  # noqa: PLR0913 - the parts of one backup, all needed

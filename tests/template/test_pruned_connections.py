@@ -2,7 +2,7 @@
 
 `external-access` requires the block, so a program without it has neither (BLK-02): the copy is
 the template without both, and without `example`, as every project. The first test builds it as
-scripts/prune would, checks the lock file and the imports (`httpx2` stays, as the broker sends
+scripts/prune would, checks the lock file and the imports (`httpx2` stays, as the steward sends
 every request with it to the program's own workers over their Unix sockets, DAT-11; in the copy
 nothing else imports it), then runs the copy's unit and structural tests and the checks below
 with `AQUARIUM_PRUNED=external-connections`.
@@ -30,10 +30,10 @@ PRUNED = os.environ.get("AQUARIUM_PRUNED") == BLOCK
 WITH = not PRUNED
 # The cores of the copy's tests: four heavy tests run at a time (scripts/gates).
 _SHARE = max(1, (os.cpu_count() or 4) // 4)
-# What `httpx2` pulls in; the core keeps it for the broker, which sends to its own workers.
+# What `httpx2` pulls in; the core keeps it for the steward, which sends to its own workers.
 HTTP = {"httpx2", "httpcore2", "h11", "truststore"}
-# The one module of the core that imports it (tests/unit/connections/test_one_way.py).
-BROKER = "src/app/entrypoints/web/broker.py"
+# The one module of the core that imports it (tests/structure/test_data_worlds.py).
+STEWARD = "src/app/entrypoints/web/steward.py"
 
 
 def _reach(graph: dict[str, set[str]], roots: set[str]) -> set[str]:
@@ -78,7 +78,7 @@ def test_a_program_without_the_block_calls_nothing_outside(tmp_path: Path) -> No
     )
     direct = {d["name"] for d in project.get("dependencies", [])}
     left = _reach(graph, direct - leaving(gone, "requirements"))
-    assert left >= HTTP  # the broker's
+    assert left >= HTTP  # the steward's
     assert set(BLOCKS["block"][BLOCK].get("requirements", [])) <= leaving(gone, "requirements")
 
     root = pruned(tmp_path / "copy", gone)
@@ -90,7 +90,7 @@ def test_a_program_without_the_block_calls_nothing_outside(tmp_path: Path) -> No
         for path in sorted((root / "src").rglob("*.py"))
         if "httpx2" in _imported(path)
     ]
-    assert importing == [BROKER]  # towards its own workers only: no way out
+    assert importing == [STEWARD]  # towards its own workers only: no way out
     (root / "src" / "app" / "entrypoints" / "web" / "static" / "build" / "vue").mkdir(parents=True)
     _run(["git", "init", "-q"], root)
     _run(

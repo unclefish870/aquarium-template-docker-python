@@ -28,10 +28,8 @@ from app.bootstrap import Bootstrap, paths_from
 from app.entrypoints.application import Application, StartOptions, Terminal
 from app.entrypoints.cli.calls import CALLS_VARIABLE
 from app.entrypoints.web import granian_log, serve
-from app.entrypoints.web.broker_state import BROKER_VARIABLE
 from app.entrypoints.web.serve import (
     WebServer,
-    broker_command,
     forget_setup_code,
     granian_command,
     mcp_command,  # aquarium:block external-access
@@ -39,9 +37,11 @@ from app.entrypoints.web.serve import (
     prepare_run_folders,
     read_setup_code,
     run_to_end,
+    steward_command,
     worker_command,
 )
 from app.entrypoints.web.site import Site
+from app.entrypoints.web.steward_state import STEWARD_VARIABLE
 from app.entrypoints.web.supervisor import Supervisor
 from app.kernel.errors import BlockedError, UpdateFailedError
 from app.kernel.events import Event
@@ -51,7 +51,7 @@ from app.kernel.requester import TERMINAL
 from app.modules.system.adapters.machine import ServeProbe
 from app.platform import capacity, locks, watched
 from app.platform.memory_regulator import shared_most
-from app.platform.planner import PLANNER_VARIABLE
+from app.platform.scribe import SCRIBE_VARIABLE
 from app.platform.serve_state import state_path
 from app.platform.watcher_state import WatcherState
 from app.platform.watcher_state import state_file as watcher_state_file
@@ -163,17 +163,17 @@ def _serve(
     return server(app, Terminal(), ()), supervisors
 
 
-def test_serve_runs_the_planner_of_the_documents_after_the_command_lines_broker(
+def test_serve_runs_the_scribe_of_the_documents_after_the_command_lines_steward(
     paths: AppPaths,
 ) -> None:
     """DAT-07: every child writes the documents through it; it ends for a restore's switch."""
     code, (supervisor,) = _serve(_program(paths), cores=3)
     assert code == ExitCode.SUCCESS
-    planner = supervisor.children[2]
-    assert planner.name == "planner"
-    assert list(planner.command()) == [sys.executable, "-m", "app.planning"]
-    assert (planner.socket, planner.database) == (paths.sockets / "planner.sock", True)
-    assert supervisor.environ[PLANNER_VARIABLE] == str(paths.sockets / "planner.sock")
+    scribe = supervisor.children[2]
+    assert scribe.name == "scribe"
+    assert list(scribe.command()) == [sys.executable, "-m", "app.scribing"]
+    assert (scribe.socket, scribe.database) == (paths.sockets / "scribe.sock", True)
+    assert supervisor.environ[SCRIBE_VARIABLE] == str(paths.sockets / "scribe.sock")
 
 
 def _web_started(events: pytest.LogCaptureFixture) -> dict[str, object]:
@@ -195,30 +195,30 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
         "workers": 2,
         "most_workers": 3,
         "threads": 32,
-        "broker_requests": 51,  # 10 % of 4 GiB, a whole body of 8 MiB each
-        "mcp_broker_requests": 12,  # aquarium:block external-access
+        "steward_requests": 51,  # 10 % of 4 GiB, a whole body of 8 MiB each
+        "mcp_steward_requests": 12,  # aquarium:block external-access
         "tcp_migrate_req": "off",
     }
     assert logged(events, Event.WEB_STOPPED) == {}
-    # The watcher first, started before the migrations, then the command line's broker: the
+    # The watcher first, started before the migrations, then the command line's steward: the
     # worker process announces its jobs there.
-    watcher, cli_broker, _planner, *children = supervisor.children  # the planner: own test
+    watcher, cli_steward, _scribe, *children = supervisor.children  # the scribe: own test
     assert watcher.name == "watcher"
     assert list(watcher.command()) == [sys.executable, "-m", "app.watching"]
     ((started, environ),) = STARTED
     assert started.poll() is not None  # serve ends it at its end, as the supervisor would
     assert environ[watched.WATCHED_VARIABLE] == "1"  # every child registers itself
     assert supervisor._watcher_file == watcher_state_file(paths.watcher)
-    assert cli_broker.name == "broker-cli"
-    calls = list(cli_broker.command())
-    assert calls[calls.index("--uds") + 1] == str(paths.sockets / "broker-cli.sock")
-    assert calls[-1] == "app.brokers:broker_cli"
-    assert supervisor.environ[CALLS_VARIABLE] == str(paths.sockets / "broker-cli.sock")
+    assert cli_steward.name == "steward-cli"
+    calls = list(cli_steward.command())
+    assert calls[calls.index("--uds") + 1] == str(paths.sockets / "steward-cli.sock")
+    assert calls[-1] == "app.stewards:steward_cli"
+    assert supervisor.environ[CALLS_VARIABLE] == str(paths.sockets / "steward-cli.sock")
     names = [child.name for child in children]
     # Two web workers first; the regulator adds more by the load (platform/regulator.py).
     assert names[:3] == ["web-1", "web-2", "worker"]
-    assert names[3:-1] == ["mcp", "broker-mcp"]  # aquarium:block external-access
-    assert names[-1] == "broker"  # last: the listener once the workers are there
+    assert names[3:-1] == ["mcp", "steward-mcp"]  # aquarium:block external-access
+    assert names[-1] == "steward"  # last: the listener once the workers are there
     assert [child.web for child in children[:2]] == [1, 2]
     assert supervisor.workers == 2
     assert paths_from(supervisor.environ) == replace(paths, external={})
@@ -231,24 +231,24 @@ def test_serve_measures_the_cores_and_supervises_the_web_and_the_worker(
     )
     web = dict(itertools.pairwise(children[0].command()))
     assert web["--uds"] == str(paths.sockets / "1.sock")
-    broker = list(supervisor.children[-1].command())
-    assert broker[broker.index("--port") + 1] == "9123"
-    assert broker[-1] == "app.brokers:broker_web"
+    steward = list(supervisor.children[-1].command())
+    assert steward[steward.index("--port") + 1] == "9123"
+    assert steward[-1] == "app.stewards:steward_web"
     # aquarium:begin block external-access
-    # MCP's Granian on its socket, its broker on the port of MCP.
+    # MCP's Granian on its socket, its steward on the port of MCP.
     mcp = dict(itertools.pairwise(children[3].command()))
     assert mcp["--uds"] == str(paths.sockets / "mcp.sock")
-    mcp_broker = list(children[4].command())
-    assert mcp_broker[mcp_broker.index("--port") + 1] == "9124"
-    assert mcp_broker[-1] == "app.brokers:broker_mcp"
-    assert mcp_broker[mcp_broker.index("--backpressure") + 1] == "12"  # 2.5 % of 4 GiB
+    mcp_steward = list(children[4].command())
+    assert mcp_steward[mcp_steward.index("--port") + 1] == "9124"
+    assert mcp_steward[-1] == "app.stewards:steward_mcp"
+    assert mcp_steward[mcp_steward.index("--backpressure") + 1] == "12"  # 2.5 % of 4 GiB
     # aquarium:end block external-access
-    # The broker's settings: the threads of a worker, its short requests and the log.
-    settings = json.loads(supervisor.environ[BROKER_VARIABLE])
+    # The steward's settings: the threads of a worker, its short requests and the log.
+    settings = json.loads(supervisor.environ[STEWARD_VARIABLE])
     assert (settings["threads"], settings["short"]) == (32, 4)
     assert settings["log"]["level"] in {"debug", "info", "warning", "error", "critical"}
-    # The folders of the sockets, the running requests and the broker, the program's alone.
-    for folder in (paths.sockets, paths.in_flight, paths.broker):
+    # The folders of the sockets, the running requests and the steward, the program's alone.
+    for folder in (paths.sockets, paths.in_flight, paths.steward):
         assert folder.stat().st_mode & 0o777 == 0o770
 
 
@@ -259,12 +259,12 @@ def test_the_web_starts_with_two_workers_and_may_grow_to_one_per_core(
     _, (supervisor,) = _serve(_program(paths), cores=cores)
     assert supervisor.workers == 2
     assert supervisor.facts.workers_by_cores == most
-    # A new web worker has its own Granian on its own socket, and the broker's counts tell the
+    # A new web worker has its own Granian on its own socket, and the steward's counts tell the
     # supervisor what is open at one it drains.
     assert supervisor._web is not None
     added = supervisor._web(7)
     assert (added.name, added.web, added.socket) == ("web-7", 7, paths.sockets / "7.sock")
-    assert supervisor._broker_counts == paths.broker / "web-counts.json"
+    assert supervisor._steward_counts == paths.steward / "web-counts.json"
 
 
 def test_a_short_lived_child_prepares_django_before_the_others_start(paths: AppPaths) -> None:
@@ -376,7 +376,7 @@ def test_while_the_setup_is_open_the_code_is_logged_and_kept_for_the_workers(
     assert read_setup_code(app) is None
 
 
-def test_the_code_names_the_backups_the_setup_offers_read_through_the_file_arm(
+def test_the_code_names_the_backups_the_setup_offers_read_through_the_file_gateway(
     paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
     """`dir backup` counts them, so that another program's archive is not one of them (DAT-01)."""
@@ -428,29 +428,29 @@ def test_each_web_worker_is_a_granian_of_its_own_on_its_socket_with_dynamic_thre
     # Granian reads the permissions as octal only with their leading 0.
     permissions = OctalIntType().convert(pairs["--uds-permissions"], None, None)  # type: ignore[no-untyped-call]
     assert permissions == 0o660
-    assert "--port" not in pairs and "--host" not in pairs  # only the broker listens on a port
+    assert "--port" not in pairs and "--host" not in pairs  # only the steward listens on a port
     assert pairs["--workers"] == "1"
     assert pairs["--blocking-threads"] == pairs["--backpressure"] == "32"
     assert "--factory" in command
     assert "--respawn-failed-workers" in command
-    # Two seconds once Granian asked it to end: its broker sends whatever it ran again.
+    # Two seconds once Granian asked it to end: its steward sends whatever it ran again.
     assert pairs["--workers-kill-timeout"] == "2"
     assert pairs["--log-config"] == str(granian_log.CONFIG)
     assert worker_command() == [sys.executable, "-m", "app.processes"]
 
 
-def test_the_broker_is_asgi_in_one_granian_on_the_published_port() -> None:
-    command = broker_command(9002)
-    assert command[-1] == "app.brokers:broker_web"
+def test_the_steward_is_asgi_in_one_granian_on_the_published_port() -> None:
+    command = steward_command(9002)
+    assert command[-1] == "app.stewards:steward_web"
     pairs = dict(itertools.pairwise(command))
     assert (pairs["--interface"], pairs["--port"], pairs["--workers"]) == ("asgi", "9002", "1")
     assert pairs["--host"] == "0.0.0.0"  # noqa: S104 - the container's port
     assert "--respawn-failed-workers" in command
     assert pairs["--workers-kill-timeout"] == "40"  # it holds the callers' connections
-    assert broker_command()[broker_command().index("--port") + 1] == "8080"
+    assert steward_command()[steward_command().index("--port") + 1] == "8080"
 
 
-def test_serve_sizes_the_web_broker_by_the_memory(
+def test_serve_sizes_the_web_steward_by_the_memory(
     paths: AppPaths, events: pytest.LogCaptureFixture
 ) -> None:
     """4 GiB: 51 requests at once, MCP's 12; what they may hold the regulator keeps free."""
@@ -461,36 +461,36 @@ def test_serve_sizes_the_web_broker_by_the_memory(
     tmpfs = started["cache_tmpfs"]
     assert isinstance(tmpfs, int)
     assert started["shared_cache_most"] == shared_most(tmpfs)
-    broker = list(supervisor.children[-1].command())
-    assert broker[broker.index("--backpressure") + 1] == "51"
+    steward = list(supervisor.children[-1].command())
+    assert steward[steward.index("--backpressure") + 1] == "51"
     facts = supervisor.facts
     held = 51
     held += 12  # aquarium:block external-access
-    assert facts.mcp_broker_requests == 12  # aquarium:block external-access
-    assert (facts.broker_requests, facts.broker_reserve) == (51, held * 8 * 1024 * 1024)
+    assert facts.mcp_steward_requests == 12  # aquarium:block external-access
+    assert (facts.steward_requests, facts.steward_reserve) == (51, held * 8 * 1024 * 1024)
 
 
-def test_the_web_broker_holds_as_many_requests_as_fit_a_tenth_of_the_memory() -> None:
+def test_the_web_steward_holds_as_many_requests_as_fit_a_tenth_of_the_memory() -> None:
     """Each with a whole body of 8 MiB: between 32 and 256, the most without a reading."""
     gib = 1024**3
-    assert serve.broker_requests(None) == serve.broker_requests(0) == 256
-    assert serve.broker_requests(1 * gib) == 32
-    assert serve.broker_requests(4 * gib) == 51
-    assert serve.broker_requests(20 * gib) == 256
-    assert serve.broker_requests(512 * gib) == 256
+    assert serve.steward_requests(None) == serve.steward_requests(0) == 256
+    assert serve.steward_requests(1 * gib) == 32
+    assert serve.steward_requests(4 * gib) == 51
+    assert serve.steward_requests(20 * gib) == 256
+    assert serve.steward_requests(512 * gib) == 256
 
 
 # aquarium:begin block external-access
-def test_mcp_s_broker_holds_as_many_requests_as_fit_a_fortieth_of_the_memory() -> None:
+def test_mcp_s_steward_holds_as_many_requests_as_fit_a_fortieth_of_the_memory() -> None:
     """2.5 % of the memory, between 8 and 64, the most without a reading."""
     gib = 1024**3
 
     def mcp(limit: int | None) -> int:
-        return serve.broker_requests(
+        return serve.steward_requests(
             limit,
-            share=serve.MCP_BROKER_MEMORY_SHARE,
-            least=serve.MCP_BROKER_REQUESTS_LEAST,
-            most=serve.MCP_BROKER_REQUESTS,
+            share=serve.MCP_STEWARD_MEMORY_SHARE,
+            least=serve.MCP_STEWARD_REQUESTS_LEAST,
+            most=serve.MCP_STEWARD_REQUESTS,
         )
 
     assert mcp(None) == mcp(0) == 64
@@ -504,20 +504,20 @@ def test_mcp_s_broker_holds_as_many_requests_as_fit_a_fortieth_of_the_memory() -
 
 
 def test_a_new_serve_finds_the_run_folders_empty(paths: AppPaths) -> None:
-    for folder in (paths.sockets, paths.broker, paths.watcher, paths.registered):
+    for folder in (paths.sockets, paths.steward, paths.watcher, paths.registered):
         folder.mkdir(parents=True)
     (paths.sockets / "1.sock").touch()  # left by a killed serve
     (paths.watcher / "state.json").touch()
-    (paths.broker / "web-counts.json").touch()
-    spools = [paths.broker / "serve-events.jsonl", paths.watcher / "events.jsonl"]
+    (paths.steward / "web-counts.json").touch()
+    spools = [paths.steward / "serve-events.jsonl", paths.watcher / "events.jsonl"]
     for spool in spools:
         spool.write_text("{}\n")
     (paths.registered / "4711.json").touch()
     prepare_run_folders(paths)
     assert list(paths.sockets.iterdir()) == []
-    assert paths.in_flight.is_dir() and paths.broker.is_dir()
+    assert paths.in_flight.is_dir() and paths.steward.is_dir()
     # The events not stored yet stay, and the registrations for the watcher.
-    assert sorted(p for p in (*paths.broker.iterdir(), *paths.watcher.iterdir())) == sorted(spools)
+    assert sorted(p for p in (*paths.steward.iterdir(), *paths.watcher.iterdir())) == sorted(spools)
     assert (paths.registered / "4711.json").exists()
 
 
@@ -531,7 +531,7 @@ def test_serve_writes_its_own_events_to_a_spool(paths: AppPaths) -> None:
     prepare_run_folders(paths)  # as serve does first
     session.parts.record_events()
     logging.getLogger("test").error(Event.PROCESS_FAILED, extra={"child": "worker"})
-    spool = paths.broker / "serve-events.jsonl"
+    spool = paths.steward / "serve-events.jsonl"
     deadline = time.monotonic() + 5
     while not spool.exists() and time.monotonic() < deadline:
         time.sleep(0.02)
@@ -582,7 +582,7 @@ def test_granian_runs_mcp_as_asgi_with_one_worker_on_its_socket(tmp_path: Path) 
     pairs = dict(itertools.pairwise(command))
     assert pairs["--interface"] == "asgi"  # named: Granian's default would be RSGI
     assert pairs["--uds"] == str(tmp_path / "mcp.sock")
-    assert "--port" not in pairs and "--host" not in pairs  # its broker listens on the port
+    assert "--port" not in pairs and "--host" not in pairs  # its steward listens on the port
     assert pairs["--workers"] == "1"
     assert "--factory" in command
     assert "--respawn-failed-workers" in command

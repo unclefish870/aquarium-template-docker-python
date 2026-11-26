@@ -1,23 +1,23 @@
-"""A worker behind a broker: what the broker needs of each request (DAT-11, CTR-15).
+"""A worker behind a steward: what the steward needs of each request (DAT-11, CTR-15).
 
 The outermost layer of every web worker's application, and of MCP over the network
-(`BrokeredAsgi`, app/processes.py):
+(`StewardedAsgi`, app/processes.py):
 
-- It marks every answer the program gives on purpose (`X-Aquarium-Answer: program`); the broker
-  passes on only those and sends any other end again (entrypoints/web/broker.py).
+- It marks every answer the program gives on purpose (`X-Aquarium-Answer: program`); the steward
+  passes on only those and sends any other end again (entrypoints/web/steward.py).
 - It marks every request it runs with a file `<pid>-<thread>-<request ID>` in the folder of the
-  running requests, from its start until its answer is sent: the broker sends a request the
+  running requests, from its start until its answer is sent: the steward sends a request the
   program has not begun after two seconds again, and tells a worker that ended with a request in it
   from one that never got it. The mark is empty while the request runs and gets one byte once its
   answer begins: the watcher's request watch ends a worker whose request runs too long, but not
   one that streams a long answer (entrypoints/watcher.py).
-- The broker's connection comes over a Unix socket, which has no address: the caller's address
-  comes in a header of the broker, which the worker trusts only from there. Nobody else can reach
+- The steward's connection comes over a Unix socket, which has no address: the caller's address
+  comes in a header of the steward, which the worker trusts only from there. Nobody else can reach
   the socket (its folder belongs to the program); a caller's own header of that name never gets
-  through the broker.
+  through the steward.
 - MCP over the network runs its tool calls in a thread of its own; when one lost its commit
   against another writer, it calls `send_again()`, and its answer becomes a 503 with
-  `Retry-After: 0`, which the broker sends again with the same request ID.
+  `Retry-After: 0`, which the steward sends again with the same request ID.
 """
 
 import contextlib
@@ -34,7 +34,7 @@ from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
 from app.platform import request_ids
 
-# The header of the broker that carries the caller's address, as WSGI names it.
+# The header of the steward that carries the caller's address, as WSGI names it.
 CLIENT = "HTTP_X_AQUARIUM_CLIENT"
 # The mark of the program's own answers.
 MARK = ("X-Aquarium-Answer", "program")
@@ -57,7 +57,7 @@ class _Call:
     again: bool = False
 
 
-_CALL: ContextVar[_Call | None] = ContextVar("brokered_call", default=None)
+_CALL: ContextVar[_Call | None] = ContextVar("stewarded_call", default=None)
 
 
 def request_key() -> int | None:
@@ -67,9 +67,9 @@ def request_key() -> int | None:
 
 
 def send_again() -> None:
-    """Turns the answer of the ASGI request running now into a 503 the broker sends again.
+    """Turns the answer of the ASGI request running now into a 503 the steward sends again.
 
-    For a call whose commit lost against another writer: nothing of it stays, and the broker sends
+    For a call whose commit lost against another writer: nothing of it stays, and the steward sends
     it again with the same request ID. Outside a request it does nothing.
     """
     call = _CALL.get()
@@ -77,8 +77,8 @@ def send_again() -> None:
         call.again = True
 
 
-class Brokered:
-    """Wraps a web worker's WSGI application for the broker.
+class Stewarded:
+    """Wraps a web worker's WSGI application for the steward.
 
     Args:
         application: The application behind it.
@@ -116,8 +116,8 @@ class Brokered:
         return _Unmarking(answer, mark)
 
 
-class BrokeredAsgi:
-    """Wraps an ASGI application for the broker, as `Brokered` a WSGI one.
+class StewardedAsgi:
+    """Wraps an ASGI application for the steward, as `Stewarded` a WSGI one.
 
     Args:
         application: The application behind it.
@@ -213,7 +213,7 @@ def _mark(folder: Path, key: int | None, thread: int) -> Path | None:
     if key is None:
         return None
     path = folder / f"{os.getpid()}-{thread}-{request_ids.text(key)}"
-    with contextlib.suppress(OSError):  # without its folder the broker waits two seconds
+    with contextlib.suppress(OSError):  # without its folder the steward waits two seconds
         os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
         return path
     return None

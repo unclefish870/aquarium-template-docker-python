@@ -1,7 +1,7 @@
 """Adapter: settings documents of administrators in /data/exports (FMT-07), as JSON.
 
 Only file names in the folder are accepted, never paths. A document is written whole on /config
-first and then delivered to /data/exports through the file arm (the outbox, DAT-01); while /data
+first and then delivered to /data/exports through the file gateway (the outbox, DAT-01); while /data
 cannot be reached it waits and the worker delivers it later, and it is read from /config
 meanwhile. What a document holds is checked by the use cases (settings_document.py).
 """

@@ -15,7 +15,7 @@ the regulator answers with a budget per unit of each kind, which each process ap
   (`capacity.read_memory`); the tmpfs of the shared cache and multiwriter's files in `/dev/shm`
   count in full, the page cache of files does not.
 - **The aim** lies between `GROW_BELOW` (75 %) and `SHRINK_ABOVE` (80 %) of the limit, less the
-  reserve of the brokers, which may hold that much at once (`broker_requests`).
+  reserve of the stewards, which may hold that much at once (`steward_requests`).
 - **Shrinking is fast:** above the aim, or while tasks wait for memory, it frees at once what lies
   above it, from the caches in their order (`ORDER`: the process's own first, the shared one
   last), each down to its least; the next step only after `SHRINK_SECONDS`, by when the processes
@@ -136,7 +136,7 @@ class MemoryReading:
         need: `anon` and `shmem` of the container, in bytes.
         limit: The limit of the container or the machine.
         pressure: PSI "some" of memory, percent over 60 seconds.
-        reserve: What the brokers may hold at once, kept free.
+        reserve: What the stewards may hold at once, kept free.
         caches: What each kind holds, by its name; a kind without a reading keeps its budget.
         shared_most: The most the shared cache may hold (`shared_most`).
         tmpfs: The size of the shared cache's tmpfs, `None` when unknown.

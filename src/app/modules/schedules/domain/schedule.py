@@ -111,9 +111,9 @@ class Schedule:
         command: The key of its command in the catalog.
         arguments: The use case's arguments from the line.
         owner: The account that made it; `None` for the terminal and the preset entries.
-        enabled: Whether the clock runs it.
+        held: Whether it is held: the clock does not run it (`hold schedule`).
         version: Counts every change.
-        due: The next time it runs, UTC; `None` while it is off.
+        due: The next time it runs, UTC; `None` while it is held.
         last_job: The job of its last run.
     """
 
@@ -123,7 +123,7 @@ class Schedule:
     command: str
     arguments: Mapping[str, ArgumentValue] = field(hash=False)
     owner: str | None
-    enabled: bool
+    held: bool
     version: int = 1
     due: datetime | None = None
     last_job: int | None = None
@@ -166,9 +166,9 @@ class ScheduleSummary:
         timing: Its cron string as the selection fields read it.
         line: Its command line.
         owner: Who made it; `None` for the terminal and the preset entries.
-        enabled: Whether it runs.
+        held: Whether it is held, so that only `run schedule` runs it.
         version: Its version, for `If-Match`.
-        next_run: When it runs next, UTC; `None` while it is off.
+        next_run: When it runs next, UTC; `None` while it is held.
         last_run: Its last run, `None` before the first.
         upcoming: Its runs of the next `UPCOMING_DAYS` days, UTC, at most `UPCOMING_MOST`, for
             the week view of the schedules page; only `dir schedule` gives them.
@@ -179,7 +179,7 @@ class ScheduleSummary:
     timing: Timing
     line: str
     owner: str | None
-    enabled: bool
+    held: bool
     version: int
     next_run: datetime | None
     last_run: LastRun | None = None
@@ -199,17 +199,17 @@ class ScheduleList:
     next: str | None = None
 
 
-# What the audit log compares of a schedule, by the name of the command's argument.
+# What the audit log compares of a schedule: the arguments of `edit schedule` and its state.
 _AUDITED: tuple[tuple[str, Callable[[ScheduleSummary], str]], ...] = (
     ("when", lambda schedule: schedule.when),
     ("command", lambda schedule: schedule.line),
-    ("enabled", lambda schedule: "yes" if schedule.enabled else "no"),
+    ("held", lambda schedule: "yes" if schedule.held else "no"),
 )
 
 
 @dataclass(frozen=True, slots=True)
 class ScheduleReport:
-    """The result of `new`, `edit`, `del` and `run schedule`.
+    """The result of `new`, `edit`, `hold`, `unhold`, `del` and `run schedule`.
 
     Attributes:
         schedule: The schedule as it is now, or was before `del`.
@@ -217,7 +217,7 @@ class ScheduleReport:
         removed: Whether it was deleted.
         job: The job of `run schedule`.
         preview: What the scheduled command would delete now, from its dry run.
-        before: The schedule before `edit`; `None` for the other commands.
+        before: The schedule before `edit`, `hold` or `unhold`; `None` for the other commands.
     """
 
     schedule: ScheduleSummary
@@ -228,7 +228,7 @@ class ScheduleReport:
     before: ScheduleSummary | None = None
 
     def audit_changes(self) -> tuple[Change, ...]:
-        """Time, command line and switch before and after (LOG-14); a run changes none of them."""
+        """Time, command line and state before and after (LOG-14); a run changes none of them."""
         if not self.changed or self.job is not None:
             return ()
         old = self.schedule if self.removed else self.before

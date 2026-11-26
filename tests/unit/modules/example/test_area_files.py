@@ -1,4 +1,4 @@
-"""The example module's files on the file arm: only the areas, never /config (DAT-01, SEC-03)."""
+"""The example module's files on the file gateway: the areas, never /config (DAT-01, SEC-03)."""
 
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from app.kernel.paths import AppPaths
 from app.kernel.settings import ExternalPath
 from app.modules.example import FileMissingError
 from app.modules.example.adapters.area_files import AreaFileStore
-from app.platform.file_arm import areas
+from app.platform.gateways.file_gateway import areas
 
 
 @pytest.fixture

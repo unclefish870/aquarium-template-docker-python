@@ -119,18 +119,18 @@ def _build_collection(origin: Any, args: tuple[Any, ...], value: JsonValue) -> o
     return {key: _build(args[1], item) for key, item in value.items()}
 
 
-def _build_union(arms: tuple[Any, ...], value: JsonValue) -> object:
-    """The first arm the value fits; `None` fits only `None`."""
-    if value is None and NoneType in arms:
+def _build_union(members: tuple[Any, ...], value: JsonValue) -> object:
+    """The first member the value fits; `None` fits only `None`."""
+    if value is None and NoneType in members:
         return None
-    for arm in arms:
-        if arm is NoneType:
+    for member in members:
+        if member is NoneType:
             continue
         try:
-            return _build(arm, value)
+            return _build(member, value)
         except TypeError, ValueError:
             continue
-    raise TypeError(f"{value!r} fits none of {arms!r}")
+    raise TypeError(f"{value!r} fits none of {members!r}")
 
 
 def _build_scalar(hint: Any, value: JsonValue) -> object:  # noqa: PLR0911 - one return per type

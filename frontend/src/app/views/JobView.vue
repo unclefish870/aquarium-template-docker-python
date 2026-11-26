@@ -15,7 +15,7 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import TimelineList, { type TimelineEntry } from "../../components/TimelineList.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
-import { BADGE, load, messageParams, progress, resumable, retryable, stoppable, what } from "../jobs";
+import { BADGE, load, messageParams, progress, continuable, retryable, stoppable, what } from "../jobs";
 import { useJobActions } from "../jobActions";
 import { usePolling } from "../polling";
 import { sessionQuery, useTexts } from "../session";
@@ -92,12 +92,12 @@ const hidden = computed(() => output.error.value instanceof ApiError && output.e
           {{ t("vue.jobs.stop") }}
         </BButton>
         <BButton
-          v-if="resumable(job, account)"
+          v-if="continuable(job, account)"
           variant="outline-primary"
           :disabled="actions.busy.value"
-          @click="actions.resume(job.id)"
+          @click="actions.cont(job.id)"
         >
-          {{ t("vue.jobs.resume") }}
+          {{ t("vue.jobs.cont") }}
         </BButton>
         <BButton
           v-if="retryable(job, account)"

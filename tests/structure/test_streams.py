@@ -1,10 +1,10 @@
-"""Every answer that flows can be continued by the broker (DAT-11).
+"""Every answer that flows can be continued by the steward (DAT-11).
 
-A worker may end in the middle of an answer it streams; the broker then continues a download with
-`Range` and `If-Match`, a stream of events with `Last-Event-ID` (entrypoints/web/broker_streams.py).
-An answer that allows neither would end the caller's connection. So the program streams in few,
-known places, each of which allows it; what cannot, an export made while it is sent, is a job that
-writes a file, which is then downloaded.
+A worker may end in the middle of an answer it streams; the steward then continues a download with
+`Range` and `If-Match`, a stream of events with `Last-Event-ID`
+(entrypoints/web/steward_streams.py). An answer that allows neither would end the caller's
+connection. So the program streams in few, known places, each of which allows it; what cannot, an
+export made while it is sent, is a job that writes a file, which is then downloaded.
 """
 
 import ast
@@ -15,12 +15,12 @@ from blocks import ROOT
 _SOURCE = ROOT / "src" / "app"
 # The answers that flow: Django's and Starlette's.
 _STREAMING = {"StreamingHttpResponse", "FileResponse", "StreamingResponse", "EventSourceResponse"}
-# The places that stream, and what each must handle so that the broker can continue it.
+# The places that stream, and what each must handle so that the steward can continue it.
 _RESUMABLE = {
     "entrypoints/web/transfer.py": ("Range", "If-Match", "Accept-Ranges", "ETag"),
 }
-# The broker reads streams of events, it sends none.
-_READS_EVENTS = {"entrypoints/web/broker_streams.py"}
+# The steward reads streams of events, it sends none.
+_READS_EVENTS = {"entrypoints/web/steward_streams.py"}
 _EVENT_STREAM = "text/event-stream"
 
 
@@ -51,7 +51,7 @@ def test_only_known_places_stream_and_each_can_be_continued() -> None:
         if used:
             streaming[name] = used
     assert set(streaming) == set(_RESUMABLE), (
-        "an answer that flows outside the known places; the broker could not continue it: "
+        "an answer that flows outside the known places; the steward could not continue it: "
         f"{sorted(set(streaming) - set(_RESUMABLE))}"
     )
     for name, needed in _RESUMABLE.items():
@@ -66,7 +66,7 @@ def test_no_stream_of_events_without_its_numbers() -> None:
             continue
         text = path.read_text(encoding="utf-8")
         if _EVENT_STREAM in text:
-            assert "Last-Event-ID" in text, f"{name} sends events the broker cannot continue"
+            assert "Last-Event-ID" in text, f"{name} sends events the steward cannot continue"
             assert '"id: ' in text or "'id: " in text, f"{name} sends events without numbers"
 
 

@@ -4,7 +4,7 @@ The long runs measured that every curve of the program goes flat over hours. Thi
 so in a minute and a half, for what grows with every request: the open files, threads and memory
 of the processes that live as long as `serve`, the processes themselves, the files in the
 program's folders, the rows of every table, the series of `/metrics` and the connections left
-half closed. `serve` runs with its real watcher, brokers, planner and Granians, its clean-up
+half closed. `serve` runs with its real watcher, stewards, scribe and Granians, its clean-up
 shortened to seconds (tests/steady/sitecustomize.py); the load does what users, the command line
 and agents do. After a warm-up, the first samples are compared with the last ones; every answer
 was one of the expected ones. Slow growth over hours is not seen here.

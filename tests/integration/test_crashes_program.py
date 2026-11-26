@@ -1,11 +1,11 @@
 """Crashes under the real `serve`: no caller hears an error, nothing changes twice (DAT-11, CTR-15).
 
-`serve` runs on temporary volumes (tests/serving.py) with its real watcher, brokers, planner and
+`serve` runs on temporary volumes (tests/serving.py) with its real watcher, stewards, scribe and
 Granians. Callers read and write the whole time; each writer makes roles of its own names, so that
 a request run twice would answer 409 and one lost would be missing. Meanwhile processes are killed
 or frozen as a crash, the kernel or a fault would: a web worker while the capacity regulator starts
 it, while it is drained and while `serve` ends it; a web worker frozen while it holds the write
-lock of the database; the planner. Afterwards every answer was 200, the roles are exactly those
+lock of the database; the scribe. Afterwards every answer was 200, the roles are exactly those
 that were answered, and both databases pass SQLite's `integrity_check`.
 """
 
@@ -30,10 +30,10 @@ from pathlib import Path
 import pytest
 
 from app.bootstrap import paths_from
-from app.entrypoints.web.broker_state import planner_socket
+from app.entrypoints.web.steward_state import scribe_socket
 from app.kernel.paths import PATHS_VARIABLE, AppPaths
 from app.platform.documents import decode, group_file
-from app.platform.serve_state import PLANNER, ServeState, read_state, state_path
+from app.platform.serve_state import SCRIBE, ServeState, read_state, state_path
 from app.platform.watcher_state import (
     HALTED,
     STUCK,
@@ -60,7 +60,7 @@ FROZEN_SECONDS = 30.0
 # waits each time for a write to get through.
 FREEZE_TRIES = 120
 STILL_SECONDS = 0.5
-# Documents through the planner: writers and how many each sets.
+# Documents through the scribe: writers and how many each sets.
 DOCUMENT_WRITERS = 4
 DOCUMENTS_EACH = 60
 GROUP = "crashes"
@@ -139,7 +139,7 @@ def admin(serving: Serving) -> Browser:
 
 
 def _answers(serving: Serving) -> bool:
-    """The broker answers, a web worker behind it, and the setup code is there."""
+    """The steward answers, a web worker behind it, and the setup code is there."""
     if not (serving.config / "web" / "setup_code").exists():
         return False
     try:
@@ -279,7 +279,7 @@ def test_web_workers_killed_while_they_start_are_drained_and_end_lose_nothing(
 
     Up: the worker process of the third web worker while it still builds Django; the Granian of
     the fourth before it answered (`serve` starts it again). Down: the worker process of the first
-    one drained, while the broker may still have requests open at it (Granian starts it again,
+    one drained, while the steward may still have requests open at it (Granian starts it again,
     `serve` ends it once drained); the Granian of the second one drained, which `serve` is about to
     end, so that its worker process would live on as an orphan.
     """
@@ -399,15 +399,15 @@ def _senders(socket_path: Path) -> list[BaseProcess]:
     return processes
 
 
-def test_the_planner_killed_under_serve_loses_no_document(serving: Serving, admin: Browser) -> None:
-    """DAT-07: `serve` starts the planner again; its senders send again what got no answer."""
+def test_the_scribe_killed_under_serve_loses_no_document(serving: Serving, admin: Browser) -> None:
+    """DAT-07: `serve` starts the scribe again; its senders send again what got no answer."""
     load = Load(admin, 4, 2)
     try:
-        planner = serving.state().pids[PLANNER]
-        senders = _senders(planner_socket(serving.paths))
+        scribe = serving.state().pids[SCRIBE]
+        senders = _senders(scribe_socket(serving.paths))
         _until(30.0, lambda: group_file(serving.paths.documents, GROUP).exists(), look=0.01)
-        _kill(planner)
-        _until(30.0, lambda: serving.state().pids.get(PLANNER, planner) != planner)
+        _kill(scribe)
+        _until(30.0, lambda: serving.state().pids.get(SCRIBE, scribe) != scribe)
         for sender in senders:
             sender.join(120)
         assert [sender.exitcode for sender in senders] == [0] * DOCUMENT_WRITERS

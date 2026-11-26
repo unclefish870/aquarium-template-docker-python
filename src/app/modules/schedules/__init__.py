@@ -14,6 +14,7 @@ from app.modules.schedules.application.use_cases.manage_schedules import (
     ChangeSchedule,
     CreateSchedule,
     DeleteSchedule,
+    HoldSchedule,
     ListSchedules,
     RunSchedule,
 )
@@ -35,6 +36,7 @@ __all__ = [
     "CreateSchedule",
     "Cron",
     "DeleteSchedule",
+    "HoldSchedule",
     "LastRun",
     "ListSchedules",
     "Owners",

@@ -13,6 +13,7 @@ from app.modules.schedules import (
     ChangeSchedule,
     CreateSchedule,
     DeleteSchedule,
+    HoldSchedule,
     ListSchedules,
     RunSchedule,
     ScheduleClock,
@@ -55,6 +56,9 @@ class Parts:
     def change(self) -> ChangeSchedule:
         return ChangeSchedule(self.store, self.cron, self.lines, self.runs, lambda: self.now)
 
+    def hold(self, *, held: bool = True) -> HoldSchedule:
+        return HoldSchedule(self.store, self.cron, self.runs, lambda: self.now, held=held)
+
     def clock(self) -> ScheduleClock:
         return ScheduleClock(
             self.store, self.cron, self.lines, self.runs, owners=self.owners, now=lambda: self.now
@@ -72,17 +76,15 @@ def test_a_new_schedule_runs_next_at_its_time_and_belongs_to_its_account(
     report = parts.create()("nightly", "@daily", "dump", requester=ANNA)
     assert report.changed
     schedule = report.schedule
-    assert (schedule.when, schedule.line, schedule.owner, schedule.enabled, schedule.version) == (
+    assert (schedule.when, schedule.line, schedule.owner, schedule.held, schedule.version) == (
         "0 0 * * *",
         "dump",
         "anna",
-        True,
+        False,
         1,
     )
     assert schedule.next_run == (MOMENT + timedelta(days=1)).replace(hour=0)
     assert logged(events, Event.SCHEDULE_CHANGED) == {"schedule": "nightly", "change": "new"}
-    off = parts.create()("later", "@daily", "dump", requester=ANNA, disabled=True)
-    assert (off.schedule.enabled, off.schedule.next_run) == (False, None)
 
 
 def test_a_new_schedule_checks_name_time_command_and_rights(parts: Parts) -> None:
@@ -114,7 +116,7 @@ def test_an_account_changes_its_own_schedules_an_administrator_every_one(parts: 
     parts.create()("nightly", "@daily", "dump", requester=ANNA)
     change = parts.change()
     with pytest.raises(NotAllowedError):
-        change("nightly", requester=BEN, enabled="no")
+        change("nightly", requester=BEN, when="@hourly")
     report = change("nightly", requester=ROOT, when="@hourly", version=1)
     assert (report.schedule.when, report.schedule.owner, report.schedule.version) == (
         "0 * * * *",
@@ -122,36 +124,80 @@ def test_an_account_changes_its_own_schedules_an_administrator_every_one(parts: 
         2,
     )
     with pytest.raises(ChangedMeanwhileError):
-        change("nightly", requester=ANNA, enabled="no", version=1)
+        change("nightly", requester=ANNA, when="@weekly", version=1)
     with pytest.raises(NotAllowedError):
         change("nightly", requester=ANNA, command="backup")  # not hers to run
     with pytest.raises(ScheduleNotFoundError):
         change("missing", requester=ROOT)
 
 
-def test_switching_off_clears_the_next_time_and_switching_on_sets_it(parts: Parts) -> None:
+def test_hold_clears_the_next_time_and_unhold_counts_it_from_now(
+    parts: Parts, events: pytest.LogCaptureFixture
+) -> None:
     parts.create()("nightly", "@daily", "dump", requester=ANNA)
-    off = parts.change()("nightly", requester=ANNA, enabled="no")
-    assert off.schedule.next_run is None
-    parts.now = MOMENT + timedelta(days=3)
-    on = parts.change()("nightly", requester=ANNA, enabled="yes")
-    assert on.schedule.next_run == (parts.now + timedelta(days=1)).replace(hour=0)
+    events.clear()
+    held = parts.hold()("nightly", requester=ANNA)
+    assert (held.changed, held.schedule.held, held.schedule.next_run) == (True, True, None)
+    assert logged(events, Event.SCHEDULE_CHANGED) == {"schedule": "nightly", "change": "hold"}
+    events.clear()
+    parts.now = MOMENT + timedelta(days=3)  # the times missed meanwhile are not made up
+    on = parts.hold(held=False)("nightly", requester=ANNA)
+    assert (on.schedule.held, on.schedule.next_run) == (
+        False,
+        (parts.now + timedelta(days=1)).replace(hour=0),
+    )
+    assert logged(events, Event.SCHEDULE_CHANGED) == {"schedule": "nightly", "change": "unhold"}
     same = parts.change()("nightly", requester=ANNA, command="dump")
     assert same.schedule.next_run == on.schedule.next_run  # the time stays as it was
+    again = parts.hold(held=False)("nightly", requester=ANNA)  # unheld already: stays so
+    assert (again.schedule.held, again.schedule.next_run) == (False, on.schedule.next_run)
 
 
-def test_new_edit_and_del_name_what_they_changed_for_the_audit_log(parts: Parts) -> None:
+def test_a_held_schedule_keeps_its_time_and_command_and_runs_only_on_request(
+    parts: Parts,
+) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    parts.hold()("nightly", requester=ANNA)
+    moved = parts.change()("nightly", requester=ANNA, when="@hourly")
+    assert (moved.schedule.when, moved.schedule.held, moved.schedule.next_run) == (
+        "0 * * * *",
+        True,
+        None,
+    )
+    twice = parts.hold()("nightly", requester=ANNA)  # held already: stays so
+    assert (twice.schedule.held, twice.schedule.next_run) == (True, None)
+    parts.now = MOMENT + timedelta(days=3)
+    assert parts.clock().tick() == ()
+    ran = RunSchedule(parts.store, parts.lines, parts.runs)("nightly", requester=ANNA)
+    assert (ran.job, ran.schedule.held) == (1, True)
+
+
+def test_hold_and_unhold_check_rights_version_and_name(parts: Parts) -> None:
+    parts.create()("nightly", "@daily", "dump", requester=ANNA)
+    with pytest.raises(NotAllowedError):
+        parts.hold()("nightly", requester=BEN)
+    with pytest.raises(ChangedMeanwhileError):
+        parts.hold()("nightly", requester=ANNA, version=2)
+    with pytest.raises(ScheduleNotFoundError):
+        parts.hold(held=False)("missing", requester=ROOT)
+    preview = parts.hold()("nightly", requester=ANNA, dry_run=True)
+    assert (preview.changed, preview.schedule.held) == (False, True)
+    assert parts.store.get("nightly").held is False  # type: ignore[union-attr]
+    report = parts.hold()("nightly", requester=ROOT, version=1)
+    assert (report.schedule.owner, report.schedule.version) == ("anna", 2)
+
+
+def test_new_edit_hold_and_del_name_what_they_changed_for_the_audit_log(parts: Parts) -> None:
     made = parts.create()("nightly", "@daily", "dump", requester=ANNA)
     assert made.audit_changes() == (
         Change("schedule nightly when", None, "0 0 * * *"),
         Change("schedule nightly command", None, "dump"),
-        Change("schedule nightly enabled", None, "yes"),
+        Change("schedule nightly held", None, "no"),
     )
-    changed = parts.change()("nightly", requester=ANNA, when="@hourly", enabled="no")
-    assert changed.audit_changes() == (
-        Change("schedule nightly when", "0 0 * * *", "0 * * * *"),
-        Change("schedule nightly enabled", "yes", "no"),
-    )
+    changed = parts.change()("nightly", requester=ANNA, when="@hourly")
+    assert changed.audit_changes() == (Change("schedule nightly when", "0 0 * * *", "0 * * * *"),)
+    held = parts.hold()("nightly", requester=ANNA)
+    assert held.audit_changes() == (Change("schedule nightly held", "no", "yes"),)
     preview = parts.change()("nightly", requester=ANNA, command="clean /x", dry_run=True)
     assert preview.audit_changes() == ()
     ran = RunSchedule(parts.store, parts.lines, parts.runs)("nightly", requester=ANNA)
@@ -160,7 +206,7 @@ def test_new_edit_and_del_name_what_they_changed_for_the_audit_log(parts: Parts)
     assert deleted.audit_changes() == (
         Change("schedule nightly when", "0 * * * *", None),
         Change("schedule nightly command", "dump", None),
-        Change("schedule nightly enabled", "no", None),
+        Change("schedule nightly held", "yes", None),
     )
 
 
@@ -217,10 +263,11 @@ def test_dir_schedule_lists_by_name_in_pages_with_the_last_run(parts: Parts) -> 
 
 
 def test_dir_schedule_names_the_runs_of_the_next_week_at_most_upcoming_most(parts: Parts) -> None:
-    """DAT-16: the week view of the schedules page; a schedule that is off has none."""
+    """DAT-16: the week view of the schedules page; a held schedule has none."""
     parts.create()("daily", "@daily", "dump", requester=ANNA)
     parts.create()("often", "*/5 * * * *", "dump", requester=ANNA)
-    parts.create()("off", "@daily", "dump", requester=ANNA, disabled=True)
+    parts.create()("held", "@daily", "dump", requester=ANNA)
+    parts.hold()("held", requester=ANNA)
     listed = {
         s.name: s.upcoming
         for s in ListSchedules(parts.store, parts.runs, parts.cron, lambda: parts.now)().schedules
@@ -229,7 +276,7 @@ def test_dir_schedule_names_the_runs_of_the_next_week_at_most_upcoming_most(part
     assert listed["daily"][0] > parts.now
     assert all(b - a == timedelta(days=1) for a, b in pairwise(listed["daily"]))
     assert len(listed["often"]) == UPCOMING_MOST
-    assert listed["off"] == ()
+    assert listed["held"] == ()
 
 
 def test_the_clock_queues_due_schedules_and_counts_the_next_time_from_now(

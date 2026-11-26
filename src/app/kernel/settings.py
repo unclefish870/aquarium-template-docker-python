@@ -41,9 +41,9 @@ class AtMost:
 
 type Count = Annotated[int, AtLeast(0)]
 type Positive = Annotated[int, AtLeast(1)]
-# The largest request body the broker takes, in MiB: a larger one gets 413 before any worker sees
-# it (entrypoints/web/broker.py, `BODY_LIMIT`).
-BROKER_BODY_MB = 8
+# The largest request body the steward takes, in MiB: a larger one gets 413 before any worker sees
+# it (entrypoints/web/steward.py, `BODY_LIMIT`).
+STEWARD_BODY_MB = 8
 
 
 class Source(StrEnum):
@@ -166,12 +166,12 @@ class TransferSettings:
     Attributes:
         max_upload_gb: The largest upload in gigabytes; a purpose may allow less.
         chunk_mb: The largest piece of an upload, the one request body above
-            `web.max_request_bytes` (SEC-08); at most what the broker takes.
+            `web.max_request_bytes` (SEC-08); at most what the steward takes.
         unfinished_hours: How long an upload may get no piece before the clean-up removes it.
     """
 
     max_upload_gb: Positive
-    chunk_mb: Annotated[int, AtLeast(1), AtMost(BROKER_BODY_MB)]
+    chunk_mb: Annotated[int, AtLeast(1), AtMost(STEWARD_BODY_MB)]
     unfinished_hours: Positive
 
 
@@ -200,10 +200,10 @@ class ToolSettings:
 # aquarium:begin block external-db
 @dataclass(frozen=True, slots=True)
 class ExternalDbSettings:
-    """The program's own external database (DAT-13), reached through the database arm.
+    """The program's own external database (DAT-13), behind the relational database gateway.
 
     The connection comes from the environment only; the password is the Docker secret
-    `db_password` (SEC-05). Without a host the arm stays silent: nothing connects, and the
+    `db_password` (SEC-05). Without a host the gateway stays silent: nothing connects, and the
     status says that no external database is set up.
 
     Attributes:
@@ -265,7 +265,7 @@ class WebSettings:
         base_path: The path below which a reverse proxy serves the program on a host name it
             shares, for example `/aquarium` (SEC-07); empty: none.
         max_request_bytes: The largest request body the server accepts (SEC-08); at most what
-            the broker takes.
+            the steward takes.
         backup_key: Whether backups hold the secret key that signs the logins (`backup_key`,
             PLN-05); whoever can read such a backup could forge a login.
         workers_max: Caps the web workers the regulator starts (`WEB_WORKERS_MAX`, UI-02): empty
@@ -276,7 +276,7 @@ class WebSettings:
     allowed_hosts: str
     trusted_proxies: tuple[str, ...]
     base_path: str
-    max_request_bytes: Annotated[int, AtLeast(1), AtMost(BROKER_BODY_MB * 1024 * 1024)]
+    max_request_bytes: Annotated[int, AtLeast(1), AtMost(STEWARD_BODY_MB * 1024 * 1024)]
     backup_key: bool
     workers_max: str
     two_factor_admins: bool  # aquarium:block two-factor

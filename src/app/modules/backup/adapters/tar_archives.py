@@ -52,9 +52,9 @@ from app.modules.backup.domain.archive import (
 )
 from app.platform import signing, system
 from app.platform.config_files import ConfigFiles
-from app.platform.file_arm import locate
 from app.platform.file_cache import FileCache
 from app.platform.files import parse_json
+from app.platform.gateways.file_gateway import locate
 from app.platform.outbox import Outbox
 
 # An archive as it is now: size, modification time and inode; a check holds for this one only.
@@ -123,7 +123,7 @@ class StreamCipher(Protocol):
 class TarArchiveStore:
     """The archives of one program: made in the outbox on /config, kept in /data/backups.
 
-    An archive is written whole and signed in `/config/outbox/backups/`, then the file arm
+    An archive is written whole and signed in `/config/outbox/backups/`, then the file gateway
     delivers it to `/data/backups` and reads it back (platform/outbox.py); one delivered archive
     stays on /config as the local copy. The archive on /data is the one that counts: `verify`
     checks it, because it is what is left when /config is lost, and a restore fetches it into
@@ -140,7 +140,7 @@ class TarArchiveStore:
         checks: Keeps the result of each check; `None` keeps none.
         now: The current time, for the time of a check.
         shown: The backup folder as messages name it, `/data/backups`.
-        areas: The areas of the file arm by their folder, for `restore --from`.
+        areas: The areas of the file gateway by their folder, for `restore --from`.
     """
 
     def __init__(  # noqa: PLR0913 - the parts of the store
@@ -239,7 +239,7 @@ class TarArchiveStore:
         return name
 
     def download(self, name: str) -> ArchiveFile:
-        """The archive on /data/backups through the file arm, else its local copy on /config."""
+        """The archive on /data/backups through the file gateway, else its local copy on /config."""
         if BackupName.parse(name, self._program) is None:
             raise BackupNotFoundError("backup_not_found", name=name)
         found = self._on_shelf(name)
@@ -289,7 +289,7 @@ class TarArchiveStore:
         return removed
 
     def receive_from(self, path: Path) -> str:
-        """Takes an archive from a file in an area of the file arm into the inbox."""
+        """Takes an archive from a file in an area of the file gateway into the inbox."""
         _, area, relative = locate(self._areas, path)
         try:
             size = area.info(relative).size
@@ -518,7 +518,7 @@ class TarArchiveStore:
     def _members(self, name: str) -> Iterator[Iterator[tuple[tarfile.TarInfo, IO[bytes]]]]:
         """The archive's regular files with their content, in order, read as one stream.
 
-        From the copy on /config when there is one, else from /data through the file arm.
+        From the copy on /config when there is one, else from /data through the file gateway.
         """
         if BackupName.parse(name, self._program) is None:
             raise BackupNotFoundError("backup_not_found", name=name)

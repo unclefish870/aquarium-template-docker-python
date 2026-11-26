@@ -76,8 +76,8 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 15. One canonical pattern per concept; the template code is the reference. (ARC-08)
 16. Every fact has one source; forced duplicates need a consistency test. Data is not code. (PRI-13, PRI-14)
 17. The CLI is complete; one command catalog generates CLI, shell, the HTTP API with OpenAPI, the browser's types,
-    help, `docs/cli.md` and, with access from outside, the MCP tools. One name per thing, lowercase, DOS verbs with
-    fixed meanings; changing commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
+    help, `docs/cli.md` and, with access from outside, the MCP tools. One name per thing, lowercase, the fixed verbs
+    of the Aquarium CLI; changing commands confirm or need `--yes`. (CLI-01–CLI-08, UI-18)
 18. Every program has a web interface: one Vue app over the API, outside it only the Vue islands for setup, sign-in,
     signed out and, with access from outside, consent, and Django's error and maintenance pages with htmx. The look is
     Tabler's Sass on the tokens of `ui.json`, used through the template's components; never Tabler's or Bootstrap's
@@ -88,9 +88,9 @@ This block is copied unchanged into `AGENTS.md`; a test keeps both identical.
 19. The format states ownership: TOML project, YAML behaviour, JSON look and texts, XML user settings, CSV exports.
     Banned parser APIs stay banned. (FMT-01, FMT-12)
 20. Internal data on the local `/config` volume through its one writer, working data outside (`/data`, external paths
-    or an external database), reached only through the file arm and the database arm; every place is in the data map;
-    backup is always part of the program; everything internal has a stated retention and the upkeep removes what is
-    old. (DAT-01, DAT-02, DAT-05, DAT-13, DAT-17, ARC-14, BAK-01)
+    or an external database), reached only through the file gateway and the relational database gateway; every place is
+    in the data map; backup is always part of the program; everything internal has a stated retention and the upkeep
+    removes what is old. (DAT-01, DAT-02, DAT-05, DAT-13, DAT-17, ARC-14, BAK-01)
 21. Secrets are never built in: Docker secrets under `/run/secrets`; the agent's own secrets only in `.secrets/`,
     never in Git, image, records or logs. (SEC-05, SEC-06)
 22. Test first; every acceptance criterion has a test that names its ID. Gates are never weakened to turn green.

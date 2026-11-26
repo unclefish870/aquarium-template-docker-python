@@ -624,7 +624,7 @@ export type ScheduleList = {
     };
     line: string;
     owner: string | null;
-    enabled: boolean;
+    held: boolean;
     version: number;
     next_run: string | null;
     last_run: {
@@ -655,7 +655,7 @@ export type ScheduleReport = {
     };
     line: string;
     owner: string | null;
-    enabled: boolean;
+    held: boolean;
     version: number;
     next_run: string | null;
     last_run: {
@@ -685,7 +685,7 @@ export type ScheduleReport = {
     };
     line: string;
     owner: string | null;
-    enabled: boolean;
+    held: boolean;
     version: number;
     next_run: string | null;
     last_run: {
@@ -838,6 +838,13 @@ export type StatusReport = {
     path: string;
     free_bytes: number | null;
     writable: boolean;
+    files: {
+      reach: "local" | "share";
+      folders: boolean;
+      atomic_rename: boolean;
+      server_side_copy: boolean;
+      range_reads: boolean;
+    } | null;
   }[];
   same_device: boolean;
   server: {
@@ -865,14 +872,14 @@ export type StatusReport = {
     draining: number;
     jobs_most: number | null;
     jobs_ceiling: number | null;
-    broker_requests: number | null;
-    mcp_broker_requests: number | null;
+    steward_requests: number | null;
+    mcp_steward_requests: number | null;
     shm_size: number | null;
     shm_used: number | null;
     cache_shared: number | null;
     cache_entries: number | null;
-    planner_queue: number | null;
-    planner_failed: number | null;
+    scribe_queue: number | null;
+    scribe_failed: number | null;
     watched: number | null;
     crashes: number | null;
     freezes: number | null;
@@ -903,6 +910,13 @@ export type StatusReport = {
     reachable: boolean | null;
     seconds: number | null;
     migrations: "current" | "outdated" | "too_new" | null;
+    capabilities: {
+      dialect: string;
+      transactional_ddl: boolean;
+      migration_lock: boolean;
+      backup: boolean;
+      alter_in_place: boolean;
+    } | null;
   }[];
   system: {
     architecture: string;
@@ -1068,6 +1082,12 @@ export const confirmationInput = z.object({
   password: z.string().min(1),
 });
 export type ConfirmationInput = z.infer<typeof confirmationInput>;
+
+export const contJobInput = z.object({
+  job: z.number().int().min(0),
+  dry_run: z.boolean().optional(),
+});
+export type ContJobInput = z.infer<typeof contJobInput>;
 
 export const delAccessInput = z.object({
   name: z.string(),
@@ -1266,7 +1286,6 @@ export const editScheduleInput = z.object({
   name: z.string(),
   when: z.string().optional(),
   command: z.string().optional(),
-  enabled: z.enum(["yes", "no"]).optional(),
   dry_run: z.boolean().optional(),
   confirm: z.boolean().optional(),
 });
@@ -1399,6 +1418,12 @@ export const exportWebhookInput = z.object({
 });
 export type ExportWebhookInput = z.infer<typeof exportWebhookInput>;
 
+export const holdScheduleInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type HoldScheduleInput = z.infer<typeof holdScheduleInput>;
+
 export const importPreferenceInput = z.object({
   name: z.string(),
   user: z.string().optional(),
@@ -1461,7 +1486,6 @@ export const newScheduleInput = z.object({
   name: z.string(),
   when: z.string(),
   command: z.string(),
-  disabled: z.boolean().optional(),
   dry_run: z.boolean().optional(),
   confirm: z.boolean().optional(),
 });
@@ -1504,12 +1528,6 @@ export const restoreInput = z.object({
   confirm: z.boolean().optional(),
 });
 export type RestoreInput = z.infer<typeof restoreInput>;
-
-export const resumeJobInput = z.object({
-  job: z.number().int().min(0),
-  dry_run: z.boolean().optional(),
-});
-export type ResumeJobInput = z.infer<typeof resumeJobInput>;
 
 export const retryJobInput = z.object({
   job: z.number().int().min(0),
@@ -1657,6 +1675,12 @@ export const undoJobInput = z.object({
 });
 export type UndoJobInput = z.infer<typeof undoJobInput>;
 
+export const unholdScheduleInput = z.object({
+  name: z.string(),
+  dry_run: z.boolean().optional(),
+});
+export type UnholdScheduleInput = z.infer<typeof unholdScheduleInput>;
+
 export const uploadInfoInput = z.object({
   upload: z.string(),
 });
@@ -1706,6 +1730,14 @@ export function confirmation(
   options?: CallOptions,
 ): Promise<void> {
   return api.call("POST", "/api/v1/confirmation", input, options);
+}
+
+/** continue a job (`cont job`) */
+export function contJob(
+  input: ContJobInput,
+  options?: CallOptions,
+): Promise<JobReport | JobQueued> {
+  return api.call("POST", "/api/v1/cont/job", input, options);
 }
 
 /** revoke an access from outside (`del access`) */
@@ -2089,6 +2121,14 @@ export function health(options?: CallOptions): Promise<HealthReport> {
   return api.call("GET", "/api/v1/health", {}, options);
 }
 
+/** hold a schedule back (`hold schedule`) */
+export function holdSchedule(
+  input: HoldScheduleInput,
+  options?: CallOptions,
+): Promise<ScheduleReport> {
+  return api.call("POST", "/api/v1/hold/schedule", input, options);
+}
+
 /** take over the preferences of a JSON document (`import preference`) */
 export function importPreference(
   input: ImportPreferenceInput,
@@ -2201,14 +2241,6 @@ export function restore(
   options?: CallOptions,
 ): Promise<RestoreReport | JobQueued> {
   return api.call("POST", "/api/v1/restore", input, options);
-}
-
-/** continue a job (`resume job`) */
-export function resumeJob(
-  input: ResumeJobInput,
-  options?: CallOptions,
-): Promise<JobReport | JobQueued> {
-  return api.call("POST", "/api/v1/resume/job", input, options);
 }
 
 /** repeat the failed items of a job (`retry job`) */
@@ -2425,6 +2457,14 @@ export function undoJob(
   return api.call("POST", "/api/v1/undo/job", input, options);
 }
 
+/** let a held schedule run again (`unhold schedule`) */
+export function unholdSchedule(
+  input: UnholdScheduleInput,
+  options?: CallOptions,
+): Promise<ScheduleReport> {
+  return api.call("POST", "/api/v1/unhold/schedule", input, options);
+}
+
 /** an upload and its result (`upload_info`) */
 export function uploadInfo(
   input: UploadInfoInput,
@@ -2556,6 +2596,17 @@ export const commands = {
     versioned: false,
     queued: true,
     schedulable: true,
+    options: [],
+  },
+  contJob: {
+    command: "cont job",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: false,
+    queued: true,
+    schedulable: false,
     options: [],
   },
   delAccess: {
@@ -2853,7 +2904,7 @@ export const commands = {
     versioned: true,
     queued: false,
     schedulable: false,
-    options: [{ name: "--when", choices: [] }, { name: "--command", choices: [] }, { name: "--enabled", choices: ["yes", "no"] }],
+    options: [{ name: "--when", choices: [] }, { name: "--command", choices: [] }],
   },
   editTwoFactor: {
     command: "edit two-factor",
@@ -3064,6 +3115,17 @@ export const commands = {
     schedulable: false,
     options: [],
   },
+  holdSchedule: {
+    command: "hold schedule",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
+    schedulable: false,
+    options: [],
+  },
   importPreference: {
     command: "import preference",
     level: "read",
@@ -3139,7 +3201,7 @@ export const commands = {
     versioned: false,
     queued: false,
     schedulable: false,
-    options: [{ name: "--command", choices: [] }, { name: "--disabled", choices: [] }],
+    options: [{ name: "--command", choices: [] }],
   },
   newTwoFactor: {
     command: "new two-factor",
@@ -3195,17 +3257,6 @@ export const commands = {
     queued: true,
     schedulable: false,
     options: [{ name: "--from", choices: [] }, { name: "--signed-by", choices: [] }, { name: "--internal-only", choices: [] }],
-  },
-  resumeJob: {
-    command: "resume job",
-    level: "operate",
-    grant: "role",
-    confirm: false,
-    reauthenticate: false,
-    versioned: false,
-    queued: true,
-    schedulable: false,
-    options: [],
   },
   retryJob: {
     command: "retry job",
@@ -3369,6 +3420,17 @@ export const commands = {
     reauthenticate: false,
     versioned: false,
     queued: true,
+    schedulable: false,
+    options: [],
+  },
+  unholdSchedule: {
+    command: "unhold schedule",
+    level: "operate",
+    grant: "role",
+    confirm: false,
+    reauthenticate: false,
+    versioned: true,
+    queued: false,
     schedulable: false,
     options: [],
   },

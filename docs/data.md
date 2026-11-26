@@ -24,9 +24,9 @@ tested against PostgreSQL 18). It holds working data in tables of the program's 
 alone: a restore replaces everything in its schema. How to set it up: docs/operations.md, External database.
 
 - **Tables and revisions.** The modules' tables are SQLAlchemy models; each change of them is an Alembic revision in
-  `src/app/platform/external_db/migrations/versions/` (`scripts/external_migration.py` writes one from the models,
-  in the dev container). A revision only goes forward and widens first: a new column comes, the data move, and the old
-  column goes in a later version, so that the previous version still runs on the data until the update.
+  `src/app/platform/gateways/relational_gateway/migrations/versions/` (`scripts/external_migration.py` writes one from
+  the models, in the dev container). A revision only goes forward and widens first: a new column comes, the data move,
+  and the old column goes in a later version, so that the previous version still runs on the data until the update.
 - **Migrations.** At every start, after the program's own databases, the program brings the external database to the
   revisions of its version (`external_db.migrate: start`, PostgreSQL migrates in one transaction); with `command`
   only `migrate external` does it, and until then the commands that need the database fail with
@@ -52,7 +52,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | --- | --- | --- | --- |
 | `core.sqlite` | the core database, with the files of SQLite and multiwriter next to it (`-wal`, `-shm`, `-mw*`) | its tables as listed below | yes |
 | `program.sqlite` | the program database, with the files of SQLite and multiwriter next to it; there even while no module keeps data in it | its tables as listed below | yes |
-| `documents/` | the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the planner writes them | bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory | yes |
+| `documents/` | the program's documents in TinyDB, one file per group (`<group>.tinydb`): `system.tinydb` with the tool directory and the system profile, and the program's own; only the scribe writes them | bounded by their content: a document is set or deleted under its ID, never appended; the start replaces the tool directory | yes |
 | `.instance.lock` | the lock of the running `serve` | one file | no |
 | `program.version` | the version that last started on this config volume; another one at the start means an update, which backs up first | one file | yes |
 | `external_db.revision` | the external database and the revisions it was last found up to date with, so that a start neither connects nor migrates while nothing changed | one file; removed when a process finds the database lacking migrations; a backup leaves it out and a restore keeps this installation's | no | <!-- aquarium:block external-db -->
@@ -64,7 +64,7 @@ Generated from `config/build/data_map.toml` (`scripts/generate_docs.py`); do not
 | `web/setup_code` | the one-time code of the first setup, made anew at every start while the setup is open | until the first account exists | yes |
 | `keys/backup_signing.key` | the private key that signs the backups, made at the first start; none with the Docker secret `backup_signing_key`; a restore keeps the current one | one file | no |
 | `locks/` | lock files of migrations, updates, the data and each job | a job's lock file with its job | no |
-| `outbox/` | backups and exported settings, made whole and signed here before the file arm delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away; `downloads/` holds the CSV files of `export <object>` and the preference documents of `export preference` and of uploads to `import preference`, one folder per account, until they are downloaded or imported (module `transfer`) | a waiting file until it is delivered, of the waiting backups only the newest `backup.keep` (5); one sent backup; no sent export; a CSV file until it was downloaded whole, at most 5 minutes after it was written or a download of it last began | no |
+| `outbox/` | backups and exported settings, made whole and signed here before the file gateway delivers them to `/data` and reads them back; one waits here while `/data` cannot be reached and the worker delivers it later; `backups/sent/` keeps the newest delivered backup as a local copy, for a restore while `/data` is away; `downloads/` holds the CSV files of `export <object>` and the preference documents of `export preference` and of uploads to `import preference`, one folder per account, until they are downloaded or imported (module `transfer`) | a waiting file until it is delivered, of the waiting backups only the newest `backup.keep` (5); one sent backup; no sent export; a CSV file until it was downloaded whole, at most 5 minutes after it was written or a download of it last began | no |
 | `inbox/` | an archive a restore fetched from `/data`, checked and extracted from here, so that a restore never depends on a share that may go away meanwhile | during a restore | no |
 | `logs/` | `app.log` and `error.log` with their lock files, if `log.files` is on | `log.file_count` (5) files of `log.file_max_bytes` each | no |
 | `cache/` | the file cache: results that are expensive to compute and cheap to keep, such as the last check of each backup archive and the version and checksum of each external program; one JSON file per entry; a missing or damaged entry is computed again; never replaced by a restore | at most `cache.files_max_mb` (256) megabytes; the clean-up removes the oldest entries first | no |
@@ -135,7 +135,7 @@ for pending migrations.
 | `event` | core | warnings, errors and job events of every process, each error with its error ID and its masked traceback, for the status page, `dir event` and `type error` (LOG-09) | `log.events_keep_days` (90) days, at most `log.events_keep_max` (100 000) entries | |
 | `audit` | core | who changed what, when, through which way and, for an access from outside (UI-18), which access, and with which result, and each value it changed before and after | `log.audit_keep_days` (365) days, at most `log.audit_keep_max` (1 000 000) entries | |
 | `api_call` | core | how often each user called an expensive API command in the current minute | the current minute | |
-| `request_answer` | core | the answer of each request that changed the core database, with its headers and cookies, by its random request ID, stored in the transaction of the change: a request the broker sends again with the same ID gets it and changes nothing twice | one hour | |
+| `request_answer` | core | the answer of each request that changed the core database, with its headers and cookies, by its random request ID, stored in the transaction of the change: a request the steward sends again with the same ID gets it and changes nothing twice | one hour | |
 | `program_answer` | program | the same for each request that changed the program database: the answer lies in the database of the change, whose commit it shares | one hour | |
 | `setting` | core | the values users stored for the settings of `config/settings/settings.xml`: scope, subject (a role or a user), key and value; only those that differ from what applies anyway | until changed back with `set --reset`; a user's values go with the user | |
 | `version` | core | one counter per kind of what the processes keep in memory, `settings`, `accounts` and `sessions`; every change raises its counter in the same transaction, and a process reads anew when it moved; a restore makes them jump | one row per kind | |
@@ -236,7 +236,7 @@ with `scripts/dev scripts/reference.py dump`; then commit the CSV files.
 Program information without a fixed structure that is mostly read, for example the descriptions of a tool, lives in
 `/config/documents/`, one TinyDB file per group of documents (`<group>.tinydb`). Everything relational, counters and
 values that change often belong in the program database. Every process reads the files itself and reads one again
-when it changed; only the planner writes them, a process of its own that bundles the changes of all processes into
+when it changed; only the scribe writes them, a process of its own that bundles the changes of all processes into
 one write per file, under the file's lock. A change sets a document under its ID or deletes it, so that a change sent
 again does no harm. Documents shipped with the program, once it has some, are read from
 `reference/seed/reference.tinydb` and never changed.

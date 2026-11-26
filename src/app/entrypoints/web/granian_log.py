@@ -9,7 +9,7 @@ the setting instead.
 Granian also warns at every start of a web worker when its threads are more than twice the
 machine's CPUs: on every machine with fewer than 16, most of the ones the program runs on. The
 program gives each worker `THREADS` on purpose: most of them wait, for a download, a stream of
-events or a service outside, and the broker sends a worker at most `SHORT_REQUESTS` short requests
+events or a service outside, and the steward sends a worker at most `SHORT_REQUESTS` short requests
 at once, which run Python (platform/capacity.py). So this warning would be noise as well.
 
 Granian also warns "Killing worker-1 after it refused to gracefully stop" when its `join` of a

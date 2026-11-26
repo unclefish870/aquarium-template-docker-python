@@ -259,7 +259,7 @@ class JobDetails:
 
 @dataclass(frozen=True, slots=True)
 class JobReport:
-    """The result of `run`, `resume job` and `retry job`.
+    """The result of `run`, `cont job` and `retry job`.
 
     Attributes:
         job: The job; `None` for a dry run, which creates none.
@@ -268,7 +268,7 @@ class JobReport:
         counts: Items per state; in a dry run, what would be done or skipped.
         failures: The items that failed in this call, at most `FAILURES_SHOWN`.
         changes: In a dry run, the items that would be changed, at most `CHANGES_SHOWN`.
-        interrupted: Other interrupted jobs of the same task, to continue with `resume job`.
+        interrupted: Other interrupted jobs of the same task, to continue with `cont job`.
         signal: The run stopped because of Ctrl+C or SIGTERM.
         failure_codes: The exit codes of the failed items, which decide the job's exit code.
     """
@@ -495,7 +495,7 @@ class JobNotFoundError(NotFoundError):
 
 
 class JobRunningError(BlockedError):
-    """The job runs or waits in the queue; it cannot be resumed or retried now."""
+    """The job runs or waits in the queue; it cannot be continued or retried now."""
 
 
 class JobNotRunningError(DomainError):

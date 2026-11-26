@@ -15,7 +15,7 @@ from sqlalchemy import create_engine, event
 from app.kernel.settings import ExternalDbSettings
 from app.modules.example import CatalogEntry, ForeignCatalog, ForeignTableInvalidError
 from app.modules.example.adapters.sql_foreign_catalog import SqlForeignCatalog
-from app.platform.external_db.connection import ExternalDatabase
+from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 from fakes.external_tables import InMemoryForeignCatalog
 
 FOREIGN = ExternalDbSettings(

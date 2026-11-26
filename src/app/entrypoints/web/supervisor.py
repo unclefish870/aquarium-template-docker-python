@@ -1,29 +1,29 @@
 """`serve` as the container's supervisor over its child processes (CTR-15).
 
 PID 1 starts the watcher first (`serve` started it already, before the migrations), then the
-command line's broker, the planner of the documents (platform/planner.py), one Granian per web
+command line's steward, the scribe of the documents (platform/scribe.py), one Granian per web
 worker (`web-1`, `web-2` …, each on its own Unix socket), the worker process, with the block
-`external-access` Granian with MCP over the network (MCP-05) and its broker, and last the broker on
-the published port (entrypoints/web/broker.py). It passes SIGTERM and SIGINT on, the brokers on the
-ports first, so that they take no more requests while the workers finish theirs, the watcher, the
-planner and the command line's broker last; it collects every child that ended
+`external-access` Granian with MCP over the network (MCP-05) and its steward, and last the steward
+on the published port (entrypoints/web/steward.py). It passes SIGTERM and SIGINT on, the stewards on
+the ports first, so that they take no more requests while the workers finish theirs, the watcher,
+the scribe and the command line's steward last; it collects every child that ended
 (also orphans, as PID 1 must), restarts a crashed child with a growing pause and gives up after too
 many restarts, so that Docker's restart policy takes over. A child the watcher ended
 (entrypoints/watcher.py) starts again at once and counts as no crash; a watcher that gave up after
 too many freezes ends `serve`. It writes the state file (platform/serve_state.py) for `health`,
-`status`, `/metrics`, the job slots, the brokers and the watcher.
+`status`, `/metrics`, the job slots, the stewards and the watcher.
 
 A restore switches the databases only while no process has them open (platform/
 restore_handover.py): once its job hands the switch over, `serve` ends every child with a database
-(the brokers hold the requests meanwhile, the watcher ends the other registered processes), runs
+(the stewards hold the requests meanwhile, the watcher ends the other registered processes), runs
 the switch in a child of its own once none is left, and starts them again.
 
 The web workers follow the capacity regulator in the watcher (platform/regulator.py): `serve` starts
 new ones, each under the lowest free number, until as many take requests as the regulator wants,
-and drains those it names. A drained worker gets nothing new from the broker (the state file says
-so); once the broker reports nothing open at it but answers that flow, or after `DRAIN_SECONDS`,
-`serve` ends it with SIGTERM, and the broker continues those answers on another worker
-(entrypoints/web/broker_streams.py). A drained worker is never started again. It opens no
+and drains those it names. A drained worker gets nothing new from the steward (the state file says
+so); once the steward reports nothing open at it but answers that flow, or after `DRAIN_SECONDS`,
+`serve` ends it with SIGTERM, and the steward continues those answers on another worker
+(entrypoints/web/steward_streams.py). A drained worker is never started again. It opens no
 database: the worker process stores the events of the others (LOG-09).
 """
 
@@ -39,15 +39,15 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import FrameType
 
-from app.entrypoints.web.broker_state import read_counts
+from app.entrypoints.web.steward_state import read_counts
 from app.kernel.events import Event
 from app.platform import capacity
 from app.platform.serve_state import (
-    BROKERS,
-    CLI_BROKER,
-    PLANNER,
+    CLI_STEWARD,
     RESTORE_STOPPING,
     RESTORE_SWITCHING,
+    SCRIBE,
+    STEWARDS,
     WATCHER,
     ServeState,
 )
@@ -77,8 +77,8 @@ class Child:
     """A child process of `serve`.
 
     Attributes:
-        name: `watcher`, `broker-cli`, `planner`, `web-<n>`, `worker`, `mcp`, `broker-mcp` or
-            `broker`, for
+        name: `watcher`, `steward-cli`, `scribe`, `web-<n>`, `worker`, `mcp`, `steward-mcp` or
+            `steward`, for
             the log and the state file.
         command: Builds the command line.
         web: The number of a web worker, 1 for `web-1`; 0 for every other child.
@@ -93,7 +93,7 @@ class Child:
         ending: Since when it was asked to end with SIGTERM after its drain; `None` before.
         database: It opens a database, or writes the documents: it ends for the switch of a
             restore and starts again afterwards (the web workers, the worker process, MCP's
-            Granian, the planner).
+            Granian, the scribe).
     """
 
     name: str
@@ -140,7 +140,7 @@ class Supervisor:
             every round adds what changes.
         web: Makes the web worker `web-<n>` the regulator wants beside those that run; `None`
             for none, as in tests that need no new ones.
-        broker_counts: The counts of the web's broker: what is open at a drained worker.
+        steward_counts: The counts of the web's steward: what is open at a drained worker.
         threads: Counts the threads of Granian's web workers, by Granian's process ID.
         watcher_state: The watcher's state file; `None` without a watcher, as in tests.
         restore: How a restore's databases are switched; `None` without the block `backup`, or
@@ -158,7 +158,7 @@ class Supervisor:
         state_file: Path,
         facts: ServeState,
         web: Callable[[int], Child] | None = None,
-        broker_counts: Path | None = None,
+        steward_counts: Path | None = None,
         threads: Callable[[int], int | None] = capacity.web_threads,
         watcher_state: Path | None = None,
         restore: RestoreStep | None = None,
@@ -171,7 +171,7 @@ class Supervisor:
         self.state_file = state_file
         self.facts = facts
         self._web = web
-        self._broker_counts = broker_counts
+        self._steward_counts = steward_counts
         self._threads = threads
         self._watcher_file = watcher_state
         self._watcher: WatcherState | None = None
@@ -259,7 +259,7 @@ class Supervisor:
         draining = [c for c in self.children if c.draining is not None]
         if not draining:
             return
-        counts = None if self._broker_counts is None else read_counts(self._broker_counts)
+        counts = None if self._steward_counts is None else read_counts(self._steward_counts)
         for child in draining:
             since = now if child.draining is None else child.draining
             if child.process is None:  # it ended meanwhile: nothing to finish
@@ -431,7 +431,7 @@ class Supervisor:
     def _write_state(self) -> None:
         watcher = self._watcher
         decided = None if watcher is None or not watcher.capacity.decided else watcher.capacity
-        # While a restore switches, the brokers send nothing to a child with a database.
+        # While a restore switches, the stewards send nothing to a child with a database.
         running = {
             c.name: c.process.pid
             for c in self.children
@@ -481,12 +481,12 @@ class Supervisor:
     def _end(self) -> None:
         self._stopping = True
         self._write_state()  # the watcher ends nothing from now on
-        # The brokers first: they take no more requests, the workers finish theirs. The command
-        # line's broker, the planner and the watcher last: the jobs that end meanwhile still
+        # The stewards first: they take no more requests, the workers finish theirs. The command
+        # line's steward, the scribe and the watcher last: the jobs that end meanwhile still
         # report it and write their documents, and the watcher watches the processes until they
         # ended.
-        self._terminate([c for c in self.children if c.name in BROKERS])
-        last = {CLI_BROKER, PLANNER, WATCHER}
+        self._terminate([c for c in self.children if c.name in STEWARDS])
+        last = {CLI_STEWARD, SCRIBE, WATCHER}
         self._terminate([c for c in self.children if c.name not in last and c.process])
         remaining = [c for c in self.children if c.process is not None]
         if remaining:

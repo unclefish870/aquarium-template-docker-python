@@ -1,4 +1,4 @@
-"""The file store on the file arm with generated names and paths (QUA-12, example module)."""
+"""The file store on the file gateway with generated names and paths (QUA-12, example module)."""
 
 from pathlib import Path
 
@@ -10,7 +10,7 @@ from app.kernel.errors import PathNotAllowedError
 from app.kernel.paths import AppPaths
 from app.modules.example import FileMissingError
 from app.modules.example.adapters.area_files import AreaFileStore
-from app.platform.file_arm import areas
+from app.platform.gateways.file_gateway import areas
 
 NAMES = st.text(
     st.characters(codec="utf-8", exclude_characters="/\x00"), min_size=1, max_size=20

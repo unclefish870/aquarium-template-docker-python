@@ -65,8 +65,8 @@ export function stoppable(job: Pick<Job, "actor" | "state">, account: Account): 
   return (job.state === "queued" || job.state === "running") && own(job, account);
 }
 
-/** Whether the account may continue the job: an interrupted one (`resume job`). */
-export function resumable(job: Pick<Job, "actor" | "state">, account: Account): boolean {
+/** Whether the account may continue the job: an interrupted one (`cont job`). */
+export function continuable(job: Pick<Job, "actor" | "state">, account: Account): boolean {
   return job.state === "interrupted" && own(job, account);
 }
 

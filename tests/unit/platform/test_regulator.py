@@ -400,20 +400,20 @@ def test_no_worker_ends_while_the_others_could_not_take_its_cpu() -> None:
     assert steps[-1].status == STEADY
 
 
-def test_the_places_are_at_most_what_the_broker_holds() -> None:
-    """CTR-16: 30 of the broker's 32 open are more than 80 %, though two workers have 64 threads."""
-    _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=30, broker_requests=32)
+def test_the_places_are_at_most_what_the_steward_holds() -> None:
+    """CTR-16: 30 of the steward's 32 open are over 80 %, though two workers have 64 threads."""
+    _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=30, steward_requests=32)
     assert _changes(steps)[0][:2] == ("up", "threads")
     _, steps = _run(Regulator(most=8, cores=8), Serve(), 15, busy=30)
     assert not _changes(steps)
 
 
-def test_one_fewer_counts_the_places_the_broker_holds_as_well() -> None:
+def test_one_fewer_counts_the_places_the_steward_holds_as_well() -> None:
     serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 4)})
-    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 60, busy=17, broker_requests=32)
+    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 60, busy=17, steward_requests=32)
     assert not _changes(steps)
     serve = Serve(started={f"web-{n}": 0.0 for n in range(1, 4)})
-    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 60, busy=16, broker_requests=32)
+    _, steps = _run(Regulator(most=8, cores=8, target=3), serve, 60, busy=16, steward_requests=32)
     assert _changes(steps)[0][:2] == ("down", "low_load")
 
 

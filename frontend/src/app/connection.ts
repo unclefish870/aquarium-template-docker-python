@@ -1,6 +1,6 @@
 // The connection to the program (UI-05): when a call cannot reach it, or the browser goes offline, the app says
 // "reconnecting" and asks /health, at first every two seconds, then less often; while the program restores a backup,
-// or recovers and the broker gave up waiting for it (with the request ID), the app says so and asks again the same way. Once it answers, every query asks again, without reloading the page,
+// or recovers and the steward gave up waiting for it (with the request ID), the app says so and asks again the same way. Once it answers, every query asks again, without reloading the page,
 // so that nothing typed is lost. The texts for this come with the build in every language (`offline.*`), because
 // without the program the texts of the API cannot load (UI-15). With the service worker the app's page comes from
 // the browser, so the app has to say what the maintenance page would.
@@ -39,7 +39,7 @@ export function useLastLanguage() {
 export const useConnection = defineStore("connection", () => {
   const lost = ref(false);
   const maintenance = ref(false);
-  /** The request ID of the last call the broker gave up on while the program recovers; `null` otherwise. */
+  /** The request ID of the last call the steward gave up on while the program recovers; `null` otherwise. */
   const recovering = ref<string | null>(null);
   return { lost, maintenance, recovering };
 });

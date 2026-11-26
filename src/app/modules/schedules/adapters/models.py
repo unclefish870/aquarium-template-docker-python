@@ -21,7 +21,7 @@ class Schedule(models.Model):
     arguments: models.JSONField[object, object] = models.JSONField()  # the use case's arguments
     # the account; NULL for the terminal and preset entries
     owner: models.TextField[str | None, str | None] = models.TextField(null=True)
-    enabled: models.BooleanField[bool, bool] = models.BooleanField()
+    held: models.BooleanField[bool, bool] = models.BooleanField()
     version: models.IntegerField[int, int] = models.IntegerField(db_default=1)
     # the next time, NULL while it is off
     due: models.DateTimeField[datetime | None, datetime | None] = models.DateTimeField(null=True)
@@ -37,7 +37,7 @@ class Schedule(models.Model):
 
         db_table = "schedule"
         indexes = (
-            models.Index(fields=("due",), name="schedule_due", condition=models.Q(enabled=True)),
+            models.Index(fields=("due",), name="schedule_due", condition=models.Q(held=False)),
         )
         constraints = (
             models.CheckConstraint(
@@ -45,7 +45,7 @@ class Schedule(models.Model):
                 & models.lookups.LessThanOrEqual(Length("name"), NAME_MOST),
                 name="schedule_name",
             ),
-            one_of("schedule", "enabled", (False, True)),
+            one_of("schedule", "held", (False, True)),
             between("schedule", "version", 1, None),
             between("schedule", "last_job", 1, None),
             between("schedule", "reported_job", 1, None),

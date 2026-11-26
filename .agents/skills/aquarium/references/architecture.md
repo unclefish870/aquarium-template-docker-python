@@ -19,7 +19,7 @@ adapters/      persistence/ tools/ ...     implement the ports
 ```
 
 The driving side is shared by all modules: `entrypoints/` (CLI, shell, web, MCP) call use cases through the catalog
-and stay thin (ARC-13). The driven side reaches data only through the writer of `/config` and the two arms (ARC-14).
+and stay thin (ARC-13). The driven side reaches data only through the writer of `/config` and the two gateways (ARC-14).
 `bootstrap.py` is the composition root: it builds `Settings` and `AppPaths`, creates the adapters, wires them into the use cases and hands
 the result to the entry point. Only `bootstrap.py` knows every part.
 
@@ -106,7 +106,8 @@ nobody notices until a change breaks a distant module.
 | `app.bootstrap` | everything |
 
 Each building block brings its own contracts (BLK-03). Structural tests keep Django and SQLAlchemy in the adapters,
-the platform and the entry points (DAT-14), and each tool of the arms in its arm (ARC-14). A contract is never weakened to make a gate green (AUT-08).
+the platform and the entry points (DAT-14), and each tool of the gateways in its gateway (ARC-14). A contract is never
+weakened to make a gate green (AUT-08).
 
 **Why.** Rules that are only written down are broken under time pressure. A red gate is not.
 
@@ -248,7 +249,7 @@ src/app/
   bootstrap.py              composition root
   kernel/                   errors, exit codes, log events, Settings, AppPaths
   platform/                 config loaders, logging, i18n, secrets reader, system services, the writer of /config,
-                            the file arm (file_arm/) and the database arm (external_db/, ARC-14)
+                            the gateways (gateways/: file_gateway/ and relational_gateway/, ARC-14)
   catalog/                  command catalog (CLI-02)
   entrypoints/              cli/ shell/ web/ (Django, API, serve) mcp/
   modules/<name>/           domain/ application/ adapters/
@@ -328,35 +329,35 @@ puts the parser where the request arrives.
 
 ---
 
-## ARC-14 Engine and arms: one writer inside, two arms outside
+## ARC-14 Engine and gateways: one writer inside, two gateways outside
 
-**Rule.** The program has an engine and two arms, and no other way to data:
+**Rule.** The program has an engine and two gateways, and no other way to data:
 
 | Part | Where | Tool | Only here |
 | --- | --- | --- | --- |
 | Engine | `/config` | Django's ORM for `core.sqlite` and `program.sqlite`, `ConfigFiles` (`platform/config_files.py`) for every other file | the program's own data (DAT-01, DAT-05) |
-| File arm | `/data` and the external paths | `platform/file_arm/` with fsspec, boltons (atomic writes) and pathvalidate (names) | working files (DAT-01) |
-| Database arm | the external database | `platform/external_db/` with SQLAlchemy and Alembic (block `external-db`) | working data in a database (DAT-13) |
+| File gateway | `/data` and the external paths | `platform/gateways/file_gateway/` with fsspec, boltons (atomic writes) and pathvalidate (names) | working files (DAT-01) |
+| Relational database gateway | the external database | `platform/gateways/relational_gateway/` with SQLAlchemy and Alembic (block `external-db`) | working data in a database (DAT-13) |
 
-Modules reach the arms only through ports: `FileArea` (`app.kernel.files`) for files, their own ports for the database
-(ARC-06); `domain/` and `application/` never see a path or a driver. The guarantees are the ports', not the libraries':
-atomic writes with `fsync` of the file and the folder, never following a symbolic link, paths relative to the area
-(no absolute path, no `..`, names checked), the checksum of what was written, retries with `stamina` on the way out.
-Every place where the program keeps something is an entry of the data map, `config/build/data_map.toml` (DAT-17);
+Modules reach the gateways only through ports: `FileArea` (`app.kernel.files`) for files, their own ports for the
+database (ARC-06); `domain/` and `application/` never see a path or a driver. The guarantees are the ports', not the
+libraries': atomic writes with `fsync` of the file and the folder, never following a symbolic link, paths relative to
+the area (no absolute path, no `..`, names checked), the checksum of what was written, retries with `stamina` on the way
+out. Every place where the program keeps something is an entry of the data map, `config/build/data_map.toml` (DAT-17);
 a new place is added there first.
 
-Structural tests check each boundary: no call writes, moves or removes a file outside `ConfigFiles` and the file arm
-(`test_writers.py`, exceptions named with their reason); the folders of working data are read only in the file arm and
-where the program is wired, also for reading (`test_working_data_paths.py`); fsspec, boltons and pathvalidate stay in
-the file arm, SQLAlchemy and Alembic in the database arm and the SQL adapters of the modules (`adapters/sql_*.py`), and
-Django never enters either of them (`test_repository.py`).
+Structural tests check each boundary: no call writes, moves or removes a file outside `ConfigFiles` and the file gateway
+(`test_writers.py`, exceptions named with their reason); the folders of working data are read only in the file gateway
+and where the program is wired, also for reading (`test_working_data_paths.py`); fsspec, boltons and pathvalidate stay
+in the file gateway, SQLAlchemy and Alembic in the relational database gateway and the SQL adapters of the modules
+(`adapters/sql_*.py`), and Django never enters either of them (`test_repository.py`).
 
 **Why.** Every writer of its own makes its own mistakes: a missing `fsync`, a followed symbolic link, a full disk that
 breaks the databases. One writer per side gets them right once, and the tests keep every agent on that path.
 
 **Rejected alternatives.** "Each module writes its files with `pathlib`": the guarantees would be as good as the
-weakest module. "One arm for everything, the database as files": a database needs transactions and migrations.
-"An object store client (obstore, S3) in the template": no guarantees on local disks that the arm would not have to add
-anyway; S3 is not part of Aquarium.
+weakest module. "One gateway for everything, the database as files": a database needs transactions and migrations.
+"An object store client (obstore, S3) in the template": no guarantees on local disks that the gateway would not have to
+add anyway; S3 is not part of Aquarium.
 
-**Applies when.** Always; the database arm when the program has an external database.
+**Applies when.** Always; the relational database gateway when the program has an external database.

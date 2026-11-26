@@ -141,8 +141,8 @@ while `/data` is away for up to `backup.keep` archives more (docs/operations.md)
 
 ## Schedule and clean-up
 
-The backup schedule is the preset schedule `backup` (`0 3 * * *`, every day at 03:00 local time, `TZ`), off at first:
-`edit schedule backup --enabled yes` turns it on, `--when` changes the time. It is a schedule like every other
+The backup schedule is the preset schedule `backup` (`0 3 * * *`, every day at 03:00 local time, `TZ`), held at first:
+`unhold schedule backup` lets it run, `edit schedule backup --when` changes the time. It is a schedule like every other
 (docs/cli.md, `dir schedule`); `dir job --schedule backup` shows its runs.
 
 After each backup the clean-up keeps the newest `backup.keep` archives (by default 5, at least 2) and removes the

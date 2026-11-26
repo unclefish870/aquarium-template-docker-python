@@ -1,6 +1,6 @@
 """The watcher as its own process, with real processes that register themselves (CTR-15, DAT-11).
 
-`python -m app.watching` runs as `serve` and the command line's core start it, with its real probe
+`python -m app.watching` runs as `serve` and the command line's deputy start it, with its real probe
 of the databases through multiwriter. Its events go to its spool, as the worker process later
 takes them into the event table (LOG-09).
 """
@@ -17,7 +17,7 @@ from dataclasses import asdict
 import pytest
 
 from app.bootstrap import Bootstrap
-from app.entrypoints.web.broker_state import BROKER_VARIABLE, watcher_spool
+from app.entrypoints.web.steward_state import STEWARD_VARIABLE, watcher_spool
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
 from app.platform import request_ids, watched
 from app.platform.watcher_state import STUCK, read_watcher_state, state_file
@@ -40,13 +40,13 @@ def _environ(paths: AppPaths) -> dict[str, str]:
     return {
         **os.environ,
         PATHS_VARIABLE: paths_variable(paths),
-        BROKER_VARIABLE: json.dumps({"threads": 32, "short": 4, "log": log}),
+        STEWARD_VARIABLE: json.dumps({"threads": 32, "short": 4, "log": log}),
     }
 
 
 @pytest.fixture
 def watcher(paths: AppPaths) -> Iterator[subprocess.Popen[bytes]]:
-    for folder in (paths.registered, paths.in_flight, paths.sockets, paths.broker):
+    for folder in (paths.registered, paths.in_flight, paths.sockets, paths.steward):
         folder.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen([sys.executable, "-m", "app.watching"], env=_environ(paths))
     deadline = time.monotonic() + 30

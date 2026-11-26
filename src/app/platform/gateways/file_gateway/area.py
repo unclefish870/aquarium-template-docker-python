@@ -1,4 +1,4 @@
-"""The file arm on the local file system: one area below a folder (DAT-01, DAT-05, CTR-13).
+"""The file gateway on the local file system: one area below a folder (DAT-01, DAT-05, CTR-13).
 
 The work is split between three packages and a few lines of our own:
 
@@ -27,8 +27,8 @@ import re
 import secrets
 import shutil
 import stat
-from collections.abc import Buffer, Callable, Collection, Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Buffer, Callable, Collection, Generator, Iterable, Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import IO, BinaryIO
@@ -40,10 +40,12 @@ from app.kernel.files import (
     FileInfo,
     FileMissingError,
     FilePath,
+    Reach,
+    StorageCapabilities,
     Written,
 )
-from app.platform import retries, safe_walk
-from app.platform.file_arm.names import new_name
+from app.platform import retries, safe_walk, volumes
+from app.platform.gateways.file_gateway.names import new_name
 from app.platform.sizes import size_text
 
 FILE_MODE = 0o660
@@ -65,17 +67,19 @@ _retry = retries.retry(on=_passing, attempts=4, timeout=30.0)
 
 @contextmanager
 def _lasting(path: FilePath, key: str) -> Iterator[None]:
-    """Turns a passing error that stayed into the port's `AdapterError` with `key`."""
+    """Turns an error of the file system into the port's `AdapterError` with `key`.
+
+    A passing error arrives here once it stayed through the tries; a missing entry is already the
+    port's `FileMissingError`.
+    """
     try:
         yield
     except OSError as error:
-        if not _passing(error):
-            raise
         raise AdapterError(key, path=str(path)) from error
 
 
 def _retried[**P, R](key: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """Tries a method again after a passing error; one that stays is an `AdapterError`."""
+    """Tries a method again after a passing error; any that stays is an `AdapterError`."""
 
     def wrap(method: Callable[P, R]) -> Callable[P, R]:
         retried = _retry(method)
@@ -103,7 +107,7 @@ def part_name(name: str) -> str:
 
 
 def is_part(name: str) -> bool:
-    """Whether a file name is one of the file arm's own part files."""
+    """Whether a file name is one of the file gateway's own part files."""
     return _PART.fullmatch(name) is not None
 
 
@@ -127,6 +131,7 @@ class LocalArea:
         self._writable = writable
         self._reserve = reserve
         self._prefix: tuple[str, ...] = ()
+        self._capabilities: StorageCapabilities | None = None
 
     @property
     def name(self) -> str:
@@ -138,12 +143,31 @@ class LocalArea:
         """Whether the program may write here."""
         return self._writable
 
+    @property
+    def capabilities(self) -> StorageCapabilities:
+        """A local folder or a mounted share, by the file system that holds the area's folder.
+
+        A copy passes through the program (`copy_between`); everything else is the file system's.
+        Read from the mount table once, at the first question.
+        """
+        if self._capabilities is None:
+            share = volumes.is_share(volumes.file_system(self._root))
+            self._capabilities = StorageCapabilities(
+                reach=Reach.SHARE if share else Reach.LOCAL,
+                folders=True,
+                atomic_rename=True,
+                server_side_copy=False,
+                range_reads=True,
+            )
+        return self._capabilities
+
     def below(self, folder: FilePath) -> LocalArea:
         """The part of the area below a folder; its paths never leave it."""
         area = LocalArea(
             self._name, self._root, own=self._own, writable=self._writable, reserve=self._reserve
         )
         area._prefix = (*self._prefix, *safe_walk.parts(folder))
+        area._capabilities = self._capabilities
         return area
 
     @_retried("file_unreadable")
@@ -164,7 +188,7 @@ class LocalArea:
         with self._missing(folder, folder=True), self._folder(self._steps(folder, root=True)) as fd:
             return [_listed(base, entry) for entry in _ls(fd) if not entry.get("islink")]
 
-    def files_below(self, folder: FilePath = ".") -> Iterator[FileInfo]:
+    def files_below(self, folder: FilePath = ".") -> Generator[FileInfo]:
         """Every file below a folder, sorted by path, one at a time, links left out (DAT-08)."""
         base = PurePosixPath(folder)
         with (
@@ -178,13 +202,16 @@ class LocalArea:
     def read(self, path: FilePath, *, start: int = 0, end: int | None = None) -> Iterator[BinaryIO]:
         """Opens a regular file for reading, never through a link, from `start` to `end`."""
         *folders, name = self._steps(path)
-        with _lasting(path, "file_unreadable"):  # also a share that fails while the file is read
+        with _lasting(path, "file_unreadable"):
             with self._missing(path), self._folder(folders) as parent:
                 fd = _open_file(name, parent)
-            with os.fdopen(fd, "rb") as file:
+            file = os.fdopen(fd, "rb")
+        with file:  # an error of the caller's own inside the block passes unchanged
+            with _lasting(path, "file_unreadable"):
                 file.seek(start)
-                window = _Window(file, None if end is None else max(end - start, 0))
-                yield io.BufferedReader(window, _CHUNK)
+            window = _Window(file, None if end is None else max(end - start, 0), str(path))
+            with io.BufferedReader(window, _CHUNK) as reader:
+                yield reader
 
     def write(
         self,
@@ -254,14 +281,13 @@ class LocalArea:
         self._require_writable(path)
         *folders, name = self._steps(path)
         try:
-            with self._folder(folders) as parent:
-                status = os.stat(name, dir_fd=parent, follow_symlinks=False)
-                if stat.S_ISDIR(status.st_mode):
-                    shutil.rmtree(name, dir_fd=parent)  # links inside removed, never followed
-                else:
-                    os.unlink(name, dir_fd=parent)
-                os.fsync(parent)
-        except FileNotFoundError, NotADirectoryError:
+            with (
+                _lasting(path, "file_unwritable"),
+                self._missing(path),
+                self._folder(folders) as parent,
+            ):
+                _remove(name, parent)
+        except FileMissingError:
             return
 
     def make_folder(self, path: FilePath) -> None:
@@ -272,7 +298,8 @@ class LocalArea:
 
     def free_bytes(self) -> int:
         """The bytes still free in the area for the program's user."""
-        info = os.statvfs(self._root)
+        with _lasting(".", "file_unreadable"):
+            info = os.statvfs(self._root)
         return info.f_bavail * info.f_frsize
 
     def ensure_space(self, size: int) -> None:
@@ -294,7 +321,7 @@ class LocalArea:
         """Removes the part files that killed writes left behind in the area (DAT-17).
 
         A write that is killed, loses its power or its share leaves its part file next to the
-        target. Only these go: regular files with the arm's own part name, last changed before
+        target. Only these go: regular files with the gateway's own part name, last changed before
         `before`. Nothing else in the area is touched, no link is followed, and a read-only area
         is left alone.
 
@@ -314,12 +341,21 @@ class LocalArea:
             return 0  # away now: the next round tries again
 
     def healthy(self) -> bool:
-        """Whether the area's folder can be opened now."""
-        try:
-            with self._folder([]):
-                return True
-        except OSError:
-            return False
+        """Whether the area's folder can be opened now.
+
+        A part whose folder does not exist yet is healthy while the area is: its first write
+        creates it.
+        """
+        for steps in (list(self._prefix), []):
+            try:
+                with self._folder(steps):
+                    return True
+            except FileNotFoundError:
+                if not steps:
+                    return False
+            except OSError, AdapterError:
+                return False
+        return False
 
     def _steps(self, path: FilePath, *, root: bool = False) -> list[str]:
         """The steps from the area's folder to an entry; `.` is the area itself when `root`."""
@@ -329,19 +365,27 @@ class LocalArea:
 
     @contextmanager
     def _folder(self, steps: list[str], *, create: bool = False) -> Iterator[int]:
-        try:
-            with safe_walk.folder(
-                self._root, steps, create=create, name=new_name if create else None
-            ) as fd:
-                yield fd
-        except OSError as error:
-            shown = "/".join(steps) or "."
-            if create and isinstance(error, NotADirectoryError):  # a file or link on the way
-                raise AdapterError("file_unwritable", path=shown) from error
-            if isinstance(error, (FileNotFoundError, NotADirectoryError)) or _passing(error):
-                raise
-            key = "file_unwritable" if create else "file_unreadable"
-            raise AdapterError(key, path=shown) from error
+        """Opens a folder of the area; an error while opening it names that folder.
+
+        A missing folder and a passing error stay as they are, for the caller's `FileMissingError`
+        and the tries again; what fails inside the block is the caller's to name.
+        """
+        with ExitStack() as stack:
+            try:
+                fd = stack.enter_context(
+                    safe_walk.folder(
+                        self._root, steps, create=create, name=new_name if create else None
+                    )
+                )
+            except OSError as error:
+                shown = "/".join(steps[len(self._prefix) :]) or "."
+                if create and isinstance(error, NotADirectoryError):  # a file or link on the way
+                    raise AdapterError("file_unwritable", path=shown) from error
+                if isinstance(error, (FileNotFoundError, NotADirectoryError)) or _passing(error):
+                    raise
+                key = "file_unwritable" if create else "file_unreadable"
+                raise AdapterError(key, path=shown) from error
+            yield fd
 
     @contextmanager
     def _missing(self, path: FilePath, *, folder: bool = False) -> Iterator[None]:
@@ -357,11 +401,12 @@ class LocalArea:
 
 
 class _Window(io.RawIOBase):
-    """A file read up to a limit; `None` reads to its end."""
+    """A file read up to a limit; `None` reads to its end. An error while reading names `path`."""
 
-    def __init__(self, file: io.BufferedReader, limit: int | None) -> None:
+    def __init__(self, file: io.BufferedReader, limit: int | None, path: str) -> None:
         self._file = file
         self._left = limit
+        self._path = path
 
     def readable(self) -> bool:
         return True
@@ -373,7 +418,8 @@ class _Window(io.RawIOBase):
         view = memoryview(buffer).cast("B")
         if self._left is not None:
             view = view[: self._left]
-        count = self._file.readinto(view)
+        with _lasting(self._path, "file_unreadable"):  # also a share that fails meanwhile
+            count = self._file.readinto(view)
         if self._left is not None:
             self._left -= count
         return count
@@ -485,6 +531,16 @@ def _remove_part(name: str, folder: int, before: float) -> bool:
     except OSError:
         return False  # gone meanwhile, or not ours to remove
     return True
+
+
+def _remove(name: str, parent: int) -> None:
+    """Removes a file or a folder with everything in it from an open folder, then syncs it."""
+    status = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    if stat.S_ISDIR(status.st_mode):
+        shutil.rmtree(name, dir_fd=parent)  # links inside removed, never followed
+    else:
+        os.unlink(name, dir_fd=parent)
+    os.fsync(parent)
 
 
 def _exists(name: str, parent: int) -> bool:

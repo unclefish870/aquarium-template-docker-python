@@ -43,7 +43,7 @@ flowchart TB
 | Package | Holds | May import |
 | --- | --- | --- |
 | `app.kernel` | errors, exit codes, events, settings, paths, the requester; the standard library only | the standard library |
-| `app.platform` | services every module shares: loading files, settings, logging, i18n, secrets, the one writer of `/config`, the arms to the outside, the tool runner, notifications, capacity | `app.kernel`, third-party libraries |
+| `app.platform` | services every module shares: loading files, settings, logging, i18n, secrets, the one writer of `/config`, the gateways to the outside, the tool runner, notifications, capacity | `app.kernel`, third-party libraries |
 | `app.modules.<m>.domain` | the module's values and rules, as frozen dataclasses (ARC-07) | `app.kernel` |
 | `app.modules.<m>.application` | use cases and the ports they need (`Protocol`, ARC-06) | its own domain, `app.kernel` |
 | `app.modules.<m>.adapters` | what fulfils the ports: Django models, files, external programs | its ports and domain, `app.kernel`, `app.platform`, libraries |
@@ -54,7 +54,7 @@ flowchart TB
 The table is enforced: each line is a contract of import-linter in `pyproject.toml`, checked in the fast gate (ARC-05).
 Modules use each other only through the names their `__init__.py` exports (ARC-04), and they are independent of each
 other until the plan declares a dependency. Structural tests keep Django and SQLAlchemy in adapters, platform and
-entry points (DAT-14), and each tool of an arm in that arm (ARC-14).
+entry points (DAT-14), and each tool of a gateway in that gateway (ARC-14).
 
 ## Modules
 
@@ -87,12 +87,12 @@ one adapter for the program and a fake for the tests; a contract test runs the s
 | `backup` with `external-db` | external data | the external database's export | <!-- aquarium:block external-db -->
 | `transfer` | upload store, exports, the purposes modules register | files on `/config` (unfinished uploads, `outbox/downloads/`) |
 | `protection` | undo log, originals | Django models, copies below `/data/originals` |
-| `example` | file store, checksummer, exclusion store, run history, foreign catalogue, change guard | the file arm, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
+| `example` | file store, checksummer, exclusion store, run history, foreign catalogue, change guard | the file gateway, `sha256sum` through the tool runner, Django models, SQLAlchemy models | <!-- aquarium:block example -->
 
-Inside, `/config` has one writer, `ConfigFiles` (`platform/config_files.py`). Arms reach outside the container (ARC-14):
-the **file arm** (`platform/file_arm/`) for `/data` and the external folders.
+Inside, `/config` has one writer, `ConfigFiles` (`platform/config_files.py`). Gateways reach outside the container
+(ARC-14): the **file gateway** (`platform/gateways/file_gateway/`) for `/data` and the external folders.
 <!-- aquarium:begin block external-db -->
-The **database arm** (`platform/external_db/`) reaches the external database.
+The **relational database gateway** (`platform/gateways/relational_gateway/`) reaches the external database.
 <!-- aquarium:end block external-db -->
 
 ## Processes

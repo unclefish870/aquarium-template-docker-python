@@ -1,10 +1,10 @@
 """A tool call of MCP over the network that may change data runs once (DAT-11, MCP-05).
 
-The broker sends a request to `/mcp` again, with the same request ID, when it brought no answer
-(entrypoints/web/broker.py). A tool whose command changes or deletes data, or queues a job, runs
+The steward sends a request to `/mcp` again, with the same request ID, when it brought no answer
+(entrypoints/web/steward.py). A tool whose command changes or deletes data, or queues a job, runs
 in one transaction with its answer (platform/once_run.py): a call that comes again gets the answer
 it had, the attached export included, and runs no more. A call whose commit lost against another
-writer leaves nothing and answers 503 (`brokered.send_again`): the broker sends it again. A tool
+writer leaves nothing and answers 503 (`stewarded.send_again`): the steward sends it again. A tool
 that only reads runs as it comes.
 
 The SDK builds the HTTP answer from the tool's answer and the JSON-RPC request alone, so the same
@@ -16,7 +16,7 @@ from collections.abc import Callable
 
 from app.entrypoints.application import Application
 from app.entrypoints.mcp.calls import Answer, Attachment
-from app.entrypoints.web import brokered
+from app.entrypoints.web import stewarded
 from app.kernel.exit_codes import ExitCode
 from app.kernel.json_value import JsonValue
 from app.platform import request_ids
@@ -51,12 +51,12 @@ def once_guard(app: Application) -> Guard:
             what=f"mcp {tool}",
         )
         try:
-            answer = run_once(brokered.request_key(), work, shape, development=development)
+            answer = run_once(stewarded.request_key(), work, shape, development=development)
         except LostCommit:
-            brokered.send_again()
+            stewarded.send_again()
             return Answer(None, (), error=True, exit_code=ExitCode.BLOCKED, again=True)
         if answer.again:
-            brokered.send_again()
+            stewarded.send_again()
         return answer
 
     return guarded

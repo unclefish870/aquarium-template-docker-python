@@ -35,7 +35,7 @@ class TakenFile:
         owner: Who uploaded it (`Caller.owner`).
         sha256: Computes the SHA-256 of the whole file, hexadecimal, by reading it once more. Only
             for a purpose that takes the file without copying it (a rename on the same volume)
-            and needs a checksum; a purpose that writes the file through the file arm takes the
+            and needs a checksum; a purpose that writes the file through the file gateway takes the
             checksum from that writing, and a backup checks its own signature instead.
     """
 

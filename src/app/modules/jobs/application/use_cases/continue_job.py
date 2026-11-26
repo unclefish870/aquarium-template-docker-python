@@ -1,4 +1,4 @@
-"""Use cases `resume job` and `retry job` for their dry run: what the job has left (DAT-10)."""
+"""Use cases `cont job` and `retry job` for their dry run: what the job has left (DAT-10)."""
 
 from collections.abc import Mapping
 
@@ -8,7 +8,7 @@ from app.modules.jobs.application.ports.task import Task
 from app.modules.jobs.domain.job import JobNotFoundError, JobReport
 
 
-class ResumeJob:
+class ContJob:
     """Shows a job's counts before it is continued; `SubmitJob` puts it back into the queue.
 
     Args:
@@ -21,7 +21,7 @@ class ResumeJob:
         self._store = store
 
     def __call__(self, job: int, *, dry_run: bool = False) -> JobReport:
-        """Runs `resume job <id> --dry-run` or `retry job <id> --dry-run`.
+        """Runs `cont job <id> --dry-run` or `retry job <id> --dry-run`.
 
         Returns:
             The job with its counts.
@@ -32,7 +32,7 @@ class ResumeJob:
             TypeError: Called without `dry_run`; the catalog marks the command `queued`.
         """
         if not dry_run:
-            raise TypeError(f"resume job {job} goes through the queue (SubmitJob)")
+            raise TypeError(f"cont job {job} goes through the queue (SubmitJob)")
         summary = self._store.summary(job)
         if summary is None:
             raise JobNotFoundError("job_not_found", job=job)

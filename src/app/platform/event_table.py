@@ -283,7 +283,7 @@ SPOOL_MOST_BYTES = 2 * 1024 * 1024
 class EventSpool:
     """The events of a process that writes no database, for `serve` to store (LOG-09).
 
-    The broker never opens a database (entrypoints/web/broker.py): its handler appends each entry
+    The steward never opens a database (entrypoints/web/steward.py): its handler appends each entry
     as one JSON line to this file, and `serve` takes them into the event table every round
     (`take_spool`).
 

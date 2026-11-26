@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end tests of the database arm (DAT-02) against a real PostgreSQL server: the image as it ships, then the
-# PostgreSQL tests of the test suite (tests/integration/test_external_db_backup.py) in the dev image.
+# End-to-end tests of the relational database gateway (DAT-02) against a real PostgreSQL server: the image as it
+# ships, then the PostgreSQL tests of the test suite (tests/contract/test_relational_gateway_contract.py,
+# tests/integration/test_external_db_backup.py) in the dev image.
 #
 #   tests/e2e/database <image>    on the host; scripts/gates full runs it after tests/e2e/serve
 #
@@ -82,12 +83,15 @@ nothing_in_the_log() {  # LOG-11: the log files were written and name neither pa
 }
 
 postgres_tests() {  # the suite's PostgreSQL tests, none skipped
+  # The contract runs against SQLite too, which the other gates cover; SQLite cases that skip for a capability
+  # SQLite lacks would count as skipped here, so they stay out.
   local output
   output=$(docker run --rm --network "$network" --user "$(id -u):$(id -g)" -e AQUARIUM_DEV_CONTAINER=1 \
     -e HOME=/home/dev -e AQUARIUM_TEST_POSTGRES="postgresql+psycopg://$user:$password@db/postgres" \
     -v "$PWD:/app" --tmpfs /app/.secrets:mode=0700 --shm-size 1g -w /app "$(docker compose -f compose.dev.yaml config --images dev)" \
-    pytest -q -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,db \
-    tests/integration/test_external_db_backup.py tests/browser/test_external_db_restore.py 2>&1) || {
+    pytest -q -p no:randomly -p no:cacheprovider --allow-hosts=127.0.0.1,::1,db -k "not sqlite" \
+    tests/contract/test_relational_gateway_contract.py tests/integration/test_external_db_backup.py \
+    tests/browser/test_external_db_restore.py 2>&1) || {
     echo "$output"
     return 1
   }

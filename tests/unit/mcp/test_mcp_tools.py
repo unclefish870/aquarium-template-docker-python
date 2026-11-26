@@ -57,7 +57,7 @@ def test_each_profile_sees_its_levels_and_never_more() -> None:
     read, operate, admin = (_names(profile) for profile in PROFILES)
     assert {"status", "dir_job", "type_job", "dir_schedule"} <= read
     assert not {"dir_event", "type_error", "backup", "dir_audit"} & read
-    assert {"dir_event", "type_error", "stop_job", "resume_job"} <= operate
+    assert {"dir_event", "type_error", "stop_job", "cont_job"} <= operate
     assert not {"backup", "restore", "dir_audit", "dir_user"} & operate
     assert {"backup", "restore", "dir_audit", "dir_user", "dir_role"} <= admin
     assert read < operate < admin
@@ -117,8 +117,8 @@ def test_annotations_follow_the_catalog() -> None:
     assert (hints["del_schedule"].read_only, hints["del_schedule"].destructive) == (False, True)
     assert hints["del_schedule"].idempotent
     assert (hints["set"].read_only, hints["set"].idempotent) == (False, True)
-    resume = shape(BY_KEY["resume_job"], TEXTS).annotations
-    assert resume.open_world
+    cont = shape(BY_KEY["cont_job"], TEXTS).annotations
+    assert cont.open_world
 
 
 def test_only_commands_that_change_data_are_idempotent() -> None:

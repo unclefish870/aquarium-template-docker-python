@@ -78,7 +78,7 @@ def wrote(alias: str, table: str) -> None:
 def when_answered(note: Callable[[], None]) -> None:
     """Runs `note` once the request's answer goes out; at once outside a request that changes.
 
-    A request whose commit lost answers 503 and comes again from the broker: what it would have
+    A request whose commit lost answers 503 and comes again from the steward: what it would have
     logged or counted then belongs to the try that answers, so nothing is counted twice.
     """
     current = _SCOPE.get()

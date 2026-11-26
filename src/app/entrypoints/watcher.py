@@ -1,7 +1,7 @@
 """The watcher: every process that uses a database, watched four ways (DAT-11, CTR-15).
 
-`serve` starts it as its first child, before the migrations; while `serve` does not run, the core
-of the command line starts it beside its broker (entrypoints/cli/parent.py). It never opens a
+`serve` starts it as its first child, before the migrations; while `serve` does not run, the deputy
+of the command line starts it beside its steward (entrypoints/cli/parent.py). It never opens a
 database itself and loads no Django. Every process with a database registers itself
 (platform/watched.py); the watcher watches each:
 
@@ -9,13 +9,13 @@ database itself and loads no Django. Every process with a database registers its
 2. every `LOOK_SECONDS` it looks whether each still runs, a second net beside the first;
 3. a heartbeat every `HEARTBEAT_SECONDS`: a probe process reads the databases through multiwriter
    within `DATABASE_SECONDS`, and every web worker's Granian (and MCP's) answers `/health` over its
-   own socket within `HTTP_SECONDS`; a web worker the broker got answers from since the last
+   own socket within `HTTP_SECONDS`; a web worker the steward got answers from since the last
    heartbeat, or whose answers delivered bytes since then (a long download begins no new one),
-   counts as answering too, as its `/health` may wait behind a worker the broker keeps full;
-4. the request watch: every request a worker runs has its mark (entrypoints/web/brokered.py), every
-   call of the command line its own (entrypoints/cli/broker.py); a request that runs longer than
+   counts as answering too, as its `/health` may wait behind a worker the steward keeps full;
+4. the request watch: every request a worker runs has its mark (entrypoints/web/stewarded.py), every
+   call of the command line its own (entrypoints/cli/steward.py); a request that runs longer than
    `REQUEST_SECONDS`, or a call longer than its limit, has its stacks written to the log, and
-   exactly its process is ended hard. The broker sends the request again with the same request ID.
+   exactly its process is ended hard. The steward sends the request again with the same request ID.
    A process that froze, stopped by a signal or writing no stacks when asked, ran nothing of the
    request meanwhile: its end is no fault of the request (`halted`), as a freeze is none. Once a
    process ended as frozen (`halted`, `unhealthy`, `frozen`), the other overdue requests get
@@ -32,12 +32,12 @@ drains: it ends that one itself, and its end is no fault. A Granian whose worker
 watcher ended starts it again and counts as starting anew. As a last net, it ends a web worker's
 Granian that runs longer than `LIFETIME_MOST_SECONDS`, also while its answers flow: the regulator
 renews a worker after a day, but only while the load lets it, and a fault that streams without end
-would otherwise keep a worker for ever. A complaint of a broker
+would otherwise keep a worker for ever. A complaint of a steward
 (a request waits long) has it probe at once. Too many freezes within `FREEZE_WINDOW_SECONDS` end
 `serve` (`failed`), so that Docker's restart policy takes over.
 
 Beside it runs the capacity regulator (platform/regulator.py): every `REGULATE_SECONDS` the
-watcher measures the broker's queue and open requests, the pressure on the CPU, the throttling of
+watcher measures the steward's queue and open requests, the pressure on the CPU, the throttling of
 the quota, the memory and what each web worker uses, and writes what the regulator decided: how
 many web workers `serve` runs, which one it drains, the stage of the memory emergency mode, and the
 cores left to the jobs. The watcher starts and ends no worker for it; `serve` does
@@ -54,7 +54,7 @@ while `serve` stops, it ends nothing and regulates nothing. While `serve` switch
 of a restore (platform/restore_handover.py), the probe process ends, nothing is regulated or
 probed, and once `serve`'s own children had `RESTORE_GRACE_SECONDS` to end, every other registered
 process is ended (`restoring`): a command line's parent starts its child again once the switch is
-over, as its broker holds it until then.
+over, as its steward holds it until then.
 """
 
 import contextlib
@@ -76,7 +76,7 @@ from enum import Enum
 from pathlib import Path
 from typing import IO, Protocol
 
-from app.entrypoints.web.broker_state import (
+from app.entrypoints.web.steward_state import (
     MCP,  # aquarium:block external-access
     WEB,
     read_counts,
@@ -158,14 +158,14 @@ STACKS_CHARS = 16_000
 # More freezes than this within the window end `serve`.
 MAX_FREEZES = 5
 FREEZE_WINDOW_SECONDS = 600.0
-# How long a process the watcher ended stays in its state file, for its owner and the brokers.
+# How long a process the watcher ended stays in its state file, for its owner and the stewards.
 KILLED_KEEP_SECONDS = 120.0
 # How long a kill of the kernel's OOM killer waits for the hard end it explains: the counter rises
 # when the kernel kills, the end comes a moment later; a kill of a process the watcher does not
 # watch is forgotten then, so that it never explains a later crash. At most this many wait.
 OOM_KEEP_SECONDS = 2.0
 OOM_KEPT_MOST = 64
-# How long the marks of a process that ended stay: a broker hears of the end when its connection
+# How long the marks of a process that ended stay: a steward hears of the end when its connection
 # breaks, a moment after the watcher, and reads in the marks which of its requests the process ran.
 MARKS_KEEP_SECONDS = 30.0
 # How long the watcher remembers a web worker `serve` drained, so that its end is no fault also
@@ -229,11 +229,11 @@ class WatchPlaces:
         registered: The registrations of the processes (platform/watched.py).
         in_flight: The marks of the running requests and calls.
         sockets: The sockets of the Granian instances.
-        serve_state: The state file of `serve`; none in the core.
+        serve_state: The state file of `serve`; none in the deputy.
         state: The watcher's own state file.
         maintenance: The flag of a running restore.
-        complaints: The complaint files of the brokers.
-        counts: The counts of the web's broker: its queue and open requests, for the regulator.
+        complaints: The complaint files of the stewards.
+        counts: The counts of the web's steward: its queue and open requests, for the regulator.
         shared_cache: The folder of the shared cache on its tmpfs, for the memory regulator.
     """
 
@@ -381,7 +381,7 @@ class _WebSeen:
     """What the watcher saw of the web workers, to compare and to remember.
 
     Attributes:
-        answers: The answers the broker got from each worker, by name, at the last heartbeat.
+        answers: The answers the steward got from each worker, by name, at the last heartbeat.
         delivered: The bytes of answers it got from each, by name, at the last heartbeat.
         born: When it first saw each web worker's Granian, by its pid.
         drained: When it last saw each Granian of a worker `serve` drains, by its pid.
@@ -457,7 +457,7 @@ class Watcher:
         self._by_fd: dict[int, int] = {}
         self._instances: dict[str, _Instance] = {}
         self._killed_at: dict[int, float] = {}
-        # The marks of processes that ended, kept for the brokers: by pid, when, which ones.
+        # The marks of processes that ended, kept for the stewards: by pid, when, which ones.
         self._ended_marks: dict[int, tuple[float, list[Path]]] = {}
         self._oom = _OomKills(self._system, clock)
         self._stuck: set[str] = set()
@@ -600,7 +600,7 @@ class Watcher:
         why = self.state.why_ended(pid)
         if why is not None:
             return  # the watcher ended it itself and logged why
-        # The brokers wait for this, to tell a request's fault from one of the memory.
+        # The stewards wait for this, to tell a request's fault from one of the memory.
         self._killed_at[pid] = self._clock()
         if item is not None and self._of_drained(pid, item.registration):
             self.state.ended[str(pid)] = DRAINED
@@ -629,7 +629,7 @@ class Watcher:
 
         A process that ends cleanly removes its own; one that ended hard (the watcher, the
         kernel's OOM killer, a crash) leaves them, and they would look like requests that hang.
-        Until then the brokers read them, to tell which request the process ran.
+        Until then the stewards read them, to tell which request the process ran.
         """
         try:
             marks = list(self.places.in_flight.glob(f"{pid}-*"))
@@ -730,7 +730,7 @@ class Watcher:
 
     def _on_answers(self, answers: Mapping[tuple[str, int], bool]) -> None:
         """Ends a Granian that did not answer `HTTP_FAILURES` times in a row."""
-        through_broker = self._broker_answered()
+        through_steward = self._steward_answered()
         for (name, pid), answered in answers.items():
             instance = self._instances.get(name)
             if instance is None or instance.pid != pid:
@@ -738,7 +738,7 @@ class Watcher:
             if pid in self._web.drained:  # `serve` ends it: its `/health` may wait behind downloads
                 instance.failures = 0
                 continue
-            if answered or name in through_broker:
+            if answered or name in through_steward:
                 instance.answered, instance.failures = True, 0
                 continue
             if not instance.answered:
@@ -748,8 +748,8 @@ class Watcher:
             if instance.failures >= HTTP_FAILURES:
                 self._end_instance(name, instance)
 
-    def _broker_answered(self) -> set[str]:
-        """The web workers the broker got answers or bytes of answers from since the last heartbeat.
+    def _steward_answered(self) -> set[str]:
+        """The web workers the steward got answers or answer bytes from since the last heartbeat.
 
         A worker full of long downloads begins no new answer, but its answers flow: that it
         delivers bytes shows it alive as well. One whose answers stall delivers none.
@@ -774,7 +774,7 @@ class Watcher:
 
         The regulator renews a worker after `LIFETIME_SECONDS`, gently, but only while the load
         wants no more workers; this is the net for a worker that a fault keeps busy for ever.
-        `serve` starts it again; the broker continues its answers that flow on another worker.
+        `serve` starts it again; the steward continues its answers that flow on another worker.
         """
         if self.state.recovering:
             return
@@ -918,7 +918,7 @@ class Watcher:
 
         A process that froze, stopped by a signal or so still that it writes no stacks when asked,
         ran no code of the request meanwhile: its end is no fault of the request (`HALTED`), and the
-        broker does not count it towards a poison request. Otherwise it is `STUCK`, which counts.
+        steward does not count it towards a poison request. Otherwise it is `STUCK`, which counts.
         """
         pid = overdue.pid
         stopped = self._system.stopped(pid)
@@ -1038,7 +1038,7 @@ class Watcher:
             cpu_pressure=cpu.pressure,
             throttled=throttled,
             cpu_cores=cores,
-            broker_requests=serve.broker_requests,
+            steward_requests=serve.steward_requests,
         )
 
     def _memory_reading(self, serve: ServeState, memory: Memory, now: float) -> MemoryReading:
@@ -1077,7 +1077,7 @@ class Watcher:
             memory.used,
             memory.limit,
             memory.pressure,
-            reserve=serve.broker_reserve,
+            reserve=serve.steward_reserve,
             caches=caches,
             shared_most=shared_most(tmpfs),
             tmpfs=tmpfs,
@@ -1245,7 +1245,7 @@ class Watcher:
     # -- complaints ---------------------------------------------------------------------------
 
     def _read_complaints(self) -> None:
-        """A broker's request that waits long: probe at once, whatever the rhythm."""
+        """A steward's request that waits long: probe at once, whatever the rhythm."""
         for path in self.places.complaints:
             try:
                 raw = parse_json(path.read_text(encoding="utf-8"))
@@ -1272,7 +1272,7 @@ class Watcher:
     # -- ending processes ---------------------------------------------------------------------
 
     def _end(self, pids: Sequence[int], why: str) -> None:
-        """Writes why first, so that the owners and the brokers read it, then ends each hard."""
+        """Writes why first, so that the owners and the stewards read it, then ends each hard."""
         now = self._clock()
         ending = [pid for pid in pids if pid not in self._spared and not self._gone(pid)]
         for pid in ending:
@@ -1319,7 +1319,7 @@ class Watcher:
     # -- serve's state and the own state file -------------------------------------------------
 
     def _read_serve(self) -> None:
-        """Which Granian instances `serve` runs now; none in the core."""
+        """Which Granian instances `serve` runs now; none in the deputy."""
         try:
             state = read_state(self.places.serve_state)
         except OSError, ValueError:
@@ -1403,7 +1403,7 @@ def _overdue(mark: Path, *, call: bool, now: float) -> tuple[float, float] | Non
     """How long a marked request runs and its limit, when it runs beyond; `None` otherwise.
 
     A web worker's mark is empty while its request runs and gets a byte once the answer begins
-    (entrypoints/web/brokered.py): a download that streams for minutes is no hanging request. A
+    (entrypoints/web/stewarded.py): a download that streams for minutes is no hanging request. A
     call's mark holds its limit and when its work began; one without either waits for the person
     at its terminal, or is a job, which its executor watches.
     """
@@ -1489,7 +1489,7 @@ def answers_over(path: Path, timeout: float) -> bool:
     """Whether the program behind a socket answers `/health` within the seconds.
 
     Any answer the program marked as its own counts, also 503: the instance serves, whatever the
-    health of the rest (entrypoints/web/brokered.py).
+    health of the rest (entrypoints/web/stewarded.py).
     """
     connection = _UnixConnection(path, timeout)
     try:

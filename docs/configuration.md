@@ -18,7 +18,7 @@ The format of a file tells who owns it and whether an update replaces it.
 | `src/app/platform/reference/migrations/*.py`, `reference/seed/*.csv` | the reference data, built into `reference.sqlite` | the developer | replaced | |
 | `/config/core.sqlite` | the program's own data: users, sessions, the sign-in throttle, the second factors, jobs, events, audit log, mirrored catalog and texts, and your settings | the program, through every command, the web interface and `manage migrate` | migrated at the next start, after a backup; never replaced; part of every backup | |
 | `/config/program.sqlite` | the data of the program's own modules, such as parameters, lists, rules and states | the program, through its modules' commands, and `manage migrate --database program` | migrated at the next start, after a backup; never replaced; part of every backup | |
-| `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile (docs/data.md, Documents), and the program's own | the program, through its planner | the start replaces the tool directory when the tools or the system changed | |
+| `/config/documents/` | program information without a fixed structure, one TinyDB file per group: `system.tinydb` with the tool directory and the system profile (docs/data.md, Documents), and the program's own | the program, through its scribe | the start replaces the tool directory when the tools or the system changed | |
 | `/data` | the backups in `backups/`, your working data and what the program produces from it, exported settings in `exports/`; each folder carries a marker file `.aquarium` | you and the program | never touched by an update | |
 | `/config/program.version`, `/config/data.id` | the version that last ran on the data, and which `/data` the data belongs to (docs/operations.md) | the program | written by the program | |
 | `/config/web/secret_key` | the generated key of the session cookies and CSRF tokens | the program, at the first start of `serve` | never touched; in backups only with `web.backup_key`, otherwise a restore keeps the current key | |
@@ -171,7 +171,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `config.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/config`, so that the databases never run out of space; a write that would eat into them stops with a message | |
 | `data.reserve_mb` | whole number, at least 1 | `100` | the megabytes a large write leaves free on `/data` and on each external folder the program writes to; a write that would eat into them stops with a message | |
 | `cache.files_max_mb` | whole number, at least 1 | `256` | the most megabytes the file cache in `/config/cache` holds; the clean-up removes the oldest entries first | |
-| `transfer.chunk_mb` | whole number, 1 to 8 | `8` | the largest piece of an upload in megabytes (MiB), at most the 8 MiB the broker takes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
+| `transfer.chunk_mb` | whole number, 1 to 8 | `8` | the largest piece of an upload in megabytes (MiB), at most the 8 MiB the steward takes; the web server accepts a body this large only for the pieces of an upload, every other request stays below `web.max_request_bytes` | |
 | `transfer.unfinished_hours` | whole number, at least 1 | `24` | hours an upload may get no piece before the clean-up removes it with its bytes | |
 | `protection.originals` | absolute path | `/data/originals` | copies of files before a job changes them, for `undo job` | |
 | `tools.timeout_seconds` | whole number, at least 1 | `600` | seconds after which an external program is stopped | |
@@ -183,7 +183,7 @@ The developer sets these in `app_config.yaml`; an update replaces them.
 | `external_db.pool_size` | whole number, at least 1 | `5` | connections each process keeps open to the external database | <!-- aquarium:block external-db --> |
 | `external_db.max_overflow` | whole number | `5` | connections a process may open to it on top for a moment; every process together may reach the sum of both, which the database's `max_connections` must allow (docs/operations.md) | <!-- aquarium:block external-db --> |
 | `web.password_setup` | `code`, `terminal`, `first_visit` | `code` | how the first administrator user is set up: in the browser with the one-time code from the container log, only with a command in the container (docs/operations.md), or by the first visitor | |
-| `web.max_request_bytes` | whole number, 1 to 8388608 | `1000000` | the largest request body the web server accepts, at most the 8 MiB the broker takes | |
+| `web.max_request_bytes` | whole number, 1 to 8388608 | `1000000` | the largest request body the web server accepts, at most the 8 MiB the steward takes | |
 
 ## Notifications
 

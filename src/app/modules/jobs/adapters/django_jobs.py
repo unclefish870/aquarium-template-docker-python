@@ -677,7 +677,7 @@ class DjangoJobStore:
         """Puts a job that ended back into the queue; checked again in the same transaction."""
 
         def requeue() -> int:  # one transaction, run again after a conflict
-            # Another resume may have queued it since the use case looked, and the executor
+            # Another `cont job` may have queued it since the use case looked, and the executor
             # may run it already: only a job that ended, or whose process is gone, goes back.
             status = _jobs().filter(id=job).values_list("status", flat=True).first()
             if status is None:

@@ -1,12 +1,12 @@
-"""Granian's factories of the brokers, apart from the program's wiring (DAT-11, CTR-15).
+"""Granian's factories of the stewards, apart from the program's wiring (DAT-11, CTR-15).
 
-A broker never loads Django nor opens a database. It imports only what it needs, so that each of
+A steward never loads Django nor opens a database. It imports only what it needs, so that each of
 its processes stays small: app/processes.py would bring the whole wiring of the program, the CLI
 and the jobs along. The watcher's process sets up its log the same way (app/watching.py).
 
-- `broker_web()`: the web's broker on the published port (entrypoints/web/broker.py);
-- `broker_mcp()`: MCP's broker on the port of MCP (MCP-05);  # aquarium:block external-access
-- `broker_cli()`: the command line's broker on its socket (entrypoints/cli/broker.py).
+- `steward_web()`: the web's steward on the published port (entrypoints/web/steward.py);
+- `steward_mcp()`: MCP's steward on the port of MCP (MCP-05);  # aquarium:block external-access
+- `steward_cli()`: the command line's steward on its socket (entrypoints/cli/steward.py).
 """
 
 import logging
@@ -14,7 +14,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from app.entrypoints.web.broker_state import BROKER_VARIABLE, CLI, WEB, Places, places_of
+from app.entrypoints.web.steward_state import CLI, STEWARD_VARIABLE, WEB, Places, places_of
 from app.kernel.errors import AppError
 from app.kernel.paths import PATHS_VARIABLE, AppPaths
 from app.kernel.settings import LogSettings
@@ -39,19 +39,19 @@ def children_paths(environ: Mapping[str, str]) -> AppPaths:
     )  # fmt: skip
 
 
-def broker_web() -> object:
-    """Granian's factory of the web's broker: the one listener on the published port (DAT-11)."""
-    return _broker(WEB)
+def steward_web() -> object:
+    """Granian's factory of the web's steward: the one listener on the published port (DAT-11)."""
+    return _steward(WEB)
 
 
-def _broker(role: str) -> object:
-    """A broker: the one listener on its port (CTR-15, DAT-11)."""
-    from app.entrypoints.web.broker import Broker  # noqa: PLC0415 - httpx2 only in this process
+def _steward(role: str) -> object:
+    """A steward: the one listener on its port (CTR-15, DAT-11)."""
+    from app.entrypoints.web.steward import Steward  # noqa: PLC0415 - httpx2 only in this process
 
     paths = children_paths(os.environ)
-    given = parse_json(os.environ[BROKER_VARIABLE])
+    given = parse_json(os.environ[STEWARD_VARIABLE])
     if not isinstance(given, dict):
-        raise TypeError(f"{BROKER_VARIABLE} holds no settings")
+        raise TypeError(f"{STEWARD_VARIABLE} holds no settings")
     places = places_of(paths, role)
     log_to_spool(paths, LogSettings(**given["log"]), places.spool)
     for name in ("httpx2", "httpcore2"):  # a line per request would drown the program's own
@@ -59,34 +59,34 @@ def _broker(role: str) -> object:
     texts = load_texts(paths.shipped_config / "frontend" / "i18n")
     # Only the web's workers have a limit for short requests: the regulator adds workers for them.
     short = int(given["short"]) if role == WEB else None
-    return Broker(places, int(given["threads"]), Translator(texts, ENGLISH), short=short)
+    return Steward(places, int(given["threads"]), Translator(texts, ENGLISH), short=short)
 
 
-def broker_cli() -> object:
-    """Granian's factory of the command line's broker on its socket (DAT-11).
+def steward_cli() -> object:
+    """Granian's factory of the command line's steward on its socket (DAT-11).
 
     `serve` hands it the log settings; the command line's parent, which runs it while `serve` does
     not run, cannot read them without the program: they are read here, as `--version` does,
     without changing anything (entrypoints/cli/parent.py). Settings the program refuses, such as
     a wrong `LOG_LEVEL`, leave it its default log; the command reports them itself.
     """
-    from app.entrypoints.cli.broker import CallBroker  # noqa: PLC0415 - only in this process
+    from app.entrypoints.cli.steward import CallSteward  # noqa: PLC0415 - only in this process
 
     paths = children_paths(os.environ)
     places: Places = places_of(paths, CLI)
     log_to_spool(paths, log_settings(paths), places.spool)
-    return CallBroker(places)
+    return CallSteward(places)
 
 
 def log_settings(paths: AppPaths) -> LogSettings:
     """The log settings `serve` hands its children, or, without `serve`, the stored ones."""
-    given = os.environ.get(BROKER_VARIABLE)
+    given = os.environ.get(STEWARD_VARIABLE)
     if given:
         raw = parse_json(given)
         if not isinstance(raw, dict):
-            raise TypeError(f"{BROKER_VARIABLE} holds no settings")
+            raise TypeError(f"{STEWARD_VARIABLE} holds no settings")
         return LogSettings(**raw["log"])
-    # The whole wiring only here, in the core of a command line while `serve` does not run.
+    # The whole wiring only here, in the deputy of a command line while `serve` does not run.
     from app.bootstrap import Bootstrap  # noqa: PLC0415
     from app.entrypoints.application import StartOptions  # noqa: PLC0415
 
@@ -104,14 +104,14 @@ def log_to_spool(
     """Sets up the log of a process that writes no database: its events go to a spool.
 
     The worker process of `serve` adds the spools to the event table (LOG-09), as the command
-    line's core does while `serve` does not run.
+    line's deputy does while `serve` does not run.
 
     Args:
         paths: The program's paths.
         settings: The log settings.
         spool: The spool of its events.
         console_level: The level on stderr; `None` for the level of the settings, as in the
-            container's log. The command line's core writes to the user's terminal, which shows
+            container's log. The command line's deputy writes to the user's terminal, which shows
             warnings and errors only, as the command line itself (LOG-04).
     """
     registry = SecretRegistry()
@@ -130,11 +130,11 @@ def log_to_spool(
 
 
 # aquarium:begin block external-access
-def broker_mcp() -> object:
-    """Granian's factory of MCP's broker on the port of MCP over the network (MCP-05, DAT-11)."""
-    from app.entrypoints.web.broker_state import MCP  # noqa: PLC0415 - in the block alone
+def steward_mcp() -> object:
+    """Granian's factory of MCP's steward on the port of MCP over the network (MCP-05, DAT-11)."""
+    from app.entrypoints.web.steward_state import MCP  # noqa: PLC0415 - in the block alone
 
-    return _broker(MCP)
+    return _steward(MCP)
 
 
 # aquarium:end block external-access

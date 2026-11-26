@@ -158,7 +158,7 @@ def test_the_clean_up_removes_old_jobs_exports_and_leftovers(
     leftover = paths.config / ".program.version.k3.tmp"
     leftover.write_text("<half", encoding="utf-8")
     os.utime(leftover, (0, 0))
-    # On /data only the file arm's own part files go; a file of the same pattern without the
+    # On /data only the file gateway's own part files go; a file of the same pattern without the
     # random digits is someone else's and stays, like every working file.
     part = paths.data / "files" / ".report.csv.0a1b2c3d.part"
     foreign = paths.data / "files" / ".report.csv.part"

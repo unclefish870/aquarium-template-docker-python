@@ -1,30 +1,30 @@
-"""The planner: the one writer of the program's documents (DAT-07).
+"""The scribe: the one writer of the program's documents (DAT-07).
 
-Its own process (app/planning.py): `serve` runs it as a child, the command line's core beside its
-broker while `serve` does not run. Every process sends its changes over the planner's Unix socket
-(`PlannerClient`): one changeset of one file per request, a line of JSON. The planner keeps one
+Its own process (app/scribing.py): `serve` runs it as a child, the command line's deputy beside its
+steward while `serve` does not run. Every process sends its changes over the scribe's Unix socket
+(`ScribeClient`): one changeset of one file per request, a line of JSON. The scribe keeps one
 queue in the order the changes came (fair: none overtakes another), takes what waits, up to
 `BUNDLE_MOST`, and writes each file once for all of them (`DocumentFiles.write`): under the file's
 lock (platform/locks.py), read as it is now, every change applied in order, written atomically
 with `fsync` (platform/config_files.py). Only then does each sender get its answer.
 
-A change sets or deletes a document under its ID (platform/document_record.py). When the planner
-ends in the middle, its senders get no answer and send the same change again, to the planner
+A change sets or deletes a document under its ID (platform/document_record.py). When the scribe
+ends in the middle, its senders get no answer and send the same change again, to the scribe
 `serve` starts anew: whether the first one was written or not, the result is the same. A sender
-waits at most `HOLD_SECONDS` for a planner that answers.
+waits at most `HOLD_SECONDS` for a scribe that answers.
 
-A process without a planner writes itself, through the same code under the same lock: the
-preparing child of `serve` (it runs while the planner does not, also for a restore's switch), a
+A process without a scribe writes itself, through the same code under the same lock: the
+preparing child of `serve` (it runs while the scribe does not, also for a restore's switch), a
 command line that runs without announcement (app/entrypoints/cli/parent.py), and the tests. Which
-way a process writes, its parent says with `PLANNER_VARIABLE`.
+way a process writes, its parent says with `SCRIBE_VARIABLE`.
 
 Every write also holds `WRITERS_LOCK` shared, and a restore's switch holds it exclusively while it
-moves `documents/` (BAK-04): with `serve` stopped a restore runs beside the core of another
-command, whose planner keeps running. A write between the two moves would make a new
+moves `documents/` (BAK-04): with `serve` stopped a restore runs beside the deputy of another
+command, whose scribe keeps running. A write between the two moves would make a new
 `documents/` that stops the restored one from moving in, and one read before the switch and
 written after it would put the documents of before into the restored folder.
 
-The planner is registered for the watcher (platform/watched.py): while it writes, a mark in the
+The scribe is registered for the watcher (platform/watched.py): while it writes, a mark in the
 folder of the running requests says since when, and a write beyond `WRITE_LIMIT_SECONDS` has the
 watcher log its stacks and end it, as a hanging request. It opens no database. Its counts (the
 queue, the size of the bundles, the time of the writes) go to a file for `/metrics`.
@@ -56,19 +56,19 @@ from app.platform.files import parse_json
 
 logger = logging.getLogger(__name__)
 
-# Set by a parent that runs a planner: its socket.
-PLANNER_VARIABLE = "AQUARIUM_PLANNER"
-# How long a sender waits for a planner that answers.
+# Set by a parent that runs a scribe: its socket.
+SCRIBE_VARIABLE = "AQUARIUM_SCRIBE"
+# How long a sender waits for a scribe that answers.
 HOLD_SECONDS = 60.0
-# The largest changeset in one request, as the largest request body the brokers take.
+# The largest changeset in one request, as the largest request body the stewards take.
 MOST_BYTES = 8 * 1024 * 1024
 # The most changesets in one bundle.
 BUNDLE_MOST = 256
-# A write beyond this has the watcher end the planner (entrypoints/watcher.py).
+# A write beyond this has the watcher end the scribe (entrypoints/watcher.py).
 WRITE_LIMIT_SECONDS = 10.0
 # How often the counts are written.
 COUNTS_SECONDS = 1.0
-# The socket belongs to the program's group, as the brokers' sockets.
+# The socket belongs to the program's group, as the stewards' sockets.
 SOCKET_MODE = 0o660
 # The kernel's most connections waiting to be accepted, per network namespace: the container's.
 SOMAXCONN = Path("/proc/sys/net/core/somaxconn")
@@ -84,7 +84,7 @@ type Write = Callable[[str, Changeset], None]
 
 
 class DocumentFiles:
-    """The code that writes the documents, in the planner or, without one, in the process itself.
+    """The code that writes the documents, in the scribe or, without one, in the process itself.
 
     Args:
         folder: The documents' folder, `AppPaths.documents`.
@@ -130,17 +130,17 @@ def writers_lock(locks: Path) -> Path:
 
 
 def writer_of(environ: Mapping[str, str], files: DocumentFiles) -> Write:
-    """How this process writes documents: through the planner its parent named, or itself."""
-    given = environ.get(PLANNER_VARIABLE)
-    return PlannerClient(Path(given)).write if given else files.write_one
+    """How this process writes documents: through the scribe its parent named, or itself."""
+    given = environ.get(SCRIBE_VARIABLE)
+    return ScribeClient(Path(given)).write if given else files.write_one
 
 
-class PlannerClient:
-    """Sends changesets to the planner and waits until they are written.
+class ScribeClient:
+    """Sends changesets to the scribe and waits until they are written.
 
     Args:
-        socket: The planner's socket.
-        hold: How long a changeset waits for a planner that answers.
+        socket: The scribe's socket.
+        hold: How long a changeset waits for a scribe that answers.
         clock: Monotonic seconds; tests pass their own.
         sleep: Waits between two tries; tests pass their own.
     """
@@ -159,11 +159,11 @@ class PlannerClient:
         self._sleep = sleep
 
     def write(self, group: str, changes: Changeset) -> None:
-        """Sends a changeset of a group; sends it again until the planner answers.
+        """Sends a changeset of a group; sends it again until the scribe answers.
 
         Raises:
-            DocumentsError: The planner refused it or could not write it, with its reason; or
-                `documents_planner_unreachable`, no answer within `hold`.
+            DocumentsError: The scribe refused it or could not write it, with its reason; or
+                `documents_scribe_unreachable`, no answer within `hold`.
         """
         payload = orjson.dumps({"group": group, "changes": changes.wire()}) + b"\n"
         deadline = self._clock() + self._hold
@@ -172,17 +172,17 @@ class PlannerClient:
             if answer is not None:
                 break
             if self._clock() >= deadline:
-                raise DocumentsError("documents_planner_unreachable", socket=str(self.socket))
+                raise DocumentsError("documents_scribe_unreachable", socket=str(self.socket))
             self._sleep(_RETRY_SECONDS)
         if answer.get("ok") is True:
             return
         key, params = answer.get("error"), answer.get("params")
         if not isinstance(key, str) or not isinstance(params, dict):
-            raise DocumentsError("documents_planner_unreachable", socket=str(self.socket))
+            raise DocumentsError("documents_scribe_unreachable", socket=str(self.socket))
         raise DocumentsError(key, **{str(k): str(v) for k, v in params.items()})
 
     def _send(self, payload: bytes, deadline: float) -> dict[str, Any] | None:
-        """One try: the planner's answer, `None` without one (not there, ended in the middle)."""
+        """One try: the scribe's answer, `None` without one (not there, ended in the middle)."""
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
                 connection.settimeout(max(_LOOK_SECONDS, deadline - self._clock()))
@@ -202,8 +202,8 @@ class PlannerClient:
 
 
 @dataclass(slots=True)
-class PlannerCounts:
-    """What the planner counted since it started, for `/metrics`.
+class ScribeCounts:
+    """What the scribe counted since it started, for `/metrics`.
 
     Attributes:
         queue: Changesets waiting now.
@@ -228,8 +228,8 @@ class PlannerCounts:
     last_write_seconds: float = 0.0
 
 
-def read_planner_counts(path: Path) -> PlannerCounts | None:
-    """The counts of the planner; `None` while none runs or the file is damaged."""
+def read_scribe_counts(path: Path) -> ScribeCounts | None:
+    """The counts of the scribe; `None` while none runs or the file is damaged."""
     try:
         raw = parse_json(path.read_text(encoding="utf-8"))
     except OSError, ValueError:
@@ -237,7 +237,7 @@ def read_planner_counts(path: Path) -> PlannerCounts | None:
     if not isinstance(raw, dict):
         return None
     try:
-        return PlannerCounts(**raw)
+        return ScribeCounts(**raw)
     except TypeError:
         return None
 
@@ -252,7 +252,7 @@ class _Wish:
     error: AppError | None = None
 
 
-class Planner:
+class Scribe:
     """Takes the changesets of every process and writes them, bundled per file.
 
     Args:
@@ -281,7 +281,7 @@ class Planner:
         self._queue: queue.Queue[_Wish] = queue.Queue()
         self._accepting = threading.Lock()
         self._closing = False
-        self.counts = PlannerCounts()
+        self.counts = ScribeCounts()
         self._counted = -COUNTS_SECONDS
 
     def serve(
@@ -290,17 +290,17 @@ class Planner:
         """Answers on its socket until `stop` is set; then writes what waits and ends.
 
         Args:
-            path: The socket; one a killed planner left is replaced.
+            path: The socket; one a killed scribe left is replaced.
             stop: Set to end.
             ready: Set once the socket takes changesets.
         """
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.unlink(missing_ok=True)  # a killed planner's
+        path.unlink(missing_ok=True)  # a killed scribe's
         server = _Server(str(path), self)
         try:
             path.chmod(SOCKET_MODE)
-            listening = threading.Thread(  # no database: the planner opens none
-                target=server.serve_forever, args=(_LOOK_SECONDS,), name="planner-socket"
+            listening = threading.Thread(  # no database: the scribe opens none
+                target=server.serve_forever, args=(_LOOK_SECONDS,), name="scribe-socket"
             )
             listening.start()
             if ready is not None:
@@ -335,7 +335,7 @@ class Planner:
         self._write_counts(force=True)
 
     def take(self, group: str, changes: Changeset) -> AppError | bool | None:
-        """Queues a changeset and waits for its write; `False` when the planner ends."""
+        """Queues a changeset and waits for its write; `False` when the scribe ends."""
         wish = _Wish(group, changes)
         with self._accepting:
             if self._closing:
@@ -419,7 +419,7 @@ class Planner:
             )  # not /config: /run
             temporary.replace(path)  # not /config: the counts in /run
         except OSError:
-            logger.debug("planner counts not written", exc_info=True)
+            logger.debug("scribe counts not written", exc_info=True)
 
 
 def listen_backlog(somaxconn: Path = SOMAXCONN) -> int:
@@ -436,13 +436,13 @@ def listen_backlog(somaxconn: Path = SOMAXCONN) -> int:
 
 
 class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    """The planner's socket: a thread per sender, which queues its changeset and waits."""
+    """The scribe's socket: a thread per sender, which queues its changeset and waits."""
 
     daemon_threads = False
     block_on_close = True
 
-    def __init__(self, address: str, planner: Planner) -> None:
-        self.planner = planner
+    def __init__(self, address: str, scribe: Scribe) -> None:
+        self.scribe = scribe
         self.request_queue_size = listen_backlog()  # read by `server_activate`'s `listen`
         super().__init__(address, _Sender)
 
@@ -459,9 +459,9 @@ class _Sender(socketserver.StreamRequestHandler):
         except DocumentsError as error:
             self._answer(error)
             return
-        result = self.server.planner.take(group, changes)
+        result = self.server.scribe.take(group, changes)
         if result is False:
-            return  # the planner ends: no answer, the sender sends again
+            return  # the scribe ends: no answer, the sender sends again
         self._answer(result if isinstance(result, AppError) else None)
 
     def _answer(self, error: AppError | None) -> None:
@@ -480,7 +480,7 @@ def _request(line: bytes) -> tuple[str, Changeset]:
     """The group and the changeset of a sender's line.
 
     Raises:
-        DocumentsError: `documents_change_refused`, too large, no JSON or not the planner's form.
+        DocumentsError: `documents_change_refused`, too large, no JSON or not the scribe's form.
     """
     if not line.endswith(b"\n"):
         raise DocumentsError("documents_change_refused", detail="too large or incomplete")

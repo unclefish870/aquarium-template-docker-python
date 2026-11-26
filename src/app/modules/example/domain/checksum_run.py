@@ -1,8 +1,9 @@
 """Runs of `run checksum` as the external database keeps them (DAT-13).
 
 They are the reference for a module's own table in the external database: pure data here; the
-table, its revision and the adapter lie in `adapters/sql_*.py` and the revisions of the database
-arm. Without an external database no run is kept, and `run checksum` works as before.
+table, its revision and the adapter lie in `adapters/sql_*.py` and the revisions of the
+relational database gateway. Without an external database no run is kept, and `run checksum` works
+as before.
 """
 
 from dataclasses import dataclass

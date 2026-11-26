@@ -118,15 +118,15 @@ archives it is meant to protect.
 7. raises every counter of the table `version` by a random amount, so that no process keeps a cached value of the data
    before (DAT-18); the web workers and the worker process open the restored file at their next use (DAT-14).
 
-The archive is taken into `/config/inbox/` first, through the file arm from `/data/backups`, from anywhere in `/data`
-or an external path (`restore --from <file>`), from the standard input (`restore -`, with `--yes` or `--dry-run`) or as
-an upload through `transfer` (the backups page, the setup page); its signature and every checksum are checked there
-before anything changes (BAK-03). With an external database both parts are restored together, since the database's
-revisions must fit the program's; `--internal-only` (also in the API and on the backups page) restores `/config` alone,
-for when the database cannot be reached. When the backup holds an external database and none is set up on this
-installation, the preview says so instead of refusing, and a yes to it restores `/config` alone: in the terminal, on
-the backups page and on the setup page. A restore nobody was asked about (`--yes`, the API without `internal_only`)
-refuses and names the option, so that no part of a backup is ever left out unnoticed.
+The archive is taken into `/config/inbox/` first, through the file gateway from `/data/backups`, from anywhere in
+`/data` or an external path (`restore --from <file>`), from the standard input (`restore -`, with `--yes` or
+`--dry-run`) or as an upload through `transfer` (the backups page, the setup page); its signature and every checksum are
+checked there before anything changes (BAK-03). With an external database both parts are restored together, since the
+database's revisions must fit the program's; `--internal-only` (also in the API and on the backups page) restores
+`/config` alone, for when the database cannot be reached. When the backup holds an external database and none is set up
+on this installation, the preview says so instead of refusing, and a yes to it restores `/config` alone: in the
+terminal, on the backups page and on the setup page. A restore nobody was asked about (`--yes`, the API without
+`internal_only`) refuses and names the option, so that no part of a backup is ever left out unnoticed.
 
 A new installation restores the same way. As long as no account exists and `/data/backups` holds backups (a new
 computer, a lost `/config`), the page that creates the first account (PLN-05) offers, after the one-time code, to restore
@@ -149,7 +149,7 @@ terminal": the users who need it most are the ones without a terminal at hand.
 
 **Rule.** Every backup goes to the fixed folder `backups/` of the data volume `/data`, which may be a NAS share
 (CTR-13). It is made whole on `/config` first, in the outbox `/config/outbox/backups/` (snapshot, archive, signature,
-with a check of the free space); then the file arm copies it to `/data/backups` as a part file, renames it when
+with a check of the free space); then the file gateway copies it to `/data/backups` as a part file, renames it when
 complete and reads its checksum back. The newest delivered backup stays in the outbox as the one local copy, for a
 restore while `/data` is away. If `/data` cannot be reached, the backup waits in the outbox: `backup`, `dir backup`,
 `status` and the status page say so, the worker delivers it once `/data` is back, and the clean-up waits too. The

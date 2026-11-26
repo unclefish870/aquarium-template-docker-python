@@ -76,7 +76,7 @@ def test_a_changeset_travels_as_json(record: list[Put | Delete]) -> None:
         "put",
     ],
 )
-def test_a_change_the_planner_does_not_know_is_refused(entry: object) -> None:
+def test_a_change_the_scribe_does_not_know_is_refused(entry: object) -> None:
     with pytest.raises(DocumentsError) as raised:
         from_wire([entry])
     assert raised.value.message_key == "documents_change_refused"

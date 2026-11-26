@@ -9,7 +9,7 @@ import pytest
 from app.kernel.events import Event
 from app.platform import locks
 from app.platform.config_files import ConfigFiles
-from app.platform.file_arm import LocalArea
+from app.platform.gateways.file_gateway import LocalArea
 from app.platform.outbox import Outbox
 
 

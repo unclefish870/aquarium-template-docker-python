@@ -7,7 +7,7 @@ tells where it stands after a broken connection, `DELETE` cancels it, and `GET` 
 as JSON once it is complete. The page of the first setup has its own addresses, open without a
 session and guarded by the one-time code (`Aquarium-Setup-Code`); there only purposes marked for
 the setup are offered. Downloads are streamed in pieces, never held whole in memory; one range
-continues a download, the browser's or the broker's when a worker ended in the middle of it
+continues a download, the browser's or the steward's when a worker ended in the middle of it
 (`Range` with `If-Match`, DAT-11).
 """
 
@@ -150,8 +150,8 @@ def download(request: HttpRequest, purpose: str, key: str) -> HttpResponseBase:
 def _matches(if_match: str | None, tag: str) -> bool:
     """Whether `If-Match` lets the download go on: none, `*`, or one of its tags is the file's.
 
-    The broker continues a broken download with it, so that the rest comes of the same file
-    (entrypoints/web/broker_streams.py).
+    The steward continues a broken download with it, so that the rest comes of the same file
+    (entrypoints/web/steward_streams.py).
     """
     if if_match is None:
         return True

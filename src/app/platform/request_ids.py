@@ -1,8 +1,8 @@
 """Request IDs: a request sent again changes nothing twice (DAT-11).
 
 Several processes write the databases at the same time, and a process may end in the middle of a
-request: killed, or restarted when it froze. The broker in front of the web workers then sends the
-request again with the same request ID (entrypoints/web/broker.py), and the program must not do it
+request: killed, or restarted when it froze. The steward in front of the web workers then sends the
+request again with the same request ID (entrypoints/web/steward.py), and the program must not do it
 twice. So the answer of a request that changes data is stored with its ID in the transaction of the
 change itself: either both are committed or neither. A request that comes again finds its answer
 (`answered`) and gets it as it was, without running again (entrypoints/web/once.py).
@@ -28,7 +28,7 @@ from app.platform.files import parse_json
 from app.platform.orm import retried, translated
 from app.platform.routers import CORE, PROGRAM
 
-# The header that carries the request ID from the broker to the web worker, and back to the caller.
+# The header that carries the request ID from the steward to the web worker, and back to the caller.
 HEADER = "X-Request-Id"
 # How long an answer is kept for a request sent again.
 KEEP = timedelta(hours=1)
@@ -63,7 +63,7 @@ def text(key: int) -> str:
 
 
 def key_of(sent: str | None) -> int | None:
-    """The request ID a header carries; `None` without one or for one the broker never makes."""
+    """The request ID a header carries; `None` without one or for one the steward never makes."""
     if sent is None or not _TEXT.fullmatch(sent):
         return None
     key = int(sent, 16)

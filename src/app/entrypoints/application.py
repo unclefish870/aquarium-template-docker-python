@@ -121,7 +121,7 @@ class Application:
         queue: The queue (DAT-10); `None` while the core database is not prepared.
         update: The guard of this start's migrations (DAT-04); `serve` finishes it once Django's
             database is migrated too. `None` while the core database is not prepared.
-        calls: The command line's broker, which the shell's lines, the jobs and the schedules are
+        calls: The command line's steward, which the shell's lines, the jobs and the schedules are
             announced to (DAT-11); `None` in a process no parent named one for, such as the
             program in the tests.
         changes_once: A command line that changes data runs once, in one transaction with its

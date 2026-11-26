@@ -32,7 +32,7 @@ folders it needs or renames `files/`. Only `backups/` is fixed and not listed (B
 `.env` (`config/build/environment.toml`, CTR-12), and as an entry of the data map. The program never cleans up an
 external path, writes there only where it is not `read_only`, and holds no lock across programs.
 
-The program reaches its data only through the engine and the arms (ARC-14), working data also for reading, and
+The program reaches its data only through the engine and the gateways (ARC-14), working data also for reading, and
 writes nowhere else but `/tmp`. Every place where it keeps something is an entry of the data map,
 `config/build/data_map.toml` (kind, owner, purpose, retention, backup); a new place is added there first, a module's
 own files on `/config` only in `program/<module>/`. An integration test refuses a file on `/config` that the map does
@@ -57,9 +57,9 @@ update, whether it needs it or not.
 
 **Rule.** For the mandatory item `working_data` (PLN-05) the assistant asks which working data the program processes and
 recommends where they live: files under `/data` (a local volume or a NAS share), or, when the program needs a
-database for them, an external database, recommended PostgreSQL. The user decides. The template brings the database
-arm for PostgreSQL as the block `external-db` (DAT-13); without an external database it is pruned. If the user
-chooses an external service, the assistant helps install and
+database for them, an external database, recommended PostgreSQL. The user decides. The template brings the relational
+database gateway for PostgreSQL as the block `external-db` (DAT-13); without an external database it is pruned. If the
+user chooses an external service, the assistant helps install and
 configure it; installations on the user's systems follow AUT-09. Whether the program also backs up the working data is
 offered and decided by the user (BAK-08).
 
@@ -324,11 +324,11 @@ with `scripts/dev scripts/reference.py dump` and committed. TinyDB seeds stay in
 - A job table with a status per item: pending, done, failed with error text. Every operation per item is atomic and
   idempotent; progress is committed per batch in one transaction. A task may bring a `JobEnding` (port of `jobs`,
   handed over in `bootstrap.py` by the task's name), which records the run once all items are through, failed ones
-  too, for example in the program's external database; `resume job` calls it at the end of a continued job. If it
+  too, for example in the program's external database; `cont job` calls it at the end of a continued job. If it
   fails, the job stays finished and the log says `job_end_not_recorded`.
 - **Shutdown:** on SIGTERM (`docker stop`) the worker process takes no new jobs; running jobs get
   `jobs.shutdown_grace` (CTR-15), then they are stopped and marked interrupted. Jobs that tolerate it are queued again
-  at the next start; `myprog resume job <id>` continues the others, and the status page asks.
+  at the next start; `myprog cont job <id>` continues the others, and the status page asks.
 - Failed items do not stop the run; `myprog retry job <id>` repeats them.
 - A command whose run time can exceed the limit of a synchronous call is a job (UI-18).
 - In the memory emergency mode new jobs start one at a time (from stage 1) or not at all (stage 3, CTR-16).
@@ -408,16 +408,16 @@ user's own backups": many users have none.
 
 ---
 
-## DAT-13 External databases: the database arm with SQLAlchemy
+## DAT-13 External databases: the relational database gateway with SQLAlchemy
 
 **Rule.** Working data in a database live in an external one, never in Django's: Django keeps `core.sqlite` and
-`program.sqlite` (UI-04). The template brings the database arm as the block `external-db` (ARC-14): SQLAlchemy 2 with
-the driver `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5`, and Alembic for migrations; PostgreSQL is the supported
-database (`docs/data.md` lists it).
+`program.sqlite` (UI-04). The template brings the relational database gateway as the block `external-db` (ARC-14):
+SQLAlchemy 2 with the driver `psycopg` 3 (LGPL, LIC-05) on Debian's `libpq5`, and Alembic for migrations; PostgreSQL is
+the supported database (`docs/data.md` lists it).
 
 - **Connection:** from parts, never a URL with the password in it: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` in
   `.env` (SEC-05), the password as the Docker secret `db_password` or the variable `DB_PASSWORD`, as the user chose
-  (SEC-05). Without `DB_HOST` the arm is silent: nothing
+  (SEC-05). Without `DB_HOST` the gateway is silent: nothing
   connects, SQLAlchemy is not imported, the status says no external database is set up. The program's account is
   never a superuser. Each process keeps a small pool (`external_db.pool_size`, `max_overflow`), checks a connection
   before use and replaces it after 30 minutes; `docs/operations.md` sets processes × (`pool_size` + `max_overflow`)
@@ -428,7 +428,7 @@ database (`docs/data.md` lists it).
   whether a later attempt may pass (a lost connection, a serialization failure or deadlock, a lock, a statement
   timeout, the server short of resources or shutting down). Any other refusal, such as an unknown table or a missing
   permission, is a `RefusedError`, and a job is not tried again.
-- **Own database: models, revisions, migrations.** Tables are SQLAlchemy models on the arm's declarative base, each
+- **Own database: models, revisions, migrations.** Tables are SQLAlchemy models on the gateway's declarative base, each
   module's models listed in `EXTERNAL_MODELS` in `bootstrap.py`, so that a prune removes them cleanly. Every table
   has its entry in the data map with what it holds and how long (`kept`, the user's answer to `data_retention`;
   DAT-01, DAT-17); a structural test refuses a table without an entry and an entry without a table. Alembic keeps one
@@ -443,15 +443,15 @@ database (`docs/data.md` lists it).
   `ExternalDatabase` with settings of its own (`foreign_db.*`) and its own Docker secret, without the check of
   revisions; the adapter reads on PostgreSQL in a read-only transaction. A foreign database is never migrated and never
   backed up.
-- **Where the code lives:** SQLAlchemy and Alembic only in `platform/external_db/` and the modules' adapters named
-  `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its business data
-  first, then the core: there is no transaction across both. Contract tests run against SQLite in memory in the fast
-  gate, the e2e test `tests/e2e/database` against a real PostgreSQL in the full gate.
+- **Where the code lives:** SQLAlchemy and Alembic only in `platform/gateways/relational_gateway/` and the modules'
+  adapters named `adapters/sql_*.py`; a use case that writes to the external database and to the SQLite files writes its
+  business data first, then the core: there is no transaction across both. Contract tests run against SQLite in memory
+  in the fast gate, the e2e test `tests/e2e/database` against a real PostgreSQL in the full gate.
 - **Backup:** the own database is the second part of every backup (BAK-02); a foreign one never.
 
 **Why.** External databases start in their own time, especially after a NAS reboot; a program that fails on the first
-attempt fails every morning. One arm with one tool keeps connections, migrations and backups the same in every program,
-and a silent arm costs a program without a database nothing.
+attempt fails every morning. One gateway with one tool keeps connections, migrations and backups the same in every
+program, and a silent gateway costs a program without a database nothing.
 
 **Rejected alternatives.** "`pg8000` instead of `psycopg`": it stays the fallback for a program to which the LGPL of
 an imported library matters (LIC-02); `psycopg` uses Debian's `libpq5`, whose security updates and SBOM come with the
@@ -520,9 +520,9 @@ changed without a release, and every process sees the same.
 ## DAT-16 Schedules
 
 **Rule.** Schedules are data in `core.sqlite` (`ScheduleStore`, a port with SQLite as its only adapter), managed by
-catalog commands: `dir schedule`, `new schedule`, `edit schedule`, `del schedule`, `run schedule`. Only commands marked
-`schedulable` in the catalog can be scheduled (never `serve`, `shell`, `manage`, commands with secret arguments or
-commands that act for the one who asks).
+catalog commands: `dir schedule`, `new schedule`, `edit schedule`, `hold schedule`, `unhold schedule`, `del schedule`,
+`run schedule`. Only commands marked `schedulable` in the catalog can be scheduled (never `serve`, `shell`, `manage`,
+commands with secret arguments or commands that act for the one who asks).
 
 - A schedule's command is a command line as the CLI takes it, without the program's options:
   `new schedule <name> <when> --command "<line>"`. It is read against the catalog when it is made or changed and again
@@ -551,7 +551,10 @@ commands that act for the one who asks).
 - A schedule of a command that deletes data asks first: `new schedule` and `edit schedule` with a new command line show
   that command's dry run once (the CLI asks or takes `--yes`, the API needs `confirm`); afterwards it runs without
   asking. Changing a schedule through the API needs its version as `If-Match` (UI-18).
-- The backup schedule is a preset entry (`backup`, `0 3 * * *`, off until the user turns it on), not a separate
+- A held schedule (`hold schedule`) keeps its time and command line, and the clock does not run it; `dir schedule`
+  shows it as `held`, and `run schedule` still runs it once. `unhold schedule` lets it run from its next time after
+  now; times missed while it was held are not made up.
+- The backup schedule is a preset entry (`backup`, `0 3 * * *`, held until the user unholds it), not a separate
   mechanism (BAK-06).
 - Through MCP, schedules are listed always and changed only when `mcp.schedule_changes` allows it (MCP-02).
 - Tests: fixed cases for both daylight saving changes and property-based tests over expressions and times.
@@ -583,7 +586,7 @@ an entry of `/config` that the data map (DAT-01) does not name, and `docs/data.m
 
 The clean-up runs in the worker process with its upkeep, every ten minutes, and never touches working data
 (`/data`, the external folders, an external database; DAT-01), with one exception: at its start and then once a day
-it removes the file arm's own part files (`.<name>.<8 hexadecimal digits>.part`) that a killed write left on `/data`
+it removes the file gateway's own part files (`.<name>.<8 hexadecimal digits>.part`) that a killed write left on `/data`
 or in a writable external folder at least a day ago. A file of any other name stays, however old, also one that only
 looks similar. It removes ended jobs after their time, and
 interrupted jobs nobody continued as long after their last change (waiting and running jobs stay, and the newest job

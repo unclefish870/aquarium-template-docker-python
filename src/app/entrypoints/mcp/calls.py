@@ -86,7 +86,7 @@ class Answer:
         failed: The call failed on the program's side, as an API call answers 500 or more: over
             the network nothing of it stays and the answer is not kept for a call sent again
             (entrypoints/mcp/once.py).
-        again: The call lost against other writers: over the network the broker sends it again.
+        again: The call lost against other writers: over the network the steward sends it again.
     """
 
     structured: dict[str, JsonValue] | None

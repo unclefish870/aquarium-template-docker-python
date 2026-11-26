@@ -1,7 +1,7 @@
-"""The command line's parent with its broker and its child, as in the container (DAT-11, CTR-15).
+"""The command line's parent with its steward and its child, as in the container (DAT-11, CTR-15).
 
-Each test runs the parent in a process of its own, without `serve`: it starts the core, the
-command line's broker in a Granian on its socket, for the length of the command. The child is the
+Each test runs the parent in a process of its own, without `serve`: it starts the deputy, the
+command line's steward in a Granian on its socket, for the length of the command. The child is the
 program's command line with its call; on request it ends itself with SIGKILL after its command,
 as a process killed after its commit and before its answer reached anybody.
 """
@@ -21,14 +21,14 @@ import pytest
 from app.bootstrap import Bootstrap
 from app.entrypoints.application import Terminal
 from app.entrypoints.cli.calls import Call
-from app.entrypoints.cli.parent import Core
+from app.entrypoints.cli.parent import Deputy
 from app.entrypoints.cli.run import main
-from app.entrypoints.web.broker_state import (
+from app.entrypoints.web.steward_state import (
     CLI,
     places_of,
-    planner_counts,
-    planner_socket,
     read_counts,
+    scribe_counts,
+    scribe_socket,
 )
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import PATHS_VARIABLE, AppPaths, paths_variable
@@ -37,7 +37,7 @@ from app.platform import request_ids
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, Put
 from app.platform.documents import Documents, group_file
-from app.platform.planner import DocumentFiles, read_planner_counts
+from app.platform.scribe import DocumentFiles, read_scribe_counts
 from conftest import Run
 from databases import live
 from fakes.documents import send_until
@@ -108,8 +108,8 @@ def _roles(paths: AppPaths, name: str) -> int:
         return int(found.fetchone()[0])
 
 
-def _core_ended(paths: AppPaths) -> bool:
-    pid = int((paths.broker / "core.pid").read_text(encoding="ascii"))
+def _deputy_ended(paths: AppPaths) -> bool:
+    pid = int((paths.steward / "deputy.pid").read_text(encoding="ascii"))
     return not Path(f"/proc/{pid}").exists()
 
 
@@ -119,28 +119,28 @@ def test_a_command_runs_announced_and_the_core_ends_with_it(
     done = parented("set", "ui.language", "de", "--json")
     assert done.code == ExitCode.SUCCESS, done.stderr
     assert json.loads(done.stdout)["changed"], done.stdout
-    assert _core_ended(paths)
+    assert _deputy_ended(paths)
     counts = read_counts(places_of(paths, CLI).counts)
     assert counts is not None
     assert (counts.requests, counts.resent, counts.workers) == (1, 0, 0)
     assert list(paths.in_flight.iterdir()) == []  # its mark went with it
 
 
-def test_a_command_writes_its_documents_through_the_cores_planner(
+def test_a_command_writes_its_documents_through_the_scribe_of_the_deputy(
     paths: AppPaths, parented: Parented
 ) -> None:
-    """DAT-07: the core runs the planner for its commands; the start records through it."""
+    """DAT-07: the deputy runs the scribe for its commands; the start records through it."""
     system = group_file(paths.documents, GROUP)
-    system.unlink()  # the prepared program recorded the tool directory itself, without a planner
+    system.unlink()  # the prepared program recorded the tool directory itself, without a scribe
     done = parented("status", "--json")
     assert done.code == ExitCode.SUCCESS, done.stderr
     assert system.exists()
-    counts = read_planner_counts(planner_counts(paths))
+    counts = read_scribe_counts(scribe_counts(paths))
     assert counts is not None
     assert (counts.changes, counts.writes, counts.failed) == (1, 1, 0)
-    pid = int((paths.broker / "core-planner.pid").read_text(encoding="ascii"))
-    assert not Path(f"/proc/{pid}").exists()  # it ended with the core
-    assert not planner_socket(paths).exists()
+    pid = int((paths.steward / "deputy-scribe.pid").read_text(encoding="ascii"))
+    assert not Path(f"/proc/{pid}").exists()  # it ended with the deputy
+    assert not scribe_socket(paths).exists()
 
 
 def test_a_command_killed_after_its_change_starts_again_and_changes_nothing_twice(
@@ -153,10 +153,10 @@ def test_a_command_killed_after_its_change_starts_again_and_changes_nothing_twic
     counts = read_counts(places_of(paths, CLI).counts)
     assert counts is not None
     assert (counts.requests, counts.resent) == (1, 1)
-    # The broker's warning reached the event table after the core ended (LOG-09).
+    # The steward's warning reached the event table after the deputy ended (LOG-09).
     listed = cli("dir", "event", "--json")
     assert listed.code == ExitCode.SUCCESS, listed.stderr
-    assert "broker_call_restarted" in listed.stdout
+    assert "steward_call_restarted" in listed.stdout
 
 
 def test_a_command_that_ends_its_process_twice_is_reported_and_not_started_again(
@@ -171,10 +171,10 @@ def test_a_command_that_ends_its_process_twice_is_reported_and_not_started_again
     assert (counts.resent, counts.poison) == (1, 1)
 
 
-def test_help_and_version_run_at_once_without_a_core(paths: AppPaths, parented: Parented) -> None:
+def test_help_and_version_run_at_once_without_a_deputy(paths: AppPaths, parented: Parented) -> None:
     done = parented("--version")
     assert "runs at once: --version" in done.stderr
-    assert not (paths.broker / "core.pid").exists()
+    assert not (paths.steward / "deputy.pid").exists()
 
 
 def test_a_command_started_again_before_its_change_runs_and_asks_again(
@@ -183,7 +183,7 @@ def test_a_command_started_again_before_its_change_runs_and_asks_again(
     assert cli("status").code == ExitCode.SUCCESS
     stdout, stderr = io.StringIO(), io.StringIO()
     terminal = Terminal(io.StringIO(""), stdout, stderr)
-    call = Call(request_ids.new_key(), 2, paths.sockets / "broker-cli.sock")
+    call = Call(request_ids.new_key(), 2, paths.sockets / "steward-cli.sock")
     argv = ["new", "role", "viewer", "--like", "read"]
     code = main(argv, Bootstrap(paths, {}), terminal, call=call)
     assert code == ExitCode.SUCCESS, stderr.getvalue()
@@ -199,13 +199,13 @@ def test_a_command_started_again_before_its_change_runs_and_asks_again(
 def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_others_write_them(
     paths: AppPaths, cli: Callable[..., Run], tmp_path: Path
 ) -> None:
-    """BAK-04, DAT-07: the switch moves `documents/` aside while the core's planner writes.
+    """BAK-04, DAT-07: the switch moves `documents/` aside while the deputy's scribe writes.
 
-    With `serve` stopped a restore runs at once, without the core; another command holds the core
-    meanwhile, and nothing ends its planner for the switch. A write it read before the switch and
-    wrote after it would put the documents of before into the restored folder; one between the two
-    moves would find no folder. Writers send to the core's planner the whole time; afterwards the
-    group holds the backup's document, not the later one, and no writer heard an error.
+    With `serve` stopped a restore runs at once, without the deputy; another command holds the
+    deputy meanwhile, and nothing ends its scribe for the switch. A write it read before the switch
+    and wrote after it would put the documents of before into the restored folder; one between the
+    two moves would find no folder. Writers send to the deputy's scribe the whole time; afterwards
+    the group holds the backup's document, not the later one, and no writer heard an error.
     """
     files = DocumentFiles(paths.documents, ConfigFiles(paths.config), paths.locks)
     files.write_one(_LOAD, Changeset([Put("items", 1, {"v": "backup"})]))
@@ -215,9 +215,9 @@ def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_other
     later = Changeset([Put("items", 1, {"v": "later"}), Put("items", 2, {"v": "later"})])
     files.write_one(_LOAD, later)
     stop = tmp_path / "stop"
-    core = Core(paths, os.environ, _popen)
-    with core.shared():  # as another command holds it
-        socket = str(planner_socket(paths))
+    deputy = Deputy(paths, os.environ, _popen)
+    with deputy.shared():  # as another command holds it
+        socket = str(scribe_socket(paths))
         writers = [
             _CONTEXT.Process(target=send_until, args=(socket, _LOAD, n * 1000, str(stop)))
             for n in range(1, 7)
@@ -225,7 +225,7 @@ def test_a_restore_beside_the_core_brings_back_the_backups_documents_while_other
         for writer in writers:
             writer.start()
         try:
-            # As the parent runs it at once with `serve` stopped: no announcement, no core.
+            # As the parent runs it at once with `serve` stopped: no announcement, no deputy.
             done = cli("restore", name, "--yes", "--json")
         finally:
             stop.touch()

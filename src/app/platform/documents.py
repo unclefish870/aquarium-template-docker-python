@@ -1,4 +1,4 @@
-"""TinyDB for the program's documents: read in every process, written by the planner (DAT-07).
+"""TinyDB for the program's documents: read in every process, written by the scribe (DAT-07).
 
 Part of the base. Everything relational, counters and values that change often belong in SQLite;
 working data never comes here (DAT-01). The program's documents live in `/config/documents/`, one
@@ -17,10 +17,10 @@ The caches of every file of a process are one participant of the memory regulato
 documents' first level, which each cached result copies, and above the budget the query cache or
 index used longest ago goes first.
 
-Writing: only through the planner (platform/planner.py), which bundles the changes of every
+Writing: only through the scribe (platform/scribe.py), which bundles the changes of every
 process into one write per file, under the file's lock, atomically with `fsync` (BAK-02). A change
 sets a document under its ID, whole, or deletes it (platform/document_record.py); nothing is
-appended or counted up, so that a change sent again after the planner ended in the middle does no
+appended or counted up, so that a change sent again after the scribe ended in the middle does no
 harm.
 
 The format stays TinyDB's JSON, written with orjson: indented by 2, keys sorted, UTF-8 (FMT-03).
@@ -80,7 +80,7 @@ def group_file(folder: Path, group: str) -> Path:
 
 
 def encode(tables: Mapping[str, Any]) -> bytes:
-    """TinyDB's JSON as the planner writes it: indented by 2, sorted keys, UTF-8, a last newline.
+    """TinyDB's JSON as the scribe writes it: indented by 2, sorted keys, UTF-8, a last newline.
 
     Raises:
         DocumentsError: `documents_not_json`, a value JSON cannot hold, such as a key that is no

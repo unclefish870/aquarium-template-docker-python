@@ -31,7 +31,7 @@ def store(request: pytest.FixtureRequest, tmp_path: Path) -> ScheduleStore:
 
 
 def _schedule(name: str = "nightly", **changes: object) -> Schedule:
-    base = Schedule(name, "0 0 * * *", "dump", "dump", {}, "anna", True, due=NOW)
+    base = Schedule(name, "0 0 * * *", "dump", "dump", {}, "anna", False, due=NOW)
     return replace(base, **changes)  # type: ignore[arg-type]
 
 
@@ -54,10 +54,10 @@ def test_the_schedules_are_listed_by_name_in_pages(store: ScheduleStore) -> None
 
 def test_a_change_needs_the_version_read_and_counts_up(store: ScheduleStore) -> None:
     store.add(_schedule())
-    changed = store.replace(_schedule(when="0 4 * * *", enabled=False, due=None), version=1)
-    assert (changed.when, changed.enabled, changed.due, changed.version) == (
+    changed = store.replace(_schedule(when="0 4 * * *", held=True, due=None), version=1)
+    assert (changed.when, changed.held, changed.due, changed.version) == (
         "0 4 * * *",
-        False,
+        True,
         None,
         2,
     )
@@ -78,11 +78,11 @@ def test_a_delete_needs_the_version_read(store: ScheduleStore) -> None:
         store.remove("nightly", version=None)
 
 
-def test_due_schedules_come_earliest_first_and_only_when_enabled(store: ScheduleStore) -> None:
+def test_due_schedules_come_earliest_first_and_never_when_held(store: ScheduleStore) -> None:
     store.add(_schedule("late", due=NOW))
     store.add(_schedule("early", due=NOW - timedelta(hours=1)))
     store.add(_schedule("future", due=NOW + timedelta(seconds=1)))
-    store.add(_schedule("off", enabled=False, due=NOW - timedelta(days=1)))
+    store.add(_schedule("held", held=True, due=NOW - timedelta(days=1)))
     assert [s.name for s in store.due(NOW)] == ["early", "late"]
 
 
@@ -128,14 +128,14 @@ def test_each_run_is_reported_once(store: ScheduleStore) -> None:
     assert [s.last_job for s in store.unreported()] == [4]
 
 
-def test_the_backup_schedule_is_a_preset_entry_switched_off(tmp_path: Path) -> None:
+def test_the_backup_schedule_is_a_preset_entry_held_at_first(tmp_path: Path) -> None:
     core_database(tmp_path / "core.sqlite", tmp_path)
     preset = DjangoScheduleStore(lambda: NOW).get("backup")
     assert preset is not None
-    assert (preset.when, preset.line, preset.command, preset.owner, preset.enabled) == (
+    assert (preset.when, preset.line, preset.command, preset.owner, preset.held) == (
         "0 3 * * *",
         "backup",
         "backup",
         None,
-        False,
+        True,
     )

@@ -152,7 +152,7 @@ def test_an_error_answer_rolls_everything_back_and_stores_no_answer() -> None:
     assert request_ids.answered(key) is None
 
 
-def test_a_commit_that_lost_rolls_back_and_answers_503_for_the_broker_to_send_again() -> None:
+def test_a_commit_that_lost_rolls_back_and_answers_503_for_the_steward_to_send_again() -> None:
     """The worker never runs a request twice itself and keeps no copy of its body (DAT-11)."""
     runs: list[bytes] = []
     noted: list[str] = []
@@ -181,7 +181,7 @@ def test_a_real_conflict_with_another_writer_answers_503_and_the_request_sent_ag
 
     The request reads a count; another connection through multiwriter, as another worker's,
     raises it and commits before the request writes the same row. The request's commit loses:
-    503, nothing of it stays. The broker sends it again with the same ID; it runs once more,
+    503, nothing of it stays. The steward sends it again with the same ID; it runs once more,
     reads the new count, commits, and a third time gets its stored answer.
     """
     _row(1)  # the count, in `status`

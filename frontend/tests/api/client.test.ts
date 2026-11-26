@@ -186,7 +186,7 @@ describe("answers", () => {
     expect(reached).toEqual(["reached", "maintenance", "unreached", "unreached", "unreached"]);
   });
 
-  it("tell the broker's own 503 apart: the program recovers, with the request ID", async () => {
+  it("tell the steward's own 503 apart: the program recovers, with the request ID", async () => {
     const reached: [Reach, string | null][] = [];
     onReached((how, requestId) => reached.push([how, requestId]));
     const problem = {

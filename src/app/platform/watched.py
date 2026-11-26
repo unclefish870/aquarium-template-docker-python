@@ -1,6 +1,6 @@
 """The processes that use a database register themselves for the watcher (DAT-11, CTR-15).
 
-Every process that `serve` or the command line's core starts gets `AQUARIUM_WATCHED` in its
+Every process that `serve` or the command line's deputy starts gets `AQUARIUM_WATCHED` in its
 environment. Before it opens a database, it registers itself: a file `<pid>.json` in the folder of
 the registered processes, with its start time, so that a process ID used again is never taken for
 it, and its command line for the log. A clean end removes the file (`atexit`). A process that a

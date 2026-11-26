@@ -1,6 +1,6 @@
 """Adapter: the kept runs of `run checksum` in the external database, through SQLAlchemy (DAT-13).
 
-The reference for an adapter of the database arm: every method is one unit of work in
+The reference for an adapter of the relational database gateway: every method is one unit of work in
 `transaction()`, which commits at its end and rolls back on an error. SQLAlchemy and the models
 are imported inside the methods, so that a program without an external database never loads
 them. Without one, `record` keeps nothing and the job goes on as before; `page` fails with
@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.modules.example.domain.checksum_run import ChecksumRun
-from app.platform.external_db.connection import ExternalDatabase
+from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 
 if TYPE_CHECKING:
     from app.modules.example.adapters.sql_models import ChecksumRunRow

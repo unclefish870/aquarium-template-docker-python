@@ -1,8 +1,8 @@
-"""The example module's file store on the file arm: `/data` and the external paths (DAT-01, SEC-03).
+"""The example module's file store on the file gateway: `/data`, external paths (DAT-01, SEC-03).
 
 The commands of the example module take absolute paths as the user types them. This adapter finds
 the area a path lies in, the data volume or an external path, and speaks to it only in paths
-relative to it, so that the file arm's guarantees hold: never outside the area, never through a
+relative to it, so that the file gateway's guarantees hold: never outside the area, never through a
 link. `/config` is no area: the program's inside is not working data. `..` is resolved by the
 text of the path alone, before the area is chosen; the backups below `/data/backups` are read but
 never written here.
@@ -17,14 +17,14 @@ from app.kernel.errors import PathNotAllowedError
 from app.kernel.files import FileArea, FileInfo
 from app.kernel.files import FileMissingError as AreaMissingError
 from app.modules.example.domain.file_entry import FileEntry, FileMissingError, SavedFile
-from app.platform.file_arm import locate
+from app.platform.gateways.file_gateway import locate
 
 _BACKUPS = "backups"
 _PIECE = 1 << 20
 
 
 class AreaFileStore:
-    """Reads the areas of the file arm, and writes checksum files there.
+    """Reads the areas of the file gateway, and writes checksum files there.
 
     Args:
         areas: The areas by the folder each lies in: the data volume first, then the external
@@ -95,7 +95,7 @@ class AreaFileStore:
     def save(self, path: Path, content: BinaryIO, size: int) -> SavedFile:
         """Writes a new file from a stream, piece by piece; an existing one is never replaced.
 
-        The checksum comes from the file arm's writing, which reads every piece anyway.
+        The checksum comes from the file gateway's writing, which reads every piece anyway.
 
         Raises:
             PathNotAllowedError: The path lies outside the writable areas, in the backups, or
@@ -132,7 +132,7 @@ class AreaFileStore:
 
 @contextmanager
 def _missing(path: Path, key: str) -> Iterator[None]:
-    """Turns the file arm's `FileMissingError` into the example module's, with the user's path."""
+    """Turns the file gateway's `FileMissingError` into the module's, with the user's path."""
     try:
         yield
     except AreaMissingError as error:

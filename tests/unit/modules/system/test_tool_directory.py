@@ -26,7 +26,7 @@ from app.modules.system.domain.tool_directory import require
 from app.platform.config_files import ConfigFiles
 from app.platform.document_record import Changeset, Put
 from app.platform.documents import Documents, DocumentsError
-from app.platform.planner import DocumentFiles
+from app.platform.scribe import DocumentFiles
 from app.platform.tools import ToolFacts
 from fakes.system import FakeDirectoryProbe, InMemoryToolDirectory
 
@@ -131,7 +131,7 @@ def test_the_check_before_a_job_reads_the_record_each_time() -> None:
 
 
 def _store(tmp_path: Path) -> tuple[TinyDbToolDirectory, Path, DocumentFiles]:
-    """The store as a process without a planner has it: it writes itself, under the file's lock."""
+    """The store as a process without a scribe has it: it writes itself, under the file's lock."""
     Documents.forget_all()
     files = DocumentFiles(tmp_path / "documents", ConfigFiles(tmp_path), tmp_path / "locks")
     path = tmp_path / "documents" / f"{GROUP}.tinydb"

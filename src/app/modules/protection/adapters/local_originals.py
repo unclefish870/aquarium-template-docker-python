@@ -1,7 +1,7 @@
-"""Adapter: copies of originals in an area of the file arm, by default /data/originals (DAT-12).
+"""Adapter: copies of originals in an area of the file gateway, by default /data/originals (DAT-12).
 
 The files a job changes and the folder of the copies (`protection.originals`) both lie in areas
-of the file arm, `/data` or an external path; every copy and every restore goes through it, so
+of the file gateway, `/data` or an external path; every copy and every restore goes through it, so
 that it is atomic and never follows a link. A copy keeps the original's modification time, and a
 restore gives it back.
 """
@@ -13,14 +13,14 @@ from pathlib import Path, PurePosixPath
 
 from app.kernel.errors import AdapterError, PathNotAllowedError
 from app.kernel.files import FileArea, FileMissingError
-from app.platform.file_arm import copy_between, locate
+from app.platform.gateways.file_gateway import copy_between, locate
 
 
 class LocalOriginals:
     """Copies files before a change to `<folder>/job-<id>/`, with their modification times.
 
     Args:
-        areas: The areas of the file arm by the folder each lies in.
+        areas: The areas of the file gateway by the folder each lies in.
         folder: `protection.originals`, inside one of the areas.
     """
 

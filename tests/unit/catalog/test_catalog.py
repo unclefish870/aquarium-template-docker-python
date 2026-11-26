@@ -1,8 +1,12 @@
 """The command catalog follows the command standard (CLI-02 to CLI-10, MCP-01)."""
 
 import dataclasses
+import json
 import re
 import shlex
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,30 +22,22 @@ from app.catalog.commands import (
 from app.catalog.model import Command, Kind, Level, asks_first, named
 from app.catalog.schema import json_schema
 from app.catalog.table import rows_field
+from app.catalog.verbs import FIXED, FOR_ADDED_FUNCTIONS, FORBIDDEN, OWN, OwnVerb, refused
 from app.entrypoints.cli.parser import GLOBAL_OPTIONS, build_parser
 from app.entrypoints.cli.render import RENDERERS
 from app.kernel.exit_codes import ExitCode
 from app.platform.constraints import COMMAND_LEVELS
 
-FIXED_VERBS = {
-    "dir", "type", "new", "edit", "del", "copy", "move", "ren", "find", "tree", "set", "backup",
-    "restore", "verify", "run", "stop", "resume", "retry", "import", "export", "health",
-    "status", "serve", "shell", "mcp", "manage", "undo", "migrate",
-}  # fmt: skip
-FORBIDDEN_VERBS = {
-    "ls",
-    "list",
-    "show",
-    "get",
-    "rm",
-    "remove",
-    "create",
-    "add",
-    "update",
-    "start",
-    "cancel",
-    "clear",
+ROOT = Path(__file__).resolve().parents[3]
+RULES = ROOT / ".agents/skills/aquarium/references/cli.md"
+TEXTS = {
+    path.stem: json.loads(path.read_text(encoding="utf-8"))
+    for path in sorted((ROOT / "config/frontend/i18n").glob("*.json"))
 }
+# A verb of the program's own never borrows a shell command or the name of a part of Aquarium.
+SHELL_WORDS = {"cls", "exit"}
+PART_NAMES = {"steward", "watcher", "scribe", "regulator", "halo", "sanctum", "gateway", "deputy"}
+OWN_NAME = re.compile(r"[a-z]{3,}")
 NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 GLOBAL_NAMES = {"help", "version", "json", "yes", "dry-run", "lang", "no-color"}
 
@@ -56,11 +52,115 @@ def test_names_are_lowercase_with_hyphens(command: Command) -> None:
         assert name is None or NAME.fullmatch(name), name
 
 
-def test_verbs_are_fixed_ones_and_never_forbidden_synonyms(command: Command) -> None:
-    assert command.verb not in FORBIDDEN_VERBS
-    # A project's own verbs are listed in the verb table of docs/cli.md (CLI-10); the template has
-    # none.
-    assert command.verb in FIXED_VERBS
+def test_verbs_are_fixed_ones_and_never_forbidden_synonyms() -> None:
+    """CLI-04, CLI-10: a verb of CLI-04 or of the program's own; the catalog refuses any other."""
+    assert refused(command.verb for command in COMMANDS) == []
+    assert refused(["dir", "ls", "frobnicate", "undelete"]) == ["frobnicate", "ls"]
+
+
+def test_every_verb_has_its_meaning_in_every_language() -> None:
+    """CLI-10, UI-15: the verb table of docs/cli.md takes the meaning from i18n."""
+    for language, texts in TEXTS.items():
+        missing = {command.verb for command in COMMANDS} - set(texts["verb"])
+        assert missing == set(), language
+
+
+def _rule_verbs(section: str) -> set[str]:
+    rows = [line for line in section.splitlines() if line.startswith("| `")]
+    return {verb for row in rows for verb in re.findall(r"`([a-z-]+)`", row.split("|")[1])}
+
+
+def _section(rule: str) -> str:
+    return RULES.read_text(encoding="utf-8").split(f"## {rule} ")[1].split("\n---\n")[0]
+
+
+def test_the_verb_lists_are_the_ones_of_the_rule() -> None:
+    """CLI-04, PRI-13: both lists of app/catalog/verbs.py stand in the rule, none more or less."""
+    fixed, added = _section("CLI-04").split("**Verbs for functions a program adds.**")
+    assert _rule_verbs(fixed) == FIXED
+    assert _rule_verbs(added) == FOR_ADDED_FUNCTIONS
+    assert not FIXED & FOR_ADDED_FUNCTIONS
+
+
+def test_the_forbidden_words_are_the_ones_of_the_rule() -> None:
+    """CLI-10, PRI-13: the table of forbidden words, row by row; each names verbs that exist."""
+    table = _section("CLI-10").split("**Forbidden words.**")[1].split("**Why.**")[0]
+    rows = [line.split("|")[1:3] for line in table.splitlines() if line.startswith("| `")]
+    words = {
+        word: tuple(re.findall(r"`([a-z-]+)`", verbs))
+        for never, verbs in rows
+        for word in re.findall(r"`([a-z-]+)`", never)
+    }
+    assert words == dict(FORBIDDEN)
+    assert sum(len(re.findall(r"`([a-z-]+)`", never)) for never, _ in rows) == len(FORBIDDEN)
+    assert not set(FORBIDDEN) & (FIXED | FOR_ADDED_FUNCTIONS)
+    assert {verb for verbs in FORBIDDEN.values() for verb in verbs} <= FIXED | FOR_ADDED_FUNCTIONS
+
+
+def _own_verb_findings(
+    own: Sequence[OwnVerb], commands: Sequence[Command], texts: Mapping[str, Any]
+) -> list[str]:
+    """What breaks CLI-10 in the program's own verbs, as `<verb>: <what>`."""
+    names = [verb.name for verb in own]
+    known = FIXED | FOR_ADDED_FUNCTIONS | set(names)
+    objects = {command.object for command in commands if command.object}
+    options = {argument.name for command in commands for argument in command.arguments}
+    used = {command.verb for command in commands}
+    findings = []
+    for verb in own:
+        name = verb.name
+        if not OWN_NAME.fullmatch(name):
+            findings.append(f"{name}: form")
+        if name in FIXED | FOR_ADDED_FUNCTIONS or name in FORBIDDEN or names.count(name) > 1:
+            findings.append(f"{name}: taken")
+        if name in objects | options | GLOBAL_NAMES | SHELL_WORDS | PART_NAMES:
+            findings.append(f"{name}: names something else")
+        unlike = verb.unlike.items()
+        if not unlike or any(n not in known or n == name or not s.strip() for n, s in unlike):
+            findings.append(f"{name}: check for doubles")
+        if name not in used:
+            findings.append(f"{name}: unused")
+        findings += [
+            f"{name}: no meaning in {language}"
+            for language, words in texts.items()
+            if name not in words.get("verb", {})
+        ]
+    return findings
+
+
+def test_the_programs_own_verbs_follow_the_rule() -> None:
+    """CLI-10: form, check for doubles, a command that uses it, a meaning in each language."""
+    assert _own_verb_findings(OWN, COMMANDS, TEXTS) == []
+
+
+def test_the_check_of_own_verbs_finds_each_kind() -> None:
+    difference = {"import": "import takes files the user gives; harvest collects pages itself"}
+    own = (
+        OwnVerb("harvest", difference),
+        OwnVerb("sync2", difference),
+        OwnVerb("merge", difference),
+        OwnVerb("zip", difference),
+        OwnVerb("job", difference),
+        OwnVerb("steward", difference),
+        OwnVerb("gather", {}),
+        OwnVerb("glean", {"frobnicate": "no such verb"}),
+    )
+    commands = [dataclasses.replace(DIR_JOB, verb=verb.name, object="page") for verb in own]
+    commands.append(DIR_JOB)
+    texts = {"en": {"verb": {verb.name: "a meaning" for verb in own}}, "de": {"verb": {}}}
+    findings = _own_verb_findings(own, commands, texts)
+    assert [f for f in findings if not f.endswith("no meaning in de")] == [
+        "sync2: form",
+        "merge: taken",
+        "zip: taken",
+        "job: names something else",
+        "steward: names something else",
+        "gather: check for doubles",
+        "glean: check for doubles",
+    ]
+    assert "harvest: no meaning in de" in findings
+    assert _own_verb_findings(own[:1], commands[:1], {"en": texts["en"]}) == []
+    assert _own_verb_findings(own[:1], [DIR_JOB], {"en": texts["en"]}) == ["harvest: unused"]
 
 
 def test_commands_are_unique() -> None:

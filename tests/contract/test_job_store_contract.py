@@ -247,7 +247,7 @@ def test_a_running_job_keeps_its_process_for_a_later_worker_process(store: Store
 
 
 def test_a_job_that_waits_or_runs_is_not_queued_again(store: Store) -> None:
-    """A second resume, checked under the write lock, never queues a running job again."""
+    """A second `cont job`, checked under the write lock, never queues a running job again."""
     job = _new(store)
     with pytest.raises(JobRunningError):
         store.requeue(job, retry=False)

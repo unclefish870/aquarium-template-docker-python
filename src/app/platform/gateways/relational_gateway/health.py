@@ -4,7 +4,7 @@ The program's health does not depend on it: a database that is away fails the co
 it, but a restart of the container would not bring it back. `health` names it as not reachable.
 """
 
-from app.platform.external_db.connection import ExternalDatabase
+from app.platform.gateways.relational_gateway.connection import ExternalDatabase
 
 NAME = "external_db"
 

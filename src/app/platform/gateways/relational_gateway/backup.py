@@ -39,14 +39,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.kernel.errors import ConfigError, RefusedError, UnsupportedVersionError
-from app.platform.external_db.connection import ExternalDatabase, refusal
-from app.platform.external_db.migration import (
+from app.platform.files import parse_json
+from app.platform.gateways.relational_gateway.connection import (
+    ExternalDatabase,
+    capabilities_of,
+    refusal,
+)
+from app.platform.gateways.relational_gateway.migration import (
     LOCK_KEY,
     VERSIONS,
     unknown_revisions,
     upgrade_on,
 )
-from app.platform.files import parse_json
 
 if TYPE_CHECKING:
     from sqlalchemy import Connection
@@ -183,7 +187,7 @@ class ExternalBackup:
             ConfigError: It is no PostgreSQL database.
         """
         with self._failing("external_backup_failed"), self._database.connection() as connection:
-            self._require_postgresql(connection)
+            self._require_backup(connection)
             return int(connection.exec_driver_sql(_SIZE).scalar_one())
 
     def export(self, folder: Path) -> Exported:
@@ -195,7 +199,7 @@ class ExternalBackup:
             AdapterError: `external_backup_failed`, the database refused a statement.
         """
         with self._failing("external_backup_failed"), self._database.connection() as connection:
-            self._require_postgresql(connection)
+            self._require_backup(connection)
             connection.execution_options(
                 isolation_level="REPEATABLE READ", postgresql_readonly=True
             )
@@ -248,7 +252,7 @@ class ExternalBackup:
         """
         self.check(revisions)
         with self._failing("external_restore_failed"), self._database.connection() as connection:
-            self._require_postgresql(connection)
+            self._require_backup(connection)
             with connection.begin():
                 connection.exec_driver_sql("SELECT pg_advisory_xact_lock(%s)", (LOCK_KEY,))
                 _fix_settings(connection)
@@ -343,8 +347,8 @@ class ExternalBackup:
         return RefusedError("external_backup_mismatch", database=self.shown, detail=detail)
 
     @staticmethod
-    def _require_postgresql(connection: Connection) -> None:
-        if connection.dialect.name != "postgresql":
+    def _require_backup(connection: Connection) -> None:
+        if not capabilities_of(connection.dialect.name).backup:
             raise ConfigError("external_backup_unsupported", dialect=connection.dialect.name)
 
     @contextmanager

@@ -66,7 +66,7 @@ def test_a_session_is_announced_and_never_starts_again(argv: list[str]) -> None:
 def test_serve_runs_from_its_first_moment_as_the_containers_first_process(
     tmp_path: Path, paths: AppPaths
 ) -> None:
-    """Before `serve` holds its lock, a command waits for its broker instead of a core (CTR-15)."""
+    """Before `serve` holds its lock, a command waits for its steward instead of a core (CTR-15)."""
     first = tmp_path / "cmdline"
     first.write_bytes(b"python3\0-m\0app\0serve\0")
     assert serve_runs(paths, first)

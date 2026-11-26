@@ -1,6 +1,6 @@
 """The way to a folder that never follows a symbolic link, for the writers of `/config` and `/data`.
 
-Both writers, `ConfigFiles` for `/config` (DAT-05) and the file arm for `/data` and the external
+Both writers, `ConfigFiles` for `/config` (DAT-05) and the file gateway for `/data` and the external
 paths (DAT-01), reach an entry through the same steps: a path relative to their root, refused when
 it is absolute, empty or has `..`; then each folder on the way opened with `O_NOFOLLOW`, relative
 to the one before. The work happens relative to the last folder's descriptor, so that a folder
@@ -54,7 +54,7 @@ def folder(
         steps: The folders from the root to the one wanted; empty for the root.
         create: Create missing folders on the way.
         name: Checks the name of a folder about to be created and returns the name to use (the
-            file arm's rule for new names); the name as given when missing.
+            file gateway's rule for new names); the name as given when missing.
 
     Raises:
         NotADirectoryError: A step is a file or a symbolic link.

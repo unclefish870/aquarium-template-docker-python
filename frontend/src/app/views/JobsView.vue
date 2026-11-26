@@ -15,7 +15,7 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import ExportButton from "../../transfer/ExportButton.vue";
 import PageHeader from "../frame/PageHeader.vue";
 import { problem } from "../feedback";
-import { BADGE, type JobState, progress, resumable, retryable, STATES, stoppable, useJobList, what } from "../jobs";
+import { BADGE, type JobState, progress, continuable, retryable, STATES, stoppable, useJobList, what } from "../jobs";
 import { useJobActions } from "../jobActions";
 import { sessionQuery, useTexts } from "../session";
 import { vScrollable } from "../../components/scrolling";
@@ -172,13 +172,13 @@ function forgetHour(): void {
                   {{ t("vue.jobs.stop") }}
                 </BButton>
                 <BButton
-                  v-if="resumable(job, account)"
+                  v-if="continuable(job, account)"
                   size="sm"
                   variant="outline-primary"
                   :disabled="actions.busy.value"
-                  @click="actions.resume(job.id)"
+                  @click="actions.cont(job.id)"
                 >
-                  {{ t("vue.jobs.resume") }}
+                  {{ t("vue.jobs.cont") }}
                 </BButton>
                 <BButton
                   v-if="retryable(job, account)"

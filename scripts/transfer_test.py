@@ -13,7 +13,7 @@ backup that `tests/e2e/serve` put on the data volume arrives whole, and its last
 a range (206). The speeds go to stdout.
 
 With `--sha256` it only downloads, slowly, and checks the bytes: meanwhile `tests/e2e/serve` ends
-the web worker that sends them, and the broker continues the download on another one with `Range`
+the web worker that sends them, and the steward continues the download on another one with `Range`
 and `If-Match` (DAT-11); the caller must get the file whole, once, in one answer.
 """
 

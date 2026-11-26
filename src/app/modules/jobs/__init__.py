@@ -15,7 +15,7 @@ from app.modules.jobs.application.ports.task import JobEnding, JobStart, Task
 from app.modules.jobs.application.ports.workers import Interruption, Workers
 from app.modules.jobs.application.runner import JobRunner
 from app.modules.jobs.application.slots import Demand, Supply
-from app.modules.jobs.application.use_cases.continue_job import ResumeJob
+from app.modules.jobs.application.use_cases.continue_job import ContJob
 from app.modules.jobs.application.use_cases.run_job import RunItems, RunJob
 from app.modules.jobs.application.use_cases.show_jobs import ListJobs, ReadOutput, ShowJob
 from app.modules.jobs.application.use_cases.stop_job import StopJob
@@ -55,6 +55,7 @@ __all__ = [
     "ArgumentValue",
     "Capacity",
     "CommandRuns",
+    "ContJob",
     "Counts",
     "Demand",
     "EndedHour",
@@ -91,7 +92,6 @@ __all__ = [
     "QueueStore",
     "QueuedJob",
     "ReadOutput",
-    "ResumeJob",
     "RunItems",
     "RunJob",
     "ShowJob",

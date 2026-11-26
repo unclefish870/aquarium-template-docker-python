@@ -79,11 +79,11 @@ def test_the_question_asks_in_capitals_in_both_languages() -> None:
     assert {"j", "ja"} <= set(german.text("cli.confirm_yes").split(","))
 
 
-def test_a_job_that_did_not_go_through_names_retry_resume_and_undo() -> None:
+def test_a_job_that_did_not_go_through_names_retry_cont_and_undo() -> None:
     report = JobReport(7, "checksum", JobState.FAILED, Counts(pending=2, done=3, failed=1))
     lines = render_job_report(report, T)
     assert lines[-3:] == [
-        "Hint: resume job 7 continues with the pending items.",
+        "Hint: cont job 7 continues with the pending items.",
         "Hint: retry job 7 repeats the failed items.",
         "Hint: undo job 7 takes the changes back.",
     ]

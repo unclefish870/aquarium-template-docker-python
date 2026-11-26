@@ -1,8 +1,8 @@
-"""What `/metrics` shows of the watcher, its regulator and the planner (LOG-13, CTR-15, DAT-07)."""
+"""What `/metrics` shows of the watcher, its regulator and the scribe (LOG-13, CTR-15, DAT-07)."""
 
-from app.entrypoints.web.metrics import _operation, _planner, _server, _watcher
+from app.entrypoints.web.metrics import _operation, _scribe, _server, _watcher
 from app.modules.system import ServerStatus
-from app.platform.planner import PlannerCounts
+from app.platform.scribe import ScribeCounts
 from app.platform.serve_state import ServeState
 from app.platform.watcher_state import CapacityState, MemoryState, WatcherCounts, WatcherState
 
@@ -77,21 +77,21 @@ def test_before_the_regulator_decided_there_is_nothing_of_it() -> None:
     assert not [line for line in lines if "regulator" in line]
 
 
-def test_the_planners_queue_bundles_and_writes() -> None:
-    counts = PlannerCounts(
+def test_the_scribes_queue_bundles_and_writes() -> None:
+    counts = ScribeCounts(
         queue=2, changes=40, bundles=12, writes=15, failed=1, last_bundle=3, largest_bundle=9,
         write_seconds=0.75, last_write_seconds=0.004,
     )  # fmt: skip
-    lines = list(_planner("myprog", counts))
+    lines = list(_scribe("myprog", counts))
     samples = dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
-    assert samples["myprog_planner_queue"] == "2"
-    assert samples["myprog_planner_largest_bundle"] == "9"
-    assert samples["myprog_planner_last_write_seconds"] == "0.004"
-    assert samples["myprog_planner_changes_total"] == "40"
-    assert samples["myprog_planner_failed_total"] == "1"
-    assert samples["myprog_planner_write_seconds_total"] == "0.750"
-    assert "# TYPE myprog_planner_writes_total counter" in lines
-    assert list(_planner("myprog", None)) == []
+    assert samples["myprog_scribe_queue"] == "2"
+    assert samples["myprog_scribe_largest_bundle"] == "9"
+    assert samples["myprog_scribe_last_write_seconds"] == "0.004"
+    assert samples["myprog_scribe_changes_total"] == "40"
+    assert samples["myprog_scribe_failed_total"] == "1"
+    assert samples["myprog_scribe_write_seconds_total"] == "0.750"
+    assert "# TYPE myprog_scribe_writes_total counter" in lines
+    assert list(_scribe("myprog", None)) == []
 
 
 def test_the_memory_regulator_shows_its_budget_caches_and_steps() -> None:
@@ -140,16 +140,18 @@ def _samples(lines: list[str]) -> dict[str, str]:
     return dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
 
 
-def test_each_broker_s_limit_by_the_memory_has_its_door() -> None:
-    samples = _samples(list(_server("myprog", ServeState(broker_requests=51))))
-    assert samples['myprog_broker_requests_limit{door="web"}'] == "51"
+def test_each_steward_s_limit_by_the_memory_has_its_door() -> None:
+    samples = _samples(list(_server("myprog", ServeState(steward_requests=51))))
+    assert samples['myprog_steward_requests_limit{door="web"}'] == "51"
     # aquarium:begin block external-access
-    both = ServeState(broker_requests=51, mcp_broker_requests=12)
+    both = ServeState(steward_requests=51, mcp_steward_requests=12)
     assert (
-        _samples(list(_server("myprog", both)))['myprog_broker_requests_limit{door="mcp"}'] == "12"
+        _samples(list(_server("myprog", both)))['myprog_steward_requests_limit{door="mcp"}'] == "12"
     )
     # aquarium:end block external-access
-    assert not [line for line in _server("myprog", ServeState()) if "broker_requests_limit" in line]
+    assert not [
+        line for line in _server("myprog", ServeState()) if "steward_requests_limit" in line
+    ]
 
 
 def test_the_caps_dev_shm_and_the_shared_cache_s_entries_are_gauges() -> None:

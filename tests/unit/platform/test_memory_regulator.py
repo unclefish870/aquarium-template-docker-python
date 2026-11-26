@@ -116,7 +116,7 @@ def test_pressure_shrinks_the_caches_also_below_the_mark() -> None:
     assert step.freed == int(0.02 * LIMIT)
 
 
-def test_the_reserve_of_the_broker_counts_as_used() -> None:
+def test_the_reserve_of_the_steward_counts_as_used() -> None:
     reserve = 32 * 8 * MIB
     need = int(0.80 * LIMIT) - reserve + MIB
     _, step = MemoryRegulator().observe(_reading(0.0, need, reserve=reserve))

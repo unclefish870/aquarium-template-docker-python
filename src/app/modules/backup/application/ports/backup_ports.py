@@ -254,7 +254,7 @@ class ArchiveStore(Protocol):
         """Takes an archive from a file in /data or an external folder into the inbox.
 
         Raises:
-            PathNotAllowedError: The path lies outside the areas of the file arm.
+            PathNotAllowedError: The path lies outside the areas of the file gateway.
             BackupNotFoundError: There is no file at the path.
         """
         ...

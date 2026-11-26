@@ -29,16 +29,16 @@ from app.kernel.errors import AdapterError, UnsupportedVersionError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
 from app.kernel.settings import ExternalDbSettings
-from app.platform.external_db import backup as backup_module
-from app.platform.external_db import migration as migration_module
-from app.platform.external_db.backup import (
+from app.platform.gateways.relational_gateway import backup as backup_module
+from app.platform.gateways.relational_gateway import migration as migration_module
+from app.platform.gateways.relational_gateway.backup import (
     FIXED_SETTINGS,
     REVISIONS,
     SEQUENCES,
     ExternalBackup,
 )
-from app.platform.external_db.connection import ExternalDatabase
-from app.platform.external_db.migration import upgrade_on
+from app.platform.gateways.relational_gateway.connection import ExternalDatabase
+from app.platform.gateways.relational_gateway.migration import upgrade_on
 from conftest import Answer, Run, program_with
 from databases import live
 from next_version import NextVersion
@@ -179,8 +179,8 @@ def versions(tmp_path: Path) -> Callable[[int], Path]:
     return of
 
 
-class Arm:
-    """The database arm on one test database, at the revisions of one version."""
+class Gateway:
+    """The relational database gateway on one test database, at the revisions of one version."""
 
     def __init__(self, url: str, versions: Path) -> None:
         self.engine = create_engine(url)
@@ -227,27 +227,29 @@ class Arm:
 
 
 @pytest.fixture
-def arm(make_database: Callable[[], str], versions: Callable[[int], Path]) -> Iterator[Arm]:
+def gateway(make_database: Callable[[], str], versions: Callable[[int], Path]) -> Iterator[Gateway]:
     """A database at the first revision, with the edge rows."""
-    made = Arm(make_database(), versions(1))
+    made = Gateway(make_database(), versions(1))
     made.migrate()
     made.run(ROWS)
     yield made
     made.close()
 
 
-def _export(arm: Arm, folder: Path) -> backup_module.Exported:
+def _export(gateway: Gateway, folder: Path) -> backup_module.Exported:
     folder.mkdir()
-    return arm.backup.export(folder)
+    return gateway.backup.export(folder)
 
 
 def _tables(exported: backup_module.Exported) -> tuple[str, ...]:
     return tuple(n.removesuffix(".jsonl") for n in exported.files if n.endswith(".jsonl"))
 
 
-def test_an_export_comes_back_exactly_and_the_numbering_goes_on(arm: Arm, tmp_path: Path) -> None:
-    before = arm.state()
-    exported = _export(arm, tmp_path / "export")
+def test_an_export_comes_back_exactly_and_the_numbering_goes_on(
+    gateway: Gateway, tmp_path: Path
+) -> None:
+    before = gateway.state()
+    exported = _export(gateway, tmp_path / "export")
     assert exported.revisions == ("0001",)
     assert exported.files == (
         "ledger.jsonl",
@@ -258,15 +260,15 @@ def test_an_export_comes_back_exactly_and_the_numbering_goes_on(arm: Arm, tmp_pa
     )
     head = (tmp_path / "export" / "sample.jsonl").read_text(encoding="utf-8").splitlines()[0]
     assert '"doubled"' not in head  # generated: computed again
-    arm.run(
+    gateway.run(
         "DELETE FROM sample; INSERT INTO owner (name) VALUES ('cara'); "
         "UPDATE ledger SET entry = 'changed'; SELECT setval('ticket', 99); "
         "CREATE TABLE stray (id int)"
     )
-    with arm.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)):
+    with gateway.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)):
         pass
-    assert arm.state() == before
-    with arm.engine.connect() as connection, connection.begin():
+    assert gateway.state() == before
+    with gateway.engine.connect() as connection, connection.begin():
         number = connection.exec_driver_sql(
             "INSERT INTO ledger (entry) VALUES ('fourth') RETURNING id"
         ).scalar_one()
@@ -280,24 +282,27 @@ def test_an_export_comes_back_exactly_and_the_numbering_goes_on(arm: Arm, tmp_pa
 
 
 def test_an_export_restores_into_an_empty_database(
-    arm: Arm, tmp_path: Path, make_database: Callable[[], str], versions: Callable[[int], Path]
+    gateway: Gateway,
+    tmp_path: Path,
+    make_database: Callable[[], str],
+    versions: Callable[[int], Path],
 ) -> None:
     """After /config was lost: a new database, no tables yet."""
-    exported = _export(arm, tmp_path / "export")
-    empty = Arm(make_database(), versions(1))
+    exported = _export(gateway, tmp_path / "export")
+    empty = Gateway(make_database(), versions(1))
     try:
         with empty.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)):
             pass
-        assert empty.state() == arm.state()
+        assert empty.state() == gateway.state()
     finally:
         empty.close()
 
 
 def test_an_older_export_is_loaded_at_its_revisions_and_migrated(
-    arm: Arm, tmp_path: Path, versions: Callable[[int], Path]
+    gateway: Gateway, tmp_path: Path, versions: Callable[[int], Path]
 ) -> None:
-    exported = _export(arm, tmp_path / "export")
-    newer = Arm(arm.engine.url.render_as_string(hide_password=False), versions(2))
+    exported = _export(gateway, tmp_path / "export")
+    newer = Gateway(gateway.engine.url.render_as_string(hide_password=False), versions(2))
     try:
         newer.migrate()
         newer.run("DELETE FROM sample")
@@ -318,17 +323,17 @@ def test_an_older_export_is_loaded_at_its_revisions_and_migrated(
         newer.close()
 
 
-def test_a_failure_in_the_block_rolls_all_of_it_back(arm: Arm, tmp_path: Path) -> None:
+def test_a_failure_in_the_block_rolls_all_of_it_back(gateway: Gateway, tmp_path: Path) -> None:
     """The switch of /config fails: the database stays as it was, its tables too."""
-    exported = _export(arm, tmp_path / "export")
-    arm.run("DELETE FROM sample WHERE id > 2")
-    before = arm.state()
+    exported = _export(gateway, tmp_path / "export")
+    gateway.run("DELETE FROM sample WHERE id > 2")
+    before = gateway.state()
     with (
         pytest.raises(RuntimeError),
-        arm.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)),
+        gateway.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)),
     ):
         raise RuntimeError
-    assert arm.state() == before
+    assert gateway.state() == before
 
 
 @pytest.mark.parametrize(
@@ -341,32 +346,32 @@ def test_a_failure_in_the_block_rolls_all_of_it_back(arm: Arm, tmp_path: Path) -
     ],
 )
 def test_an_export_that_does_not_fit_its_revisions_changes_nothing(
-    arm: Arm, tmp_path: Path, file: str, change: Callable[[str], str]
+    gateway: Gateway, tmp_path: Path, file: str, change: Callable[[str], str]
 ) -> None:
     """Only names and types the database gave go into a statement, also from a forged backup."""
-    exported = _export(arm, tmp_path / "export")
+    exported = _export(gateway, tmp_path / "export")
     path = tmp_path / "export" / file
     head, rest = path.read_text(encoding="utf-8").split("\n", 1)
     path.write_text(change(head) + "\n" + rest, encoding="utf-8")
-    arm.run("DELETE FROM sample WHERE id > 2")
-    before = arm.state()
+    gateway.run("DELETE FROM sample WHERE id > 2")
+    before = gateway.state()
     with (
         pytest.raises(AdapterError) as raised,
-        arm.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)),
+        gateway.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)),
     ):
         pass
     assert raised.value.message_key == "external_backup_mismatch"
-    assert arm.state() == before
+    assert gateway.state() == before
 
 
-def test_a_value_the_database_refuses_names_only_its_kind(arm: Arm, tmp_path: Path) -> None:
+def test_a_value_the_database_refuses_names_only_its_kind(gateway: Gateway, tmp_path: Path) -> None:
     """LOG-11: the server's message may quote the value; the error never does."""
-    exported = _export(arm, tmp_path / "export")
+    exported = _export(gateway, tmp_path / "export")
     path = tmp_path / "export" / "ledger.jsonl"
     path.write_text(path.read_text(encoding="utf-8").replace('"first"', "null"), encoding="utf-8")
     with (
         pytest.raises(AdapterError) as raised,
-        arm.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)),
+        gateway.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)),
     ):
         pass
     assert raised.value.message_key == "external_restore_failed"
@@ -374,10 +379,10 @@ def test_a_value_the_database_refuses_names_only_its_kind(arm: Arm, tmp_path: Pa
 
 
 def test_rows_go_in_batches_of_bytes(
-    arm: Arm, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    gateway: Gateway, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    before = arm.state()
-    exported = _export(arm, tmp_path / "export")
+    before = gateway.state()
+    exported = _export(gateway, tmp_path / "export")
     sent: list[int] = []
     real = backup_module._insert
 
@@ -387,20 +392,20 @@ def test_rows_go_in_batches_of_bytes(
 
     monkeypatch.setattr(backup_module, "BATCH_BYTES", 300)
     monkeypatch.setattr(backup_module, "_insert", counted)
-    arm.run("DELETE FROM sample")
-    with arm.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)):
+    gateway.run("DELETE FROM sample")
+    with gateway.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)):
         pass
-    assert arm.state() == before
+    assert gateway.state() == before
     assert len(sent) > 3
     assert 1 in sent  # a row larger than a batch goes alone
 
 
 def test_the_export_reads_every_table_at_the_same_moment(
-    arm: Arm, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    gateway: Gateway, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A parent and its child written between two tables are both left out, never one of them."""
     real = backup_module._export_table
-    other = create_engine(arm.engine.url)
+    other = create_engine(gateway.engine.url)
 
     def meanwhile(connection: object, table: str, oid: int, path: Path) -> None:
         real(connection, table, oid, path)  # type: ignore[arg-type]
@@ -413,7 +418,7 @@ def test_the_export_reads_every_table_at_the_same_moment(
 
     monkeypatch.setattr(backup_module, "_export_table", meanwhile)
     try:
-        _export(arm, tmp_path / "export")
+        _export(gateway, tmp_path / "export")
     finally:
         other.dispose()
     export = tmp_path / "export"
@@ -421,26 +426,26 @@ def test_the_export_reads_every_table_at_the_same_moment(
     assert "late" not in (export / "sample.jsonl").read_text(encoding="utf-8")
 
 
-def test_objects_of_an_extension_stay(arm: Arm, tmp_path: Path) -> None:
-    arm.run("CREATE EXTENSION IF NOT EXISTS citext")
-    exported = _export(arm, tmp_path / "export")
-    with arm.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)):
+def test_objects_of_an_extension_stay(gateway: Gateway, tmp_path: Path) -> None:
+    gateway.run("CREATE EXTENSION IF NOT EXISTS citext")
+    exported = _export(gateway, tmp_path / "export")
+    with gateway.backup.restore(tmp_path / "export", exported.revisions, _tables(exported)):
         pass
-    with arm.engine.connect() as connection:
+    with gateway.engine.connect() as connection:
         assert connection.exec_driver_sql("SELECT 'A'::citext = 'a'::citext").scalar_one()
 
 
-def test_an_export_from_a_newer_version_is_refused_before_connecting(arm: Arm) -> None:
+def test_an_export_from_a_newer_version_is_refused_before_connecting(gateway: Gateway) -> None:
     with pytest.raises(UnsupportedVersionError) as raised:
-        arm.backup.check(("0001", "0099"))
+        gateway.backup.check(("0001", "0099"))
     assert (raised.value.message_key, raised.value.params["migrations"]) == (
         "database_too_new",
         "0099",
     )
 
 
-def test_the_size_counts_the_tables(arm: Arm) -> None:
-    assert arm.backup.size() > 0
+def test_the_size_counts_the_tables(gateway: Gateway) -> None:
+    assert gateway.backup.size() > 0
 
 
 # The program: `backup` and `restore` with both parts through the command line.

@@ -2,14 +2,14 @@
 
 Every call outside the program goes through a gateway: HTTP to another service, or the program's
 own database outside the container (ARC-14, DAT-13). A thread that waits there needs no
-CPU and does not hold the GIL, so the broker does not count its request among the short ones a
+CPU and does not hold the GIL, so the steward does not count its request among the short ones a
 worker gets at most (`SHORT_REQUESTS`): a worker whose requests wait for another service takes
 further ones, up to its threads, instead of the regulator starting workers only to wait
-(entrypoints/web/broker.py, platform/regulator.py).
+(entrypoints/web/steward.py, platform/regulator.py).
 
 Each web worker has one board: a file of one byte in the folder of the sockets, named after its
-Granian's process ID, which the broker knows. The worker writes it through `mmap`, the broker reads
-it the same way; one byte is written whole, so no reader sees half of it. The board is never
+Granian's process ID, which the steward knows. The worker writes it through `mmap`, the steward
+reads it the same way; one byte is written whole, so no reader sees half of it. The board is never
 shortened while it may be mapped: a worker that Granian starts again sets it back to 0. `serve`
 removes it once the Granian ended and empties the folder at its start.
 
@@ -105,7 +105,7 @@ def outside() -> Iterator[None]:
 
 
 class BoardView:
-    """The broker's view of one worker's board; 0 until the worker has opened it.
+    """The steward's view of one worker's board; 0 until the worker has opened it.
 
     Args:
         path: The board's file.
@@ -120,7 +120,7 @@ class BoardView:
         return 0 if self._map is None else self._map[0]
 
     def look(self) -> None:
-        """Maps the board once the worker made it; the broker asks whenever it reads `serve`."""
+        """Maps the board once the worker made it; the steward asks whenever it reads `serve`."""
         if self._map is not None:
             return
         try:

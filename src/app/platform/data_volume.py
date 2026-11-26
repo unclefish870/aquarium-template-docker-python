@@ -5,7 +5,7 @@ Each folder has a marker file `.aquarium`, the data volume itself one with its i
 `/config` records. At the start the program refuses a data volume that is not mounted, not
 writable, has a folder without its marker, or is another one than the config volume belongs to: a
 NAS share that failed to mount must not quietly become an empty local folder that receives the
-backups. The markers are written and read through the file arm, the record through the writer of
+backups. The markers are written and read through the file gateway, the record through the writer of
 `/config` (DAT-01, DAT-05).
 """
 
@@ -20,7 +20,7 @@ from app.kernel.events import Event
 from app.kernel.files import FileMissingError
 from app.platform import locks, system
 from app.platform.config_files import ConfigFiles
-from app.platform.file_arm.area import LocalArea
+from app.platform.gateways.file_gateway.area import LocalArea
 from app.platform.volumes import MOUNTS
 
 logger = logging.getLogger(__name__)

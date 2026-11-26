@@ -70,7 +70,8 @@ class RestoreBackup:
         migrate: Applies the migrations of an older backup afterwards (DAT-04).
         check: Checks the extracted files before anything changes, for databases whose version
             the manifest cannot tell, such as Django's; raises like `check_restorable`.
-        external: The program's own external database; `None` without the database arm.
+        external: The program's own external database; `None` without the relational database
+        gateway.
         switching: Who switches the databases, and how they stay closed meanwhile.
     """
 

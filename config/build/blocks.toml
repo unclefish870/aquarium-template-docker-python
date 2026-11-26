@@ -30,7 +30,7 @@ files = [
     "config/backend/**", "config/build/**", "config/frontend/i18n/**", "config/settings/**", "reference/README.md",
     "docs/api.md", "docs/build.md", "docs/cli.md", "docs/openapi.json", "docs/configuration.md", "docs/data.md",
     "docs/architecture.md", "docs/operations.md", "docs/reference/tabler/**", "docs/security.md",
-    "pyproject.toml", "uv.lock", "scripts/dev", "scripts/gates", "scripts/hooks/**",
+    "pyproject.toml", "uv.lock", "scripts/dev", "scripts/doctor", "scripts/gates", "scripts/hooks/**",
     "scripts/fetch_toolchain.py", "scripts/toolchain.py", "scripts/update_toolchain", "scripts/mirror_images",
     "scripts/python_audit.py", "src/app/platform/multiwriter.py", "tests/unit/platform/test_multiwriter.py",
     "scripts/generate_docs.py", "scripts/data_map.py", "src/app/__init__.py", "src/app/__main__.py", "src/app/bootstrap.py",
@@ -43,14 +43,16 @@ files = [
     "src/app/platform/waiting_board.py", "tests/unit/platform/test_waiting_board.py",
     "src/app/platform/memory_share.py", "src/app/platform/host.py", "src/app/platform/database_owner.py",
     "src/app/platform/volumes.py", "src/app/platform/config_files.py", "src/app/platform/signing.py",
-    "src/app/platform/safe_walk.py", "src/app/platform/file_arm/**", "tests/unit/platform/test_file_arm.py",
+    "src/app/platform/safe_walk.py", "src/app/platform/gateways/__init__.py",
+    "src/app/platform/gateways/file_gateway/**", "tests/unit/platform/test_file_gateway.py",
+    "tests/contract/test_file_area_contract.py",
     "src/app/platform/outbox.py", "tests/unit/platform/test_outbox.py",
     "src/app/modules/transfer/**", "tests/unit/modules/transfer/**", "tests/integration/test_transfer_program.py",
     "frontend/src/transfer/**", "frontend/tests/transfer/**",
     "tests/unit/platform/test_signing.py",
     "src/app/platform/data_volume.py", "src/app/platform/update.py", "src/app/processes.py",
     "src/app/platform/restore_handover.py", "tests/unit/platform/test_restore_handover.py",
-    "src/app/brokers.py", "src/app/watching.py", "src/app/entrypoints/watcher.py",
+    "src/app/stewards.py", "src/app/watching.py", "src/app/entrypoints/watcher.py",
     "src/app/platform/watched.py", "src/app/platform/watcher_state.py",
     "tests/unit/platform/test_watched.py", "tests/unit/entrypoints/test_watcher.py",
     "tests/unit/web/test_watcher_metrics.py", "tests/integration/test_watcher_program.py",
@@ -60,7 +62,7 @@ files = [
     "src/app/entrypoints/__init__.py", "src/app/entrypoints/application.py", "src/app/entrypoints/cli/__init__.py",
     "src/app/entrypoints/cli/help.py", "src/app/entrypoints/cli/output.py", "src/app/entrypoints/cli/parser.py",
     "src/app/entrypoints/cli/render.py", "src/app/entrypoints/cli/run.py", "src/app/entrypoints/cli/units.py",
-    "src/app/entrypoints/cli/broker.py", "src/app/entrypoints/cli/calls.py", "src/app/entrypoints/cli/parent.py",
+    "src/app/entrypoints/cli/steward.py", "src/app/entrypoints/cli/calls.py", "src/app/entrypoints/cli/parent.py",
     "src/app/entrypoints/shell/**", "src/app/modules/__init__.py", "src/app/modules/system/**/__init__.py",
     "src/app/modules/system/domain/health.py", "src/app/modules/system/domain/setting.py",
     "src/app/modules/system/domain/status.py", "src/app/modules/system/application/ports/probes.py",
@@ -193,10 +195,10 @@ files = [
     # the reference database built from CSV seeds (DAT-09)
     "src/app/platform/reference/**", "reference/seed/*.csv", "scripts/reference.py",
     "tests/unit/platform/test_reference.py", "tests/unit/platform/test_reference_script.py",
-    # TinyDB for the program's documents, written by the planner (DAT-07)
-    "src/app/platform/documents.py", "src/app/platform/document_record.py", "src/app/platform/planner.py",
-    "src/app/planning.py", "tests/fakes/documents.py", "tests/unit/platform/test_documents.py",
-    "tests/unit/platform/test_document_record.py", "tests/unit/platform/test_planner.py",
+    # TinyDB for the program's documents, written by the scribe (DAT-07)
+    "src/app/platform/documents.py", "src/app/platform/document_record.py", "src/app/platform/scribe.py",
+    "src/app/scribing.py", "tests/fakes/documents.py", "tests/unit/platform/test_documents.py",
+    "tests/unit/platform/test_document_record.py", "tests/unit/platform/test_scribe.py",
     "tests/structure/test_documents_writer.py", "tests/integration/test_documents_program.py",
     # parallel workers, tuned by adaptive-concurrency, and the benchmark script (DAT-11)
     "src/app/platform/parallel.py", "scripts/benchmark", "tests/fakes/workers.py",
@@ -485,44 +487,50 @@ texts = [
 identifiers = ["useCues", "CuesCard", "WorkbenchCues", "vue.cues", "ui.sounds", "ui.speech", "ui.notifications"]
 
 [block.external-db]
-# the database arm: the program's own external database through SQLAlchemy, psycopg and libpq (DAT-13); silent and
-# never loaded while DB_HOST is empty
+# the relational database gateway: the program's own external database through SQLAlchemy, psycopg and libpq
+# (DAT-13); silent and never loaded while DB_HOST is empty
 kind = "asked"
 about = "The program keeps working data in an external database (PostgreSQL)."
 files = [
-    "compose.database.yaml", "src/app/platform/external_db/*.py", "src/app/platform/external_db/migrations/*.py",
-    "src/app/platform/external_db/migrations/script.py.mako", "src/app/platform/external_db/migrations/versions/__init__.py",
+    "compose.database.yaml", "src/app/platform/gateways/relational_gateway/*.py",
+    "src/app/platform/gateways/relational_gateway/migrations/*.py",
+    "src/app/platform/gateways/relational_gateway/migrations/script.py.mako",
+    "src/app/platform/gateways/relational_gateway/migrations/versions/__init__.py",
     "src/app/modules/system/adapters/external_db_status.py",
     "src/app/modules/system/adapters/external_db_migrations.py",
     "src/app/modules/system/application/ports/external_schema.py",
     "src/app/modules/system/application/use_cases/migrate_external.py",
     "src/app/modules/system/domain/external_db.py", "src/app/entrypoints/cli/render_external_db.py",
     "src/app/modules/backup/adapters/external_data.py",
-    "scripts/external_migration.py", "tests/unit/platform/test_external_db.py",
-    "tests/unit/platform/test_external_db_migration.py", "tests/integration/test_external_db_program.py",
+    "scripts/external_migration.py", "tests/unit/platform/test_relational_gateway.py",
+    "tests/unit/platform/test_relational_gateway_migration.py", "tests/integration/test_external_db_program.py",
     "tests/integration/test_external_db_backup.py", "tests/e2e/database", "tests/browser/test_external_db_restore.py",
+    "tests/contract/test_relational_gateway_contract.py",
 ]
 requirements = ["alembic", "mako", "markupsafe", "psycopg", "sqlalchemy"]
 toolchain = ["libpq5"]
 texts = [
     "settings.group.external_db", "settings.label.external_db", "settings.help.external_db",
-    "status.connection_name.external_db", "error.external_db_incomplete", "error.external_db_missing",
+    "status.connection_name.external_db", "status.database", "error.external_db_incomplete", "error.external_db_missing",
     "error.external_db_unavailable", "error.external_db_refused", "error.external_db_outdated", "error.external_backup_failed",
     "error.external_backup_mismatch", "error.external_backup_unsupported", "error.external_restore_failed",
     "error.external_table_name", "command.restore.arguments.internal-only", "command.migrate_external", "migrate_external",
     "verb.migrate", "status.migrations", "vue.status.migrations_outdated", "vue.status.migrations_too_new",
 ]
 identifiers = [
-    "app.platform.external_db", "external_db", "ExternalDatabase", "ExternalDbSettings", "db_password", "DB_HOST",
+    "app.platform.gateways.relational_gateway", "external_db", "ExternalDatabase", "ExternalDbSettings", "db_password",
+    "DB_HOST",
 ]
 
 [block.example-db]
 # the example's own table in the external database, the kept runs of `run checksum` (`dir checksum-run`), and a
-# reader of a foreign database by reflection (DAT-13); goes with the example or with the database arm
+# reader of a foreign database by reflection (DAT-13); goes with the example or with the relational database
+# gateway
 kind = "reference"
-about = "The example's own table in the external database; it goes with the example or with the database arm."
+about = "The example's own table in the external database; it goes with the example or the relational database gateway."
 files = [
-    "src/app/modules/example/adapters/sql_*.py", "src/app/platform/external_db/migrations/versions/0001_*.py",
+    "src/app/modules/example/adapters/sql_*.py",
+    "src/app/platform/gateways/relational_gateway/migrations/versions/0001_*.py",
     "tests/contract/test_run_history_contract.py", "tests/contract/test_foreign_catalog_contract.py",
     "tests/integration/test_example_db_program.py",
 ]

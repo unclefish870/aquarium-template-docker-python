@@ -16,8 +16,11 @@ from app.kernel.settings import ExternalDbSettings
 from app.modules.example import ChecksumRun, RunHistory
 from app.modules.example.adapters.sql_run_history import SqlRunHistory
 from app.platform.config_files import ConfigFiles
-from app.platform.external_db.connection import ExternalDatabase, ExternalDatabaseMissingError
-from app.platform.external_db.migration import STAMP, ExternalMigrations
+from app.platform.gateways.relational_gateway.connection import (
+    ExternalDatabase,
+    ExternalDatabaseMissingError,
+)
+from app.platform.gateways.relational_gateway.migration import STAMP, ExternalMigrations
 from fakes.external_tables import InMemoryRunHistory
 
 SETTINGS = ExternalDbSettings(

@@ -1,7 +1,7 @@
 """Every request that may change data runs once, in one transaction with its answer (DAT-11).
 
-The broker in front of the web workers gives each request a request ID and sends it again, with the
-same ID, when a worker ended before it answered (entrypoints/web/broker.py). So the first
+The steward in front of the web workers gives each request a request ID and sends it again, with the
+same ID, when a worker ended before it answered (entrypoints/web/steward.py). So the first
 middleware runs each request with a method that may change data (`POST`, `PUT`, `PATCH`,
 `DELETE`) as one transaction over the whole request, every other middleware and the view
 included:
@@ -14,11 +14,11 @@ included:
   change of the program database follows the commit (platform/once.py).
 - An answer of 500 or more rolls everything back and stores nothing: the request may come again.
 - A commit that lost against another writer rolls everything back too and answers 503 with
-  `Retry-After: 0`; the broker sends the request again with the same ID and its own copy of the
+  `Retry-After: 0`; the steward sends the request again with the same ID and its own copy of the
   body. The worker never runs a request twice itself and keeps no copy of a body, which the view
   reads as it comes (an upload's pieces are 8 MiB).
 - The request's log line and counts (`once.when_answered`) follow only an answer that goes out:
-  not a 503, which the broker sends again.
+  not a 503, which the steward sends again.
 
 The transaction itself is platform/once_run.py, which the tool calls of MCP over the network use
 too. It runs on the thread's own connections for changes (platform/change_connections.py): a commit
@@ -73,7 +73,7 @@ class OnceMiddleware:
         try:
             return run_once(key, lambda: self.get_response(request), shape, development=development)
         except LostCommit:
-            return _again()  # the broker sends it again (DAT-11)
+            return _again()  # the steward sends it again (DAT-11)
 
 
 def _answer_of(response: HttpResponseBase) -> Answer | None:
@@ -91,7 +91,7 @@ def _headers(response: HttpResponseBase) -> tuple[tuple[str, str], ...]:
 
 
 def _again() -> HttpResponse:
-    """The 503 of a commit that lost: the broker sends the request again at once, never a caller."""
+    """The 503 of a commit that lost: the steward sends the request again at once, not a caller."""
     status = HTTPStatus.SERVICE_UNAVAILABLE
     return HttpResponse(
         f"{status.value} {status.phrase}\n",

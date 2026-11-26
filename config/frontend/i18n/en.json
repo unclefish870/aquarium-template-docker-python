@@ -28,7 +28,7 @@
     "job_retry": "Job {job} failed and is tried again shortly (attempt {attempt}); Ctrl+C takes it out.",
     "restarted": "The command was interrupted and starts again (request ID {request_id}); a change it made already is not made twice.",
     "job_stopped": "Job {job} was stopped.",
-    "job_interrupted": "Job {job} was interrupted; resume job {job} continues it.",
+    "job_interrupted": "Job {job} was interrupted; cont job {job} continues it.",
     "job_failed": "Job {job} failed; type job {job} shows why.",
     "job_finished": "Job {job} is finished.",
     "progress": "{percent} percent completed  {handled}/{total}",
@@ -176,7 +176,7 @@
     },
     "dir_job": {
       "summary": "list the jobs",
-      "description": "Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; resume job continues it.",
+      "description": "Lists the jobs, newest first, with their state and how many items are done, skipped, failed and pending. An interrupted job is one whose process ended without finishing it, for example after a crash; cont job continues it.",
       "arguments": {
         "status": "only jobs in this state",
         "schedule": "only the runs of this schedule",
@@ -201,12 +201,12 @@
     },
     "stop_job": {
       "summary": "stop a running job",
-      "description": "Asks a running job to stop. The job finishes the items it is working on and saves its state; resume job continues it later. An interrupted job is marked as stopped.",
+      "description": "Asks a running job to stop. The job finishes the items it is working on and saves its state; cont job continues it later. An interrupted job is marked as stopped.",
       "arguments": {
         "job": "the job number"
       }
     },
-    "resume_job": {
+    "cont_job": {
       "summary": "continue a job",
       "description": "Continues a stopped or interrupted job with its pending items. Items that are done stay done.",
       "arguments": {
@@ -229,7 +229,7 @@
     },
     "run_checksum": {
       "summary": "write a checksum file for every file in a folder",
-      "description": "Writes <file>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and resume job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.",
+      "description": "Writes <file>.sha256 next to every file below the folder, in the format of sha256sum, so that sha256sum -c can check the files later. Runs as a job: Ctrl+C or docker stop saves the progress, and cont job continues. An up-to-date checksum file is skipped; an outdated one is kept before it is replaced, so that undo job brings it back.",
       "arguments": {
         "folder": "the folder, below /data or a writable external folder"
       }
@@ -567,22 +567,34 @@
     },
     "new_schedule": {
       "summary": "run a command at set times",
-      "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. A schedule never overlaps itself; times missed while the program was down run once.",
+      "description": "Makes a schedule: the command runs as a job at the times given as a cron string in local time (TZ), or as @hourly, @daily, @weekly, @monthly, every 15m or every 6h. The command line is one the CLI takes, without the program's options; only commands that can be scheduled. A user schedules what they may run themselves. A command that deletes data shows its dry run and asks first. It runs from its next time on; hold schedule holds it back. A schedule never overlaps itself; times missed while the program was down run once.",
       "arguments": {
         "name": "the schedule's name: lower-case letters, digits, - and _",
         "when": "when it runs: a cron string such as \"30 2 * * *\", or @daily, every 15m and the like",
-        "command": "the command line it runs, for example \"run checksum /data/photos\"",
-        "disabled": "make it switched off"
+        "command": "the command line it runs, for example \"run checksum /data/photos\""
       }
     },
     "edit_schedule": {
       "summary": "change a schedule",
-      "description": "Changes the time, the command line or whether a schedule runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
+      "description": "Changes the time or the command line of a schedule; hold schedule and unhold schedule decide whether it runs. A user changes their own schedules, an administrator every one. A new command that deletes data shows its dry run and asks first. Through the API it needs the version read, as If-Match.",
       "arguments": {
         "name": "the schedule",
         "when": "the new time",
-        "command": "the new command line",
-        "enabled": "yes switches it on, no off"
+        "command": "the new command line"
+      }
+    },
+    "hold_schedule": {
+      "summary": "hold a schedule back",
+      "description": "Holds a schedule back: it keeps its time and command line, but runs at none of its times until unhold schedule lets it run again; run schedule still runs it once. A user holds their own schedules, an administrator every one. Through the API it needs the version read, as If-Match.",
+      "arguments": {
+        "name": "the schedule"
+      }
+    },
+    "unhold_schedule": {
+      "summary": "let a held schedule run again",
+      "description": "Lets a held schedule run again, from its next time after now on; the times it missed while held are not made up. A user unholds their own schedules, an administrator every one. Through the API it needs the version read, as If-Match.",
+      "arguments": {
+        "name": "the schedule"
       }
     },
     "del_schedule": {
@@ -784,11 +796,11 @@
       "program": "the program's limit",
       "environment": "JOBS_MAX_PARALLEL"
     },
-    "brokers": "Web broker: at most {web} requests at once, by the memory",
-    "mcp_broker": "MCP broker: at most {mcp} requests at once, by the memory",
+    "stewards": "Web steward: at most {web} requests at once, by the memory",
+    "mcp_steward": "MCP steward: at most {mcp} requests at once, by the memory",
     "shm": "Shared memory (/dev/shm): {used} of {size} in use",
     "shared_cache": "Shared cache: {used} in use, {entries} entries",
-    "planner": "Planner: {queue} changes waiting, {failed} failed",
+    "scribe": "Scribe: {queue} changes waiting, {failed} failed",
     "watcher": "Watcher: {watched} processes watched, {crashes} ended without a clean exit, the database froze {freezes} times",
     "regulator_state": {
       "steady": "steady",
@@ -839,6 +851,22 @@
       "volume": "volume {name}",
       "web": "web",
       "tool": "tool {name}"
+    },
+    "database": {
+      "can": "{dialect}: {can}",
+      "transactional_ddl": "transactional DDL",
+      "migration_lock": "migration lock",
+      "backup": "backup",
+      "alter_in_place": "columns altered in place"
+    },
+    "files": {
+      "local": "local folder",
+      "share": "mounted share",
+      "can": "{reach}: {can}",
+      "folders": "folders",
+      "atomic_rename": "atomic rename",
+      "server_side_copy": "copy in place",
+      "range_reads": "range reads"
     },
     "detail": {
       "volume": "{path} · {free} free",
@@ -930,9 +958,9 @@
     "report": "Job {job} ({task}): {state}",
     "preview": "Task {task} would change these items:",
     "more": "… and {count} more",
-    "hint_resume": "resume job {job} continues with the pending items.",
+    "hint_cont": "cont job {job} continues with the pending items.",
     "hint_retry": "retry job {job} repeats the failed items.",
-    "hint_interrupted": "Job {job} of this task was interrupted; resume job {job} continues it.",
+    "hint_interrupted": "Job {job} of this task was interrupted; cont job {job} continues it.",
     "stop": {
       "running": "Job {job} stops after the items it is working on.",
       "interrupted": "Job {job} is marked as stopped.",
@@ -1088,7 +1116,7 @@
     "documents_unwritable": "The document file {file} cannot be written. Check that the user ID of the container may write to /config.",
     "documents_not_json": "A document cannot be stored as JSON: {detail}",
     "documents_change_refused": "The change of the documents was refused: {detail}.",
-    "documents_planner_unreachable": "The writer of the documents does not answer at {socket}. Restart the container if this stays so.",
+    "documents_scribe_unreachable": "The scribe of the documents does not answer at {socket}. Restart the container if this stays so.",
     "file_exists": "{path} exists already.",
     "file_missing": "{path} does not exist.",
     "file_unreadable": "{path} cannot be read.",
@@ -1280,8 +1308,10 @@
     "verify": "verify a backup",
     "run": "start a defined task as a job",
     "stop": "cancel a running job",
-    "resume": "continue a job",
+    "cont": "continue a job",
     "retry": "retry the failed items of a job",
+    "hold": "hold back a schedule",
+    "unhold": "let a held schedule run again",
     "undo": "reverse the changes of a job",
     "import": "take data in from outside",
     "export": "give data out",
@@ -1729,17 +1759,17 @@
       "op_regulator_last_value": "{change} ({why})",
       "op_jobs": "Jobs",
       "op_jobs_value": "at most {most} at a time ({source})",
-      "op_web_broker": "Web broker",
-      "op_mcp_broker": "MCP broker",
-      "op_broker_value": "at most {requests} requests at once",
+      "op_web_steward": "Web steward",
+      "op_mcp_steward": "MCP steward",
+      "op_steward_value": "at most {requests} requests at once",
       "op_caches": "Caches",
       "op_caches_value": "{used} of {budget}",
       "op_shared_cache": "Shared cache",
       "op_shared_cache_value": "{used}, {entries} entries, at most {most}",
       "op_shm": "Shared memory (/dev/shm)",
       "op_shm_value": "{used} of {size}",
-      "op_planner": "Planner",
-      "op_planner_value": "{queue} changes waiting, {failed} failed",
+      "op_scribe": "Scribe",
+      "op_scribe_value": "{queue} changes waiting, {failed} failed",
       "op_watcher": "Watcher",
       "op_watcher_value": "{watched} processes, {crashes} ended without a clean exit, {freezes} freezes",
       "tools": "Tools",
@@ -1769,9 +1799,9 @@
       "terminal": "terminal",
       "actions": "Actions",
       "stop": "Stop",
-      "resume": "Continue",
+      "cont": "Continue",
       "retry": "Repeat the failed items",
-      "resumed": "Job {job} is back in the queue.",
+      "continued": "Job {job} is back in the queue.",
       "retried": "The failed items of job {job} run again.",
       "more": "Show older jobs",
       "schedule": "Schedule",
@@ -1816,15 +1846,15 @@
       "confirm_title": "The command deletes data",
       "confirm_question": "Each run of this schedule would delete what is listed above, and later what is there then. Save it all the same?",
       "on": "on",
-      "off": "off",
-      "enabled": "Runs",
+      "held": "held",
+      "runs": "Runs",
       "run": "Run now",
       "edit": "Change",
       "delete": "Delete",
       "delete_title": "Delete the schedule",
       "delete_question": "Delete the schedule {name}? Its runs so far stay in the job list.",
-      "switched_on": "The schedule {name} runs again.",
-      "switched_off": "The schedule {name} is off.",
+      "now_held": "The schedule {name} is held.",
+      "now_unheld": "The schedule {name} runs again.",
       "next": "Next run {time}",
       "not_planned": "No run planned",
       "last": "Last run {time}:",
@@ -2732,13 +2762,17 @@
   },
   "schedules": {
     "none": "There are no schedules.",
-    "off": "off",
+    "state_held": "held",
     "next": "next {time}",
     "last": "last job {job}: {state}",
     "created": "The schedule {schedule} was made.",
     "would_created": "The schedule {schedule} would be made.",
     "changed": "The schedule {schedule} was changed.",
     "would_changed": "The schedule {schedule} would be changed.",
+    "held": "The schedule {schedule} is held.",
+    "would_held": "The schedule {schedule} would be held.",
+    "unheld": "The schedule {schedule} runs again.",
+    "would_unheld": "The schedule {schedule} would run again.",
     "deleted": "The schedule {schedule} was deleted.",
     "would_deleted": "The schedule {schedule} would be deleted.",
     "queued": "The schedule {schedule} runs now as job {job}.",

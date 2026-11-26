@@ -130,7 +130,7 @@ class NotificationHandler(logging.Handler):
     def pass_on(self, event: str, fields: Mapping[str, object]) -> None:
         """Queues a notification for an event another process spooled, if it is a chosen one.
 
-        The watcher and the brokers have no notifications of their own: the worker process passes
+        The watcher and the stewards have no notifications of their own: the worker process passes
         their events on when it stores them (app/processes.py). Their fields were masked there.
         """
         try:

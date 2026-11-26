@@ -503,14 +503,14 @@ def test_an_account_continues_only_its_own_jobs_of_commands_it_may_run(web: WebF
     browser.wait()
     browser.sign_in("ben")
     assert _post(browser, "/api/v1/export/user").status_code == 403
-    for command in ("retry/job", "resume/job"):
+    for command in ("retry/job", "cont/job"):
         refused = _post(browser, f"/api/v1/{command}", {"job": exported})
         assert (refused.status_code, _error(refused)["exit_code"]) == (403, 5)
     assert _get(browser, f"/api/v1/jobs/{exported}").json()["job"]["state"] == "finished"
     browser.sign_in()
-    assert _post(browser, "/api/v1/resume/job", {"job": exported}).status_code == 202
+    assert _post(browser, "/api/v1/cont/job", {"job": exported}).status_code == 202
     # The job keeps its account; the audit log names who continued it.
-    assert ("anna", "api", "resume_job") in {(a, w, c) for a, w, c, _, _ in _audit()}
+    assert ("anna", "api", "cont_job") in {(a, w, c) for a, w, c, _, _ in _audit()}
 
 
 def test_the_dry_run_of_a_long_command_answers_at_once(web: WebFactory) -> None:
@@ -573,15 +573,18 @@ def test_a_schedule_changes_only_with_the_version_and_asks_before_it_deletes(
     assert made.status_code == 200, made.content
     assert made.json()["schedule"]["owner"] == "ben"
     version = f'"{made.json()["schedule"]["version"]}"'  # as dir schedule names it, too
-    change = {"name": "sums", "enabled": "no"}
-    assert _post(browser, "/api/v1/edit/schedule", change).status_code == 428
-    done = _post(browser, "/api/v1/edit/schedule", change, if_match=version)
-    assert (done.status_code, done.json()["schedule"]["enabled"]) == (200, False)
-    assert _post(browser, "/api/v1/edit/schedule", change, if_match=version).status_code == 412
+    change = {"name": "sums"}
+    assert _post(browser, "/api/v1/hold/schedule", change).status_code == 428
+    done = _post(browser, "/api/v1/hold/schedule", change, if_match=version)
+    assert (done.status_code, done.json()["schedule"]["held"]) == (200, True)
+    assert _post(browser, "/api/v1/hold/schedule", change, if_match=version).status_code == 412
     browser.sign_in("anna")  # an administrator changes every schedule
-    on = {"name": "sums", "enabled": "yes"}
-    again = _post(browser, "/api/v1/edit/schedule", on, if_match=done.headers["ETag"])
-    assert again.status_code == 200
+    again = _post(browser, "/api/v1/unhold/schedule", change, if_match=done.headers["ETag"])
+    assert (again.status_code, again.json()["schedule"]["held"]) == (200, False)
+    assert _audit()[-1][:3] == ("anna", "api", "unhold_schedule")
+    moved = {"name": "sums", "when": "@hourly"}
+    edited = _post(browser, "/api/v1/edit/schedule", moved, if_match=again.headers["ETag"])
+    assert edited.status_code == 200
     assert _audit()[-1][:3] == ("anna", "api", "edit_schedule")
 
 

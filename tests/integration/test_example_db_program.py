@@ -20,7 +20,7 @@ type Cli = Callable[..., Run]
 
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
-    """The copies of `undo job` on the temporary data volume, where the file arm reaches them."""
+    """The copies of `undo job` on the temporary data volume, reached by the file gateway."""
     return program_with(
         tmp_path, "originals: /data/originals", f"originals: {tmp_path / 'data' / 'originals'}"
     )

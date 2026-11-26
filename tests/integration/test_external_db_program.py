@@ -1,4 +1,4 @@
-"""The database arm in the whole program (DAT-13): silent without a host, named when it is away."""
+"""The relational database gateway in the program (DAT-13): silent without a host, named if away."""
 
 import io
 import json
@@ -20,14 +20,14 @@ from app.entrypoints.cli.run import main
 from app.kernel.events import Event
 from app.kernel.exit_codes import ExitCode
 from app.kernel.paths import AppPaths
-from app.platform.external_db.migration import STAMP, ExternalMigrations
+from app.platform.gateways.relational_gateway.migration import STAMP, ExternalMigrations
 from conftest import ROOT, Run
 from databases import live
 from next_version import NextVersion
 from web_client import WebFactory
 
-# Runs a command in a process of its own, then tells which modules of the database arm's packages
-# were loaded; the tests' own process has them already.
+# Runs a command in a process of its own, then tells which modules of the relational database
+# gateway's packages were loaded; the tests' own process has them already.
 _LOADED = """
 import io, json, sys
 from pathlib import Path

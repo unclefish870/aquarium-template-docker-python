@@ -38,7 +38,7 @@ class RestoreSwitching:
         job: The job this process runs, `None` outside a job.
         sleep: Waits while `serve` is to end this process.
         held: Lock files the switch holds exclusively once the databases are closed: the writers
-            of the documents hold theirs shared while they write (platform/planner.py).
+            of the documents hold theirs shared while they write (platform/scribe.py).
     """
 
     def __init__(  # noqa: PLR0913 - the parts tests replace

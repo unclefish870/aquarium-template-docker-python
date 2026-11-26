@@ -27,7 +27,7 @@ keeps it so), and it holds what makes a call safe, so that no adapter has to rem
 
 A call runs in the process that makes it, synchronously, like the rest of the program; one that
 may take longer than a request belongs in a job (DAT-10). While it waits, with its tries, a web
-worker's thread stands on its waiting board, so that the broker does not count its request as one
+worker's thread stands on its waiting board, so that the steward does not count its request as one
 that uses the CPU (platform/waiting_board.py). Tests replace the network with
 `httpx2.MockTransport` and the name resolution with a function of their own.
 """

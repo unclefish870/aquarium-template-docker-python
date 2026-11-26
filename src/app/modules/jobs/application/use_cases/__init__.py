@@ -1,1 +1,1 @@
-"""The job commands: run, stop, resume, retry, dir job, type job."""
+"""The job commands: run, stop, cont, retry, dir job, type job."""

@@ -1,4 +1,4 @@
-"""Use cases `dir`, `new`, `edit`, `del` and `run schedule` (DAT-16).
+"""Use cases `dir`, `new`, `edit`, `hold`, `unhold`, `del` and `run schedule` (DAT-16).
 
 An account schedules only commands it may run itself, and changes only its own schedules;
 administrators and the terminal change every schedule. A schedule of a command that deletes
@@ -34,8 +34,6 @@ from app.modules.schedules.domain.schedule import (
 logger = logging.getLogger(__name__)
 
 _NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-# `--enabled` of `edit schedule`.
-_ENABLED = {"yes": True, "no": False}
 
 
 class ListSchedules:
@@ -67,7 +65,7 @@ class ListSchedules:
         return ScheduleList(schedules, following)
 
     def _upcoming(self, schedule: Schedule) -> tuple[datetime, ...]:
-        if not schedule.enabled or schedule.due is None:
+        if schedule.held or schedule.due is None:
             return ()
         until = self._now() + timedelta(days=UPCOMING_DAYS)
         found = [schedule.due]
@@ -80,7 +78,7 @@ class ListSchedules:
 
 
 class CreateSchedule:
-    """`new schedule <name> <when> <command>`.
+    """`new schedule <name> <when> <command>`; it runs from its next time on.
 
     Args:
         store: The schedules.
@@ -104,14 +102,13 @@ class CreateSchedule:
         self._runs = runs
         self._now = now
 
-    def __call__(  # noqa: PLR0913 - one value per argument of the command
+    def __call__(
         self,
         name: str,
         when: str,
         command: str,
         *,
         requester: Requester,
-        disabled: bool = False,
         dry_run: bool = False,
     ) -> ScheduleReport:
         """Runs `new schedule`.
@@ -126,10 +123,10 @@ class CreateSchedule:
         cron = self._cron.normalize(when)
         planned = self._lines.parse(command)
         _may_run(planned, requester)
-        due = None if disabled else self._cron.next_after(cron, self._now())
+        due = self._cron.next_after(cron, self._now())
         schedule = Schedule(
             name, cron, planned.line, planned.command, dict(planned.arguments),
-            requester.account, enabled=not disabled, due=due,
+            requester.account, held=False, due=due,
         )  # fmt: skip
         if dry_run:
             preview = self._lines.preview(planned) if planned.deletes_data else ()
@@ -140,7 +137,7 @@ class CreateSchedule:
 
 
 class ChangeSchedule:
-    """`edit schedule <name> [--when] [--command] [--enabled]`, with the version read.
+    """`edit schedule <name> [--when] [--command]`, with the version read.
 
     Args:
         store: The schedules.
@@ -171,7 +168,6 @@ class ChangeSchedule:
         requester: Requester,
         when: str | None = None,
         command: str | None = None,
-        enabled: str | None = None,
         version: int | None = None,
         dry_run: bool = False,
     ) -> ScheduleReport:
@@ -190,20 +186,78 @@ class ChangeSchedule:
         if command is not None:
             planned = self._lines.parse(command)
             _may_run(planned, requester)
-        on = current.enabled if enabled is None else _ENABLED[enabled]
-        timing = cron != current.when or on != current.enabled
         due = current.due
-        if timing:
-            due = self._cron.next_after(cron, self._now()) if on else None
+        if cron != current.when and not current.held:
+            due = self._cron.next_after(cron, self._now())
         changed = replace(
             current, when=cron, line=planned.line, command=planned.command,
-            arguments=dict(planned.arguments), enabled=on, due=due,
+            arguments=dict(planned.arguments), due=due,
         )  # fmt: skip
         if dry_run:
             preview = self._lines.preview(planned) if planned.deletes_data else ()
             return ScheduleReport(summary(changed, self._runs), preview=preview)
         stored = self._store.replace(changed, version=version)
         logger.info(Event.SCHEDULE_CHANGED, extra={"schedule": name, "change": "edit"})
+        before = summary(current, self._runs)
+        return ScheduleReport(summary(stored, self._runs), changed=True, before=before)
+
+
+class HoldSchedule:
+    """`hold schedule <name>` and `unhold schedule <name>`, with the version read.
+
+    A held schedule keeps its time and command line, and the clock does not run it; `run
+    schedule` still runs it once. Unheld, it runs from its next time after now on: the times it
+    missed while held are not made up.
+
+    Args:
+        store: The schedules.
+        cron: Finds the next time.
+        runs: The jobs of the runs.
+        now: The current time, with time zone.
+        held: `True` for `hold schedule`, `False` for `unhold schedule`.
+    """
+
+    def __init__(
+        self,
+        store: ScheduleStore,
+        cron: Cron,
+        runs: Runs,
+        now: Callable[[], datetime],
+        *,
+        held: bool,
+    ) -> None:
+        self._store = store
+        self._cron = cron
+        self._runs = runs
+        self._now = now
+        self._held = held
+
+    def __call__(
+        self,
+        name: str,
+        *,
+        requester: Requester,
+        version: int | None = None,
+        dry_run: bool = False,
+    ) -> ScheduleReport:
+        """Runs `hold schedule` or `unhold schedule`; one already in that state stays as it is.
+
+        Raises:
+            ScheduleNotFoundError: There is none of this name.
+            NotAllowedError: It belongs to another account.
+            ChangedMeanwhileError: It changed since the caller read `version`.
+        """
+        current = _existing(self._store, name)
+        _may_change(current, requester)
+        due = current.due
+        if self._held != current.held:
+            due = None if self._held else self._cron.next_after(current.when, self._now())
+        changed = replace(current, held=self._held, due=due)
+        if dry_run:
+            return ScheduleReport(summary(changed, self._runs))
+        stored = self._store.replace(changed, version=version)
+        change = "hold" if self._held else "unhold"
+        logger.info(Event.SCHEDULE_CHANGED, extra={"schedule": name, "change": change})
         before = summary(current, self._runs)
         return ScheduleReport(summary(stored, self._runs), changed=True, before=before)
 
@@ -286,7 +340,7 @@ def summary(schedule: Schedule, runs: Runs) -> ScheduleSummary:
     last = None if schedule.last_job is None else runs.last(schedule.last_job)
     return ScheduleSummary(
         schedule.name, schedule.when, timing(schedule.when), schedule.line, schedule.owner,
-        schedule.enabled, schedule.version, schedule.due if schedule.enabled else None, last,
+        schedule.held, schedule.version, None if schedule.held else schedule.due, last,
     )  # fmt: skip
 
 

@@ -28,7 +28,7 @@
     "job_retry": "Job {job} ist gescheitert und wird gleich erneut versucht (Versuch {attempt}); Strg+C nimmt ihn heraus.",
     "restarted": "Der Befehl wurde unterbrochen und startet neu (Anfrage-Kennung {request_id}); eine Änderung, die er schon gemacht hat, macht er nicht noch einmal.",
     "job_stopped": "Job {job} wurde angehalten.",
-    "job_interrupted": "Job {job} wurde unterbrochen; resume job {job} setzt ihn fort.",
+    "job_interrupted": "Job {job} wurde unterbrochen; cont job {job} setzt ihn fort.",
     "job_failed": "Job {job} ist fehlgeschlagen; type job {job} zeigt den Grund.",
     "job_finished": "Job {job} ist fertig.",
     "progress": "{percent} Prozent abgeschlossen  {handled}/{total}",
@@ -59,7 +59,7 @@
   "command": {
     "set": {
       "summary": "Einstellungen anzeigen und ändern",
-      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Wert darunter. Gespeichert wird in der Kerndatenbank, für das Programm oder mit --role oder --user für eine Rolle oder einen Benutzer. Eine Liste nimmt ihre Einträge durch Kommas getrennt. Umgebungsvariablen und --lang gehen gespeicherten Werten vor. Jeder Benutzer ändert seine eigene Darstellung und Sprache mit --user und dem eigenen Namen; alles andere ist Sache der Administratoren.",
+      "description": "Ohne Argumente zeigt der Befehl alle Einstellungen, die Sie ändern können. Mit einem Schlüssel zeigt er diese Einstellung; mit Schlüssel und Wert speichert er den Wert; mit --reset gilt wieder der Wert darunter. Gespeichert wird in der Core-Datenbank, für das Programm oder mit --role oder --user für eine Rolle oder einen Benutzer. Eine Liste nimmt ihre Einträge durch Kommas getrennt. Umgebungsvariablen und --lang gehen gespeicherten Werten vor. Jeder Benutzer ändert seine eigene Darstellung und Sprache mit --user und dem eigenen Namen; alles andere ist Sache der Administratoren.",
       "arguments": {
         "key": "die Einstellung, zum Beispiel log.level",
         "value": "der neue Wert",
@@ -109,7 +109,7 @@
     },
     "dir_metric": {
       "summary": "die gezählten Metriken auflisten",
-      "description": "Listet die Reihen, die /metrics zählt, summiert über alle Prozesse: Anfragen nach URL-Muster, Methode und Status, die Schreibtransaktionen von SQLite und ihre an anderen Schreibern gescheiterten Versuche und die Core Web Vitals, die die Browser an der Oberfläche gemessen haben. Jeweils wie oft, der Durchschnitt und der größte Wert. Nur für Administratoren.",
+      "description": "Listet die Reihen, die /metrics zählt, summiert über alle Prozesse: Anfragen nach URL-Muster, Methode und Status, die Schreibtransaktionen von SQLite und ihre Versuche, die an anderen schreibenden Prozessen scheiterten, und die Core Web Vitals, die die Browser an der Oberfläche gemessen haben. Jeweils wie oft, der Durchschnitt und der größte Wert. Nur für Administratoren.",
       "arguments": {
         "name": "nur die Reihen dieses Namens",
         "limit": "nur so viele Reihen zeigen",
@@ -176,7 +176,7 @@
     },
     "dir_job": {
       "summary": "die Jobs auflisten",
-      "description": "Listet die Jobs auf, die neuesten zuerst, mit ihrem Zustand und wie viele Elemente erledigt, übersprungen, fehlgeschlagen und offen sind. Ein unterbrochener Job ist einer, dessen Prozess endete, ohne ihn abzuschließen, etwa nach einem Absturz; resume job setzt ihn fort.",
+      "description": "Listet die Jobs auf, die neuesten zuerst, mit ihrem Zustand und wie viele Elemente erledigt, übersprungen, fehlgeschlagen und offen sind. Ein unterbrochener Job ist einer, dessen Prozess endete, ohne ihn abzuschließen, etwa nach einem Absturz; cont job setzt ihn fort.",
       "arguments": {
         "status": "nur Jobs in diesem Zustand",
         "schedule": "nur die Läufe dieses Zeitplans",
@@ -201,12 +201,12 @@
     },
     "stop_job": {
       "summary": "einen laufenden Job anhalten",
-      "description": "Bittet einen laufenden Job anzuhalten. Der Job beendet die Elemente, an denen er arbeitet, und speichert seinen Zustand; resume job setzt ihn später fort. Ein unterbrochener Job wird als angehalten markiert.",
+      "description": "Bittet einen laufenden Job anzuhalten. Der Job beendet die Elemente, an denen er arbeitet, und speichert seinen Zustand; cont job setzt ihn später fort. Ein unterbrochener Job wird als angehalten markiert.",
       "arguments": {
         "job": "die Jobnummer"
       }
     },
-    "resume_job": {
+    "cont_job": {
       "summary": "einen Job fortsetzen",
       "description": "Setzt einen angehaltenen oder unterbrochenen Job mit seinen offenen Elementen fort. Erledigte Elemente bleiben erledigt.",
       "arguments": {
@@ -229,7 +229,7 @@
     },
     "run_checksum": {
       "summary": "für jede Datei in einem Ordner eine Prüfsummendatei schreiben",
-      "description": "Schreibt <datei>.sha256 neben jede Datei unter dem Ordner, im Format von sha256sum, sodass sha256sum -c die Dateien später prüfen kann. Läuft als Job: Strg+C oder docker stop speichert den Fortschritt, resume job setzt fort. Eine aktuelle Prüfsummendatei wird übersprungen; eine veraltete wird vor dem Ersetzen aufbewahrt, sodass undo job sie zurückholt.",
+      "description": "Schreibt <datei>.sha256 neben jede Datei unter dem Ordner, im Format von sha256sum, sodass sha256sum -c die Dateien später prüfen kann. Läuft als Job: Strg+C oder docker stop speichert den Fortschritt, cont job setzt fort. Eine aktuelle Prüfsummendatei wird übersprungen; eine veraltete wird vor dem Ersetzen aufbewahrt, sodass undo job sie zurückholt.",
       "arguments": {
         "folder": "der Ordner, unter /data oder einem beschreibbaren externen Ordner"
       }
@@ -313,7 +313,7 @@
     },
     "manage": {
       "summary": "einen Django-Verwaltungsbefehl ausführen",
-      "description": "Führt einen der Wartungsbefehle von Django aus: migrate, showmigrations, check oder clearsessions. Sie wirken auf die Kerndatenbank; mit --database program wirken migrate und showmigrations auf die Programmdatenbank. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Benutzer werden mit new user, edit password und del user verwaltet.",
+      "description": "Führt einen der Wartungsbefehle von Django aus: migrate, showmigrations, check oder clearsessions. Sie wirken auf die Core-Datenbank; mit --database program wirken migrate und showmigrations auf die Programmdatenbank. Alles nach manage geht unverändert an Django. Jeder andere Django-Befehl wird abgelehnt; Benutzer werden mit new user, edit password und del user verwaltet.",
       "arguments": {
         "arguments": "der Django-Befehl und seine Argumente"
       }
@@ -567,22 +567,34 @@
     },
     "new_schedule": {
       "summary": "einen Befehl zu festen Zeiten ausführen",
-      "description": "Legt einen Zeitplan an: Der Befehl läuft als Job zu den Zeiten, angegeben als Cron-String in Ortszeit (TZ) oder als @hourly, @daily, @weekly, @monthly, every 15m oder every 6h. Die Befehlszeile ist eine, die die CLI annimmt, ohne Optionen des Programms; nur Befehle, die eingeplant werden können. Ein Benutzer plant ein, was er selbst ausführen darf. Ein Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Ein Zeitplan überschneidet sich nie mit sich selbst; verpasste Termine laufen einmal nach.",
+      "description": "Legt einen Zeitplan an: Der Befehl läuft als Job zu den Zeiten, angegeben als Cron-String in Ortszeit (TZ) oder als @hourly, @daily, @weekly, @monthly, every 15m oder every 6h. Die Befehlszeile ist eine, die die CLI annimmt, ohne Optionen des Programms; nur Befehle, die eingeplant werden können. Ein Benutzer plant ein, was er selbst ausführen darf. Ein Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Er läuft ab seinem nächsten Termin; hold schedule hält ihn zurück. Ein Zeitplan überschneidet sich nie mit sich selbst; verpasste Termine laufen einmal nach.",
       "arguments": {
         "name": "der Name des Zeitplans: Kleinbuchstaben, Ziffern, - und _",
         "when": "wann er läuft: ein Cron-String wie \"30 2 * * *\" oder @daily, every 15m und ähnliches",
-        "command": "die Befehlszeile, die er ausführt, zum Beispiel \"run checksum /data/photos\"",
-        "disabled": "ihn ausgeschaltet anlegen"
+        "command": "die Befehlszeile, die er ausführt, zum Beispiel \"run checksum /data/photos\""
       }
     },
     "edit_schedule": {
       "summary": "einen Zeitplan ändern",
-      "description": "Ändert die Zeit, die Befehlszeile oder ob ein Zeitplan läuft. Ein Benutzer ändert seine eigenen Zeitpläne, ein Administrator jeden. Ein neuer Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Über die API braucht es die gelesene Version als If-Match.",
+      "description": "Ändert die Zeit oder die Befehlszeile eines Zeitplans; hold schedule und unhold schedule bestimmen, ob er läuft. Ein Benutzer ändert seine eigenen Zeitpläne, ein Administrator jeden. Ein neuer Befehl, der Daten löscht, zeigt seinen Trockenlauf und fragt vorher. Über die API braucht es die gelesene Version als If-Match.",
       "arguments": {
         "name": "der Zeitplan",
         "when": "die neue Zeit",
-        "command": "die neue Befehlszeile",
-        "enabled": "yes schaltet ihn ein, no aus"
+        "command": "die neue Befehlszeile"
+      }
+    },
+    "hold_schedule": {
+      "summary": "einen Zeitplan zurückhalten",
+      "description": "Hält einen Zeitplan zurück: Er behält seine Zeit und seine Befehlszeile, läuft aber zu keiner seiner Zeiten, bis unhold schedule ihn wieder laufen lässt; run schedule führt ihn trotzdem einmal aus. Ein Benutzer hält seine eigenen Zeitpläne zurück, ein Administrator jeden. Über die API braucht es die gelesene Version als If-Match.",
+      "arguments": {
+        "name": "der Zeitplan"
+      }
+    },
+    "unhold_schedule": {
+      "summary": "einen zurückgehaltenen Zeitplan wieder laufen lassen",
+      "description": "Lässt einen zurückgehaltenen Zeitplan wieder laufen, ab seinem nächsten Termin nach jetzt; Termine, die er währenddessen verpasst hat, laufen nicht nach. Ein Benutzer lässt seine eigenen Zeitpläne wieder laufen, ein Administrator jeden. Über die API braucht es die gelesene Version als If-Match.",
+      "arguments": {
+        "name": "der Zeitplan"
       }
     },
     "del_schedule": {
@@ -770,10 +782,10 @@
     "memory": "Speicher: {used} von {limit} belegt, Druck {pressure} %",
     "stage_normal": "Notbetrieb bei Speicherknappheit: aus",
     "stage": "Notbetrieb bei Speicherknappheit: Stufe {stage}",
-    "regulator": "Kapazitätsregler: {state}",
-    "regulator_last": "Letzter Schritt des Kapazitätsreglers: {change} ({why})",
-    "caches": "Caches: {used} von {budget}, die der Speicherregler zulässt",
-    "cache_ceiling": "Cache-Decke: {tmpfs} (tmpfs), gemeinsamer Cache höchstens {most}",
+    "regulator": "Capacity Regulator: {state}",
+    "regulator_last": "Letzter Schritt des Capacity Regulators: {change} ({why})",
+    "caches": "Caches: {used} von {budget}, die der Memory Regulator zulässt",
+    "cache_ceiling": "Cache-Decke: {tmpfs} (tmpfs), Shared Cache höchstens {most}",
     "workers_most": "Web-Worker: höchstens {most} ({source})",
     "workers_source": {
       "cores": "einer je Kern",
@@ -784,12 +796,12 @@
       "program": "Grenze des Programms",
       "environment": "JOBS_MAX_PARALLEL"
     },
-    "brokers": "Web-Vermittler: höchstens {web} Anfragen gleichzeitig, nach dem Speicher",
-    "mcp_broker": "MCP-Vermittler: höchstens {mcp} Anfragen gleichzeitig, nach dem Speicher",
+    "stewards": "Web-Steward: höchstens {web} Anfragen gleichzeitig, nach dem Speicher",
+    "mcp_steward": "MCP-Steward: höchstens {mcp} Anfragen gleichzeitig, nach dem Speicher",
     "shm": "Gemeinsamer Speicher (/dev/shm): {used} von {size} belegt",
-    "shared_cache": "Gemeinsamer Cache: {used} belegt, {entries} Einträge",
-    "planner": "Planer: {queue} Änderungen warten, {failed} fehlgeschlagen",
-    "watcher": "Wächter: {watched} Prozesse überwacht, {crashes} ohne sauberes Ende beendet, die Datenbank fror {freezes}-mal ein",
+    "shared_cache": "Shared Cache: {used} belegt, {entries} Einträge",
+    "scribe": "Scribe: {queue} Änderungen warten, {failed} fehlgeschlagen",
+    "watcher": "Watcher: {watched} Prozesse überwacht, {crashes} ohne sauberes Ende beendet, die Datenbank fror {freezes}-mal ein",
     "regulator_state": {
       "steady": "ruhig",
       "starting": "wartet auf einen neuen Web-Worker",
@@ -839,6 +851,22 @@
       "volume": "Volume {name}",
       "web": "Web",
       "tool": "Werkzeug {name}"
+    },
+    "database": {
+      "can": "{dialect}: {can}",
+      "transactional_ddl": "transaktionales DDL",
+      "migration_lock": "Sperre beim Migrieren",
+      "backup": "Sicherung",
+      "alter_in_place": "Spalten ändern ohne Tabellenkopie"
+    },
+    "files": {
+      "local": "lokaler Ordner",
+      "share": "eingehängte Freigabe",
+      "can": "{reach}: {can}",
+      "folders": "Ordner",
+      "atomic_rename": "atomares Umbenennen",
+      "server_side_copy": "Kopie am Ablageort",
+      "range_reads": "Bereiche lesen"
     },
     "detail": {
       "volume": "{path} · {free} frei",
@@ -930,9 +958,9 @@
     "report": "Job {job} ({task}): {state}",
     "preview": "Die Aufgabe {task} würde diese Elemente ändern:",
     "more": "… und {count} weitere",
-    "hint_resume": "resume job {job} setzt mit den offenen Elementen fort.",
+    "hint_cont": "cont job {job} setzt mit den offenen Elementen fort.",
     "hint_retry": "retry job {job} wiederholt die fehlgeschlagenen Elemente.",
-    "hint_interrupted": "Job {job} dieser Aufgabe wurde unterbrochen; resume job {job} setzt ihn fort.",
+    "hint_interrupted": "Job {job} dieser Aufgabe wurde unterbrochen; cont job {job} setzt ihn fort.",
     "stop": {
       "running": "Job {job} hält nach den Elementen an, an denen er gerade arbeitet.",
       "interrupted": "Job {job} ist als angehalten markiert.",
@@ -1062,14 +1090,14 @@
     "config_volume_network": "Der Konfigurationsordner {folder} liegt auf einem Netzwerk-Dateisystem ({type}). Interne Daten müssen auf einem lokalen Volume liegen: Legen Sie /config auf ein benanntes Docker-Volume auf der Platte des Rechners; Sicherungen und Arbeitsdaten dürfen auf dem NAS bleiben (/data).",
     "config_volume_not_writable": "Das Programm kann im Konfigurationsordner {folder} nicht schreiben: Es läuft als Nutzer {user}, der Ordner gehört {owner}. Geben Sie den Ordner diesem Nutzer oder starten Sie den Container mit --user für den Besitzer des Ordners.",
     "config_volume_unsafe": "Der Konfigurationsordner {folder} ({type}) besteht den Selbsttest nicht: Dateisperren oder gemeinsamer Speicher funktionieren dort nicht, das kann die Datenbanken beschädigen. Legen Sie /config auf ein lokales Volume.",
-    "cache_not_tmpfs": "Der gemeinsame Cache braucht ein tmpfs unter {folder}, und dort ist keines. Hängen Sie eines ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777. Das Programm arbeitet mit diesem Cache oder gar nicht.",
-    "cache_tmpfs_too_small": "Das tmpfs {folder} des gemeinsamen Caches hat {size}, das Programm braucht mindestens {needed}. Hängen Sie es ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777.",
-    "cache_folder_foreign": "Der gemeinsame Cache {folder} gehört dem Nutzer {owner}, und dieser Prozess läuft als {user}, der weder Besitzer noch in dessen Gruppe ist. Starten Sie den Befehl als Nutzer des Containers, zum Beispiel docker exec ohne --user. Das Programm arbeitet mit diesem Cache oder gar nicht.",
-    "cache_folder_unsafe": "Der gemeinsame Cache {folder} ist kein einfacher Ordner mit den Rechten 0770 ({mode}). Starten Sie den Container neu; sein tmpfs beginnt leer.",
-    "cache_unusable": "Der gemeinsame Cache {folder} lässt sich nicht benutzen ({detail}). Starten Sie den Container neu; sein tmpfs beginnt leer. Das Programm arbeitet mit diesem Cache oder gar nicht.",
-    "cache_failed": "Der gemeinsame Cache {folder} ließ sich nicht lesen oder schreiben ({detail}); die Anfrage oder der Befehl wurde abgebrochen. Starten Sie den Container neu, wenn es wieder geschieht; sein tmpfs beginnt leer.",
+    "cache_not_tmpfs": "Der Shared Cache braucht ein tmpfs unter {folder}, und dort ist keines. Hängen Sie eines ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "cache_tmpfs_too_small": "Das tmpfs {folder} des Shared Caches hat {size}, das Programm braucht mindestens {needed}. Hängen Sie es ein wie in compose.yaml: tmpfs /run/aquarium:size=33%,mode=1777.",
+    "cache_folder_foreign": "Der Shared Cache {folder} gehört dem Nutzer {owner}, und dieser Prozess läuft als {user}, der weder Besitzer noch in dessen Gruppe ist. Starten Sie den Befehl als Nutzer des Containers, zum Beispiel docker exec ohne --user. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "cache_folder_unsafe": "Der Shared Cache {folder} ist kein einfacher Ordner mit den Rechten 0770 ({mode}). Starten Sie den Container neu; sein tmpfs beginnt leer.",
+    "cache_unusable": "Der Shared Cache {folder} lässt sich nicht benutzen ({detail}). Starten Sie den Container neu; sein tmpfs beginnt leer. Das Programm arbeitet mit diesem Cache oder gar nicht.",
+    "cache_failed": "Der Shared Cache {folder} ließ sich nicht lesen oder schreiben ({detail}); die Anfrage oder der Befehl wurde abgebrochen. Starten Sie den Container neu, wenn es wieder geschieht; sein tmpfs beginnt leer.",
     "multiwriter_missing": "Die SQLite-Erweiterung {file} fehlt im Image. Das Programm schreibt seine Datenbanken nur über sie; bauen Sie das Image mit dem Dockerfile dieser Version neu.",
-    "kernel_too_old": "Der Kernel des Hosts ist {found}; das Programm braucht mindestens {needed}, weil sein Wächter über einen pidfd von beendeten Prozessen erfährt. Aktualisieren Sie das Betriebssystem des Hosts.",
+    "kernel_too_old": "Der Kernel des Hosts ist {found}; das Programm braucht mindestens {needed}, weil sein Watcher über einen pidfd von beendeten Prozessen erfährt. Aktualisieren Sie das Betriebssystem des Hosts.",
     "shm_too_small": "Der gemeinsame Speicher {folder} hat {size}, davon {free} nutzbar, und das Programm braucht {needed}: Seine Datenbank-Engine legt dort ihre gemeinsamen Dateien ab, und ein volles {folder} würde Prozesse sofort beenden. Geben Sie dem Container mehr, wie compose.yaml: shm_size: 1g (docker run --shm-size 1g); das ist eine Obergrenze und reserviert nichts.",
     "shm_unusable": "Der gemeinsame Speicher {folder} lässt sich nicht messen: {detail}.",
     "database_other_container": "Prozesse eines anderen Containers arbeiten schon mit den Datenbanken in {folder}; das darf nur ein Container, weil jeder seine eigenen gemeinsamen Dateien davon hält. Führen Sie den Befehl in diesem Container aus: docker exec <container> python -m app …",
@@ -1088,7 +1116,7 @@
     "documents_unwritable": "Die Dokumentdatei {file} kann nicht geschrieben werden. Prüfen Sie, ob die Nutzer-ID des Containers in /config schreiben darf.",
     "documents_not_json": "Ein Dokument kann nicht als JSON gespeichert werden: {detail}",
     "documents_change_refused": "Die Änderung der Dokumente wurde abgelehnt: {detail}.",
-    "documents_planner_unreachable": "Der Schreiber der Dokumente antwortet nicht unter {socket}. Starten Sie den Container neu, wenn das so bleibt.",
+    "documents_scribe_unreachable": "Der Scribe der Dokumente antwortet nicht unter {socket}. Starten Sie den Container neu, wenn das so bleibt.",
     "file_exists": "{path} gibt es schon.",
     "file_missing": "{path} existiert nicht.",
     "file_unreadable": "{path} ist nicht lesbar.",
@@ -1101,7 +1129,7 @@
     "foreign_table_invalid": "Der fremden Datenbank fehlt {missing} in ihrer Tabelle {table}; ihr System hat sie vielleicht geändert.",
     "id": "Fehler-ID {error_id}",
     "instance_running": "Eine andere Instanz des Programms arbeitet schon mit den Daten in {folder}; es darf nur eine laufen (CTR-15).",
-    "watcher_not_started": "Der Wächter ist nicht gestartet, und ohne ihn läuft das Programm nicht: {detail}. Das Container-Log nennt den Grund (CTR-15).",
+    "watcher_not_started": "Der Watcher ist nicht gestartet, und ohne ihn läuft das Programm nicht: {detail}. Das Container-Log nennt den Grund (CTR-15).",
     "item_unexpected": "Ein unerwarteter Fehler ist aufgetreten; die Details stehen im Log unter der Fehler-ID {error_id}.",
     "job_not_found": "Es gibt keinen Job {job}.",
     "error_unknown": "Kein Fehler hat die ID {given}, oder die Ereignistabelle behält ihn nicht mehr (log.events_keep_days).",
@@ -1280,8 +1308,10 @@
     "verify": "ein Backup prüfen",
     "run": "eine definierte Aufgabe als Job starten",
     "stop": "einen laufenden Job abbrechen",
-    "resume": "einen Job fortsetzen",
+    "cont": "einen Job fortsetzen",
     "retry": "die fehlgeschlagenen Elemente eines Jobs wiederholen",
+    "hold": "einen Zeitplan zurückhalten",
+    "unhold": "einen zurückgehaltenen Zeitplan wieder laufen lassen",
     "undo": "die Änderungen eines Jobs rückgängig machen",
     "import": "Daten von außen übernehmen",
     "export": "Daten nach außen geben",
@@ -1621,8 +1651,8 @@
       "requests": "Anfragen",
       "waits": "Datenbank-Commits",
       "retries": "Verlorene Versuche von Datenbank-Commits",
-      "cache_waits": "Wartezeiten des gemeinsamen Caches",
-      "cache_refused": "Abgelehnte Einträge des gemeinsamen Caches",
+      "cache_waits": "Wartezeiten des Shared Caches",
+      "cache_refused": "Abgelehnte Einträge des Shared Caches",
       "series": "Reihe",
       "count": "Anzahl",
       "average": "Durchschnitt",
@@ -1724,23 +1754,23 @@
       "op_workers": "Web-Worker",
       "op_workers_value": "höchstens {most} ({source})",
       "op_draining": "{state}, {draining} wird geleert",
-      "op_regulator": "Kapazitätsregler",
-      "op_regulator_last": "Letzter Schritt des Reglers",
+      "op_regulator": "Capacity Regulator",
+      "op_regulator_last": "Letzter Schritt des Regulators",
       "op_regulator_last_value": "{change} ({why})",
       "op_jobs": "Jobs",
       "op_jobs_value": "höchstens {most} gleichzeitig ({source})",
-      "op_web_broker": "Web-Vermittler",
-      "op_mcp_broker": "MCP-Vermittler",
-      "op_broker_value": "höchstens {requests} Anfragen gleichzeitig",
+      "op_web_steward": "Web-Steward",
+      "op_mcp_steward": "MCP-Steward",
+      "op_steward_value": "höchstens {requests} Anfragen gleichzeitig",
       "op_caches": "Caches",
       "op_caches_value": "{used} von {budget}",
-      "op_shared_cache": "Gemeinsamer Cache",
+      "op_shared_cache": "Shared Cache",
       "op_shared_cache_value": "{used}, {entries} Einträge, höchstens {most}",
       "op_shm": "Gemeinsamer Speicher (/dev/shm)",
       "op_shm_value": "{used} von {size}",
-      "op_planner": "Planer",
-      "op_planner_value": "{queue} Änderungen warten, {failed} fehlgeschlagen",
-      "op_watcher": "Wächter",
+      "op_scribe": "Scribe",
+      "op_scribe_value": "{queue} Änderungen warten, {failed} fehlgeschlagen",
+      "op_watcher": "Watcher",
       "op_watcher_value": "{watched} Prozesse, {crashes} ohne sauberes Ende beendet, {freezes}-mal eingefroren",
       "tools": "Werkzeuge",
       "tool_ok": "bereit",
@@ -1769,9 +1799,9 @@
       "terminal": "Terminal",
       "actions": "Aktionen",
       "stop": "Anhalten",
-      "resume": "Fortsetzen",
+      "cont": "Fortsetzen",
       "retry": "Fehlgeschlagene wiederholen",
-      "resumed": "Job {job} steht wieder in der Warteschlange.",
+      "continued": "Job {job} steht wieder in der Warteschlange.",
       "retried": "Die fehlgeschlagenen Elemente von Job {job} laufen noch einmal.",
       "more": "Ältere Jobs zeigen",
       "schedule": "Zeitplan",
@@ -1816,15 +1846,15 @@
       "confirm_title": "Der Befehl löscht Daten",
       "confirm_question": "Jeder Lauf dieses Zeitplans würde löschen, was oben steht, und später, was dann da ist. Trotzdem speichern?",
       "on": "an",
-      "off": "aus",
-      "enabled": "Läuft",
+      "held": "zurückgehalten",
+      "runs": "Läuft",
       "run": "Jetzt ausführen",
       "edit": "Ändern",
       "delete": "Löschen",
       "delete_title": "Zeitplan löschen",
       "delete_question": "Den Zeitplan {name} löschen? Seine bisherigen Läufe bleiben in der Jobliste.",
-      "switched_on": "Der Zeitplan {name} läuft wieder.",
-      "switched_off": "Der Zeitplan {name} ist aus.",
+      "now_held": "Der Zeitplan {name} wird zurückgehalten.",
+      "now_unheld": "Der Zeitplan {name} läuft wieder.",
       "next": "Nächster Lauf {time}",
       "not_planned": "Kein Lauf geplant",
       "last": "Letzter Lauf {time}:",
@@ -2732,13 +2762,17 @@
   },
   "schedules": {
     "none": "Es gibt keine Zeitpläne.",
-    "off": "aus",
+    "state_held": "zurückgehalten",
     "next": "nächster Termin {time}",
     "last": "letzter Job {job}: {state}",
     "created": "Der Zeitplan {schedule} wurde angelegt.",
     "would_created": "Der Zeitplan {schedule} würde angelegt.",
     "changed": "Der Zeitplan {schedule} wurde geändert.",
     "would_changed": "Der Zeitplan {schedule} würde geändert.",
+    "held": "Der Zeitplan {schedule} wird zurückgehalten.",
+    "would_held": "Der Zeitplan {schedule} würde zurückgehalten.",
+    "unheld": "Der Zeitplan {schedule} läuft wieder.",
+    "would_unheld": "Der Zeitplan {schedule} würde wieder laufen.",
     "deleted": "Der Zeitplan {schedule} wurde gelöscht.",
     "would_deleted": "Der Zeitplan {schedule} würde gelöscht.",
     "queued": "Der Zeitplan {schedule} läuft jetzt als Job {job}.",

@@ -22,14 +22,14 @@ logger = logging.getLogger(__name__)
 
 # The commands that continue a job instead of queuing a new one; the job keeps its command and
 # account, so the entry points record who continued it in the audit log.
-_CONTINUE = {"resume_job": False, "retry_job": True}
+_CONTINUE = {"cont_job": False, "retry_job": True}
 CONTINUING = frozenset(_CONTINUE)
 # The commands that act on an earlier job; who asks must be allowed to touch it.
 ON_A_JOB = frozenset({*_CONTINUE, "undo_job"})
 
 
 class SubmitJob:
-    """Queues a command as a new job, or a job that ended again for `resume job`/`retry job`.
+    """Queues a command as a new job, or a job that ended again for `cont job`/`retry job`.
 
     An account continues or undoes only its own jobs, administrators and the terminal every one,
     and only if it may run the job's command itself (UI-04).
@@ -85,7 +85,7 @@ class SubmitJob:
         Raises:
             AppError: The arguments of a `run` do not fit its task, or what its start needs does
                 not hold, such as its external program; no job is queued.
-            JobNotFoundError: `resume job` or `retry job` for a job that does not exist.
+            JobNotFoundError: `cont job` or `retry job` for a job that does not exist.
             JobRunningError: The job to continue runs or waits already.
             NotAllowedError: The job belongs to another account, or its command is for
                 administrators only.
@@ -139,6 +139,6 @@ class SubmitJob:
         retried = self._queue.requeue(job, retry=retry)
         logger.info(
             Event.JOB_QUEUED,
-            extra={"job": job, "command": summary.command, "resumed": True, "retried": retried},
+            extra={"job": job, "command": summary.command, "continued": True, "retried": retried},
         )
         return job

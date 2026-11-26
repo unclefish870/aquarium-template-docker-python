@@ -2,7 +2,7 @@
 
 `serve` writes it every half second into the temporary folder, one file per config volume, so that
 two programs on different data never read each other's state. `health` reads which children run
-and on which port the web answers; the brokers which web workers run and which are drained; the job
+and on which port the web answers; the stewards which web workers run and which are drained; the job
 slots read the emergency stage and the cores the capacity regulator leaves them (CTR-16); `status`
 and `/metrics` read the cores, the workers, the threads and the regulator (LOG-13). The file is
 gone while `serve` does not run.
@@ -16,21 +16,21 @@ from pathlib import Path
 
 from app.platform.files import parse_json
 
-# The children's names: the web workers `web-1`, `web-2` …, the broker on each port, and the
-# broker of the command line, the jobs and the schedules on its socket, which ends last.
+# The children's names: the web workers `web-1`, `web-2` …, the steward on each port, and the
+# steward of the command line, the jobs and the schedules on its socket, which ends last.
 WEB_PREFIX = "web-"
-BROKER = "broker"
-CLI_BROKER = "broker-cli"
+STEWARD = "steward"
+CLI_STEWARD = "steward-cli"
 # The watcher of every process with a database, the first child and among the last to end.
 WATCHER = "watcher"
-# The one writer of the program's documents (platform/planner.py), among the last to end.
-PLANNER = "planner"
+# The one writer of the program's documents (platform/scribe.py), among the last to end.
+SCRIBE = "scribe"
 # aquarium:begin block external-access
-MCP_BROKER = "broker-mcp"
+MCP_STEWARD = "steward-mcp"
 # aquarium:end block external-access
-BROKERS = (
-    BROKER,
-    MCP_BROKER,  # aquarium:block external-access
+STEWARDS = (
+    STEWARD,
+    MCP_STEWARD,  # aquarium:block external-access
 )
 # The steps of a restore's switch (`ServeState.restoring`): the processes with a database end,
 # then the switch runs (platform/restore_handover.py).
@@ -50,10 +50,10 @@ class ServeState:
 
     Attributes:
         children: The names of every child `serve` runs now (`web-1` …, `worker`, `mcp` and
-            `broker-mcp` with access from outside, `broker`); `health` wants each of them running.
+            `steward-mcp` with access from outside, `steward`); `health` wants each of them running.
             A web worker being drained is not among them.
         pids: The process IDs of the running children, by name, those being drained too.
-        draining: The web workers being drained: the broker sends them nothing new, and `serve`
+        draining: The web workers being drained: the steward sends them nothing new, and `serve`
             ends each once its requests are done.
         failed: A child crashed too often; `serve` is ending.
         stopping: `serve` ends its children; the watcher ends none of them meanwhile.
@@ -62,9 +62,9 @@ class ServeState:
             database has not answered again yet.
         update_failed: An update failed; `serve` answers every request with 503 (DAT-04).
         restoring: The step of a restore's switch: `stopping` (every process with a database
-            ends, the brokers hold the requests), `switching` (the switch runs), empty otherwise
+            ends, the stewards hold the requests), `switching` (the switch runs), empty otherwise
             (platform/restore_handover.py).
-        port: The port the web's broker listens on.
+        port: The port the web's steward listens on.
         cores: The usable cores measured at the start.
         quota: The cgroup CPU quota read, `None` without one.
         workers: The web workers that take requests now.
@@ -83,9 +83,9 @@ class ServeState:
         memory_pressure: PSI "some" of memory, percent over 60 seconds.
         memory_reclaimable: What the caches hold above their least: room they give back for a
             job (platform/memory_regulator.py).
-        broker_requests: The most requests the web's broker holds at once, by the memory.
-        mcp_broker_requests: The same for MCP's broker with access from outside, 0 without.
-        broker_reserve: What the brokers' requests may take with a whole body each, kept free of
+        steward_requests: The most requests the web's steward holds at once, by the memory.
+        mcp_steward_requests: The same for MCP's steward with access from outside, 0 without.
+        steward_reserve: What the stewards' requests may take with a whole body each, kept free of
             the caches.
         caches_used: What the caches hold together, `None` before the memory regulator decided.
         caches_budget: What the memory regulator allows them together.
@@ -119,9 +119,9 @@ class ServeState:
     memory_limit: int | None = None
     memory_pressure: float | None = None
     memory_reclaimable: int = 0
-    broker_requests: int = 0
-    mcp_broker_requests: int = 0  # aquarium:block external-access
-    broker_reserve: int = 0
+    steward_requests: int = 0
+    mcp_steward_requests: int = 0  # aquarium:block external-access
+    steward_reserve: int = 0
     caches_used: int | None = None
     caches_budget: int | None = None
     shared_most: int | None = None
@@ -170,9 +170,9 @@ _INTEGERS = frozenset(
         "generation",
         "job_cores",
         "memory_reclaimable",
-        "broker_requests",
-        "mcp_broker_requests",  # aquarium:block external-access
-        "broker_reserve",
+        "steward_requests",
+        "mcp_steward_requests",  # aquarium:block external-access
+        "steward_reserve",
     }
 )
 _OPTIONAL_INTEGERS = frozenset(

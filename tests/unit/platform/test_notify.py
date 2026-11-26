@@ -90,7 +90,7 @@ def test_an_event_without_its_own_text_lists_its_fields(handler_for: object) -> 
 
 
 def test_an_event_another_process_spooled_notifies_when_it_is_chosen(handler_for: object) -> None:
-    """The watcher and the brokers have no notifications of their own (app/processes.py)."""
+    """The watcher and the stewards have no notifications of their own (app/processes.py)."""
     sent = Sent()
     handler = handler_for(sent)  # type: ignore[operator]
     handler.pass_on("backup_failed", {"reason": "scheduled"})

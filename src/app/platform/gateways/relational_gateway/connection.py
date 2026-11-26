@@ -3,7 +3,7 @@
 The connection is made of settings from the environment (`DB_HOST`, `DB_PORT`, `DB_NAME`,
 `DB_USER`, `DB_DIALECT`) and the password, the Docker secret `db_password` or the variable
 `DB_PASSWORD` as the user chose (SEC-05); the URL is built from these
-parts, never as a text with the password in it. Without a host the arm is silent: nothing
+parts, never as a text with the password in it. Without a host the gateway is silent: nothing
 connects, and SQLAlchemy is never imported.
 
 - Pool: `pool_size` connections per process, `max_overflow` on top for a moment, each checked
@@ -18,8 +18,10 @@ connects, and SQLAlchemy is never imported.
 - Tables of this version: before the first unit of work of a process, `ready` checks that the
   database holds every migration of this version and none it does not know (migration.py).
 - Waiting: while a statement runs or a connection is made, a web worker's thread stands on its
-  waiting board, so that the broker does not count its request as one that uses the CPU
+  waiting board, so that the steward does not count its request as one that uses the CPU
   (platform/waiting_board.py).
+- Capabilities: what the database can do follows from its dialect (`capabilities_of`); the
+  migrations and the backup act on it, never on the dialect's name.
 - A refused statement: its SQLSTATE tells whether a later attempt may pass (a lost connection,
   a serialization failure or deadlock, a lock, a statement timeout, the server short of
   resources or shutting down); every other refusal is a `RefusedError`, and a job is not tried
@@ -35,6 +37,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from app.kernel.databases import DatabaseCapabilities
 from app.kernel.errors import AdapterError, AppError, ConfigError, RefusedError
 from app.kernel.exit_codes import ExitCode
 from app.kernel.settings import ExternalDbSettings
@@ -54,6 +57,23 @@ RETRY_SECONDS = 5.0  # all attempts together
 # available.
 _PASSING_CLASSES = frozenset({"08", "40", "53", "57", "58"})
 _PASSING_STATES = frozenset({"55P03"})
+# What each database can do, by SQLAlchemy's name of its dialect. PostgreSQL is the one the program
+# supports; SQLite stands in for it in the tests, and a database not named here is held to nothing.
+_CAPABILITIES = {
+    "postgresql": DatabaseCapabilities(
+        "postgresql", transactional_ddl=True, migration_lock=True, backup=True, alter_in_place=True
+    ),
+    "sqlite": DatabaseCapabilities(
+        "sqlite", transactional_ddl=True, migration_lock=False, backup=False, alter_in_place=False
+    ),
+}
+
+
+def capabilities_of(dialect: str) -> DatabaseCapabilities:
+    """What a database of this dialect can do, such as `postgresql` (without the driver)."""
+    return _CAPABILITIES.get(dialect) or DatabaseCapabilities(
+        dialect, transactional_ddl=False, migration_lock=False, backup=False, alter_in_place=False
+    )
 
 
 class ExternalDatabaseUnavailableError(AdapterError):
@@ -155,6 +175,16 @@ class ExternalDatabase:
     def shown(self) -> str:
         """The database and where it is, for messages; never the user or the password."""
         return f"{self._settings.name} on {self._settings.host}:{self._settings.port}"
+
+    @property
+    def capabilities(self) -> DatabaseCapabilities:
+        """What the database can do, by its dialect; known without connecting.
+
+        An engine given instead of the settings (the tests' SQLite) tells its own dialect.
+        """
+        if self._given:
+            return capabilities_of(self.engine().dialect.name)
+        return capabilities_of(self._settings.dialect.partition("+")[0])
 
     def engine(self) -> Engine:
         """The engine of this process, made at the first call.

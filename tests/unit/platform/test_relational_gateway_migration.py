@@ -34,12 +34,12 @@ from app.modules.system import MigrateExternal
 from app.modules.system.adapters.external_db_migrations import ExternalDatabaseSchema
 from app.modules.system.adapters.external_db_status import ExternalDatabaseConnection
 from app.platform.config_files import ConfigFiles
-from app.platform.external_db.connection import (
+from app.platform.gateways.relational_gateway.connection import (
     ExternalDatabase,
     ExternalDatabaseOutdatedError,
     ExternalDatabaseUnavailableError,
 )
-from app.platform.external_db.migration import (
+from app.platform.gateways.relational_gateway.migration import (
     STAMP,
     VERSIONS,
     ExternalMigrations,
@@ -116,7 +116,7 @@ def _engine() -> Engine:
     )
 
 
-class Arm:
+class Gateway:
     """The connection and its migrations on SQLite in memory, with revisions of the test."""
 
     def __init__(self, tmp_path: Path, *, settings: ExternalDbSettings = SETTINGS) -> None:
@@ -159,8 +159,8 @@ class Arm:
 
 
 @pytest.fixture
-def arm(tmp_path: Path) -> Iterator[Arm]:
-    made = Arm(tmp_path)
+def gateway(tmp_path: Path) -> Iterator[Gateway]:
+    made = Gateway(tmp_path)
     yield made
     made.database.close()
 
@@ -170,24 +170,26 @@ def _backups() -> tuple[list[str], Callable[[], object]]:
     return made, lambda: made.append("backup")
 
 
-def test_the_shipped_chain_builds_a_new_database_with_the_tables_of_the_models(arm: Arm) -> None:
+def test_the_shipped_chain_builds_a_new_database_with_the_tables_of_the_models(
+    gateway: Gateway,
+) -> None:
     """Every revision of this version runs, in order; then nothing differs from the models."""
-    shipped = ExternalMigrations(arm.database, stamp=arm.stamp, files=arm.files)
+    shipped = ExternalMigrations(gateway.database, stamp=gateway.stamp, files=gateway.files)
     numbered = sorted(path.name[:4] for path in VERSIONS.glob("[0-9][0-9][0-9][0-9]_*.py"))
     assert [revision.id for revision in shipped.upgrade()] == numbered
     assert shipped.schema().state == "current"
     assert shipped.upgrade() == ()
-    with arm.database.connection() as connection:
+    with gateway.database.connection() as connection:
         context = MigrationContext.configure(connection, opts={"compare_type": True})
         assert compare_metadata(context, model_modules(EXTERNAL_MODELS)) == []
 
 
 def test_a_new_database_gets_every_revision_without_a_backup(
-    arm: Arm, caplog: pytest.LogCaptureFixture
+    gateway: Gateway, caplog: pytest.LogCaptureFixture
 ) -> None:
-    arm.add("0001_runs.py", FIRST)
-    arm.add("0002_folder.py", SECOND)
-    schema = arm.migrations.schema()
+    gateway.add("0001_runs.py", FIRST)
+    gateway.add("0002_folder.py", SECOND)
+    schema = gateway.migrations.schema()
     assert (schema.state, schema.applied) == ("outdated", ())
     assert [(r.id, r.message) for r in schema.pending] == [
         ("0001", "Runs of the checksum."),
@@ -195,127 +197,127 @@ def test_a_new_database_gets_every_revision_without_a_backup(
     ]
     backups, before = _backups()
     with caplog.at_level(logging.INFO):
-        applied = arm.migrations.upgrade(before)
+        applied = gateway.migrations.upgrade(before)
     assert [revision.id for revision in applied] == ["0001", "0002"]
     assert backups == []  # nothing to lose yet
-    assert {"runs", "alembic_version"} <= arm.tables()
-    assert arm.migrations.schema().state == "current"
+    assert {"runs", "alembic_version"} <= gateway.tables()
+    assert gateway.migrations.schema().state == "current"
     events = [r for r in caplog.records if r.msg == Event.MIGRATION_APPLIED]
     assert [(r.database, r.migration) for r in events] == [  # type: ignore[attr-defined]
         ("aquarium on db:5432", "0001"),
         ("aquarium on db:5432", "0002"),
     ]
-    assert arm.stamp.read_text(encoding="utf-8") == (
-        f"aquarium on db:5432\n{fingerprint(arm.versions)}\n"
+    assert gateway.stamp.read_text(encoding="utf-8") == (
+        f"aquarium on db:5432\n{fingerprint(gateway.versions)}\n"
     )
 
 
 def test_a_database_with_tables_is_backed_up_first_and_a_dry_run_changes_nothing(
-    arm: Arm,
+    gateway: Gateway,
 ) -> None:
-    arm.add("0001_runs.py", FIRST)
-    arm.migrations.upgrade()
-    arm.add("0002_folder.py", SECOND)
+    gateway.add("0001_runs.py", FIRST)
+    gateway.migrations.upgrade()
+    gateway.add("0002_folder.py", SECOND)
     backups, before = _backups()
-    report = MigrateExternal(ExternalDatabaseSchema(arm.migrations, before))(dry_run=True)
+    report = MigrateExternal(ExternalDatabaseSchema(gateway.migrations, before))(dry_run=True)
     assert (report.applied, [s.revision for s in report.revisions]) == (False, ["0002"])
-    assert arm.migrations.schema().state == "outdated"
+    assert gateway.migrations.schema().state == "outdated"
     assert backups == []
-    report = MigrateExternal(ExternalDatabaseSchema(arm.migrations, before))()
+    report = MigrateExternal(ExternalDatabaseSchema(gateway.migrations, before))()
     assert (report.applied, [s.revision for s in report.revisions]) == (True, ["0002"])
     assert report.database == "aquarium on db:5432"
     assert backups == ["backup"]
-    assert MigrateExternal(ExternalDatabaseSchema(arm.migrations, before))().revisions == ()
+    assert MigrateExternal(ExternalDatabaseSchema(gateway.migrations, before))().revisions == ()
 
 
-def test_a_failed_revision_rolls_back_every_revision_of_the_run(arm: Arm) -> None:
-    arm.add("0001_runs.py", FIRST)
-    arm.add("0002_broken.py", BROKEN)
+def test_a_failed_revision_rolls_back_every_revision_of_the_run(gateway: Gateway) -> None:
+    gateway.add("0001_runs.py", FIRST)
+    gateway.add("0002_broken.py", BROKEN)
     with pytest.raises(RuntimeError, match="broken revision"):
-        arm.migrations.upgrade()
-    assert arm.tables() == set()  # neither 0001 nor the half of 0002
-    assert not arm.stamp.exists()
+        gateway.migrations.upgrade()
+    assert gateway.tables() == set()  # neither 0001 nor the half of 0002
+    assert not gateway.stamp.exists()
 
 
-def test_a_database_from_a_newer_version_is_refused(arm: Arm) -> None:
-    arm.add("0001_runs.py", FIRST)
-    arm.migrations.upgrade()
-    with arm.database.connection() as connection, connection.begin():
+def test_a_database_from_a_newer_version_is_refused(gateway: Gateway) -> None:
+    gateway.add("0001_runs.py", FIRST)
+    gateway.migrations.upgrade()
+    with gateway.database.connection() as connection, connection.begin():
         connection.execute(text("UPDATE alembic_version SET version_num = 'f00d'"))
-    assert arm.migrations.schema().state == "too_new"
-    for call in (arm.migrations.upgrade, arm.migrations.pending):
+    assert gateway.migrations.schema().state == "too_new"
+    for call in (gateway.migrations.upgrade, gateway.migrations.pending):
         with pytest.raises(UnsupportedVersionError) as raised:
             call()
         assert raised.value.message_key == "database_too_new"
         assert raised.value.exit_code == 6
         assert raised.value.params == {"file": "aquarium on db:5432", "migrations": "f00d"}
-    with pytest.raises(UnsupportedVersionError), arm.database.transaction():
+    with pytest.raises(UnsupportedVersionError), gateway.database.transaction():
         pass
 
 
-def test_a_process_refuses_tables_that_lack_migrations_and_checks_once(arm: Arm) -> None:
-    arm.add("0001_runs.py", FIRST)
-    arm.files.write(arm.files.relative(arm.stamp), b"stale\n")
-    with pytest.raises(ExternalDatabaseOutdatedError) as raised, arm.database.transaction():
+def test_a_process_refuses_tables_that_lack_migrations_and_checks_once(gateway: Gateway) -> None:
+    gateway.add("0001_runs.py", FIRST)
+    gateway.files.write(gateway.files.relative(gateway.stamp), b"stale\n")
+    with pytest.raises(ExternalDatabaseOutdatedError) as raised, gateway.database.transaction():
         pass
     assert (raised.value.message_key, raised.value.exit_code) == ("external_db_outdated", 6)
     assert raised.value.params == {"database": "aquarium on db:5432", "pending": 1}
-    assert not arm.stamp.exists()  # so that the next start migrates
-    arm.migrations.upgrade()
-    calls = arm.ready_calls
+    assert not gateway.stamp.exists()  # so that the next start migrates
+    gateway.migrations.upgrade()
+    calls = gateway.ready_calls
     for _ in range(3):
-        with arm.database.transaction() as session:
+        with gateway.database.transaction() as session:
             session.execute(text("INSERT INTO runs DEFAULT VALUES"))
-    assert arm.ready_calls == calls + 1
+    assert gateway.ready_calls == calls + 1
 
 
-def test_the_start_migrates_once_and_then_costs_nothing(arm: Arm) -> None:
-    arm.add("0001_runs.py", FIRST)
+def test_the_start_migrates_once_and_then_costs_nothing(gateway: Gateway) -> None:
+    gateway.add("0001_runs.py", FIRST)
     backups, before = _backups()
-    arm.migrations.at_start(before)
-    assert "runs" in arm.tables()
-    connects = arm.connects
-    arm.migrations.at_start(before)  # the stamp is current: no connection at all
-    assert arm.connects == connects
-    arm.add("0002_folder.py", SECOND)  # a new revision changes the fingerprint
-    arm.migrations.at_start(before)
-    assert arm.connects > connects
+    gateway.migrations.at_start(before)
+    assert "runs" in gateway.tables()
+    connects = gateway.connects
+    gateway.migrations.at_start(before)  # the stamp is current: no connection at all
+    assert gateway.connects == connects
+    gateway.add("0002_folder.py", SECOND)  # a new revision changes the fingerprint
+    gateway.migrations.at_start(before)
+    assert gateway.connects > connects
     assert backups == ["backup"]
-    assert arm.migrations.schema().state == "current"
+    assert gateway.migrations.schema().state == "current"
 
 
 def test_the_start_leaves_a_database_that_is_away_or_newer_and_goes_on(
-    arm: Arm, caplog: pytest.LogCaptureFixture
+    gateway: Gateway, caplog: pytest.LogCaptureFixture
 ) -> None:
-    arm.add("0001_runs.py", FIRST)
-    arm.migrations.upgrade()
-    with arm.database.connection() as connection, connection.begin():
+    gateway.add("0001_runs.py", FIRST)
+    gateway.migrations.upgrade()
+    with gateway.database.connection() as connection, connection.begin():
         connection.execute(text("UPDATE alembic_version SET version_num = 'f00d'"))
-    arm.stamp.unlink()
+    gateway.stamp.unlink()
     with caplog.at_level(logging.WARNING):
-        arm.migrations.at_start(None)
+        gateway.migrations.at_start(None)
     away = ExternalDatabaseUnavailableError("external_db_unavailable")
 
     def unreachable(*, retry: bool = True) -> Schema:  # noqa: ARG001 - the signature of `schema`
         raise away
 
-    arm.migrations.schema = unreachable  # type: ignore[method-assign]
+    gateway.migrations.schema = unreachable  # type: ignore[method-assign]
     with caplog.at_level(logging.WARNING):
-        arm.migrations.at_start(None)
+        gateway.migrations.at_start(None)
     warnings = [r for r in caplog.records if r.msg == Event.EXTERNAL_DB_NOT_MIGRATED]
     assert [r.reason for r in warnings] == ["too_new", "unavailable"]  # type: ignore[attr-defined]
-    assert not arm.stamp.exists()
+    assert not gateway.stamp.exists()
 
 
-def test_a_failed_revision_at_the_start_fails_the_start(arm: Arm) -> None:
-    arm.add("0001_runs.py", FIRST)
-    arm.add("0002_broken.py", BROKEN)
+def test_a_failed_revision_at_the_start_fails_the_start(gateway: Gateway) -> None:
+    gateway.add("0001_runs.py", FIRST)
+    gateway.add("0002_broken.py", BROKEN)
     with pytest.raises(RuntimeError, match="broken revision"):
-        arm.migrations.at_start(None)
+        gateway.migrations.at_start(None)
 
 
 def test_the_start_leaves_the_database_to_the_command_and_needs_one(tmp_path: Path) -> None:
-    by_command = Arm(tmp_path / "command", settings=_with(migrate="command"))
+    by_command = Gateway(tmp_path / "command", settings=_with(migrate="command"))
     by_command.add("0001_runs.py", FIRST)
     assert not by_command.migrations.automatic
     by_command.migrations.at_start(None)
@@ -342,10 +344,10 @@ def _with(**changes: str) -> ExternalDbSettings:
     return ExternalDbSettings(**{**values, **changes})  # type: ignore[arg-type]
 
 
-def test_the_status_names_tables_that_lack_migrations(arm: Arm) -> None:
-    status = ExternalDatabaseConnection(arm.database, arm.migrations)
+def test_the_status_names_tables_that_lack_migrations(gateway: Gateway) -> None:
+    status = ExternalDatabaseConnection(gateway.database, gateway.migrations)
     assert status.status().migrations == "current"
-    arm.add("0001_runs.py", FIRST)
+    gateway.add("0001_runs.py", FIRST)
     assert status.status().migrations == "outdated"
 
 

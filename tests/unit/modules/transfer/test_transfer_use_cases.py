@@ -139,7 +139,7 @@ def test_an_upload_in_pieces_ends_with_the_purposes_result(
 def test_the_last_piece_sent_again_after_its_worker_ended_in_the_purpose_takes_the_file(
     uploads: Uploads, taker: Taker
 ) -> None:
-    """DAT-11: the broker sends the request again; the part stays until the purpose answered."""
+    """DAT-11: the steward sends the request again; the part stays until the purpose answered."""
     upload = uploads.start(ANN, "backup", "b.tar.gz", 10)
     uploads.append(ANN, upload.id, 0, io.BytesIO(b"01234"), 5)
     taker.ends = True

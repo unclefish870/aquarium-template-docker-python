@@ -109,11 +109,15 @@ class ShowStatus:
         """`/config`, `/data`, then each external path by its name (DAT-01).
 
         An external path set `read_only` counts as not writable, whatever its mount allows: the
-        file arm refuses every write there.
+        file gateway refuses every write there.
         """
         volumes = [
             VolumeStatus(
-                name, path, self._volumes.free_bytes(path), self._volumes.is_writable(path)
+                name,
+                path,
+                self._volumes.free_bytes(path),
+                self._volumes.is_writable(path),
+                self._volumes.capabilities(path),
             )
             for name, path in (("config", self._paths.config), ("data", self._paths.data))
         ]
@@ -123,6 +127,7 @@ class ShowStatus:
                 external.path,
                 self._volumes.free_bytes(external.path),
                 not external.read_only and self._volumes.is_writable(external.path),
+                self._volumes.capabilities(external.path),
             )
             for name, external in self._paths.external.items()
         )

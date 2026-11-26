@@ -1,8 +1,8 @@
 """The web with several Granian workers (UI-02, ARC-01): any worker answers any request.
 
 `serve` runs on temporary volumes (tests/serving.py), with 2 to 4 workers by the cores, each a
-Granian of its own behind the broker. The requests of each test use a new connection each and run
-in parallel, so the broker spreads them over the workers; the context switches of each worker's
+Granian of its own behind the steward. The requests of each test use a new connection each and run
+in parallel, so the steward spreads them over the workers; the context switches of each worker's
 threads (`/proc/<pid>/task/*/status`, on every kernel, unlike `/proc/<pid>/io`) show that at
 least two of them answered. A worker that kept a
 session, a sign-in failure, an event or a job in its own memory would answer the others' requests
@@ -113,7 +113,7 @@ def _wait_for_workers(config: Path, process: subprocess.Popen[bytes]) -> tuple[i
 def _running(config: Path) -> tuple[int, ...] | None:
     """The worker processes of the web workers `serve` runs now; `None` before it runs all."""
     state = read_state(state_path(config))
-    if state is None or "broker" not in state.pids:
+    if state is None or "steward" not in state.pids:
         return None
     # One Granian per web worker, each with its worker process (entrypoints/web/serve.py).
     instances = [pid for name, pid in state.pids.items() if name.startswith("web-")]

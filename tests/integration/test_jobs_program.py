@@ -19,7 +19,7 @@ type Cli = Callable[..., Run]
 
 @pytest.fixture
 def paths(tmp_path: Path) -> AppPaths:
-    """The copies of `undo job` on the temporary data volume, where the file arm reaches them."""
+    """The copies of `undo job` on the temporary data volume, reached by the file gateway."""
     return program_with(
         tmp_path, "originals: /data/originals", f"originals: {tmp_path / 'data' / 'originals'}"
     )
@@ -121,7 +121,7 @@ def test_an_outdated_checksum_file_comes_back_with_undo(cli: Cli, photos: Path) 
     assert not (photos / "2026" / "b.jpg.sha256").exists()
 
 
-def test_an_interrupted_job_is_resumed(cli: Cli, photos: Path, paths: AppPaths) -> None:
+def test_an_interrupted_job_is_continued(cli: Cli, photos: Path, paths: AppPaths) -> None:
     assert cli("run", "checksum", str(photos), "--yes").code == ExitCode.SUCCESS
     connection = live(paths.core_db)
     with connection:  # as if the process had died after the first item
@@ -134,9 +134,9 @@ def test_an_interrupted_job_is_resumed(cli: Cli, photos: Path, paths: AppPaths) 
     assert (
         "Job 1 of this task was interrupted" in cli("run", "checksum", str(photos), "--yes").stdout
     )
-    resumed = cli("resume", "job", "1")
-    assert resumed.code == ExitCode.SUCCESS, resumed.stderr
-    assert "1 done" in resumed.stdout
+    continued = cli("cont", "job", "1")
+    assert continued.code == ExitCode.SUCCESS, continued.stderr
+    assert "1 done" in continued.stdout
     assert (photos / "2026" / "b.jpg.sha256").exists()
 
 

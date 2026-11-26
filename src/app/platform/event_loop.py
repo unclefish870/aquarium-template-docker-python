@@ -1,10 +1,10 @@
-"""A race of anyio that the event loops of the brokers and of MCP would log as an error, quieted.
+"""A race of anyio that the event loops of the stewards and of MCP would log as an error, quieted.
 
 anyio waits for a socket with `loop.add_reader(sock, future.set_result, None)`. When that wait is
 cancelled in the same moment the socket becomes readable, as when a web worker ends hard while a
-broker reads from it, asyncio still calls `set_result` on the cancelled future and hands an
+steward reads from it, asyncio still calls `set_result` on the cancelled future and hands an
 `InvalidStateError` to the loop's exception handler, which logs an error with an error ID. Nothing
-is lost: the wait was over already, and the broker sends the request again. The handler here logs
+is lost: the wait was over already, and the steward sends the request again. The handler here logs
 exactly that case on debug and passes everything else on unchanged. anyio's issue #1480 describes
 the race; once a release of anyio fixes it, this module goes.
 """

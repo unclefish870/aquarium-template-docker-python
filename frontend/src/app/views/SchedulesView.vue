@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The schedules (DAT-16): their runs of the next seven days as a week view, then when each runs,
-// in words, its command line, the next time and the last run, and for its owner and administrators: switch on and off
+// in words, its command line, the next time and the last run, and for its owner and administrators: hold and unhold
 // (the message offers to switch back), run now, change and delete. Changes send the version they were read at; one made
 // meanwhile elsewhere is a 412 with "changed in the meantime" (UI-08). Polled, so that a run shows.
 import { CalendarClock } from "@lucide/vue";
@@ -11,11 +11,12 @@ import {
   commands,
   delSchedule,
   dirSchedule,
-  editSchedule,
   exportSchedule,
+  holdSchedule,
   keys,
   runSchedule,
   type ScheduleReport,
+  unholdSchedule,
 } from "../../api/generated";
 import EmptyState from "../../components/EmptyState.vue";
 import ScheduleForm from "../../components/ScheduleForm.vue";
@@ -77,12 +78,12 @@ function closed(): void {
   void readAgain(cache, ["api", "dir_schedule"]);
 }
 
-/** Switches a schedule on or off; the message offers to switch it back, at the version this change left. */
+/** Lets a schedule run (`unhold schedule`) or holds it; the message offers to switch back, at the version this change left. */
 async function switchTo(name: string, on: boolean, version: number): Promise<{ text: string; version: number }> {
-  const report = await editSchedule({ name, enabled: on ? "yes" : "no" }, { ifMatch: version });
+  const report = await (on ? unholdSchedule : holdSchedule)({ name }, { ifMatch: version });
   await readAgain(cache, ["api", "dir_schedule"]);
   return {
-    text: t(on ? "vue.schedules.switched_on" : "vue.schedules.switched_off", { name }),
+    text: t(on ? "vue.schedules.now_unheld" : "vue.schedules.now_held", { name }),
     version: report.schedule.version,
   };
 }
@@ -161,8 +162,8 @@ const remove = (schedule: Schedule) =>
           </h2>
           <div class="card-actions">
             <StatusBadge
-              :tone="schedule.enabled ? 'success' : 'secondary'"
-              :label="schedule.enabled ? t('vue.schedules.on') : t('vue.schedules.off')"
+              :tone="schedule.held ? 'secondary' : 'success'"
+              :label="schedule.held ? t('vue.schedules.held') : t('vue.schedules.on')"
               dot
             />
           </div>
@@ -196,13 +197,13 @@ const remove = (schedule: Schedule) =>
         </div>
         <div v-if="mine(schedule)" class="card-footer d-flex flex-wrap align-items-center gap-3">
           <BFormCheckbox
-            :model-value="schedule.enabled"
+            :model-value="!schedule.held"
             switch
             :disabled="busy"
             class="mb-0"
             @update:model-value="toggle(schedule, Boolean($event))"
           >
-            {{ t("vue.schedules.enabled") }}
+            {{ t("vue.schedules.runs") }}
           </BFormCheckbox>
           <div class="btn-list ms-auto">
             <BButton

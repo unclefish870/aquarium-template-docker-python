@@ -176,7 +176,7 @@ def test_a_safe_call_is_tried_again_and_a_command_is_not() -> None:
 def test_a_call_waits_outside_on_the_web_workers_board_with_its_tries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The broker does not count a request whose thread waits for the service as a short one."""
+    """The steward does not count a request whose thread waits for the service as a short one."""
     monkeypatch.setattr(waiting_board, "_board", None)  # the test's board alone, gone after it
     waiting_board.open_board(tmp_path)
     view = BoardView(board_path(tmp_path, os.getppid()))
